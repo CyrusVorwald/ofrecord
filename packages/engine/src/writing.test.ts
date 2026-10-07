@@ -8,6 +8,9 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   CHECK_ADVICE,
+  heldPrompt,
+  heldSentence,
+  overrideConfirmation,
   requesterSentence,
   requesterSummary,
   reviewerSentences,
@@ -649,6 +652,9 @@ describe("how the engine writes", () => {
       refusals.projectArchived(name.project),
       refusals.projectHasOpenCases(name.project, 1),
       refusals.projectHasOpenCases(name.project, 3),
+      refusals.checkHeld(1),
+      refusals.checkHeld(2),
+      refusals.checkStale(),
     ];
     // not-eligible has a second sentence, for the Check Actor where no check may decide.
     expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 1);
@@ -757,6 +763,9 @@ describe("how the engine writes", () => {
         "project-has-open-cases",
         `${name.project} has 3 open cases. Close them before archiving it.`,
       ],
+      ["check-held", "This cannot be submitted yet. 1 check needs a fix or a reason."],
+      ["check-held", "This cannot be submitted yet. 2 checks need a fix or a reason."],
+      ["check-stale", "This changed after it was checked. Check it again."],
     ]);
     // How each status reads inside a refusal.
     const statuses = Object.values(statusPhrase).map(
@@ -1453,6 +1462,13 @@ describe("how the engine writes", () => {
       run({ result: "unavailable", unavailableReason: "no_text" }),
       away("advise"),
       away("require"),
+      run({ override: { person: name.actor, reasonKind: "other", reason: "Trades as Acme." } }),
+      run({
+        result: "unavailable",
+        unavailableReason: "timeout",
+        settingInForce: "require",
+        override: { person: name.actor, reasonKind: "fix_later", reason: null },
+      }),
     ];
     const sentences = [
       ...runs.flatMap((r) => [requesterSentence(r), ...reviewerSentences(r)]),
@@ -1460,6 +1476,12 @@ describe("how the engine writes", () => {
       requesterSummary(runs.slice(0, 1)),
       requesterSummary([]),
       CHECK_ADVICE,
+      ...runs.map(heldPrompt),
+      ...runs.map(heldSentence),
+      overrideConfirmation([
+        { name: name.check, reasonKind: "check_wrong" },
+        { name: name.check, reasonKind: "other", reason: "Trades as Acme." },
+      ]),
     ].filter((s): s is string => s !== null);
     // The reviewer reads at least one sentence of every run, beside the summaries and the advice.
     expect(sentences.length).toBeGreaterThan(runs.length + 4);

@@ -28,6 +28,7 @@ export const auditKinds = [
   "project.created",
   "project.updated",
   "settings.changed",
+  "check.overridden",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

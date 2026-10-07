@@ -3,6 +3,9 @@
 /** The longest comment, in characters: a comment is a remark, and a longer text is a document. */
 export const COMMENT_MAX = 10_000;
 
+/** The longest reason given to submit past a held Check, in characters. */
+export const CHECK_REASON_MAX = 2000;
+
 /**
  * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never
  * pass since they go to storage by signed URL; a form, on `/auth`, the web app, and the emailed

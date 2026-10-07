@@ -16,28 +16,28 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2161,
-      "reason": "assisted submission A2: the profile's shape, model_decisions and checks keys with the per-shape table, and the model port built after KMS"
+      "lines": 2253,
+      "reason": "assisted submission A4: the hold before and under the lock, overrides on start-case and decide, the emailed page's held form"
     },
     "@ofrecord/db": {
-      "lines": 2391,
-      "reason": "A3: the check_runs table with its lists, grant, policies, and owner scope, +111"
+      "lines": 2403,
+      "reason": "assisted submission A4: the history columns"
     },
     "@ofrecord/engine": {
-      "lines": 5021,
-      "reason": "A3: the check run sentences and a list in check-compare-type, +77"
+      "lines": 5063,
+      "reason": "assisted submission A4: the held and override sentences and refusals"
     },
     "@ofrecord/ports": {
       "lines": 357,
       "reason": "A3: the model description names its model and version, which reuse keys on, +3"
     },
     "@ofrecord/schemas": {
-      "lines": 5050,
-      "reason": "A3: the check run contracts, their lists, event, and refusal codes, and the operations table, +213"
+      "lines": 5126,
+      "reason": "assisted submission A4: check_overrides, HeldCheck, personOnly"
     },
     "@ofrecord/service": {
-      "lines": 15385,
-      "reason": "A3: check runs, +980: inputs read by reference and hash, the model asked eight at a time and its answers mapped, values compared in code as scaled decimals, and run-checks, list-check-runs, and get-check-run with reuse and the limit per Actor; and the deployment's ceiling and model and the forms' fields passed to verification"
+      "lines": 15760,
+      "reason": "assisted submission A4: the hold before and under the lock, overrides on start-case and decide, the emailed page's held form"
     },
     "@ofrecord/ui": {
       "lines": 3184,

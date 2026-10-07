@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { FormSchema } from "./form.ts";
+import { StoredCheckOverride } from "./history.ts";
 import { HistoryChange, HistoryDetail } from "./history-detail.ts";
 import { ProcessDefinition } from "./process-definition.ts";
 import { DefinitionSentences, VerificationReport } from "./verification.ts";
@@ -40,6 +41,14 @@ describe("stored shapes", () => {
   it("read a definition with checks as it was saved", () => {
     const definition = sample("checks-definition");
     expect(ProcessDefinition.parse(definition)).toEqual(definition);
+  });
+
+  it("read check overrides as written, one of each reason kind", () => {
+    const overrides = sample("check-overrides") as { reason_kind: string }[];
+    expect(z.array(StoredCheckOverride).parse(overrides)).toEqual(overrides);
+    expect(new Set(overrides.map((o) => o.reason_kind))).toEqual(
+      new Set(StoredCheckOverride.shape.reason_kind.options),
+    );
   });
 
   it("read the purchase request's saved version: its report, its sentences, and its changes", () => {

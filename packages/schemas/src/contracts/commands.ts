@@ -45,8 +45,9 @@ export const startCase = contract({
   output: CommandOutput,
   status: 201,
   permissions: ["project.write"],
-  confirmation: "Starting a case under {process} {difference}",
-  errors: ["project-archived"],
+  overridesChecks: true,
+  confirmation: "Starting a case under {process} {difference} {overrides}",
+  errors: ["check-held", "check-stale", "project-archived"],
   description:
     "Starts a case from a record and an intake form response, or from inline values that create both.",
 });
@@ -72,7 +73,12 @@ const commandInput = <B extends z.ZodRawShape>(body: z.ZodObject<B>) =>
 function commandContract<const N extends CaseCommandName>(
   spec: { name: N; tier: 2 | 3 | 4; confirmation: string } & Pick<
     OperationDefinition,
-    "tierByRequirementKind" | "permissions" | "destructive" | "errors" | "description"
+    | "tierByRequirementKind"
+    | "overridesChecks"
+    | "permissions"
+    | "destructive"
+    | "errors"
+    | "description"
   >,
 ) {
   const body = commandBodies[spec.name] as z.ZodObject<(typeof commandBodies)[N]["shape"]>;
@@ -94,8 +100,9 @@ export const decide = commandContract({
   name: "decide",
   tier: 4,
   tierByRequirementKind: true,
+  overridesChecks: true,
   permissions: ["project.assignments.complete"],
-  confirmation: "{outcome} {difference}",
+  confirmation: "{outcome} {difference} {overrides}",
   description:
     "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
   errors: [
@@ -114,6 +121,8 @@ export const decide = commandContract({
     "evidence-missing",
     "no-policy-version",
     "case-ended",
+    "check-held",
+    "check-stale",
   ],
 });
 

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Clock } from "@ofrecord/ports";
+import type { CheckRunView } from "@ofrecord/schemas";
 import type { LandingView } from "@ofrecord/service";
 import { arbitraryValues, coloursOutsideTheme } from "@ofrecord/ui/testing/colours";
 import { Hono } from "hono";
@@ -145,6 +146,28 @@ const view: LandingView = {
   earlierText: "3 earlier comments are not shown.",
   names: (id) => (id === "0190a000-0000-7000-8000-0000000000a1" ? "Ada Approver" : "Someone"),
   mayComment: true,
+  checks: null,
+};
+/** A submission whose Check found a concern that would hold its submit (A). */
+const runId = "0190a000-0000-7000-8000-0000000000c1";
+const checks: LandingView["checks"] = {
+  summary: "Before you submit: 1 thing a reviewer may send back.",
+  items: [
+    {
+      run: { requester_sentence: "The check Vendor on quote found a concern." } as CheckRunView,
+      held: {
+        check_run_id: runId,
+        check_id: "vendor-on-quote",
+        check_name: "Vendor on quote",
+        requirement_id: "documents",
+        requirement_name: "Quote and justification",
+        result: "concern",
+        sentence: "The check Vendor on quote found a concern.",
+        prompt: "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
+      },
+    },
+    { run: { requester_sentence: null } as CheckRunView, held: null },
+  ],
 };
 
 const app = new Hono();
@@ -233,6 +256,21 @@ app.get("/landing/acknowledge", (c) =>
     reasonHelp: "Optional.",
   }),
 );
+app.get("/landing/checks", (c) => landingPage(c, 200, "s", { ...view, checks }));
+app.get("/landing/held", (c) =>
+  landingPage(
+    c,
+    400,
+    "s",
+    { ...view, checks },
+    {
+      checks: {
+        given: [{ runId, kind: "other", reason: "" }],
+        problems: { [runId]: "Enter a reason." },
+      },
+    },
+  ),
+);
 app.get("/decided", (c) =>
   decidedPage(c, {
     organization: "Acme",
@@ -269,6 +307,8 @@ const paths = [
   "/landing/comment-refused",
   "/landing/comment-too-long",
   "/landing/acknowledge",
+  "/landing/checks",
+  "/landing/held",
   "/decided",
   "/auth/callback",
 ];
@@ -487,6 +527,33 @@ describe("the decision form", () => {
     expect(form).toMatch(
       /<textarea id="reason" name="rationale" rows="3" aria-describedby="reason-help reason-error" aria-invalid="true"/,
     );
+  });
+
+  it("lists a submission's checks above its buttons, and asks for a reason under each held one", async () => {
+    const listed = await formOf("/landing/checks");
+    inOrder(listed, [
+      ">Before you submit: 1 thing a reviewer may send back.</p>",
+      "<li>The check Vendor on quote found a concern.</li>",
+      'value="Approve"',
+    ]);
+    expect(listed).not.toContain("<fieldset");
+    const held = await formOf("/landing/held");
+    inOrder(held, [
+      '<legend class="px-1 font-medium">Vendor on quote</legend>',
+      "The check Vendor on quote found a concern.",
+      "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
+      `name="reason_kind_${runId}" value="check_wrong"`,
+      ">The check is wrong</label>",
+      ">Fixing it later</label>",
+      `value="other" checked`,
+      ">Other</label>",
+      `<p id="check-reason-${runId}-error" class="`,
+      ">Enter a reason.</p>",
+      `<textarea id="check-reason-${runId}" name="reason_${runId}" rows="2" maxlength="2000" aria-describedby="check-reason-${runId}-error" aria-invalid="true"`,
+      'value="Approve"',
+    ]);
+    expect(held.match(/<fieldset/g)).toHaveLength(1);
+    expect(held).not.toMatch(/\brequired\b/);
   });
 
   it("keeps the typed reason, escaped, under any other refusal", async () => {

@@ -4,13 +4,16 @@ import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
+import { checksCeilingInForce } from "../checks/ceiling.ts";
+import { planRuns } from "../checks/inputs.ts";
+import { runPlanned } from "../checks/operations.ts";
 import {
   checkFileSize,
   putAndReadBack,
   reservePendingUpload,
   UNKNOWN_CONTENT_TYPE,
 } from "../documents/files.ts";
-import { refused } from "../errors.ts";
+import { cleanError, refused } from "../errors.ts";
 import { refuseArchived } from "../projects.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { runAs } from "../registry/execute.ts";
@@ -30,7 +33,9 @@ import { one } from "../session/index.ts";
  * stored, read back, hashed, and their text extracted; the second checks the link again under the
  * Case lock and runs `add-evidence` with the upload, which adds it by the rule every channel uses
  * (cases/command.ts, `mapUploadedEvidence`). If anything after the reservation fails, the stored
- * bytes are deleted and the unconfirmed row is left for the worker's sweep.
+ * bytes are deleted and the unconfirmed row is left for the worker's sweep. Once the file is added,
+ * the Checks on its type run over the text extracted before the lock (docs/assisted-submission.md,
+ * Where Checks run); with Checks off none run, and a failure is logged while the file stays added.
  */
 const EMAIL_ADD_EVIDENCE_OPERATION = "email-add-evidence";
 
@@ -109,7 +114,7 @@ export async function emailAddEvidence(
 
   const stored = await putAndReadBack(executor.ports, reserved.key, file.body, contentType);
 
-  return runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
+  const recorded = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
     ctx.onRollback(() => ctx.ports.storage.delete(reserved.key));
     await check(ctx);
     await refuseArchived(ctx.tx, link.projectId);
@@ -140,4 +145,27 @@ export async function emailAddEvidence(
       name: added.document_name,
     };
   });
+  await checkUpload(executor, caller, link, recorded.documentVersionId).catch((error: unknown) =>
+    console.error("The added file's checks did not run.", cleanError(error)),
+  );
+  return recorded;
+}
+
+/** The Checks on an added file's type, on the link's Case, after its transaction committed. */
+async function checkUpload(
+  executor: ServiceDeps,
+  caller: CallerContext,
+  link: ResolvedLink,
+  documentVersionId: string,
+) {
+  const input = {
+    project_id: link.projectId,
+    case_id: link.caseId,
+    document_version_id: documentVersionId,
+  };
+  const planned = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
+    const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
+    return ceiling === "off" ? [] : planRuns(ctx.tx, input);
+  });
+  if (planned.length) await runPlanned(executor, caller, planned);
 }

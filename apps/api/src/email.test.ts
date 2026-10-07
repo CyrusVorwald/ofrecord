@@ -1,6 +1,12 @@
 import type { OutboundEmail } from "@ofrecord/ports";
 import type { ResolvedLink } from "@ofrecord/service";
-import { escapeHtml, type Person, sql } from "@ofrecord/service/testing";
+import {
+  escapeHtml,
+  type Person,
+  purchaseWithChecks,
+  sql,
+  yesNoCheck,
+} from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { pagePolicy } from "./pages.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
@@ -842,5 +848,122 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     expect(
       (await (await t.app.request(`/email/${secret}`)).text()).match(/name="outcome"/g),
     ).toBeTruthy();
+  });
+});
+
+/**
+ * A submit a Check holds, from the emailed page (docs/assisted-submission.md, Holding a submission;
+ * A3): the post comes back with the list and a group per held Check, a reason for each, and no
+ * script; the fixture adapter answers a quote without Acme with a concern.
+ */
+describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit", () => {
+  let t: TestApp;
+  let secret: string;
+  let caseId: string;
+  const held = "This cannot be submitted yet. 1 check needs a fix or a reason.";
+  /** The decision form's hidden fields and the reason, with `fields` beside them. */
+  const post = async (page: string, fields: [string, string][], rationale = "") => {
+    const form = /<form method="post" action="([^"#]+\/decide)[^"]*"[^>]*>([\s\S]*?)<\/form>/.exec(
+      page,
+    );
+    const hidden = [
+      ...(form?.[2] ?? "").matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g),
+    ].map((m) => [m[1] ?? "", m[2] ?? ""] as [string, string]);
+    return t.postForm(form?.[1] ?? "", [...hidden, ["rationale", rationale], ...fields]);
+  };
+  const history = () =>
+    t.harness.sql(
+      "admin",
+      async (tx) =>
+        (
+          await tx.execute(
+            sql`SELECT command, check_overrides FROM case_history WHERE case_id = ${caseId} ORDER BY sequence DESC LIMIT 1`,
+          )
+        ).rows as { command: string; check_overrides: { reason_kind: string; reason: string }[] }[],
+    );
+
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    await purchaseWithChecks(t.harness, {
+      documents: [
+        yesNoCheck("vendor-on-quote", [{ document: "quote" }, { field: "vendor" }], {
+          name: "Vendor on quote",
+          setting: "require",
+        }),
+      ],
+    });
+    // The harness's model finds the quote clear; the app's fixture adapter will not.
+    const started = await t.harness.purchaseToApproval({ vendor: "Northwind Held" });
+    caseId = started.case.id;
+    await t.harness.drain();
+    // A Return from the approver's emailed page is never held, and drops a reason sent with it.
+    const approval = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("Northwind Held")));
+    const page = await (await t.app.request(`/email/${approval}`)).text();
+    const forged = [`reason_kind_${caseId}`, "check_wrong"] as [string, string];
+    const returned = await post(page, [["outcome", "Return"], forged], "New quote.");
+    expect(returned.status).toBe(200);
+    expect((await history())[0]).toEqual({ command: "decide", check_overrides: [] });
+    await t.harness.drain();
+    secret = t.harness.linkIn(await messageTo(t, (m) => m.text.includes("returned"), "requester"));
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it("asks for a reason under the held check, marks Other without one, and records it", async () => {
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    const held422 = await post(page, [["outcome", "Submit"]]);
+    expect(held422.status).toBe(422);
+    const heldPage = await held422.text();
+    expect(heldPage).toContain(`>${held}</div>`);
+    expect(heldPage).toContain(">The check Vendor on quote found a concern.</p>");
+    const runId = /name="reason_kind_([0-9a-f-]{36})"/.exec(heldPage)?.[1] ?? "";
+    expect(
+      heldPage.match(new RegExp(`type="radio" name="reason_kind_${runId}"`, "g")),
+    ).toHaveLength(3);
+    expect(heldPage).toContain(`name="reason_${runId}"`);
+    expect(heldPage).not.toContain("<script");
+
+    const empty = await post(heldPage, [
+      ["outcome", "Submit"],
+      [`reason_kind_${runId}`, "other"],
+      [`reason_${runId}`, " "],
+    ]);
+    expect(empty.status).toBe(400);
+    const marked = await empty.text();
+    expect(marked).toMatch(
+      new RegExp(`id="check-reason-${runId}-error"[^>]*>Enter a reason\\.</p>`),
+    );
+    expect(marked).toContain(`aria-describedby="check-reason-${runId}-error" aria-invalid="true"`);
+    expect(marked).toContain(`value="other" checked`);
+    expect((await history())[0]?.check_overrides).toEqual([]);
+
+    // Another field's problem in the same answer stays above the form.
+    const both = await post(
+      heldPage,
+      [
+        ["outcome", "Submit"],
+        [`reason_kind_${runId}`, "other"],
+      ],
+      "x".repeat(10_001),
+    );
+    expect(both.status).toBe(400);
+    const shown = await both.text();
+    expect(shown).toMatch(/role="alert"[\s\S]*A reason is at most 10,000 characters\./);
+    expect(shown).toMatch(
+      new RegExp(`id="check-reason-${runId}-error"[^>]*>Enter a reason\\.</p>`),
+    );
+
+    const why = "Northwind is the trading name.";
+    const recorded = await post(marked, [
+      ["outcome", "Submit"],
+      [`reason_kind_${runId}`, "other"],
+      [`reason_${runId}`, why],
+    ]);
+    expect(recorded.status).toBe(200);
+    expect(await recorded.text()).toContain("Decision recorded");
+    expect((await history())[0]?.check_overrides).toEqual([
+      expect.objectContaining({ check_run_id: runId, reason_kind: "other", reason: why }),
+    ]);
   });
 });

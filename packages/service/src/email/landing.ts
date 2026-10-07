@@ -8,8 +8,15 @@ import {
   isPending,
   joinNames,
   preview,
+  requesterSummary,
 } from "@ofrecord/engine";
-import type { CommentRow, EvidenceKind, RequirementEvaluation } from "@ofrecord/schemas";
+import type {
+  CheckRunView,
+  CommentRow,
+  EvidenceKind,
+  HeldCheck,
+  RequirementEvaluation,
+} from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { threads } from "@ofrecord/schemas/comment-text";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
@@ -22,6 +29,8 @@ import { evidenceItems } from "../cases/evidence-items.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseFacts, readCaseHeading } from "../cases/summary.ts";
+import { heldCheck, holds, raised, standing, unique } from "../checks/hold.ts";
+import { storedRun } from "../checks/operations.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
 import { activeMembers, actorNames } from "../members.ts";
@@ -120,6 +129,11 @@ export interface LandingView {
   mayComment: boolean;
   /** Why this person cannot decide now, in the engine's words; absent when they can. */
   cannotDecide?: string;
+  /**
+   * A submission's Checks as their runs stand (A): the summary, and each run with how it would hold
+   * the submit, if it would; null for another kind, or when none has run.
+   */
+  checks: { summary: string; items: { run: CheckRunView; held: HeldCheck | null }[] } | null;
   signIn: {
     required: boolean;
     satisfied: boolean;
@@ -317,6 +331,7 @@ export async function emailLanding(
       upload,
       ...(await latestThreads(tx, link.caseId, now)),
       mayComment: ctx.permissions.project(link.projectId).has("project.write"),
+      checks: await submissionChecks(ctx, link, requirement.kind),
       ...(cannotDecide ? { cannotDecide } : {}),
       signIn: {
         required,
@@ -329,6 +344,26 @@ export async function emailLanding(
       },
     };
   });
+}
+
+/** The Checks of the link's Requirement when it is a submission, read only. */
+async function submissionChecks(
+  ctx: OperationContext,
+  link: ResolvedLink,
+  kind: string,
+): Promise<LandingView["checks"]> {
+  const scope = {
+    project_id: link.projectId,
+    case_id: link.caseId,
+    requirement_id: link.requirementId,
+  };
+  const found = kind === "submission" ? await standing(ctx, scope) : null;
+  const items = unique(found ?? []).flatMap((s) =>
+    s.run ? [{ run: s.run, held: holds(s) && raised(s.run) ? heldCheck(s.run) : null }] : [],
+  );
+  return items.length
+    ? { summary: requesterSummary(items.map((i) => storedRun(i.run))), items }
+    : null;
 }
 
 /**

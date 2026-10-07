@@ -43,6 +43,7 @@ export type NewRun = Omit<
   | "requirement_name"
   | "requester_sentence"
   | "reviewer_sentences"
+  | "override"
 > & { questions: Question[]; answers: Answer[] | null };
 
 /** The adapter, as it describes itself, and what bounds every call. */

@@ -1,10 +1,12 @@
 import { setTimeout as sleep } from "node:timers/promises";
+import { scriptedModel } from "@ofrecord/ports/testing";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { issueMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
+import { purchaseWithChecks, yesNoCheck } from "../testing/checks.ts";
 import {
   createHarness,
   type Harness,
@@ -582,5 +584,71 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         (d) => d.reason,
       ),
     ).toEqual(["used"]);
+  });
+
+  it("runs the checks on the file's type once it is added, lists them on the page, and runs none with checks off", async () => {
+    await purchaseWithChecks(h, {
+      quote: [
+        yesNoCheck("quote-names-vendor", [{ document: "quote" }], {
+          name: "Vendor on quote",
+          setting: "require",
+        }),
+      ],
+    });
+    h.useModel(
+      scriptedModel({
+        answers: { "quote-names-vendor": { type: "yes_no", yes: 0.1, confidence: 0.9 } },
+      }),
+    );
+    const { link, secret } = await submissionLink();
+    const added = await h.service.emailAddEvidence(link, {
+      file: file("Quote from Northwind."),
+      documentTypeSlug: "quote",
+    });
+    const runs = () =>
+      h.sql("admin", (tx) =>
+        rows<{
+          id: string;
+          case_id: string;
+          moment: string;
+          channel: string;
+          inputs: { ref: { document_version_ids?: string[] } }[];
+        }>(
+          tx,
+          sql`SELECT id, case_id, moment, channel, inputs FROM check_runs WHERE case_id = ${link.caseId} ORDER BY id`,
+        ),
+      );
+    const [run] = await runs();
+    expect(run).toMatchObject({ case_id: link.caseId, moment: "upload", channel: "email" });
+    expect(run?.inputs[0]?.ref.document_version_ids).toEqual([added.documentVersionId]);
+    const page = await h.service.emailLanding(link, secret);
+    expect(page.checks).toMatchObject({
+      summary: "Before you submit: 1 thing a reviewer may send back.",
+      items: [
+        {
+          run: { id: run?.id },
+          held: {
+            check_run_id: run?.id,
+            check_name: "Vendor on quote",
+            sentence: "The check Vendor on quote found a concern.",
+            prompt:
+              "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
+          },
+        },
+      ],
+    });
+
+    h.useModel({});
+    await h.service.emailAddEvidence(link, {
+      file: file("Justification.", "text/plain", "why.txt"),
+      documentTypeSlug: "justification",
+    });
+    await h.service.emailAddEvidence(link, {
+      file: file("Quote from Acme."),
+      documentTypeSlug: "quote",
+    });
+    expect(await runs()).toHaveLength(1);
+    expect((await h.service.emailLanding(link, secret)).checks).toBeNull();
+    h.useModel(scriptedModel());
   });
 });

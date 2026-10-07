@@ -18,7 +18,14 @@ import { type Context, type Env, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { type Caller, callerFrom, emailCaller } from "./caller.ts";
-import { decidedPage, landingPage, rejectionPage, signInPage, type Typed } from "./email-pages.ts";
+import {
+  decidedPage,
+  type GivenReason,
+  landingPage,
+  rejectionPage,
+  signInPage,
+  type Typed,
+} from "./email-pages.ts";
 import { notice, type PageStatus } from "./pages.ts";
 
 /**
@@ -56,17 +63,75 @@ const formOf = (c: Context, options?: { all: true }) =>
 
 /**
  * The fields a decision form sends; a repeated `evidence_id`, the items the page showed, arrives as
- * a list.
+ * a list. A held Check's group sends `reason_kind_<run>` when a reason is chosen and `reason_<run>`.
  */
 async function formFields(c: Context) {
   const body = await formOf(c, { all: true });
   const text = (v: unknown) => (typeof v === "string" ? v : undefined);
   const list = (v: unknown) =>
     (Array.isArray(v) ? v : v === undefined ? [] : [v]).filter((x) => typeof x === "string");
+  const runIds = new Set(
+    Object.keys(body).flatMap((k) => /^reason_(?:kind_)?([0-9a-f-]{36})$/.exec(k)?.[1] ?? []),
+  );
   return {
     outcome: text(body.outcome)?.trim() ?? "",
     rationale: text(body.rationale) ?? "",
     evidenceIds: list(body.evidence_id),
+    reasons: [...runIds].map((runId): GivenReason => {
+      const kind = text(body[`reason_kind_${runId}`]);
+      return { runId, ...(kind ? { kind } : {}), reason: text(body[`reason_${runId}`]) ?? "" };
+    }),
+  };
+}
+
+type DecisionFields = Awaited<ReturnType<typeof formFields>>;
+
+/** The reasons chosen past held Checks; the service keeps them only on a submit. */
+const reasonsSent = (fields: DecisionFields) =>
+  fields.reasons.flatMap((r) =>
+    r.kind ? [{ check_run_id: r.runId, reason_kind: r.kind, reason: r.reason }] : [],
+  );
+
+/** The decision the form posts, on the link's own Requirement. */
+function decideBody(link: ResolvedLink, fields: DecisionFields, overrides: unknown[]) {
+  const rationale = fields.rationale.trim();
+  return {
+    project_id: link.projectId,
+    case_id: link.caseId,
+    requirement_id: link.requirementId,
+    outcome: fields.outcome,
+    ...(rationale ? { rationale } : {}),
+    ...(fields.evidenceIds.length ? { evidence_ids: fields.evidenceIds } : {}),
+    ...(overrides.length ? { check_overrides: overrides } : {}),
+  };
+}
+
+/**
+ * What a refused decision shows again: the reason typed and why; and for a submit the Checks held,
+ * the reasons given, with each problem beside its field in place of the alert.
+ */
+function refusedDecision(
+  fields: DecisionFields,
+  sent: { check_run_id: string }[],
+  message: string,
+  error: ServiceError,
+): Typed {
+  const code = (error.details.refusal as { code?: string } | undefined)?.code ?? "";
+  const issues = (error.details.issues as { path: unknown[]; message: string }[] | undefined) ?? [];
+  const problems: Record<string, string> = {};
+  // The issues no reason's field shows stay above the form.
+  const rest: string[] = [];
+  for (const i of issues) {
+    const runId = i.path[0] === "check_overrides" ? sent[Number(i.path[1])]?.check_run_id : null;
+    if (runId) problems[runId] = i.message;
+    else rest.push(i.message);
+  }
+  const shown = issues.length ? rest.join(" ") : message;
+  const held = rest.length < issues.length || code === "check-held" || code === "check-stale";
+  return {
+    rationale: fields.rationale,
+    ...(shown ? { refusal: { code, message: shown } } : {}),
+    ...(held ? { checks: { given: fields.reasons, problems } } : {}),
   };
 }
 
@@ -214,24 +279,17 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         "Nothing was recorded. Go back and press one of the buttons.",
       );
     }
-    const rationale = fields.rationale.trim();
+    const overrides = reasonsSent(fields);
     try {
-      await service.execute("decide", emailCaller(link, signedIn), {
-        project_id: link.projectId,
-        case_id: link.caseId,
-        requirement_id: link.requirementId,
-        outcome: fields.outcome,
-        ...(rationale ? { rationale } : {}),
-        ...(fields.evidenceIds.length ? { evidence_ids: fields.evidenceIds } : {}),
-      });
+      await service.execute(
+        "decide",
+        emailCaller(link, signedIn),
+        decideBody(link, fields, overrides),
+      );
     } catch (error) {
-      return formRefused(c, o, "Nothing was recorded", error, (message, refused) => ({
-        rationale: fields.rationale,
-        refusal: {
-          code: (refused.details.refusal as { code?: string } | undefined)?.code ?? "",
-          message,
-        },
-      }));
+      return formRefused(c, o, "Nothing was recorded", error, (message, refused) =>
+        refusedDecision(fields, overrides, message, refused),
+      );
     }
     // The decision is recorded: a page that cannot be shown must not say it was not.
     try {

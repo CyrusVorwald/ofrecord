@@ -6,7 +6,7 @@ import {
   reviewerSentences,
   type StoredRun,
 } from "@ofrecord/engine";
-import type { CheckRunView } from "@ofrecord/schemas";
+import type { CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
 import { notFound, refused } from "../errors.ts";
@@ -45,12 +45,22 @@ const runColumns = sql`r.id, r.project_id, r.process_id, r.process_version_id, r
   r.sampled, r.adapter, r.model_name, r.model_version, r.input_units, r.output_units, r.latency_ms, r.channel,
   r.created_by_actor_id AS asked_by_actor_id, r.created_at, pv.version_number AS check_version, cr.requirement_id,
   COALESCE((SELECT q->>'name' FROM jsonb_array_elements(pv.definition->'requirements') q WHERE q->>'id' = cr.requirement_id),
-           cr.spec->>'name') AS requirement_name`;
-const runsFrom = sql`check_runs r JOIN process_versions pv ON pv.id = r.process_version_id
-  LEFT JOIN case_requirements cr ON cr.id = r.case_requirement_id`;
+           cr.spec->>'name') AS requirement_name,
+  CASE WHEN ov.id IS NULL THEN NULL ELSE jsonb_build_object('history_id', ov.id, 'actor_id', ov.actor_id,
+    'actor_name', oa.display_name, 'reason_kind', ov.o->>'reason_kind', 'reason', ov.o->'reason') END AS override`;
+/** The runs, each with the newest reason a submit recorded against it by `asOf`. */
+const runsFrom = (
+  asOf?: Date,
+) => sql`check_runs r JOIN process_versions pv ON pv.id = r.process_version_id
+  LEFT JOIN case_requirements cr ON cr.id = r.case_requirement_id
+  LEFT JOIN LATERAL (SELECT h.id, h.actor_id, o FROM case_history h, jsonb_array_elements(h.check_overrides) o
+                      WHERE h.case_id = r.case_id AND o->>'check_run_id' = r.id::text
+                        AND (${asOf ?? null}::timestamptz IS NULL OR h.occurred_at <= ${asOf ?? null}::timestamptz)
+                      ORDER BY h.sequence DESC LIMIT 1) ov ON true
+  LEFT JOIN actors oa ON oa.id = ov.actor_id`;
 
 /** A stored run as the engine's sentences read it. */
-const storedRun = (row: Row): StoredRun => ({
+export const storedRun = (row: Row): StoredRun => ({
   name: row.check_snapshot.name,
   advice: row.check_snapshot.advice,
   settingInForce: row.setting_in_force,
@@ -61,6 +71,15 @@ const storedRun = (row: Row): StoredRun => ({
   cut: row.inputs.some((i) => i.cut),
   document: row.inputs.find((i) => i.source === "document_text")?.label,
   compared: row.compared,
+  ...(row.override
+    ? {
+        override: {
+          person: row.override.actor_name,
+          reasonKind: row.override.reason_kind,
+          reason: row.override.reason,
+        },
+      }
+    : {}),
 });
 
 const viewOf = (row: Row): CheckRunView => {
@@ -74,10 +93,10 @@ const viewOf = (row: Row): CheckRunView => {
 };
 
 /** The runs with `ids` the caller reads, in that order. */
-async function viewsOf(tx: Tx, ids: string[]): Promise<CheckRunView[]> {
+export async function viewsOf(tx: Tx, ids: string[]): Promise<CheckRunView[]> {
   const found = await rows<Row>(
     tx,
-    sql`SELECT ${runColumns} FROM ${runsFrom} WHERE r.id = ANY(${uuidArray(ids)})`,
+    sql`SELECT ${runColumns} FROM ${runsFrom()} WHERE r.id = ANY(${uuidArray(ids)})`,
   );
   return ids.flatMap((id) => {
     const row = found.find((r) => r.id === id);
@@ -86,37 +105,32 @@ async function viewsOf(tx: Tx, ids: string[]): Promise<CheckRunView[]> {
 }
 
 /**
- * The newest run the caller may answer instead of asking again: a run that answered, of the same
- * Check version, inputs, adapter, model version, and setting in force, for the same Case, or by the
- * same Actor on no Case.
- * Exported for A4's hold before a submit, which looks runs up as `run-checks` does.
- * @public
+ * The newest run that counts for a planned Check: of the same Check version, inputs, and setting in
+ * force, for the same Case, or by the same Actor on no Case. Given the adapter's `description`, the
+ * newest the caller may answer instead of asking again: one that answered, by that adapter and
+ * model version.
  */
-export async function reusable(
+export async function newestRun(
   tx: Tx,
   planned: Planned,
   actorId: string,
-  { description, ceiling }: Pick<Asking, "description" | "ceiling">,
+  { ceiling, description }: { ceiling: ChecksCeiling; description?: Asking["description"] },
 ): Promise<string | null> {
   const found = await one<{ id: string }>(
     tx,
     sql`SELECT id FROM check_runs
          WHERE project_id = ${planned.projectId} AND check_id = ${planned.check.id}
            AND process_version_id = ${planned.processVersionId} AND input_hash = ${planned.inputHash}
-           AND adapter = ${description.adapter} AND model_version = ${description.model.version}
-           AND setting_in_force = ${inForce(planned.check, ceiling)} AND result IN ('clear', 'concern', 'unsure')
+           AND setting_in_force = ${inForce(planned.check, ceiling)}
            AND ((case_id IS NULL AND created_by_actor_id = ${actorId}) OR case_id = ${planned.caseId}::uuid)
+           ${description ? sql`AND adapter = ${description.adapter} AND model_version = ${description.model.version} AND result IN ('clear', 'concern', 'unsure')` : sql``}
          ORDER BY id DESC LIMIT 1`,
   );
   return found?.id ?? null;
 }
 
-/**
- * Writes new runs as the caller, now, and announces each that belongs to a Case. Answers their ids.
- * Exported for A4's hold before a submit, which writes runs as `run-checks` does.
- * @public
- */
-export async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string[]> {
+/** Writes new runs as the caller, now, and announces each that belongs to a Case. Answers their ids. */
+async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string[]> {
   const rows = runs.map((run) => ({ ...run, id: uuidv7() }));
   const json = (value: unknown) => (value === null ? null : jsonb(value));
   if (rows.length > 0)
@@ -154,10 +168,14 @@ interface Lookup {
 
 /**
  * `checks-unavailable` without an adapter or at `off`; else the stored run each planned Check may
- * reuse, and `checks-limited` when the Actor's runs of the last minute and those still to ask pass
- * the limit, before any call.
+ * reuse, and, `limited`, `checks-limited` when the Actor's runs asked while filling a Form in the
+ * last minute and those still to ask pass the limit, before any call.
  */
-async function lookup(ctx: OperationContext, planned: Planned[]): Promise<Lookup> {
+async function lookup(
+  ctx: OperationContext,
+  planned: Planned[],
+  limited: boolean,
+): Promise<Lookup> {
   const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
   if (ceiling === "off")
     throw refused({
@@ -168,13 +186,15 @@ async function lookup(ctx: OperationContext, planned: Planned[]): Promise<Lookup
   const description = model.describe();
   const stored: (string | null)[] = [];
   for (const p of planned)
-    stored.push(await reusable(ctx.tx, p, ctx.actor.id, { description, ceiling }));
-  const counted = await one<{ n: number }>(
-    ctx.tx,
-    sql`SELECT count(*)::int AS n FROM check_runs
-         WHERE created_by_actor_id = ${ctx.actor.id} AND created_at > ${ctx.now}::timestamptz - interval '60 seconds'`,
-  );
-  if ((counted?.n ?? 0) + stored.filter((id) => id === null).length > CHECK_RUNS_PER_MINUTE)
+    stored.push(await newestRun(ctx.tx, p, ctx.actor.id, { description, ceiling }));
+  const counted = limited
+    ? await one<{ n: number }>(
+        ctx.tx,
+        sql`SELECT count(*)::int AS n FROM check_runs WHERE created_by_actor_id = ${ctx.actor.id} AND moment = 'filling'
+             AND created_at > ${ctx.now}::timestamptz - interval '60 seconds'`,
+      )
+    : undefined;
+  if (counted && counted.n + stored.filter((id) => id === null).length > CHECK_RUNS_PER_MINUTE)
     throw refused({
       code: "checks-limited",
       message: "Checks ran too often. Try again in a minute.",
@@ -215,14 +235,16 @@ async function written(ctx: OperationContext, asked: Asked[]): Promise<CheckRunV
 
 /**
  * Runs planned Checks as `run-checks` does, the lookup and the write in transactions of their own
- * and the calls between them.
+ * and the calls between them; unlimited for a submit's runs and a file's, which their scope bounds.
  */
 export async function runPlanned(
   deps: ServiceDeps,
   caller: CallerContext,
   planned: Planned[],
 ): Promise<CheckRunView[]> {
-  const found = await runAs(deps, caller, contracts.runChecks.name, (ctx) => lookup(ctx, planned));
+  const found = await runAs(deps, caller, contracts.runChecks.name, (ctx) =>
+    lookup(ctx, planned, false),
+  );
   const asked = await askAll(planned, found);
   return runAs(deps, caller, contracts.runChecks.name, (ctx) => written(ctx, asked));
 }
@@ -234,7 +256,7 @@ const runChecks = implement(contracts.runChecks, {
       ctx.require("project.write", input.project_id);
       refuseIfArchived(await readProject(ctx.tx, input.project_id, { lock: false, visible: true }));
       const planned = await planRuns(ctx.tx, input);
-      return { planned, found: await lookup(ctx, planned) };
+      return { planned, found: await lookup(ctx, planned, true) };
     });
     return askAll(planned, found);
   },
@@ -258,7 +280,7 @@ const listCheckRuns = implement(contracts.listCheckRuns, {
       input,
       contracts.listCheckRuns.name,
       sql`r.id`,
-      (p) => sql`SELECT ${runColumns} FROM ${runsFrom}
+      (p) => sql`SELECT ${runColumns} FROM ${runsFrom(input.as_of)}
          WHERE r.project_id = ${input.project_id}
            AND (${input.case_id ?? null}::uuid IS NULL OR r.case_id = ${input.case_id ?? null}::uuid)
            AND (${input.requirement_id ?? null}::text IS NULL OR cr.requirement_id = ${input.requirement_id ?? null})
@@ -274,7 +296,7 @@ const getCheckRun = implement(contracts.getCheckRun, {
   async handler(ctx, input) {
     const row = await one<Row>(
       ctx.tx,
-      sql`SELECT ${runColumns} FROM ${runsFrom}
+      sql`SELECT ${runColumns} FROM ${runsFrom(input.as_of)}
            WHERE r.id = ${input.check_run_id} AND r.project_id = ${input.project_id} AND ${recordedBy(input.as_of)}`,
     );
     if (!row) throw notFound("That check run was not found.");

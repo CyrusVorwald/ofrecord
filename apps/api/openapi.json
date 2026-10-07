@@ -1593,6 +1593,44 @@
               "null"
             ]
           },
+          "override": {
+            "properties": {
+              "actor_id": {
+                "type": "string"
+              },
+              "actor_name": {
+                "type": "string"
+              },
+              "history_id": {
+                "type": "string"
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason_kind": {
+                "enum": [
+                  "check_wrong",
+                  "fix_later",
+                  "other"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "history_id",
+              "actor_id",
+              "actor_name",
+              "reason_kind",
+              "reason"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "process_id": {
             "type": "string"
           },
@@ -1722,7 +1760,8 @@
           "requirement_id",
           "requirement_name",
           "requester_sentence",
-          "reviewer_sentences"
+          "reviewer_sentences",
+          "override"
         ],
         "type": "object"
       },
@@ -3195,6 +3234,58 @@
           "object",
           "null"
         ]
+      },
+      "HeldCheck": {
+        "properties": {
+          "check_id": {
+            "type": "string"
+          },
+          "check_name": {
+            "type": "string"
+          },
+          "check_run_id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirement_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "enum": [
+              "concern",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "sentence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check_run_id",
+          "check_id",
+          "check_name",
+          "requirement_id",
+          "requirement_name",
+          "result",
+          "sentence",
+          "prompt"
+        ],
+        "type": "object"
       },
       "HistoryChange": {
         "oneOf": [
@@ -4990,6 +5081,8 @@
               "blocked",
               "blocking-findings",
               "case-ended",
+              "check-held",
+              "check-stale",
               "checks-ceiling-above-profile",
               "checks-limited",
               "checks-unavailable",
@@ -5053,6 +5146,12 @@
       },
       "RefusedError": {
         "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/HeldCheck"
+            },
+            "type": "array"
+          },
           "error": {
             "properties": {
               "code": {
@@ -15823,6 +15922,36 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "check_overrides": {
+                    "items": {
+                      "properties": {
+                        "check_run_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "reason": {
+                          "maxLength": 2000,
+                          "type": "string"
+                        },
+                        "reason_kind": {
+                          "enum": [
+                            "check_wrong",
+                            "fix_later",
+                            "other"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "check_run_id",
+                        "reason_kind"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  },
                   "intake_form_response_id": {
                     "format": "uuid",
                     "type": "string"
@@ -15924,7 +16053,7 @@
                 }
               }
             },
-            "description": "The caller does not hold the permission this needs. A form post came from another site."
+            "description": "The caller does not hold the permission this needs. Only a person can submit past a check. A form post came from another site."
           },
           "404": {
             "content": {
@@ -15985,12 +16114,15 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "Starting a case under {process} {difference}",
+        "x-ofrecord-confirmation": "Starting a case under {process} {difference} {overrides}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
+          "check-held",
+          "check-stale",
           "project-archived"
         ],
-        "x-ofrecord-tier": 2
+        "x-ofrecord-tier": 2,
+        "x-ofrecord-tier-with-check-overrides": 4
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}": {
@@ -17426,6 +17558,36 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "check_overrides": {
+                    "items": {
+                      "properties": {
+                        "check_run_id": {
+                          "format": "uuid",
+                          "type": "string"
+                        },
+                        "reason": {
+                          "maxLength": 2000,
+                          "type": "string"
+                        },
+                        "reason_kind": {
+                          "enum": [
+                            "check_wrong",
+                            "fix_later",
+                            "other"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "check_run_id",
+                        "reason_kind"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  },
                   "evidence_ids": {
                     "items": {
                       "format": "uuid",
@@ -17528,7 +17690,7 @@
                 }
               }
             },
-            "description": "The caller does not hold the permission this needs. A form post came from another site."
+            "description": "The caller does not hold the permission this needs. Only a person can submit past a check. A form post came from another site."
           },
           "404": {
             "content": {
@@ -17589,7 +17751,7 @@
         "tags": [
           "cases"
         ],
-        "x-ofrecord-confirmation": "{outcome} {difference}",
+        "x-ofrecord-confirmation": "{outcome} {difference} {overrides}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
           "not-a-person",
@@ -17607,10 +17769,13 @@
           "evidence-missing",
           "no-policy-version",
           "case-ended",
+          "check-held",
+          "check-stale",
           "project-archived"
         ],
         "x-ofrecord-tier": 4,
-        "x-ofrecord-tier-by-requirement-kind": true
+        "x-ofrecord-tier-by-requirement-kind": true,
+        "x-ofrecord-tier-with-check-overrides": 4
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/evidence": {

@@ -95,6 +95,8 @@ const schemasOwned: Record<string, string> = {
   caseSorts: "The orders list-cases offers; a View stores one as JSON under its own schema.",
   caseStates: "finalStates, which is bound, with active first.",
   caseViewColumns: "A View's columns, stored as JSON under the View's own schema.",
+  checkOverrideReasonKinds:
+    "Stored inside case_history.check_overrides as JSON the service alone writes, read by StoredCheckOverride.",
   comparisons: "Part of the Process definition, stored as JSON under its own schema.",
   countedAttributeTypes:
     "The types the service holds to one value or makes several (`holdsOne` and Choices in records), which the web reads to offer Multiple values; nothing stores them.",

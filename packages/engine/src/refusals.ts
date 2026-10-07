@@ -1,8 +1,17 @@
 import type { Refusal, RequirementStatus } from "@ofrecord/schemas";
-import { formatDate, joinNames, lower } from "./text.ts";
+import { count, formatDate, joinNames, lower } from "./text.ts";
 
 /** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
 export const refusals = {
+  /** A submit that `require` Checks hold (A; docs/assisted-submission.md, Holding a submission). */
+  checkHeld: (n: number): Refusal => ({
+    code: "check-held",
+    message: `This cannot be submitted yet. ${count(n, "check")} ${n === 1 ? "needs" : "need"} a fix or a reason.`,
+  }),
+  checkStale: (): Refusal => ({
+    code: "check-stale",
+    message: "This changed after it was checked. Check it again.",
+  }),
   ended: (state: string, at: Date): Refusal => ({
     code: "case-ended",
     message: `This case ended on ${formatDate(at)} as ${state}.`,

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECK_ADVICE,
+  heldPrompt,
+  heldSentence,
+  overrideConfirmation,
   requesterSentence,
   requesterSummary,
   reviewerSentences,
@@ -121,5 +124,63 @@ describe("the line above the submit button", () => {
     expect(requesterSummary([run({ result: "concern" }), run({ result: "concern" })])).toBe(
       "Before you submit: 2 things a reviewer may send back.",
     );
+  });
+});
+
+describe("a held submit", () => {
+  it("tells the requester what holds it, a missing input as a check that could not run", () => {
+    const concern = run({ result: "concern", settingInForce: "require" });
+    expect(heldSentence(concern)).toBe("The check Vendor on the quote found a concern.");
+    const missing = { result: "unavailable", unavailableReason: "input_missing" } as const;
+    expect(heldSentence(run({ ...missing, settingInForce: "require" }))).toBe(
+      "A check could not run. Give a reason to submit without it.",
+    );
+    // The prompt asks for a reason wherever the sentence does not already.
+    const prompt =
+      "Fix this, or give a reason to submit anyway. The reviewer will see your reason.";
+    const away = (unavailableReason: "no_text" | "timeout" | "input_missing") =>
+      heldPrompt(run({ result: "unavailable", unavailableReason, settingInForce: "require" }));
+    expect([heldPrompt(concern), away("no_text"), away("timeout"), away("input_missing")]).toEqual([
+      prompt,
+      prompt,
+      null,
+      null,
+    ]);
+  });
+
+  it("confirms each check it submits past, with the reason as written", () => {
+    expect(
+      overrideConfirmation([
+        { name: "Vendor on the quote", reasonKind: "check_wrong" },
+        { name: "Total", reasonKind: "other", reason: "Trades as Acme" },
+        { name: "Signature", reasonKind: "fix_later", reason: "Monday!" },
+      ]),
+    ).toBe(
+      "This submits past the check Vendor on the quote. Reason: The check is wrong. This submits past the check Total. Reason: Other. Trades as Acme This submits past the check Signature. Reason: Fixing it later. Monday!",
+    );
+    expect(overrideConfirmation([])).toBe("");
+  });
+
+  it("shows the reviewer who submitted past a concern or a check that could not run, and why", () => {
+    const override = {
+      person: "Riley Requester",
+      reasonKind: "other",
+      reason: "Trades as Acme.",
+    } as const;
+    expect(reviewerSentences(run({ result: "concern", override }))).toEqual([
+      "The check Vendor on the quote found a concern. Confidence 92%.",
+      "Riley Requester submitted despite this concern. Reason: Other. Trades as Acme.",
+    ]);
+    expect(
+      reviewerSentences(
+        run({
+          result: "unavailable",
+          override: { ...override, reasonKind: "fix_later", reason: null },
+        }),
+      ),
+    ).toEqual([
+      "The check Vendor on the quote could not run when this was submitted.",
+      "Riley Requester submitted without this check. Reason: Fixing it later.",
+    ]);
   });
 });

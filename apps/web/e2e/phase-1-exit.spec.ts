@@ -8,7 +8,7 @@ import { type APIRequestContext, devices, type Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { type MailpitSummary, message, search } from "./support/mailpit.ts";
+import { type MailpitSummary, magicLink, message, search } from "./support/mailpit.ts";
 import { pollOptions } from "./support/poll.ts";
 import { submitDocuments } from "./support/purchase.ts";
 import { signedInPage, signIn } from "./support/session.ts";
@@ -224,9 +224,7 @@ test("a new organization runs a purchase request through to an audit package", a
         }, pollOptions)
         .toBe(1);
       const mail = await message(inbox, (sent[0] as MailpitSummary).ID);
-      const link = /(https?:\/\/[^\s<>"]+?\/email\/[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(
-        mail.Text,
-      )?.[1];
+      const link = magicLink(mail.Text);
       expect(link, "the email carries the link").toBeTruthy();
 
       const phone = await browser.newContext({

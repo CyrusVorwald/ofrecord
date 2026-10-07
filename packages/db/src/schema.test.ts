@@ -175,9 +175,9 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     );
   });
 
-  it("numbers history without gaps and keeps the Case's version current", async () => {
+  it("numbers history without gaps, keeps the Case's version current, and holds its run record", async () => {
     const [p] = fx.A.projects;
-    const append = (sequence: number) =>
+    const append = (sequence: number, extra: Record<string, unknown> = {}) =>
       adminA().insert("case_history", {
         id: uuidv7(),
         organization_id: fx.A.id,
@@ -187,11 +187,13 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         sequence,
         command: "reevaluate",
         actor_id: fx.A.adminActorId,
+        subject_actor_id: fx.A.adminActorId,
         authority: "system",
         channel: "system",
         requirement_statuses_before: {},
         requirement_statuses_after: {},
         created_by_actor_id: fx.A.adminActorId,
+        ...extra,
       });
     const version = async () =>
       (
@@ -204,6 +206,9 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await append(2)).toBe("23514");
     expect(await append(3)).toBeNull();
     expect(await version()).toBe("3");
+    // Overrides are a list, and the Actor whose session ran the command is one of the Organization's.
+    expect(await append(4, { check_overrides: { reason_kind: "other" } })).toBe("23514");
+    expect(await append(4, { subject_actor_id: uuidv7() })).toBe("23503");
   });
 
   it("allows one system Actor per Organization", async () => {
@@ -289,6 +294,7 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
         sequence: ++sequence,
         command: "reevaluate",
         actor_id: actorId,
+        subject_actor_id: actorId,
         authority: "system",
         channel: "system",
         idempotency_key: "same-key",

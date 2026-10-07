@@ -38,6 +38,10 @@ export async function search(url: string, query: string): Promise<MailpitSummary
   return found.messages ?? [];
 }
 
+/** The emailed page's link in a message's text, if it carries one. */
+export const magicLink = (text: string) =>
+  /(https?:\/\/[^\s<>"]+?\/email\/[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(text)?.[1];
+
 export function message(url: string, id: string): Promise<MailpitMessage> {
   return read<MailpitMessage>(`${trim(url)}/api/v1/message/${encodeURIComponent(id)}`);
 }

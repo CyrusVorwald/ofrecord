@@ -160,6 +160,12 @@ export const caseHistory = pgTable(
     idempotencyKey: text("idempotency_key"),
     /** What the engine recorded with the command and needs back on reload (HistoryDetail in schemas). */
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),
+    /** A: the `require` Check runs a submit rested on. */
+    checkRunIds: uuid("check_run_ids").array().notNull().default(emptyUuidArray),
+    /** A: each run a submit went past, with the reason (StoredCheckOverride in schemas). */
+    checkOverrides: jsonb("check_overrides").$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    /** A: the Actor whose session and grants the command ran under, beside `actor_id`, who issued it. */
+    subjectActorId: uuid("subject_actor_id").notNull(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -171,8 +177,10 @@ export const caseHistory = pgTable(
       c.ref(t.processVersionId, (): Scoped => processVersions),
       c.actor(t.actorId),
       c.actor(t.onBehalfOfActorId),
+      c.actor(t.subjectActorId),
       c.oneOf(t.command, commands),
       c.check("sequence", sql`${t.sequence} >= 1`),
+      c.check("check_overrides", sql`jsonb_typeof(${t.checkOverrides}) = 'array'`),
       c.unique(t.caseId, t.sequence),
       /** Keys are per Actor and Organization (docs/api-surface.md). */
       uniqueIndex("case_history_idempotency_key_unique")

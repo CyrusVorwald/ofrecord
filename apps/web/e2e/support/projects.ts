@@ -1,5 +1,6 @@
-import type { CaseDetail } from "@ofrecord/schemas";
+import type { CaseDetail, ProcessDefinition } from "@ofrecord/schemas";
 import type { APIRequestContext } from "@playwright/test";
+import type { Page } from "../../src/lib/collections.ts";
 import { api } from "./api.ts";
 
 /**
@@ -16,6 +17,40 @@ export async function projectWithTemplate(
   });
   await calls.post(`/api/v1/projects/${id}/enable-template`, { template: "purchase-request" });
   return { id, slug };
+}
+
+/** Grants the active Member with `email` the Role named `role` in a project. */
+export async function grantRole(
+  ctx: APIRequestContext,
+  email: string,
+  role: string,
+  projectId: string,
+): Promise<void> {
+  const calls = api(ctx);
+  const members = await calls.get<Page<{ id: string; email: string }>>("/api/v1/members?limit=200");
+  const roles = await calls.get<Page<{ id: string; name: string }>>("/api/v1/roles?limit=200");
+  await calls.post("/api/v1/role-grants", {
+    member_id: members.items.find((m) => m.email === email)?.id,
+    role_id: roles.items.find((r) => r.name === role)?.id,
+    project_id: projectId,
+  });
+}
+
+/** Saves a new version of the project's process with `slug`, its current definition changed by `edit`. */
+export async function saveDefinition(
+  ctx: APIRequestContext,
+  projectId: string,
+  slug: string,
+  edit: (current: ProcessDefinition) => ProcessDefinition,
+): Promise<void> {
+  const calls = api(ctx);
+  const base = `/api/v1/projects/${projectId}/processes`;
+  const processes = await calls.get<Page<{ id: string; slug: string }>>(`${base}?limit=200`);
+  const id = processes.items.find((p) => p.slug === slug)?.id;
+  const read = await calls.get<{ current_version: { definition: ProcessDefinition } }>(
+    `${base}/${id}`,
+  );
+  await calls.post(`${base}/${id}/versions`, { definition: edit(read.current_version.definition) });
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   historyLabels,
   preview,
   refusals,
+  requirementSpecOf,
   run,
 } from "@ofrecord/engine";
 import {
@@ -36,6 +37,14 @@ import { fileName } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import {
+  type Held,
+  holdUnderLock,
+  overridesConfirmed,
+  prepareHold,
+  type Refuse,
+  type RunsInput,
+} from "../checks/hold.ts";
 import {
   pendingUpload,
   type ReadBack,
@@ -221,7 +230,8 @@ async function readUpload(
     ctx.require("project.write", input.project_id);
     const actor = actorFor(ctx, input.project_id);
     const denied = addFileRefusal(loaded.state, input.requirement_id, actor, ctx.clock.now());
-    if (denied) throw refusedWithAudit(ctx, loaded.row.id, "add-evidence", denied);
+    if (denied)
+      throw refusedWithAudit(ctx, { kind: "case", id: loaded.row.id }, "add-evidence", denied);
     const upload = await one<{ storage_key: string; content_type: string }>(
       ctx.tx,
       sql`SELECT storage_key, content_type FROM pending_uploads
@@ -515,14 +525,18 @@ function previewAnswer(
   };
 }
 
-/** A refused command rolls back and is audited in a fresh transaction (docs/security.md, `command_refused`). */
-function refusedWithAudit(
+/**
+ * A refused command rolls back and is audited in a fresh transaction (docs/security.md,
+ * `command_refused`), about its Case, or its Process for a `start-case` with no Case yet.
+ */
+export function refusedWithAudit(
   ctx: OperationContext,
-  caseId: string,
+  subject: { kind: "case" | "process"; id: string },
   command: string,
   refusal: Refusal,
+  details?: Record<string, unknown>,
 ): ServiceError {
-  const error = refused(refusal);
+  const error = refused(refusal, details);
   const scope = scopeOf(ctx);
   const { channel, session } = ctx;
   error.afterRollback = (runIn) =>
@@ -531,8 +545,8 @@ function refusedWithAudit(
         kind: "command_refused",
         actorId: scope.actorId,
         channel,
-        subjectKind: "case",
-        subjectId: caseId,
+        subjectKind: subject.kind,
+        subjectId: subject.id,
         detail: { command, code: refusal.code, message: refusal.message },
       });
     });
@@ -614,8 +628,9 @@ export async function runCaseCommand(
   await refuseStaleVersion(ctx, loaded, request.expectedVersion, now);
   // Authority before the body is read: a caller without it learns nothing the body names, and a
   // refusal the mapper composes is audited as the engine's are.
-  const refuse = (refusal: Refusal) =>
-    ctx.dryRun ? refused(refusal) : refusedWithAudit(ctx, loaded.row.id, command.name, refusal);
+  const subject = { kind: "case" as const, id: loaded.row.id };
+  const refuse: Refuse = (refusal, details) =>
+    ctx.dryRun ? refused(refusal) : refusedWithAudit(ctx, subject, command.name, refusal, details);
   const denied = commandAuthority({ state: loaded.state, actor }, command.name);
   if (denied) throw refuse(denied);
   const mapped = await command
@@ -641,6 +656,7 @@ export async function runCaseCommand(
   }
   const result = run(state, mapped.input, actor, now);
   if (!result.ok) throw refuse(result.refusal);
+  const checks = await command.hold?.(ctx, request, state, refuse);
   if (mapped.unchanged || !result.changed) return withoutEntry(ctx, loaded, mapped, result, now);
   const historyId = uuidv7();
   const xid = await persistResult({
@@ -654,6 +670,7 @@ export async function runCaseCommand(
     ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
     now,
     ...(mapped.afterPersist ? { afterPersist: mapped.afterPersist } : {}),
+    checks,
   });
   // The command's own snapshot: read back in its transaction, under the Case lock it holds, as
   // `get-case` would read it once this commits.
@@ -666,11 +683,23 @@ export async function runCaseCommand(
   };
 }
 
+/**
+ * The precondition a submit meets under the lock once the engine accepts it (A): the Checks that
+ * hold it, refused through `refuse`, or what it rested on.
+ */
+type Hold = (
+  ctx: OperationContext,
+  command: CommandRequest,
+  state: CaseState,
+  refuse: Refuse,
+) => Promise<Held | undefined>;
+
 /** One command: how its body maps to the engine input, and the registry entry that runs it. */
 interface CaseCommand {
   name: CaseCommandName;
   confirmation: string;
   map: Mapper<Record<string, unknown>>;
+  hold?: Hold;
   operation: Operation;
 }
 
@@ -682,7 +711,7 @@ interface CaseCommand {
 function commandOperation<N extends CaseCommandName>(
   contract: CommandContract<N>,
   map: Mapper<z.output<(typeof commandBodies)[N]>>,
-  prepare?: Operation["prepare"],
+  { prepare, hold }: { prepare?: Operation["prepare"]; hold?: Hold } = {},
 ): CaseCommand {
   // The entry for this command's own name, so its output is this command's body. TypeScript reads
   // an index by a generic name as the union of every entry, so the correlation needs this cast.
@@ -699,6 +728,7 @@ function commandOperation<N extends CaseCommandName>(
       if (!parsed.success) throw invalidRequest(parsed.error);
       return map(ctx, loaded, parsed.data, vars, prepared);
     },
+    ...(hold ? { hold } : {}),
     operation: implement(contract, {
       ...(prepare ? { prepare } : {}),
       async handler(ctx, raw, prepared) {
@@ -717,25 +747,66 @@ function commandOperation<N extends CaseCommandName>(
   return command;
 }
 
+type DecideBody = z.output<typeof commandBodies.decide>;
+
+/** The engine's `decide` for a body: every channel cites every current item on the Case (docs/api-surface.md). */
+const decideInput = (state: CaseState, b: DecideBody): CommandInput => ({
+  command: "decide",
+  requirementId: b.requirement_id,
+  decisionId: uuidv7(),
+  outcome: b.outcome,
+  ...(b.rationale ? { rationale: b.rationale } : {}),
+  evidenceIds: decisionEvidenceIds(state),
+  ...(b.evidence_ids ? { shownEvidenceIds: b.evidence_ids } : {}),
+});
+
+/** What a decide puts in scope of its Checks when it submits: a satisfying Outcome on a submission Requirement. */
+function submitScope(
+  b: DecideBody & { project_id: string; case_id: string },
+  state: CaseState,
+): RunsInput | null {
+  const r = requirementSpecOf(state)(b.requirement_id);
+  const submits =
+    r?.kind === "submission" &&
+    r.outcomes.some((o) => o.name === b.outcome && o.effect === "satisfies");
+  return submits
+    ? { project_id: b.project_id, case_id: b.case_id, requirement_id: b.requirement_id }
+    : null;
+}
+
 /** Every command, declared once each. */
 export const caseCommands = {
-  decide: commandOperation(contracts.decide, async (_ctx, loaded, b, vars) => {
-    vars.requirement = requirementName(loaded, b.requirement_id);
-    vars.outcome = b.outcome;
-    return {
-      input: {
-        command: "decide",
-        requirementId: b.requirement_id,
-        decisionId: uuidv7(),
-        outcome: b.outcome,
-        ...(b.rationale ? { rationale: b.rationale } : {}),
-        // Every channel cites the same items: every current one on the Case (docs/api-surface.md).
-        evidenceIds: decisionEvidenceIds(loaded.state),
-        ...(b.evidence_ids ? { shownEvidenceIds: b.evidence_ids } : {}),
+  decide: commandOperation(
+    contracts.decide,
+    async (ctx, loaded, b, vars) => {
+      vars.requirement = requirementName(loaded, b.requirement_id);
+      vars.outcome = b.outcome;
+      if (ctx.dryRun) vars.overrides = await overridesConfirmed(ctx.tx, b.check_overrides);
+      return { input: decideInput(loaded.state, b), confirmationVars: vars };
+    },
+    {
+      // The Checks of a submit the engine would accept now are asked for before the lock.
+      prepare: (deps, caller, raw) => {
+        const input = raw as DecideBody & { project_id: string; case_id: string };
+        return prepareHold(deps, caller, "decide", input, async (ctx) => {
+          const loaded = await loadCase(ctx.tx, {
+            caseId: input.case_id,
+            projectId: input.project_id,
+          });
+          const actor = actorFor(ctx, input.project_id);
+          const accepted =
+            !commandAuthority({ state: loaded.state, actor }, "decide") &&
+            preview(loaded.state, decideInput(loaded.state, input), actor, ctx.now).ok;
+          return accepted ? submitScope(input, loaded.state) : null;
+        });
       },
-      confirmationVars: vars,
-    };
-  }),
+      hold: (ctx, { projectId, caseId, body }, state, refuse) => {
+        const b = body as DecideBody;
+        const scope = submitScope({ project_id: projectId, case_id: caseId, ...b }, state);
+        return holdUnderLock(ctx, scope, b.check_overrides, refuse);
+      },
+    },
+  ),
   reconfirm: commandOperation(contracts.reconfirm, async (_ctx, loaded, b, vars) => {
     const decision = loaded.state.decisions.find((d) => d.id === b.decision_id);
     vars.requirement = requirementName(loaded, decision?.requirementId);
@@ -753,7 +824,7 @@ export const caseCommands = {
         ? mapUploadedEvidence(ctx, loaded, b as FileBody, vars, prepared as ReadBack | undefined)
         : mapDocumentEvidence(ctx, loaded, b, vars);
     },
-    (deps, caller, input) => readUpload(deps, caller, input as UploadBody),
+    { prepare: (deps, caller, input) => readUpload(deps, caller, input as UploadBody) },
   ),
   "set-fact": commandOperation(contracts.setFact, mapSetFact),
   "add-requirement": commandOperation(contracts.addRequirement, mapAddRequirement),

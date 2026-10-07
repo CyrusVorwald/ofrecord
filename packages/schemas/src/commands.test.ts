@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { AddEvidence, AddRequirement, commandBodies, Decide } from "./commands.ts";
+import {
+  closeCase,
+  decide as decideContract,
+  startCase,
+  waiveRequirement,
+} from "./contracts/commands.ts";
 import { COMMENT_MAX } from "./limits.ts";
+import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "./lists.ts";
+import { personOnly, personOnlyMessage } from "./registry.ts";
 
 const id = "0190f5a4-7c1e-7d3a-9b2f-1a2b3c4d5e6f";
 const problems = (result: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
@@ -114,6 +122,68 @@ describe("a command's body", () => {
     ]);
     expect(problems(named("Quote\tv2"))).toEqual([
       ["name", "A name cannot hold tabs or line breaks."],
+    ]);
+  });
+
+  it("takes reasons past held checks, a kind of three, and text needed with Other", () => {
+    const other = "0190f5a4-7c1e-7d3a-9b2f-1a2b3c4d5e70";
+    const decide = (check_overrides: unknown) =>
+      Decide.safeParse({ requirement_id: "documents", outcome: "Submit", check_overrides });
+    const given = [
+      { check_run_id: id, reason_kind: "check_wrong" },
+      { check_run_id: other, reason_kind: "fix_later", reason: "  Monday.  " },
+    ];
+    expect(decide(given).data?.check_overrides).toEqual([
+      given[0],
+      { ...given[1], reason: "Monday." },
+    ]);
+    expect(
+      commandBodies["start-case"].safeParse({
+        process_id: id,
+        intake_values: {},
+        check_overrides: given,
+      }).success,
+    ).toBe(true);
+    expect(problems(decide([{ check_run_id: id, reason_kind: "other" }]))).toEqual([
+      ["check_overrides.0.reason", "Enter a reason."],
+    ]);
+    expect(problems(decide([{ check_run_id: id, reason_kind: "other", reason: "   " }]))).toEqual([
+      ["check_overrides.0.reason", "Enter a reason."],
+    ]);
+    expect(
+      decide([{ check_run_id: id, reason_kind: "other", reason: "Trading name." }]).success,
+    ).toBe(true);
+    expect(problems(decide([{ check_run_id: id, reason_kind: "maybe" }]))).toHaveLength(1);
+    expect(
+      decide([{ check_run_id: id, reason_kind: "fix_later", reason: "x".repeat(2000) }]).success,
+    ).toBe(true);
+    expect(
+      problems(decide([{ check_run_id: id, reason_kind: "fix_later", reason: "x".repeat(2001) }])),
+    ).toEqual([["check_overrides.0.reason", "A reason is at most 2,000 characters."]]);
+    expect(problems(decide([]))).toHaveLength(1);
+    expect([...Object.values(checkOverrideReasonLabels), CHECK_REASON_FIELD_LABEL]).toEqual([
+      "The check is wrong",
+      "Fixing it later",
+      "Other",
+      "More about the reason",
+    ]);
+    expect(decide(undefined).success).toBe(true);
+  });
+
+  it("is a person's alone at a fixed tier 4, or with reasons to submit past a check", () => {
+    const reasons = { check_overrides: [{ check_run_id: id, reason_kind: "check_wrong" }] };
+    expect(personOnly(waiveRequirement, {})).toBe(true);
+    expect(personOnly(closeCase, reasons)).toBe(false);
+    for (const op of [startCase, decideContract]) {
+      expect(personOnly(op, {})).toBe(false);
+      expect(personOnly(op, reasons)).toBe(true);
+      // Some input may need a person, as OpenAPI says.
+      expect(personOnly(op)).toBe(true);
+    }
+    expect(personOnly(closeCase)).toBe(false);
+    expect([personOnlyMessage(decideContract), personOnlyMessage(waiveRequirement)]).toEqual([
+      "Only a person can submit past a check.",
+      "Only a person can do this.",
     ]);
   });
 });

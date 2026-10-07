@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page } from "@playwright/test";
 
 declare global {
   interface Window {
@@ -30,6 +30,38 @@ export async function axe(page: Page) {
     const nodes = v.nodes.filter(() => !(portalled[at++] && v.id === "region"));
     return nodes.length ? [`${v.id}: ${nodes.map((n) => n.target).join(", ")}`] : [];
   });
+}
+
+/**
+ * Scans HTML that runs no script, as the emailed pages and notices are, in a phone-wide context of
+ * its own with script on, since axe needs it: no violation and no sideways scroll, in light and
+ * dark, and `also` run on each copy.
+ */
+export async function scanStatic(
+  browser: Browser,
+  html: string,
+  also?: (copy: Page, colorScheme: "light" | "dark") => Promise<void>,
+) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      colorScheme,
+      javaScriptEnabled: true,
+    });
+    try {
+      const copy = await context.newPage();
+      await copy.setContent(html);
+      const scan = await new AxeBuilder({ page: copy })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      expect(scan.violations.map((v) => `${colorScheme} ${v.id}`)).toEqual([]);
+      await also?.(copy, colorScheme);
+      const wide = await copy.evaluate(() => document.documentElement.scrollWidth);
+      expect(wide, `the ${colorScheme} page's width`).toBeLessThanOrEqual(390);
+    } finally {
+      await context.close();
+    }
+  }
 }
 
 /** Whether the page is at a phone's width, where the sidebar is a sheet. */

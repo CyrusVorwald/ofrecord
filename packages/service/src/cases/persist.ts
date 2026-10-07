@@ -2,6 +2,8 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { type HistoryEntry, type Result, storedStatus } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { audit } from "../audit/log.ts";
+import type { Held } from "../checks/hold.ts";
 import type { OutboundEvent } from "../events.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -40,6 +42,8 @@ export interface PersistInput {
   now: Date;
   /** Rows the command writes beside the engine's once its entry exists, such as `set-fact`'s value. */
   afterPersist?(ctx: OperationContext, historyId: string): Promise<void>;
+  /** What a submit rested on (A): its `require` Check runs and the reasons it carried past them. */
+  checks?: Held | undefined;
 }
 
 interface Writer {
@@ -79,6 +83,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
   };
 
   const xid = await insertHistory(w, input, result.entry, sequence);
+  await auditOverrides(w, input);
   await upsertCaseRequirements(
     w,
     result,
@@ -138,6 +143,22 @@ function returningOf(
   };
 }
 
+/**
+ * `check.overridden` for each reason a submit carried past a held Check (docs/security.md), here
+ * since this is the one writer of both commands' history entries.
+ */
+async function auditOverrides(w: Writer, input: PersistInput): Promise<void> {
+  for (const o of input.checks?.overrides ?? [])
+    await audit(w.tx, w.scope, {
+      kind: "check.overridden",
+      actorId: w.scope.actorId,
+      channel: w.channel,
+      subjectKind: "case",
+      subjectId: w.caseId,
+      detail: { command: input.command, history_id: w.historyId, ...o },
+    });
+}
+
 async function insertHistory(
   w: Writer,
   input: PersistInput,
@@ -148,13 +169,15 @@ async function insertHistory(
     w.tx,
     sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, case_requirement_id, attribute_value_id,
           actor_id, authority, on_behalf_of_actor_id, channel, reason, enforcement, requirement_statuses_before, requirement_statuses_after,
-          milestones_before, milestones_after, evidence_ids, policy_version_ids, occurred_at, idempotency_key, detail, created_by_actor_id)
+          milestones_before, milestones_after, evidence_ids, policy_version_ids, occurred_at, idempotency_key, detail,
+          check_run_ids, check_overrides, subject_actor_id, created_by_actor_id)
         VALUES (${w.historyId}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${input.processVersionId}, ${sequence}, ${input.command},
           ${w.rowIdOf(entry.requirementId)}, ${input.attributeValueId ?? null},
           ${w.scope.actorId}, ${entry.authority}, NULL, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
           ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
-          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)}, ${w.scope.actorId})
+          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)},
+          ${uuidArray(input.checks?.runIds ?? [])}, ${jsonb(input.checks?.overrides ?? [])}, ${input.ctx.session.actorId}, ${w.scope.actorId})
         RETURNING xid`,
     "history entry",
   );

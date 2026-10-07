@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { optionalInstant, rowId } from "../inputs.ts";
 import {
+  checkOverrideReasonKinds,
   checkRunAttachments,
   checkRunMoments,
   checkRunResults,
@@ -97,9 +98,38 @@ export const CheckRunView = z
     requester_sentence: z.string().nullable(),
     /** What the reviewer sees beside the Evidence, in order; the engine's sentences. */
     reviewer_sentences: z.array(z.string()),
+    /** The reason a person gave to submit past this run, with who gave it; null when none was. */
+    override: z
+      .object({
+        history_id: z.string(),
+        actor_id: z.string(),
+        actor_name: z.string(),
+        reason_kind: z.enum(checkOverrideReasonKinds),
+        reason: z.string().nullable(),
+      })
+      .nullable(),
   })
   .meta({ id: "CheckRunView" });
 export type CheckRunView = z.output<typeof CheckRunView>;
+
+/**
+ * A Check that holds a submit, as `check-held` lists it (A; docs/assisted-submission.md, Holding a
+ * submission): the run that counts, what the requester is told, and the engine's prompt for a
+ * reason, null when the sentence already asks for one.
+ */
+export const HeldCheck = z
+  .object({
+    check_run_id: z.string(),
+    check_id: z.string(),
+    check_name: z.string(),
+    requirement_id: z.string().nullable(),
+    requirement_name: z.string().nullable(),
+    result: z.enum(["concern", "unavailable"]),
+    sentence: z.string(),
+    prompt: z.string().nullable(),
+  })
+  .meta({ id: "HeldCheck" });
+export type HeldCheck = z.output<typeof HeldCheck>;
 
 const bodyFields = [
   "process_id",

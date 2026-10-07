@@ -123,3 +123,13 @@ export type CheckUnavailableReason = (typeof checkUnavailableReasons)[number];
 /** What a Check run is attached to, and when it ran. */
 export const checkRunAttachments = ["form", "document_type", "requirement", "return_ask"] as const;
 export const checkRunMoments = ["filling", "upload", "submit", "return", "decide"] as const;
+/** Why a person submits past a held Check (docs/assisted-submission.md, Holding a submission). */
+export const checkOverrideReasonKinds = ["check_wrong", "fix_later", "other"] as const;
+export type CheckOverrideReasonKind = (typeof checkOverrideReasonKinds)[number];
+/** Each reason as offered, and the label of the field for more, on every surface that asks. */
+export const checkOverrideReasonLabels: Record<CheckOverrideReasonKind, string> = {
+  check_wrong: "The check is wrong",
+  fix_later: "Fixing it later",
+  other: "Other",
+};
+export const CHECK_REASON_FIELD_LABEL = "More about the reason";

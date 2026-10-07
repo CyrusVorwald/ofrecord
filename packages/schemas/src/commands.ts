@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { documentName, rowId, written } from "./inputs.ts";
-import { COMMENT_MAX } from "./limits.ts";
+import { CHECK_REASON_MAX, COMMENT_MAX } from "./limits.ts";
+import { checkOverrideReasonKinds } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
@@ -9,6 +10,22 @@ export type EvidenceKind = (typeof evidenceKinds)[number];
 
 const rationale = written(COMMENT_MAX, "reason");
 const reason = rationale.min(1, "Enter a reason.");
+
+/**
+ * A reason to submit past a held Check (A; docs/assisted-submission.md, Holding a submission): the
+ * run it names, the kind, and the text, needed with `other`.
+ */
+const CheckOverride = z
+  .object({
+    check_run_id: rowId,
+    reason_kind: z.enum(checkOverrideReasonKinds),
+    reason: written(CHECK_REASON_MAX, "reason").optional(),
+  })
+  .refine((o) => o.reason_kind !== "other" || o.reason, {
+    path: ["reason"],
+    message: "Enter a reason.",
+  });
+const checkOverrides = z.array(CheckOverride).min(1).max(100).optional();
 /** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 export const StartCase = z
   .object({
@@ -17,6 +34,7 @@ export const StartCase = z
     values: z.record(z.string(), z.unknown()).optional(),
     intake_form_response_id: rowId.optional(),
     intake_values: z.record(z.string(), z.unknown()).optional(),
+    check_overrides: checkOverrides,
   })
   .refine((b) => !(b.record_id && b.values), {
     path: ["values"],
@@ -33,6 +51,7 @@ export const Decide = z.object({
   rationale: rationale.optional(),
   /** The items the caller was shown; the service cites the current ones and refuses when these differ. */
   evidence_ids: z.array(rowId).optional(),
+  check_overrides: checkOverrides,
 });
 
 const Reconfirm = z.object({ decision_id: rowId });

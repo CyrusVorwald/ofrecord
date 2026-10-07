@@ -228,6 +228,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
   it("cannot update or delete the case history", async () => {
     const id = project().startHistoryId;
     expect(await admin().updater("case_history", id)("reason = 'edited'")).toBe(DENIED);
+    expect(await admin().updater("case_history", id)("check_overrides = '[]'")).toBe(DENIED);
     expect(await admin().state("DELETE FROM case_history WHERE id = $1", [id])).toBe(DENIED);
   });
 

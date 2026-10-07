@@ -10,6 +10,7 @@ import {
   migrationText,
   ownershipBackfill,
   readAllBackfill,
+  subjectActorBackfill,
 } from "./backfills.ts";
 
 const migration = (name: string) =>
@@ -27,5 +28,6 @@ describe("backfills", () => {
     expect(migration("0027_attribute_currency")).toContain(
       migrationText(attributeCurrencyBackfill),
     );
+    expect(migration("0034_case_history_checks")).toContain(migrationText(subjectActorBackfill));
   });
 });

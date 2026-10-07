@@ -164,6 +164,20 @@ export const attributeCurrencyBackfill: readonly string[] = [
   `ALTER TABLE "attributes" FORCE ROW LEVEL SECURITY;`,
 ];
 
+/**
+ * Every history entry written before entries named the Actor whose session the command ran under
+ * ran under the session of the Actor that issued it (migration 0034), since no session acted for
+ * another. Row-level security is lifted, as above, and `case_history_owner_scope`, which would read
+ * the Case with no session, is disabled.
+ */
+export const subjectActorBackfill: readonly string[] = [
+  `ALTER TABLE "case_history" NO FORCE ROW LEVEL SECURITY;`,
+  `ALTER TABLE "case_history" DISABLE TRIGGER case_history_owner_scope;`,
+  `UPDATE "case_history" SET subject_actor_id = actor_id;`,
+  `ALTER TABLE "case_history" ENABLE TRIGGER case_history_owner_scope;`,
+  `ALTER TABLE "case_history" FORCE ROW LEVEL SECURITY;`,
+];
+
 /** Statements as a migration file separates them. */
 export const migrationText = (statements: readonly string[]): string =>
   statements.join("--> statement-breakpoint\n");

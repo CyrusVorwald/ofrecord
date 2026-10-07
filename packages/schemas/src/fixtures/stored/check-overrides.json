@@ -1,0 +1,20 @@
+[
+  {
+    "check_run_id": "019a0b1c-2d3e-7f40-8a51-6b7c8d9e0f12",
+    "check_id": "vendor-on-quote",
+    "reason_kind": "check_wrong",
+    "reason": null
+  },
+  {
+    "check_run_id": "019a0b1c-2d3e-7f40-8a51-6b7c8d9e0f13",
+    "check_id": "quote-total",
+    "reason_kind": "fix_later",
+    "reason": "The signed quote comes on Monday."
+  },
+  {
+    "check_run_id": "019a0b1c-2d3e-7f40-8a51-6b7c8d9e0f14",
+    "check_id": "reason-clear",
+    "reason_kind": "other",
+    "reason": "Northwind is the trading name of Acme."
+  }
+]

@@ -422,7 +422,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     );
   });
 
-  it("limits an Actor to 120 runs a minute, counted from the stored runs", async () => {
+  it("limits an Actor to 120 runs a minute, counted from the stored runs asked while filling a form", async () => {
     const m = model();
     const values = { amount: amount("1250.00"), vendor: "Acme", reason: "Limit 10" };
     const [first] = (await draft(values)).items;
@@ -431,7 +431,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       tx.execute(
         sql`INSERT INTO check_runs (id, organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment, inputs, input_hash, questions, result, unavailable_reason, setting_authored, setting_in_force, threshold, adapter, channel, created_at, created_by_actor_id)
             SELECT gen_random_uuid(), organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment, inputs, input_hash, questions, 'unavailable', 'input_missing', setting_authored, setting_in_force, threshold, adapter, channel, created_at, created_by_actor_id
-              FROM check_runs, generate_series(1, 120 - (SELECT count(*)::int FROM check_runs WHERE created_by_actor_id = ${h.people.requester.id}))
+              FROM check_runs, generate_series(1, 120 - (SELECT count(*)::int FROM check_runs WHERE created_by_actor_id = ${h.people.requester.id} AND moment = 'filling'))
              WHERE id = ${first?.id}`,
       ),
     );

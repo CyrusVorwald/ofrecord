@@ -1,4 +1,5 @@
 import { isPerson } from "@ofrecord/engine";
+import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
 import { consumeMagicLink } from "../auth/magic-links.ts";
 import {
   inFlight,
@@ -51,9 +52,8 @@ export async function execute(
   if (!parsed.success) throw invalidRequest(parsed.error);
   const input = parsed.data as Record<string, unknown>;
   if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
-  if (op.tier === 4 && !op.tierByRequirementKind && !isPerson(caller.actor.kind)) {
-    throw notPermitted("Only a person can do that.");
-  }
+  if (personOnly(op, input) && !isPerson(caller.actor.kind))
+    throw notPermitted(personOnlyMessage(op));
   // An emailed link authorizes deciding its one Assignment through the registry and nothing else.
   // Adding a file from the emailed page is a service method of its own (email/add-evidence.ts).
   if (caller.magicLink && (op.name !== "decide" || caller.dryRun)) {

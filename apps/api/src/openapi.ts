@@ -1,11 +1,13 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
-import type { OperationDefinition } from "@ofrecord/schemas";
 import {
   ConflictError,
   ErrorBody,
   InvalidError,
   Meta,
+  type OperationDefinition,
   pathFields,
+  personOnly,
+  personOnlyMessage,
   queryBoolean,
   RefusedError,
 } from "@ofrecord/schemas";
@@ -38,7 +40,7 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
   };
   const forbidden = [
     ...(op.permissions.length ? ["The caller does not hold the permission this needs."] : []),
-    ...(op.tier === 4 && !op.tierByRequirementKind ? ["Only a person can do this."] : []),
+    ...(personOnly(op) ? [personOnlyMessage(op)] : []),
     ...(hasBody ? ["A form post came from another site."] : []),
   ];
   if (forbidden.length) out[403] = { description: forbidden.join(" "), body: ErrorBody };
@@ -156,6 +158,7 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
       "x-ofrecord-kind": op.kind,
       "x-ofrecord-tier": op.tier,
       ...(op.tierByRequirementKind ? { "x-ofrecord-tier-by-requirement-kind": true } : {}),
+      ...(op.overridesChecks ? { "x-ofrecord-tier-with-check-overrides": 4 } : {}),
       ...(op.destructive ? { "x-ofrecord-destructive": true } : {}),
       ...(op.errors?.length ? { "x-ofrecord-refusals": op.errors } : {}),
       ...(op.confirmation ? { "x-ofrecord-confirmation": op.confirmation } : {}),

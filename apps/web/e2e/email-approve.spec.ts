@@ -1,4 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import type { APIRequestContext } from "@playwright/test";
 import type { Page } from "../src/lib/collections.ts";
@@ -10,9 +9,11 @@ import {
   htmlCheck,
   type MailpitMessage,
   type MailpitSummary,
+  magicLink,
   message,
   search,
 } from "./support/mailpit.ts";
+import { scanStatic } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
 import { signIn } from "./support/session.ts";
@@ -131,9 +132,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       )?.[1];
       expect(messageId?.[0], "the email carries a Message-ID").toBeTruthy();
 
-      const link = /(https?:\/\/[^\s<>"]+?\/email\/[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(
-        mail.Text,
-      )?.[1];
+      const link = magicLink(mail.Text);
       expect(link, "the email text carries the magic link").toBeTruthy();
       expect(new URL(link as string).origin).toBe(origin);
       expect(mail.HTML).toContain(`href="${link}"`);
@@ -145,28 +144,10 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       const check = await htmlCheck(inbox, mail.ID);
       const unexpected = check.Warnings.filter((w) => !partlySupported.includes(w.Slug));
       expect(unexpected.map((w) => `${w.Slug}: ${w.Title}`)).toEqual([]);
-      for (const colorScheme of ["light", "dark"] as const) {
-        // The project's pages run no script, and axe needs one.
-        const context = await browser.newContext({
-          viewport: { width: 390, height: 844 },
-          colorScheme,
-          javaScriptEnabled: true,
-        });
-        try {
-          const notice = await context.newPage();
-          await notice.setContent(mail.HTML);
-          const scan = await new AxeBuilder({ page: notice })
-            .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-            .analyze();
-          expect(scan.violations.map((v) => `${colorScheme} ${v.id}`)).toEqual([]);
-          const button = await notice.getByRole("link", { name: "Open Approval" }).boundingBox();
-          expect(button?.height, `the ${colorScheme} button's height`).toBeGreaterThanOrEqual(44);
-          const wide = await notice.evaluate(() => document.documentElement.scrollWidth);
-          expect(wide, `the ${colorScheme} notice's width`).toBeLessThanOrEqual(390);
-        } finally {
-          await context.close();
-        }
-      }
+      await scanStatic(browser, mail.HTML, async (notice, colorScheme) => {
+        const button = await notice.getByRole("link", { name: "Open Approval" }).boundingBox();
+        expect(button?.height, `the ${colorScheme} button's height`).toBeGreaterThanOrEqual(44);
+      });
     });
 
     await test.step("open the link on a phone with no session and no JavaScript", async () => {

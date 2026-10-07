@@ -1,4 +1,5 @@
-import { COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
+import { CHECK_REASON_MAX, COMMENT_MAX, MAX_NAME_LENGTH } from "@ofrecord/schemas/limits";
+import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import {
   type CaseHeading,
   commentHtml,
@@ -134,7 +135,31 @@ export interface Typed {
   done?: "comment" | "file";
   /** A comment not posted: what was typed, and why. */
   comment?: { text: string; problem: string };
+  /**
+   * A submit the Checks held (A): the reasons given past each, by run, and the problem with any,
+   * so each Check that holds it asks for its reason.
+   */
+  checks?: { given: GivenReason[]; problems: Record<string, string> };
 }
+
+/** A reason given past a held Check on the decision form, by the run it names. */
+export interface GivenReason {
+  runId: string;
+  kind?: string;
+  reason: string;
+}
+
+/** Why a field was refused, between its label and the field, which names it in `aria-describedby`. */
+const fieldProblem = (id: string, problem: string | undefined) =>
+  problem ? html`<p id="${id}" class="text-sm font-medium text-destructive">${problem}</p>` : "";
+
+/** A field's attributes that point at its problem, when it has one. */
+const describedBy = (id: string, problem: string | undefined, help = "") =>
+  problem
+    ? html` aria-describedby="${`${help} ${id}`.trim()}" aria-invalid="true"`
+    : help
+      ? html` aria-describedby="${help}"`
+      : "";
 
 /**
  * The form to add a file the Requirement asks for, shown above the decision form. The types
@@ -180,10 +205,43 @@ function commentForm(secret: string, view: LandingView, typed: Typed) {
   return html`<form method="post" action="${base(secret)}/comment#comment" id="comment" class="flex flex-col gap-3 border-t pt-6">
 ${typed.done === "comment" ? alert("success", "Comment posted") : ""}
 <label for="comment-body" class="${ui.label}">Comment</label>
-${problem ? html`<p id="comment-error" class="text-sm font-medium text-destructive">${problem}</p>` : ""}
-<textarea id="comment-body" name="body" rows="4" maxlength="${COMMENT_MAX}"${problem ? html` aria-describedby="comment-error" aria-invalid="true"` : ""} class="${ui.textarea}">${typed.comment?.text ?? ""}</textarea>
+${fieldProblem("comment-error", problem)}
+<textarea id="comment-body" name="body" rows="4" maxlength="${COMMENT_MAX}"${describedBy("comment-error", problem)} class="${ui.textarea}">${typed.comment?.text ?? ""}</textarea>
 <button type="submit" class="${ui.buttonOutline}">Comment</button>
 </form>`;
+}
+
+/**
+ * A submission's Checks above its buttons (A; docs/assisted-submission.md, Where Checks run): the
+ * summary and each run's sentence; once a post was held, each Check that holds it as a group with
+ * the engine's prompt, its three reasons, and a field for more, the problem beside the field.
+ * Nothing is `required`, so Return and Reject still post; the server decides.
+ */
+function checksList(view: LandingView, typed: Typed) {
+  const { checks } = view;
+  if (!checks) return "";
+  const asked = typed.checks;
+  const item = ({ run, held }: NonNullable<LandingView["checks"]>["items"][number]) => {
+    const sentence = held?.sentence ?? run.requester_sentence;
+    if (!asked || !held) return sentence ? html`<li>${sentence}</li>` : "";
+    const id = held.check_run_id;
+    const given = asked.given.find((g) => g.runId === id);
+    const problem = asked.problems[id];
+    const field = `check-reason-${id}`;
+    return html`<li><fieldset class="flex flex-col gap-3 rounded-md border p-4">
+<legend class="px-1 font-medium">${held.check_name}</legend>
+<p class="text-pretty">${held.sentence}</p>${held.prompt ? html`<p class="text-sm text-pretty text-muted-foreground">${held.prompt}</p>` : ""}
+<div class="flex flex-col">${Object.entries(checkOverrideReasonLabels).map(
+      ([kind, label]) =>
+        html`<label class="flex min-h-11 items-center gap-3"><input type="radio" name="reason_kind_${id}" value="${kind}"${given?.kind === kind ? html` checked` : ""} class="size-5 shrink-0 accent-primary">${label}</label>`,
+    )}</div>
+<div class="flex flex-col gap-2"><label for="${field}" class="${ui.label}">${CHECK_REASON_FIELD_LABEL}</label>
+${fieldProblem(`${field}-error`, problem)}
+<textarea id="${field}" name="reason_${id}" rows="2" maxlength="${CHECK_REASON_MAX}"${describedBy(`${field}-error`, problem)} class="${ui.textarea}">${given?.reason ?? ""}</textarea></div>
+</fieldset></li>`;
+  };
+  return html`<section class="flex flex-col gap-3"><p class="text-pretty">${checks.summary}</p>
+<ul class="flex flex-col gap-3">${checks.items.map(item)}</ul></section>`;
 }
 
 /**
@@ -202,10 +260,11 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
     html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
   const reason = html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">Reason</label>
 <p id="reason-help" class="text-sm text-muted-foreground">${view.reasonHelp}</p>
-${missing ? html`<p id="reason-error" class="text-sm font-medium text-destructive">${missing}</p>` : ""}
-<textarea id="reason" name="rationale" rows="3" aria-describedby="reason-help${missing ? " reason-error" : ""}"${missing ? html` aria-invalid="true"` : ""} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
+${fieldProblem("reason-error", missing)}
+<textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
   return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
 ${view.evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
+${checksList(view, typed)}
 ${
   rest.length
     ? html`${first.map(button)}<div class="mt-5 flex flex-col gap-3 border-t pt-6">${reason}<div class="mt-2 flex flex-col gap-3">${rest.map(button)}</div></div>`

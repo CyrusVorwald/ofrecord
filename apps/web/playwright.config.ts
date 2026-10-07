@@ -34,24 +34,24 @@ export default defineConfig({
       name: "desktop",
       use: { ...devices["Desktop Chrome"] },
       // The emailed page is judged on the phone only.
-      testIgnore: /email-approve\.spec\.ts$/,
+      testIgnore: /email-(approve|held)\.spec\.ts$/,
     },
     {
       // The main app at the acceptance width, 390 px, on a phone with JavaScript.
       name: "phone",
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
       // The exit walk runs on the desktop and opens its own phone with no JavaScript for the email.
-      testIgnore: /(email-approve|phase-1-exit)\.spec\.ts$/,
+      testIgnore: /(email-approve|email-held|phase-1-exit)\.spec\.ts$/,
     },
     {
-      // The emailed approval page must work on a phone with no JavaScript, at the 390 px acceptance width.
+      // The emailed pages must work on a phone with no JavaScript, at the 390 px acceptance width.
       name: "phone-no-js",
       use: {
         ...devices["Pixel 7"],
         viewport: { width: 390, height: 844 },
         javaScriptEnabled: false,
       },
-      testMatch: /email-approve\.spec\.ts$/,
+      testMatch: /email-(approve|held)\.spec\.ts$/,
     },
   ],
 });

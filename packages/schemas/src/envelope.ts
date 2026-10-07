@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { actorKinds } from "./actors.ts";
 import { CaseDetail } from "./contracts/cases.ts";
+import { HeldCheck } from "./contracts/checks.ts";
 import { Channel } from "./history.ts";
 import { Refusal } from "./refusal.ts";
 import { VerificationReport } from "./verification.ts";
@@ -74,7 +75,8 @@ export const CONFLICT_CHANGES_LIMIT = 5;
 /**
  * What each field beside `error` holds: `issues` on 400 and on a 409 for a taken slug; `current`
  * and `changes` on a command's 409, the case as it now stands and what changed since the version
- * the client sent, addressed to the reader; `refusal` and `report` on 422.
+ * the client sent, addressed to the reader; `refusal` and `report` on 422, and `checks` on a
+ * `check-held` 422, each Check that holds the submit.
  */
 export const errorDetails = {
   issues: z.array(Issue).optional(),
@@ -82,6 +84,7 @@ export const errorDetails = {
   current: CaseDetail.optional(),
   changes: z.array(z.string()).max(CONFLICT_CHANGES_LIMIT).optional(),
   report: VerificationReport.optional(),
+  checks: z.array(HeldCheck).optional(),
 };
 export type ErrorDetailKey = keyof typeof errorDetails;
 
@@ -101,10 +104,14 @@ export const ConflictError = ErrorBody.extend({
 }).meta({ id: "ConflictError" });
 export type ConflictError = z.infer<typeof ConflictError>;
 
-/** 422 on an operation that declares refusals: `refusal` says why, `report` holds blocking findings. */
+/**
+ * 422 on an operation that declares refusals: `refusal` says why, `report` holds blocking findings,
+ * and `checks` the Checks that hold a submit.
+ */
 export const RefusedError = ErrorBody.extend({
   refusal: errorDetails.refusal,
   report: errorDetails.report,
+  checks: errorDetails.checks,
 }).meta({ id: "RefusedError" });
 
 /** Any error body the API answers: `error`, and whichever details the status carries. */

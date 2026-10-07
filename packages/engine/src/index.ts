@@ -17,6 +17,9 @@ import type { Actor, CaseState } from "./state.ts";
 
 export {
   CHECK_ADVICE,
+  heldPrompt,
+  heldSentence,
+  overrideConfirmation,
   requesterSentence,
   requesterSummary,
   reviewerSentences,
@@ -74,6 +77,7 @@ export {
   stop,
 } from "./text.ts";
 export { memberKey, verify } from "./verify.ts";
+export { requirementSpecOf };
 
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */
 export function assignments(state: CaseState, now: Date): Assignment[] {

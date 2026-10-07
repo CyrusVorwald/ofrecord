@@ -338,9 +338,9 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
         [3, after(1)],
       ] as const) {
         await tx.execute(
-          sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, actor_id, authority, channel,
+          sql`INSERT INTO case_history (id, organization_id, project_id, case_id, process_version_id, sequence, command, actor_id, subject_actor_id, authority, channel,
                 requirement_statuses_before, requirement_statuses_after, milestones_before, milestones_after, occurred_at, detail, created_by_actor_id)
-              SELECT ${uuidv7()}, organization_id, project_id, case_id, process_version_id, ${sequence}, 'reevaluate', actor_id, 'system', 'system',
+              SELECT ${uuidv7()}, organization_id, project_id, case_id, process_version_id, ${sequence}, 'reevaluate', actor_id, actor_id, 'system', 'system',
                      requirement_statuses_after, requirement_statuses_after, milestones_after, milestones_after, ${when},
                      ${JSON.stringify({ changes: [], changed_attributes: [`seen${sequence}`] })}::jsonb, ${h.people.admin.id}
                 FROM case_history WHERE case_id = ${caseId} AND sequence = 1`,

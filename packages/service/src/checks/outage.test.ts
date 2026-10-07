@@ -4,12 +4,19 @@ import { scriptedModel } from "@ofrecord/ports/testing";
 import type { CheckRunView } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { purchaseWithChecks, yesNoCheck } from "../testing/checks.ts";
-import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
+import {
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  type StartedCase,
+} from "../testing/harness.ts";
 
 /** A model that is away never blocks a case: each run is stored as could not run (A15, run half). */
 describe.skipIf(!hasDatabase())("checks when the model is away", () => {
   let h: Harness;
   let draft: () => Promise<{ items: CheckRunView[] }>;
+  let start: (extra?: Record<string, unknown>) => Promise<StartedCase>;
   beforeAll(async () => {
     h = await createHarness({ defaults: { checks_timeout_ms: 150 } });
     const { projectId, processId } = await purchaseWithChecks(h, {
@@ -24,6 +31,17 @@ describe.skipIf(!hasDatabase())("checks when the model is away", () => {
         process_id: processId,
         form: "purchase-request",
         values: { vendor: "Acme", reason: `Reason ${randomUUID()}` },
+      });
+    start = (extra = {}) =>
+      h.run("start-case", "requester", {
+        project_id: projectId,
+        process_id: processId,
+        intake_values: {
+          amount: { amount: "100", currency: "USD" },
+          vendor: "Acme",
+          reason: "Why",
+        },
+        ...extra,
       });
   });
   afterAll(async () => {
@@ -72,6 +90,13 @@ describe.skipIf(!hasDatabase())("checks when the model is away", () => {
         ["The check Check held could not run when this was submitted."],
       ],
     ]);
-    expect((await h.startPurchase<StartedCase>({ amount: "100" })).case.final_state).toBeNull();
+    // The start is held until a person gives a reason to submit without the check (A15).
+    const held = await failure(start());
+    const checks = held.details.checks as { check_run_id: string; sentence: string }[];
+    expect(checks.map((c) => c.sentence)).toEqual([
+      "A check could not run. Give a reason to submit without it.",
+    ]);
+    const reason = { check_run_id: checks[0]?.check_run_id, reason_kind: "fix_later" };
+    expect((await start({ check_overrides: [reason] })).case.final_state).toBeNull();
   });
 });

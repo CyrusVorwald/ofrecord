@@ -5,6 +5,7 @@ import {
   startCase as engineStart,
   historyCommand,
   intakeDiffers,
+  refusals,
 } from "@ofrecord/engine";
 import {
   type CaseRow,
@@ -16,6 +17,13 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/commands";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
+import {
+  holdUnderLock,
+  overridesConfirmed,
+  prepareHold,
+  type Refuse,
+  type RunsInput,
+} from "../checks/hold.ts";
 import { invalid, invalidFields, notFound } from "../errors.ts";
 import {
   checkFormValues,
@@ -38,8 +46,10 @@ import {
 import { inSavepoint } from "../registry/context.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { exactlyOne, one } from "../session/index.ts";
+import { exactlyOne, one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
+import { refusedWithAudit } from "./command.ts";
 import { confirmationText } from "./confirmation.ts";
 import { caseDetail } from "./detail.ts";
 import { engineContext, loadCase } from "./load-state.ts";
@@ -61,9 +71,18 @@ type StartInput = z.output<typeof contracts.startCase.input>;
  * `start-case` (docs/api-surface.md): a Record id or inline values, and an intake response id or
  * inline intake values. Inline values create the Record of the Process's Object and the response
  * to the intake Form in the same transaction; the response is the Case's first Evidence. A preview
- * runs the engine and then rolls the transaction back, so nothing is written.
+ * runs the engine and then rolls the transaction back, so nothing is written. The intake Form's
+ * `require` Checks hold it (checks/hold.ts): their runs are asked for before the transaction, and
+ * those it rested on join the new Case.
  */
 export const startCase = implement(contracts.startCase, {
+  // The intake Checks of a start that could be made now are asked for before the transaction.
+  prepare: (deps, caller, input) =>
+    prepareHold(deps, caller, "start-case", input, async (ctx) => {
+      const { definition } = await startableProcess(ctx, input);
+      const intake = await readIntake(ctx, input, definition);
+      return intake.issues.length ? null : intakeScope(input, definition.intake, intake.values);
+    }),
   async handler(ctx, body): Promise<z.input<typeof CommandOutput>> {
     try {
       // A savepoint: a preview throws out of it and its writes roll back while the outer transaction stands.
@@ -77,15 +96,35 @@ export const startCase = implement(contracts.startCase, {
 
 type Process = { id: string; object_id: string; current_version_id: string; name: string };
 
-/**
- * The intake response: the one given, checked to answer the intake Form, or one created from
- * inline values against the intake Form's current version, with each field's problem.
- */
-async function resolveIntake(
-  ctx: OperationContext,
+/** What `start-case` puts in scope of its Checks: its intake Form's Checks over the intake values. */
+const intakeScope = (
   input: StartInput,
-  definition: ProcessDefinition,
-) {
+  form: string,
+  values: Record<string, unknown>,
+): RunsInput => ({
+  project_id: input.project_id,
+  process_id: input.process_id,
+  form,
+  values,
+});
+
+/** The Process to start, current and startable, which the caller may start a case of. */
+async function startableProcess(ctx: OperationContext, input: StartInput) {
+  ctx.require("project.write", input.project_id);
+  const process = await one<Process & { definition: unknown }>(
+    ctx.tx,
+    sql`SELECT p.id, p.object_id, p.current_version_id, p.name, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+         WHERE p.id = ${input.process_id} AND p.project_id = ${input.project_id} AND ${startable}`,
+  );
+  if (!process) throw notFound("That process was not found, or cannot start cases yet.");
+  return { process, definition: ProcessDefinition.parse(process.definition) };
+}
+
+/**
+ * The intake response as read: the one given, checked to answer the intake Form, or the inline
+ * values checked against the intake Form's current version, with each field's problem.
+ */
+async function readIntake(ctx: OperationContext, input: StartInput, definition: ProcessDefinition) {
   const form = await findIntakeForm(ctx.tx, input.project_id, definition.intake);
   if (!form?.current_version_id) throw invalid("This process has no intake form in this project.");
   const formVersion = await loadFormVersion(ctx.tx, form.current_version_id);
@@ -97,7 +136,7 @@ async function resolveIntake(
     );
     if (!response || response.form_id !== form.id)
       throw notFound("That intake form response was not found.");
-    const responseId = input.intake_form_response_id;
+    const responseId: string | undefined = input.intake_form_response_id;
     return { formId: form.id, formVersion, responseId, values: response.values, issues: [] };
   }
   // The contract takes exactly one of the response and the inline values.
@@ -106,8 +145,20 @@ async function resolveIntake(
     input.intake_values ?? {},
     "intake_values",
   );
-  const response = await insertFormResponse(ctx, input.project_id, formVersion.id, values);
-  return { formId: form.id, formVersion, responseId: response.id, values, issues };
+  return { formId: form.id, formVersion, responseId: undefined, values, issues };
+}
+
+/** The intake response: the one given, or one created from the inline values. */
+async function resolveIntake(
+  ctx: OperationContext,
+  input: StartInput,
+  definition: ProcessDefinition,
+) {
+  const intake = await readIntake(ctx, input, definition);
+  const responseId =
+    intake.responseId ??
+    (await insertFormResponse(ctx, input.project_id, intake.formVersion.id, intake.values)).id;
+  return { ...intake, responseId };
 }
 
 /**
@@ -217,14 +268,7 @@ async function start(
   ctx: OperationContext,
   input: StartInput,
 ): Promise<z.input<typeof CommandOutput>> {
-  ctx.require("project.write", input.project_id);
-  const process = await one<Process & { definition: unknown }>(
-    ctx.tx,
-    sql`SELECT p.id, p.object_id, p.current_version_id, p.name, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-         WHERE p.id = ${input.process_id} AND p.project_id = ${input.project_id} AND ${startable}`,
-  );
-  if (!process) throw notFound("That process was not found, or cannot start cases yet.");
-  const definition = ProcessDefinition.parse(process.definition);
+  const { process, definition } = await startableProcess(ctx, input);
   const objectAttributes = await attributesOfObject(ctx.tx, process.object_id);
   const processAttributes = await attributesOfProcess(ctx.tx, process.id);
 
@@ -269,9 +313,14 @@ async function start(
       confirmation: confirmationText(contracts.startCase.confirmation, {
         process: process.name,
         difference: consequence(before, after, { caseName: "the case" }),
+        overrides: await overridesConfirmed(ctx.tx, input.check_overrides),
       }),
     });
   }
+  const refuse: Refuse = (refusal, details) =>
+    refusedWithAudit(ctx, { kind: "process", id: process.id }, "start-case", refusal, details);
+  const scope = intakeScope(input, definition.intake, intake.values);
+  const checks = await holdUnderLock(ctx, scope, input.check_overrides, refuse);
 
   const row = await insertCase(ctx, {
     projectId: input.project_id,
@@ -279,6 +328,14 @@ async function start(
     recordId,
     responseId: intake.responseId,
   });
+  // The intake runs the start rested on join the Case they were asked for, unless another start
+  // from the same draft took one first, which then asks again.
+  const joined = await rows<{ id: string }>(
+    ctx.tx,
+    sql`UPDATE check_runs SET case_id = ${row.id} WHERE id = ANY(${uuidArray(checks?.counted ?? [])}) AND case_id IS NULL RETURNING id`,
+  );
+  if (checks?.runIds.some((id) => !joined.some((r) => r.id === id)))
+    throw refuse(refusals.checkStale());
   const historyId = uuidv7();
   const xid = await persistResult({
     ctx,
@@ -290,6 +347,7 @@ async function start(
     ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
     // A new Case has no earlier entry and no reader until this commits: the request's instant.
     now: ctx.now,
+    checks,
   });
   // The new Case as `get-case` reads it, from this transaction.
   const detail = await caseDetail(ctx, {

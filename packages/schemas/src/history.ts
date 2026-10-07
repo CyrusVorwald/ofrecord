@@ -2,7 +2,7 @@ import { z } from "zod";
 import { authorities } from "./actors.ts";
 import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
-import { channels } from "./lists.ts";
+import { channels, checkOverrideReasonKinds } from "./lists.ts";
 import { enforcements } from "./process-definition.ts";
 
 /**
@@ -81,3 +81,15 @@ export const HistoryEntryPublic = z
   })
   .meta({ id: "HistoryEntryPublic" });
 export type HistoryEntryPublic = z.infer<typeof HistoryEntryPublic>;
+
+/**
+ * One item of `case_history.check_overrides` (A; docs/data-model.md): the run a submit went past,
+ * its Check, and the reason kind and text a person gave.
+ */
+export const StoredCheckOverride = z.object({
+  check_run_id: z.string(),
+  check_id: z.string(),
+  reason_kind: z.enum(checkOverrideReasonKinds),
+  reason: z.string().nullable(),
+});
+export type StoredCheckOverride = z.infer<typeof StoredCheckOverride>;

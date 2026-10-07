@@ -25,6 +25,11 @@ export interface OperationDefinition<
    * submission and acknowledgement ones, resolved at runtime from the Requirement's kind.
    */
   tierByRequirementKind?: true;
+  /**
+   * For `start-case` and `decide` (A): the input may carry `check_overrides`, and with any it is
+   * tier 4 and taken from a person only.
+   */
+  overridesChecks?: true;
   method: "GET" | "POST" | "PATCH" | "DELETE";
   /** HTTP status of a success; 200 when absent. */
   status?: 200 | 201 | 202;
@@ -56,6 +61,21 @@ export interface OperationDefinition<
   destructive?: true;
   description: string;
 }
+
+/**
+ * Whether only a person may call the operation: a fixed tier 4, or reasons to submit past a held
+ * Check in `input`; with no input, whether some input may need a person.
+ */
+export const personOnly = (
+  op: Pick<OperationDefinition, "tier" | "tierByRequirementKind" | "overridesChecks">,
+  input?: { check_overrides?: unknown },
+) =>
+  (op.tier === 4 && !op.tierByRequirementKind) ||
+  (op.overridesChecks === true && (input === undefined || input.check_overrides !== undefined));
+
+/** Why anyone else is refused: submitting past a held Check, or anything else only a person does. */
+export const personOnlyMessage = (op: Pick<OperationDefinition, "overridesChecks">) =>
+  op.overridesChecks ? "Only a person can submit past a check." : "Only a person can do this.";
 
 /** What a client sends to an operation and what it answers, typed from its contract. */
 export type InputOf<D extends OperationDefinition> = z.input<D["input"]>;

@@ -1,4 +1,9 @@
-import type { CheckRunResult, CheckUnavailableReason } from "@ofrecord/schemas";
+import type {
+  CheckOverrideReasonKind,
+  CheckRunResult,
+  CheckUnavailableReason,
+} from "@ofrecord/schemas";
+import { checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import type { CheckSetting } from "./state.ts";
 import { count, lower } from "./text.ts";
 
@@ -26,6 +31,8 @@ export interface StoredRun {
     label: string;
     outcome: boolean | null;
   } | null;
+  /** The reason a person gave to submit past this run, as recorded on the submit. */
+  override?: { person: string; reasonKind: CheckOverrideReasonKind; reason: string | null };
 }
 
 /** The line a reviewer reads above any result. */
@@ -44,6 +51,9 @@ function valueSentence(run: StoredRun): string | null {
   return `The ${lower(document)} says ${compared.parsed} and ${compared.label} says ${compared.expected}.`;
 }
 
+/** What a `require` Check that could not run says, which asks for the reason itself. */
+const ASKS_REASON = "A check could not run. Give a reason to submit without it.";
+
 function unavailableSentence(run: StoredRun): string | null {
   if (run.unavailableReason === "no_text")
     return "This file has no readable text, so it could not be checked.";
@@ -51,7 +61,7 @@ function unavailableSentence(run: StoredRun): string | null {
   if (run.unavailableReason === "input_missing") return null;
   return run.settingInForce === "advise"
     ? "A check could not run. You can still submit."
-    : "A check could not run. Give a reason to submit without it.";
+    : ASKS_REASON;
 }
 
 /** What the requester is told of one run, or null for nothing: a clear or not sure run says nothing. */
@@ -72,6 +82,43 @@ const resultSentence: Record<CheckRunResult, (run: StoredRun) => string> = {
   unavailable: (run) => `The check ${run.name} could not run when this was submitted.`,
 };
 
+/** Under each held Check whose sentence does not ask for a reason, above the reasons. */
+const HELD_PROMPT =
+  "Fix this, or give a reason to submit anyway. The reviewer will see your reason.";
+
+/** "Reason: Other. The vendor trades as Acme.", the reason as written. */
+const reasonSentence = (reasonKind: CheckOverrideReasonKind, reason: string | null | undefined) =>
+  `Reason: ${checkOverrideReasonLabels[reasonKind]}.${reason ? ` ${reason}` : ""}`;
+
+/**
+ * What the requester is told of a run that holds the submit: its sentence, or, for an input that
+ * was missing, which says nothing elsewhere, that it could not run.
+ */
+export const heldSentence = (run: StoredRun): string => requesterSentence(run) ?? ASKS_REASON;
+
+/** The prompt under a held run, or null where its sentence already asks for a reason. */
+export const heldPrompt = (run: StoredRun): string | null =>
+  heldSentence(run) === ASKS_REASON ? null : HELD_PROMPT;
+
+/** What a submit past held Checks does, for its confirmation: one sentence pair per Check. */
+export const overrideConfirmation = (
+  items: { name: string; reasonKind: CheckOverrideReasonKind; reason?: string | undefined }[],
+): string =>
+  items
+    .map((o) => `This submits past the check ${o.name}. ${reasonSentence(o.reasonKind, o.reason)}`)
+    .join(" ");
+
+/** Who submitted past a run, and why, after its result. */
+function overrideSentence(run: StoredRun): string[] {
+  const { override } = run;
+  if (!override) return [];
+  const past =
+    run.result === "unavailable"
+      ? "submitted without this check"
+      : "submitted despite this concern";
+  return [`${override.person} ${past}. ${reasonSentence(override.reasonKind, override.reason)}`];
+}
+
 /** What the reviewer sees of one run beside the Evidence, in order. */
 export function reviewerSentences(run: StoredRun): string[] {
   return [
@@ -82,6 +129,7 @@ export function reviewerSentences(run: StoredRun): string[] {
         : ["This file contains text that seems written to influence the check."]),
     ...(run.cut ? ["The check read only the first part of this file."] : []),
     resultSentence[run.result](run),
+    ...overrideSentence(run),
   ];
 }
 
