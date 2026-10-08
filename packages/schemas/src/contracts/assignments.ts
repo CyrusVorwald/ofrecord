@@ -3,6 +3,7 @@ import { RequirementEvaluation } from "../evaluation.ts";
 import { queryBoolean, rowId } from "../inputs.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { ReturnedAsks } from "../return-asks.ts";
 import { AssignmentRow, CaseRow, EvidenceItem } from "./cases.ts";
 
 /** The orders `list-assignments` offers: by creation, or by deadline with those without one last. */
@@ -67,6 +68,8 @@ export const getAssignment = contract({
     checked_for: z.string().nullable(),
     /** The engine's line about a Check that may decide the Requirement; null when none applies (A). */
     check_note: z.string().nullable(),
+    /** The asks of the Return that reopened the Requirement, with their standing; null when none (A). */
+    returned_asks: ReturnedAsks.nullable(),
   }),
   permissions: ["project.read"],
   description:

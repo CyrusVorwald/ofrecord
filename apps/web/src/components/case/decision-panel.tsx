@@ -11,7 +11,9 @@ import { type Body, useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
+import { useReturnAsks } from "@/lib/return-asks";
 import { HeldChecks } from "./held-checks";
+import { ReturnAsks } from "./return-asks";
 import { Unattended } from "./route-command";
 
 type Outcome = RequirementEvaluation["outcomes"][number];
@@ -60,12 +62,22 @@ export function DecisionPanel({
   const rest = outcomes.filter((o) => o !== primary);
   const held = useHeldSubmit(command.error, { satisfying: primary?.name });
   const confirms = (outcome?: string) => confirmsByShowing(requirement.kind, held, outcome);
+  const asks = useReturnAsks({
+    projectId: row.project_id,
+    caseId: row.id,
+    requirementId: requirement.id,
+    returning: rest.filter((o) => o.effect === "returns").map((o) => o.name),
+    intended: intent?.outcome,
+    reason,
+    enabled: detail.return_asks_setting !== null,
+  });
 
   const body = (outcome: string, rationale: string) => ({
     requirement_id: requirement.id,
     outcome,
     ...(rationale.trim() ? { rationale } : {}),
     ...held.extra(outcome),
+    ...asks.extra(outcome),
   });
   /** The body a press on `outcome` is confirmed for: the satisfying Outcome's has no reason. */
   const asked = (outcome: string) => body(outcome, outcome === primary?.name ? "" : reason);
@@ -211,6 +223,7 @@ export function DecisionPanel({
           {primaryBlock}
           <div className="mt-3 flex flex-col gap-3 border-t pt-6">
             {reasonField}
+            <ReturnAsks asks={asks} error={command.error} />
             <div className="mt-1 flex flex-col gap-2">{rest.map(button)}</div>
             {confirms() && (
               <div

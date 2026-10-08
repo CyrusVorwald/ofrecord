@@ -58,6 +58,14 @@ import {
 import { evidenceStanding } from "./index.ts";
 import { noticeLead } from "./notices.ts";
 import { caseChanged, intakeDiffers, refusals, statusPhrase } from "./refusals.ts";
+import {
+  ASKS_LINE,
+  ASKS_UNAVAILABLE,
+  askStandingSentence,
+  askTally,
+  askText,
+  returnedLead,
+} from "./return-ask-sentences.ts";
 import type { CaseState } from "./state.ts";
 import { capitalize } from "./text.ts";
 import { verify } from "./verify.ts";
@@ -1522,6 +1530,60 @@ describe("how the engine writes", () => {
     // The reviewer reads at least one sentence of every run, beside the summaries and the advice.
     expect(sentences.length).toBeGreaterThan(runs.length + 4);
     expectWritten(sentences, sampleNames);
+  });
+
+  it("writes every sentence of a return's asks by the rules", () => {
+    const texts = [
+      askText({ document: "Quote", bound: true }),
+      askText({ document: "Signed quote", bound: false }),
+      askText({ field: name.field }),
+      askText({ check: name.check }),
+      askText({ check: name.check, advice: "Name the vendor as on the quote." }),
+    ];
+    const askRun = (result: StoredRun["result"], answered: boolean, other: boolean): StoredRun => ({
+      override: { person: name.actor, reasonKind: "other", reason: "Signed on paper." },
+      name: texts[0] as string,
+      settingInForce: "require",
+      result,
+      unavailableReason: null,
+      confidence: 0.9,
+      steering: false,
+      cut: false,
+      ask: {
+        text: texts[0] as string,
+        suggestion: false,
+        answered,
+        kind: other ? "other" : "document",
+      },
+    });
+    const runs = [
+      askRun("clear", true, false),
+      askRun("concern", true, false),
+      askRun("concern", false, false),
+      askRun("unsure", true, true),
+      askRun("unavailable", false, true),
+    ];
+    const sentences = [
+      ...texts,
+      ASKS_LINE,
+      ASKS_UNAVAILABLE,
+      returnedLead(name.actor, 3),
+      returnedLead("You", 1),
+      ...(["done", "to_do", "doubt", "judge"] as const).flatMap((s) =>
+        texts.map((t) => askStandingSentence(s, t)),
+      ),
+      ...runs.flatMap((r) => [requesterSentence(r), ...reviewerSentences(r), heldSentence(r)]),
+      overrideConfirmation([
+        { name: "ask:document:quote", ask: texts[0], reasonKind: "other", reason: "Signed." },
+      ]),
+      ...[
+        [3, 3],
+        [1, 3],
+        [1, 1],
+        [0, 1],
+      ].map(([m, n]) => askTally(m as number, n as number)),
+    ].filter((s): s is string => s !== null);
+    expectWritten(sentences, [...sampleNames, "Vendor"]);
   });
 
   it("says a reconfirmation reconfirmed the decision, not that it chose an Outcome", () => {

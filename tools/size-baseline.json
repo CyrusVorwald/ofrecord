@@ -20,32 +20,32 @@
       "reason": "assisted submission A4: the hold before and under the lock, overrides on start-case and decide, the emailed page's held form"
     },
     "@ofrecord/db": {
-      "lines": 2462,
-      "reason": "assisted submission A6: actor_grants, decisions.check_run_ids"
+      "lines": 2464,
+      "reason": "A7 decisions.asks (+2)"
     },
     "@ofrecord/engine": {
-      "lines": 5167,
-      "reason": "assisted submission A6: the check authority, its refusals and sentences"
+      "lines": 5256,
+      "reason": "A7 return asks: ask templates, the standing rule and its sentences, the tally, the confirmation past an ask (+89)"
     },
     "@ofrecord/ports": {
       "lines": 357,
       "reason": "A3: the model description names its model and version, which reuse keys on, +3"
     },
     "@ofrecord/schemas": {
-      "lines": 5152,
-      "reason": "assisted submission A6: check in the closed lists, the notes"
+      "lines": 5299,
+      "reason": "A7 return asks: the ask shapes, suggest-return-asks, decide asks, returned_asks with reasons past (+147)"
     },
     "@ofrecord/service": {
-      "lines": 16336,
-      "reason": "assisted submission A6: the Check Actor, the decide job, sampling and the blind"
+      "lines": 17037,
+      "reason": "A7 return asks: candidates, suggestion runs, asks on the decision, the resubmission's runs and standing (+701)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18101,
-      "reason": "assisted submission A6: the check note"
+      "lines": 18382,
+      "reason": "A7 return asks: the reviewer's asks under the reason, opened on a returning intent, and the returned requirement's asks, reasons past them, and tally (+281)"
     },
     "tools": {
       "lines": 1085,

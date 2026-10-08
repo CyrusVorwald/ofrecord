@@ -162,6 +162,8 @@ export const decisions = pgTable(
     reconfirmsDecisionId: uuid("reconfirms_decision_id"),
     /** On a Check's Decision, the runs behind it (A). */
     checkRunIds: uuid("check_run_ids").array().notNull().default(emptyUuidArray),
+    /** On a Return, the asks of the requester (A). */
+    asks: jsonb("asks").$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
     occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
@@ -178,6 +180,7 @@ export const decisions = pgTable(
       c.ref(t.supersededByHistoryId, (): Scoped => caseHistory),
       c.ref(t.reconfirmsDecisionId, (): Scoped => decisions),
       c.oneOf(t.effect, outcomeEffects),
+      c.check("asks", sql`jsonb_typeof(${t.asks}) = 'array'`),
       c.index(t.caseRequirementId),
       c.index(t.reconfirmsDecisionId),
       c.index(t.caseId),

@@ -381,6 +381,7 @@ export const CheckedFor: Story = {
             checks: [{ check_id: "vendor-on-quote", name: "Vendor on quote" }],
             checked_for: "Sentinel what you submit is checked for.",
             check_note: null,
+            returned_asks: null,
           }),
       ],
     ]),

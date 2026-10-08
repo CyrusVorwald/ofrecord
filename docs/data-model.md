@@ -167,7 +167,7 @@ decisions                     -- immutable except the supersession pointer
   rationale, evidence_ids, policy_version_ids, condition_requirement_ids (2), due_at_snapshot
   reconfirms_decision_id      -- on a reconfirmation, the Decision it affirms
   check_run_ids               -- A: the Check runs behind a Decision made by a Check; NOT NULL, default '{}'
-  asks                        -- A: jsonb; the asks of a Return, each with what it is about, its sentence, and its origin
+  asks                        -- A: jsonb array, NOT NULL, default '[]'; the asks of a Return, each with its id, what it is about, its sentence, its origin, and the run that suggested it
   superseded_by_history_id    -- set once, from null
   occurred_at
 ```

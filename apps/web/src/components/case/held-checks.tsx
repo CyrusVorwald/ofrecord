@@ -30,10 +30,11 @@ export function HeldChecks({
         aria-labelledby={`${at}-name`}
         className="flex flex-col gap-3 rounded-lg border p-4 text-sm"
       >
+        {/* A Return's ask is named by its sentence, said once. */}
         <p id={`${at}-name`} className="font-medium">
-          {h.check_name}
+          {h.ask_id ? h.sentence : h.check_name}
         </p>
-        <p className="text-pretty">{h.sentence}</p>
+        {!h.ask_id && <p className="text-pretty">{h.sentence}</p>}
         {h.prompt && <p className="text-pretty text-muted-foreground">{h.prompt}</p>}
         <div className="flex flex-col gap-2">
           {kinds.map(([kind, label]) => (

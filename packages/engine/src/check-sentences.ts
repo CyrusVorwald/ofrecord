@@ -1,10 +1,12 @@
 import type {
+  AskStanding,
   CheckOverrideReasonKind,
   CheckRunResult,
   CheckUnavailableReason,
   HistoryDetail,
 } from "@ofrecord/schemas";
 import { checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
+import { askStandingSentence } from "./return-ask-sentences.ts";
 import type { CheckSetting } from "./state.ts";
 import { count, joinNames, lower } from "./text.ts";
 
@@ -34,7 +36,49 @@ export interface StoredRun {
   } | null;
   /** The reason a person gave to submit past this run, as recorded on the submit. */
   override?: { person: string; reasonKind: CheckOverrideReasonKind; reason: string | null };
+  /**
+   * A run about a Return's ask: the ask's sentence; a suggestion, which says nothing; whether a
+   * model answered; and what the ask is about.
+   */
+  ask?: { text: string; suggestion: boolean; answered: boolean; kind: AskKind };
 }
+
+/** What a Return's ask is about. */
+export type AskKind = "check" | "document" | "field" | "other";
+
+/**
+ * Where a Return's ask stands (docs/assisted-submission.md, Return asks), from facts the service
+ * reads: its kind, whether its test in code passed, the run that counts for it (for an ask about a
+ * Check, the Check's), and whether the Requirement was submitted again since the Return.
+ */
+export function askStanding(a: {
+  kind: AskKind;
+  passed: boolean;
+  run: { result: CheckRunResult; answered: boolean } | null;
+  resubmitted: boolean;
+}): AskStanding {
+  const result = a.run?.result;
+  if (a.kind === "check") {
+    if (result === "clear") return "done";
+    return result === "concern" || !a.resubmitted ? "to_do" : "judge";
+  }
+  if (!a.passed) return "to_do";
+  if (result === "clear") return "done";
+  if (result === "concern") return a.run?.answered ? "doubt" : "to_do";
+  if (a.kind !== "other") return "done";
+  return a.run || a.resubmitted ? "judge" : "to_do";
+}
+
+/** What a stored run says of its ask, or null for a suggestion, or for one done unless `done`. */
+const askSentence = (
+  { ask, result }: StoredRun & { ask: NonNullable<StoredRun["ask"]> },
+  { done }: { done: boolean },
+): string | null => {
+  if (ask.suggestion) return null;
+  const run = { result, answered: ask.answered };
+  const standing = askStanding({ kind: ask.kind, passed: true, run, resubmitted: true });
+  return done || standing !== "done" ? askStandingSentence(standing, ask.text) : null;
+};
 
 /** The line a reviewer reads above any result. */
 export const CHECK_ADVICE = "A check is advice. Look at the file itself before you decide.";
@@ -67,6 +111,7 @@ function unavailableSentence(run: StoredRun): string | null {
 
 /** What the requester is told of one run, or null for nothing: a clear or not sure run says nothing. */
 export function requesterSentence(run: StoredRun): string | null {
+  if (run.ask) return askSentence({ ...run, ask: run.ask }, { done: false });
   if (run.result === "unavailable") return unavailableSentence(run);
   if (run.result !== "concern") return null;
   if (run.steering && run.document !== undefined) return "This file needs a person to look at it.";
@@ -104,16 +149,27 @@ export const heldSentence = (run: StoredRun): string => requesterSentence(run) ?
 export const heldPrompt = (run: StoredRun): string | null =>
   heldSentence(run) === ASKS_REASON ? null : HELD_PROMPT;
 
-/** What a submit past held Checks does, for its confirmation: one sentence pair per Check. */
+/**
+ * What a submit past held Checks does, for its confirmation: one sentence pair per Check, and for
+ * a Return's ask its standing, "Still to do: {ask}", then "This submits anyway.".
+ */
 export const overrideConfirmation = (
-  items: { name: string; reasonKind: CheckOverrideReasonKind; reason?: string | undefined }[],
+  items: {
+    name: string;
+    ask?: string | undefined;
+    reasonKind: CheckOverrideReasonKind;
+    reason?: string | undefined;
+  }[],
 ): string =>
   items
-    .map((o) => `This submits past the check ${o.name}. ${reasonSentence(o.reasonKind, o.reason)}`)
+    .map(
+      (o) =>
+        `${o.ask ? `${askStandingSentence("to_do", o.ask)} This submits anyway.` : `This submits past the check ${o.name}.`} ${reasonSentence(o.reasonKind, o.reason)}`,
+    )
     .join(" ");
 
 /** Who submitted past a run, and why, after its result. */
-function overrideSentence(run: StoredRun): string[] {
+export function overrideSentence(run: StoredRun): string[] {
   const { override } = run;
   if (!override) return [];
   const past =
@@ -125,6 +181,11 @@ function overrideSentence(run: StoredRun): string[] {
 
 /** What the reviewer sees of one run beside the Evidence, in order. */
 export function reviewerSentences(run: StoredRun): string[] {
+  if (run.ask)
+    return [
+      askSentence({ ...run, ask: run.ask }, { done: true }) ?? [],
+      ...overrideSentence(run),
+    ].flat();
   return [
     ...(!run.steering
       ? []

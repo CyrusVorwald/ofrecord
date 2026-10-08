@@ -259,6 +259,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     const set = admin().updater("decisions", decisionId);
     expect(await set("outcome = 'x'")).toBe(DENIED);
     expect(await set("check_run_ids = '{}'")).toBe(DENIED);
+    expect(await set("asks = '[]'::jsonb")).toBe(DENIED);
     expect(await set("superseded_by_history_id = $2", [decideHistoryId])).toBeNull();
     expect(await set("superseded_by_history_id = $2", [decideHistoryId])).toBe(REFUSED);
     expect(await set("superseded_by_history_id = NULL")).toBe(REFUSED);

@@ -16,6 +16,8 @@ import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
 export {
+  type AskKind,
+  askStanding,
   CHECK_ADVICE,
   checkDecidedSentence,
   checkDecideNote,
@@ -23,6 +25,7 @@ export {
   heldPrompt,
   heldSentence,
   overrideConfirmation,
+  overrideSentence,
   requesterSentence,
   requesterSummary,
   reviewerSentences,
@@ -62,6 +65,15 @@ export { type AssignmentNoticeKind, noticeLead } from "./notices.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason, storedStatus } from "./projections.ts";
 export { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
+export {
+  ASKS_LINE,
+  ASKS_UNAVAILABLE,
+  type AskSubject,
+  askStandingSentence,
+  askTally,
+  askText,
+  returnedLead,
+} from "./return-ask-sentences.ts";
 export type * from "./state.ts";
 export { isPending, isWorkable } from "./status.ts";
 /**

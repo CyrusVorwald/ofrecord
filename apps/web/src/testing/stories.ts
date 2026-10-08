@@ -11,6 +11,7 @@ import type {
   HistoryEntryPublic,
   ProcessDefinition,
   RequirementEvaluation,
+  ReturnedAsks,
   ViewRow,
 } from "@ofrecord/schemas";
 import { slugOf } from "@ofrecord/schemas/slug";
@@ -291,8 +292,63 @@ export const heldCheck = (n: number, check: Check): HeldCheck => ({
   requirement_id: null,
   requirement_name: null,
   result: "concern",
+  ask_id: null,
   sentence: `Sentinel ${check.name} holds this.`,
   prompt: "Sentinel fix this or give a reason.",
+});
+
+/**
+ * What `suggest-return-asks` answers on the budget review: the quote, the vendor, and a Check, those
+ * named in `suggested` suggested, each with a sentinel sentence, under `line`.
+ */
+export const suggestAnswer = (
+  suggested: string[] = ["quote"],
+  line = "Sentinel the requester will be asked for these.",
+): Output<"suggest-return-asks"> => ({
+  candidates: [
+    { about: { check: "vendor-on-quote" }, label: "Vendor on quote", key: "check" },
+    { about: { document: "quote" }, label: "Quote", key: "quote" },
+    { about: { field: "vendor" }, label: "Vendor", key: "vendor" },
+  ].map(({ key, ...c }, n) => ({
+    ...c,
+    text: `Sentinel ask about the ${key}.`,
+    suggested: suggested.includes(key),
+    check_run_id: suggested.includes(key) ? checkRun(20 + n, vendorNamed).id : null,
+  })),
+  line,
+});
+
+/**
+ * The asks of a Return of Quote and justification from the budget review, one per standing, each
+ * a sentinel, an ask in doubt submitted past with a reason, with `tally` once submitted again.
+ */
+export const returnedAsks = (
+  standings: ReturnedAsks["asks"][number]["standing"][],
+  tally: string | null = null,
+): ReturnedAsks => ({
+  decision_id: "0190a000-0000-7000-8000-000000000d01",
+  by_requirement_id: "budget",
+  by_requirement_name: "Budget review",
+  lead: `Sentinel Ada Approver sent this back and asked for ${standings.length} things.`,
+  reason: "Sentinel the quote is not signed.",
+  asks: standings.map((standing, i) => ({
+    id: String(i + 1),
+    about: { other: true },
+    text: `Sentinel ask ${i + 1}.`,
+    origin: "named",
+    standing,
+    sentence: `Sentinel ${standing} ask ${i + 1}.`,
+    override:
+      standing === "doubt"
+        ? {
+            person: people.riley.name,
+            reason_kind: "fix_later",
+            reason: null,
+            sentence: "Sentinel Riley Requester submitted anyway.",
+          }
+        : null,
+  })),
+  tally,
 });
 
 type Decision = CaseDetail["decisions"][number];

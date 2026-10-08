@@ -2,6 +2,23 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **Return asks, where the specification leaves it open (A7), each the reversible choice** ([Assisted submission](docs/assisted-submission.md), Return asks).
+  - A suggestion's runs have `moment` `return` and no Decision or ask, and a resubmission's `moment` `submit` with both, so the record tells a suggestion from a check of what changed.
+  - The body names no ask id and no sentence but an `other` ask's: the server numbers the asks and writes each template's sentence, so a client cannot word an ask the product did not.
+  - The candidates' Checks include those of the reopened Requirements' document types, since a Check on the quote is what a reviewer most often sends a file back for.
+  - Only intake fields that set an Attribute are candidates, since a field that sets none never changes on a Case and its ask could never be done.
+  - A suggestion asks no steering probe, since its state is the reviewer's reason and the author's label, neither of them submitted text.
+  - Suggestions are limited apart from runs asked while filling a Form, so a reviewer's typing never spends the requester's budget.
+  - The unavailable line shows only when no run answered, so one failed question does not hide the rest.
+  - With one ask the tally reads "The thing you asked for was done." or "The thing you asked for was not done.", since "1 thing" reads oddly.
+  - Asks on a command that is not a Return, or on a Process without `returnAsks`, are refused at the field rather than dropped as reasons to submit past a Check are, since they are the reviewer's own words.
+  - A field ask's test reads the Attribute's values on the Case or its Record, since a Record's Attribute changes on the Record and the Case's history records it only when applicability moves.
+  - An ask about a Check stands by the Check's newest run on the Requirement, the run the hold counts, so the page never says still to do of a submit the hold lets through.
+  - A Return's asks lapse when the Requirement that returned it is next satisfied, not the one it reopened, so the reviewer reads the tally of the resubmission before deciding again.
+  - The reason given past a held ask travels with the ask as the engine's sentence, so the client composes none.
+  - The Audit package and `DecisionRow` are untouched in A7; A8 prints the asks, and leaves them out when there are none.
+  - The emailed page's Return carries no asks yet, since naming them there needs a list of checkboxes, new form fields, and stylesheet classes with no script; it scores as returned without asks until A8.
+
 - **Deciding and sampling, where the specification leaves it open (A6), each the reversible choice** ([Assisted submission](docs/assisted-submission.md), Deciding, Sampling).
   - The Check Actor's session is the transaction's settings naming it, with no `sessions` row, since a row would need a token, an expiry, and the sweep for an Actor that signs in nowhere.
   - Its actor grant is per Project, made with the first version in that Project that sets a Check to `decide`, and binds the Check Actor alone, for least visibility: it reads Project-scoped rows only where a Check may decide, and Case data only where a run makes it a participant.

@@ -1,6 +1,7 @@
 import { decisionEvidenceIds, decisionSentence, evaluate } from "@ofrecord/engine";
 import type { AssignmentRow, CaseDetail, requirementKinds } from "@ofrecord/schemas";
 import type { z } from "zod";
+import { returnedAsks } from "../checks/asks-standing.ts";
 import { caseChecks, checkAdvice, decideNotes } from "../checks/views.ts";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
@@ -131,6 +132,8 @@ export async function caseDetail(
     requirement_check_notes: asOf
       ? {}
       : await decideNotes(ctx, state, evaluation.requirements, checks.runs),
+    return_asks_setting: loaded.definition.returnAsks?.setting ?? null,
+    returned_asks: await returnedAsks(ctx.tx, loaded, asOf, reader),
     decisions: decisions.map((d) => ({
       ...d,
       // As of an instant the decider is named as the Decision recorded them, as the Audit package does.

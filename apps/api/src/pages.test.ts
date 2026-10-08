@@ -162,11 +162,33 @@ const checks: LandingView["checks"] = {
         requirement_id: "documents",
         requirement_name: "Quote and justification",
         result: "concern",
+        ask_id: null,
         sentence: "The check Vendor on quote found a concern.",
         prompt: "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
       },
     },
     { run: { requester_sentence: null } as CheckRunView, held: null },
+  ],
+};
+/** A Return's ask the resubmission has still to do, held under `require` (A). */
+const askRunId = "0190a000-0000-7000-8000-0000000000c2";
+const asked: LandingView["checks"] = {
+  summary: "Before you submit: 1 thing a reviewer may send back.",
+  items: [
+    {
+      run: { requester_sentence: "Still to do: Replace the quote." } as CheckRunView,
+      held: {
+        check_run_id: askRunId,
+        check_id: "ask:document:quote",
+        check_name: "Replace the quote.",
+        requirement_id: "documents",
+        requirement_name: "Quote and justification",
+        result: "concern",
+        ask_id: "1",
+        sentence: "Still to do: Replace the quote.",
+        prompt: "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
+      },
+    },
   ],
 };
 
@@ -271,6 +293,9 @@ app.get("/landing/held", (c) =>
     },
   ),
 );
+app.get("/landing/held-ask", (c) =>
+  landingPage(c, 422, "s", { ...view, checks: asked }, { checks: { given: [], problems: {} } }),
+);
 app.get("/decided", (c) =>
   decidedPage(c, {
     organization: "Acme",
@@ -309,6 +334,7 @@ const paths = [
   "/landing/acknowledge",
   "/landing/checks",
   "/landing/held",
+  "/landing/held-ask",
   "/decided",
   "/auth/callback",
 ];
@@ -554,6 +580,17 @@ describe("the decision form", () => {
     ]);
     expect(held.match(/<fieldset/g)).toHaveLength(1);
     expect(held).not.toMatch(/\brequired\b/);
+  });
+
+  it("names a held ask of a return by its sentence, said once", async () => {
+    const held = await formOf("/landing/held-ask");
+    inOrder(held, [
+      '<legend class="px-1 font-medium">Still to do: Replace the quote.</legend>',
+      "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
+      `name="reason_kind_${askRunId}" value="check_wrong"`,
+    ]);
+    expect(held.match(/Still to do: Replace the quote\./g)).toHaveLength(1);
+    expect(held).not.toContain("ask:document:quote");
   });
 
   it("keeps the typed reason, escaped, under any other refusal", async () => {

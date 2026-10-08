@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { documentName, rowId, written } from "./inputs.ts";
-import { CHECK_REASON_MAX, COMMENT_MAX } from "./limits.ts";
+import { ASKS_MAX, CHECK_REASON_MAX, COMMENT_MAX } from "./limits.ts";
 import { checkOverrideReasonKinds } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
+import { NewReturnAsk } from "./return-asks.ts";
 
 /** Request bodies for the Phase 1 commands (docs/api-surface.md). Field names are the wire names. */
 export const evidenceKinds = ["document", "form_response"] as const;
@@ -52,6 +53,11 @@ export const Decide = z.object({
   /** The items the caller was shown; the service cites the current ones and refuses when these differ. */
   evidence_ids: z.array(rowId).optional(),
   check_overrides: checkOverrides,
+  /** On a Return, what the requester must fix (A; docs/assisted-submission.md, Return asks). */
+  asks: z
+    .array(NewReturnAsk)
+    .max(ASKS_MAX, `A return carries at most ${ASKS_MAX} asks.`)
+    .optional(),
 });
 
 const Reconfirm = z.object({ decision_id: rowId });

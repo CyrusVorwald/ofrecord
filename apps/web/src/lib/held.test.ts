@@ -12,6 +12,7 @@ const heldCheck = (n: number): HeldCheck => ({
   requirement_id: null,
   requirement_name: null,
   result: "concern",
+  ask_id: null,
   sentence: `Sentinel concern ${n}.`,
   prompt: "Sentinel prompt.",
 });

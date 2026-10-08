@@ -361,6 +361,39 @@ export const HeldSubmission: Story = {
   },
 };
 
+/** A Return's ask still to do holds the resubmission as a Check does, named by its sentence alone. */
+export const HeldAsk: Story = {
+  name: "Held ask",
+  args: submission,
+  beforeEach: commandApi(
+    () => json(200, preview("Sentinel confirm Submit.")),
+    () =>
+      json(
+        422,
+        failure("refused", "Sentinel this cannot be submitted yet.", {
+          refusal: { code: "check-held", message: "Sentinel this cannot be submitted yet." },
+          checks: [
+            {
+              ...heldCheck(2, quoteSigned),
+              check_name: "Sentinel the ask's own words.",
+              ask_id: "1",
+              sentence: "Sentinel still to do: replace the quote.",
+            },
+          ],
+        }),
+      ),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Submit" }));
+    const group = await canvas.findByRole("group", {
+      name: "Sentinel still to do: replace the quote.",
+    });
+    await expect(canvas.getAllByText("Sentinel still to do: replace the quote.")).toHaveLength(1);
+    await expect(group).not.toHaveTextContent("Sentinel the ask's own words.");
+    await expect(group).toHaveTextContent("Sentinel fix this or give a reason.");
+  },
+};
+
 /** With a reason, the submission confirms by showing, and is sent with the reason once it shows. */
 export const OverrideConfirmation: Story = {
   name: "Override confirmation",

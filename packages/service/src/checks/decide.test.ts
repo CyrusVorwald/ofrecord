@@ -485,4 +485,39 @@ describe.skipIf(!hasDatabase())("a check that decides a submission", () => {
     await h.drain();
     expect(await checkDecisions(caseId, "documents")).toHaveLength(1);
   });
+
+  it("after a return whose ask is answered clear, leaves it to people while the check's inputs stand", async () => {
+    const [current] = await admin<{ id: string; definition: Record<string, unknown> }>(
+      sql`SELECT p.id, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+           WHERE p.project_id = ${projectId} AND p.slug = 'purchase-request'`,
+    );
+    await h.run("save-process-version", "admin", {
+      project_id: projectId,
+      process_id: current?.id,
+      definition: { ...current?.definition, returnAsks: { setting: "require" } },
+    });
+    model();
+    const caseId = (await h.startPurchase({ amount: "100" })).case.id;
+    const why = { by: "requester", typeSlug: "justification" } as const;
+    const documentId = await bind(caseId, "documents", "Why we buy.", why);
+    await quote(caseId, "A signed quote.");
+    h.useModel(scriptedModel({ fail: "provider_error" }));
+    const held = (await failure(submit(caseId))).details.checks as HeldCheck[];
+    await submit(caseId, {
+      check_overrides: [{ check_run_id: held[0]?.check_run_id, reason_kind: "fix_later" }],
+    });
+    await h.decide("reviewer", caseId, "budget", "Return", {
+      rationale: "Send it again.",
+      asks: [{ about: { document: "justification" }, origin: "named" }],
+    });
+    model();
+    await h.drain();
+    // A new justification answers the ask, and the quote the check reads stands.
+    await bind(caseId, "documents", "Why we buy, again.", { ...why, documentId });
+    await h.drain();
+    expect((await runsOf(caseId, "ask:document:justification")).map((r) => r.result)).toContain(
+      "clear",
+    );
+    expect(await checkDecisions(caseId, "documents")).toEqual([]);
+  });
 });

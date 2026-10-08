@@ -26,6 +26,9 @@ export const above = (a: ChecksCeiling, b: ChecksCeiling) =>
 export const lowest = (...values: ChecksCeiling[]): ChecksCeiling =>
   checksCeilings[Math.min(...values.map((v) => checksCeilings.indexOf(v)))] ?? "off";
 
+export const highest = (...values: ChecksCeiling[]): ChecksCeiling =>
+  checksCeilings[Math.max(...values.map((v) => checksCeilings.indexOf(v)))] ?? "off";
+
 /** `off` without typed decisions, `advise` for a model that reports no confidence, else `decide`. */
 const adapterCeiling = (model: ModelPort): ChecksCeiling => {
   if (!model.answer || !model.describe) return "off";

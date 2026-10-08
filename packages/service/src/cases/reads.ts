@@ -24,8 +24,9 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/index";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { returnedAsks } from "../checks/asks-standing.ts";
 import { checksCeilingInForce } from "../checks/ceiling.ts";
-import { checksOfType } from "../checks/inputs.ts";
+import { checksOfType } from "../checks/sources.ts";
 import { caseChecks, decideNotes } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
@@ -682,6 +683,8 @@ const getAssignment = implement(contracts.getAssignment, {
       checked_for: checkedFor(checks.map((c) => c.name)),
       check_note:
         (await decideNotes(ctx, loaded.state, [requirement], ran.runs))[requirement.id] ?? null,
+      returned_asks:
+        (await returnedAsks(ctx.tx, loaded, null, ctx.actor.id))[a.requirement_id] ?? null,
     };
   },
 });

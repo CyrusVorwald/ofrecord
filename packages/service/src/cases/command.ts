@@ -31,12 +31,14 @@ import {
   ProcessDefinition,
   type Refusal,
   type SetFact,
+  type StoredReturnAsk,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/commands";
 import { fileName } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
+import { asksForDecide } from "../checks/asks.ts";
 import {
   type Held,
   holdUnderLock,
@@ -110,6 +112,8 @@ interface Mapped {
   idempotencyKey?: string;
   /** What the entry rests on, where the mapper read it under the lock: a Check's Decision (A). */
   held?: Held;
+  /** The asks a Return carries, numbered and worded under the lock (A). */
+  asks?: StoredReturnAsk[];
   confirmationVars: ConfirmationVars;
 }
 
@@ -676,6 +680,7 @@ export async function runCaseCommand(
     now,
     ...(mapped.afterPersist ? { afterPersist: mapped.afterPersist } : {}),
     checks,
+    ...(mapped.asks ? { asks: mapped.asks } : {}),
   });
   // The command's own snapshot: read back in its transaction, under the Case lock it holds, as
   // `get-case` would read it once this commits.
@@ -758,7 +763,10 @@ function commandOperation<N extends CaseCommandName>(
 type DecideBody = z.output<typeof commandBodies.decide>;
 
 /** The engine's `decide` for a body: every channel cites every current item on the Case (docs/api-surface.md). */
-const decideInput = (state: CaseState, b: DecideBody): CommandInput => ({
+const decideInput = (
+  state: CaseState,
+  b: DecideBody,
+): Extract<CommandInput, { command: "decide" }> => ({
   command: "decide",
   requirementId: b.requirement_id,
   decisionId: uuidv7(),
@@ -790,7 +798,9 @@ export const caseCommands = {
       vars.requirement = requirementName(loaded, b.requirement_id);
       vars.outcome = b.outcome;
       if (ctx.dryRun) vars.overrides = await overridesConfirmed(ctx.tx, b.check_overrides);
-      return { input: decideInput(loaded.state, b), confirmationVars: vars };
+      const input = decideInput(loaded.state, b);
+      const asks = await asksForDecide(ctx, loaded, b, input);
+      return { input, ...(asks ? { asks } : {}), confirmationVars: vars };
     },
     {
       // The Checks of a submit the engine would accept now are asked for before the lock.

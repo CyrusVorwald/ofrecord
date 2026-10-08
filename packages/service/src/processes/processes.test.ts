@@ -24,10 +24,11 @@ import {
   refusedWith,
 } from "../testing/harness.ts";
 
-it("the template's definition is the engine fixture with three Checks, none blocking", () => {
+it("the template's definition is the engine fixture with three Checks and asks, none blocking", () => {
   const { definition } = purchaseRequestTemplate.process;
-  const { forms, documentTypes, ...rest } = definition;
+  const { forms, documentTypes, returnAsks, ...rest } = definition;
   expect(rest).toEqual(purchaseRequest);
+  expect(returnAsks).toEqual({ setting: "advise" });
   expect(
     [...(forms ?? []), ...(documentTypes ?? [])].flatMap((p) => p.checks.map((c) => c.id)),
   ).toEqual(["vendor-named", "vendor-on-quote", "quote-amount"]);

@@ -656,6 +656,23 @@
             },
             "type": "object"
           },
+          "return_asks_setting": {
+            "enum": [
+              "advise",
+              "require",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned_asks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ReturnedAsks"
+            },
+            "type": "object"
+          },
           "title": {
             "type": "string"
           }
@@ -673,7 +690,9 @@
           "decisions",
           "check_advice",
           "requirement_checks",
-          "requirement_check_notes"
+          "requirement_check_notes",
+          "return_asks_setting",
+          "returned_asks"
         ],
         "type": "object"
       },
@@ -1519,7 +1538,77 @@
                   ]
                 },
                 "read": {
-                  "$ref": "#/components/schemas/CheckInput"
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "field": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "field"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fact": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "fact"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "document": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "role": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "document"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "returnReason": {
+                          "enum": [
+                            true
+                          ],
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "returnReason"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "ask": {
+                          "$ref": "#/components/schemas/ReturnAskAbout"
+                        }
+                      },
+                      "required": [
+                        "ask"
+                      ],
+                      "type": "object"
+                    }
+                  ]
                 },
                 "ref": {
                   "properties": {
@@ -1568,6 +1657,7 @@
                     "fact",
                     "document_text",
                     "return_reason",
+                    "label",
                     "compare"
                   ],
                   "type": "string"
@@ -1919,6 +2009,23 @@
             },
             "type": "object"
           },
+          "return_asks_setting": {
+            "enum": [
+              "advise",
+              "require",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "returned_asks": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ReturnedAsks"
+            },
+            "type": "object"
+          },
           "title": {
             "type": "string"
           },
@@ -1943,6 +2050,8 @@
           "check_advice",
           "requirement_checks",
           "requirement_check_notes",
+          "return_asks_setting",
+          "returned_asks",
           "history_id",
           "xid",
           "difference"
@@ -3348,6 +3457,12 @@
       },
       "HeldCheck": {
         "properties": {
+          "ask_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "check_id": {
             "type": "string"
           },
@@ -3393,6 +3508,7 @@
           "requirement_id",
           "requirement_name",
           "result",
+          "ask_id",
           "sentence",
           "prompt"
         ],
@@ -4486,6 +4602,33 @@
           "answer",
           "reads",
           "setting"
+        ],
+        "type": "object"
+      },
+      "NewReturnAsk": {
+        "properties": {
+          "about": {
+            "$ref": "#/components/schemas/ReturnAskAbout"
+          },
+          "check_run_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "suggested",
+              "named"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 300,
+            "type": "string"
+          }
+        },
+        "required": [
+          "about",
+          "origin"
         ],
         "type": "object"
       },
@@ -5992,6 +6135,188 @@
         ],
         "type": "object"
       },
+      "ReturnAskAbout": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "check": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "check"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "document": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "role": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "document"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "other": {
+                "enum": [
+                  true
+                ],
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "other"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ReturnedAsks": {
+        "properties": {
+          "asks": {
+            "items": {
+              "properties": {
+                "about": {
+                  "$ref": "#/components/schemas/ReturnAskAbout"
+                },
+                "check_run_id": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "origin": {
+                  "enum": [
+                    "suggested",
+                    "named"
+                  ],
+                  "type": "string"
+                },
+                "override": {
+                  "properties": {
+                    "person": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "reason_kind": {
+                      "enum": [
+                        "check_wrong",
+                        "fix_later",
+                        "other"
+                      ],
+                      "type": "string"
+                    },
+                    "sentence": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "person",
+                    "reason_kind",
+                    "reason",
+                    "sentence"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "sentence": {
+                  "type": "string"
+                },
+                "standing": {
+                  "enum": [
+                    "done",
+                    "to_do",
+                    "doubt",
+                    "judge"
+                  ],
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "about",
+                "text",
+                "origin",
+                "standing",
+                "sentence",
+                "override"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "by_requirement_id": {
+            "type": "string"
+          },
+          "by_requirement_name": {
+            "type": "string"
+          },
+          "decision_id": {
+            "type": "string"
+          },
+          "lead": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tally": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "decision_id",
+          "by_requirement_id",
+          "by_requirement_name",
+          "lead",
+          "reason",
+          "asks",
+          "tally"
+        ],
+        "type": "object"
+      },
       "RoleGrantRow": {
         "properties": {
           "created_at": {
@@ -6891,6 +7216,19 @@
                         },
                         "requirement": {
                           "$ref": "#/components/schemas/RequirementEvaluation"
+                        },
+                        "returned_asks": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/ReturnedAsks"
+                            },
+                            {
+                              "type": [
+                                "object",
+                                "null"
+                              ]
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -6900,7 +7238,8 @@
                         "evidence",
                         "checks",
                         "checked_for",
-                        "check_note"
+                        "check_note",
+                        "returned_asks"
                       ],
                       "type": "object"
                     },
@@ -17721,6 +18060,13 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "asks": {
+                    "items": {
+                      "$ref": "#/components/schemas/NewReturnAsk"
+                    },
+                    "maxItems": 50,
+                    "type": "array"
+                  },
                   "check_overrides": {
                     "items": {
                       "properties": {
@@ -19890,6 +20236,259 @@
           "project-archived"
         ],
         "x-ofrecord-tier": 3
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/return-asks": {
+      "post": {
+        "description": "Answers what a return of a requirement may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names. Records the runs and changes nothing on a case.",
+        "operationId": "suggest-return-asks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "outcome": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "rationale": {
+                    "maxLength": 10000,
+                    "type": "string"
+                  },
+                  "requirement_id": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "requirement_id",
+                  "outcome"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "candidates": {
+                          "items": {
+                            "properties": {
+                              "about": {
+                                "$ref": "#/components/schemas/ReturnAskAbout"
+                              },
+                              "check_run_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "suggested": {
+                                "type": "boolean"
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "about",
+                              "label",
+                              "text",
+                              "suggested",
+                              "check_run_id"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "line": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "candidates",
+                        "line"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "checks"
+        ],
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "not-a-person",
+          "not-permitted",
+          "not-eligible",
+          "separation-of-duties",
+          "unknown-requirement",
+          "requirement-removed",
+          "not-open",
+          "blocked",
+          "unknown-outcome",
+          "no-policy-version",
+          "case-ended",
+          "checks-limited",
+          "project-archived"
+        ],
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/set-fact": {

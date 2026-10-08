@@ -6,7 +6,7 @@ import {
   startCase,
   waiveRequirement,
 } from "./contracts/commands.ts";
-import { COMMENT_MAX } from "./limits.ts";
+import { ASK_TEXT_MAX, ASKS_MAX, COMMENT_MAX } from "./limits.ts";
 import { CHECK_REASON_FIELD_LABEL, checkOverrideReasonLabels } from "./lists.ts";
 import { personOnly, personOnlyMessage } from "./registry.ts";
 
@@ -168,6 +168,60 @@ describe("a command's body", () => {
       "More about the reason",
     ]);
     expect(decide(undefined).success).toBe(true);
+  });
+
+  it("takes a return's asks: a run for a suggestion only, and text for one in the reviewer's words, never suggested", () => {
+    const decide = (asks: unknown) =>
+      Decide.safeParse({ requirement_id: "approval", outcome: "Return", asks });
+    const asks = [
+      { about: { check: "vendor-on-quote" }, origin: "suggested", check_run_id: id },
+      { about: { document: "quote", role: "Signed" }, origin: "named" },
+      { about: { field: "vendor" }, origin: "named" },
+      { about: { other: true }, origin: "named", text: "  Sign the second page.  " },
+    ];
+    expect(decide(asks).data?.asks).toEqual([
+      ...asks.slice(0, 3),
+      { ...asks[3], text: "Sign the second page." },
+    ]);
+    expect(decide(undefined).success).toBe(true);
+    expect(decide([]).success).toBe(true);
+    expect(problems(decide([{ about: { other: true }, origin: "named" }]))).toEqual([
+      ["asks.0.text", "Enter what the requester must fix."],
+    ]);
+    expect(problems(decide([{ about: { other: true }, origin: "named", text: " " }]))).toEqual([
+      ["asks.0.text", "Enter what the requester must fix."],
+    ]);
+    expect(problems(decide([{ about: { field: "vendor" }, origin: "named", text: "x" }]))).toEqual([
+      ["asks.0.text", "Only an ask in your own words takes text."],
+    ]);
+    expect(problems(decide([{ about: { field: "vendor" }, origin: "named", text: "" }]))).toEqual([
+      ["asks.0.text", "Only an ask in your own words takes text."],
+    ]);
+    const unsuggested = "A suggested ask names the run that suggested it, and only it does.";
+    expect(problems(decide([{ about: { field: "vendor" }, origin: "suggested" }]))).toEqual([
+      ["asks.0.check_run_id", unsuggested],
+    ]);
+    expect(
+      problems(decide([{ about: { field: "vendor" }, origin: "named", check_run_id: id }])),
+    ).toEqual([["asks.0.check_run_id", unsuggested]]);
+    expect(
+      problems(
+        decide([{ about: { other: true }, origin: "suggested", check_run_id: id, text: "x" }]),
+      ),
+    ).toEqual([["asks.0.origin", "An ask in your own words is named, never suggested."]]);
+    expect(
+      problems(decide([{ about: { field: "vendor", role: "x" }, origin: "named" }])),
+    ).toHaveLength(1);
+    const long = { about: { other: true }, origin: "named", text: "x".repeat(ASK_TEXT_MAX) };
+    expect(decide([long]).success).toBe(true);
+    expect(problems(decide([{ ...long, text: "x".repeat(ASK_TEXT_MAX + 1) }]))).toEqual([
+      ["asks.0.text", "An ask is at most 300 characters."],
+    ]);
+    const many = Array.from({ length: ASKS_MAX }, () => asks[2]);
+    expect(decide(many).success).toBe(true);
+    expect(problems(decide([...many, asks[2]]))).toEqual([
+      ["asks", "A return carries at most 50 asks."],
+    ]);
   });
 
   it("is a person's alone at a fixed tier 4, or with reasons to submit past a check", () => {

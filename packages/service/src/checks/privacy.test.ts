@@ -1,5 +1,7 @@
 import { scriptedModel } from "@ofrecord/ports/testing";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rows } from "../session/index.ts";
 import { purchaseWithChecks, quoteTotal, yesNoCheck } from "../testing/checks.ts";
 import { createHarness, type Harness, hasDatabase, type StartedCase } from "../testing/harness.ts";
 
@@ -95,5 +97,80 @@ describe.skipIf(!hasDatabase())("what a check sends", () => {
     expect(model.calls[3]?.state).toEqual([
       { id: "input-1", source: "fact", label: "Amount", text: "1,250.00 USD", cut: false },
     ]);
+  });
+
+  it("sends a suggestion the reviewer's reason and the candidate's label, and nothing else", async () => {
+    const started = await h.purchaseToApproval({ vendor: "MARK-vendor" });
+    const c = started.case;
+    const reason = "The quote is unsigned.";
+    const before = model.calls.length;
+    await h.run("suggest-return-asks", "approver", {
+      project_id: h.organization.projectId,
+      case_id: c.id,
+      requirement_id: "approval",
+      outcome: "Return",
+      rationale: reason,
+    });
+    const calls = model.calls.slice(before);
+    expect(calls.length).toBeGreaterThan(0);
+    const people = Object.values(h.people);
+    for (const call of calls) {
+      const sent = JSON.stringify(call);
+      expect(sent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+      for (const text of ["MARK-vendor", started.title, ...people.map((p) => p.displayName)])
+        expect(sent, text).not.toContain(text);
+      expect(call.questions.map((q) => q.question).join(" ")).not.toContain(reason);
+      expect(call.state.map((s) => [s.source, s.label])).toEqual([
+        ["return_reason", "Reason for return"],
+        ["label", "What may be asked for"],
+      ]);
+      expect(call.state[0]?.text).toBe(reason);
+    }
+  });
+
+  it("sends an ask in the reviewer's words their words and what changed, and names its run by id", async () => {
+    const projectId = h.organization.projectId;
+    const started = await h.purchaseToApproval({ vendor: "MARK-vendor" });
+    const c = started.case;
+    const words = "MARK-ask Sign the second page.";
+    await h.decide("approver", c.id, "approval", "Return", {
+      rationale: "The quote is unsigned.",
+      asks: [{ about: { other: true }, origin: "named", text: words }],
+    });
+    h.clock.advance(1000);
+    const detail = await h.run<{ case: { record_id: string } }>("get-case", "requester", {
+      project_id: projectId,
+      case_id: c.id,
+    });
+    await h.run("update-record", "requester", {
+      record_id: detail.case.record_id,
+      values: { vendor: "Acme" },
+    });
+    const before = model.calls.length;
+    await h.decide("requester", c.id, "documents", "Submit");
+    const [call, ...more] = model.calls
+      .slice(before)
+      .filter((x) => x.questions[0]?.id === "ask:other:1");
+    expect(more).toEqual([]);
+    const sent = JSON.stringify(call);
+    expect(sent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
+    for (const text of [
+      "MARK-vendor",
+      started.title,
+      ...Object.values(h.people).map((p) => p.displayName),
+    ])
+      expect(sent, text).not.toContain(text);
+    expect(call?.questions.map((q) => q.question).join(" ")).not.toContain("MARK-ask");
+    expect(call?.state.map((x) => [x.source, x.label, x.text])).toEqual([
+      ["return_reason", "What the reviewer asked", words],
+      ["fact", "Vendor", "Acme"],
+    ]);
+    const [run] = await h.sql("admin", (tx) =>
+      rows<{ name: string }>(
+        tx,
+        sql`SELECT check_snapshot->>'name' AS name FROM check_runs WHERE case_id = ${c.id} AND check_id = 'ask:other:1'`,
+      ),
+    );
+    expect(run?.name).toBe("ask:other:1");
   });
 });

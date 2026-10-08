@@ -687,6 +687,12 @@ export const operations = {
     pathFields: ["project_id", "check_run_id"],
     permissions: ["project.read"],
   },
+  "suggest-return-asks": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/return-asks",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.assignments.complete"],
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

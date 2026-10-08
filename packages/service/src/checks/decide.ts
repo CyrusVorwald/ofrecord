@@ -22,6 +22,7 @@ import { holds, raised, type Standing, standing, unique } from "./hold.ts";
 import { planRuns } from "./inputs.ts";
 import { runPlannedIn } from "./operations.ts";
 import { probed } from "./run.ts";
+import { returnsOf } from "./sources.ts";
 
 /**
  * A Check that decides (docs/assisted-submission.md, Deciding): a job runs the Checks in scope of
@@ -82,8 +83,9 @@ const citedBy = (state: CaseState, read: ReadonlySet<string>) => {
 };
 
 /**
- * Whether a person's Return reopened the Requirement and every run in scope reads what the submit
- * before it rested on, so the Check leaves it to its people until an input changes.
+ * Whether a person's Return reopened the Requirement and every Check in scope at its own setting
+ * reads what the submit before it rested on, so the Check leaves it to its people until an input
+ * changes. The Return's asks, and the Checks they raise, are the Return's, not a changed input.
  */
 async function unchangedSinceReturn(
   ctx: OperationContext,
@@ -91,13 +93,13 @@ async function unchangedSinceReturn(
   requirementId: string,
   held: CheckRunView[],
 ): Promise<boolean> {
-  const returned = loaded.state.changes.findLast(
-    (c) => c.kind === "returned" && c.requirementId === requirementId,
+  const ret = (await returnsOf(ctx.tx, loaded.row.id, null)).find((r) =>
+    r.reopened.includes(requirementId),
   );
   const submit =
-    returned &&
+    ret &&
     loaded.state.decisions.findLast(
-      (d) => d.requirementId === requirementId && d.sequence < returned.sequence,
+      (d) => d.requirementId === requirementId && d.sequence < ret.sequence,
     );
   if (!submit) return false;
   const before = await rows<{ check_id: string; input_hash: string }>(
@@ -105,9 +107,9 @@ async function unchangedSinceReturn(
     sql`SELECT r.check_id, r.input_hash FROM case_history h JOIN check_runs r ON r.id = ANY(h.check_run_ids)
          WHERE h.case_id = ${loaded.row.id} AND h.sequence = ${submit.sequence}`,
   );
-  return held.every((r) =>
-    before.some((b) => b.check_id === r.check_id && b.input_hash === r.input_hash),
-  );
+  return held
+    .filter((r) => r.attached_to !== "return_ask" && r.setting_authored !== "advise")
+    .every((r) => before.some((b) => b.check_id === r.check_id && b.input_hash === r.input_hash));
 }
 
 /**

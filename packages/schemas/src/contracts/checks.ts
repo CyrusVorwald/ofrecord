@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { optionalInstant, rowId } from "../inputs.ts";
+import { optionalInstant, rowId, written } from "../inputs.ts";
+import { COMMENT_MAX } from "../limits.ts";
 import {
   checkOverrideReasonKinds,
   checkRunAttachments,
@@ -10,16 +11,18 @@ import {
 import { page, pageInput } from "../pagination.ts";
 import { Check, CheckInput, checkSettings } from "../process-definition.ts";
 import { contract } from "../registry.ts";
+import { ReturnAskAbout } from "../return-asks.ts";
 
 /**
  * Check runs (A; docs/assisted-submission.md, The run record and API surface). A run stores no
  * submitted text: each input names the row it read and the SHA-256 of the whole text.
  */
 const RunInput = z.object({
-  read: CheckInput,
+  /** What it read: a Check's input, or what a Return may ask for, which a suggestion reads by its label. */
+  read: z.union([CheckInput, z.object({ ask: ReturnAskAbout })]),
   /** `compare` is the field or fact a `value` answer is compared with, never sent. */
-  source: z.enum(["form_field", "fact", "document_text", "return_reason", "compare"]),
-  /** The field's label, the Attribute's name, the document role or type's name, or "Reason for return". */
+  source: z.enum(["form_field", "fact", "document_text", "return_reason", "label", "compare"]),
+  /** The field's label, the Attribute's name, the document role or type's name, "Reason for return", or what an ask names. */
   label: z.string(),
   ref: z.object({
     form_version_id: z.string().optional(),
@@ -126,6 +129,8 @@ export const HeldCheck = z
     requirement_id: z.string().nullable(),
     requirement_name: z.string().nullable(),
     result: z.enum(["concern", "unavailable"]),
+    /** The ask of a Return it checks, which the sentence names; null for a Check. */
+    ask_id: z.string().nullable(),
     sentence: z.string(),
     prompt: z.string().nullable(),
   })
@@ -228,4 +233,60 @@ export const getCheckRun = contract({
   description: "One check run with what it read, what the model answered, and its sentences.",
 });
 
-export const checkContracts = [runChecks, listCheckRuns, getCheckRun];
+/**
+ * What a Return may ask the requester to fix, as the reviewer writes its reason (A;
+ * docs/assisted-submission.md, Return asks): every candidate, each with its sentence and whether a
+ * run suggests it.
+ */
+export const suggestReturnAsks = contract({
+  name: "suggest-return-asks",
+  group: "checks",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/projects/{project_id}/cases/{case_id}/return-asks",
+  input: z.object({
+    project_id: rowId,
+    case_id: rowId,
+    requirement_id: z.string().min(1),
+    outcome: z.string().min(1),
+    /** The reason as drafted. */
+    rationale: written(COMMENT_MAX, "reason").optional(),
+  }),
+  output: z.object({
+    candidates: z.array(
+      z.object({
+        about: ReturnAskAbout,
+        /** The Check's name, the document's role or type's name, or the field's label. */
+        label: z.string(),
+        /** The ask's sentence. */
+        text: z.string(),
+        suggested: z.boolean(),
+        /** The run that answered for it; null when none ran. */
+        check_run_id: z.string().nullable(),
+      }),
+    ),
+    /** The engine's line above the asks. */
+    line: z.string(),
+  }),
+  permissions: ["project.assignments.complete"],
+  errors: [
+    "not-a-person",
+    "not-permitted",
+    "not-eligible",
+    "separation-of-duties",
+    "unknown-requirement",
+    "requirement-removed",
+    "not-open",
+    "blocked",
+    "unknown-outcome",
+    "no-policy-version",
+    "case-ended",
+    "checks-limited",
+    "project-archived",
+  ],
+  description:
+    "Answers what a return of a requirement may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names. Records the runs and changes nothing on a case.",
+});
+
+export const checkContracts = [runChecks, listCheckRuns, getCheckRun, suggestReturnAsks];

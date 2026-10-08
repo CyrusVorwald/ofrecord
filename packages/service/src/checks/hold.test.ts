@@ -226,6 +226,7 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
         requirement_id: "documents",
         requirement_name: "Quote and justification",
         result: "concern",
+        ask_id: null,
         sentence: "The check Vendor on quote found a concern.",
         prompt: "Fix this, or give a reason to submit anyway. The reviewer will see your reason.",
       },

@@ -1,8 +1,17 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { CHECK_ADVICE, requesterSummary } from "@ofrecord/engine";
+import {
+  ASKS_LINE,
+  ASKS_UNAVAILABLE,
+  CHECK_ADVICE,
+  commandAuthority,
+  decisionEvidenceIds,
+  requesterSummary,
+} from "@ofrecord/engine";
 import type { Check, CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
+import { actorFor } from "../cases/actor.ts";
+import { loadCase } from "../cases/load-state.ts";
 import { notFound, refused } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
 import { pagedRows } from "../pagination.ts";
@@ -16,10 +25,12 @@ import {
 import { runAs } from "../registry/execute.ts";
 import { one, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
+import { candidates, planSuggestions, refuseUnasked, reopenedBy } from "./asks.ts";
 import { checksCeilingInForce } from "./ceiling.ts";
-import { type Planned, planRuns } from "./inputs.ts";
+import { planRuns } from "./inputs.ts";
 import { type Asking, ask, inForce, type NewRun } from "./run.ts";
 import { sampleRate } from "./sample.ts";
+import type { Planned } from "./sources.ts";
 import {
   hidden,
   type Row,
@@ -27,6 +38,7 @@ import {
   runColumns,
   runsFrom,
   storedRun,
+  suggestionShown,
   viewOf,
   viewsOf,
 } from "./views.ts";
@@ -47,7 +59,7 @@ const CONCURRENT_ASKS = 8;
  * The newest run that counts for a planned Check: of the same Check version, inputs, and setting in
  * force, for the same Case, or by the same Actor on no Case. Given the adapter's `description`, the
  * newest the caller may answer instead of asking again: one that answered, by that adapter and
- * model version.
+ * model version, or one the test in code decided, which no model answered.
  */
 export async function newestRun(
   tx: Tx,
@@ -60,9 +72,9 @@ export async function newestRun(
     sql`SELECT id FROM check_runs
          WHERE project_id = ${planned.projectId} AND check_id = ${planned.check.id}
            AND process_version_id = ${planned.processVersionId} AND input_hash = ${planned.inputHash}
-           AND setting_in_force = ${inForce(planned.check, ceiling)}
+           AND setting_in_force = ${inForce(planned, ceiling)}
            AND ((case_id IS NULL AND created_by_actor_id = ${actorId}) OR case_id = ${planned.caseId}::uuid)
-           ${description ? sql`AND adapter = ${description.adapter} AND model_version = ${description.model.version} AND result IN ('clear', 'concern', 'unsure')` : sql``}
+           ${description && !planned.decided ? sql`AND adapter = ${description.adapter} AND model_version = ${description.model.version} AND result IN ('clear', 'concern', 'unsure')` : sql``}
          ORDER BY id DESC LIMIT 1`,
   );
   return found?.id ?? null;
@@ -70,7 +82,8 @@ export async function newestRun(
 
 /**
  * Writes new runs as the caller, now, and announces each that belongs to a Case, a sampled clear or
- * not sure result left out (docs/assisted-submission.md, Sampling). Answers their ids.
+ * not sure result left out (docs/assisted-submission.md, Sampling), and a Return's suggestion not
+ * at all, since it changes nothing a page shows. Answers their ids.
  */
 async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string[]> {
   const rows = runs.map((run) => ({ ...run, id: uuidv7() }));
@@ -78,13 +91,13 @@ async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string
   if (rows.length > 0)
     await ctx.tx.execute(
       sql`INSERT INTO check_runs (id, organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment,
-            case_id, case_requirement_id, inputs, input_hash, questions, answers, result, unavailable_reason, confidence, compared, steering_suspected,
+            case_id, case_requirement_id, decision_id, ask_id, inputs, input_hash, questions, answers, result, unavailable_reason, confidence, compared, steering_suspected,
             setting_authored, setting_in_force, threshold, sampled, adapter, model_name, model_version, input_units, output_units, latency_ms, channel, created_at, created_by_actor_id)
           VALUES ${sql.join(
             rows.map(
               (r) => sql`(
                 ${r.id}, ${ctx.session.organizationId}, ${r.project_id}, ${r.process_id}, ${r.process_version_id}, ${r.check_id}, ${jsonb(r.check_snapshot)}, ${r.attached_to}, ${r.moment},
-                ${r.case_id}, ${r.case_requirement_id}, ${jsonb(r.inputs)}, ${r.input_hash}, ${jsonb(r.questions)}, ${json(r.answers)}, ${r.result}, ${r.unavailable_reason}, ${r.confidence}, ${json(r.compared)}, ${r.steering_suspected},
+                ${r.case_id}, ${r.case_requirement_id}, ${r.decision_id}, ${r.ask_id}, ${jsonb(r.inputs)}, ${r.input_hash}, ${jsonb(r.questions)}, ${json(r.answers)}, ${r.result}, ${r.unavailable_reason}, ${r.confidence}, ${json(r.compared)}, ${r.steering_suspected},
                 ${r.setting_authored}, ${r.setting_in_force}, ${r.threshold}, ${r.sampled}, ${r.adapter}, ${r.model_name}, ${r.model_version}, ${r.input_units}, ${r.output_units}, ${r.latency_ms}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
             ),
             sql`, `,
@@ -92,11 +105,22 @@ async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string
     );
   ctx.emit(
     rows.flatMap(
-      ({ id, project_id, case_id, check_id, requirement_id, result, sampled }): OutboundEvent[] => {
+      ({
+        id,
+        project_id,
+        case_id,
+        check_id,
+        requirement_id,
+        result,
+        sampled,
+        moment,
+      }): OutboundEvent[] => {
         const shown = sampled && (result === "clear" || result === "unsure") ? null : result;
         const payload = { check_run_id: id, check_id, case_id, requirement_id, result: shown };
         const event = { subjectId: id, projectId: project_id, payload };
-        return case_id ? [{ type: "check_run.completed", ...event, caseId: case_id }] : [];
+        return case_id && moment !== "return"
+          ? [{ type: "check_run.completed", ...event, caseId: case_id }]
+          : [];
       },
     ),
   );
@@ -111,13 +135,14 @@ interface Lookup {
 
 /**
  * `checks-unavailable` without an adapter or at `off`; else the stored run each planned Check may
- * reuse, and, `limited`, `checks-limited` when the Actor's runs asked while filling a Form in the
- * last minute and those still to ask pass the limit, before any call.
+ * reuse, and, `limited` to a moment, `checks-limited` when the Actor's runs asked at it (while
+ * filling a Form, or a Return's suggestions) in the last minute and those still to ask pass the
+ * limit, before any call.
  */
 async function lookup(
   ctx: OperationContext,
   planned: Planned[],
-  limited: boolean,
+  limited: "filling" | "return" | null,
 ): Promise<Lookup> {
   const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
   if (ceiling === "off")
@@ -133,7 +158,7 @@ async function lookup(
   const counted = limited
     ? await one<{ n: number }>(
         ctx.tx,
-        sql`SELECT count(*)::int AS n FROM check_runs WHERE created_by_actor_id = ${ctx.actor.id} AND moment = 'filling'
+        sql`SELECT count(*)::int AS n FROM check_runs WHERE created_by_actor_id = ${ctx.actor.id} AND moment = ${limited}
              AND created_at > ${ctx.now}::timestamptz - interval '60 seconds'`,
       )
     : undefined;
@@ -197,7 +222,7 @@ export async function runPlannedIn(
   planned: Planned[],
   { retry = false } = {},
 ): Promise<CheckRunView[]> {
-  const found = await transact((ctx) => lookup(ctx, planned, false));
+  const found = await transact((ctx) => lookup(ctx, planned, null));
   const asked = await askAll(planned, found);
   const again = retry && asked.some(unanswered);
   const views = await transact((ctx) =>
@@ -218,7 +243,7 @@ const runChecks = implement(contracts.runChecks, {
       ctx.require("project.write", input.project_id);
       refuseIfArchived(await readProject(ctx.tx, input.project_id, { lock: false, visible: true }));
       const planned = await planRuns(ctx.tx, input);
-      return { planned, found: await lookup(ctx, planned, true) };
+      return { planned, found: await lookup(ctx, planned, "filling") };
     });
     return askAll(planned, found);
   },
@@ -243,7 +268,7 @@ const listCheckRuns = implement(contracts.listCheckRuns, {
            AND (${input.case_id ?? null}::uuid IS NULL OR r.case_id = ${input.case_id ?? null}::uuid)
            AND (${input.requirement_id ?? null}::text IS NULL OR cr.requirement_id = ${input.requirement_id ?? null})
            AND (${input.check_id ?? null}::text IS NULL OR r.check_id = ${input.check_id ?? null})
-           AND ${recordedBy(input.as_of)} AND ${p.after} ${p.tail}`,
+           AND ${recordedBy(input.as_of)} AND ${suggestionShown(ctx.actor.id, input.as_of)} AND ${p.after} ${p.tail}`,
     );
     return { ...page, items: page.items.map(viewOf), advice: CHECK_ADVICE };
   },
@@ -255,11 +280,64 @@ const getCheckRun = implement(contracts.getCheckRun, {
     const row = await one<Row>(
       ctx.tx,
       sql`SELECT ${runColumns}, ${hidden(input.as_of)} AS hidden FROM ${runsFrom(input.as_of)}
-           WHERE r.id = ${input.check_run_id} AND r.project_id = ${input.project_id} AND ${recordedBy(input.as_of)}`,
+           WHERE r.id = ${input.check_run_id} AND r.project_id = ${input.project_id} AND ${recordedBy(input.as_of)}
+             AND ${suggestionShown(ctx.actor.id, input.as_of)}`,
     );
     if (!row) throw notFound("That check run was not found.");
     return viewOf(row);
   },
 });
 
-export const checkOperations = [runChecks, listCheckRuns, getCheckRun];
+/**
+ * What a Return may ask for, as the reviewer writes its reason (docs/assisted-submission.md, Return
+ * asks): the caller refused as `decide` would refuse them, the candidates, and, while Checks run
+ * and the reason is not blank, one yes or no run each, asked outside any transaction and limited
+ * apart from a Form's. The line says when no run answered.
+ */
+const suggestReturnAsks = implement(contracts.suggestReturnAsks, {
+  scope: "project",
+  async prepare(deps, caller, input) {
+    const name = contracts.suggestReturnAsks.name;
+    const { list, planned, found, off } = await runAs(deps, caller, name, async (ctx) => {
+      ctx.require("project.assignments.complete", input.project_id);
+      refuseIfArchived(await readProject(ctx.tx, input.project_id, { lock: false, visible: true }));
+      const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
+      const actor = actorFor(ctx, input.project_id);
+      const denied = commandAuthority({ state: loaded.state, actor }, "decide");
+      if (denied) throw refused(denied);
+      const decision = {
+        command: "decide" as const,
+        requirementId: input.requirement_id,
+        decisionId: uuidv7(),
+        outcome: input.outcome,
+        // A reason the Outcome needs is the decision's to ask for, not the suggestion's.
+        rationale: input.rationale || "-",
+        evidenceIds: decisionEvidenceIds(loaded.state),
+      };
+      const reopened = reopenedBy(ctx, loaded, decision);
+      if (!Array.isArray(reopened)) throw refused(reopened);
+      refuseUnasked(loaded, decision, ["outcome"]);
+      const list = await candidates(ctx.tx, loaded, reopened);
+      const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
+      const off = ceiling === "off";
+      if (off || !input.rationale) return { list, planned: null, found: null, off };
+      const planned = planSuggestions(loaded, list, input.rationale);
+      return { list, planned, found: await lookup(ctx, planned, "return"), off };
+    });
+    return { list, off, asked: planned && found ? await askAll(planned, found) : [] };
+  },
+  async handler(ctx, _input, { list, off, asked }) {
+    const runs = await written(ctx, asked);
+    const answered = runs.some((r) => r.result !== "unavailable");
+    return {
+      candidates: list.map((c, i) => ({
+        ...c,
+        suggested: runs[i]?.result === "clear",
+        check_run_id: runs[i]?.id ?? null,
+      })),
+      line: off || (runs.length > 0 && !answered) ? ASKS_UNAVAILABLE : ASKS_LINE,
+    };
+  },
+});
+
+export const checkOperations = [runChecks, listCheckRuns, getCheckRun, suggestReturnAsks];

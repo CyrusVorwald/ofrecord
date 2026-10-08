@@ -5,6 +5,7 @@ import { FormSchema } from "./form.ts";
 import { StoredCheckOverride } from "./history.ts";
 import { HistoryChange, HistoryDetail } from "./history-detail.ts";
 import { ProcessDefinition } from "./process-definition.ts";
+import { StoredReturnAsk } from "./return-asks.ts";
 import { DefinitionSentences, VerificationReport } from "./verification.ts";
 import { viewDefinitionSchemas } from "./views.ts";
 
@@ -49,6 +50,15 @@ describe("stored shapes", () => {
     expect(new Set(overrides.map((o) => o.reason_kind))).toEqual(
       new Set(StoredCheckOverride.shape.reason_kind.options),
     );
+  });
+
+  it("read a return's asks as stored, one about each kind of thing and from each origin", () => {
+    const asks = sample("return-asks") as z.infer<typeof StoredReturnAsk>[];
+    expect(z.array(StoredReturnAsk).parse(asks)).toEqual(asks);
+    expect(new Set(asks.map((a) => Object.keys(a.about)[0]))).toEqual(
+      new Set(["check", "document", "field", "other"]),
+    );
+    expect(new Set(asks.map((a) => a.origin))).toEqual(new Set(["suggested", "named"]));
   });
 
   it("read the purchase request's saved version: its report, its sentences, and its changes", () => {

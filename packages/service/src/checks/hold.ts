@@ -17,10 +17,11 @@ import { runAs } from "../registry/execute.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { above, checksCeilingInForce } from "./ceiling.ts";
-import { type Planned, planRuns } from "./inputs.ts";
+import { planRuns } from "./inputs.ts";
 import { newestRun, runPlanned } from "./operations.ts";
 import { inForce } from "./run.ts";
-import { storedRun, viewsOf } from "./views.ts";
+import type { Planned } from "./sources.ts";
+import { askTextOf, storedRun, viewsOf } from "./views.ts";
 
 /**
  * Holding a submission (docs/assisted-submission.md, Holding a submission): a `require` Check in
@@ -49,8 +50,9 @@ export interface Standing {
 }
 
 export const holds = (s: Standing) => above(s.setting, "advise");
+/** A concern, or a Check that could not run; a Return's ask holds on a concern alone (Return asks). */
 export const raised = (run: CheckRunView | null) =>
-  run?.result === "concern" || run?.result === "unavailable";
+  run?.result === "concern" || (run?.result === "unavailable" && run.attached_to !== "return_ask");
 
 /**
  * Each Check in scope with the newest run that counts: over the same inputs, Check version, and
@@ -74,7 +76,7 @@ export async function standing(
   );
   return planned.map((p, i) => ({
     planned: p,
-    setting: inForce(p.check, ceiling),
+    setting: inForce(p, ceiling),
     run: views.find((v) => v.id === ids[i]) ?? null,
   }));
 }
@@ -82,6 +84,9 @@ export async function standing(
 /** One entry per run, the first: two identical files share one run. */
 export const unique = (found: Standing[]) =>
   found.filter((s, i) => found.findIndex((t) => t.run?.id === s.run?.id) === i);
+
+/** A Return's ask, or a Check one names. */
+const asked = (p: Planned) => p.attachedTo === "return_ask" || p.askedBy !== undefined;
 
 const unlessRefused = (error: unknown) => {
   if (isServiceError(error)) return null;
@@ -110,9 +115,10 @@ export async function prepareHold(
       .then(() => scope(ctx))
       .then((scoped) => scoped && standing(ctx, scoped))
       .catch(unlessRefused);
-    // A reason answers the run it names, which is not asked again.
+    // A reason answers the run it names, which is not asked again; a Return's asks, and the
+    // Checks they name, are checked at either setting.
     return (found ?? [])
-      .filter((s) => holds(s) && !named.has(s.run?.id ?? ""))
+      .filter((s) => (holds(s) || asked(s.planned)) && !named.has(s.run?.id ?? ""))
       .map((s) => s.planned);
   });
   if (missing.length) await runPlanned(deps, caller, missing);
@@ -127,6 +133,7 @@ export const heldCheck = (run: CheckRunView): HeldCheck => ({
   requirement_id: run.requirement_id,
   requirement_name: run.requirement_name,
   result: run.result as HeldCheck["result"],
+  ask_id: run.ask_id,
   sentence: heldSentence(storedRun(run)),
   prompt: heldPrompt(storedRun(run)),
 });
@@ -202,20 +209,33 @@ export async function holdUnderLock(
   };
 }
 
-/** The confirmation's sentences for the reasons a submit carries, naming the runs the caller reads. */
+/**
+ * The confirmation's sentences for the reasons a submit carries, naming the runs the caller reads,
+ * a Return's ask by its sentence.
+ */
 export async function overridesConfirmed(
   tx: Tx,
   given: Given[] | undefined,
 ): Promise<string | undefined> {
   if (!given) return undefined;
-  const names = await rows<{ id: string; name: string }>(
+  const names = await rows<{ id: string; name: string; ask: string | null }>(
     tx,
-    sql`SELECT id, check_snapshot->>'name' AS name FROM check_runs WHERE id = ANY(${uuidArray(given.map((o) => o.check_run_id))})`,
+    sql`SELECT r.id, r.check_snapshot->>'name' AS name, ${askTextOf} AS ask FROM check_runs r
+         WHERE r.id = ANY(${uuidArray(given.map((o) => o.check_run_id))})`,
   );
   return overrideConfirmation(
     given.flatMap((o) => {
-      const name = names.find((n) => n.id === o.check_run_id)?.name;
-      return name ? [{ name, reasonKind: o.reason_kind, reason: o.reason }] : [];
+      const run = names.find((n) => n.id === o.check_run_id);
+      return run
+        ? [
+            {
+              name: run.name,
+              ask: run.ask ?? undefined,
+              reasonKind: o.reason_kind,
+              reason: o.reason,
+            },
+          ]
+        : [];
     }),
   );
 }

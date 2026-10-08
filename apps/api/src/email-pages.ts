@@ -214,7 +214,8 @@ ${fieldProblem("comment-error", problem)}
 /**
  * A submission's Checks above its buttons (A; docs/assisted-submission.md, Where Checks run): the
  * summary and each run's sentence; once a post was held, each Check that holds it as a group with
- * the engine's prompt, its three reasons, and a field for more, the problem beside the field.
+ * the engine's prompt, its three reasons, and a field for more, the problem beside the field; a
+ * Return's ask is named by its sentence.
  * Nothing is `required`, so Return and Reject still post; the server decides.
  */
 function checksList(view: LandingView, typed: Typed) {
@@ -229,8 +230,8 @@ function checksList(view: LandingView, typed: Typed) {
     const problem = asked.problems[id];
     const field = `check-reason-${id}`;
     return html`<li><fieldset class="flex flex-col gap-3 rounded-md border p-4">
-<legend class="px-1 font-medium">${held.check_name}</legend>
-<p class="text-pretty">${held.sentence}</p>${held.prompt ? html`<p class="text-sm text-pretty text-muted-foreground">${held.prompt}</p>` : ""}
+<legend class="px-1 font-medium">${held.ask_id ? held.sentence : held.check_name}</legend>
+${held.ask_id ? "" : html`<p class="text-pretty">${held.sentence}</p>`}${held.prompt ? html`<p class="text-sm text-pretty text-muted-foreground">${held.prompt}</p>` : ""}
 <div class="flex flex-col">${Object.entries(checkOverrideReasonLabels).map(
       ([kind, label]) =>
         html`<label class="flex min-h-11 items-center gap-3"><input type="radio" name="reason_kind_${id}" value="${kind}"${given?.kind === kind ? html` checked` : ""} class="size-5 shrink-0 accent-primary">${label}</label>`,

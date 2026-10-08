@@ -1,0 +1,23 @@
+[
+  {
+    "id": "1",
+    "about": { "check": "vendor-on-quote" },
+    "text": "Name the vendor as it appears on the quote.",
+    "origin": "suggested",
+    "check_run_id": "0190f5a4-7c1e-7d3a-9b2f-1a2b3c4d5e6f"
+  },
+  {
+    "id": "2",
+    "about": { "document": "quote", "role": "Signed quote" },
+    "text": "Replace the signed quote.",
+    "origin": "named"
+  },
+  {
+    "id": "3",
+    "about": { "document": "justification" },
+    "text": "Add the justification.",
+    "origin": "named"
+  },
+  { "id": "4", "about": { "field": "vendor" }, "text": "Change Vendor.", "origin": "named" },
+  { "id": "5", "about": { "other": true }, "text": "Sign the second page.", "origin": "named" }
+]

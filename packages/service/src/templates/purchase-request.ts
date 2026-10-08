@@ -99,7 +99,8 @@ const purchaseRequest: ProcessDefinition = {
     { id: "approved", name: "Approved", requires: ["approval"], final: "approved" },
   ],
   // Its Checks, each advising: one on the intake Form, which answers while the requester types,
-  // and two on the quote (docs/assisted-submission.md, The Check).
+  // and two on the quote (docs/assisted-submission.md, The Check); and a Return's asks, advising.
+  returnAsks: { setting: "advise" },
   forms: [
     {
       form: "purchase-request",
@@ -127,6 +128,7 @@ const purchaseRequest: ProcessDefinition = {
           answer: { type: "yes_no" },
           reads: [{ document: "quote" }, { field: "vendor" }],
           setting: "advise",
+          advice: "Replace the quote with one that names the vendor on the request.",
         },
         {
           id: "quote-amount",
@@ -135,6 +137,7 @@ const purchaseRequest: ProcessDefinition = {
           answer: { type: "value", of: "amount", compare: { op: "=", with: { field: "amount" } } },
           reads: [{ document: "quote" }],
           setting: "advise",
+          advice: "Replace the quote with one whose total matches the request.",
         },
       ],
     },

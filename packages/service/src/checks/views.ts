@@ -1,4 +1,5 @@
 import {
+  type AskKind,
   type CaseState,
   CHECK_ADVICE,
   checkDecideNote,
@@ -32,13 +33,19 @@ export type Row = Omit<
   result: CheckRunResult;
   /** Selected where a read may keep a sampled result hidden (`hidden`). */
   hidden?: boolean;
+  /** For a Return's ask, its sentence from the Decision, never the run's; a read's output drops it. */
+  ask_text?: string | null;
 };
+
+/** The sentence of the ask run `r` checks, from the Return that carries it. */
+export const askTextOf = sql`(SELECT a->>'text' FROM decisions d, jsonb_array_elements(d.asks) a
+  WHERE d.id = r.decision_id AND a->>'id' = r.ask_id)`;
 
 export const runColumns = sql`r.id, r.project_id, r.process_id, r.process_version_id, r.check_id, r.check_snapshot, r.attached_to, r.moment,
   r.case_id, r.case_requirement_id, r.decision_id, r.ask_id, r.inputs, r.input_hash, r.questions, r.answers, r.result,
   r.unavailable_reason, r.confidence, r.compared, r.steering_suspected, r.setting_authored, r.setting_in_force, r.threshold,
   r.sampled, r.adapter, r.model_name, r.model_version, r.input_units, r.output_units, r.latency_ms, r.channel,
-  r.created_by_actor_id AS asked_by_actor_id, r.created_at, pv.version_number AS check_version, cr.requirement_id,
+  r.created_by_actor_id AS asked_by_actor_id, r.created_at, pv.version_number AS check_version, cr.requirement_id, ${askTextOf} AS ask_text,
   COALESCE((SELECT q->>'name' FROM jsonb_array_elements(pv.definition->'requirements') q WHERE q->>'id' = cr.requirement_id),
            cr.spec->>'name') AS requirement_name,
   CASE WHEN ov.id IS NULL THEN NULL ELSE jsonb_build_object('history_id', ov.id, 'actor_id', ov.actor_id,
@@ -58,7 +65,7 @@ export const runsFrom = (
 export const storedRun = (
   row: Omit<Row, "result"> & { result: CheckRunResult | null },
 ): StoredRun => ({
-  name: row.check_snapshot.name,
+  name: row.ask_text ?? row.check_snapshot.name,
   advice: row.check_snapshot.advice,
   settingInForce: row.setting_in_force,
   result: row.result as CheckRunResult,
@@ -68,6 +75,16 @@ export const storedRun = (
   cut: row.inputs.some((i) => i.cut),
   document: row.inputs.find((i) => i.source === "document_text")?.label,
   compared: row.compared,
+  ...(row.attached_to === "return_ask"
+    ? {
+        ask: {
+          text: row.ask_text ?? row.check_snapshot.name,
+          suggestion: row.moment === "return",
+          answered: row.answers !== null,
+          kind: row.check_id.split(":")[1] as AskKind,
+        },
+      }
+    : {}),
   ...(row.override
     ? {
         override: {
@@ -123,6 +140,15 @@ export async function viewsOf(tx: Tx, ids: string[], blind = false): Promise<Che
   });
 }
 
+/**
+ * A Return's suggestion is read by the Actor who asked for it alone, until a Return that keeps it
+ * is recorded, by `asOf` (Return asks, Ownership).
+ */
+export const suggestionShown = (actorId: string, asOf: Date | null | undefined) =>
+  sql`(r.moment <> 'return' OR r.created_by_actor_id = ${actorId} OR EXISTS (
+        SELECT 1 FROM decisions d, jsonb_array_elements(d.asks) a WHERE d.case_id = r.case_id
+           AND a->>'check_run_id' = r.id::text AND (${asOf ?? null}::timestamptz IS NULL OR d.occurred_at <= ${asOf ?? null}::timestamptz)))`;
+
 /** Runs recorded by `asOf`, and none on a Case that had not started by then. */
 export const recordedBy = (asOf: Date | null | undefined) =>
   asOf
@@ -147,10 +173,10 @@ const newestOf = (runs: Row[]) =>
   );
 
 /**
- * The Case's results by `asOf`, read only when `definition` carries a Check: beside a document the
- * newest run of each Check that read its Version, beside the intake Form's response each of the
- * Form's Checks, which joined the Case at its start, and on a Requirement each of its Checks that
- * read no file; a hidden sampled result is left out of each.
+ * The Case's results by `asOf`, read only when `definition` carries a Check, a Return's asks aside
+ * (asks-standing.ts): beside a document the newest run of each Check that read its Version, beside
+ * the intake Form's response each of the Form's Checks, which joined the Case at its start, and on
+ * a Requirement each of its Checks that read no file; a hidden sampled result is left out of each.
  */
 export async function caseChecks(
   tx: Tx,
@@ -163,7 +189,7 @@ export async function caseChecks(
   const found = await rows<Row & { intake_form_response_id: string | null }>(
     tx,
     sql`SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden FROM ${runsFrom(asOf ?? undefined)} JOIN cases c ON c.id = r.case_id
-         WHERE r.case_id = ${row.id} AND ${recordedBy(asOf)} ORDER BY r.id`,
+         WHERE r.case_id = ${row.id} AND r.attached_to <> 'return_ask' AND ${recordedBy(asOf)} ORDER BY r.id`,
   );
   const files = (run: Row) => run.inputs.flatMap((i) => i.ref.document_version_ids ?? []);
   const fileless = Map.groupBy(

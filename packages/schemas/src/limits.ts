@@ -6,6 +6,10 @@ export const COMMENT_MAX = 10_000;
 /** The longest reason given to submit past a held Check, in characters. */
 export const CHECK_REASON_MAX = 2000;
 
+/** The longest ask a reviewer words on a Return, as long as a Check's advice, and the most asks one Return carries. */
+export const ASK_TEXT_MAX = 300;
+export const ASKS_MAX = 50;
+
 /**
  * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never
  * pass since they go to storage by signed URL; a form, on `/auth`, the web app, and the emailed

@@ -19,6 +19,7 @@ import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
 import { RequirementCommand, RequirementMenu } from "./requirement-actions";
+import { ReturnedAsks } from "./returned-asks";
 
 export const REQUIREMENT_HEADING = "requirement-heading";
 export const requirementRowId = (id: string) => `requirement-${id}`;
@@ -163,6 +164,7 @@ export function RequirementDetail({
         <p className="text-pretty">{requirement.explanation}</p>
         <CheckedFor detail={detail} requirementId={requirement.id} />
         <CheckNote note={detail.requirement_check_notes[requirement.id]} />
+        <ReturnedAsks detail={detail} requirementId={requirement.id} />
         {requirement.whyYouMayAct && (
           <p className="text-sm text-pretty text-muted-foreground">{requirement.whyYouMayAct}</p>
         )}

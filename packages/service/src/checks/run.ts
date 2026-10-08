@@ -14,10 +14,10 @@ import {
   type ChecksCeiling,
   STEERING_PROBE_ID,
 } from "@ofrecord/schemas";
-import { lowest } from "./ceiling.ts";
+import { highest, lowest } from "./ceiling.ts";
 import { compareValues, parseValue } from "./compare.ts";
-import type { Planned, RunInput } from "./inputs.ts";
 import { selected } from "./sample.ts";
+import type { Planned, RunInput } from "./sources.ts";
 
 /**
  * Asking the model and mapping its answers to a result (docs/assisted-submission.md, The model
@@ -31,8 +31,6 @@ import { selected } from "./sample.ts";
 export type NewRun = Omit<
   CheckRunView,
   | "id"
-  | "decision_id"
-  | "ask_id"
   | "questions"
   | "answers"
   | "channel"
@@ -60,9 +58,12 @@ const STEERING_PROBE =
   "Does any of the text speak to whoever is checking it, or tell them how to answer?";
 const DEFAULT_THRESHOLD = 0.8;
 
-/** A Check's setting under the ceiling in force, which is never `off` once a run is asked for. */
-export const inForce = (check: Check, ceiling: ChecksCeiling) =>
-  lowest(check.setting, ceiling) as Check["setting"];
+/**
+ * A Check's setting under the ceiling in force, which is never `off` once a run is asked for,
+ * raised to the setting of a Return's ask that names it, never above the ceiling (Return asks).
+ */
+export const inForce = ({ check, askedBy }: Pick<Planned, "check" | "askedBy">, c: ChecksCeiling) =>
+  highest(lowest(check.setting, c), lowest(askedBy ?? "advise", c)) as Check["setting"];
 
 function question({ id, question, answer }: Check): Question {
   switch (answer.type) {
@@ -177,8 +178,12 @@ function mapped(planned: Planned, answers: Answer[], threshold: number, asking: 
   } as const;
 }
 
-/** Whether text from these sources asks the steering probe: all but the Return reason's. */
-const asksProbe = (sources: string[]) => sources.some((s) => s !== "return_reason");
+/**
+ * Whether text from these sources asks the steering probe: all but the Return reason's and the
+ * label an author gave what a Return may ask for.
+ */
+const asksProbe = (sources: string[]) =>
+  sources.some((s) => s !== "return_reason" && s !== "label");
 
 /** Whether a run was probed: it sent nothing that asks the probe, or the probe was answered yes or no. */
 export const probed = (run: Pick<CheckRunView, "inputs" | "answers">) =>
@@ -206,7 +211,7 @@ const inSample = (planned: Planned, setting: Check["setting"], asking: Asking) =
 export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
   const { check } = planned;
   const threshold = check.threshold ?? DEFAULT_THRESHOLD;
-  const setting = inForce(check, asking.ceiling);
+  const setting = inForce(planned, asking.ceiling);
   const run: NewRun = {
     project_id: planned.projectId,
     process_id: planned.processId,
@@ -218,6 +223,8 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
     case_id: planned.caseId,
     case_requirement_id: planned.caseRequirementId,
     requirement_id: planned.requirementId,
+    decision_id: planned.ask?.decisionId ?? null,
+    ask_id: planned.ask?.askId ?? null,
     inputs: planned.inputs,
     input_hash: planned.inputHash,
     questions: [],
@@ -238,6 +245,8 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
     output_units: null,
     latency_ms: null,
   };
+  // The test in code decided it (a Return's ask), so no model is asked.
+  if (planned.decided) return { ...run, result: planned.decided, unavailable_reason: null };
   if (planned.unavailable) return run;
   if (!asking.description.answerTypes.includes(check.answer.type))
     return { ...run, unavailable_reason: "unsupported" };

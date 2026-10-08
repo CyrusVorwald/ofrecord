@@ -3,8 +3,8 @@ import { scriptedModel } from "@ofrecord/ports/testing";
 import type { Check } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { yesNoCheck } from "../testing/checks.ts";
-import type { Planned } from "./inputs.ts";
 import { ask } from "./run.ts";
+import type { Planned } from "./sources.ts";
 
 /** One Check over one field, asked of a model that answers it `body` and the probe `probe`. */
 async function asked(
