@@ -36,6 +36,7 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     decisions,
     check_advice: detail.check_advice,
     requirement_checks: detail.requirement_checks,
+    requirement_check_notes: detail.requirement_check_notes,
   });
 }
 

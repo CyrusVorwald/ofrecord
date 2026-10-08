@@ -26,7 +26,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { checksCeilingInForce } from "../checks/ceiling.ts";
 import { checksOfType } from "../checks/inputs.ts";
-import { caseChecks } from "../checks/views.ts";
+import { caseChecks, decideNotes } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
 import { actorNames } from "../members.ts";
@@ -653,6 +653,7 @@ const getAssignment = implement(contracts.getAssignment, {
     if (!requirement) throw notFound("That assignment was not found.");
     const { project_id, case_title, ...row } = a;
     const checks = await submissionChecks(ctx, loaded.definition, requirement);
+    const ran = await caseChecks(ctx.tx, loaded, null);
     return {
       assignment: namedAssignment(
         row,
@@ -675,10 +676,12 @@ const getAssignment = implement(contracts.getAssignment, {
           asOf: null,
           requirementRowId: a.case_requirement_id,
         },
-        await caseChecks(ctx.tx, loaded, null),
+        ran,
       ),
       checks,
       checked_for: checkedFor(checks.map((c) => c.name)),
+      check_note:
+        (await decideNotes(ctx, loaded.state, [requirement], ran.runs))[requirement.id] ?? null,
     };
   },
 });

@@ -1,8 +1,9 @@
 import type { Refusal } from "@ofrecord/schemas";
+import { checkDecidedSentence } from "../check-sentences.ts";
 import { needsRationale } from "../definition.ts";
-import { decideRefusal } from "../evaluate/actions.ts";
+import { checkOutcome, decideRefusal } from "../evaluate/actions.ts";
 import { currentOf } from "../evaluate/decisions.ts";
-import { waitsFor } from "../evaluate/names.ts";
+import { actorName, waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
@@ -47,12 +48,27 @@ function citedRefusal(ctx: Context<Input<"decide">>, a: RequirementAnalysis): Re
   return null;
 }
 
+/**
+ * What the Check Actor may not decide (docs/assisted-submission.md, Deciding): any Outcome but the
+ * first that satisfies, or a Decision that names no Check it rests on.
+ */
+function byCheckRefusal(ctx: Context<Input<"decide">>, a: RequirementAnalysis): Refusal | null {
+  const { outcome, checks } = ctx.input;
+  if (ctx.actor.kind !== "check" || (outcome === checkOutcome(a.spec) && checks?.length))
+    return null;
+  const name = actorName(ctx.state.names.actors, ctx.actor.id);
+  return refusals.permission(name, `choose ${outcome} on ${a.spec.name}`);
+}
+
 export const decide: Handler<Input<"decide">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
     // Who may decide comes before the Requirement's state, so a non-person hears that first.
-    const refused = decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ?? gate(ctx, a, "decided");
+    const refused =
+      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ??
+      byCheckRefusal(ctx, a) ??
+      gate(ctx, a, "decided");
     if (refused) return refused;
     const outcome = a.spec.outcomes.find((o) => o.name === ctx.input.outcome);
     if (!outcome) {
@@ -77,6 +93,12 @@ export const decide: Handler<Input<"decide">> = {
     const outcome = a.spec.outcomes.find(
       (o) => o.name === ctx.input.outcome,
     ) as (typeof a.spec.outcomes)[number];
+    // A Check's Decision rests on its Checks, which its authority and its reason name (A).
+    const checks = ctx.actor.kind === "check" ? ctx.input.checks : undefined;
+    const authority = checks ? "check" : "eligibility";
+    const rationale = checks
+      ? checkDecidedSentence({ requirement: a.spec.name, outcome: outcome.name, checks })
+      : ctx.input.rationale;
     const decision: Decision = {
       id: ctx.input.decisionId,
       sequence: ctx.sequence,
@@ -87,11 +109,11 @@ export const decide: Handler<Input<"decide">> = {
       deciderId: ctx.actor.id,
       outcome: outcome.name,
       effect: outcome.effect,
-      ...(ctx.input.rationale ? { rationale: ctx.input.rationale } : {}),
+      ...(rationale ? { rationale } : {}),
       evidenceIds: ctx.input.evidenceIds ?? [],
       policyVersionIds: citedVersionIds(ctx, a),
       ...(a.dueAt ? { dueAt: a.dueAt } : {}),
-      authority: "eligibility",
+      authority,
     };
     const changes: Change[] = [];
     const supersededDecisionIds: string[] = [];
@@ -118,9 +140,10 @@ export const decide: Handler<Input<"decide">> = {
         changes: [...ctx.state.changes, ...changes],
         lastSequence: ctx.sequence,
       },
-      authority: "eligibility",
+      authority,
       requirementId: a.id,
       decision,
+      ...(checks ? { checks } : {}),
       changes,
       supersededDecisionIds: [...new Set(supersededDecisionIds)],
       rejects: outcome.effect === "rejects",
@@ -138,7 +161,17 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
     if (isRefusal(a)) return a;
     if (a.decisions.superseded.has(original.id)) return refusals.decisionSuperseded(a.spec.name);
     if (!a.decisions.affected.has(original.id)) return refusals.reconfirmNotNeeded(a.spec.name);
-    return decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ?? gate(ctx, a, "reconfirmed");
+    // A Check never reconfirms (docs/assisted-submission.md, Deciding).
+    const byCheck =
+      ctx.actor.kind === "check"
+        ? refusals.permission(
+            actorName(ctx.state.names.actors, ctx.actor.id),
+            `reconfirm ${a.spec.name}`,
+          )
+        : null;
+    return (
+      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ?? byCheck ?? gate(ctx, a, "reconfirmed")
+    );
   },
   apply(ctx) {
     const original = ctx.state.decisions.find(

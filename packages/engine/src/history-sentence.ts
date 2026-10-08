@@ -6,6 +6,7 @@ import type {
   ProcessDefinition,
   Requirement,
 } from "@ofrecord/schemas";
+import { checkDecidedSentence } from "./check-sentences.ts";
 import { actorName, nameOrId } from "./evaluate/names.ts";
 import { milestoneDelta } from "./milestones.ts";
 import { isWorkable } from "./status.ts";
@@ -116,6 +117,7 @@ export function historyNameFields(
 const channels: Record<string, string> = {
   web: "",
   system: "",
+  check: "",
   email: " by email",
   api: " through the API",
 };
@@ -188,6 +190,15 @@ const acts: Partial<Record<HistoryCommand, Act>> = {
 };
 
 function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: string): string {
+  // A Check's Decision says what it rested on, as its rationale does (A).
+  const { checks } = entry.detail;
+  const outcome = entry.decision_id ? names.outcomes[entry.decision_id] : undefined;
+  if (entry.command === "decide" && checks?.length && outcome)
+    return checkDecidedSentence({
+      requirement: requirement(names, entry.requirement_id),
+      outcome,
+      checks,
+    });
   if (entry.command === "reevaluate") {
     const changed = changedAttributes(entry, names);
     return changed.length

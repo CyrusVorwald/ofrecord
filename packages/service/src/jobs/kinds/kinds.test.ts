@@ -4,6 +4,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AUDIT_PACKAGE_JOB } from "../../audit-package/job.ts";
+import { decideChecks } from "../../checks/decide.ts";
 import { versionChecks } from "../../checks/upload-job.ts";
 import { SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
 import { RAISED_REQUIREMENT_PREFIX, SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
@@ -32,8 +33,13 @@ async function declaredKinds(): Promise<Set<string>> {
 }
 
 describe("job kinds", () => {
-  it("say what they were for, so a failure is raised, except sending a notice, recording a failure, and checking a file", () => {
-    const quiet = [SEND_NOTIFICATION_JOB, RECORD_JOB_FAILURE_JOB, versionChecks.name];
+  it("say what they were for, so a failure is raised, except sending a notice, recording a failure, and checking a file or a requirement", () => {
+    const quiet = [
+      SEND_NOTIFICATION_JOB,
+      RECORD_JOB_FAILURE_JOB,
+      versionChecks.name,
+      decideChecks.name,
+    ];
     for (const [name, kind] of Object.entries(jobKinds)) {
       expect(typeof kind.failure === "function", name).toBe(!quiet.includes(name));
     }

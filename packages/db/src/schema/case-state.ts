@@ -160,6 +160,8 @@ export const decisions = pgTable(
     supersededByHistoryId: uuid("superseded_by_history_id"),
     /** Set on a reconfirmation: the Decision it affirms. */
     reconfirmsDecisionId: uuid("reconfirms_decision_id"),
+    /** On a Check's Decision, the runs behind it (A). */
+    checkRunIds: uuid("check_run_ids").array().notNull().default(emptyUuidArray),
     occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),

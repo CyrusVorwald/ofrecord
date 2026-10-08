@@ -5,6 +5,7 @@ import type {
   Refusal,
   Requirement,
 } from "@ofrecord/schemas";
+import type { DecidingCheck } from "../check-sentences.ts";
 import { type Permission, permissions } from "../evaluate/actions.ts";
 import { actorName } from "../evaluate/names.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "../evaluate/requirements.ts";
@@ -30,6 +31,8 @@ export type CommandInput =
       evidenceIds?: string[];
       /** The current Evidence the caller was shown, when it names it; refused if that changed since. */
       shownEvidenceIds?: string[];
+      /** From the Check Actor: the Checks the Decision rests on, which its sentence names (A). */
+      checks?: DecidingCheck[];
     }
   | { command: "reconfirm"; decisionId: string; reconfirmsDecisionId: string }
   | ({ command: "add-evidence"; evidenceId: string } & Omit<EvidenceItem, "id" | "sequence" | "at">)
@@ -73,7 +76,7 @@ export interface Migration {
  * What every `apply` hands back for the service to persist, besides the new state; a field the
  * command cannot produce is absent.
  */
-interface Applied {
+export interface Applied {
   state: CaseState;
   authority: Authority;
   requirementId?: string;
@@ -95,6 +98,8 @@ interface Applied {
   migration?: Migration;
   /** Sentences the difference ends with: what a migration does to the Checks. */
   notes?: string[];
+  /** On a Check's Decision, the Checks it rested on (A). */
+  checks?: DecidingCheck[];
 }
 
 export interface Handler<I extends CommandInput = CommandInput> {

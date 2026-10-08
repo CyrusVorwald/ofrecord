@@ -102,6 +102,8 @@ export interface OrgFixture<P extends ProjectFixture[] = ProjectFixture[]> {
   /** Bound as the system Actor. */
   system: BoundSession;
   systemActorId: string;
+  /** The Check Actor (A), holding `project.assignments.complete` in the first Project alone. */
+  checkActorId: string;
   adminActorId: string;
   adminMemberId: string;
   adminRoleId: string;
@@ -540,6 +542,7 @@ async function seedOrganization(
   const adminActorId = uuidv7();
   const adminMemberId = uuidv7();
   const adminRoleId = uuidv7();
+  const checkActorId = uuidv7();
   const projectIds = Array.from({ length: projectCount }, () => uuidv7());
   const system = { actorId: systemActorId, organizationId };
   const admin = { actorId: adminActorId, organizationId };
@@ -590,6 +593,20 @@ async function seedOrganization(
       await s.insert("projects", { id, name: `Project ${i + 1}`, slug: `p${i + 1}`, ...base });
     }
     await s.insert("organization_settings", { id: uuidv7(), checks_ceiling: "advise", ...base });
+    // The Check Actor (A), granted in the first Project, whose version sets a Check to decide.
+    await s.insert("actors", {
+      id: checkActorId,
+      kind: "check",
+      display_name: "Automated check",
+      ...base,
+    });
+    await s.insert("actor_grants", {
+      id: uuidv7(),
+      actor_id: checkActorId,
+      permission: "project.assignments.complete",
+      project_id: projectIds[0],
+      ...base,
+    });
   });
 
   // Phase 2, as the Admin: everything else.
@@ -770,6 +787,7 @@ async function seedOrganization(
         await seedProject(s, {
           organizationId,
           projectId,
+          decides: projectId === projectIds[0],
           adminActorId,
           formVersionId,
           documentTypeSlug,
@@ -783,6 +801,7 @@ async function seedOrganization(
       admin,
       system,
       systemActorId,
+      checkActorId,
       adminActorId,
       adminMemberId,
       adminRoleId,
@@ -831,6 +850,8 @@ async function seedProject(
   ctx: {
     organizationId: string;
     projectId: string;
+    /** Whether its version sets a Check to decide, which the Check Actor's backfill looks for. */
+    decides: boolean;
     adminActorId: string;
     formVersionId: string;
     documentTypeSlug: string;
@@ -873,7 +894,14 @@ async function seedProject(
     id: processVersionId,
     process_id: processId,
     version_number: 1,
-    definition: { schemaVersion: 2, name: "Purchase request", intake: "purchase-request" },
+    definition: {
+      schemaVersion: 2,
+      name: "Purchase request",
+      intake: "purchase-request",
+      ...(ctx.decides
+        ? { requirements: [{ id: "documents", checks: [{ id: "vendor", setting: "decide" }] }] }
+        : {}),
+    },
     definition_schema_version: 2,
     verification_report: { findings: [] },
     sentences: { requirements: {}, stages: {}, milestones: {} },

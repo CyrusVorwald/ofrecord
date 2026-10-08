@@ -106,6 +106,10 @@ interface Mapped {
    * `set-fact` stores; `ctx.now` is the entry's instant.
    */
   afterPersist?(ctx: OperationContext, historyId: string): Promise<void>;
+  /** The entry's idempotency key, where the command derives its own: a Check's Decision (A). */
+  idempotencyKey?: string;
+  /** What the entry rests on, where the mapper read it under the lock: a Check's Decision (A). */
+  held?: Held;
   confirmationVars: ConfirmationVars;
 }
 
@@ -613,7 +617,7 @@ async function refuseStaleVersion(
  */
 export async function runCaseCommand(
   ctx: OperationContext,
-  command: CaseCommand,
+  command: CommandRunner,
   request: CommandRequest,
 ): Promise<Output> {
   const loaded = await loadCase(ctx.tx, {
@@ -656,9 +660,10 @@ export async function runCaseCommand(
   }
   const result = run(state, mapped.input, actor, now);
   if (!result.ok) throw refuse(result.refusal);
-  const checks = await command.hold?.(ctx, request, state, refuse);
+  const checks = mapped.held ?? (await command.hold?.(ctx, request, state, refuse));
   if (mapped.unchanged || !result.changed) return withoutEntry(ctx, loaded, mapped, result, now);
   const historyId = uuidv7();
+  const idempotencyKey = mapped.idempotencyKey ?? ctx.idempotencyKey;
   const xid = await persistResult({
     ctx,
     loaded,
@@ -667,7 +672,7 @@ export async function runCaseCommand(
     ...(mapped.attributeValueId ? { attributeValueId: mapped.attributeValueId } : {}),
     processVersionId: mapped.migration?.versionId ?? loaded.row.process_version_id,
     command: historyCommand(mapped.input.command),
-    ...(ctx.idempotencyKey ? { idempotencyKey: ctx.idempotencyKey } : {}),
+    ...(idempotencyKey ? { idempotencyKey } : {}),
     now,
     ...(mapped.afterPersist ? { afterPersist: mapped.afterPersist } : {}),
     checks,
@@ -702,6 +707,9 @@ interface CaseCommand {
   hold?: Hold;
   operation: Operation;
 }
+
+/** What `runCaseCommand` runs: a command less its registry entry, such as a Check's Decision (A). */
+export type CommandRunner = Omit<CaseCommand, "operation">;
 
 /**
  * Implements one command contract (packages/schemas, contracts/commands.ts): its registry entry,

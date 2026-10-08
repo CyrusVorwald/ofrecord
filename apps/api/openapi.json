@@ -12,7 +12,8 @@
               "assignments.manage",
               "assignee",
               "project.write",
-              "system"
+              "system",
+              "check"
             ],
             "type": "string"
           },
@@ -55,7 +56,8 @@
               "agent",
               "automation",
               "api_token",
-              "system"
+              "system",
+              "check"
             ],
             "type": "string"
           }
@@ -88,7 +90,8 @@
               "agent",
               "automation",
               "api_token",
-              "system"
+              "system",
+              "check"
             ],
             "type": "string"
           }
@@ -638,6 +641,12 @@
           "process_version_number": {
             "type": "integer"
           },
+          "requirement_check_notes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "requirement_checks": {
             "additionalProperties": {
               "items": {
@@ -663,7 +672,8 @@
           "decision_evidence_ids",
           "decisions",
           "check_advice",
-          "requirement_checks"
+          "requirement_checks",
+          "requirement_check_notes"
         ],
         "type": "object"
       },
@@ -1048,7 +1058,8 @@
               "email",
               "api",
               "system",
-              "import"
+              "import",
+              "check"
             ],
             "type": "string"
           },
@@ -1687,9 +1698,13 @@
               "clear",
               "concern",
               "unsure",
-              "unavailable"
+              "unavailable",
+              null
             ],
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reviewer_sentences": {
             "items": {
@@ -1889,6 +1904,12 @@
           "process_version_number": {
             "type": "integer"
           },
+          "requirement_check_notes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "requirement_checks": {
             "additionalProperties": {
               "items": {
@@ -1921,6 +1942,7 @@
           "decisions",
           "check_advice",
           "requirement_checks",
+          "requirement_check_notes",
           "history_id",
           "xid",
           "difference"
@@ -2128,7 +2150,8 @@
               "assignments.manage",
               "assignee",
               "project.write",
-              "system"
+              "system",
+              "check"
             ],
             "type": "string"
           },
@@ -2680,9 +2703,13 @@
               "clear",
               "concern",
               "unsure",
-              "unavailable"
+              "unavailable",
+              null
             ],
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reviewer_sentences": {
             "items": {
@@ -3653,6 +3680,24 @@
             },
             "type": "array"
           },
+          "checks": {
+            "items": {
+              "properties": {
+                "confidence": {
+                  "type": "number"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "confidence"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "migration": {
             "properties": {
               "added": {
@@ -3752,7 +3797,8 @@
               "assignments.manage",
               "assignee",
               "project.write",
-              "system"
+              "system",
+              "check"
             ],
             "type": "string"
           },
@@ -6807,6 +6853,12 @@
                         "case": {
                           "$ref": "#/components/schemas/CaseRow"
                         },
+                        "check_note": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "checked_for": {
                           "type": [
                             "string",
@@ -6847,7 +6899,8 @@
                         "requirement",
                         "evidence",
                         "checks",
-                        "checked_for"
+                        "checked_for",
+                        "check_note"
                       ],
                       "type": "object"
                     },

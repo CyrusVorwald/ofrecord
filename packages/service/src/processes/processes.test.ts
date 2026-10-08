@@ -792,4 +792,53 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       isNotFound,
     );
   });
+
+  it("creates the check actor with the first version that sets a check to decide, granted once on its project, as no member", async () => {
+    const checkActors = () =>
+      h.sql("admin", (tx) =>
+        rows<{ id: string; display_name: string; created_by_actor_id: string }>(
+          tx,
+          sql`SELECT id, display_name, created_by_actor_id FROM actors WHERE kind = 'check'`,
+        ),
+      );
+    expect(await checkActors()).toEqual([]);
+    const decider = yesNoCheck("signed", [{ document: "quote" }], {
+      setting: "decide",
+      threshold: 0.8,
+    });
+    const definition = withRequirement("documents", { checks: [decider] });
+    const save = () =>
+      h.run("save-process-version", "admin", {
+        project_id: h.organization.projectId,
+        process_id: installed.process.id,
+        definition,
+      });
+    await save();
+    await save();
+    const [actor, ...more] = await checkActors();
+    expect(more).toEqual([]);
+    expect(actor).toMatchObject({
+      display_name: "Automated check",
+      created_by_actor_id: h.people.admin.id,
+    });
+    const held = await h.sql("admin", (tx) =>
+      rows<{ permission: string; project_id: string | null }>(
+        tx,
+        sql`SELECT g.permission, g.project_id FROM actor_grants g WHERE g.actor_id = ${actor?.id}
+             UNION ALL SELECT 'member', NULL FROM members m WHERE m.actor_id = ${actor?.id}`,
+      ),
+    );
+    expect(held).toEqual([
+      { permission: "project.assignments.complete", project_id: h.organization.projectId },
+    ]);
+    const listed = await h.run<{ items: { id: string; kind: string; display_name: string }[] }>(
+      "list-actors",
+      "admin",
+      {},
+    );
+    expect(listed.items.find((a) => a.id === actor?.id)).toMatchObject({
+      kind: "check",
+      display_name: "Automated check",
+    });
+  });
 });

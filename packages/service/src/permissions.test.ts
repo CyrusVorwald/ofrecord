@@ -1,7 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { operations } from "./index.ts";
-import { builtinRoles, readAllCases as readAll, systemPermissions } from "./permissions.ts";
+import {
+  builtinRoles,
+  effectivePermissions,
+  ensureCheckActor,
+  holds,
+  readAllCases as readAll,
+  systemPermissions,
+} from "./permissions.ts";
+import { scopeOf } from "./scope.ts";
+import { one } from "./session/index.ts";
 import { purchaseRequestTemplate } from "./templates/purchase-request.ts";
+import { createHarness, type Harness, hasDatabase } from "./testing/harness.ts";
 
 /** DECISIONS.md, the System Actor holds every named permission. */
 describe("the System Actor's permissions", () => {
@@ -37,5 +48,34 @@ describe("reading every case", () => {
       .filter(([, permissions]) => permissions.includes(readAll))
       .map(([name]) => name);
     expect(holders).toEqual(["Finance", "Legal", "Approver"]);
+  });
+});
+
+/** An Actor that is not a Member holds what its actor grants give it (A). */
+describe.skipIf(!hasDatabase())("an actor grant", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("gives the check actor its one permission in a project with a deciding version, and no other project", async () => {
+    const other = await h.run<{ id: string }>("create-project", "admin", { name: "Facilities" });
+    const actorId = await h.inContext("admin", async (ctx) => {
+      await ensureCheckActor(ctx.tx, scopeOf(ctx), h.organization.projectId);
+      await ensureCheckActor(ctx.tx, scopeOf(ctx), h.organization.projectId);
+      return (await one<{ id: string }>(ctx.tx, sql`SELECT id FROM actors WHERE kind = 'check'`))
+        ?.id as string;
+    });
+    const held = await h.sql("admin", (tx) => effectivePermissions(tx, actorId));
+    expect([...held.organization]).toEqual([]);
+    expect([...held.project(h.organization.projectId)]).toEqual(["project.assignments.complete"]);
+    expect([...held.project(other.id)]).toEqual([]);
+    expect(() => held.require("project.assignments.complete", other.id)).toThrow(
+      "That project was not found.",
+    );
+    expect(await h.sql("admin", (tx) => holds(tx, actorId, "project.write", null))).toBe(false);
   });
 });

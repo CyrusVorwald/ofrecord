@@ -1,12 +1,14 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { type HistoryEntry, type Result, storedStatus } from "@ofrecord/engine";
+import { type HistoryEntry, isPending, type Result, storedStatus } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
+import { decidingRequirementIds } from "../checks/ceiling.ts";
 import type { Held } from "../checks/hold.ts";
 import { checksOfType } from "../checks/inputs.ts";
 import { versionChecks } from "../checks/upload-job.ts";
 import type { OutboundEvent } from "../events.ts";
+import { enqueueAll } from "../jobs/queue.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -85,7 +87,8 @@ export async function persistResult(input: PersistInput): Promise<string> {
   };
 
   const xid = await insertHistory(w, input, result.entry, sequence);
-  await auditOverrides(w, input);
+  await auditChecks(w, input, result.decision);
+  const deciding = await decidingRequirementIds(ctx, result.state.definition);
   await upsertCaseRequirements(
     w,
     result,
@@ -94,8 +97,10 @@ export async function persistResult(input: PersistInput): Promise<string> {
     requirementRowIds,
   );
   if (result.decision)
-    await insertDecision(w, result, ctx.actor.displayName, result.state.names.actors);
-  if (result.evidence) await insertEvidence(w, result, result.evidence);
+    await insertDecision(w, result, ctx.actor.displayName, {
+      checkRunIds: result.decision.authority === "check" ? (input.checks?.runIds ?? []) : [],
+    });
+  if (result.evidence) await insertEvidence(w, result, result.evidence, deciding);
   if (result.supersededDecisionIds.length) {
     await w.tx.execute(
       sql`UPDATE decisions SET superseded_by_history_id = ${w.historyId}
@@ -121,7 +126,9 @@ export async function persistResult(input: PersistInput): Promise<string> {
     after: result.after,
     returning: returningOf(result.decision, result.state.changes),
     skipActorId: w.scope.actorId,
+    sendAfterOf: heldWhile(result.after, deciding, input.now),
   });
+  await enqueueAll(w.tx, w.scope, decideAfter(w, result, deciding));
   await input.afterPersist?.({ ...ctx, now: input.now }, input.historyId);
   ctx.emit(await caseEvents(w, input, result, done, reconcile));
   return xid;
@@ -146,19 +153,80 @@ function returningOf(
 }
 
 /**
- * `check.overridden` for each reason a submit carried past a held Check (docs/security.md), here
- * since this is the one writer of both commands' history entries.
+ * `check.overridden` for each reason a submit carried past a held Check, and `check.decided` for a
+ * Check's Decision with its runs (docs/security.md), here since this is the one writer of every
+ * command's history entry.
  */
-async function auditOverrides(w: Writer, input: PersistInput): Promise<void> {
+async function auditChecks(
+  w: Writer,
+  input: PersistInput,
+  decision: Result["decision"],
+): Promise<void> {
+  const about = { actorId: w.scope.actorId, channel: w.channel, subjectKind: "case" };
   for (const o of input.checks?.overrides ?? [])
     await audit(w.tx, w.scope, {
       kind: "check.overridden",
-      actorId: w.scope.actorId,
-      channel: w.channel,
-      subjectKind: "case",
+      ...about,
       subjectId: w.caseId,
       detail: { command: input.command, history_id: w.historyId, ...o },
     });
+  // A Check's Decision names the runs it rests on (A).
+  if (decision?.authority === "check")
+    await audit(w.tx, w.scope, {
+      kind: "check.decided",
+      ...about,
+      subjectId: w.caseId,
+      detail: {
+        history_id: w.historyId,
+        decision_id: decision?.id,
+        requirement_id: input.result.entry.requirementId,
+        check_run_ids: input.checks?.runIds,
+      },
+    });
+}
+
+/**
+ * How long an Assignment's notice waits on a Requirement a Check could decide now, so a Check that
+ * decides first drops it (docs/assisted-submission.md, Deciding).
+ */
+const CHECK_NOTICE_HOLD_MS = 120_000;
+
+/**
+ * When each Requirement's notices may go: two minutes on where a Check could decide it now, being
+ * pending with its required Evidence complete and a Check on it at `decide` in force.
+ */
+const heldWhile =
+  (after: Evaluation, deciding: ReadonlySet<string>, now: Date) => (requirementId: string) => {
+    const r = after.requirements.find((x) => x.id === requirementId);
+    return r && deciding.has(r.id) && isPending(r.status) && !r.evidence.missing.length
+      ? new Date(now.getTime() + CHECK_NOTICE_HOLD_MS)
+      : undefined;
+  };
+
+/**
+ * The decide job for each Requirement a Check may decide that this entry bound Evidence toward or
+ * moved to open or needs reconfirmation, keyed by the entry, so it runs once per entry
+ * (docs/assisted-submission.md, Deciding).
+ */
+function decideAfter(w: Writer, result: Result, deciding: ReadonlySet<string>) {
+  const was = new Map(result.before.requirements.map((r) => [r.id, r.status]));
+  return result.after.requirements
+    .filter(
+      (r) =>
+        deciding.has(r.id) &&
+        ((isPending(r.status) && was.get(r.id) !== r.status) ||
+          r.id === result.evidence?.requirementId),
+    )
+    .map((r) => ({
+      kind: "decide-checks",
+      payload: {
+        project_id: w.projectId,
+        case_id: w.caseId,
+        requirement_id: r.id,
+        history_id: w.historyId,
+      },
+      key: `decide-checks:${w.caseId}:${r.id}:${w.historyId}`,
+    }));
 }
 
 async function insertHistory(
@@ -241,7 +309,7 @@ async function insertDecision(
   w: Writer,
   out: Result,
   actorDisplayName: string,
-  actorNames: Record<string, string>,
+  { checkRunIds }: { checkRunIds: string[] },
 ): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
   const requirement =
@@ -250,10 +318,11 @@ async function insertDecision(
   await w.tx.execute(
     sql`INSERT INTO decisions (id, organization_id, project_id, case_id, case_requirement_id, history_id, requirement_name_snapshot, outcome, effect,
           actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, channel, rationale, evidence_ids, policy_version_ids, due_at_snapshot,
-          reconfirms_decision_id, occurred_at, created_by_actor_id)
+          reconfirms_decision_id, check_run_ids, occurred_at, created_by_actor_id)
         VALUES (${d.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(d.requirementId)}, ${w.historyId}, ${requirement?.name ?? d.requirementId}, ${d.outcome}, ${d.effect},
-          ${d.actorId}, ${actorNames[d.actorId] ?? actorDisplayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
-          ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null}, ${w.scope.now}, ${w.scope.actorId})`,
+          ${d.actorId}, ${out.state.names.actors[d.actorId] ?? actorDisplayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
+          ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null},
+          ${uuidArray(checkRunIds)}, ${w.scope.now}, ${w.scope.actorId})`,
   );
 }
 
@@ -261,6 +330,7 @@ async function insertEvidence(
   w: Writer,
   { supersedesEvidenceId, state }: Result,
   item: NonNullable<Result["evidence"]>,
+  deciding: ReadonlySet<string>,
 ): Promise<void> {
   await w.tx.execute(
     sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_by_actor_id)
@@ -268,9 +338,14 @@ async function insertEvidence(
                 (SELECT document_id FROM document_versions WHERE id = ${item.documentVersionId ?? null}::uuid), ${item.formResponseId ?? null},
                 ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${w.channel}, ${w.historyId}, ${w.scope.actorId})`,
   );
-  // A file of a type with Checks is checked by a job, but on the emailed page, which checks it itself.
-  const version = w.channel === "email" ? undefined : item.documentVersionId;
-  if (version && checksOfType(state.definition, item.documentTypeSlug ?? "").length)
+  // A file of a type with Checks is checked by a job, but on the emailed page, which checks it
+  // itself, and toward a Requirement a Check may decide, whose job checks the types it asks for.
+  const type = item.documentTypeSlug ?? "";
+  const asked = state.definition.requirements
+    .find((r) => r.id === item.requirementId && deciding.has(r.id))
+    ?.requires?.documents?.some((d) => d.type === type);
+  const version = w.channel === "email" || asked ? undefined : item.documentVersionId;
+  if (version && checksOfType(state.definition, type).length)
     await versionChecks.enqueue(w.tx, w.scope, {
       project_id: w.projectId,
       case_id: w.caseId,

@@ -17,6 +17,8 @@ import type { Actor, CaseState } from "./state.ts";
 
 export {
   CHECK_ADVICE,
+  checkDecidedSentence,
+  checkDecideNote,
   checkedFor,
   heldPrompt,
   heldSentence,
@@ -32,7 +34,7 @@ export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { definitionChanges } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
-export { isPerson } from "./evaluate/actions.ts";
+export { checkOutcome, isPerson } from "./evaluate/actions.ts";
 /**
  * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
  * whom a list row's Requirement waits on and by when.

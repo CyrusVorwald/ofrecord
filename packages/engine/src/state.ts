@@ -111,7 +111,7 @@ export interface CaseState {
 export interface Actor {
   id: string;
   /** `check`: the Actor every Check of the Organization decides as (docs/assisted-submission.md, Deciding). */
-  kind: ActorKind | "check";
+  kind: ActorKind;
   permissions: string[];
 }
 

@@ -41,6 +41,8 @@ export const tableGrants = {
   roles: { policy: "organization", update: [], delete: false },
   /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */
   role_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
+  /** The Check Actor's grant in a Project (A); `revoked_at` once, from null, as a Role grant. */
+  actor_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
   objects: { policy: "nullable_project", update: ["name", "plural_name"], delete: false },
   attributes: {
     policy: "nullable_project",

@@ -53,7 +53,7 @@ type Reader = (read: CheckInput) => Found;
 export interface Planned {
   check: Check;
   attachedTo: "form" | "document_type" | "requirement";
-  moment: "filling" | "upload" | "submit";
+  moment: "filling" | "upload" | "submit" | "decide";
   projectId: string;
   processId: string;
   processVersionId: string;

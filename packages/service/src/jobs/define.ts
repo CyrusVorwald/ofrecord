@@ -6,6 +6,9 @@ import type { ClaimedJob } from "./queue.ts";
 import * as queue from "./queue.ts";
 import type { JobKind, TypedJob } from "./worker.ts";
 
+/** A Check job's one try and three retries (docs/assisted-submission.md, Failure and latency). */
+export const ATTEMPTS = 4;
+
 type JobKindSpec<S extends z.ZodType> = JobKind<z.output<S>> & {
   name: string;
   payload: S;

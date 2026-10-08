@@ -21,6 +21,7 @@ export const actorKinds = [
   "automation",
   "api_token",
   "system",
+  "check",
 ] as const;
 export const memberStatuses = ["invited", "active", "removed"] as const;
 /** A Check's setting as a ceiling caps it, lowest first (docs/assisted-submission.md). */
@@ -68,6 +69,9 @@ export const actors = pgTable(
       uniqueIndex("actors_one_system_per_organization")
         .on(t.organizationId)
         .where(sql`${t.kind} = 'system'`),
+      uniqueIndex("actors_one_check_per_organization")
+        .on(t.organizationId)
+        .where(sql`${t.kind} = 'check'`),
     ];
   },
 );
@@ -247,5 +251,28 @@ export const roleGrants = pgTable(
       c.uniqueIndex(t.memberId, t.roleId, t.projectId).where(sql`${t.revokedAt} is null`),
       c.index(t.roleId),
     ];
+  },
+);
+
+/**
+ * A permission held by the Check Actor in one Project (A), the only Actor that is not a Member and
+ * holds one. Append-only but for `revoked_at`, set once, as a Role grant is revoked.
+ */
+export const actorGrants = pgTable(
+  "actor_grants",
+  {
+    id: id(),
+    /** The Organization granted in: the Actor's own. */
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    permission: text("permission").notNull(),
+    projectId: uuid("project_id").notNull(),
+    revokedAt: timestamptz("revoked_at"),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("actor_grants", t);
+    return [...c.scoped(), c.actor(t.actorId), c.index(t.actorId)];
   },
 );

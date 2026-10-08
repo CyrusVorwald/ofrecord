@@ -380,6 +380,7 @@ export const CheckedFor: Story = {
             evidence: [],
             checks: [{ check_id: "vendor-on-quote", name: "Vendor on quote" }],
             checked_for: "Sentinel what you submit is checked for.",
+            check_note: null,
           }),
       ],
     ]),
@@ -432,3 +433,27 @@ export const OwnChecks: Story = {
     await expect(evidence.queryByText("Sentinel Reason given found a concern.")).toBeNull();
   },
 };
+
+/** A requirement a check may decide carries the server's note on it, muted, after its explanation. */
+const noted = (name: string, note: string): Story => ({
+  name,
+  args: {
+    detail: { ...detail, requirement_check_notes: { budget: note } },
+    requirement: requirementOf(detail, "budget"),
+  },
+  play: async ({ canvas }) => {
+    const line = canvas.getByText(note, { exact: true });
+    await expect(line).toBeVisible();
+    const explanation = canvas.getByText(requirementOf(detail, "budget").explanation);
+    await expect(
+      explanation.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  },
+});
+
+/** Before a check ran, the note says one may complete it. */
+export const CheckMayDecide = noted("Check may decide", "Sentinel a check may complete this.");
+/** A check that ran and did not decide says it left it to a person. */
+export const CheckLeftIt = noted("Check left it", "Sentinel a check left it to a person.");
+/** An item picked for a spot check tells the person why they are asked. */
+export const SpotCheck = noted("Spot check", "Sentinel picked for a spot check.");

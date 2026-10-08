@@ -143,7 +143,8 @@ export const EvidenceCheck = z
     check_run_id: z.string(),
     check_id: z.string(),
     check_name: z.string(),
-    result: z.enum(checkRunResults),
+    /** Null while the sample keeps it hidden (docs/assisted-submission.md, Sampling). */
+    result: z.enum(checkRunResults).nullable(),
     requester_sentence: z.string().nullable(),
     reviewer_sentences: z.array(z.string()),
   })
@@ -220,6 +221,8 @@ export const CaseDetail = z
     check_advice: z.string().nullable(),
     /** By Requirement id, the newest run of each of its Checks that read no file (A). */
     requirement_checks: z.record(z.string(), z.array(EvidenceCheck)),
+    /** By pending Requirement id, the engine's line about a Check that may decide it; none where none applies (A). */
+    requirement_check_notes: z.record(z.string(), z.string()),
   })
   .meta({ id: "CaseDetail" });
 export type CaseDetail = z.infer<typeof CaseDetail>;

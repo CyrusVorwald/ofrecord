@@ -1470,10 +1470,75 @@ describe("a decision by the Check Actor", () => {
       names: { ...base.names, actors: { ...base.names.actors, check: "Automated check" } },
     });
 
-  it("satisfies a submission whose definition carries a decide check", () => {
-    const r = ok(asked(on("documents", decider)), decideOn("documents", "Submit"), checkActor);
-    expect(r.decision).toMatchObject({ deciderId: "check", effect: "satisfies" });
+  const rested = [{ name: "Quote check", confidence: 0.934 }];
+  const byCheck = (outcome = "Submit", extra = {}) =>
+    decideOn("documents", outcome, { checks: rested, evidenceIds: [quote.id], ...extra });
+
+  it("satisfies a submission whose definition carries a decide check, on the check's authority and in its words", () => {
+    const r = ok(asked(on("documents", decider)), byCheck(), checkActor);
+    const rationale =
+      "Quote and justification: Submit, by the check Quote check at confidence 93%.";
+    expect(r.decision).toMatchObject({
+      deciderId: "check",
+      effect: "satisfies",
+      authority: "check",
+      rationale,
+    });
+    expect(r.entry).toMatchObject({ authority: "check", detail: { checks: rested } });
     expect(status(r, "documents")).toBe("satisfied");
+    // A person's decision rests on eligibility, with no checks and their own reason.
+    const person = ok(asked(on("documents", decider)), decideOn("documents", "Submit"), actors.ana);
+    expect(person.decision).toMatchObject({ authority: "eligibility" });
+    expect(person.decision?.rationale).toBeUndefined();
+    expect(person.entry.detail.checks).toBeUndefined();
+  });
+
+  it("is refused any outcome but the first that satisfies, and a decision resting on no check", () => {
+    const definition = withRequirement("documents", {
+      checks: [decider],
+      outcomes: [
+        { name: "Submit", effect: "satisfies" },
+        { name: "Submit again", effect: "satisfies" },
+      ],
+    });
+    expect(refused(asked(definition), byCheck("Submit again"), checkActor)).toEqual({
+      code: "not-permitted",
+      message:
+        "Automated check does not have permission to choose Submit again on Quote and justification.",
+    });
+    for (const checks of [undefined, []])
+      expect(refused(asked(definition), byCheck("Submit", { checks }), checkActor)).toEqual({
+        code: "not-permitted",
+        message:
+          "Automated check does not have permission to choose Submit on Quote and justification.",
+      });
+    expect(ok(asked(definition), byCheck(), checkActor).decision?.outcome).toBe("Submit");
+  });
+
+  it("is refused a reconfirmation and is never offered one", () => {
+    const decided = decision(4, "documents", "check", {
+      evidenceIds: [quote.id],
+      authority: "check",
+    });
+    const newer = document(5, "documents", "doc-quote", "v2", { documentTypeSlug: "quote" });
+    const s = {
+      ...asked(on("documents", decider), caseWith({ decisions: [decided], lastSequence: 5 })),
+      evidence: [quote, justification, newer],
+    };
+    const again = {
+      command: "reconfirm",
+      decisionId: id("d"),
+      reconfirmsDecisionId: decided.id,
+    } satisfies CommandInput;
+    expect(refused(s, again, checkActor)).toEqual({
+      code: "not-permitted",
+      message: "Automated check does not have permission to reconfirm Quote and justification.",
+    });
+    const reconfirms = (actor: Actor) =>
+      evaluate(s, now, actor).actions.filter((a) => a.command === "reconfirm");
+    expect(reconfirms(checkActor)).toEqual([]);
+    // A person asked may reconfirm it.
+    expect(reconfirms(actors.ana)).toHaveLength(1);
   });
 
   it("is refused a submission or acknowledgement with no decide check", () => {
@@ -1492,7 +1557,7 @@ describe("a decision by the Check Actor", () => {
     }
   });
 
-  it("is refused a review or approval as not a person, even with a decide check", () => {
+  it("A6: is refused a review or approval as not a person, even with a decide check", () => {
     const s = asked(on("budget", decider), submitted());
     expect(refused(s, decideOn("budget", "Approve"), checkActor)).toEqual({
       code: "not-a-person",
@@ -1508,7 +1573,7 @@ describe("a decision by the Check Actor", () => {
         command: "decide",
         requirementId: "documents",
         outcomes: ["Submit"],
-        authority: "eligibility",
+        authority: "check",
       },
     ]);
     expect(decides(on("documents", { ...decider, setting: "require" }))).toEqual([]);

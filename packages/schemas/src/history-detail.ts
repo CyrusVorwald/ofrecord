@@ -74,6 +74,8 @@ export const HistoryDetail = z
         difference: Difference,
       })
       .optional(),
+    /** On a Check's Decision, the Checks it rested on, which its sentence names (A). */
+    checks: z.array(z.object({ name: z.string(), confidence: z.number() })).optional(),
   })
   .meta({ id: "HistoryDetail" });
 export type HistoryDetail = z.infer<typeof HistoryDetail>;

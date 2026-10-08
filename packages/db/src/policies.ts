@@ -188,6 +188,10 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   role_grants: {
     select: read(`${HOME} OR member_id IN (SELECT id FROM members WHERE actor_id = ${ACTOR})`),
   },
+  /** An actor grant binds the Check Actor alone (A). */
+  actor_grants: {
+    insert: write(`actor_id IN (SELECT id FROM actors WHERE kind = 'check') AND (${HOME})`),
+  },
   sessions: {
     select: read(`${HOME} OR ${byHash("token_hash", "sessionTokenHash")} OR (${WORKER_EXPIRED})`),
     delete: read(WORKER_EXPIRED),

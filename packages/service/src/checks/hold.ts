@@ -42,7 +42,7 @@ export interface Held {
 }
 
 /** One Check in scope of a submit, its setting in force, and the run that counts for it, if any. */
-interface Standing {
+export interface Standing {
   planned: Planned;
   setting: ChecksCeiling;
   run: CheckRunView | null;
@@ -54,11 +54,13 @@ export const raised = (run: CheckRunView | null) =>
 
 /**
  * Each Check in scope with the newest run that counts: over the same inputs, Check version, and
- * setting in force, on this Case or asked for by this Actor on none. Null where Checks are off.
+ * setting in force, on this Case or asked for by this Actor on none; with `blind`, a hidden result
+ * left out, as a read shows it. Null where Checks are off.
  */
 export async function standing(
   ctx: OperationContext,
   scope: RunsInput,
+  { blind = false } = {},
 ): Promise<Standing[] | null> {
   const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
   if (ceiling === "off") return null;
@@ -68,6 +70,7 @@ export async function standing(
   const views = await viewsOf(
     ctx.tx,
     ids.filter((id) => id !== null),
+    blind,
   );
   return planned.map((p, i) => ({
     planned: p,

@@ -6,6 +6,8 @@ export const actorKinds = [
   "automation",
   "api_token",
   "system",
+  /** The Actor every Check of an Organization decides as (A). */
+  "check",
 ] as const;
 export type ActorKind = (typeof actorKinds)[number];
 
@@ -13,7 +15,7 @@ export type ActorKind = (typeof actorKinds)[number];
  * The authority a history entry or an action records. The stored values keep both of their forms as
  * written: a permission name for the data commands (`project.write`), and a short form for the rest,
  * naming the permission (`route`, `waive`, `assignments.manage`) or the ground (`eligibility`,
- * `assignee`, `system`).
+ * `assignee`, `system`), and `check` for a Check whose setting in force is `decide` (A).
  */
 export const authorities = [
   "eligibility",
@@ -23,5 +25,6 @@ export const authorities = [
   "assignee",
   "project.write",
   "system",
+  "check",
 ] as const;
 export type Authority = (typeof authorities)[number];

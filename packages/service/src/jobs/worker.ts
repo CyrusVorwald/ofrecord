@@ -4,7 +4,7 @@ import { cleanError } from "../errors.ts";
 import type { FailedJobSubject } from "../notifications/raise.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
-import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
+import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
 import { purgeExpired } from "../sql.ts";
 import { type ClaimedJob, claim, complete, fail, reclaim, retention } from "./queue.ts";
@@ -67,6 +67,11 @@ export interface WorkerView {
    * after-commit and rollback work run as the worker runs a handler's.
    */
   transaction<T>(fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
+  /**
+   * Runs `fn` as `transaction` does, under a session bound to `actor`, never the System's, on the
+   * channel of its kind, with the permissions its own grants give it: the Check Actor's decision (A).
+   */
+  actingAs<T>(actor: ActingActor, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
 }
 
 export interface WorkerOptions extends ServiceDeps {
@@ -124,25 +129,27 @@ export function createWorker(options: WorkerOptions): Worker {
   type System = { id: string; displayName: string };
 
   /**
-   * One transaction for a job as its Organization's system Actor, holding every permission, with
-   * after-commit and rollback work as `runInContext` runs them and the job named as the subject of
-   * an after-commit failure.
+   * One transaction for a job as `actor`, by default its Organization's system Actor, which holds
+   * every permission, on the channel of its kind; any other Actor holds what its grants give it.
+   * After-commit and rollback work run as `runInContext` runs them, the job named as the subject of
+   * a failure.
    */
   const inTransaction = <T>(
     job: Pick<ClaimedJob, "id" | "kind" | "organization_id">,
     system: System,
     now: Date,
     fn: (ctx: OperationContext) => Promise<T>,
+    actor: ActingActor = { id: system.id, kind: "system", displayName: system.displayName },
   ): Promise<T> =>
     runInContext(
       options,
       {
-        session: { organizationId: job.organization_id, actorId: system.id },
-        actor: { id: system.id, kind: "system", displayName: system.displayName },
-        channel: "system",
+        session: { organizationId: job.organization_id, actorId: actor.id },
+        actor,
+        channel: actor.kind === "check" ? "check" : "system",
       },
       {
-        permissions: systemPermissions(),
+        ...(actor.kind === "system" ? { permissions: systemPermissions() } : {}),
         auditSubject: { kind: "job", id: job.id, detail: { kind: job.kind } },
         now,
       },
@@ -153,6 +160,7 @@ export function createWorker(options: WorkerOptions): Worker {
   const viewFor = (job: ClaimedJob, system: System, now: Date): WorkerView => ({
     kinds: known,
     transaction: (fn) => inTransaction(job, system, now, fn),
+    actingAs: (actor, fn) => inTransaction(job, system, now, fn, actor),
   });
 
   async function runJob(job: ClaimedJob): Promise<void> {

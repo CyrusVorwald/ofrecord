@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECK_ADVICE,
+  checkDecidedSentence,
+  checkDecideNote,
   checkedFor,
+  type DecidingCheck,
   heldPrompt,
   heldSentence,
   overrideConfirmation,
@@ -195,5 +198,33 @@ describe("what a submission is checked for", () => {
       "What you submit is checked for: Vendor named, Vendor on quote, and Quoted amount.",
     );
     expect(checkedFor([])).toBeNull();
+  });
+});
+
+describe("a check that decides", () => {
+  it("names one check and its confidence, or how many and the lowest, each as a whole percent", () => {
+    const decided = (checks: DecidingCheck[]) =>
+      checkDecidedSentence({ requirement: "Terms acknowledged", outcome: "Acknowledge", checks });
+    expect(decided([{ name: "Quote signed", confidence: 0.805 }])).toBe(
+      "Terms acknowledged: Acknowledge, by the check Quote signed at confidence 81%.",
+    );
+    expect(
+      decided([
+        { name: "Quote signed", confidence: 0.996 },
+        { name: "Vendor on quote", confidence: 0.904 },
+      ]),
+    ).toBe("Terms acknowledged: Acknowledge, by 2 checks, lowest confidence 90%.");
+  });
+
+  it("notes a check may decide before any run, a spot check when sampled, and otherwise a person", () => {
+    expect(checkDecideNote({ ran: false, sampled: false })).toBe(
+      "A check may complete this without a person.",
+    );
+    expect(checkDecideNote({ ran: true, sampled: true })).toBe(
+      "You are asked because this item was picked for a spot check.",
+    );
+    expect(checkDecideNote({ ran: true, sampled: false })).toBe(
+      "A check looked at this and left it to a person.",
+    );
   });
 });

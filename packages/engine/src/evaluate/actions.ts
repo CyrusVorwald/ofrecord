@@ -116,6 +116,44 @@ export function removeRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): R
   return refusals.blocked(a.spec.name, "removed", waitsFor(analysis, a));
 }
 
+/** The first Outcome that satisfies, the only one a Check chooses (docs/assisted-submission.md, Deciding). */
+export const checkOutcome = (spec: RequirementAnalysis["spec"]): string | undefined =>
+  spec.outcomes.find((o) => o.effect === "satisfies")?.name;
+
+/**
+ * What an Actor who may decide a Requirement may do now: decide it while pending, and reconfirm each
+ * affected Decision while it takes one. A Check chooses the satisfying Outcome only and never
+ * reconfirms.
+ */
+function decisionActions(a: RequirementAnalysis, actor: Actor): Action[] {
+  const byCheck = actor.kind === "check";
+  const outcomes = byCheck
+    ? [checkOutcome(a.spec)].filter((o) => o !== undefined)
+    : a.spec.outcomes.map((o) => o.name);
+  const decide: Action[] = isPending(a.status)
+    ? [
+        {
+          command: "decide",
+          requirementId: a.id,
+          outcomes,
+          authority: byCheck ? "check" : "eligibility",
+        },
+      ]
+    : [];
+  if (byCheck || !isDecidable(a.status)) return decide;
+  return [
+    ...decide,
+    ...[...a.decisions.affected.keys()].map(
+      (decisionId): Action => ({
+        command: "reconfirm",
+        requirementId: a.id,
+        decisionId,
+        authority: "eligibility",
+      }),
+    ),
+  ];
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function actionsFor(
   analysis: CaseAnalysis,
@@ -130,22 +168,10 @@ export function actionsFor(
   for (const id of analysis.order) {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     if (!isActive(a)) continue;
-    const pending = isPending(a.status);
-    const mayDecide = decideRefusal(a, actor, state, analysis) === null;
-    const inForce = policiesInForce(state, a.spec.cites ?? [], now).missing.length === 0;
-    if (pending && inForce && mayDecide) {
-      out.push({
-        command: "decide",
-        requirementId: id,
-        outcomes: a.spec.outcomes.map((o) => o.name),
-        authority: "eligibility",
-      });
-    }
-    if (isDecidable(a.status) && inForce && mayDecide) {
-      for (const decisionId of a.decisions.affected.keys()) {
-        out.push({ command: "reconfirm", requirementId: id, decisionId, authority: "eligibility" });
-      }
-    }
+    const mayDecide =
+      decideRefusal(a, actor, state, analysis) === null &&
+      policiesInForce(state, a.spec.cites ?? [], now).missing.length === 0;
+    if (mayDecide) out.push(...decisionActions(a, actor));
     if (has(permissions.waive) && !waiveRefusal(a, analysis)) {
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     }

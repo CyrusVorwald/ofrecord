@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   attributeCurrencyBackfill,
   caseTitleBackfill,
+  checkActorBackfill,
   commentDeleterBackfill,
   commentVersionBackfill,
   eventProjectBackfill,
@@ -29,5 +30,6 @@ describe("backfills", () => {
       migrationText(attributeCurrencyBackfill),
     );
     expect(migration("0034_case_history_checks")).toContain(migrationText(subjectActorBackfill));
+    expect(migration("0035_check_actor")).toContain(migrationText(checkActorBackfill));
   });
 });

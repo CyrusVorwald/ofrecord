@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { CHECK_ADVICE, requesterSummary } from "@ofrecord/engine";
-import type { CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
+import type { Check, CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
 import { notFound, refused } from "../errors.ts";
@@ -19,7 +19,17 @@ import { jsonb } from "../sql.ts";
 import { checksCeilingInForce } from "./ceiling.ts";
 import { type Planned, planRuns } from "./inputs.ts";
 import { type Asking, ask, inForce, type NewRun } from "./run.ts";
-import { type Row, recordedBy, runColumns, runsFrom, storedRun, viewOf, viewsOf } from "./views.ts";
+import { sampleRate } from "./sample.ts";
+import {
+  hidden,
+  type Row,
+  recordedBy,
+  runColumns,
+  runsFrom,
+  storedRun,
+  viewOf,
+  viewsOf,
+} from "./views.ts";
 
 /**
  * Check runs (docs/assisted-submission.md, Where Checks run, The run record; docs/api-surface.md,
@@ -58,7 +68,10 @@ export async function newestRun(
   return found?.id ?? null;
 }
 
-/** Writes new runs as the caller, now, and announces each that belongs to a Case. Answers their ids. */
+/**
+ * Writes new runs as the caller, now, and announces each that belongs to a Case, a sampled clear or
+ * not sure result left out (docs/assisted-submission.md, Sampling). Answers their ids.
+ */
 async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string[]> {
   const rows = runs.map((run) => ({ ...run, id: uuidv7() }));
   const json = (value: unknown) => (value === null ? null : jsonb(value));
@@ -66,21 +79,22 @@ async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string
     await ctx.tx.execute(
       sql`INSERT INTO check_runs (id, organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment,
             case_id, case_requirement_id, inputs, input_hash, questions, answers, result, unavailable_reason, confidence, compared, steering_suspected,
-            setting_authored, setting_in_force, threshold, adapter, model_name, model_version, input_units, output_units, latency_ms, channel, created_at, created_by_actor_id)
+            setting_authored, setting_in_force, threshold, sampled, adapter, model_name, model_version, input_units, output_units, latency_ms, channel, created_at, created_by_actor_id)
           VALUES ${sql.join(
             rows.map(
               (r) => sql`(
                 ${r.id}, ${ctx.session.organizationId}, ${r.project_id}, ${r.process_id}, ${r.process_version_id}, ${r.check_id}, ${jsonb(r.check_snapshot)}, ${r.attached_to}, ${r.moment},
                 ${r.case_id}, ${r.case_requirement_id}, ${jsonb(r.inputs)}, ${r.input_hash}, ${jsonb(r.questions)}, ${json(r.answers)}, ${r.result}, ${r.unavailable_reason}, ${r.confidence}, ${json(r.compared)}, ${r.steering_suspected},
-                ${r.setting_authored}, ${r.setting_in_force}, ${r.threshold}, ${r.adapter}, ${r.model_name}, ${r.model_version}, ${r.input_units}, ${r.output_units}, ${r.latency_ms}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
+                ${r.setting_authored}, ${r.setting_in_force}, ${r.threshold}, ${r.sampled}, ${r.adapter}, ${r.model_name}, ${r.model_version}, ${r.input_units}, ${r.output_units}, ${r.latency_ms}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
             ),
             sql`, `,
           )}`,
     );
   ctx.emit(
     rows.flatMap(
-      ({ id, project_id, case_id, check_id, requirement_id, result }): OutboundEvent[] => {
-        const payload = { check_run_id: id, check_id, case_id, requirement_id, result };
+      ({ id, project_id, case_id, check_id, requirement_id, result, sampled }): OutboundEvent[] => {
+        const shown = sampled && (result === "clear" || result === "unsure") ? null : result;
+        const payload = { check_run_id: id, check_id, case_id, requirement_id, result: shown };
         const event = { subjectId: id, projectId: project_id, payload };
         return case_id ? [{ type: "check_run.completed", ...event, caseId: case_id }] : [];
       },
@@ -129,7 +143,8 @@ async function lookup(
       message: "Checks ran too often. Try again in a minute.",
     });
   const timeoutMs = ctx.defaults.checks_timeout_ms;
-  return { asking: { model, description, ceiling, timeoutMs }, stored };
+  const rate = (check: Check) => sampleRate(check, ctx.defaults);
+  return { asking: { model, description, ceiling, timeoutMs, sampleRate: rate }, stored };
 }
 
 /** A planned run answered as stored, or asked anew. */
@@ -149,7 +164,7 @@ async function askAll(planned: Planned[], { asking, stored }: Lookup): Promise<A
   return asked;
 }
 
-/** Writes what was asked and answers every run, stored or new, in planned order. */
+/** Writes what was asked and answers every run, stored or new, in planned order, a hidden result left out. */
 async function written(ctx: OperationContext, asked: Asked[]): Promise<CheckRunView[]> {
   const fresh = await insertRuns(
     ctx,
@@ -159,6 +174,7 @@ async function written(ctx: OperationContext, asked: Asked[]): Promise<CheckRunV
   return viewsOf(
     ctx.tx,
     asked.map((a) => ("stored" in a ? a.stored : (fresh[next++] as string))),
+    true,
   );
 }
 
@@ -208,7 +224,7 @@ const runChecks = implement(contracts.runChecks, {
   },
   async handler(ctx, _input, asked) {
     const items = await written(ctx, asked);
-    return { items, summary: requesterSummary(items.map(storedRun)) };
+    return { items, summary: requesterSummary(items.filter((i) => i.result).map(storedRun)) };
   },
 });
 
@@ -220,7 +236,9 @@ const listCheckRuns = implement(contracts.listCheckRuns, {
       input,
       contracts.listCheckRuns.name,
       sql`r.id`,
-      (p) => sql`SELECT ${runColumns} FROM ${runsFrom(input.as_of)}
+      (
+        p,
+      ) => sql`SELECT ${runColumns}, ${hidden(input.as_of)} AS hidden FROM ${runsFrom(input.as_of)}
          WHERE r.project_id = ${input.project_id}
            AND (${input.case_id ?? null}::uuid IS NULL OR r.case_id = ${input.case_id ?? null}::uuid)
            AND (${input.requirement_id ?? null}::text IS NULL OR cr.requirement_id = ${input.requirement_id ?? null})
@@ -236,7 +254,7 @@ const getCheckRun = implement(contracts.getCheckRun, {
   async handler(ctx, input) {
     const row = await one<Row>(
       ctx.tx,
-      sql`SELECT ${runColumns} FROM ${runsFrom(input.as_of)}
+      sql`SELECT ${runColumns}, ${hidden(input.as_of)} AS hidden FROM ${runsFrom(input.as_of)}
            WHERE r.id = ${input.check_run_id} AND r.project_id = ${input.project_id} AND ${recordedBy(input.as_of)}`,
     );
     if (!row) throw notFound("That check run was not found.");

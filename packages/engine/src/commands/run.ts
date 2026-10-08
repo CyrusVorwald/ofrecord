@@ -35,6 +35,7 @@ import type {
 } from "../state.ts";
 import { isActive } from "../status.ts";
 import {
+  type Applied,
   type Command,
   type CommandInput,
   type Context,
@@ -229,6 +230,23 @@ const transition = (before: Evaluation, after: Evaluation) => ({
   milestonesAfter: reachedMilestones(after),
 });
 
+/** What the history row's detail records of an applied command. */
+const historyDetail = (
+  a: Applied,
+  changes: Change[],
+  opened: Opened[],
+  diff: Difference,
+): HistoryDetail => ({
+  changes: changes.map(serializeChange),
+  ...(opened.length
+    ? { opened: opened.map((o) => ({ requirement_id: o.requirementId, at: o.at.toISOString() })) }
+    : {}),
+  ...(a.reassignment ? { reassignment: { actor_ids: a.reassignment.actorIds } } : {}),
+  ...(a.changedAttributes ? { changed_attributes: a.changedAttributes } : {}),
+  ...(a.migration ? { migration: { ...a.migration, difference: diff } } : {}),
+  ...(a.checks ? { checks: a.checks } : {}),
+});
+
 /**
  * Runs the command on a copy and reports what it would change, read for the actor, whom the
  * explanations and the difference call "you"; nothing is written.
@@ -283,20 +301,7 @@ export function run(
   const before = projectionSet(ctx.analysis, state, now, reader);
   const after = projectionSet(analyze(next, now), next, now, reader);
   const diff = difference(before.evaluation, after.evaluation, a.notes);
-  const detail: HistoryDetail = {
-    changes: changes.map(serializeChange),
-    ...(opening.opened.length
-      ? {
-          opened: opening.opened.map((o) => ({
-            requirement_id: o.requirementId,
-            at: o.at.toISOString(),
-          })),
-        }
-      : {}),
-    ...(a.reassignment ? { reassignment: { actor_ids: a.reassignment.actorIds } } : {}),
-    ...(a.changedAttributes ? { changed_attributes: a.changedAttributes } : {}),
-    ...(a.migration ? { migration: { ...a.migration, difference: diff } } : {}),
-  };
+  const detail = historyDetail(a, changes, opening.opened, diff);
   const entry: HistoryEntry = {
     command: historyCommand(input.command),
     ...(a.requirementId ? { requirementId: a.requirementId } : {}),

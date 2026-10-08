@@ -178,6 +178,52 @@ export const subjectActorBackfill: readonly string[] = [
   `ALTER TABLE "case_history" FORCE ROW LEVEL SECURITY;`,
 ];
 
+/** A UUIDv7 minted in SQL: a random UUID with the time in its first six bytes and version 7. */
+const UUID_V7 = `encode(set_bit(set_bit(overlay(uuid_send(gen_random_uuid()) PLACING substring(int8send((extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3) FROM 1 FOR 6), 52, 1), 53, 1), 'hex')::uuid`;
+/** Each Organization and Project with a version that sets a Check to `decide`. */
+const DECIDING = `SELECT DISTINCT v.organization_id, v.project_id
+  FROM "process_versions" v, jsonb_array_elements(v.definition->'requirements') r,
+       jsonb_array_elements(COALESCE(r->'checks', '[]'::jsonb)) c
+ WHERE c->>'setting' = 'decide'`;
+/** The tables the backfill reads and writes, and `cases`, which a participant's owner check reads. */
+const checkActorTables = [
+  "organizations",
+  "actors",
+  "actor_grants",
+  "process_versions",
+  "check_runs",
+  "case_participants",
+  "cases",
+] as const;
+
+/**
+ * An Organization that saved a `decide` Check before the Check Actor existed (A1 to A5 could) gets
+ * its Check Actor, created by its system Actor, granted on each Project with such a version
+ * (migration 0035); each run with a Case whose setting in force was `decide` makes it a
+ * participant, as the trigger now does. Row-level security is lifted, as above. A second run adds
+ * nothing.
+ */
+export const checkActorBackfill: readonly string[] = [
+  ...checkActorTables.map((t) => `ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY;`),
+  `INSERT INTO "actors" (id, organization_id, kind, display_name, created_by_actor_id)
+SELECT ${UUID_V7}, o.id, 'check', 'Automated check', o.system_actor_id
+  FROM "organizations" o WHERE o.id IN (SELECT d.organization_id FROM (${DECIDING}) d)
+ON CONFLICT DO NOTHING;`,
+  `INSERT INTO "actor_grants" (id, organization_id, actor_id, permission, project_id, created_by_actor_id)
+SELECT ${UUID_V7}, a.organization_id, a.id, 'project.assignments.complete', d.project_id, a.created_by_actor_id
+  FROM "actors" a JOIN (${DECIDING}) d ON d.organization_id = a.organization_id
+ WHERE a.kind = 'check' AND NOT EXISTS (SELECT 1 FROM "actor_grants" g WHERE g.actor_id = a.id AND g.project_id = d.project_id);`,
+  `INSERT INTO "case_participants" (id, organization_id, project_id, case_id, actor_id, created_by_actor_id)
+SELECT r.id, r.organization_id, r.project_id, r.case_id, a.id, r.created_by_actor_id
+  FROM "check_runs" r JOIN "actors" a ON a.organization_id = r.organization_id AND a.kind = 'check' AND a.disabled_at IS NULL
+ WHERE r.case_id IS NOT NULL AND r.setting_in_force = 'decide'
+ON CONFLICT DO NOTHING;`,
+  // The new Actors' deferred key is checked now, so the table can be altered again below.
+  `SET CONSTRAINTS "actors_created_by_actor_id_fk" IMMEDIATE;`,
+  `SET CONSTRAINTS "actors_created_by_actor_id_fk" DEFERRED;`,
+  ...checkActorTables.map((t) => `ALTER TABLE "${t}" FORCE ROW LEVEL SECURITY;`),
+];
+
 /** Statements as a migration file separates them. */
 export const migrationText = (statements: readonly string[]): string =>
   statements.join("--> statement-breakpoint\n");

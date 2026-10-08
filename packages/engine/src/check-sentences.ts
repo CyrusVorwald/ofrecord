@@ -2,6 +2,7 @@ import type {
   CheckOverrideReasonKind,
   CheckRunResult,
   CheckUnavailableReason,
+  HistoryDetail,
 } from "@ofrecord/schemas";
 import { checkOverrideReasonLabels } from "@ofrecord/schemas/lists";
 import type { CheckSetting } from "./state.ts";
@@ -72,8 +73,11 @@ export function requesterSentence(run: StoredRun): string | null {
   return valueSentence(run) ?? (run.advice || `The check ${run.name} found a concern.`);
 }
 
+/** A confidence as a whole percent: "92%". */
+const percent = (confidence: number) => `${Math.round(confidence * 100)}%`;
+
 const confidence = (run: StoredRun) =>
-  run.confidence === null ? "" : ` Confidence ${Math.round(run.confidence * 100)}%.`;
+  run.confidence === null ? "" : ` Confidence ${percent(run.confidence)}.`;
 
 const resultSentence: Record<CheckRunResult, (run: StoredRun) => string> = {
   clear: (run) => `The check ${run.name} found no concern.${confidence(run)}`,
@@ -144,3 +148,32 @@ export function requesterSummary(runs: StoredRun[]): string {
 /** On a submission's Assignment, before work starts: what the submit is checked for; null for none. */
 export const checkedFor = (names: string[]): string | null =>
   names.length ? `What you submit is checked for: ${joinNames(names)}.` : null;
+
+/** A Check a Decision rested on, as its history entry records it. */
+export type DecidingCheck = NonNullable<HistoryDetail["checks"]>[number];
+
+/**
+ * A Check's Decision, its rationale and its history entry (docs/assisted-submission.md, A Check
+ * that decides): "Terms: Acknowledge, by the check Signed at confidence 92%.", or with several
+ * Checks the lowest confidence among them.
+ */
+export function checkDecidedSentence(d: {
+  requirement: string;
+  outcome: string;
+  checks: DecidingCheck[];
+}): string {
+  const [only] = d.checks;
+  const by =
+    d.checks.length === 1 && only
+      ? `the check ${only.name} at confidence ${percent(only.confidence)}`
+      : `${count(d.checks.length, "check")}, lowest confidence ${percent(Math.min(...d.checks.map((c) => c.confidence)))}`;
+  return `${d.requirement}: ${d.outcome}, by ${by}.`;
+}
+
+/** The note on a Requirement a Check may decide: no run yet, a sampled run, or any other. */
+export const checkDecideNote = ({ ran, sampled }: { ran: boolean; sampled: boolean }): string =>
+  !ran
+    ? "A check may complete this without a person."
+    : sampled
+      ? "You are asked because this item was picked for a spot check."
+      : "A check looked at this and left it to a person.";

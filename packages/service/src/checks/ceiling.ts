@@ -1,8 +1,8 @@
 import type { CheckEnvironment } from "@ofrecord/engine";
 import type { ModelPort } from "@ofrecord/ports";
-import { type ChecksCeiling, checksCeilings } from "@ofrecord/schemas";
+import { type ChecksCeiling, checksCeilings, type ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
-import type { ServiceDeps } from "../registry/definition.ts";
+import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, type Tx } from "../session/index.ts";
 
 /**
@@ -60,6 +60,22 @@ export async function checksCeilingInForce(
     sql`SELECT checks_ceiling FROM organization_settings WHERE organization_id = ${organizationId}`,
   );
   return ceilingWith(row?.checks_ceiling ?? null, deps);
+}
+
+/**
+ * The Requirements a Check may decide now (docs/assisted-submission.md, Deciding): those with a
+ * Check whose setting in force is `decide`.
+ */
+export async function decidingRequirementIds(
+  ctx: Pick<OperationContext, "tx" | "defaults" | "ports" | "session">,
+  definition: ProcessDefinition,
+): Promise<Set<string>> {
+  const authored = definition.requirements.filter((r) =>
+    r.checks?.some((c) => c.setting === "decide"),
+  );
+  if (authored.length === 0) return new Set();
+  const { ceiling } = await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId);
+  return new Set(ceiling === "decide" ? authored.map((r) => r.id) : []);
 }
 
 /**

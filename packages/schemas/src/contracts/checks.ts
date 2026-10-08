@@ -71,7 +71,8 @@ export const CheckRunView = z
     questions: z.array(z.record(z.string(), z.unknown())),
     /** As returned; null when no model answered. */
     answers: z.array(z.record(z.string(), z.unknown())).nullable(),
-    result: z.enum(checkRunResults),
+    /** Null, with what it answered, while the sample keeps it hidden (docs/assisted-submission.md, Sampling). */
+    result: z.enum(checkRunResults).nullable(),
     unavailable_reason: z.enum(checkUnavailableReasons).nullable(),
     confidence: z.number().nullable(),
     compared: Compared.nullable(),

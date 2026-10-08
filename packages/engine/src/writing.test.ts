@@ -8,6 +8,8 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   CHECK_ADVICE,
+  checkDecidedSentence,
+  checkDecideNote,
   checkedFor,
   heldPrompt,
   heldSentence,
@@ -1504,6 +1506,18 @@ describe("how the engine writes", () => {
         { name: name.check, reasonKind: "check_wrong" },
         { name: name.check, reasonKind: "other", reason: "Trades as Acme." },
       ]),
+      ...[1, 2].map((n) =>
+        checkDecidedSentence({
+          requirement: name.requirement,
+          outcome: name.outcome,
+          checks: Array.from({ length: n }, () => ({ name: name.check, confidence: 0.9 })),
+        }),
+      ),
+      ...[
+        { ran: false, sampled: false },
+        { ran: true, sampled: false },
+        { ran: true, sampled: true },
+      ].map(checkDecideNote),
     ].filter((s): s is string => s !== null);
     // The reviewer reads at least one sentence of every run, beside the summaries and the advice.
     expect(sentences.length).toBeGreaterThan(runs.length + 4);

@@ -1,4 +1,8 @@
-import type { Check, ProcessDefinition } from "@ofrecord/schemas";
+import { canonical } from "@ofrecord/engine";
+import { scriptedModel } from "@ofrecord/ports/testing";
+import type { Check, ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { selected } from "../checks/sample.ts";
+import { sha256Hex } from "../hash.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import type { Harness, PurchaseRequest } from "./harness.ts";
 
@@ -49,11 +53,11 @@ export const quoteTotal: Check = {
 
 /**
  * The purchase request installed with Checks on its intake Form, on the quote, and on Quote and
- * justification, saved as its current version.
+ * justification, and with `requirements` added, saved as its current version.
  */
 export async function purchaseWithChecks(
   h: Harness,
-  at: { form?: Check[]; quote?: Check[]; documents?: Check[] },
+  at: { form?: Check[]; quote?: Check[]; documents?: Check[]; requirements?: Requirement[] },
 ): Promise<PurchaseRequest> {
   const installed = await h.installPurchaseRequest();
   // The template's own Checks give way to the test's.
@@ -64,9 +68,12 @@ export async function purchaseWithChecks(
   } = purchaseRequestTemplate.process.definition;
   const definition: ProcessDefinition = {
     ...base,
-    requirements: base.requirements.map((r) =>
-      r.id === "documents" && at.documents ? { ...r, checks: at.documents } : r,
-    ),
+    requirements: [
+      ...base.requirements.map((r) =>
+        r.id === "documents" && at.documents ? { ...r, checks: at.documents } : r,
+      ),
+      ...(at.requirements ?? []),
+    ],
     ...(at.form ? { forms: [{ form: "purchase-request", checks: at.form }] } : {}),
     ...(at.quote ? { documentTypes: [{ type: "quote", checks: at.quote }] } : {}),
   };
@@ -97,3 +104,107 @@ export async function bindQuote(h: Harness, caseId: string, text: string): Promi
   });
   return versionId;
 }
+
+/** A Check of the quote choosing yes or no, as an adapter without yes or no can answer it. */
+const choice = (id: string, name: string, patch: Partial<Check>): Check => ({
+  id,
+  name,
+  question: `Is the quote ${name.toLowerCase()}?`,
+  answer: {
+    type: "choice",
+    choices: [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No" },
+    ],
+    expect: ["yes"],
+  },
+  reads: [{ document: "quote" }],
+  setting: "advise",
+  ...patch,
+});
+const signed = choice("terms-signed", "Terms signed", { setting: "decide", threshold: 0.8 });
+const dated = choice("terms-dated", "Terms dated", { setting: "require" });
+/** An acknowledgement a Check may decide: the reviewer acknowledges the terms on the quote. */
+export const terms: Requirement = {
+  id: "terms",
+  name: "Terms acknowledged",
+  kind: "acknowledgement",
+  satisfiedBy: { any: true },
+  assignment: { role: "Finance" },
+  requires: { documents: [{ type: "quote" }] },
+  checks: [signed, dated],
+};
+
+/** A submission a Check may decide: the quote toward Quote and justification is signed. */
+export const docsSigned = choice("docs-signed", "Documents signed", {
+  setting: "decide",
+  threshold: 0.8,
+});
+
+/** The input hash of `check` over one quote of `text`, as the run records it. */
+const hashOf = (check: Check, text: string) =>
+  sha256Hex(canonical([check.question, check.answer, [sha256Hex(canonical([sha256Hex(text)]))]]));
+/**
+ * `text` with a number added until the case's run of `check` on `requirementId` over it is in the
+ * sample at 0.5, or out of it, as `selected` chooses.
+ */
+export const sampledText = (
+  caseId: string,
+  text: string,
+  sampled: boolean,
+  { check = signed, requirementId = "terms" } = {},
+) => {
+  for (let i = 0; i < 64; i++) {
+    const candidate = `${text} ${i}`;
+    if (selected(caseId, requirementId, hashOf(check, candidate), 0.5) === sampled)
+      return candidate;
+  }
+  throw new Error("No text in 64 tries was chosen as asked.");
+};
+
+const yesNo = (yes: boolean) => [
+  { id: "yes", probability: yes ? 0.9 : 0.1 },
+  { id: "no", probability: yes ? 0.1 : 0.9 },
+];
+
+/**
+ * A model of version `version`, so no run another stored is reused, that finds a concern in a
+ * quote saying unsigned or undated, at `confidence`; `probe` answers the steering probe yes, it goes
+ * unanswered in the calls of the Checks `unanswered` names, and
+ * `describe` shapes the adapter.
+ */
+export const answersOnTerms = (
+  version: number,
+  options: {
+    confidence?: number;
+    probe?: "yes";
+    unanswered?: string[];
+    describe?: Record<string, unknown>;
+  } = {},
+) => {
+  const confidence = options.confidence ?? 0.9;
+  const says = (word: RegExp) => (_: unknown, input: { state: { text: string }[] }) => ({
+    type: "choice" as const,
+    choices: yesNo(!input.state.some((s) => word.test(s.text))),
+    confidence,
+  });
+  return scriptedModel({
+    describe: { model: { name: "scripted", version: String(version) }, ...options.describe },
+    answers: {
+      "terms-signed": says(/unsigned/),
+      "terms-dated": says(/undated/),
+      "docs-signed": says(/unsigned/),
+      ...(options.probe === "yes"
+        ? { "steering-probe": { type: "yes_no", yes: 0.95, confidence: 0.9 } }
+        : {}),
+      ...(options.unanswered
+        ? {
+            "steering-probe": (_: unknown, input: { questions: { id: string }[] }) =>
+              input.questions.some((q) => options.unanswered?.includes(q.id))
+                ? { type: "unsupported" as const }
+                : { type: "yes_no" as const, yes: 0.02, confidence },
+          }
+        : {}),
+    },
+  });
+};

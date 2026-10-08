@@ -116,6 +116,9 @@ export const inFlight = () =>
   new ServiceError("in_flight", "This request is still being processed.");
 export const isServiceError = (e: unknown, code?: ServiceErrorCode): e is ServiceError =>
   e instanceof ServiceError && (code === undefined || e.code === code);
+/** The code of a refusal, or undefined for any other failure. */
+export const refusalCode = (e: unknown): Refusal["code"] | undefined =>
+  isServiceError(e, "refused") ? (e.details.refusal as Refusal).code : undefined;
 
 /**
  * A failure's message as it is stored: without the NUL character, which `text` and `jsonb`

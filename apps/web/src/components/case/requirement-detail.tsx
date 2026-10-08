@@ -162,6 +162,7 @@ export function RequirementDetail({
         </div>
         <p className="text-pretty">{requirement.explanation}</p>
         <CheckedFor detail={detail} requirementId={requirement.id} />
+        <CheckNote note={detail.requirement_check_notes[requirement.id]} />
         {requirement.whyYouMayAct && (
           <p className="text-sm text-pretty text-muted-foreground">{requirement.whyYouMayAct}</p>
         )}
@@ -286,6 +287,11 @@ function CheckedFor({ detail, requirementId }: { detail: CaseDetail; requirement
     enabled: mine !== undefined,
   }).data?.checked_for;
   return checkedFor ? <p className="text-sm text-pretty">{checkedFor}</p> : null;
+}
+
+/** The server's note on a requirement a check may decide (A), muted; nothing where none applies. */
+function CheckNote({ note }: { note: string | undefined }) {
+  return note ? <p className="text-sm text-pretty text-muted-foreground">{note}</p> : null;
 }
 
 function Names({ ids }: { ids: string[] }) {

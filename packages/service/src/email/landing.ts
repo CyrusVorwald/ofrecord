@@ -357,12 +357,15 @@ async function submissionChecks(
     case_id: link.caseId,
     requirement_id: link.requirementId,
   };
-  const found = kind === "submission" ? await standing(ctx, scope) : null;
+  const found = kind === "submission" ? await standing(ctx, scope, { blind: true }) : null;
   const items = unique(found ?? []).flatMap((s) =>
     s.run ? [{ run: s.run, held: holds(s) && raised(s.run) ? heldCheck(s.run) : null }] : [],
   );
   return items.length
-    ? { summary: requesterSummary(items.map((i) => storedRun(i.run))), items }
+    ? {
+        summary: requesterSummary(items.filter((i) => i.run.result).map((i) => storedRun(i.run))),
+        items,
+      }
     : null;
 }
 

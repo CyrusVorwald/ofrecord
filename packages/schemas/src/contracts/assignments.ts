@@ -65,6 +65,8 @@ export const getAssignment = contract({
     checks: z.array(z.object({ check_id: z.string(), name: z.string() })),
     /** The engine's sentence: what the requester's submit is checked for; null when no Check runs. */
     checked_for: z.string().nullable(),
+    /** The engine's line about a Check that may decide the Requirement; null when none applies (A). */
+    check_note: z.string().nullable(),
   }),
   permissions: ["project.read"],
   description:

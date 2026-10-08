@@ -1,12 +1,8 @@
-import type { Refusal } from "@ofrecord/schemas";
 import { z } from "zod";
-import { isServiceError } from "../errors.ts";
-import { defineJobKind } from "../jobs/define.ts";
+import { refusalCode } from "../errors.ts";
+import { ATTEMPTS, defineJobKind } from "../jobs/define.ts";
 import { planRuns } from "./inputs.ts";
 import { runPlannedIn } from "./operations.ts";
-
-/** One try and three retries (docs/assisted-submission.md, Failure and latency). */
-const ATTEMPTS = 4;
 
 /**
  * The Checks on a file's type once its Version is added to a Case (docs/assisted-submission.md,
@@ -31,7 +27,7 @@ export const versionChecks = defineJobKind({
       const planned = await worker.transaction((ctx) => planRuns(ctx.tx, job.payload));
       await runPlannedIn(worker.transaction, planned, { retry: job.attempts < ATTEMPTS });
     } catch (error) {
-      const code = isServiceError(error) && (error.details.refusal as Refusal | undefined)?.code;
+      const code = refusalCode(error);
       if (code !== "evidence-unknown" && code !== "checks-unavailable") throw error;
     }
   },

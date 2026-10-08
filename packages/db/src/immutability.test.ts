@@ -258,6 +258,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     const { decisionId, decideHistoryId } = project();
     const set = admin().updater("decisions", decisionId);
     expect(await set("outcome = 'x'")).toBe(DENIED);
+    expect(await set("check_run_ids = '{}'")).toBe(DENIED);
     expect(await set("superseded_by_history_id = $2", [decideHistoryId])).toBeNull();
     expect(await set("superseded_by_history_id = $2", [decideHistoryId])).toBe(REFUSED);
     expect(await set("superseded_by_history_id = NULL")).toBe(REFUSED);
@@ -459,6 +460,23 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("revoked_at = now()")).toBe(REFUSED);
     expect(await set("revoked_at = NULL")).toBe(REFUSED);
     expect(await admin().state("DELETE FROM role_grants WHERE id = $1", [id])).toBe(DENIED);
+  });
+
+  it("revokes an actor grant once and changes nothing else", async () => {
+    const id = await fresh("actor_grants", {
+      id: uuidv7(),
+      organization_id: fx.A.id,
+      actor_id: fx.A.checkActorId,
+      permission: "project.read",
+      project_id: project().id,
+      created_by_actor_id: fx.A.adminActorId,
+    });
+    const set = admin().updater("actor_grants", id);
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+    expect(await set("permission = 'project.write'")).toBe(DENIED);
+    expect(await set("revoked_at = now()")).toBeNull();
+    expect(await set("revoked_at = now()")).toBe(REFUSED);
+    expect(await admin().state("DELETE FROM actor_grants WHERE id = $1", [id])).toBe(DENIED);
   });
 
   it("moves a read marker forward only", async () => {

@@ -85,6 +85,38 @@ describe("historySentence per command", () => {
     ).toBe("Kim Chen on behalf of Sam Lee chose Approve on Approval.");
   });
 
+  it("decide by a check, in the words of its decision, with what the command changed", () => {
+    const byCheck = {
+      command: "decide",
+      requirement_id: "documents",
+      decision_id: "d1",
+      actor_id: "check",
+      channel: "check",
+    } as const;
+    const checks = [
+      { name: "Vendor on quote", confidence: 0.917 },
+      { name: "Quote signed", confidence: 0.884 },
+    ];
+    expect(say({ ...byCheck, detail: { changes: [], checks: checks.slice(0, 1) } })).toBe(
+      "Quote and justification: Approve, by the check Vendor on quote at confidence 92%.",
+    );
+    expect(
+      say({
+        ...byCheck,
+        detail: { changes: [change({ kind: "ended", state: "approved" })], checks },
+      }),
+    ).toBe(
+      "Quote and justification: Approve, by 2 checks, lowest confidence 88%. The case ended as approved.",
+    );
+    // With no checks, or no Outcome to name, it is told as any decision is.
+    expect(say({ ...byCheck, detail: { changes: [], checks: [] } })).toBe(
+      "Someone chose Approve on Quote and justification.",
+    );
+    expect(say({ ...byCheck, decision_id: "dx", detail: { changes: [], checks } })).toBe(
+      "Someone decided Quote and justification.",
+    );
+  });
+
   it("decide with an unknown Outcome", () => {
     expect(say({ command: "decide", requirement_id: "legal", decision_id: "dx" })).toBe(
       "Ana Ruiz decided Legal review.",

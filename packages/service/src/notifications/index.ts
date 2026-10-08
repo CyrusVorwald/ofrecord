@@ -152,6 +152,8 @@ export async function noticeOpenedAssignments(
     skipRecipient?: (assignmentId: string, actorId: string) => boolean;
     /** The notice key; `noticeKey.of` when absent. */
     keyOf?: (kind: NoticeKind, assignmentId: string, actorId: string) => string;
+    /** When a Requirement's notices may go, where not at once: held while a Check may decide it (A). */
+    sendAfterOf?: (requirementId: string) => Date | undefined;
   },
 ): Promise<number> {
   const notices = input.opened.flatMap((o) => {
@@ -160,6 +162,7 @@ export async function noticeOpenedAssignments(
     const kind: NoticeKind =
       o.via === "reassigned" ? "reassigned" : returned ? "returned" : "assigned";
     const asked = input.before?.requirements.find((r) => r.id === o.requirementId)?.waitingOn;
+    const sendAfter = input.sendAfterOf?.(o.requirementId);
     const detail =
       kind === "returned" && input.returning
         ? {
@@ -183,6 +186,7 @@ export async function noticeOpenedAssignments(
         caseId: input.caseId,
         assignmentId: o.id,
         ...(detail ? { detail } : {}),
+        ...(sendAfter ? { sendAfter } : {}),
       }));
   });
   return (await createNotices(tx, scope, notices)).length;

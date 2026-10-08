@@ -29,7 +29,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 | `api_tokens` | `actor_id`, `token_hash`, `permissions[]`, `project_ids[]`, `expires_at`, `revoked_at` | org | 2 |
 | `roles` | `organization_id`, `name`, `permissions[]`, `is_builtin` | org | 1 |
 | `role_grants` | `member_id`, `role_id`, `organization_id` (the Organization granted in; the Member's own, or an owned descendant), `project_id` (null = Organization-wide), `revoked_at` (set once; a later grant is a new row) | org (+project) | 1 |
-| `actor_grants` | `actor_id` (an Actor that is not a Member), `permission`, `organization_id`, `project_id` (null = Organization-wide), `revoked_at` | org (+project) | A |
+| `actor_grants` | `actor_id` (the Check Actor alone), `permission`, `organization_id`, `project_id`, `revoked_at` | org + project | A |
 
 One `system` Actor exists per Organization, and one `check` Actor (A), created with the first Process version that sets a Check to `decide`. A person in two Organizations is two Members and two Actors.
 
@@ -100,7 +100,7 @@ An Attribute's `type` and `is_multi_value` are fixed when it is made, and it kee
 | `cases` | `project_id`, `process_id`, `process_version_id`, `record_id`, `intake_form_response_id`, `number`, `title` (a projection of the Record's display name, below), `version` (the sequence of the last history entry), `final_state`, `started_at`, `ended_at`; an index on `project_id, updated_at, id` orders a Project's list, and a partial one over open Cases (`final_state IS NULL`) serves the reads of active Cases | 1 |
 | `case_requirements` | `case_id`, `requirement_id`, `kind`, `enforcement`, `status` (`not_applicable` \| `open` \| `satisfied` \| `waived` \| `vetoed` \| `withdrawn`), `awaiting_reconfirmation` (the evaluation reads the Requirement as awaiting reconfirmation, which `status` stores as `satisfied`), `origin` (`definition` \| `added` \| `condition`), `spec` (jsonb, for added Requirements and Conditions), `opened_at`, `due_at`, `created_by_history_id`, `closed_by_history_id` | 1 |
 | `assignments` | `case_requirement_id`, `assignee_actor_id` (null = any eligible Actor), `assignee_role` (the Role a pool Assignment waits on; null when an Actor is named; a pool moved to another Role is a new row), `barred_actor_ids` (on a pool, the Actors it does not ask although they hold its Role: those separation of duties bars and those who already decided; empty when an Actor is named), `office_party_id` (2), `due_at`, `status` (`open` \| `completed` \| `no_longer_needed` \| `cancelled`), `completed_by_history_id`, `closed_at` (the clock's instant of the close: a command's entry, or a projection repair's own); a partial index on `id` over open rows serves My work and its count | 1 |
-| `case_participants` | `case_id`, `actor_id`; who a Case is their own to: its starter, each Actor an Assignment named, each Actor who decided; one row per Case and Actor, keyed by the id of the row it came from, written by triggers on `cases`, `assignments`, and `decisions` and never changed; read by `own_case_ids()` ([Tenancy and authorization](tenancy-and-authorization.md), Case ownership) | 1 |
+| `case_participants` | `case_id`, `actor_id`; who a Case is their own to: its starter, each Actor an Assignment named, each Actor who decided; one row per Case and Actor, keyed by the id of the row it came from, written by triggers on `cases`, `assignments`, and `decisions`, and on `check_runs` for the Check Actor (A) once a run of a Check whose setting in force is `decide` joins the Case, and never changed; read by `own_case_ids()` ([Tenancy and authorization](tenancy-and-authorization.md), Case ownership) | 1 |
 | `member_offices` | `member_id`, `party_record_id` | 2 |
 | `delegations` | `from_actor_id`, `to_actor_id`, `project_id`, `requirement_kinds[]`, `starts_at`, `ends_at`, `revoked_at` | 2 |
 
@@ -166,7 +166,7 @@ decisions                     -- immutable except the supersession pointer
   actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, office_party_id (2), channel
   rationale, evidence_ids, policy_version_ids, condition_requirement_ids (2), due_at_snapshot
   reconfirms_decision_id      -- on a reconfirmation, the Decision it affirms
-  check_run_ids               -- A: the Check runs behind a Decision made by a Check
+  check_run_ids               -- A: the Check runs behind a Decision made by a Check; NOT NULL, default '{}'
   asks                        -- A: jsonb; the asks of a Return, each with what it is about, its sentence, and its origin
   superseded_by_history_id    -- set once, from null
   occurred_at
@@ -239,6 +239,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `audit_packages` | yes | yes | `status`, `failure_reason`, `file_id`, `package_hash`, `manifest_hash`, `generator_version`, `generated_at`, queued to ready or failed once, by trigger | no |
 | `organizations`, `actors`, `roles`, `document_types` | yes | yes | no | no |
 | `role_grants` | yes | yes | `revoked_at`, once, from null only, by trigger | no |
+| `actor_grants` (A) | yes | yes | `revoked_at`, once, from null only, by trigger | no |
 | `projects` | yes | yes | `next_case_number`, `name`, `archived_at` | no |
 | `organization_settings` (A) | in a visible Organization | its home Organization | `checks_ceiling`, in its home Organization | no |
 | `members` | yes | yes | `idp_issuer`, `idp_subject`, `status` | no |

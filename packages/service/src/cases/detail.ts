@@ -1,7 +1,7 @@
 import { decisionEvidenceIds, decisionSentence, evaluate } from "@ofrecord/engine";
 import type { AssignmentRow, CaseDetail, requirementKinds } from "@ofrecord/schemas";
 import type { z } from "zod";
-import { caseChecks, checkAdvice } from "../checks/views.ts";
+import { caseChecks, checkAdvice, decideNotes } from "../checks/views.ts";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -99,6 +99,7 @@ export async function caseDetail(
   const evidence = await evidenceItems(ctx, { caseId, state, asOf }, checks);
   // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
   const reader = asOf ? undefined : ctx.actor.id;
+  const evaluation = evaluate(state, at, actorFor(ctx, loaded.projectId), reader);
   return {
     case: loaded.row,
     title: caseTitle,
@@ -109,7 +110,7 @@ export async function caseDetail(
       label: f.label,
       text: f.value,
     })),
-    evaluation: evaluate(state, at, actorFor(ctx, loaded.projectId), reader),
+    evaluation,
     assignments: assignments.map((a) =>
       namedAssignment(
         a,
@@ -126,6 +127,10 @@ export async function caseDetail(
     decision_evidence_ids: decisionEvidenceIds(state),
     check_advice: checkAdvice(evidence, checks),
     requirement_checks: checks.requirements,
+    // As of an instant there is no note: it speaks of now.
+    requirement_check_notes: asOf
+      ? {}
+      : await decideNotes(ctx, state, evaluation.requirements, checks.runs),
     decisions: decisions.map((d) => ({
       ...d,
       // As of an instant the decider is named as the Decision recorded them, as the Audit package does.

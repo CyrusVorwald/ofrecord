@@ -17,6 +17,7 @@ import {
 import { lowest } from "./ceiling.ts";
 import { compareValues, parseValue } from "./compare.ts";
 import type { Planned, RunInput } from "./inputs.ts";
+import { selected } from "./sample.ts";
 
 /**
  * Asking the model and mapping its answers to a result (docs/assisted-submission.md, The model
@@ -34,7 +35,6 @@ export type NewRun = Omit<
   | "ask_id"
   | "questions"
   | "answers"
-  | "sampled"
   | "channel"
   | "asked_by_actor_id"
   | "created_at"
@@ -46,12 +46,13 @@ export type NewRun = Omit<
   | "override"
 > & { questions: Question[]; answers: Answer[] | null };
 
-/** The adapter, as it describes itself, and what bounds every call. */
+/** The adapter, as it describes itself, what bounds every call, and each Check's sample rate. */
 export interface Asking {
   model: Required<Pick<ModelPort, "answer" | "describe">>;
   description: ModelDescription;
   ceiling: ChecksCeiling;
   timeoutMs: number;
+  sampleRate: (check: Check) => number;
 }
 
 /** Asked with every run over submitted text, so text written to the checker shows (A13). */
@@ -176,10 +177,36 @@ function mapped(planned: Planned, answers: Answer[], threshold: number, asking: 
   } as const;
 }
 
+/** Whether text from these sources asks the steering probe: all but the Return reason's. */
+const asksProbe = (sources: string[]) => sources.some((s) => s !== "return_reason");
+
+/** Whether a run was probed: it sent nothing that asks the probe, or the probe was answered yes or no. */
+export const probed = (run: Pick<CheckRunView, "inputs" | "answers">) =>
+  !asksProbe(run.inputs.filter((i) => i.sent).map((i) => i.source)) ||
+  (run.answers ?? []).some((a) => a.id === STEERING_PROBE_ID && a.type === "yes_no");
+
+/**
+ * Whether a run is in the sample (docs/assisted-submission.md, Sampling): every run of a `decide`
+ * Check on a Case Requirement, whatever its moment and result, so a stored run carries it when
+ * reused and the flag is recomputed from the record.
+ */
+const inSample = (planned: Planned, setting: Check["setting"], asking: Asking) =>
+  setting === "decide" &&
+  planned.attachedTo === "requirement" &&
+  planned.caseId !== null &&
+  planned.requirementId !== null &&
+  selected(
+    planned.caseId,
+    planned.requirementId,
+    planned.inputHash,
+    asking.sampleRate(planned.check),
+  );
+
 /** The run of one planned Check: asked of the model, or stored as could not run without a call. */
 export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
   const { check } = planned;
   const threshold = check.threshold ?? DEFAULT_THRESHOLD;
+  const setting = inForce(check, asking.ceiling);
   const run: NewRun = {
     project_id: planned.projectId,
     process_id: planned.processId,
@@ -201,8 +228,9 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
     compared: null,
     steering_suspected: false,
     setting_authored: check.setting,
-    setting_in_force: inForce(check, asking.ceiling),
+    setting_in_force: setting,
     threshold,
+    sampled: inSample(planned, setting, asking),
     adapter: asking.description.adapter,
     model_name: null,
     model_version: null,
@@ -215,12 +243,11 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
     return { ...run, unavailable_reason: "unsupported" };
   const { state, inputs } = cutState(planned, asking.description.maxStateCharacters);
   // An adapter without yes or no cannot be probed, which its questions show by the probe's absence.
-  const probed =
-    asking.description.answerTypes.includes("yes_no") &&
-    state.some((s) => s.source !== "return_reason");
+  const probing =
+    asking.description.answerTypes.includes("yes_no") && asksProbe(state.map((s) => s.source));
   const questions = [
     question(check),
-    ...(probed
+    ...(probing
       ? [{ id: STEERING_PROBE_ID, question: STEERING_PROBE, type: "yes_no" as const }]
       : []),
   ];

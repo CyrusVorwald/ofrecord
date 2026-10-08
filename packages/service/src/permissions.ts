@@ -1,11 +1,13 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { settingNames } from "@ofrecord/db/session";
 import { sql } from "drizzle-orm";
 import { notFound, notPermitted } from "./errors.ts";
+import type { Scope } from "./scope.ts";
 import { exactlyOne, one, rows, type Tx } from "./session/index.ts";
 import { uuidArray } from "./sql.ts";
 
 /**
- * Operation permission is checked in the service against Role grants (ADR 0008). A grant with a null
+ * Operation permission is checked in the service against Role grants and the Check Actor's actor grants (ADR 0008). A grant with a null
  * Project applies to every Project of the Organization; a Project grant to that Project only. A
  * Project the Actor holds nothing in is not found, never forbidden (docs/api-surface.md).
  */
@@ -37,6 +39,26 @@ export async function systemActorOf(
     sql`SELECT o.system_actor_id, a.display_name FROM organizations o JOIN actors a ON a.id = o.system_actor_id WHERE o.id = ${organizationId}`,
   );
   return found && { id: found.system_actor_id, displayName: found.display_name };
+}
+
+/**
+ * Creates the Check Actor with the first Process version that sets a Check to `decide`
+ * (docs/assisted-submission.md, Deciding), not a Member, and grants it
+ * `project.assignments.complete` on that version's Project once, each by `scope`'s Actor.
+ */
+export async function ensureCheckActor(tx: Tx, scope: Scope, projectId: string): Promise<void> {
+  await tx.execute(
+    sql`INSERT INTO actors (id, organization_id, kind, display_name, created_at, created_by_actor_id)
+        VALUES (${uuidv7()}, ${scope.organizationId}, 'check', 'Automated check', ${scope.now}, ${scope.actorId})
+        ON CONFLICT (organization_id) WHERE kind = 'check' DO NOTHING`,
+  );
+  await tx.execute(
+    sql`INSERT INTO actor_grants (id, organization_id, actor_id, permission, project_id, created_at, created_by_actor_id)
+        SELECT ${uuidv7()}, a.organization_id, a.id, 'project.assignments.complete', ${projectId}, ${scope.now}, ${scope.actorId}
+          FROM actors a
+         WHERE a.organization_id = ${scope.organizationId} AND a.kind = 'check'
+           AND NOT EXISTS (SELECT 1 FROM actor_grants g WHERE g.actor_id = a.id AND g.project_id = ${projectId})`,
+  );
 }
 
 /**
@@ -95,10 +117,14 @@ const permissionFor = (projectId: string | null, access: RowAccess): string | nu
 };
 
 export async function effectivePermissions(tx: Tx, actorId: string): Promise<EffectivePermissions> {
+  // The Check Actor holds its permissions through actor grants (A).
   const grants = await rows<{ project_id: string | null; permissions: string[] }>(
     tx,
     sql`SELECT g.project_id, g.permissions FROM ${activeGrants}
-         WHERE g.actor_id = ${actorId} AND g.member_status = 'active'`,
+         WHERE g.actor_id = ${actorId} AND g.member_status = 'active'
+        UNION ALL
+        SELECT ag.project_id, ARRAY[ag.permission] FROM actor_grants ag JOIN actors a ON a.id = ag.actor_id AND a.kind = 'check'
+         WHERE ag.actor_id = ${actorId} AND ag.revoked_at IS NULL`,
   );
   const organization = new Set<string>();
   const byProject = new Map<string, Set<string>>();

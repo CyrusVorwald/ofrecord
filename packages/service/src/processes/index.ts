@@ -25,7 +25,7 @@ import { definitionChanged } from "../events.ts";
 import { ensureForm, findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
-import { asSystem } from "../permissions.ts";
+import { asSystem, ensureCheckActor } from "../permissions.ts";
 import { ensurePolicy } from "../policies/index.ts";
 import { attributeRowColumns, ensureObject } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -148,6 +148,9 @@ async function saveVersion(
   await ctx.tx.execute(
     sql`UPDATE processes SET current_version_id = ${id} WHERE id = ${process.id}`,
   );
+  // A version that sets a Check to decide makes the Actor it decides as, granted on its Project (A).
+  if (definition.requirements.some((r) => r.checks?.some((c) => c.setting === "decide")))
+    await ensureCheckActor(ctx.tx, scopeOf(ctx), process.project_id);
   await audit(ctx.tx, scopeOf(ctx), {
     kind: "process_version.saved",
     actorId: ctx.actor.id,
