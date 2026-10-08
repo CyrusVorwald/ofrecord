@@ -1,4 +1,5 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { checkNotes } from "./checks.ts";
 import {
   askedWords,
   decisionsNeeded,
@@ -30,7 +31,7 @@ const settingsOf = (r: Requirement) => ({
 
 /**
  * What `after` changes from `before`, one sentence each: the requirements, the stages, and the
- * milestones, each in `after`'s order with those removed last, then the process. Against no version
+ * milestones, each in `after`'s order with those removed last, then the checks, then the process. Against no version
  * every part is added, a requirement with its sentence. Parts are matched by id, so a rename reads
  * as one. The requirements' order is not told: the stack's comes from what each waits for.
  */
@@ -143,6 +144,7 @@ export function definitionChanges(
     if (p.final !== q.final)
       out.push(q.final ? `${m} now ends the case as ${q.final}.` : `${m} no longer ends the case.`);
   });
+  out.push(...checkNotes(before, after, true));
   if (before) {
     if (before.intake !== after.intake) out.push("The intake form changed.");
     if ((before.description ?? "") !== (after.description ?? ""))

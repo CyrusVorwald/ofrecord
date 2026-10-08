@@ -1389,7 +1389,7 @@ describe("how the engine writes", () => {
     expectWritten(leads, sampleNames);
   });
 
-  it("says which checks a migration adds, removes, and changes, by the rules", () => {
+  it("says which checks a migration and a saved version add, remove, and change, by the rules", () => {
     const named = (...ids: string[]) => ids.map((id) => check(id, `${id} Record Check`));
     const migrate = (from: Check[], to: Check[], onto = "documents") => {
       const p = preview(
@@ -1434,6 +1434,24 @@ describe("how the engine writes", () => {
       "Gamma Record Check",
       "Delta Record Check",
     ]);
+    // A saved version's changes give a setting moved alone its own sentence; the preview does not.
+    const version = definitionChanges(
+      withChecks({ requirements: { documents: named("Alpha", "Beta") } }),
+      withChecks({
+        requirements: {
+          documents: [
+            check("Alpha", "Alpha Record Check", { setting: "require" }),
+            check("Beta", "Beta Record Check", { setting: "decide", question: "Is it signed?" }),
+          ],
+        },
+      }),
+      references,
+    );
+    expect(version).toEqual([
+      "This changes the check Beta Record Check.",
+      "Alpha Record Check moves from advise to require.",
+    ]);
+    expectWritten(version, ["Alpha Record Check", "Beta Record Check"]);
   });
 
   it("writes every check run sentence by the rules", () => {

@@ -317,7 +317,7 @@ let sent: Record<string, unknown> | undefined;
 /**
  * Another version was saved first: the save sends the version the draft was edited from, the
  * refusal reads the process again, and the notice says the draft is based on an older version,
- * with Save disabled; Keep my changes bases it on the version now current, so Save names the
+ * with Save disabled and its line saying why; Keep my changes bases it on the version now current, so Save names the
  * version it will make, and focus goes to the heading.
  */
 export const ProcessChanged: Story = {
@@ -356,6 +356,9 @@ export const ProcessChanged: Story = {
     await expect(sent?.base_version_id).toBe(v2.id);
     await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(save(canvas)).toHaveAttribute("aria-disabled", "true");
+    await expect(save(canvas)).toHaveAccessibleDescription(
+      /Version 3 was saved after the version you edited\. Keep my changes to save over it\.$/,
+    );
     await expect(canvas.getByRole("link", { name: "See version 3" })).toHaveAttribute(
       "href",
       "/projects/purchasing/processes/purchase-request/versions/3",

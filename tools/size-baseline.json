@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-07",
+  "date": "2026-10-08",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -24,8 +24,8 @@
       "reason": "assisted submission A4: the history columns"
     },
     "@ofrecord/engine": {
-      "lines": 5071,
-      "reason": "assisted submission A5b: the Process author's line while no check runs, +5"
+      "lines": 5084,
+      "reason": "assisted submission A5c: a saved version's changes name its Checks"
     },
     "@ofrecord/ports": {
       "lines": 357,
@@ -44,8 +44,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18092,
-      "reason": "assisted submission A5b: check cards in the process editor, the form editor's line, the organization's check ceiling, less the select options drawn once, +824"
+      "lines": 18096,
+      "reason": "assisted submission A5c: Save says why when a newer version stands"
     },
     "tools": {
       "lines": 1085,

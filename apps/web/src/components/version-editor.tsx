@@ -208,7 +208,11 @@ function Editor<K extends Kind>({
 }: EditorProps<K>) {
   const focusOn = useFocusOn();
   const [discarding, setDiscarding] = useState(false);
-  const why = useSaveReason(reason);
+  const newer =
+    draft.newer === undefined
+      ? null
+      : `Version ${draft.newer} was saved after the version you edited. Keep my changes to save over it.`;
+  const why = useSaveReason(reason ?? newer);
   const next = (draft.baseNumber ?? 0) + 1;
   const stale =
     save.error instanceof ApiError && save.error.refusal?.code === `${draft.kind}-changed`;
@@ -252,7 +256,7 @@ function Editor<K extends Kind>({
               next={next}
               why={why}
               pending={save.isPending}
-              disabled={disabled || draft.newer !== undefined}
+              disabled={disabled}
               onClick={onSave}
             />
           </>

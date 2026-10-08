@@ -296,8 +296,13 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       "Reviewed milestone added.",
       "Approved milestone added.",
     ];
-    expect(v1.changes).toEqual(added);
-    expect(v2.changes).toEqual(["The description of the process changed."]);
+    // The template's checks, which the second version, the engine's fixture, leaves out.
+    const checks = "checks Vendor named, Vendor on quote, and Quoted amount.";
+    expect(v1.changes).toEqual([...added, `This adds the ${checks}`]);
+    expect(v2.changes).toEqual([
+      `This removes the ${checks}`,
+      "The description of the process changed.",
+    ]);
     const read = await h.run<{ changes: string[] }>("get-process-version", "requester", {
       project_id: h.organization.projectId,
       process_version_id: v2.id,
