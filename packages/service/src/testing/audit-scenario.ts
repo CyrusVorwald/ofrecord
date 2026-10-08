@@ -251,7 +251,10 @@ export function readZip(zip: Uint8Array): ReadEntry[] {
 export const zipText = (zip: Uint8Array): Record<string, string> =>
   Object.fromEntries(readZip(zip).map((e) => [e.path, new TextDecoder().decode(e.data)]));
 
-/** The PDF's numbered section titles, 2 to 11, in order, after the cover. */
+/**
+ * The PDF's numbered section titles, 2 to 12, in order, after the cover: the scenario's quote is
+ * checked when it is added, so its package prints Automated checks before Integrity.
+ */
 export const SECTION_TITLES = [
   "Summary",
   "Timeline",
@@ -262,6 +265,7 @@ export const SECTION_TITLES = [
   "Policy versions",
   "Requirements",
   "Shares and comments",
+  "Automated checks",
   "Integrity",
 ] as const;
 

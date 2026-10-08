@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { actorKinds } from "./actors.ts";
 import { AssignmentRow, DecisionRow, EvidenceRow } from "./contracts/cases.ts";
+import { CheckRunView } from "./contracts/checks.ts";
 import {
   EvidenceStatus,
   MilestoneEvaluation,
@@ -10,6 +11,7 @@ import {
 import { HistoryEntryPublic } from "./history.ts";
 import { attributeOwnerKinds, attributeTypeNames, finalStates } from "./lists.ts";
 import { outcomeEffects, ProcessDefinition } from "./process-definition.ts";
+import { ReturnedAsks, StoredReturnAsk } from "./return-asks.ts";
 import { VerificationReport } from "./verification.ts";
 
 /**
@@ -58,8 +60,15 @@ export const AuditDecision = DecisionRow.omit({ sentence: true, policy_versions:
     superseded_by_sequence: z.int().nullable(),
     /** Whether it came by its deadline; null when there was none. */
     deadline_met: z.boolean().nullable(),
+    /** The runs behind a Decision made by a Check (A); absent when the case has no runs. */
+    check_run_ids: z.array(z.string()).optional(),
+    /** A Return's asks (A); absent when it carries none. */
+    asks: z.array(StoredReturnAsk).optional(),
   })
   .strict();
+
+/** A run on the case (A), as `get-check-run` answers it, with the first entry by `as_of` that names it. */
+const AuditCheckRun = CheckRunView.extend({ sequence: z.int().nullable() });
 export type AuditDecision = z.infer<typeof AuditDecision>;
 
 const AuditDocument = z.strictObject({
@@ -206,6 +215,10 @@ export const AuditCase = z.strictObject({
   shares: z.array(z.never()),
   migrations: z.array(AuditMigration),
   integrity: AuditIntegrity,
+  /** Its runs by `as_of` (A), oldest first; absent when it has none. */
+  check_runs: z.array(AuditCheckRun).optional(),
+  /** Where the asks of each Return still in force stand, by reopened Requirement (A); absent when none carries asks. */
+  returned_asks: z.record(z.string(), ReturnedAsks).optional(),
 });
 export type AuditCase = z.infer<typeof AuditCase>;
 

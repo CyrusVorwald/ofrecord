@@ -7,9 +7,11 @@ import {
   historySentence,
   historyStateSentence,
   isWorkable,
+  overrideSentence,
   refusals,
   standingSentence,
 } from "@ofrecord/engine";
+import type { Answer } from "@ofrecord/ports";
 import {
   type AuditBundle,
   type AuditCase,
@@ -20,6 +22,8 @@ import {
 } from "@ofrecord/schemas";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyValueText } from "../cases/history-names.ts";
+import { topAnswer } from "../checks/run.ts";
+import { storedRun } from "../checks/views.ts";
 import { commentHtml } from "../comments/html.ts";
 import { palette } from "../palette.ts";
 import { citedVersionText } from "../policies/cited.ts";
@@ -317,14 +321,17 @@ const policyVersionName = (p: AuditBundle["policy_versions"][number]) =>
     version_number: p.version_number,
   });
 
+/** An Evidence item by its label, a document's SHA-256 beside it. */
+const evidenceWithHash = (c: AuditCase, x: AuditCase["evidence"][number]) =>
+  x.document
+    ? `${e(evidenceLabel(c, x))} <span class="hash">${e(x.document.file.sha256)}</span>`
+    : e(evidenceLabel(c, x));
+
 function decisionBlock(view: CaseView, d: AuditDecision): string {
   const { c, index, actorName, evidenceOf } = view;
   const cited = d.evidence_ids.map((id) => {
     const x = evidenceOf(id);
-    if (!x) return e("An item not in this package");
-    return x.document
-      ? `${e(evidenceLabel(c, x))} <span class="hash">${e(x.document.file.sha256)}</span>`
-      : e(evidenceLabel(c, x));
+    return x ? evidenceWithHash(c, x) : e("An item not in this package");
   });
   const policies = d.policy_version_ids.map((id) => {
     const p = index.policyVersion(id);
@@ -367,8 +374,28 @@ ${pairs([
   ["Policy versions cited", policies.length ? policies.join("<br>") : "None"],
   ["Conditions created", "None"],
   ["Superseded", e(superseded)],
+  ...decisionChecks(view, d),
 ])}
 </div>`;
+}
+
+/** An ask's sentence, then where it came from: "Suggested by a check" or "Named by the reviewer". */
+const askLine = (a: { text: string; origin: string }) =>
+  `${e(a.text)} <span class="muted">${a.origin === "suggested" ? "Suggested by a check" : "Named by the reviewer"}</span>`;
+
+/** A run as the package names it: its Check and when it ran. */
+const runName = ({ c }: CaseView, id: string) => {
+  const run = c.check_runs?.find((r) => r.id === id);
+  return run ? `${run.check_name} at ${when(run.created_at)}` : "A check run not in this package";
+};
+
+/** A Decision's check runs and asks (A), each line only when it has some. */
+function decisionChecks(view: CaseView, d: AuditDecision): [string, string][] {
+  const rows: [string, string][] = [];
+  if (d.check_run_ids?.length)
+    rows.push(["Check runs", d.check_run_ids.map((id) => e(runName(view, id))).join("<br>")]);
+  if (d.asks?.length) rows.push(["Asked for", d.asks.map(askLine).join("<br>")]);
+  return rows;
 }
 
 function decisionsSection(view: CaseView): string {
@@ -583,7 +610,7 @@ ${c.comments.length ? table(["Time", "Author", "Comment"], c.comments.map(commen
 function integritySection({ c, meta }: CaseView): string {
   const integrity = c.integrity;
   return `<section>
-<h2>11. Integrity</h2>
+<h2>${c.check_runs ? 12 : 11}. Integrity</h2>
 ${pairs([["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`]])}
 ${table(
   ["File", "SHA-256", "Size in bytes"],
@@ -600,7 +627,140 @@ ${table(
 </section>`;
 }
 
-/** The cover, then sections 2 to 11, in order. */
+const pct = (n: number | null) => (n === null ? "None" : `${Math.round(n * 100)}%`);
+const yesNo = (b: boolean) => (b ? "Yes" : "No");
+
+type Run = NonNullable<AuditCase["check_runs"]>[number];
+
+/** What a run read: each input's label, a document's name, Version, and SHA-256, a field's Form. */
+function readLine({ c }: CaseView, input: Run["inputs"][number]): string {
+  const versions = (input.ref.document_version_ids ?? []).flatMap((id) => {
+    const x = c.evidence.find((v) => v.document?.version.id === id);
+    return x ? [evidenceWithHash(c, x)] : [];
+  });
+  const form = c.form_responses.find((r) => r.form_version.id === input.ref.form_version_id);
+  const label = form ? `${form.form.name}: ${input.label}` : input.label;
+  return [e(label), ...versions].join(" ");
+}
+
+/** The answer as the run judged it; a value as parsed, never as the model wrote it. */
+function answerText({ answers, check_snapshot: check, compared }: Run): string {
+  const answer = (answers as Answer[] | null)?.find((a) => a.id === check.id);
+  if (!answer) return "No answer";
+  if (answer.type === "value") return compared?.parsed ?? "Nothing found";
+  if (answer.type === "score") return String(answer.score);
+  const top = topAnswer(check.answer, answer);
+  if (top === null) return "Not supported";
+  const shape = check.answer;
+  return shape.type === "choice"
+    ? (shape.choices.find((x) => x.id === top)?.label ?? top)
+    : words(top);
+}
+
+/** A comparison made in code: what was found as parsed, the operator, and what it was compared with. */
+const comparedText = ({ compared: x }: Run) =>
+  x
+    ? `${x.parsed ?? "Nothing found"} ${x.op} ${x.expected ?? "nothing"} (${x.label}${x.within ? `, within ${x.within}` : ""}): ${x.outcome === null ? "not compared" : yesNo(x.outcome)}`
+    : "None";
+
+/** When a run was asked, by its moment (docs/audit-package.md, section 11). */
+const moments: Record<Run["moment"], string> = {
+  filling: "while filling the form",
+  upload: "at upload",
+  submit: "at submit",
+  return: "on a return",
+  decide: "to decide",
+};
+
+/** One run as stored; a result the sample still hid by `as_of` is not shown. */
+function runBlock(view: CaseView, run: Run): string {
+  const result: [string, string][] =
+    run.result === null
+      ? [
+          [
+            "Result",
+            e(`Not shown: this run was in the sample and no person had decided by ${view.asOf}.`),
+          ],
+        ]
+      : [
+          ["Answer", e(answerText(run))],
+          ["Confidence", e(pct(run.confidence))],
+          ["Result", e(run.reviewer_sentences.join(" "))],
+          ["Compared in code", e(comparedText(run))],
+        ];
+  return `<div class="block"><h3>${e(run.check_name)}</h3>${pairs([
+    ["Question", e(run.check_snapshot.question)],
+    ["Version", String(run.check_version)],
+    ["Read", run.inputs.map((i) => readLine(view, i)).join("<br>")],
+    ...result,
+    ["Threshold", e(pct(run.threshold))],
+    ["Setting", e(`As authored ${run.setting_authored}, in force ${run.setting_in_force}`)],
+    [
+      "Model",
+      e(`${run.adapter}, ${run.model_name ?? "no model"} ${run.model_version ?? ""}`.trim()),
+    ],
+    [
+      "When",
+      e(
+        `${when(run.created_at)}, ${moments[run.moment]}, for ${view.actorName(run.asked_by_actor_id)}`,
+      ),
+    ],
+    ["Sampled", yesNo(run.sampled)],
+    ["Read cut text", yesNo(run.inputs.some((i) => i.cut))],
+    ["Suspected steering", yesNo(run.steering_suspected)],
+  ])}</div>`;
+}
+
+/** Each entry that names runs, by its timeline sentence, its runs, and each reason given past one. */
+function submitLines(view: CaseView): string[] {
+  const { c, sentences, actorName } = view;
+  return c.history
+    .filter((h) => h.check_run_ids?.length)
+    .map((h) => {
+      const reasons = (h.check_overrides ?? []).flatMap((o) => {
+        const run = c.check_runs?.find((r) => r.id === o.check_run_id);
+        const person = actorName(h.actor_id);
+        const override = { person, reasonKind: o.reason_kind, reason: o.reason };
+        return run ? overrideSentence({ ...storedRun(run), override }) : [];
+      });
+      return `<p>${e(sentences.get(h.id)?.sentence ?? "")}</p><ul>${(h.check_run_ids ?? [])
+        .map((id) => `<li>${e(runName(view, id))}</li>`)
+        .join("")}</ul>${reasons.map((r) => `<p>${e(r)}</p>`).join("")}`;
+    });
+}
+
+/** Each Return's asks with their origin, and how the resubmission stands against a Return still in force. */
+function returnLines({ c }: CaseView): string[] {
+  const standing = Object.values(c.returned_asks ?? {});
+  return c.decisions
+    .filter((d) => d.asks?.length)
+    .map((d) => {
+      const stood = standing.find((s) => s.decision_id === d.id);
+      const asks = (d.asks ?? []).map((a) => `<li>${askLine(a)}</li>`);
+      const now = stood
+        ? [stood.lead, ...stood.asks.map((a) => a.sentence), ...(stood.tally ? [stood.tally] : [])]
+        : [];
+      return `<h3>${e(`${d.requirement_name_snapshot}: ${d.outcome}`)}</h3><ul>${asks.join("")}</ul>${now.map((s) => `<p>${e(s)}</p>`).join("")}`;
+    });
+}
+
+/** Section 11, present when the Case has runs (A; docs/audit-package.md). */
+function checksSection(view: CaseView): string {
+  const { c, asOf } = view;
+  const submits = submitLines(view);
+  const returns = returnLines(view);
+  return `<section>
+<h2>11. Automated checks</h2>
+<p class="notice">Results are printed as stored. Nothing was run again to build this package.</p>
+${(c.check_runs ?? []).map((r) => runBlock(view, r)).join("\n")}
+<h3>Submissions</h3>
+${submits.length ? submits.join("\n") : `<p>${e(`No submission rested on a check by ${asOf}.`)}</p>`}
+<h3>Returns</h3>
+${returns.length ? returns.join("\n") : `<p>${e(`No return named asks by ${asOf}.`)}</p>`}
+</section>`;
+}
+
+/** The cover, then sections 2 to 12, in order, Automated checks only when the Case has runs. */
 const caseSections = [
   coverSection,
   summarySection,
@@ -612,6 +772,7 @@ const caseSections = [
   policiesSection,
   requirementsSection,
   collaborationSection,
+  (view: CaseView) => (view.c.check_runs ? checksSection(view) : ""),
   integritySection,
 ];
 
@@ -620,7 +781,7 @@ export function renderPackageHtml(bundle: AuditBundle, meta: PackageMeta): strin
   const body = bundle.cases
     .flatMap((c) => {
       const view = caseView(bundle, c, meta);
-      return caseSections.map((section) => section(view));
+      return caseSections.map((section) => section(view)).filter(Boolean);
     })
     .join("\n");
   const c = bundle.cases[0];

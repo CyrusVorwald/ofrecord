@@ -125,17 +125,21 @@ type Judge<T extends CheckAnswer["type"]> = (
   planned: Planned,
 ) => Judged;
 
+/**
+ * What a yes or no or a choice question was answered, as its run judges it: yes at 0.5 and above,
+ * else the likeliest choice, the first declared winning a tie; null for any other answer.
+ */
+export function topAnswer(check: CheckAnswer, answer: Answer): string | null {
+  if (answer.type === "yes_no") return answer.yes >= 0.5 ? "yes" : "no";
+  if (answer.type !== "choice" || check.type !== "choice") return null;
+  const chance = (id: string) => answer.choices.find((c) => c.id === id)?.probability ?? 0;
+  return check.choices.reduce((best, c) => (chance(c.id) > chance(best.id) ? c : best)).id;
+}
+
 /** Whether an answer at or above its threshold is the expected one; a value is compared in code. */
 const judges: { [T in CheckAnswer["type"]]: Judge<T> } = {
-  yes_no: (check, answer) => ({
-    clear: (answer.yes >= 0.5 ? "yes" : "no") === (check.expect ?? "yes"),
-  }),
-  choice: (check, answer) => {
-    const chance = (id: string) => answer.choices.find((c) => c.id === id)?.probability ?? 0;
-    // The first declared choice wins a tie.
-    const top = check.choices.reduce((best, c) => (chance(c.id) > chance(best.id) ? c : best));
-    return { clear: check.expect.includes(top.id) };
-  },
+  yes_no: (check, answer) => ({ clear: topAnswer(check, answer) === (check.expect ?? "yes") }),
+  choice: (check, answer) => ({ clear: check.expect.includes(topAnswer(check, answer) ?? "") }),
   score: (check, answer) => ({ clear: answer.score >= check.expectAtLeast }),
   value: (check, answer, planned) => {
     const { op, within = 0 } = check.compare;

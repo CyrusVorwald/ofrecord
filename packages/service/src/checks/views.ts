@@ -142,10 +142,11 @@ export async function viewsOf(tx: Tx, ids: string[], blind = false): Promise<Che
 
 /**
  * A Return's suggestion is read by the Actor who asked for it alone, until a Return that keeps it
- * is recorded, by `asOf` (Return asks, Ownership).
+ * is recorded, by `asOf` (Return asks, Ownership); with no Actor, as the Audit package reads it,
+ * only once kept.
  */
-export const suggestionShown = (actorId: string, asOf: Date | null | undefined) =>
-  sql`(r.moment <> 'return' OR r.created_by_actor_id = ${actorId} OR EXISTS (
+export const suggestionShown = (actorId: string | null, asOf: Date | null | undefined) =>
+  sql`(r.moment <> 'return' OR r.created_by_actor_id = ${actorId}::uuid OR EXISTS (
         SELECT 1 FROM decisions d, jsonb_array_elements(d.asks) a WHERE d.case_id = r.case_id
            AND a->>'check_run_id' = r.id::text AND (${asOf ?? null}::timestamptz IS NULL OR d.occurred_at <= ${asOf ?? null}::timestamptz)))`;
 

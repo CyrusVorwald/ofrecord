@@ -473,6 +473,171 @@ describe("the package HTML", () => {
     expect(timelineSentences(bundle).get(H1)?.sentence).toBe("Ana Ruiz started the case.");
   });
 
+  it("prints the automated checks before integrity: each run as stored, the submits, and the returns", () => {
+    const base = syntheticBundle();
+    const [c] = base.cases;
+    if (!c) throw new Error("no case");
+    const RUN = id(50);
+    const HIDDEN = id(51);
+    const RETURN = id(52);
+    const check = {
+      id: "vendor",
+      name: "Vendor <named>",
+      question: "Is the vendor named?",
+      answer: { type: "yes_no" as const },
+      reads: [{ field: "vendor" }],
+      setting: "require" as const,
+    };
+    const run = (runId: string, extra: Record<string, unknown> = {}) => ({
+      id: runId,
+      project_id: PROJECT,
+      process_id: PROCESS,
+      process_version_id: V2,
+      check_id: "vendor",
+      check_snapshot: check,
+      attached_to: "form" as const,
+      moment: "submit" as const,
+      case_id: CASE,
+      case_requirement_id: null,
+      decision_id: null,
+      ask_id: null,
+      inputs: [
+        {
+          read: { field: "vendor" },
+          source: "form_field" as const,
+          label: "Vendor",
+          ref: {},
+          sha256: "c".repeat(64),
+          length: 4,
+          cut: false,
+          sent: true,
+        },
+      ],
+      input_hash: "d".repeat(64),
+      questions: [],
+      answers: [{ id: "vendor", type: "yes_no", yes: 0.2, confidence: 0.9 }],
+      result: "concern" as const,
+      unavailable_reason: null,
+      confidence: 0.9,
+      compared: null,
+      steering_suspected: false,
+      setting_authored: "require" as const,
+      setting_in_force: "require" as const,
+      threshold: 0.8,
+      sampled: false,
+      adapter: "endpoint",
+      model_name: "judge",
+      model_version: "3",
+      input_units: 10,
+      output_units: 1,
+      latency_ms: 40,
+      channel: "web",
+      asked_by_actor_id: ANA,
+      created_at: "2026-05-02T14:00:00.000Z",
+      check_name: "Vendor <named>",
+      check_version: 2,
+      requirement_id: null,
+      requirement_name: null,
+      requester_sentence: null,
+      reviewer_sentences: ["The check Vendor <named> found a concern. Confidence 90%."],
+      override: null,
+      sequence: 2,
+      ...extra,
+    });
+    const hidden = run(HIDDEN, {
+      sampled: true,
+      result: null,
+      confidence: null,
+      answers: null,
+      reviewer_sentences: [],
+      sequence: null,
+    });
+    const reasons = [
+      {
+        check_run_id: RUN,
+        check_id: "vendor",
+        reason_kind: "other" as const,
+        reason: "Trades as Acme",
+      },
+    ];
+    const ret = {
+      id: RETURN,
+      case_id: CASE,
+      case_requirement_id: id(41),
+      requirement_id: "budget",
+      history_id: H4,
+      requirement_name_snapshot: "Budget",
+      outcome: "Return",
+      effect: "returns" as const,
+      actor_id: SAM,
+      actor_display_name_snapshot: "Sam Lee",
+      authority: "eligibility" as const,
+      on_behalf_of_actor_id: null,
+      channel: "web",
+      rationale: "Old quote.",
+      evidence_ids: [],
+      policy_version_ids: [],
+      due_at_snapshot: null,
+      superseded_by_history_id: null,
+      reconfirms_decision_id: null,
+      occurred_at: "2026-05-04T14:05:00.000Z",
+      sequence: 4,
+      superseded_by_sequence: null,
+      deadline_met: null,
+      check_run_ids: [RUN],
+      asks: [
+        {
+          id: "1",
+          about: { other: true as const },
+          text: "Say who signs.",
+          origin: "named" as const,
+        },
+      ],
+    };
+    const withRuns = AuditBundle.parse({
+      ...base,
+      cases: [
+        {
+          ...c,
+          history: c.history.map((h) =>
+            h.sequence === 2
+              ? { ...h, check_run_ids: [RUN, HIDDEN], check_overrides: reasons }
+              : { ...h, check_run_ids: [], check_overrides: [] },
+          ),
+          decisions: [ret],
+          check_runs: [run(RUN), hidden],
+        },
+      ],
+    });
+    const shown = htmlText(renderPackageHtml(withRuns, metaOf(withRuns))).join("\n");
+    expect(shown.match(/^\d+\. .*$/gm)?.slice(-2)).toEqual([
+      "11. Automated checks",
+      "12. Integrity",
+    ]);
+    expect(shown).toContain(
+      "Results are printed as stored. Nothing was run again to build this package.",
+    );
+    expect(shown).toContain(
+      "Vendor <named>\nQuestion\nIs the vendor named?\nVersion\n2\nRead\nVendor\nAnswer\nNo\nConfidence\n90%",
+    );
+    expect(shown).toContain(
+      "Setting\nAs authored require, in force require\nModel\nendpoint, judge 3",
+    );
+    expect(shown).toMatch(/When\n.*, at submit, for /);
+    expect(shown).toContain(
+      "Not shown: this run was in the sample and no person had decided by 9 May 2026, 12:00:00 UTC.",
+    );
+    expect(shown).toContain("Sam Lee waived Budget <review> & sign-off");
+    expect(shown).toContain(
+      "Sam Lee submitted despite this concern. Reason: Other. Trades as Acme",
+    );
+    expect(shown).toContain("Check runs\nVendor <named> at 2 May 2026, 14:00 UTC");
+    expect(shown).toContain("Submissions\n");
+    // The origin stands apart from the ask's sentence.
+    expect(shown).toContain("Asked for\nSay who signs. Named by the reviewer\n");
+    expect(shown).toContain("Budget: Return\nSay who signs. Named by the reviewer\n");
+  });
+
   it("finds a gap, a repeat, and a history that does not start at 1", () => {
     expect(sequenceIntegrity([1, 2, 3])).toEqual({
       first_sequence: 1,

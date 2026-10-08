@@ -36,6 +36,18 @@ export const Channel = z
 export type Channel = z.infer<typeof Channel>;
 
 /**
+ * One item of `case_history.check_overrides` (A; docs/data-model.md): the run a submit went past,
+ * its Check, and the reason kind and text a person gave.
+ */
+export const StoredCheckOverride = z.object({
+  check_run_id: z.string(),
+  check_id: z.string(),
+  reason_kind: z.enum(checkOverrideReasonKinds),
+  reason: z.string().nullable(),
+});
+export type StoredCheckOverride = z.infer<typeof StoredCheckOverride>;
+
+/**
  * A case history entry as the API returns it and the Audit package reproduces it, less its sentence,
  * which the package prints in its timeline (docs/data-model.md, case_history). `requirement_id` is the Requirement's id in the Process definition. The three name
  * fields are read from the version in force at the entry (docs/audit-package.md, JSON), so an id
@@ -73,6 +85,13 @@ export const HistoryEntryPublic = z
     occurred_at: z.string(),
     detail: HistoryDetail,
     /**
+     * The runs the entry's submit rested on, and the reasons given to submit past them (A);
+     * `get-case-history` always sends both, and an Audit package whose case has no runs leaves
+     * them out, so it keeps its bytes.
+     */
+    check_run_ids: z.array(z.string()).optional(),
+    check_overrides: z.array(StoredCheckOverride).optional(),
+    /**
      * What happened, as a person reads it: "Rowan Reviewer chose Approve on Legal review." The
      * instant is `occurred_at`. A read made for a caller calls them "you"; the event payload and a
      * read as of an instant name everyone.
@@ -81,15 +100,3 @@ export const HistoryEntryPublic = z
   })
   .meta({ id: "HistoryEntryPublic" });
 export type HistoryEntryPublic = z.infer<typeof HistoryEntryPublic>;
-
-/**
- * One item of `case_history.check_overrides` (A; docs/data-model.md): the run a submit went past,
- * its Check, and the reason kind and text a person gave.
- */
-export const StoredCheckOverride = z.object({
-  check_run_id: z.string(),
-  check_id: z.string(),
-  reason_kind: z.enum(checkOverrideReasonKinds),
-  reason: z.string().nullable(),
-});
-export type StoredCheckOverride = z.infer<typeof StoredCheckOverride>;

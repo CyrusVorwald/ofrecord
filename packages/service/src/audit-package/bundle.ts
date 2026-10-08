@@ -14,6 +14,16 @@ import { assignmentsAsOf, decisionsAsOf } from "../cases/as-of.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { evidenceColumns } from "../cases/rows.ts";
+import { returnedAsks } from "../checks/asks-standing.ts";
+import {
+  hidden,
+  type Row,
+  recordedBy,
+  runColumns,
+  runsFrom,
+  suggestionShown,
+  viewOf,
+} from "../checks/views.ts";
 import { commentsAsOf, commentVersionsAsOf } from "../comments/reads.ts";
 import { notFound } from "../errors.ts";
 import { grantsInForce } from "../permissions.ts";
@@ -589,6 +599,63 @@ function namedResponses(responseRows: ResponseRows, textOf: Texter) {
     );
 }
 
+/**
+ * What the assisted submission slice adds (docs/audit-package.md, section 11, JSON): the Case's runs
+ * by `as_of`, as stored, a result the sample still hid left out and a suggestion no Return kept left
+ * out, each with the first entry that names it; the entries' and the Decisions' runs, all left out
+ * when the Case has no runs, so its package keeps its bytes; a Return's asks whenever it carries
+ * any; and where the asks of each Return in force stand. It reads rows only: no model, no ceiling.
+ */
+async function bundleChecks(
+  tx: Tx,
+  loaded: LoadedCase,
+  asOf: Date,
+  parts: { history: History; decisions: Awaited<ReturnType<typeof decisionsAsOf>> },
+) {
+  const caseId = loaded.row.id;
+  const runs = (
+    await rows<Row>(
+      tx,
+      sql`SELECT ${runColumns}, ${hidden(asOf)} AS hidden FROM ${runsFrom(asOf)}
+           WHERE r.case_id = ${caseId} AND ${recordedBy(asOf)} AND ${suggestionShown(null, asOf)}
+           ORDER BY r.created_at, r.id`,
+    )
+  ).map(viewOf);
+  const withRuns = runs.length > 0;
+  const returned = await returnedAsks(tx, loaded, asOf, undefined);
+  return {
+    history: withRuns
+      ? parts.history
+      : parts.history.map(({ check_run_ids: _runs, check_overrides: _reasons, ...h }) => h),
+    decisions: parts.decisions.map(({ check_run_ids, asks, ...d }) => ({
+      ...d,
+      ...(withRuns ? { check_run_ids } : {}),
+      ...(asks.length ? { asks } : {}),
+    })),
+    added: {
+      ...(withRuns
+        ? {
+            check_runs: runs.map((r) => ({
+              ...r,
+              // The text extraction a run read is not in the package; its Version and hash are.
+              inputs: r.inputs.map(({ ref: { rendition_ids: _, ...ref }, ...i }) => ({
+                ...i,
+                ref,
+              })),
+              sequence:
+                parts.history.find((h) => h.check_run_ids?.includes(r.id))?.sequence ?? null,
+            })),
+          }
+        : {}),
+      ...(Object.keys(returned).length ? { returned_asks: returned } : {}),
+    },
+    actorIds: runs.flatMap((r) => [
+      r.asked_by_actor_id,
+      ...(r.override ? [r.override.actor_id] : []),
+    ]),
+  };
+}
+
 export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundle> {
   await lockForRead(tx, input);
 
@@ -627,6 +694,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
         ? null
         : new Date(d.occurred_at).getTime() <= new Date(d.due_at_snapshot).getTime(),
   }));
+  const checks = await bundleChecks(tx, loaded, asOf, { history, decisions });
   const evidence = await bundleEvidence(tx, row.id, lastSequence, requirementNameAt);
   const responseRows = await bundleFormResponses(tx, row.intake_form_response_id, evidence);
   const { valueRows, attributesAsOf, attributeById } = await attributesAt(
@@ -645,25 +713,28 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   );
   const policyVersions = await bundlePolicyVersions(tx, decisions, history);
 
-  const actors = await bundleActors(
-    tx,
-    actorIdsNamed({
-      startedBy: row.created_by_actor_id,
-      history,
-      details,
-      decisions,
-      evidence,
-      responses: responseRows,
-      values: valueRows,
-      attributeById,
-      assignments,
-      comments,
-      requirements: requirementsAsOf,
-      processVersions: processVersionRows,
-      policyVersions,
-    }),
-    { decisions, organization, projectId: input.projectId, asOf },
-  );
+  const named = actorIdsNamed({
+    startedBy: row.created_by_actor_id,
+    history,
+    details,
+    decisions,
+    evidence,
+    responses: responseRows,
+    values: valueRows,
+    attributeById,
+    assignments,
+    comments,
+    requirements: requirementsAsOf,
+    processVersions: processVersionRows,
+    policyVersions,
+  });
+  for (const id of checks.actorIds) named.add(id);
+  const actors = await bundleActors(tx, named, {
+    decisions,
+    organization,
+    projectId: input.projectId,
+    asOf,
+  });
   const textOf = await valueTexter(
     tx,
     [
@@ -696,8 +767,8 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     requirements_as_of: requirementsAsOf,
     milestones_as_of: evaluation.milestones,
     stages_as_of: evaluation.stages,
-    history,
-    decisions,
+    history: checks.history,
+    decisions: checks.decisions,
     evidence,
     form_responses: namedResponses(responseRows, textOf),
     attributes: attributesAsOf
@@ -715,6 +786,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     shares: [],
     migrations: bundleMigrations(details, history),
     integrity: sequenceIntegrity(history.map((h) => h.sequence)),
+    ...checks.added,
   };
 
   const bundle = {

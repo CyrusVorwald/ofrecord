@@ -183,7 +183,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
       process_id: ["process_name"],
       process_version_id: ["process_version_name"],
       requirement_id: ["requirement_name", "requirement_name_snapshot", "name"],
-      case_requirement_id: ["name"],
+      case_requirement_id: ["name", "requirement_name"],
       satisfied_by_decision_ids: ["satisfied_by"],
       started_by_actor_id: ["started_by_name"],
       actor_id: ["actor_name"],
@@ -199,6 +199,10 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
       form_response_id: ["form_name"],
       attribute_id: ["attribute_name"],
       policy_id: ["policy_name"],
+      check_id: ["check_name"],
+      ask_id: ["ask_text"],
+      asked_by_actor_id: ["asked_by_name"],
+      override_by_actor_id: ["override_by_name"],
     };
     /** Columns that name rows the package lists by `id` in another file. */
     const references = new Set([
@@ -211,6 +215,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
       "reconfirms_decision_id",
       "completed_by_history_id",
       "parent_comment_id",
+      "check_run_ids",
     ]);
     const all = csvFiles();
     const listed = new Set(

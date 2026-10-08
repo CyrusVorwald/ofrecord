@@ -289,4 +289,101 @@ export const suggestReturnAsks = contract({
     "Answers what a return of a requirement may ask the requester to fix, each with its sentence, and suggests those the reason as drafted names. Records the runs and changes nothing on a case.",
 });
 
-export const checkContracts = [runChecks, listCheckRuns, getCheckRun, suggestReturnAsks];
+/** What became of a submission a run rested on (A; docs/assisted-submission.md, Scoring). */
+export const submissionOutcomes = [
+  "returned_for_check",
+  "returned_for_other_reason",
+  "returned_without_asks",
+  "accepted",
+  "rejected",
+  "open",
+] as const;
+export type SubmissionOutcome = (typeof submissionOutcomes)[number];
+
+const count = z.int().nonnegative();
+const counts = <const K extends readonly string[]>(keys: K) =>
+  z.object(Object.fromEntries(keys.map((k) => [k, count])) as Record<K[number], typeof count>);
+
+/**
+ * A Check's figures against what people decided (docs/assisted-submission.md, Scoring): runs by
+ * result, a result the sample still hides counted as hidden; each (submission, run) pair by outcome;
+ * the scores; and the two rates, null when nothing is scored.
+ */
+export const CheckTally = z
+  .object({
+    runs: counts([...checkRunResults, "hidden"]),
+    submissions: counts(submissionOutcomes),
+    hits: count,
+    misses: count,
+    false_alarms: count,
+    not_scored: count,
+    /** Hits on a clear result, which agreement when clear reads. */
+    clear_hits: count,
+    /** Hits and misses that came from the sample. */
+    from_sample: count,
+    /** Hits over hits, misses, and false alarms. */
+    accuracy: z.number().nullable(),
+    /** Clear hits over clear hits and misses: the figure that bears on `decide`. */
+    agreement_when_clear: z.number().nullable(),
+  })
+  .meta({ id: "CheckTally" });
+export type CheckTally = z.output<typeof CheckTally>;
+
+const CheckAccuracy = z.object({
+  check_id: z.string(),
+  /** In the newest version that carries the Check. */
+  check_name: z.string(),
+  attached_to: z.enum(checkRunAttachments),
+  /** In the current version; null when it no longer carries the Check. */
+  setting: z.enum(checkSettings).nullable(),
+  /** For a `decide` Check under the model in force, whether it is still sampled at the proving rate; else null. */
+  proving: z.boolean().nullable(),
+  figures: CheckTally,
+  /** In version order. */
+  by_version: z.array(
+    z.object({ process_version_id: z.string(), version_number: z.int(), figures: CheckTally }),
+  ),
+  /** By adapter, model name, and model version, by code unit. */
+  by_model: z.array(
+    z.object({
+      adapter: z.string(),
+      model_name: z.string().nullable(),
+      model_version: z.string().nullable(),
+      figures: CheckTally,
+    }),
+  ),
+});
+
+export const getCheckAccuracy = contract({
+  name: "get-check-accuracy",
+  group: "checks",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/processes/{process_id}/check-accuracy",
+  input: z.object({
+    project_id: rowId,
+    process_id: rowId,
+    check_id: z.string().min(1).optional(),
+    as_of: optionalInstant,
+  }),
+  output: z.object({
+    process_id: z.string(),
+    process_name: z.string(),
+    as_of: z.string(),
+    totals: CheckTally,
+    /** Each Check that ran on a case, by id, by code unit. */
+    checks: z.array(CheckAccuracy),
+  }),
+  permissions: ["project.read"],
+  description:
+    "How often reviewers agreed with each check of a process, from the cases the caller can see, overall, per process version, and per model, as of a time.",
+});
+
+export const checkContracts = [
+  runChecks,
+  listCheckRuns,
+  getCheckRun,
+  suggestReturnAsks,
+  getCheckAccuracy,
+];

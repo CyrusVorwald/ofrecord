@@ -177,7 +177,8 @@ function baseStatusOf(
   return "open";
 }
 
-const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | undefined) =>
+/** When a Requirement opened at `openedAt` falls due (docs/process-definition.md, Deadlines). */
+export const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | undefined) =>
   openedAt && deadlineHours ? new Date(openedAt.getTime() + deadlineHours * 3_600_000) : undefined;
 
 function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalysis): Unblocked {

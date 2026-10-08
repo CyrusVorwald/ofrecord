@@ -18,7 +18,8 @@ import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { checkEnvironment } from "../checks/ceiling.ts";
+import { type SettingChange, settingsOf, verifiedChecks } from "../checks/accuracy.ts";
+import type { Figures } from "../checks/score.ts";
 import { ensureDocumentType } from "../documents/operations.ts";
 import { invalid, notFound, refused, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
@@ -34,6 +35,7 @@ import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, visibleProject } from "../sql.ts";
 import { type Template, templates } from "../templates/purchase-request.ts";
 import { refuseStaleBase } from "../versions.ts";
+import { getProcessHealth } from "./health.ts";
 import { resolveReferences } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
@@ -76,12 +78,15 @@ async function check(
   definition: ProcessDefinition,
   base: string | null | undefined,
 ) {
+  const before = base ? (await loadProcessVersion(ctx.tx, base)).definition : null;
+  const checks = await verifiedChecks(ctx, scope, definition, before);
   const references = {
     ...(await resolveReferences(ctx.tx, scope)),
-    checks: await checkEnvironment(ctx.tx, ctx, ctx.session.organizationId),
+    checks: checks.environment,
   };
-  const before = base ? (await loadProcessVersion(ctx.tx, base)).definition : null;
   return {
+    settingChanges: checks.changes,
+    figures: checks.figures,
     report: verify(definition, references),
     unavailable: unavailableSentence(references.checks),
     sentences: definitionSentences(definition, references),
@@ -125,7 +130,7 @@ async function saveVersion(
     },
   );
   // What it changes from the version it replaces: the base, or the current one read under the lock.
-  const { sentences, report, changes } = await check(
+  const { sentences, report, changes, settingChanges, figures } = await check(
     ctx,
     { projectId: process.project_id, objectId: process.object_id, processId: process.id },
     definition,
@@ -159,8 +164,38 @@ async function saveVersion(
     subjectId: id,
     detail: { process_id: process.id, version_number: versionNumber },
   });
+  await auditSettingChanges(ctx, { id, process, versionNumber }, settingChanges, figures);
   definitionChanged(ctx, "process", process.id, process.project_id, versionNumber);
   return loadProcessVersion(ctx.tx, id);
+}
+
+/**
+ * `check.setting_changed` for each Check whose setting, threshold, or sample the saved version
+ * changes, with the figures its author saw (docs/assisted-submission.md, Scoring).
+ */
+async function auditSettingChanges(
+  ctx: OperationContext,
+  saved: { id: string; process: z.input<typeof ProcessRow>; versionNumber: number },
+  changes: SettingChange[],
+  figures: Record<string, Figures>,
+) {
+  for (const { check, from } of changes)
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "check.setting_changed",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "process_version",
+      subjectId: saved.id,
+      detail: {
+        process_id: saved.process.id,
+        version_number: saved.versionNumber,
+        check_id: check.id,
+        check_name: check.name,
+        from,
+        to: settingsOf(check),
+        figures: figures[check.id] ?? null,
+      },
+    });
 }
 
 /** Open cases counted as `archive-project` counts them for whoever may save a process, else as read. */
@@ -430,4 +465,5 @@ export const processOperations = [
   saveProcessVersion,
   listTemplates,
   enableTemplate,
+  getProcessHealth,
 ];

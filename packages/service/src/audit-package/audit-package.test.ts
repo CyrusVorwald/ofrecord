@@ -29,6 +29,14 @@ import {
   zipText,
 } from "../testing/audit-scenario.ts";
 import {
+  answersOnTerms,
+  bindQuote,
+  purchaseWithChecks,
+  sampledText,
+  terms,
+  yesNoCheck,
+} from "../testing/checks.ts";
+import {
   createHarness,
   type Harness,
   hasDatabase,
@@ -124,7 +132,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready).toMatchObject({
       status: "ready",
       failure_reason: null,
-      generator_version: "ofrecord-audit-package/6",
+      generator_version: "ofrecord-audit-package/7",
       file: {
         content_type: "application/zip",
         original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`,
@@ -779,5 +787,133 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     const reviewer = onTime.bundle.actors.find((a) => a.id === h.people.reviewer.id);
     expect(reviewer?.roles_as_of).toContain("Finance");
     expect(reviewer?.roles_as_of).not.toContain("Approver");
+  });
+});
+
+/**
+ * Every run is stored with its record, and the Audit package prints stored results without
+ * calling a model (A8): checks run on a scripted model, then an adapter that throws on any call.
+ */
+describe.skipIf(!hasDatabase())("audit packages of a case with check runs", () => {
+  let h: Harness;
+  let projectId: string;
+  let caseId: string;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    ({ projectId } = await purchaseWithChecks(h, {
+      quote: [
+        yesNoCheck("quote-signed", [{ document: "quote" }, { field: "vendor" }], {
+          name: "Quote signed",
+        }),
+      ],
+      requirements: [terms],
+    }));
+    h.useModel(answersOnTerms(1));
+    caseId = (await h.startPurchase({ amount: "100" })).case.id;
+    await bindQuote(h, caseId, "A signed and dated quote.");
+    const justification = await h.seedDocument({
+      name: "Justification",
+      typeSlug: "justification",
+      projectId,
+    });
+    await h.run("add-evidence", "requester", {
+      project_id: projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: justification.versionIds[0],
+      requirement_id: "documents",
+    });
+    // A quote toward Terms acknowledged that the sample holds for a person, its result hidden.
+    const sampled = await h.seedDocument({
+      name: "Terms quote",
+      typeSlug: "quote",
+      projectId,
+      text: sampledText(caseId, "A signed and dated quote.", true),
+      by: "admin",
+    });
+    await h.run("add-evidence", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+      kind: "document",
+      document_version_id: sampled.versionIds[0],
+      requirement_id: "terms",
+    });
+    await h.drain();
+    await h.decide("requester", caseId, "documents", "Submit");
+    await h.decide("reviewer", caseId, "budget", "Return", {
+      rationale: "The quote is old.",
+      asks: [
+        { about: { document: "quote" }, origin: "named" },
+        { about: { other: true }, origin: "named", text: "Say who signs." },
+      ],
+    });
+    h.clock.advance(HOUR);
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("A8: prints the stored runs, the hidden one not shown, and asks no model", async () => {
+    let calls = 0;
+    const away = () => {
+      calls += 1;
+      throw new Error("No model is asked to build a package.");
+    };
+    h.useModel({ answer: away, describe: away });
+    const asked = await h.run<{ id: string }>("generate-audit-package", "admin", {
+      project_id: projectId,
+      case_id: caseId,
+    });
+    await h.drain();
+    const ready = await h.run<PackageRow>("get-audit-package", "admin", {
+      project_id: projectId,
+      audit_package_id: asked.id,
+    });
+    expect(ready.status).toBe("ready");
+    expect(calls).toBe(0);
+    const file = await h.sql("admin", (tx) =>
+      rows<{ storage_key: string }>(
+        tx,
+        sql`SELECT storage_key FROM files WHERE id = ${ready.file_id}`,
+      ),
+    );
+    const files = zipText(
+      h.ports.storage.objects.get(file[0]?.storage_key ?? "")?.bytes as Uint8Array,
+    );
+    expect(Object.keys(files)).toContain("csv/check_runs.csv");
+    const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
+    const c = bundle.cases[0];
+    const runs = c?.check_runs ?? [];
+    // Every id resolves, a run that read a field of the intake Form included.
+    expect(unresolvedIds(bundle)).toEqual([]);
+    expect(runs.some((r) => r.inputs.some((i) => i.ref.form_response_id))).toBe(true);
+    expect(runs.map((r) => r.check_id).sort()).toEqual(
+      ["quote-signed", "quote-signed", "terms-dated", "terms-signed"].sort(),
+    );
+    // The submit's entry names its runs, and the run the entry first named carries its sequence.
+    const submit = c?.history.find(
+      (e) => e.requirement_id === "documents" && e.command === "decide",
+    );
+    expect(submit?.check_run_ids?.length).toBe(1);
+    expect(runs.find((r) => r.id === submit?.check_run_ids?.[0])?.sequence).toBe(submit?.sequence);
+    expect(runs.find((r) => r.check_id === "terms-signed")).toMatchObject({
+      sampled: true,
+      result: null,
+      answers: null,
+      confidence: null,
+      compared: null,
+    });
+    const ret = c?.decisions.find((d) => d.outcome === "Return");
+    expect(ret?.asks?.map((a) => a.text)).toEqual(["Replace the quote.", "Say who signs."]);
+    expect(Object.keys(c?.returned_asks ?? {})).toEqual(["documents"]);
+    const html = h.ports.staticPdf.lastHtml ?? "";
+    expect(html).toContain("11. Automated checks");
+    expect(html).toContain("12. Integrity");
+    expect(html).toContain(
+      "Results are printed as stored. Nothing was run again to build this package.",
+    );
+    expect(html).toContain("Not shown: this run was in the sample and no person had decided by");
+    expect(html).toContain("Named by the reviewer");
   });
 });

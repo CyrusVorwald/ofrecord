@@ -1,6 +1,12 @@
 import { checkDecidedSentence } from "@ofrecord/engine";
 import { scriptedModel } from "@ofrecord/ports/testing";
-import type { CaseDetail, CheckRunView, HeldCheck } from "@ofrecord/schemas";
+import type {
+  CaseDetail,
+  Check,
+  CheckRunView,
+  HeldCheck,
+  ProcessDefinition,
+} from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { scopeOf } from "../scope.ts";
@@ -371,6 +377,62 @@ describe.skipIf(!hasDatabase())("a check that decides", () => {
     );
     expect(seen.map((c) => c.id)).toContain(caseId);
     expect(seen.map((c) => c.id)).not.toContain(untouched);
+  });
+
+  it("ends quietly with no deciding check to run, then names its advise runs on its entry, so each is scored, and not on its decision", async () => {
+    const [current] = await admin<{ id: string; definition: ProcessDefinition }>(
+      sql`SELECT p.id, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
+           WHERE p.project_id = ${projectId} AND p.slug = 'purchase-request'`,
+    );
+    const noted: Check = {
+      ...(terms.checks?.[1] as Check),
+      id: "terms-noted",
+      reads: [{ fact: "vendor" }],
+      setting: "advise",
+    };
+    await h.run("save-process-version", "admin", {
+      project_id: projectId,
+      process_id: current?.id,
+      definition: {
+        ...current?.definition,
+        requirements: current?.definition.requirements.map((r) =>
+          r.id === "terms" ? { ...r, checks: [...(r.checks ?? []), noted] } : r,
+        ),
+      },
+    });
+    model();
+    // At the start only the advise check has something to read, so the job runs nothing and ends without an error.
+    const caseId = await started();
+    await h.drain();
+    expect(
+      await admin(
+        sql`SELECT id FROM jobs WHERE kind = 'decide-checks' AND payload->>'case_id' = ${caseId} AND last_error IS NOT NULL`,
+      ),
+    ).toEqual([]);
+    expect(await runsOf(caseId, "terms-noted")).toEqual([]);
+    await bindTerms(caseId, sampledText(caseId, "A signed and dated quote.", false));
+    await h.drain();
+    const runs = await admin<{ id: string; check_id: string }>(
+      sql`SELECT id, check_id FROM check_runs WHERE case_id = ${caseId} ORDER BY id`,
+    );
+    expect(runs.map((r) => r.check_id).sort()).toEqual([
+      "terms-dated",
+      "terms-noted",
+      "terms-signed",
+    ]);
+    const [entry] = await admin<{ check_run_ids: string[] }>(
+      sql`SELECT check_run_ids FROM case_history WHERE case_id = ${caseId} AND command = 'decide'`,
+    );
+    const [decision] = await checkDecisions(caseId);
+    const ids = (keep: (r: (typeof runs)[number]) => boolean) =>
+      runs
+        .filter(keep)
+        .map((r) => r.id)
+        .sort();
+    expect([...(entry?.check_run_ids ?? [])].sort()).toEqual(ids(() => true));
+    expect([...(decision?.check_run_ids ?? [])].sort()).toEqual(
+      ids((r) => r.check_id !== "terms-noted"),
+    );
   });
 });
 

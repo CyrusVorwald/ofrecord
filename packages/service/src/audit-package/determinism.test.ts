@@ -177,6 +177,33 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(then.requirements_as_of.find((r) => r.id === "documents")?.status).toBe("satisfied");
   });
 
+  it("gives a case with runs the same bytes twice, and a case without runs none of their keys, columns, or files", async () => {
+    // The scenario's quote is checked by a job once added.
+    await h.drain();
+    const at = h.clock.now();
+    const first = await assemble(await bundleAt(s.caseId, at), at);
+    const second = await assemble(await bundleAt(s.caseId, at), at);
+    expect(first.packageJson).toContain('"check_runs"');
+    expect(Object.keys(first.csv)).toContain("csv/check_runs.csv");
+    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
+
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "No checks" })).case.id;
+    h.clock.advance(MINUTE);
+    const none = await assemble(await bundleAt(caseId, h.clock.now()), h.clock.now());
+    for (const key of ["check_runs", "check_run_ids", "check_overrides", "asks", "returned_asks"])
+      expect(none.packageJson).not.toContain(`"${key}"`);
+    expect(Object.keys(none.csv)).not.toContain("csv/check_runs.csv");
+    const header = (path: string) => none.csv[path]?.split("\r\n")[0]?.slice(1);
+    expect(header("csv/history.csv")).toBe(
+      "case_number,sequence,id,occurred_at,command,sentence,state_after,requirement_id,requirement_name,actor_id,actor_name,on_behalf_of_actor_id,on_behalf_of_name,authority,channel,reason,process_version_id,process_version_name,decision_id,attribute_value_id,evidence_ids,policy_version_ids,open_requirements_after,milestone_names_after,xid",
+    );
+    expect(header("csv/decisions.csv")).toBe(
+      "case_number,sequence,id,occurred_at,requirement_id,requirement_name_snapshot,outcome,effect,actor_id,actor_name,actor_display_name_snapshot,authority,on_behalf_of_actor_id,on_behalf_of_name,channel,rationale,evidence_ids,policy_version_ids,due_at_snapshot,deadline_met,superseded_by_sequence,reconfirms_decision_id",
+    );
+    expect(none.html).not.toContain("Automated checks");
+    expect(none.html).toContain("11. Integrity");
+  });
+
   it("prints an edited comment's earlier bodies, and gives a package with no edit the same bytes", async () => {
     const caseId = (await h.startPurchase({ amount: "10", vendor: "Edits" })).case.id;
     const posted = await h.run<{ id: string }>("create-comment", "requester", {

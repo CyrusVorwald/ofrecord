@@ -1,6 +1,7 @@
 import { canonical } from "@ofrecord/engine";
 import { scriptedModel } from "@ofrecord/ports/testing";
 import type { Check, ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { provingChecks } from "../checks/accuracy.ts";
 import { selected } from "../checks/sample.ts";
 import { sha256Hex } from "../hash.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
@@ -141,8 +142,44 @@ export const docsSigned = choice("docs-signed", "Documents signed", {
   threshold: 0.8,
 });
 
+/** A stored run, as `provingAt` reads it. */
+export interface RunAt {
+  check_id: string;
+  check_snapshot: Check;
+  case_id: string;
+  project_id: string;
+  process_id: string;
+  adapter: string;
+  model_name: string;
+  model_version: string;
+  created_at: Date;
+}
+
+/**
+ * Whether the run's Check was proving when the run was made, as the service counts it: the scored
+ * submissions as of its creation, under its own model and track, over every Case.
+ */
+export const provingAt = (h: Harness, run: RunAt) =>
+  h.sql("admin", async (tx) =>
+    (
+      await provingChecks(
+        { tx, session: h.organization, now: new Date(run.created_at) },
+        [
+          {
+            check: run.check_snapshot,
+            attachedTo: "requirement",
+            caseId: run.case_id,
+            projectId: run.project_id,
+            processId: run.process_id,
+          },
+        ],
+        { adapter: run.adapter, model: { name: run.model_name, version: run.model_version } },
+      )
+    ).has(run.check_id),
+  );
+
 /** The input hash of `check` over one quote of `text`, as the run records it. */
-const hashOf = (check: Check, text: string) =>
+export const hashOf = (check: Check, text: string) =>
   sha256Hex(canonical([check.question, check.answer, [sha256Hex(canonical([sha256Hex(text)]))]]));
 /**
  * `text` with a number added until the case's run of `check` on `requirementId` over it is in the

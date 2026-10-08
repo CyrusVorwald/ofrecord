@@ -255,6 +255,12 @@ export const operations = {
     confirmation:
       "Install the {template} template: its process, forms, policies, roles, and document types.",
   },
+  "get-process-health": {
+    method: "GET",
+    path: "/projects/{project_id}/processes/{process_id}/health",
+    pathFields: ["project_id", "process_id"],
+    permissions: ["project.read"],
+  },
   "start-case": {
     method: "POST",
     path: "/projects/{project_id}/cases",
@@ -692,6 +698,12 @@ export const operations = {
     path: "/projects/{project_id}/cases/{case_id}/return-asks",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.assignments.complete"],
+  },
+  "get-check-accuracy": {
+    method: "GET",
+    path: "/projects/{project_id}/processes/{process_id}/check-accuracy",
+    pathFields: ["project_id", "process_id"],
+    permissions: ["project.read"],
   },
 } as const;
 

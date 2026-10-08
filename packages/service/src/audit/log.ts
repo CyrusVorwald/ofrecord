@@ -30,6 +30,7 @@ export const auditKinds = [
   "settings.changed",
   "check.overridden",
   "check.decided",
+  "check.setting_changed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

@@ -113,6 +113,8 @@ const schemasOwned: Record<string, string> = {
     "The codes the engine and the service refuse with; the scan in refusal-codes.test.ts holds each to an operation, and nothing stores them.",
   sortDirections: "The directions a sorted list offers; nothing stores them.",
   staleReasons: "What the engine's evidence standing reports; nothing stores them.",
+  submissionOutcomes:
+    "What get-check-accuracy derives on read from the history; nothing stores them.",
 };
 
 describe("contract lists", () => {

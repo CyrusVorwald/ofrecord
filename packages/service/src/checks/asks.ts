@@ -30,6 +30,7 @@ import { textArray, uuidArray } from "../sql.ts";
 import {
   type CaseRow,
   checksOfType,
+  definitionChecks,
   documents,
   type Found,
   type Item,
@@ -82,7 +83,7 @@ export const kindOf = (about: ReturnAskAbout): AskKind =>
         : "other";
 
 /** What an ask is about, as its run's check id names it: "document:quote:Signed", "other:2". */
-const keyOf = (about: ReturnAskAbout, askId = ""): string =>
+export const keyOf = (about: ReturnAskAbout, askId = ""): string =>
   [
     kindOf(about),
     ...("check" in about
@@ -143,11 +144,19 @@ export const filesOf = (state: CaseState, requirementIds: string[]): Bound[] => 
 export const intakeFields = async (tx: Tx, loaded: LoadedCase): Promise<FormField[]> =>
   (await intakeOf(tx, loaded.row.intake_form_response_id)).schema.fields.filter((f) => f.attribute);
 
+/** What labels a document an ask names: its role, else its type's name. */
+export const documentLabel = (
+  type: string,
+  role: string | undefined,
+  names: Record<string, string>,
+) => role ?? names[type] ?? type;
+
 /**
  * What a Return reopening `reopened` may ask for, a closed list: the Checks in scope of a submit of
  * each; the document entries they ask for, "Replace" when a current file of one is added toward
  * them; and the intake Form's fields that set an Attribute; each once.
  */
+
 export async function candidates(
   tx: Tx,
   loaded: LoadedCase,
@@ -168,7 +177,7 @@ export async function candidates(
     ...specs
       .flatMap((s) => s?.requires?.documents ?? [])
       .map((e) => {
-        const label = e.role ?? state.names.documentTypes[e.type] ?? e.type;
+        const label = documentLabel(e.type, e.role, state.names.documentTypes);
         const about = { document: e.type, ...(e.role ? { role: e.role } : {}) };
         return {
           about,
@@ -257,8 +266,7 @@ export function belongs(
  */
 export const namedFacts = (d: ProcessDefinition, fields: FormField[]): string[] => [
   ...fields.flatMap((f) => (f.attribute ? [f.attribute] : [])),
-  ...[...d.requirements, ...(d.forms ?? []), ...(d.documentTypes ?? [])]
-    .flatMap((p) => p.checks ?? [])
+  ...definitionChecks(d)
     .flatMap((c) => [...c.reads, ...(c.answer.type === "value" ? [c.answer.compare.with] : [])])
     .flatMap((r) => ("fact" in r ? [r.fact] : [])),
 ];

@@ -34,6 +34,7 @@ export {
 export { commandAuthority } from "./commands/context.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
+export { normalize } from "./definition.ts";
 export { definitionChanges } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
@@ -49,6 +50,7 @@ export {
   waitingOnPhrase,
 } from "./evaluate/explain.ts";
 export { asks, evaluate } from "./evaluate/index.ts";
+export { dueAtOf } from "./evaluate/requirements.ts";
 export {
   type HistoryNameFields,
   type HistoryNames,
@@ -92,7 +94,7 @@ export {
   stop,
 } from "./text.ts";
 export { memberKey, verify } from "./verify.ts";
-export { unavailableSentence } from "./verify-checks.ts";
+export { raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
 export { requirementSpecOf };
 
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */

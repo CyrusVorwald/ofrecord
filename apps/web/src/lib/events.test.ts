@@ -248,7 +248,7 @@ describe("subscribeToEvents", () => {
     FakeSource.opened = [];
   });
 
-  it("applies each event, ignores a heartbeat, and invalidates everything once reopened", async () => {
+  it("reads again what was read before each open, applies each event, and ignores a heartbeat", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("EventSource", FakeSource);
     const queryClient = new QueryClient();
@@ -259,6 +259,12 @@ describe("subscribeToEvents", () => {
     expect(first.url).toBe("/api/v1/events/stream");
 
     first.onopen?.();
+    // A read made before the stream opened may have missed an event, so it is read again.
+    expect(invalidate).toHaveBeenCalledWith(
+      { predicate: expect.any(Function) },
+      { cancelRefetch: false },
+    );
+    invalidate.mockClear();
     first.onmessage?.({ data: JSON.stringify({ type: "heartbeat", occurred_at: "" }) });
     expect(invalidate).not.toHaveBeenCalled();
     // A burst is marked stale once, after it, and cancels no refetch already running.
@@ -283,12 +289,15 @@ describe("subscribeToEvents", () => {
     const second = FakeSource.opened[1] as FakeSource;
     invalidate.mockClear();
     second.onopen?.();
-    expect(invalidate).toHaveBeenCalledWith();
+    expect(invalidate).toHaveBeenCalledWith(
+      { predicate: expect.any(Function) },
+      { cancelRefetch: false },
+    );
     expect(statuses).toEqual(["open", "down", "open"]);
     close();
   });
 
-  it("leaves a dropped stream to the browser, and invalidates everything once it reconnects", () => {
+  it("leaves a dropped stream to the browser, and reads again once it reconnects", () => {
     vi.useFakeTimers();
     vi.stubGlobal("EventSource", FakeSource);
     const queryClient = new QueryClient();
@@ -302,7 +311,10 @@ describe("subscribeToEvents", () => {
     expect(FakeSource.opened).toHaveLength(1);
     invalidate.mockClear();
     first.onopen?.();
-    expect(invalidate).toHaveBeenCalledWith();
+    expect(invalidate).toHaveBeenCalledWith(
+      { predicate: expect.any(Function) },
+      { cancelRefetch: false },
+    );
     close();
   });
 

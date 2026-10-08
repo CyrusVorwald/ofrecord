@@ -209,16 +209,24 @@ function deploymentFindings(a: Attached, environment: CheckEnvironment): Finding
   ];
 }
 
+/** A setting that rises to `decide` from the current version's, which `check-unproven` reads. */
+export const risesToDecide = (setting: CheckCeiling, current: CheckCeiling | undefined) =>
+  setting === "decide" && current !== "decide";
+
+/** A setting above the current version's, which `check-setting-raised` reads. */
+export const raisedFrom = (
+  setting: CheckCeiling,
+  current: CheckCeiling | undefined,
+): current is CheckCeiling => current !== undefined && above(setting, current);
+
 /** A setting raised from the current version's, with the figures; a rise to decide on too few. */
 function raiseFindings(a: Attached, environment: CheckEnvironment): Finding[] {
   const { id, setting } = a.check;
   const current = environment.current[id];
   const { hits, scored } = environment.figures[id] ?? { hits: 0, scored: 0 };
   return [
-    ...(setting === "decide" && current !== "decide" && scored < 60
-      ? [findings.checkUnproven(a, scored)]
-      : []),
-    ...(current !== undefined && above(setting, current)
+    ...(risesToDecide(setting, current) && scored < 60 ? [findings.checkUnproven(a, scored)] : []),
+    ...(raisedFrom(setting, current)
       ? [findings.checkSettingRaised(a, current, setting, hits, scored)]
       : []),
   ];

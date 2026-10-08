@@ -250,7 +250,7 @@ async function insertHistory(
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
           ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
           ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)},
-          ${uuidArray(input.checks?.runIds ?? [])}, ${jsonb(input.checks?.overrides ?? [])}, ${input.ctx.session.actorId}, ${w.scope.actorId})
+          ${uuidArray(input.checks?.counted ?? [])}, ${jsonb(input.checks?.overrides ?? [])}, ${input.ctx.session.actorId}, ${w.scope.actorId})
         RETURNING xid`,
     "history entry",
   );

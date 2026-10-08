@@ -25,6 +25,7 @@ import {
 import { runAs } from "../registry/execute.ts";
 import { one, type Tx } from "../session/index.ts";
 import { jsonb } from "../sql.ts";
+import { getCheckAccuracy, provingChecks } from "./accuracy.ts";
 import { candidates, planSuggestions, refuseUnasked, reopenedBy } from "./asks.ts";
 import { checksCeilingInForce } from "./ceiling.ts";
 import { planRuns } from "./inputs.ts";
@@ -168,7 +169,13 @@ async function lookup(
       message: "Checks ran too often. Try again in a minute.",
     });
   const timeoutMs = ctx.defaults.checks_timeout_ms;
-  const rate = (check: Check) => sampleRate(check, ctx.defaults);
+  // Proving is read only for a run asked anew, since a reused run keeps the rate it was sampled at.
+  const anew = planned.filter((_, i) => stored[i] === null);
+  const proving =
+    ceiling === "decide" && anew.length
+      ? await provingChecks(ctx, anew, description)
+      : new Set<string>();
+  const rate = (check: Check) => sampleRate(check, ctx.defaults, proving.has(check.id));
   return { asking: { model, description, ceiling, timeoutMs, sampleRate: rate }, stored };
 }
 
@@ -340,4 +347,10 @@ const suggestReturnAsks = implement(contracts.suggestReturnAsks, {
   },
 });
 
-export const checkOperations = [runChecks, listCheckRuns, getCheckRun, suggestReturnAsks];
+export const checkOperations = [
+  runChecks,
+  listCheckRuns,
+  getCheckRun,
+  suggestReturnAsks,
+  getCheckAccuracy,
+];

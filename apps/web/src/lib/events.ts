@@ -117,8 +117,9 @@ const RETRY_MS = [1_000, 5_000, 15_000, 30_000];
 
 /**
  * Opens the stream and keeps it open: a stream the browser gave up on, or that fell silent, is
- * opened again after a pause that grows, and the session is read again in case it ended. Once
- * reopened, every read is invalidated, since events may have been missed. Returns its closer.
+ * opened again after a pause that grows, and the session is read again in case it ended. Each
+ * time it opens, every read made before then is read again, since an event between that read and
+ * the connect was never sent. Returns its closer.
  */
 export function subscribeToEvents(
   queryClient: QueryClient,
@@ -128,7 +129,6 @@ export function subscribeToEvents(
   let silence: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
-  let missed = false;
   const due = new Map<string, QueryKey>();
   let flush: ReturnType<typeof setTimeout> | undefined;
   // One invalidation per read per burst, and none cancels a refetch already running.
@@ -147,7 +147,6 @@ export function subscribeToEvents(
     source?.close();
     clearTimeout(silence);
     onStatus("down");
-    missed = true;
     void queryClient.invalidateQueries({ queryKey: sessionOptions.queryKey });
     retry = setTimeout(open, RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]);
   };
@@ -161,8 +160,11 @@ export function subscribeToEvents(
     source.onopen = () => {
       failures = 0;
       onStatus("open");
-      if (missed) void queryClient.invalidateQueries();
-      missed = false;
+      const opened = Date.now();
+      void queryClient.invalidateQueries(
+        { predicate: (query) => query.state.dataUpdatedAt <= opened },
+        { cancelRefetch: false },
+      );
     };
     source.onmessage = (message) => {
       listen();
@@ -171,10 +173,7 @@ export function subscribeToEvents(
     // The browser reconnects by itself after a dropped connection, but not after a refused one.
     source.onerror = () => {
       if (source?.readyState === EventSource.CLOSED) reopen();
-      else {
-        onStatus("down");
-        missed = true;
-      }
+      else onStatus("down");
     };
   }
 

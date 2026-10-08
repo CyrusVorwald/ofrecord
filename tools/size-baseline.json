@@ -24,20 +24,20 @@
       "reason": "A7 decisions.asks (+2)"
     },
     "@ofrecord/engine": {
-      "lines": 5256,
-      "reason": "A7 return asks: ask templates, the standing rule and its sentences, the tally, the confirmation past an ask (+89)"
+      "lines": 5262,
+      "reason": "A8a: the deadline, the opened definition, and the two setting rises exported for health and verification (+6, 5262 lines)"
     },
     "@ofrecord/ports": {
       "lines": 357,
       "reason": "A3: the model description names its model and version, which reuse keys on, +3"
     },
     "@ofrecord/schemas": {
-      "lines": 5299,
-      "reason": "A7 return asks: the ask shapes, suggest-return-asks, decide asks, returned_asks with reasons past (+147)"
+      "lines": 5441,
+      "reason": "A8a: get-check-accuracy, get-process-health, the history entries' runs, the Audit package's runs and asks (+142, 5441 lines)"
     },
     "@ofrecord/service": {
-      "lines": 17037,
-      "reason": "A7 return asks: candidates, suggestion runs, asks on the decision, the resubmission's runs and standing (+701)"
+      "lines": 18164,
+      "reason": "A8a: scoring and figures, proving, process health, the Audit package's automated checks section, after its fix pass (+1127, 18164 lines)"
     },
     "@ofrecord/ui": {
       "lines": 3184,

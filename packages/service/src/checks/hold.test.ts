@@ -328,17 +328,17 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     expect(second[0]?.check_run_id).not.toBe(runId);
     expect((await runsOf(started.case.id)).items.map((r) => r.id)).toEqual([runId]);
 
-    // The runs asked while the form was filled join the case, the advise one too; the entry names
-    // the require one.
+    // The runs asked while the form was filled join the case, and the entry names them all, the
+    // advise one too, so each can be scored.
     const asked = (await draft("Northwind")).items;
     const filled = await h.run<StartedCase>("start-case", "requester", startInput("Northwind"));
     expect((await runsOf(filled.case.id)).items.map((r) => r.check_id).sort()).toEqual([
       "reason-given",
       "vendor-named",
     ]);
-    expect((await history(filled.case.id))[0]?.check_run_ids).toEqual([
-      asked.find((r) => r.check_id === "vendor-named")?.id,
-    ]);
+    expect([...((await history(filled.case.id))[0]?.check_run_ids ?? [])].sort()).toEqual(
+      asked.map((r) => r.id).sort(),
+    );
   });
 
   it("joins a draft's runs to one of two cases started from it at once; the other asks again", async () => {
@@ -608,7 +608,8 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
       await submit(capped.caseId);
       const run = (await runsOf(capped.caseId)).items.find((r) => r.check_id === "vendor-on-quote");
       expect(run).toMatchObject({ result: "concern", setting_in_force: "advise" });
-      expect((await history(capped.caseId)).at(-1)?.check_run_ids).toEqual([]);
+      // The entry names the runs it rested on, though none held it.
+      expect((await history(capped.caseId)).at(-1)?.check_run_ids).toContain(run?.id);
     } finally {
       await h.run("update-organization-settings", "admin", { checks_ceiling: null });
     }
@@ -646,10 +647,9 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
     const clearRun = asked.items.find((r) => r.check_id === "vendor-on-quote");
     const given = { check_overrides: [reason(clearRun?.id, "check_wrong")] };
     await submit(fixed.caseId, given);
-    expect((await history(fixed.caseId)).at(-1)).toMatchObject({
-      check_run_ids: [clearRun?.id],
-      check_overrides: [],
-    });
+    const rested = (await history(fixed.caseId)).at(-1);
+    expect([...(rested?.check_run_ids ?? [])].sort()).toEqual(asked.items.map((r) => r.id).sort());
+    expect(rested?.check_overrides).toEqual([]);
 
     // A Return and a Reject are never held, and drop the reasons they carry.
     await h.decide("reviewer", fixed.caseId, "budget", "Return", {

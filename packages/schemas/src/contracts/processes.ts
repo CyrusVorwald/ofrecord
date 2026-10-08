@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { FormSchema } from "../form.ts";
-import { named, queryBoolean, rowId, slug } from "../inputs.ts";
+import { named, optionalInstant, queryBoolean, rowId, slug } from "../inputs.ts";
 import { page, pageInput } from "../pagination.ts";
 import { NewProcessDefinition, ProcessDefinition } from "../process-definition.ts";
 import { contract } from "../registry.ts";
+import { ReturnAskAbout } from "../return-asks.ts";
 import { DefinitionSentences, VerificationReport } from "../verification.ts";
 import { AttributeRow } from "./data.ts";
 import { versionedHeader } from "./forms.ts";
@@ -251,6 +252,60 @@ export const enableTemplate = contract({
     "Installs a template's process, forms, policies, roles, object, and document types in a project.",
 });
 
+const hours = z.number().nullable();
+
+/** One Requirement's figures (docs/assisted-submission.md, Process health); null with nothing to measure. */
+const RequirementHealth = z.object({
+  requirement_id: z.string(),
+  requirement_name: z.string(),
+  /** Spans from opened to satisfied. */
+  satisfied: z.int(),
+  hours_to_satisfy: z.object({ median: hours, p90: hours }),
+  open: z.int(),
+  open_hours: z.object({ median: hours, p90: hours, longest: hours }),
+  overdue: z.int(),
+  /** Whether some Requirement's return names it; the four below are null when none does. */
+  returnable: z.boolean(),
+  /** Cases on which it was submitted at least once. */
+  submitted: z.int().nullable(),
+  returned_at_least_once: z.int().nullable(),
+  returned_share: z.number().nullable(),
+  /** The five asks those returns named most often, by count, then label, by code unit. */
+  top_asks: z
+    .array(z.object({ about: ReturnAskAbout, label: z.string(), count: z.int() }))
+    .nullable(),
+});
+
+const Health = z.object({
+  /** Cases counted. */
+  cases: z.int(),
+  requirements: z.array(RequirementHealth),
+  stages: z.array(
+    z.object({ stage_id: z.string(), stage_name: z.string(), cases_waiting: z.int() }),
+  ),
+});
+
+export const getProcessHealth = contract({
+  name: "get-process-health",
+  group: "processes",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/processes/{process_id}/health",
+  input: z.object({ project_id: rowId, process_id: rowId, as_of: optionalInstant }),
+  output: z.object({
+    process_id: z.string(),
+    process_name: z.string(),
+    as_of: z.string(),
+    totals: Health,
+    /** In version order, each version with a case under it. */
+    by_version: z.array(Health.extend({ process_version_id: z.string(), version_number: z.int() })),
+  }),
+  permissions: ["project.read"],
+  description:
+    "How long each requirement of a process takes, how many are open or overdue, how often each is returned and for what, and where cases wait, from the cases the caller can see, as of a time.",
+});
+
 export const processContracts = [
   listProcesses,
   getProcess,
@@ -261,4 +316,5 @@ export const processContracts = [
   saveProcessVersion,
   listTemplates,
   enableTemplate,
+  getProcessHealth,
 ];

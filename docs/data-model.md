@@ -153,7 +153,7 @@ case_history                  -- append-only; one row per command applied
                               -- snapshot of an added or removed Requirement), when Requirements opened, a reassignment,
                               -- the attributes a re-evaluation read, and a migration's difference; shape in packages/schemas
   run_id            uuid      -- 3
-  check_run_ids     uuid[]    -- A: the `require` Check runs a submit rested on; NOT NULL, default '{}'
+  check_run_ids     uuid[]    -- A: every Check run a submit rested on, `advise` included; NOT NULL, default '{}'
   check_overrides   jsonb     -- A: each run submitted past, with the reason: [{ check_run_id, check_id, reason_kind, reason }]; NOT NULL, default '[]', an array
   subject_actor_id  uuid      -- A: the Actor whose session and grants the command ran under, beside actor_id, who issued it; NOT NULL. Until a session acts for another Actor the two are equal
   occurred_at, idempotency_key

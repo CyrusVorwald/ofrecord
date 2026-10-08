@@ -1,5 +1,5 @@
 import type { Change } from "@ofrecord/engine";
-import type { CaseRow, DecisionRow } from "@ofrecord/schemas";
+import type { CaseRow, DecisionRow, StoredReturnAsk } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { rows, type Tx } from "../session/index.ts";
@@ -88,13 +88,19 @@ type StoredDecision = Omit<z.input<typeof DecisionRow>, "policy_versions" | "sen
 /**
  * The Decisions recorded by the entry `lastSequence` or earlier, each with its sequence and, when a
  * command by then superseded it, the superseding entry's sequence; a later supersession is cleared.
+ * Each carries its runs and asks (A), which the Audit package prints and `get-case` leaves out.
  */
 export async function decisionsAsOf(tx: Tx, caseId: string, lastSequence: number) {
   const found = await rows<
-    StoredDecision & { sequence: number; superseded_by_sequence: number | null }
+    StoredDecision & {
+      sequence: number;
+      superseded_by_sequence: number | null;
+      check_run_ids: string[];
+      asks: StoredReturnAsk[];
+    }
   >(
     tx,
-    sql`SELECT ${decisionColumns}, h.sequence::int AS sequence,
+    sql`SELECT ${decisionColumns}, d.check_run_ids, d.asks, h.sequence::int AS sequence,
                CASE WHEN s.sequence <= ${lastSequence} THEN s.sequence::int END AS superseded_by_sequence
           FROM decisions d
           JOIN case_requirements cr ON cr.id = d.case_requirement_id

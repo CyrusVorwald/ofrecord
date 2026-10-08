@@ -371,3 +371,9 @@ export const textRendition = (version: SQL) =>
 /** The Checks of a document type in a Process version. */
 export const checksOfType = (d: ProcessDefinition, type: string) =>
   d.documentTypes?.find((t) => t.type === type)?.checks ?? [];
+
+/** Every Check of a Process version: its Requirements', its Forms', and its document types'. */
+export const definitionChecks = (d: ProcessDefinition) =>
+  [...d.requirements, ...(d.forms ?? []), ...(d.documentTypes ?? [])].flatMap(
+    (p) => p.checks ?? [],
+  );

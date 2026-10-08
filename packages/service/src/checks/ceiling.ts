@@ -83,21 +83,19 @@ export async function decidingRequirementIds(
 
 /**
  * What verification reads about this deployment's Checks: the lower of the Organization's and the
- * profile's ceiling, and the adapter as it describes itself, or null without one. `current` and
- * `figures` wait on the scores (A8).
+ * profile's ceiling, and the adapter as it describes itself, or null without one. Each Check's
+ * setting now and its figures are the scores' (accuracy.ts).
  */
 export async function checkEnvironment(
   tx: Tx,
   deps: Pick<ServiceDeps, "defaults" | "ports">,
   organizationId: string,
-): Promise<CheckEnvironment> {
+): Promise<Pick<CheckEnvironment, "ceiling" | "model">> {
   const inForce = await checksCeilingInForce(tx, deps, organizationId);
   const { answer, describe } = deps.ports.model;
   const model = answer && describe ? describe() : null;
   return {
     ceiling: lowest(inForce.organizationSetting ?? inForce.organizationDefault, inForce.profile),
     model: model && { answerTypes: model.answerTypes, reportsConfidence: model.reportsConfidence },
-    current: {},
-    figures: {},
   };
 }

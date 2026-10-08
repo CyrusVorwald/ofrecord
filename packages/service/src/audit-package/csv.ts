@@ -1,4 +1,4 @@
-import type { AuditBundle, AuditCase } from "@ofrecord/schemas";
+import { type AuditBundle, type AuditCase, checkOverrideReasonLabels } from "@ofrecord/schemas";
 import type { BundleIndex } from "./lookup.ts";
 
 /**
@@ -58,6 +58,108 @@ const everyVersion = (x: AuditCase["comments"][number]) =>
       }))
     : [];
 
+type Run = NonNullable<AuditCase["check_runs"]>[number];
+
+/** A run as `check_runs.csv` and the reasons column name it. */
+const runOf = (c: AuditCase, id: string) => c.check_runs?.find((r) => r.id === id);
+
+/**
+ * The columns the assisted submission slice adds to `history.csv` and `decisions.csv`
+ * (docs/audit-package.md, CSV): the runs and the reasons past them when some Case has runs, and a
+ * Return's asks when some Decision carries any, so a package without either keeps its bytes.
+ */
+function checkColumns(cases: readonly AuditCase[]) {
+  const withRuns = cases.some((c) => c.check_runs);
+  const withAsks = cases.some((c) => c.decisions.some((d) => d.asks));
+  type Entry = OnCase<AuditCase["history"][number]>;
+  type Decision = OnCase<AuditCase["decisions"][number]>;
+  const runIds = <T extends { check_run_ids?: string[] | undefined }>() =>
+    col<OnCase<T>>("check_run_ids", ({ item }) => item.check_run_ids ?? []);
+  return {
+    history: withRuns
+      ? [
+          runIds<AuditCase["history"][number]>(),
+          col<Entry>("check_override_reasons", ({ c, item: h }) =>
+            (h.check_overrides ?? []).map(
+              (o) =>
+                `${runOf(c, o.check_run_id)?.check_name ?? o.check_id}: ${checkOverrideReasonLabels[o.reason_kind]}.${o.reason ? ` ${o.reason}` : ""}`,
+            ),
+          ),
+        ]
+      : [],
+    decisions: [
+      ...(withRuns ? [runIds<AuditCase["decisions"][number]>()] : []),
+      ...(withAsks
+        ? [
+            col<Decision>("asks", ({ item: d }) => (d.asks ?? []).map((a) => a.text)),
+            col<Decision>("ask_origins", ({ item: d }) => (d.asks ?? []).map((a) => a.origin)),
+          ]
+        : []),
+    ],
+  };
+}
+
+/** `check_runs.csv`, one row per run in the package's order, when some Case has runs (A). */
+function checkRunsFile(cases: readonly AuditCase[], index: BundleIndex): Record<string, string> {
+  if (!cases.some((c) => c.check_runs)) return {};
+  type Row = OnCase<Run>;
+  const askOf = ({ c, item: r }: Row) =>
+    c.decisions.find((d) => d.id === r.decision_id)?.asks?.find((a) => a.id === r.ask_id);
+  return {
+    check_runs: csvFile<Row>(
+      [
+        caseNumber(),
+        col("id", ({ item: r }) => r.id),
+        col("created_at", ({ item: r }) => r.created_at),
+        col("check_id", ({ item: r }) => r.check_id),
+        col("check_name", ({ item: r }) => r.check_name),
+        col("check_version", ({ item: r }) => r.check_version),
+        col("process_version_id", ({ item: r }) => r.process_version_id),
+        col("process_version_name", ({ item: r }) => index.versionName(r.process_version_id)),
+        col("attached_to", ({ item: r }) => r.attached_to),
+        col("moment", ({ item: r }) => r.moment),
+        col("requirement_id", ({ item: r }) => r.requirement_id),
+        col("requirement_name", ({ item: r }) => r.requirement_name),
+        col("case_requirement_id", ({ item: r }) => r.case_requirement_id),
+        col("decision_id", ({ item: r }) => r.decision_id),
+        col("ask_id", ({ item: r }) => r.ask_id),
+        col("ask_text", (row) => askOf(row)?.text ?? null),
+        col("question", ({ item: r }) => r.check_snapshot.question),
+        col("input_labels", ({ item: r }) => r.inputs.map((i) => i.label)),
+        col("input_sha256", ({ item: r }) => r.inputs.map((i) => i.sha256 ?? "")),
+        col("input_hash", ({ item: r }) => r.input_hash),
+        col("result", ({ item: r }) => r.result),
+        col("unavailable_reason", ({ item: r }) => r.unavailable_reason),
+        col("confidence", ({ item: r }) => r.confidence),
+        col("compared_found", ({ item: r }) => r.compared?.parsed ?? null),
+        col("compared_with", ({ item: r }) => r.compared?.expected ?? null),
+        col("compared_outcome", ({ item: r }) => r.compared?.outcome ?? null),
+        col("steering_suspected", ({ item: r }) => r.steering_suspected),
+        col("cut", ({ item: r }) => r.inputs.some((i) => i.cut)),
+        col("setting_authored", ({ item: r }) => r.setting_authored),
+        col("setting_in_force", ({ item: r }) => r.setting_in_force),
+        col("threshold", ({ item: r }) => r.threshold),
+        col("sampled", ({ item: r }) => r.sampled),
+        col("adapter", ({ item: r }) => r.adapter),
+        col("model_name", ({ item: r }) => r.model_name),
+        col("model_version", ({ item: r }) => r.model_version),
+        col("input_units", ({ item: r }) => r.input_units),
+        col("output_units", ({ item: r }) => r.output_units),
+        col("latency_ms", ({ item: r }) => r.latency_ms),
+        col("channel", ({ item: r }) => r.channel),
+        col("asked_by_actor_id", ({ item: r }) => r.asked_by_actor_id),
+        col("asked_by_name", ({ item: r }) => index.actorName(r.asked_by_actor_id)),
+        col("sequence", ({ item: r }) => r.sequence),
+        col("override_by_actor_id", ({ item: r }) => r.override?.actor_id ?? null),
+        col("override_by_name", ({ item: r }) => r.override?.actor_name ?? null),
+        col("override_reason_kind", ({ item: r }) => r.override?.reason_kind ?? null),
+        col("override_reason", ({ item: r }) => r.override?.reason ?? null),
+      ],
+      cases.flatMap((c) => (c.check_runs ?? []).map((item) => ({ c, item }))),
+    ),
+  };
+}
+
 /**
  * The Audit package's CSV files by path, one per array of the bundle (docs/audit-package.md, CSV).
  * Every id that names a person, a Requirement, a Process version, or anything else outside the
@@ -69,6 +171,7 @@ export function bundleCsvFiles(
   index: BundleIndex,
 ): Record<string, string> {
   const cases = bundle.cases;
+  const checks = checkColumns(cases);
   const onCases = <T>(pick: (c: AuditCase) => readonly T[]): OnCase<T>[] =>
     cases.flatMap((c) => pick(c).map((item) => ({ c, item })));
   type Requirement = OnCase<AuditCase["requirements_as_of"][number]>;
@@ -155,6 +258,7 @@ export function bundleCsvFiles(
         col("open_requirements_after", ({ item: h }) => h.open_requirements_after),
         col("milestone_names_after", ({ item: h }) => h.milestone_names_after),
         col("xid", ({ item: h }) => h.xid),
+        ...checks.history,
       ],
       onCases((c) => c.history),
     ),
@@ -182,6 +286,7 @@ export function bundleCsvFiles(
         col("deadline_met", ({ item: d }) => d.deadline_met),
         col("superseded_by_sequence", ({ item: d }) => d.superseded_by_sequence),
         col("reconfirms_decision_id", ({ item: d }) => d.reconfirms_decision_id),
+        ...checks.decisions,
       ],
       onCases((c) => c.decisions),
     ),
@@ -310,6 +415,7 @@ export function bundleCsvFiles(
           ),
         }
       : {}),
+    ...checkRunsFile(cases, index),
     shares: csvFile(
       ["case_number", "id", "scope", "created_at", "revoked_at"].map((name) =>
         col(name, () => null),

@@ -1887,6 +1887,128 @@
         ],
         "type": "object"
       },
+      "CheckTally": {
+        "properties": {
+          "accuracy": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "agreement_when_clear": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "clear_hits": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "false_alarms": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from_sample": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hits": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "misses": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "not_scored": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "runs": {
+            "properties": {
+              "clear": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "concern": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "hidden": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "unavailable": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "unsure": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "clear",
+              "concern",
+              "unsure",
+              "unavailable",
+              "hidden"
+            ],
+            "type": "object"
+          },
+          "submissions": {
+            "properties": {
+              "accepted": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "open": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "rejected": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "returned_for_check": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "returned_for_other_reason": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "returned_without_asks": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "returned_for_check",
+              "returned_for_other_reason",
+              "returned_without_asks",
+              "accepted",
+              "rejected",
+              "open"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "runs",
+          "submissions",
+          "hits",
+          "misses",
+          "false_alarms",
+          "not_scored",
+          "clear_hits",
+          "from_sample",
+          "accuracy",
+          "agreement_when_clear"
+        ],
+        "type": "object"
+      },
       "CitedPolicyVersion": {
         "properties": {
           "citation": {
@@ -3923,6 +4045,46 @@
           },
           "channel": {
             "$ref": "#/components/schemas/Channel"
+          },
+          "check_overrides": {
+            "items": {
+              "properties": {
+                "check_id": {
+                  "type": "string"
+                },
+                "check_run_id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason_kind": {
+                  "enum": [
+                    "check_wrong",
+                    "fix_later",
+                    "other"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "check_run_id",
+                "check_id",
+                "reason_kind",
+                "reason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "check_run_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "command": {
             "enum": [
@@ -22956,6 +23118,765 @@
                         "current_version",
                         "intake_form",
                         "object_attributes"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "processes"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/processes/{process_id}/check-accuracy": {
+      "get": {
+        "description": "How often reviewers agreed with each check of a process, from the cases the caller can see, overall, per process version, and per model, as of a time.",
+        "operationId": "get-check-accuracy",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "process_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "check_id",
+            "required": false,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "as_of": {
+                          "type": "string"
+                        },
+                        "checks": {
+                          "items": {
+                            "properties": {
+                              "attached_to": {
+                                "enum": [
+                                  "form",
+                                  "document_type",
+                                  "requirement",
+                                  "return_ask"
+                                ],
+                                "type": "string"
+                              },
+                              "by_model": {
+                                "items": {
+                                  "properties": {
+                                    "adapter": {
+                                      "type": "string"
+                                    },
+                                    "figures": {
+                                      "$ref": "#/components/schemas/CheckTally"
+                                    },
+                                    "model_name": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "model_version": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "adapter",
+                                    "model_name",
+                                    "model_version",
+                                    "figures"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "by_version": {
+                                "items": {
+                                  "properties": {
+                                    "figures": {
+                                      "$ref": "#/components/schemas/CheckTally"
+                                    },
+                                    "process_version_id": {
+                                      "type": "string"
+                                    },
+                                    "version_number": {
+                                      "type": "integer"
+                                    }
+                                  },
+                                  "required": [
+                                    "process_version_id",
+                                    "version_number",
+                                    "figures"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "check_id": {
+                                "type": "string"
+                              },
+                              "check_name": {
+                                "type": "string"
+                              },
+                              "figures": {
+                                "$ref": "#/components/schemas/CheckTally"
+                              },
+                              "proving": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
+                              },
+                              "setting": {
+                                "enum": [
+                                  "advise",
+                                  "require",
+                                  "decide",
+                                  null
+                                ],
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "check_id",
+                              "check_name",
+                              "attached_to",
+                              "setting",
+                              "proving",
+                              "figures",
+                              "by_version",
+                              "by_model"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "process_id": {
+                          "type": "string"
+                        },
+                        "process_name": {
+                          "type": "string"
+                        },
+                        "totals": {
+                          "$ref": "#/components/schemas/CheckTally"
+                        }
+                      },
+                      "required": [
+                        "process_id",
+                        "process_name",
+                        "as_of",
+                        "totals",
+                        "checks"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "checks"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/processes/{process_id}/health": {
+      "get": {
+        "description": "How long each requirement of a process takes, how many are open or overdue, how often each is returned and for what, and where cases wait, from the cases the caller can see, as of a time.",
+        "operationId": "get-process-health",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "process_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "as_of": {
+                          "type": "string"
+                        },
+                        "by_version": {
+                          "items": {
+                            "properties": {
+                              "cases": {
+                                "type": "integer"
+                              },
+                              "process_version_id": {
+                                "type": "string"
+                              },
+                              "requirements": {
+                                "items": {
+                                  "properties": {
+                                    "hours_to_satisfy": {
+                                      "properties": {
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "open": {
+                                      "type": "integer"
+                                    },
+                                    "open_hours": {
+                                      "properties": {
+                                        "longest": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "median": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        },
+                                        "p90": {
+                                          "type": [
+                                            "number",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "median",
+                                        "p90",
+                                        "longest"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "overdue": {
+                                      "type": "integer"
+                                    },
+                                    "requirement_id": {
+                                      "type": "string"
+                                    },
+                                    "requirement_name": {
+                                      "type": "string"
+                                    },
+                                    "returnable": {
+                                      "type": "boolean"
+                                    },
+                                    "returned_at_least_once": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    },
+                                    "returned_share": {
+                                      "type": [
+                                        "number",
+                                        "null"
+                                      ]
+                                    },
+                                    "satisfied": {
+                                      "type": "integer"
+                                    },
+                                    "submitted": {
+                                      "type": [
+                                        "integer",
+                                        "null"
+                                      ]
+                                    },
+                                    "top_asks": {
+                                      "items": {
+                                        "properties": {
+                                          "about": {
+                                            "$ref": "#/components/schemas/ReturnAskAbout"
+                                          },
+                                          "count": {
+                                            "type": "integer"
+                                          },
+                                          "label": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "about",
+                                          "label",
+                                          "count"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "requirement_id",
+                                    "requirement_name",
+                                    "satisfied",
+                                    "hours_to_satisfy",
+                                    "open",
+                                    "open_hours",
+                                    "overdue",
+                                    "returnable",
+                                    "submitted",
+                                    "returned_at_least_once",
+                                    "returned_share",
+                                    "top_asks"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "stages": {
+                                "items": {
+                                  "properties": {
+                                    "cases_waiting": {
+                                      "type": "integer"
+                                    },
+                                    "stage_id": {
+                                      "type": "string"
+                                    },
+                                    "stage_name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "stage_id",
+                                    "stage_name",
+                                    "cases_waiting"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "version_number": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "cases",
+                              "requirements",
+                              "stages",
+                              "process_version_id",
+                              "version_number"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "process_id": {
+                          "type": "string"
+                        },
+                        "process_name": {
+                          "type": "string"
+                        },
+                        "totals": {
+                          "properties": {
+                            "cases": {
+                              "type": "integer"
+                            },
+                            "requirements": {
+                              "items": {
+                                "properties": {
+                                  "hours_to_satisfy": {
+                                    "properties": {
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "p90": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "p90"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "open": {
+                                    "type": "integer"
+                                  },
+                                  "open_hours": {
+                                    "properties": {
+                                      "longest": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "median": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      },
+                                      "p90": {
+                                        "type": [
+                                          "number",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "median",
+                                      "p90",
+                                      "longest"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "overdue": {
+                                    "type": "integer"
+                                  },
+                                  "requirement_id": {
+                                    "type": "string"
+                                  },
+                                  "requirement_name": {
+                                    "type": "string"
+                                  },
+                                  "returnable": {
+                                    "type": "boolean"
+                                  },
+                                  "returned_at_least_once": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "returned_share": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "satisfied": {
+                                    "type": "integer"
+                                  },
+                                  "submitted": {
+                                    "type": [
+                                      "integer",
+                                      "null"
+                                    ]
+                                  },
+                                  "top_asks": {
+                                    "items": {
+                                      "properties": {
+                                        "about": {
+                                          "$ref": "#/components/schemas/ReturnAskAbout"
+                                        },
+                                        "count": {
+                                          "type": "integer"
+                                        },
+                                        "label": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "about",
+                                        "label",
+                                        "count"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "requirement_id",
+                                  "requirement_name",
+                                  "satisfied",
+                                  "hours_to_satisfy",
+                                  "open",
+                                  "open_hours",
+                                  "overdue",
+                                  "returnable",
+                                  "submitted",
+                                  "returned_at_least_once",
+                                  "returned_share",
+                                  "top_asks"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "stages": {
+                              "items": {
+                                "properties": {
+                                  "cases_waiting": {
+                                    "type": "integer"
+                                  },
+                                  "stage_id": {
+                                    "type": "string"
+                                  },
+                                  "stage_name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "stage_id",
+                                  "stage_name",
+                                  "cases_waiting"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "cases",
+                            "requirements",
+                            "stages"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "process_id",
+                        "process_name",
+                        "as_of",
+                        "totals",
+                        "by_version"
                       ],
                       "type": "object"
                     },

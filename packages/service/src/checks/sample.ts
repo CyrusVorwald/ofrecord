@@ -8,12 +8,19 @@ import type { ServiceDefaults } from "../registry/definition.ts";
  * recomputed and the service draws no random number.
  */
 
-/** Every `decide` Check is proving until its scores are counted (A8), and proving samples half. */
+/**
+ * A `decide` Check samples half while proving: until this many of its submissions are scored under
+ * the model in force (docs/assisted-submission.md, Sampling, Proving).
+ */
 const PROVING_RATE = 0.5;
+export const PROVEN_AT = 60;
 
-/** The share a `decide` Check samples: its own, the profile's floor, or the proving rate, the highest. */
-export const sampleRate = (check: Check, defaults: Pick<ServiceDefaults, "checks_sample_rate">) =>
-  Math.max(check.sample ?? 0, defaults.checks_sample_rate, PROVING_RATE);
+/** The share a `decide` Check samples: its own, the profile's floor, or while proving the proving rate, the highest. */
+export const sampleRate = (
+  check: Check,
+  defaults: Pick<ServiceDefaults, "checks_sample_rate">,
+  proving: boolean,
+) => Math.max(check.sample ?? 0, defaults.checks_sample_rate, proving ? PROVING_RATE : 0);
 
 /**
  * Whether a run is selected: the first eight bytes of the SHA-256 over the UTF-8 text

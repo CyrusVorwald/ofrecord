@@ -100,7 +100,7 @@ export const checkRuns = pgTable(
       ),
       c.index(t.caseId),
       c.index(t.caseRequirementId),
-      c.index(t.processId),
+      c.index(t.processId, t.checkId),
       c.index(t.processVersionId),
       c.index(t.decisionId),
       c.index(t.inputHash),

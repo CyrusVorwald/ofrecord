@@ -35,9 +35,9 @@ export type Refuse = (refusal: Refusal, details?: Record<string, unknown>) => Se
 
 /** What a submit rested on, for its history entry and the runs a new Case gains. */
 export interface Held {
-  /** Its `require` runs. */
+  /** Its `require` runs, and a Check's Decision its `decide` runs, which the Decision names. */
   runIds: string[];
-  /** Every run that counted, `advise` included. */
+  /** Every run that counted, `advise` included, which the entry names so each can be scored (A8). */
   counted: string[];
   overrides: StoredCheckOverride[];
 }

@@ -58,6 +58,8 @@ function verdict(found: Standing[]) {
   const held = holding.map((s) => s.run as CheckRunView);
   return {
     held,
+    // Every run in scope, `advise` included, which the entry names so each can be scored.
+    counted: runs.map((r) => r.id),
     decide: deciding.map((s) => s.run as CheckRunView),
     read: new Set(
       held.flatMap((r) =>
@@ -159,7 +161,7 @@ const checkDecide: CommandRunner = {
         },
       },
       idempotencyKey: key,
-      held: { runIds, counted: runIds, overrides: [] },
+      held: { runIds, counted: v.counted, overrides: [] },
       confirmationVars: vars,
     };
   },
@@ -182,6 +184,9 @@ async function toRun(
   );
   if (!deciding.has(p.requirement_id) || !checker) return null;
   const planned = (await planRuns(ctx.tx, p)).filter((x) => x.unavailable !== "input_missing");
+  // The Check Actor reads the Case only once a run at `decide` joins it, so with none planned it ends here.
+  if (!planned.some((x) => x.attachedTo === "requirement" && x.check.setting === "decide"))
+    return null;
   return { planned: planned.map((x) => ({ ...x, moment: "decide" as const })), checker };
 }
 

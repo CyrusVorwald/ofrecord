@@ -9,6 +9,7 @@ import {
 import type { ReturnedAsks } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { LoadedCase } from "../cases/load-state.ts";
+import { time } from "../processes/history-scan.ts";
 import { rows, type Tx } from "../session/index.ts";
 import {
   belongs,
@@ -28,8 +29,6 @@ import { hidden, type Row, recordedBy, runColumns, runsFrom, storedRun } from ".
  * Check by the Check's newest run on the Requirement, as the hold counts it; any other by its test
  * in code, then its newest run made at or after the last change the test saw.
  */
-
-const time = (at: Date | string) => new Date(at).getTime();
 
 /**
  * By reopened Requirement, the asks of the Return still in force by the Case's last entry that
