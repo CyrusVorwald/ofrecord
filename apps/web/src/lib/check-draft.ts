@@ -47,7 +47,7 @@ function withChecks(def: Definition, place: Place, edit: (checks: Check[]) => Ch
 }
 
 /** Every Check of the definition, wherever it is held. */
-const everyCheck = (def: Definition): Check[] => [
+export const everyCheck = (def: Definition): Check[] => [
   ...def.requirements.flatMap((r) => r.checks ?? []),
   ...(def.forms ?? []).flatMap((f) => f.checks),
   ...(def.documentTypes ?? []).flatMap((t) => t.checks),

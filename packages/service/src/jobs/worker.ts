@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { purgeAbandonedUploads } from "../documents/files.ts";
 import { cleanError } from "../errors.ts";
 import type { FailedJobSubject } from "../notifications/raise.ts";
+import { noticeCeilingChanges } from "../organization/ceiling-seen.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
@@ -92,8 +93,8 @@ export interface Worker {
   runOnce(): Promise<number>;
   /**
    * Reclaims expired leases per kind, deletes old succeeded jobs, expired idempotency keys,
-   * sessions, and emailed links, and removes expired uploads with the bytes of those never
-   * confirmed. One instance at a time.
+   * sessions, and emailed links, removes expired uploads with the bytes of those never confirmed,
+   * and tells each Organization of a changed profile ceiling (A). One instance at a time.
    */
   maintenance(): Promise<{
     reclaimed: number;
@@ -102,6 +103,7 @@ export interface Worker {
     sessions: number;
     magicLinks: number;
     uploads: number;
+    ceilings: number;
   } | null>;
   start(): void;
   /** Stops claiming and waits for in-flight jobs; never rejects. */
@@ -314,8 +316,9 @@ export function createWorker(options: WorkerOptions): Worker {
     return batch;
   };
 
-  const maintenance: Worker["maintenance"] = () =>
-    withSession(options.db, { worker: true }, async (tx) => {
+  // The ceilings are told after the purges commit, so no Organization's failure undoes them.
+  const maintenance: Worker["maintenance"] = async () => {
+    const purged = await withSession(options.db, { worker: true }, async (tx) => {
       const lock = await one<{ ok: boolean }>(
         tx,
         sql`SELECT pg_try_advisory_xact_lock(hashtext('ofrecord_maintenance')) AS ok`,
@@ -334,6 +337,9 @@ export function createWorker(options: WorkerOptions): Worker {
       const uploads = await purgeAbandonedUploads(tx, options.ports.storage);
       return { reclaimed, deleted, keys: keys.rowCount ?? 0, sessions, magicLinks, uploads };
     });
+    const told = (error: unknown) => options.onError?.("worker: ceiling", error);
+    return purged && { ...purged, ceilings: await noticeCeilingChanges(options, told) };
+  };
 
   const tick = async () => {
     if (!running) return;

@@ -2947,6 +2947,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "track_record": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2955,7 +2961,8 @@
           "check_name",
           "result",
           "requester_sentence",
-          "reviewer_sentences"
+          "reviewer_sentences",
+          "track_record"
         ],
         "type": "object"
       },
@@ -23338,7 +23345,7 @@
                               },
                               "proving": {
                                 "type": [
-                                  "boolean",
+                                  "string",
                                   "null"
                                 ]
                               },

@@ -9,10 +9,12 @@ import {
   heldPrompt,
   heldSentence,
   overrideConfirmation,
+  provingSentence,
   requesterSentence,
   requesterSummary,
   reviewerSentences,
   type StoredRun,
+  trackRecordSentence,
 } from "./check-sentences.ts";
 
 const run = (patch: Partial<StoredRun> = {}): StoredRun => ({
@@ -115,6 +117,22 @@ describe("what the reviewer sees of a run", () => {
 
   it("reads above any result that a check is advice", () => {
     expect(CHECK_ADVICE).toBe("A check is advice. Look at the file itself before you decide.");
+  });
+
+  it("gives the check's track record, or says it has none yet", () => {
+    expect(trackRecordSentence({ hits: 4, scored: 5 })).toBe(
+      "Reviewers agreed with this check in 4 of 5 scored runs.",
+    );
+    expect(trackRecordSentence({ hits: 0, scored: 1 })).toBe(
+      "Reviewers agreed with this check in 0 of 1 scored runs.",
+    );
+    expect(trackRecordSentence({ hits: 0, scored: 0 })).toBe("This check has no track record yet.");
+  });
+
+  it("says a proving check is sampled at half until its runs are scored", () => {
+    expect(provingSentence(60)).toBe(
+      "This check is sampled at half until 60 of its runs are scored.",
+    );
   });
 });
 

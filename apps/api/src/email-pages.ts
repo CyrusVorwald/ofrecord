@@ -140,6 +140,8 @@ export interface Typed {
    * so each Check that holds it asks for its reason.
    */
   checks?: { given: GivenReason[]; problems: Record<string, string> };
+  /** The asks ticked on a refused decision, as posted, and the problem with them (A). */
+  asks?: { given: string[]; problem?: string };
 }
 
 /** A reason given past a held Check on the decision form, by the run it names. */
@@ -246,6 +248,28 @@ ${fieldProblem(`${field}-error`, problem)}
 }
 
 /**
+ * What a Return asks the requester to fix, named by hand (A; docs/assisted-submission.md, Return
+ * asks): a checkbox per candidate, labelled by its sentence, each posting what it is about and the
+ * Outcomes it belongs to; the server keeps a tick for one of those and drops it for any other. No
+ * script, so the group stands whichever button is pressed. A refusal shows between the legend and
+ * the boxes.
+ */
+function asksFieldset(view: LandingView, typed: Typed) {
+  if (!view.asks) return "";
+  const problem = typed.asks?.problem;
+  const given = new Set(typed.asks?.given ?? []);
+  return html`<fieldset class="flex flex-col gap-3 rounded-md border p-4" aria-describedby="${`asks-help${problem ? " asks-error" : ""}`}">
+<legend class="px-1 font-medium">Asks</legend>
+<p id="asks-help" class="text-sm text-muted-foreground">Tick what the requester must fix if you send this back.</p>
+${fieldProblem("asks-error", problem)}
+<div class="flex flex-col">${view.asks.candidates.map((c) => {
+    const value = JSON.stringify({ about: c.about, outcomes: c.outcomes });
+    return html`<label class="flex min-h-11 items-center gap-3"><input type="checkbox" name="asks" value="${value}"${given.has(value) ? html` checked` : ""} class="size-5 shrink-0 accent-primary">${c.text}</label>`;
+  })}</div>
+</fieldset>`;
+}
+
+/**
  * The decision (DECISIONS.md, the emailed decision page): one form whose buttons each post their
  * Outcome's name, so the choice arrives with the reason and needs no script. The satisfying
  * Outcome's button comes first, alone; then the reason and the other Outcomes, so a person who
@@ -263,12 +287,14 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
 <p id="reason-help" class="text-sm text-muted-foreground">${view.reasonHelp}</p>
 ${fieldProblem("reason-error", missing)}
 <textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
+  // Enter in a field submits the form by its first button, which, by the dialog method, posts nothing.
   return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
+<button type="submit" formmethod="dialog" hidden></button>
 ${view.evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
 ${checksList(view, typed)}
 ${
   rest.length
-    ? html`${first.map(button)}<div class="mt-5 flex flex-col gap-3 border-t pt-6">${reason}<div class="mt-2 flex flex-col gap-3">${rest.map(button)}</div></div>`
+    ? html`${first.map(button)}<div class="mt-5 flex flex-col gap-3 border-t pt-6">${reason}${asksFieldset(view, typed)}<div class="mt-2 flex flex-col gap-3">${rest.map(button)}</div></div>`
     : html`${reason}<div class="mt-2 flex flex-col gap-3">${first.map(button)}</div>`
 }
 </form>`;
@@ -282,10 +308,12 @@ function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: s
 ${signInButton(view.signIn.href)}</div>`;
   }
   const done = typed.done === "file" ? alert("success", "File added") : "";
-  const refused =
-    typed.refusal && typed.refusal.code !== "rationale-required"
-      ? refusal("Not recorded", typed.refusal.message)
-      : "";
+  // A refusal of the asks shows above the form when the page has no group to show it at.
+  const said = [
+    typed.refusal?.code === "rationale-required" ? undefined : typed.refusal?.message,
+    view.asks ? undefined : typed.asks?.problem,
+  ].filter(Boolean);
+  const refused = said.length ? refusal("Not recorded", said.join(" ")) : "";
   const decide =
     view.cannotDecide || view.outcomes.length === 0
       ? alert("default", "You cannot decide now", view.cannotDecide)

@@ -453,6 +453,12 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       "Done: Sign the second page.",
     ]);
     expect(after?.tally).toBe("2 of 3 things you asked for were done.");
+    // Anyone but the reviewer who returned it reads the reviewer's name, in the lead and the tally.
+    const theirs = await asksOn(caseId, "requester");
+    expect([theirs?.lead, theirs?.tally]).toEqual([
+      lead,
+      `2 of 3 things ${h.people.approver.displayName} asked for were done.`,
+    ]);
     const runs = await runsOf(caseId);
     const decisionId = after?.decision_id;
     const asked = runs.filter((r) => r.moment === "submit");

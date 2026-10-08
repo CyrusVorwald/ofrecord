@@ -2,12 +2,21 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRouterState } from "@tanstack/react-router";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
-import { attributeList, objectList, processList, versionList } from "@/lib/tables";
 import {
+  attributeList,
+  checkAccuracy,
+  objectList,
+  processHealth,
+  processList,
+  versionList,
+} from "@/lib/tables";
+import {
+  accuracy,
   attributeRow,
   definitionManager,
   directoryQuery,
   draftKey,
+  health,
   inPalette,
   objectRow,
   openPalette,
@@ -75,6 +84,8 @@ const queries = (options: { saved?: boolean; reader?: ReturnType<typeof session>
       ]),
     ],
     [objectList(PROJECT_ID).queryKey, page([objectRow()])],
+    [checkAccuracy(PROJECT_ID, PROCESS_ID).queryKey, accuracy()],
+    [processHealth(PROJECT_ID, PROCESS_ID).queryKey, health()],
   ];
 };
 

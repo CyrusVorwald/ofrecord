@@ -57,7 +57,6 @@ describe.skipIf(!hasDatabase())("the check ceiling in force", () => {
             ceiling: expected,
             organizationSetting: organization,
             profile,
-            adapter,
           });
         }
     }

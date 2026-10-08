@@ -1,20 +1,13 @@
 import {
   type AskKind,
   type CaseState,
-  CHECK_ADVICE,
   checkDecideNote,
   isPending,
   requesterSentence,
   reviewerSentences,
   type StoredRun,
 } from "@ofrecord/engine";
-import {
-  type CheckRunResult,
-  type CheckRunView,
-  EvidenceCheck,
-  type ProcessDefinition,
-  type RequirementStatus,
-} from "@ofrecord/schemas";
+import type { CheckRunResult, CheckRunView, RequirementStatus } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows, type Tx } from "../session/index.ts";
@@ -155,69 +148,6 @@ export const recordedBy = (asOf: Date | null | undefined) =>
   asOf
     ? sql`r.created_at <= ${asOf} AND (r.case_id IS NULL OR (SELECT c.started_at FROM cases c WHERE c.id = r.case_id) <= ${asOf})`
     : sql`true`;
-
-/** A Case's Check results: beside each Evidence item, and by Requirement for its Checks that read no file. */
-export interface CaseChecks {
-  of: (item: {
-    document_version_id: string | null;
-    form_response_id: string | null;
-  }) => EvidenceCheck[];
-  requirements: Record<string, EvidenceCheck[]>;
-  /** Every run read, oldest first, each with whether its result is hidden. */
-  runs: Row[];
-}
-
-/** The newest run of each Check among `runs`, as a result. */
-const newestOf = (runs: Row[]) =>
-  [...new Map(runs.map((run) => [run.check_id, run])).values()].map((run) =>
-    EvidenceCheck.parse({ ...viewOf(run), check_run_id: run.id }),
-  );
-
-/**
- * The Case's results by `asOf`, read only when `definition` carries a Check, a Return's asks aside
- * (asks-standing.ts): beside a document the newest run of each Check that read its Version, beside
- * the intake Form's response each of the Form's Checks, which joined the Case at its start, and on
- * a Requirement each of its Checks that read no file; a hidden sampled result is left out of each.
- */
-export async function caseChecks(
-  tx: Tx,
-  { row, state: { definition } }: { row: { id: string }; state: { definition: ProcessDefinition } },
-  asOf: Date | null,
-): Promise<CaseChecks> {
-  const parts = [...(definition.forms ?? []), ...(definition.documentTypes ?? [])];
-  if (![...parts, ...definition.requirements].some((p) => p.checks?.length))
-    return { of: () => [], requirements: {}, runs: [] };
-  const found = await rows<Row & { intake_form_response_id: string | null }>(
-    tx,
-    sql`SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden FROM ${runsFrom(asOf ?? undefined)} JOIN cases c ON c.id = r.case_id
-         WHERE r.case_id = ${row.id} AND r.attached_to <> 'return_ask' AND ${recordedBy(asOf)} ORDER BY r.id`,
-  );
-  const files = (run: Row) => run.inputs.flatMap((i) => i.ref.document_version_ids ?? []);
-  const fileless = Map.groupBy(
-    found.filter((run) => run.requirement_id !== null && !files(run).length),
-    (run) => run.requirement_id,
-  );
-  return {
-    of: ({ document_version_id: version, form_response_id: response }) =>
-      newestOf(
-        found.filter((run) =>
-          version
-            ? files(run).includes(version)
-            : response !== null &&
-              run.attached_to === "form" &&
-              run.intake_form_response_id === response,
-        ),
-      ),
-    requirements: Object.fromEntries([...fileless].map(([id, runs]) => [id, newestOf(runs)])),
-    runs: found,
-  };
-}
-
-/** The line above any result, when an item or a Requirement carries one. */
-export const checkAdvice = (items: { checks: unknown[] }[], checks: CaseChecks) =>
-  [...items.map((i) => i.checks), ...Object.values(checks.requirements)].some((r) => r.length)
-    ? CHECK_ADVICE
-    : null;
 
 /**
  * The engine's note on each pending Requirement a Check may decide (docs/assisted-submission.md,

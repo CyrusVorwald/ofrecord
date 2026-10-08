@@ -1,11 +1,10 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Comments } from "@/components/case/comments";
-import { ErrorMessage } from "@/components/error-message";
+import { Pending } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { useMayChange, useObjectCrumbs } from "@/components/objects/object-page";
 import { Section } from "@/components/section";
@@ -144,11 +143,7 @@ function RecordCases({ project, recordId }: { project: Project; recordId: string
   return (
     <Section title="Open cases">
       {!data ? (
-        error ? (
-          <ErrorMessage error={error} />
-        ) : (
-          <Skeleton aria-busy className="h-9 w-full" />
-        )
+        <Pending error={error} what="open cases" />
       ) : data.items.length ? (
         <ul className="-mx-2 flex flex-col">
           {data.items.map((c) => (

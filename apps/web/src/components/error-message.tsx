@@ -1,3 +1,4 @@
+import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -7,6 +8,18 @@ import { isSignedOut, signInHere } from "@/lib/session";
 
 /** The answers that are the reader's own to act on, which have nothing to report. */
 const readersOwn = "refused invalid not_permitted not_signed_in in_flight conflict".split(" ");
+
+/** A read not yet answered: why it failed, or, while it is out, a placeholder read as loading `what`. */
+export function Pending({ error, what }: { error: unknown; what: string }) {
+  if (error) return <ErrorMessage error={error} />;
+  return (
+    <div aria-busy="true" className="flex flex-col gap-2">
+      <span className="sr-only">Loading the {what}</span>
+      <Skeleton className="h-9 w-full" />
+      <Skeleton className="h-9 w-full" />
+    </div>
+  );
+}
 
 /**
  * A failure shown where it happened: the server's message, then `children`, such as a way to act

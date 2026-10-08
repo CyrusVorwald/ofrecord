@@ -267,6 +267,13 @@
       "when": 1791439376406,
       "tag": "0037_check_scores",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1791446916298,
+      "tag": "0038_profile_ceiling_seen",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,9 @@
+Checks can do more in Example
+This deployment now allows checks up to decide in Example; before, require.
+You can set a lower ceiling for the organization in Settings.
+
+Open settings
+https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fsettings%2Forganization
+
+Not Ada Approver? Please ignore this email.
+Sent by OfRecord for Example.

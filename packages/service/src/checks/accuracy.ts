@@ -1,4 +1,11 @@
-import { byCodeUnit, type CheckEnvironment, raisedFrom, risesToDecide } from "@ofrecord/engine";
+import {
+  byCodeUnit,
+  type CheckEnvironment,
+  provingSentence,
+  raisedFrom,
+  risesToDecide,
+  trackRecordSentence,
+} from "@ofrecord/engine";
 import type { ModelDescription } from "@ofrecord/ports";
 import type { Check, ProcessDefinition } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
@@ -20,7 +27,7 @@ import {
   trackOf,
 } from "./score.ts";
 import { definitionChecks, type Planned } from "./sources.ts";
-import { hidden, recordedBy } from "./views.ts";
+import { hidden, type Row, recordedBy } from "./views.ts";
 
 /**
  * A Process's Check scores (docs/assisted-submission.md, Scoring): its runs on Cases by `as_of`, a
@@ -59,7 +66,7 @@ async function loadRuns(tx: Tx, at: Scope): Promise<ScoredRun[]> {
 
 /**
  * The figures of `check` under `model`, on its own track, as of `asOf`, over the Cases `tx` reads,
- * newest Cases first, a batch at a time, until `enough` are scored.
+ * newest Cases first, a batch at a time, until `enough` are scored, and over the newest `enough`.
  */
 async function figuresAt(
   tx: Tx,
@@ -75,7 +82,8 @@ async function figuresAt(
     const scan = await scanProcess(tx, { ...at, caseIds: cases.slice(i, i + PROVEN_AT) });
     pairs.push(...scoreRuns(scan, runs));
   }
-  return figuresOf(pairs);
+  const scored = pairs.filter((p) => p.score !== "not_scored");
+  return figuresOf(scored.sort((a, b) => byCodeUnit(b.run.id, a.run.id)).slice(0, enough));
 }
 
 /**
@@ -112,6 +120,35 @@ export async function provingChecks(
     if (await isProving(ctx, at, p.check, model)) proving.add(id);
   }
   return proving;
+}
+
+/**
+ * The track record line of each of `runs`, by its id (What people see): its Check's figures under
+ * the run's own adapter, model, and track, as of `asOf`, over the newest scored runs proving reads,
+ * counted as the System once per distinct combination, so every reader of the run reads one line.
+ */
+export async function trackRecords(
+  ctx: { tx: Tx; session: { organizationId: string } },
+  runs: Row[],
+  asOf: Date,
+): Promise<Map<string, string>> {
+  const key = (r: Row) =>
+    [r.process_id, r.check_id, trackOf(r.check_snapshot), modelKey(r)].join("\n");
+  const lines = new Map<string, string>();
+  if (runs.length)
+    await asSystem(ctx.tx, ctx.session, async (tx) => {
+      for (const r of runs) {
+        if (lines.has(key(r))) continue;
+        const at = { projectId: r.project_id, processId: r.process_id, asOf };
+        const model = {
+          adapter: r.adapter,
+          model: { name: r.model_name ?? "", version: r.model_version ?? "" },
+        };
+        const figures = await figuresAt(tx, at, r.check_snapshot, model, PROVEN_AT);
+        lines.set(key(r), trackRecordSentence(figures));
+      }
+    });
+  return new Map(runs.map((r) => [r.id, lines.get(key(r)) as string]));
 }
 
 type Settings = { setting: Check["setting"]; threshold: number | null; sample: number | null };
@@ -204,7 +241,7 @@ const tallyOf = (runs: ScoredRun[], pairs: Pair[]) => (keep: (r: ScoredRun) => b
   );
 
 /** A run's adapter, model name, and model version, which order as their parts do. */
-const modelKey = (r: ScoredRun) =>
+const modelKey = (r: Pick<ScoredRun, "adapter" | "model_name" | "model_version">) =>
   [r.adapter, r.model_name ?? "", r.model_version ?? ""].join("\n");
 
 /** One Check's figures overall, per version in version order, and per model by code unit. */
@@ -262,7 +299,9 @@ export const getCheckAccuracy = implement(contracts.getCheckAccuracy, {
         attached_to: newestRun.attached_to,
         setting: current?.setting ?? null,
         proving:
-          current?.setting === "decide" && model ? await isProving(ctx, at, current, model) : null,
+          current?.setting === "decide" && model && (await isProving(ctx, at, current, model))
+            ? provingSentence(PROVEN_AT)
+            : null,
         ...checkFigures(
           list,
           pairs.filter((p) => p.run.check_id === id),

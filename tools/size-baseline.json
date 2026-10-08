@@ -16,36 +16,36 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2253,
-      "reason": "assisted submission A4: the hold before and under the lock, overrides on start-case and decide, the emailed page's held form"
+      "lines": 2290,
+      "reason": "assisted submission A8b: the emailed Return's asks named by hand, each tick kept for the Outcomes it belongs to, 2290 lines (+37)"
     },
     "@ofrecord/db": {
-      "lines": 2464,
-      "reason": "A7 decisions.asks (+2)"
+      "lines": 2476,
+      "reason": "assisted submission A8b: profile_ceiling_seen, the ceiling notice kind, and the worker's read of organizations and their settings, 2476 lines (+12)"
     },
     "@ofrecord/engine": {
-      "lines": 5262,
-      "reason": "A8a: the deadline, the opened definition, and the two setting rises exported for health and verification (+6, 5262 lines)"
+      "lines": 5271,
+      "reason": "assisted submission A8b: the track record and proving sentences and the tally that names the reviewer, 5271 lines (+9)"
     },
     "@ofrecord/ports": {
       "lines": 357,
       "reason": "A3: the model description names its model and version, which reuse keys on, +3"
     },
     "@ofrecord/schemas": {
-      "lines": 5441,
-      "reason": "A8a: get-check-accuracy, get-process-health, the history entries' runs, the Audit package's runs and asks (+142, 5441 lines)"
+      "lines": 5442,
+      "reason": "assisted submission A8b: EvidenceCheck.track_record and the proving sentence, 5442 lines (+1)"
     },
     "@ofrecord/service": {
-      "lines": 18164,
-      "reason": "A8a: scoring and figures, proving, process health, the Audit package's automated checks section, after its fix pass (+1127, 18164 lines)"
+      "lines": 18364,
+      "reason": "assisted submission A8b: the bounded track record, the ceiling notice gated on the profile and the adapter, and the emailed page's asks, after its fix pass, 18364 lines (+200)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18382,
-      "reason": "A7 return asks: the reviewer's asks under the reason, opened on a returning intent, and the returned requirement's asks, reasons past them, and tally (+281)"
+      "lines": 18534,
+      "reason": "assisted submission A8b: the process page's check accuracy and health and the track record line, after its fix pass, 18534 lines (+152)"
     },
     "tools": {
       "lines": 1085,

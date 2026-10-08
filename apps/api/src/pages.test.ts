@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { Clock } from "@ofrecord/ports";
 import type { CheckRunView } from "@ofrecord/schemas";
 import type { LandingView } from "@ofrecord/service";
+import { escapeHtml } from "@ofrecord/service/testing";
 import { arbitraryValues, coloursOutsideTheme } from "@ofrecord/ui/testing/colours";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -147,6 +148,18 @@ const view: LandingView = {
   names: (id) => (id === "0190a000-0000-7000-8000-0000000000a1" ? "Ada Approver" : "Someone"),
   mayComment: true,
   checks: null,
+  asks: null,
+};
+/** What a Return may ask for, named by hand (A). */
+const asks: LandingView["asks"] = {
+  candidates: [
+    { about: { document: "quote" }, text: "Replace the quote.", outcomes: ["Return"] },
+    { about: { field: "vendor" }, text: "Change Vendor.", outcomes: ["Return"] },
+  ],
+};
+const quoteAsk = JSON.stringify({ about: { document: "quote" }, outcomes: ["Return"] });
+const notAsked = {
+  asks: { given: [quoteAsk], problem: "That is not something this return can ask for." },
 };
 /** A submission whose Check found a concern that would hold its submit (A). */
 const runId = "0190a000-0000-7000-8000-0000000000c1";
@@ -296,6 +309,9 @@ app.get("/landing/held", (c) =>
 app.get("/landing/held-ask", (c) =>
   landingPage(c, 422, "s", { ...view, checks: asked }, { checks: { given: [], problems: {} } }),
 );
+app.get("/landing/asks", (c) => landingPage(c, 200, "s", { ...view, asks }));
+app.get("/landing/asks-refused", (c) => landingPage(c, 400, "s", { ...view, asks }, notAsked));
+app.get("/landing/asks-stray", (c) => landingPage(c, 400, "s", view, notAsked));
 app.get("/decided", (c) =>
   decidedPage(c, {
     organization: "Acme",
@@ -335,6 +351,9 @@ const paths = [
   "/landing/checks",
   "/landing/held",
   "/landing/held-ask",
+  "/landing/asks",
+  "/landing/asks-refused",
+  "/landing/asks-stray",
   "/decided",
   "/auth/callback",
 ];
@@ -591,6 +610,47 @@ describe("the decision form", () => {
     ]);
     expect(held.match(/Still to do: Replace the quote\./g)).toHaveLength(1);
     expect(held).not.toContain("ask:document:quote");
+  });
+
+  it("asks what a return must fix under the reason, a box per candidate by its sentence, before Return", async () => {
+    const form = await formOf("/landing/asks");
+    inOrder(form, [
+      '<button type="submit" formmethod="dialog" hidden></button>',
+      'value="Approve"',
+      'name="rationale"',
+      '<legend class="px-1 font-medium">Asks</legend>',
+      '<p id="asks-help" class="text-sm text-muted-foreground">Tick what the requester must fix if you send this back.</p>',
+      `<input type="checkbox" name="asks" value="${escapeHtml(quoteAsk)}" class=`,
+      ">Replace the quote.</label>",
+      ">Change Vendor.</label>",
+      'name="outcome" value="Reject"',
+      'name="outcome" value="Return"',
+    ]);
+    expect(form).not.toContain("checked");
+    expect(await formOf("/landing/outcomes")).not.toContain('name="asks"');
+  });
+
+  it("shows a refusal of the asks at their group, the ticks kept", async () => {
+    const form = await formOf("/landing/asks-refused");
+    inOrder(form, [
+      '<fieldset class="flex flex-col gap-3 rounded-md border p-4" aria-describedby="asks-help asks-error">',
+      "<legend",
+      '<p id="asks-help"',
+      '<p id="asks-error" class="',
+      ">That is not something this return can ask for.</p>",
+      `value="${escapeHtml(quoteAsk)}" checked`,
+    ]);
+    expect(form.match(/ checked/g)).toHaveLength(1);
+  });
+
+  it("shows a refusal of the asks above the form when the page has no group for them", async () => {
+    const page = await text("/landing/asks-stray");
+    inOrder(page, [
+      'role="alert"',
+      "That is not something this return can ask for.",
+      'id="decision"',
+    ]);
+    expect(await formOf("/landing/asks-stray")).not.toContain("<fieldset");
   });
 
   it("keeps the typed reason, escaped, under any other refusal", async () => {

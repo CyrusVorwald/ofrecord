@@ -1,6 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { IdentityClaims } from "@ofrecord/ports";
+import type { ChecksCeiling } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { invalid, notFound } from "./errors.ts";
 import { createNotice, noticeKey } from "./notifications/index.ts";
@@ -55,6 +56,8 @@ export interface CreateOrganizationInput {
   project?: { name: string; slug?: string | undefined };
   admin: { email: string; displayName: string; issuer?: string; subject?: string };
   now: Date;
+  /** The check ceiling the profile and the adapter offer now, recorded as told (ceiling-seen.ts). */
+  ceilingSeen: ChecksCeiling;
 }
 
 export interface CreatedOrganization {
@@ -89,6 +92,10 @@ export async function createOrganization(
     await tx.execute(
       sql`INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id)
           VALUES (${systemActorId}, ${organizationId}, 'system', 'System', ${by})`,
+    );
+    await tx.execute(
+      sql`INSERT INTO organization_settings (id, organization_id, profile_ceiling_seen, created_by_actor_id)
+          VALUES (${uuidv7()}, ${organizationId}, ${input.ceilingSeen}, ${by})`,
     );
     const scope = { organizationId, actorId: by };
     const roles = {} as Record<keyof typeof builtinRoles, string>;

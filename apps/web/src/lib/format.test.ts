@@ -1,7 +1,30 @@
 import { describe, expect, it } from "vitest";
-import { formatAge, formatDate, formatDateTime, formatInstant, utcDay } from "./format";
+import {
+  formatAge,
+  formatDate,
+  formatDateTime,
+  formatHours,
+  formatInstant,
+  formatShare,
+  utcDay,
+} from "./format";
 
 describe("what the client words itself", () => {
+  it("writes a share as a whole percent, hours with their unit, and none where nothing was measured", () => {
+    expect(formatShare(0.8)).toBe("80%");
+    expect(formatShare(2 / 3)).toBe("67%");
+    expect(formatShare(0.005)).toBe("1%");
+    expect(formatShare(0)).toBe("0%");
+    expect(formatShare(1)).toBe("100%");
+    expect(formatShare(1 / 300)).toBe("under 1%");
+    expect(formatShare(199 / 200)).toBe("over 99%");
+    expect(formatShare(null)).toBe("None");
+    expect(formatHours(312.5)).toBe("312.5 h");
+    expect(formatHours(12.04, 40)).toBe("12 h and 40 h");
+    expect(formatHours(3, 5, 0)).toBe("3 h, 5 h, and 0 h");
+    expect(formatHours(null, null)).toBe("None");
+  });
+
   it("writes a day and an instant in UTC, as the engine does", () => {
     expect(formatDate("2026-09-27T23:30:00.000Z")).toBe("27 September 2026");
     expect(formatDateTime("2026-05-03T14:05:59.000Z")).toBe("3 May 2026, 14:05 UTC");

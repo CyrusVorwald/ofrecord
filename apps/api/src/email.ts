@@ -64,6 +64,7 @@ const formOf = (c: Context, options?: { all: true }) =>
 /**
  * The fields a decision form sends; a repeated `evidence_id`, the items the page showed, arrives as
  * a list. A held Check's group sends `reason_kind_<run>` when a reason is chosen and `reason_<run>`.
+ * Each ask ticked sends `asks`, what it is about and the Outcomes it belongs to.
  */
 async function formFields(c: Context) {
   const body = await formOf(c, { all: true });
@@ -77,6 +78,7 @@ async function formFields(c: Context) {
     outcome: text(body.outcome)?.trim() ?? "",
     rationale: text(body.rationale) ?? "",
     evidenceIds: list(body.evidence_id),
+    asks: list(body.asks),
     reasons: [...runIds].map((runId): GivenReason => {
       const kind = text(body[`reason_kind_${runId}`]);
       return { runId, ...(kind ? { kind } : {}), reason: text(body[`reason_${runId}`]) ?? "" };
@@ -92,9 +94,28 @@ const reasonsSent = (fields: DecisionFields) =>
     r.kind ? [{ check_run_id: r.runId, reason_kind: r.kind, reason: r.reason }] : [],
   );
 
+/** An ask ticked, as posted; one that does not parse belongs to no Outcome. */
+const tickOf = (posted: string): { about?: unknown; outcomes?: unknown } => {
+  try {
+    return JSON.parse(posted) ?? {};
+  } catch {
+    return {};
+  }
+};
+
+/** The asks ticked, named by hand, that belong to the Outcome pressed; any other is dropped. */
+const asksSent = (fields: DecisionFields) =>
+  fields.asks.flatMap((posted) => {
+    const { about, outcomes } = tickOf(posted);
+    return Array.isArray(outcomes) && outcomes.includes(fields.outcome)
+      ? [{ about, origin: "named" }]
+      : [];
+  });
+
 /** The decision the form posts, on the link's own Requirement. */
 function decideBody(link: ResolvedLink, fields: DecisionFields, overrides: unknown[]) {
   const rationale = fields.rationale.trim();
+  const asks = asksSent(fields);
   return {
     project_id: link.projectId,
     case_id: link.caseId,
@@ -103,6 +124,7 @@ function decideBody(link: ResolvedLink, fields: DecisionFields, overrides: unkno
     ...(rationale ? { rationale } : {}),
     ...(fields.evidenceIds.length ? { evidence_ids: fields.evidenceIds } : {}),
     ...(overrides.length ? { check_overrides: overrides } : {}),
+    ...(asks.length ? { asks } : {}),
   };
 }
 
@@ -119,17 +141,20 @@ function refusedDecision(
   const code = (error.details.refusal as { code?: string } | undefined)?.code ?? "";
   const issues = (error.details.issues as { path: unknown[]; message: string }[] | undefined) ?? [];
   const problems: Record<string, string> = {};
-  // The issues no reason's field shows stay above the form.
+  const asked = issues.filter((i) => i.path[0] === "asks").map((i) => i.message);
+  // The issues no reason's field or the asks show stay above the form.
   const rest: string[] = [];
-  for (const i of issues) {
+  for (const i of issues.filter((x) => x.path[0] !== "asks")) {
     const runId = i.path[0] === "check_overrides" ? sent[Number(i.path[1])]?.check_run_id : null;
     if (runId) problems[runId] = i.message;
     else rest.push(i.message);
   }
   const shown = issues.length ? rest.join(" ") : message;
-  const held = rest.length < issues.length || code === "check-held" || code === "check-stale";
+  const held =
+    rest.length + asked.length < issues.length || code === "check-held" || code === "check-stale";
   return {
     rationale: fields.rationale,
+    asks: { given: fields.asks, ...(asked.length ? { problem: asked.join(" ") } : {}) },
     ...(shown ? { refusal: { code, message: shown } } : {}),
     ...(held ? { checks: { given: fields.reasons, problems } } : {}),
   };

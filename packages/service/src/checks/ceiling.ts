@@ -7,7 +7,9 @@ import { one, type Tx } from "../session/index.ts";
 
 /**
  * The ceiling on every Check of an Organization (docs/assisted-submission.md, The dial and the
- * ceiling): the lowest of the Organization's, the profile's, and the adapter's.
+ * ceiling): the lowest of the Organization's, the profile's, and the adapter's. A raise of what the
+ * profile and the adapter offer reaches an Organization only in the transaction that tells it
+ * (ceiling-seen.ts), so until then it counts at the value the Organization was last told of.
  */
 export interface CeilingInForce {
   ceiling: ChecksCeiling;
@@ -15,8 +17,10 @@ export interface CeilingInForce {
   organizationSetting: ChecksCeiling | null;
   /** What an unset Organization is at. */
   organizationDefault: ChecksCeiling;
+  /** The profile's, as it is. */
   profile: ChecksCeiling;
-  adapter: ChecksCeiling;
+  /** What the Organization, the profile, and the value the Organization was last told of allow. */
+  allowed: ChecksCeiling;
 }
 
 /** Whether `a` is above `b` in the order `off`, `advise`, `require`, `decide`. */
@@ -35,34 +39,38 @@ const adapterCeiling = (model: ModelPort): ChecksCeiling => {
   return model.describe().reportsConfidence ? "decide" : "advise";
 };
 
-/** The ceiling in force with the Organization's setting at `organizationSetting`. */
-export function ceilingWith(
-  organizationSetting: ChecksCeiling | null,
-  deps: Pick<ServiceDeps, "defaults" | "ports">,
-): CeilingInForce {
-  const profile = deps.defaults.checks_ceiling;
-  const organizationDefault =
-    deps.defaults.checks_organization_default === "profile" ? profile : "off";
-  const adapter = adapterCeiling(deps.ports.model);
-  return {
-    ceiling: lowest(organizationSetting ?? organizationDefault, profile, adapter),
-    organizationSetting,
-    organizationDefault,
-    profile,
-    adapter,
-  };
+/** The lower of the profile's ceiling and the adapter's: what an Organization is told of. */
+export const offeredCeiling = (deps: Pick<ServiceDeps, "defaults" | "ports">) =>
+  lowest(deps.defaults.checks_ceiling, adapterCeiling(deps.ports.model));
+
+/** An Organization's stored settings, each null when unset or never recorded. */
+interface StoredSettings {
+  checks_ceiling: ChecksCeiling | null;
+  /** The offered ceiling it was last told of; null, never recorded, counts as the offered one. */
+  profile_ceiling_seen: ChecksCeiling | null;
 }
+
+/** An Organization's stored settings, read in `tx`. */
+export const storedSettings = (tx: Tx, organizationId: string) =>
+  one<StoredSettings>(
+    tx,
+    sql`SELECT checks_ceiling, profile_ceiling_seen FROM organization_settings WHERE organization_id = ${organizationId}`,
+  );
 
 export async function checksCeilingInForce(
   tx: Tx,
   deps: Pick<ServiceDeps, "defaults" | "ports">,
   organizationId: string,
 ): Promise<CeilingInForce> {
-  const row = await one<{ checks_ceiling: ChecksCeiling | null }>(
-    tx,
-    sql`SELECT checks_ceiling FROM organization_settings WHERE organization_id = ${organizationId}`,
-  );
-  return ceilingWith(row?.checks_ceiling ?? null, deps);
+  const stored = await storedSettings(tx, organizationId);
+  const profile = deps.defaults.checks_ceiling;
+  const organizationSetting = stored?.checks_ceiling ?? null;
+  const organizationDefault =
+    deps.defaults.checks_organization_default === "profile" ? profile : "off";
+  const told = stored?.profile_ceiling_seen ?? offeredCeiling(deps);
+  const allowed = lowest(organizationSetting ?? organizationDefault, profile, told);
+  const ceiling = lowest(allowed, adapterCeiling(deps.ports.model));
+  return { ceiling, organizationSetting, organizationDefault, profile, allowed };
 }
 
 /**
@@ -82,9 +90,9 @@ export async function decidingRequirementIds(
 }
 
 /**
- * What verification reads about this deployment's Checks: the lower of the Organization's and the
- * profile's ceiling, and the adapter as it describes itself, or null without one. Each Check's
- * setting now and its figures are the scores' (accuracy.ts).
+ * What verification reads about this deployment's Checks: what the Organization and the profile
+ * allow, and the adapter as it describes itself, or null without one. Each Check's setting now and
+ * its figures are the scores' (accuracy.ts).
  */
 export async function checkEnvironment(
   tx: Tx,
@@ -95,7 +103,7 @@ export async function checkEnvironment(
   const { answer, describe } = deps.ports.model;
   const model = answer && describe ? describe() : null;
   return {
-    ceiling: lowest(inForce.organizationSetting ?? inForce.organizationDefault, inForce.profile),
+    ceiling: inForce.allowed,
     model: model && { answerTypes: model.answerTypes, reportsConfidence: model.reportsConfidence },
   };
 }

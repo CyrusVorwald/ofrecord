@@ -1512,3 +1512,46 @@ export function offline() {
   onlineManager.setOnline(false);
   return () => onlineManager.setOnline(true);
 }
+
+type Accuracy = Output<"get-check-accuracy">;
+type Health = Output<"get-process-health">;
+/** A Check's tally with nothing scored, or with `fields`. */
+export const tally = (fields: Partial<Accuracy["totals"]> = {}): Accuracy["totals"] => ({
+  runs: { clear: 0, concern: 0, unsure: 0, unavailable: 0, hidden: 0 },
+  submissions: {
+    returned_for_check: 0,
+    returned_for_other_reason: 0,
+    returned_without_asks: 0,
+    accepted: 0,
+    rejected: 0,
+    open: 0,
+  },
+  hits: 0,
+  misses: 0,
+  false_alarms: 0,
+  not_scored: 0,
+  clear_hits: 0,
+  from_sample: 0,
+  accuracy: null,
+  agreement_when_clear: null,
+  ...fields,
+});
+/** A process's Check figures, those of its first Check as the totals; none by default. */
+export const accuracy = (checks: Accuracy["checks"] = []): Accuracy => ({
+  process_id: PROCESS_ID,
+  process_name: "Purchase request",
+  as_of: "2026-10-01T09:00:00.000Z",
+  totals: checks[0]?.figures ?? tally(),
+  checks,
+});
+/** A process's health, with no case by default. */
+export const health = (totals: Partial<Health["totals"]> = {}): Health => {
+  const t = { cases: 0, requirements: [], stages: [], ...totals };
+  return {
+    process_id: PROCESS_ID,
+    process_name: "Purchase request",
+    as_of: "2026-10-01T09:00:00.000Z",
+    totals: t,
+    by_version: [],
+  };
+};

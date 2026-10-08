@@ -2,7 +2,7 @@ import { type CaseState, evidenceStanding } from "@ofrecord/engine";
 import type { EvidenceItem } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
-import type { CaseChecks } from "../checks/views.ts";
+import type { CaseChecks } from "../checks/case-checks.ts";
 import { fileText, versionText } from "../documents/files.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";

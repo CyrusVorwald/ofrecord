@@ -1,12 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
-import {
-  above,
-  type CeilingInForce,
-  ceilingWith,
-  checksCeilingInForce,
-} from "../checks/ceiling.ts";
+import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { refused } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { lockTx } from "../sql.ts";
@@ -50,7 +45,7 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
       const detail = { setting: "checks_ceiling", from, to };
       await record(ctx, "settings.changed", "organization", organizationId, detail);
     }
-    return shown(ceilingWith(to, ctx));
+    return shown(await checksCeilingInForce(ctx.tx, ctx, organizationId));
   },
 });
 

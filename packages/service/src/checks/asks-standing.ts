@@ -33,8 +33,9 @@ import { hidden, type Row, recordedBy, runColumns, runsFrom, storedRun } from ".
 /**
  * By reopened Requirement, the asks of the Return still in force by the Case's last entry that
  * reopened it, those that belong to it, each with its standing, its sentence, and the reason given
- * past it, the lead naming "You" to the `reader` who returned it, and the tally once it was
- * submitted again; a Return that carries no asks leaves its Requirement out.
+ * past it, and the lead and, once it was submitted again, the tally, each naming "You" to the
+ * `reader` who returned it and the reviewer to anyone else; a Return that carries no asks leaves
+ * its Requirement out.
  */
 export async function returnedAsks(
   tx: Tx,
@@ -98,21 +99,17 @@ export async function returnedAsks(
             : null,
       };
     });
-    const person =
-      reader === ret.actor_id
-        ? "You"
-        : asOf
-          ? ret.actor_name
-          : (state.names.actors[ret.actor_id] ?? ret.actor_name);
+    const you = reader === ret.actor_id;
+    const person = asOf ? ret.actor_name : (state.names.actors[ret.actor_id] ?? ret.actor_name);
     const done = stood.filter((a) => a.standing === "done").length;
     const shown: ReturnedAsks = {
       decision_id: ret.id,
       by_requirement_id: ret.by_requirement_id,
       by_requirement_name: ret.by_requirement_name,
-      lead: returnedLead(person, stood.length),
+      lead: returnedLead(you ? "You" : person, stood.length),
       reason: ret.rationale,
       asks: stood,
-      tally: resubmitted ? askTally(done, stood.length) : null,
+      tally: resubmitted ? askTally(person, you, done, stood.length) : null,
     };
     return [id, shown] as const;
   };

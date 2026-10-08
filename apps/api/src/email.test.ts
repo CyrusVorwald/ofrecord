@@ -33,6 +33,17 @@ const messageTo = async (
   return found;
 };
 
+/** The decision form's hidden fields and the reason, with `fields` beside them, posted. */
+const postDecision = (t: TestApp, page: string, fields: [string, string][], rationale = "") => {
+  const form = /<form method="post" action="([^"#]+\/decide)[^"]*"[^>]*>([\s\S]*?)<\/form>/.exec(
+    page,
+  );
+  const hidden = [
+    ...(form?.[2] ?? "").matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g),
+  ].map((m) => [m[1] ?? "", m[2] ?? ""] as [string, string]);
+  return t.postForm(form?.[1] ?? "", [...hidden, ["rationale", rationale], ...fields]);
+};
+
 /**
  * The emailed pages (docs/api-surface.md, Emailed pages; docs/security.md, magic links and
  * request forgery): the page a phone opens from the approver's email, the decision it posts, and
@@ -861,16 +872,8 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
   let secret: string;
   let caseId: string;
   const held = "This cannot be submitted yet. 1 check needs a fix or a reason.";
-  /** The decision form's hidden fields and the reason, with `fields` beside them. */
-  const post = async (page: string, fields: [string, string][], rationale = "") => {
-    const form = /<form method="post" action="([^"#]+\/decide)[^"]*"[^>]*>([\s\S]*?)<\/form>/.exec(
-      page,
-    );
-    const hidden = [
-      ...(form?.[2] ?? "").matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g),
-    ].map((m) => [m[1] ?? "", m[2] ?? ""] as [string, string]);
-    return t.postForm(form?.[1] ?? "", [...hidden, ["rationale", rationale], ...fields]);
-  };
+  const post = (page: string, fields: [string, string][], rationale = "") =>
+    postDecision(t, page, fields, rationale);
   const history = () =>
     t.harness.sql(
       "admin",
@@ -965,5 +968,100 @@ describe.skipIf(!hasDatabase())("the emailed page when a check holds the submit"
     expect((await history())[0]?.check_overrides).toEqual([
       expect.objectContaining({ check_run_id: runId, reason_kind: "other", reason: why }),
     ]);
+  });
+});
+
+/**
+ * A Return's asks named by hand on the emailed page (docs/assisted-submission.md, Return asks): a
+ * checkbox per candidate, labelled by its sentence, no script; the ticks travel only with an
+ * Outcome that returns, and a refusal comes back at the group with the ticks kept.
+ */
+describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
+  let t: TestApp;
+  const asksOf = (caseId: string) =>
+    query<{ outcome: string; asks: unknown[] }>(
+      t,
+      sql`SELECT outcome, asks FROM decisions WHERE case_id = ${caseId} ORDER BY occurred_at DESC, id DESC LIMIT 1`,
+    );
+  /** A case at approval, the approver's emailed page, and its candidates by sentence. */
+  const atApproval = async (vendor: string) => {
+    const started = await t.harness.purchaseToApproval({ vendor });
+    await t.harness.drain();
+    const secret = t.harness.linkIn(await messageTo(t, (m) => m.text.includes(vendor)));
+    const page = await (await t.app.request(`/email/${secret}`)).text();
+    const resolved = await t.service.resolveMagicLink(secret);
+    if (!resolved.ok) throw new Error(resolved.reason);
+    const view = await t.service.emailLanding(resolved.link, secret);
+    const tick = (text: string): [string, string] => {
+      const c = view.asks?.candidates.find((x) => x.text === text);
+      return ["asks", JSON.stringify({ about: c?.about, outcomes: c?.outcomes })];
+    };
+    return { caseId: started.case.id, page, view, tick };
+  };
+
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it("offers a checkbox per candidate by its sentence, and records the ticks on a return", async () => {
+    const { caseId, page, view, tick } = await atApproval("Northwind Asks");
+    expect(view.asks?.candidates.map((c) => c.outcomes)).toEqual(
+      view.asks?.candidates.map(() => ["Return"]),
+    );
+    expect(page).toContain('<legend class="px-1 font-medium">Asks</legend>');
+    const boxes = page.match(/<input type="checkbox" name="asks"/g) ?? [];
+    expect(boxes).toHaveLength(view.asks?.candidates.length ?? -1);
+    expect(page).toContain(">Replace the quote.</label>");
+    expect(page).toContain(">Change Vendor.</label>");
+    expect(page).not.toContain("<script");
+    const sent = await postDecision(
+      t,
+      page,
+      [tick("Replace the quote."), tick("Change Vendor."), ["outcome", "Return"]],
+      "The quote is not signed.",
+    );
+    expect(sent.status).toBe(200);
+    expect((await asksOf(caseId))[0]).toEqual({
+      outcome: "Return",
+      asks: [
+        { id: "1", about: { document: "quote" }, text: "Replace the quote.", origin: "named" },
+        { id: "2", about: { field: "vendor" }, text: "Change Vendor.", origin: "named" },
+      ],
+    });
+  });
+
+  it("drops the ticks with an Outcome they do not belong to", async () => {
+    const { caseId, page, tick } = await atApproval("Northwind Approves");
+    const sent = await postDecision(t, page, [tick("Replace the quote."), ["outcome", "Approve"]]);
+    expect(sent.status).toBe(200);
+    expect((await asksOf(caseId))[0]).toEqual({ outcome: "Approve", asks: [] });
+  });
+
+  it("shows a refusal at the group, with the ticks kept", async () => {
+    const { caseId, page, tick } = await atApproval("Northwind Refused");
+    const quote = tick("Replace the quote.");
+    const unknown: [string, string] = [
+      "asks",
+      JSON.stringify({ about: { field: "colour" }, outcomes: ["Return"] }),
+    ];
+    const refused = await postDecision(
+      t,
+      page,
+      [quote, unknown, ["outcome", "Return"]],
+      "The quote is not signed.",
+    );
+    expect(refused.status).toBe(400);
+    const shown = await refused.text();
+    expect(shown).toMatch(
+      /aria-describedby="asks-help asks-error">\s*<legend[^>]*>Asks<\/legend>\s*<p id="asks-help"[^>]*>[^<]*<\/p>\s*<p id="asks-error"[^>]*>That is not something this return can ask for\.<\/p>/,
+    );
+    expect(shown).toContain(`value="${escapeHtml(quote[1])}" checked`);
+    expect(shown).not.toContain('role="alert"');
+    expect(shown).toContain(">The quote is not signed.</textarea>");
+    // Nothing was recorded: the newest decision is still the review's.
+    expect((await asksOf(caseId))[0]?.outcome).not.toBe("Return");
   });
 });

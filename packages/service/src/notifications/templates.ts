@@ -1,4 +1,5 @@
 import { formatDate, noticeLead } from "@ofrecord/engine";
+import type { ChecksCeiling } from "@ofrecord/schemas";
 import { linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import { palette, radius, type Token } from "../palette.ts";
@@ -19,7 +20,10 @@ export interface Addressed {
 
 /** A notice of an open Assignment, which always names its Case, its Requirement, and a fresh link. */
 export interface AssignmentNotice extends Addressed {
-  kind: Exclude<NoticeKind, "job_failed" | "invited" | "mentioned" | "replied">;
+  kind: Exclude<
+    NoticeKind,
+    "job_failed" | "invited" | "mentioned" | "replied" | "checks_ceiling_raised"
+  >;
   case: NoticeCase;
   requirement: {
     name: string;
@@ -64,7 +68,24 @@ export interface CommentNotice extends Addressed {
   link: { url: string };
 }
 
-export type NoticeContent = AssignmentNotice | FailureNotice | InvitationNotice | CommentNotice;
+/**
+ * The deployment's check ceiling rose (A; docs/assisted-submission.md, Privacy and data handling):
+ * what the Organization allowed before and allows now, with a link to its settings through
+ * sign-in, told to each administrator as it takes effect.
+ */
+export interface CeilingNotice extends Addressed {
+  kind: "checks_ceiling_raised";
+  from: ChecksCeiling;
+  to: ChecksCeiling;
+  link: { url: string };
+}
+
+export type NoticeContent =
+  | AssignmentNotice
+  | FailureNotice
+  | InvitationNotice
+  | CommentNotice
+  | CeilingNotice;
 
 interface RenderedNotice {
   subject: string;
@@ -141,6 +162,15 @@ const headingOf = (k: CaseHeading) => ({
 
 const caseSubject = (k: CaseHeading) => `${k.processName} (Case ${k.number})`;
 
+/** The raised ceiling's lead: what the deployment allows now and before, and what you can do. */
+const ceilingLead = ({ from, to, organizationName }: CeilingNotice) => {
+  const now = `This deployment now allows checks up to ${to} in ${organizationName}`;
+  return [
+    from === "off" ? `${now}. Before, checks were off.` : `${now}; before, ${from}.`,
+    "You can set a lower ceiling for the organization in Settings.",
+  ];
+};
+
 /**
  * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
  * so a mail client threads them and no text a person typed reaches a header.
@@ -162,6 +192,15 @@ function noticeParts(c: NoticeContent): NoticeParts {
           ],
       facts: [],
       action: { label: "Sign in", url: c.link.url },
+      footer,
+    };
+  }
+  if (c.kind === "checks_ceiling_raised") {
+    return {
+      subject: `Checks can do more in ${c.organizationName}`,
+      lead: ceilingLead(c),
+      facts: [],
+      action: { label: "Open settings", url: c.link.url },
       footer,
     };
   }

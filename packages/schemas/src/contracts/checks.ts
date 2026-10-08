@@ -336,8 +336,8 @@ const CheckAccuracy = z.object({
   attached_to: z.enum(checkRunAttachments),
   /** In the current version; null when it no longer carries the Check. */
   setting: z.enum(checkSettings).nullable(),
-  /** For a `decide` Check under the model in force, whether it is still sampled at the proving rate; else null. */
-  proving: z.boolean().nullable(),
+  /** For a `decide` Check still sampled at the proving rate under the model in force, the engine's sentence; else null. */
+  proving: z.string().nullable(),
   figures: CheckTally,
   /** In version order. */
   by_version: z.array(

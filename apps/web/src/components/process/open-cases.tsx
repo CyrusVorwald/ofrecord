@@ -1,13 +1,12 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import type { VersionRef } from "@/components/case/case-actions";
 import { MigrateForm } from "@/components/case/case-command";
 import { CaseRow } from "@/components/cases/case-row";
-import { ErrorMessage } from "@/components/error-message";
+import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import type { Result } from "@/lib/command";
 import { focusShown, useFocusOn } from "@/lib/focus";
@@ -74,15 +73,7 @@ export function OpenCases({
         Open cases
       </h3>
       {!rows ? (
-        error ? (
-          <ErrorMessage error={error} />
-        ) : (
-          <div aria-busy="true" className="flex flex-col gap-2">
-            <span className="sr-only">Loading the open cases</span>
-            <Skeleton className="h-9 w-full" />
-            <Skeleton className="h-9 w-full" />
-          </div>
-        )
+        <Pending error={error} what="open cases" />
       ) : rows.length === 0 ? (
         <p className="text-muted-foreground">No open cases</p>
       ) : (

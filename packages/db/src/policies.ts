@@ -178,8 +178,13 @@ export type PolicyClass = keyof typeof classPolicies;
  * worker sessions only (policies.test.ts holds the rule and its two exceptions).
  */
 export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
-  /** The organization class updates nothing; an Organization changes its own settings alone. */
-  organization_settings: { update: both(HOME) },
+  /** The worker reads every Organization, to tell each of a raised profile ceiling (A). */
+  organizations: { select: read(`${classPolicies.self.select.using} OR ${WORKER}`) },
+  /**
+   * The organization class updates nothing; an Organization changes its own settings alone. The
+   * worker reads them across Organizations, for the profile ceiling each was last told of (A).
+   */
+  organization_settings: { select: read(`${ORGANIZATIONS} OR ${WORKER}`), update: both(HOME) },
   members: {
     select: read(
       `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")})`,

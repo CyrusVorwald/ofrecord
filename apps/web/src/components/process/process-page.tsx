@@ -14,6 +14,7 @@ import {
   VersionSection,
   VersionsList,
 } from "@/components/versions-list";
+import { everyCheck } from "@/lib/check-draft";
 import { mayRun, useSession } from "@/lib/session";
 import {
   attributeList,
@@ -25,6 +26,7 @@ import {
   versionList,
 } from "@/lib/tables";
 import { DefinitionView, Group } from "./definition-view";
+import { CheckAccuracy, ProcessHealth } from "./figures";
 import { OpenCases } from "./open-cases";
 import { Changes, ProcessReport } from "./report";
 
@@ -91,7 +93,8 @@ function Version({ version, children }: { version: ProcessVersion; children: Rea
 
 /**
  * A process (docs/client-architecture.md, The process editor): its current version read-only,
- * every version newest first, then the current one's report and definition.
+ * every version newest first, then the current one's report and definition, its attributes, and,
+ * to a reader who may read each, its checks' figures, when it has a check, and its health.
  */
 export function ProcessPage({ project, slug }: { project: Project; slug: string }) {
   const session = useSession();
@@ -161,6 +164,14 @@ export function ProcessPage({ project, slug }: { project: Project; slug: string 
           editable={!project.archived_at && mayRun(session, "create-attribute", project.id)}
         />
       </Group>
+      {current &&
+        everyCheck(current.definition).length > 0 &&
+        mayRun(session, "get-check-accuracy", project.id) && (
+          <CheckAccuracy projectId={project.id} processId={process.id} />
+        )}
+      {mayRun(session, "get-process-health", project.id) && (
+        <ProcessHealth projectId={project.id} processId={process.id} />
+      )}
     </ProjectPage>
   );
 }

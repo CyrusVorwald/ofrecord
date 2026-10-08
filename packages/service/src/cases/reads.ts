@@ -25,9 +25,10 @@ import * as contracts from "@ofrecord/schemas/contracts/index";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
+import { caseChecks } from "../checks/case-checks.ts";
 import { checksCeilingInForce } from "../checks/ceiling.ts";
 import { checksOfType } from "../checks/sources.ts";
-import { caseChecks, decideNotes } from "../checks/views.ts";
+import { decideNotes } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
 import { actorNames } from "../members.ts";
@@ -472,7 +473,7 @@ const listEvidence = implement(contracts.listEvidence, {
       (p) =>
         sql`${evidenceItemSelect(ctx, null)} WHERE e.case_id = ${loaded.row.id} AND ${p.after} ${p.tail}`,
     );
-    const checks = await caseChecks(ctx.tx, loaded, null);
+    const checks = await caseChecks(ctx, loaded, null);
     return { ...found, items: asShown(found.items, loaded.state, checks) };
   },
 });
@@ -487,7 +488,7 @@ const getEvidence = implement(contracts.getEvidence, {
     if (!item) throw notFound("That evidence was not found.");
     const loaded = await loadCase(ctx.tx, { caseId: item.case_id });
     ctx.require("project.read", loaded.row.project_id);
-    const checks = await caseChecks(ctx.tx, loaded, null);
+    const checks = await caseChecks(ctx, loaded, null);
     return { ...standingOf(item, evidenceStanding(loaded.state)), checks: checks.of(item) };
   },
 });
@@ -654,7 +655,7 @@ const getAssignment = implement(contracts.getAssignment, {
     if (!requirement) throw notFound("That assignment was not found.");
     const { project_id, case_title, ...row } = a;
     const checks = await submissionChecks(ctx, loaded.definition, requirement);
-    const ran = await caseChecks(ctx.tx, loaded, null);
+    const ran = await caseChecks(ctx, loaded, null);
     return {
       assignment: namedAssignment(
         row,

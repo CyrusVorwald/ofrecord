@@ -3,6 +3,7 @@ import { palette } from "../palette.ts";
 import { escapeHtml } from "../text.ts";
 import {
   type AssignmentNotice,
+  type CeilingNotice,
   type CommentNotice,
   type FailureNotice,
   failureSentence,
@@ -74,6 +75,16 @@ const comment = (kind: CommentNotice["kind"], quote: string[]): CommentNotice =>
     url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2F0190a000-0000-7000-8000-000000000001%3Ftab%3Dhistory%23comment-0190a000-0000-7000-8000-0000000000c1",
   },
 });
+const ceiling = (extra: Partial<CeilingNotice> = {}): CeilingNotice => ({
+  kind: "checks_ceiling_raised",
+  ...addressed,
+  from: "require",
+  to: "decide",
+  link: {
+    url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fsettings%2Forganization",
+  },
+  ...extra,
+});
 const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
 /** What a raised acknowledgement's addition recorded as its reason (raise.ts). */
 const raised = failureSentence("track the deadline for Approval", 3);
@@ -106,6 +117,8 @@ const notices: Record<string, NoticeContent> = {
   job_failed: failure({ case: onCase }),
   "job_failed-without-case": failure({ failure: { what: "process Signed quote", attempts: 1 } }),
   invited: invitation(),
+  checks_ceiling_raised: ceiling(),
+  "checks_ceiling_raised-from-off": ceiling({ from: "off", to: "advise" }),
   mentioned: comment("mentioned", [
     "@Ada Approver can you check the quote (https://example.com/q) before Friday?",
     "- the total",
@@ -115,12 +128,13 @@ const notices: Record<string, NoticeContent> = {
     `${"The second quote is lower but ships later. ".repeat(14)}That is all.`,
   ]),
 };
-/** The five distinct shapes of the HTML; every kind's text is committed. */
+/** The six distinct shapes of the HTML; every kind's text is committed. */
 const htmlShapes = new Set([
   "assigned",
   "returned-without-reason",
   "job_failed-without-case",
   "invited",
+  "checks_ceiling_raised",
   "mentioned",
 ]);
 
@@ -152,7 +166,10 @@ describe("notice templates", () => {
 
     it(`says the same in the same order in the text and the HTML of ${name}`, () => {
       const { text, html } = renderNotice(content);
-      const about = content.kind === "invited" ? undefined : content.case;
+      const about =
+        content.kind === "invited" || content.kind === "checks_ceiling_raised"
+          ? undefined
+          : content.case;
       const onCaseFacts = about && "facts" in about ? (about as NoticeCase).facts : [];
       const facts = new Map(onCaseFacts.map((f) => [`${f.label}: ${f.value}`, f]));
       const expected = text
@@ -187,6 +204,7 @@ describe("notice templates", () => {
     expect(renderNotice(notices.invited as NoticeContent).subject).toBe(
       "Riley Requester invited you to Example",
     );
+    expect(renderNotice(ceiling()).subject).toBe("Checks can do more in Example");
     // The operator's new organization invites its administrator from no one.
     expect(renderNotice(invitation({ inviterName: null })).text).toContain(
       "You are the administrator of Example on OfRecord.",
@@ -239,6 +257,7 @@ describe("notice templates", () => {
       }),
       failure({ ...people, failure: { what: hostile.what, attempts: 1 } }),
       invitation({ ...people, inviterName: hostile.inviter }),
+      ceiling(people),
     ].map(renderNotice);
     const html = rendered.map((r) => r.html).join("\n");
     const text = rendered.map((r) => r.text).join("\n");

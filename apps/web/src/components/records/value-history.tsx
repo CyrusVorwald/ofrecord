@@ -1,8 +1,7 @@
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ActorName } from "@/components/actor-name";
-import { ErrorMessage } from "@/components/error-message";
+import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import { textLink } from "@/components/tab-link";
 import { formatInstant } from "@/lib/format";
@@ -30,16 +29,7 @@ export function ValueHistory({ recordId, asOf }: { recordId: string; asOf: strin
     select: (page) => new Map(page.items.map((p) => [p.id, p.slug])),
   }).data;
   const { data, error } = query;
-  if (!data)
-    return error ? (
-      <ErrorMessage error={error} />
-    ) : (
-      <div aria-busy="true" className="flex flex-col gap-2">
-        <span className="sr-only">Loading the history</span>
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
+  if (!data) return <Pending error={error} what="history" />;
   return (
     <div className="flex flex-col gap-3">
       <ol aria-label="Value history" className="flex flex-col divide-y">

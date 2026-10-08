@@ -288,3 +288,28 @@ test("criterion A1: an author attaches a check to a form, a document type, and a
     await cleanUp(admin.ctx, undefined, slug);
   }
 });
+
+test("the process page ends with each check's figures and the process's health once a case has run", async ({
+  page,
+  atApproval,
+}) => {
+  expect(atApproval.caseId).toBeTruthy();
+  await page.goto("/projects/purchasing/processes/purchase-request");
+  // The reviews reached Reviewed, which accepts the quote's submission, so its checks are scored.
+  const checks = page.getByRole("region", { name: "Check accuracy" }).getByRole("list", {
+    name: "Checks",
+  });
+  const quote = checks.getByRole("listitem").filter({
+    has: page.getByRole("heading", { name: "Vendor on quote" }),
+  });
+  await expect(quote.getByText("Accuracy", { exact: true }).locator("xpath=..")).toContainText(
+    /\d+%/,
+  );
+  const health = page.getByRole("region", { name: "Process health" });
+  await expect(
+    health
+      .getByRole("list", { name: "Requirements" })
+      .getByRole("heading", { name: "Quote and justification" }),
+  ).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});

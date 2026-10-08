@@ -21,7 +21,9 @@ import { jsonb } from "../sql.ts";
 import {
   type Addressed,
   type AssignmentNotice,
+  type CeilingNotice,
   type CommentNotice,
+  type InvitationNotice,
   type NoticeCase,
   type NoticeContent,
   renderNotice,
@@ -59,6 +61,9 @@ export const noticeKey = {
   jobFailed: (jobId: string, actorId: string) => `job_failed:${jobId}:${actorId}`,
   /** By the invitation's audit entry, or by the Member the operator's new organization invited. */
   invited: (id: string) => `invited:${id}`,
+  /** By the raise's audit entry and the administrator told (A). */
+  ceilingRaised: (auditId: string, actorId: string) =>
+    `checks_ceiling_raised:${auditId}:${actorId}`,
 };
 
 interface NoticeInput {
@@ -427,11 +432,43 @@ function signInLink(publicUrl: string, recipient: ActiveMember, returnTo?: strin
   return `${new URL(publicUrl).origin}/auth/sign-in?${query}`;
 }
 
+/** A raised ceiling's notice is dropped once its recipient no longer manages the Organization. */
+const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
+  notice.kind === "checks_ceiling_raised" &&
+  !(await holds(ctx.tx, notice.actor_id, "org.manage", null))
+    ? { drop: "not_eligible" as const }
+    : undefined;
+
+/**
+ * A notice to an Organization's Member about no Case, which opens through sign-in: an invitation,
+ * from whoever sent it; or the raised check ceiling, opening the Organization's settings (A).
+ */
+async function organizationContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  recipient: ActiveMember,
+  addressed: Addressed,
+): Promise<InvitationNotice | CeilingNotice | undefined> {
+  if (notice.kind === "checks_ceiling_raised") {
+    const { from, to } = notice.detail as Pick<CeilingNotice, "from" | "to">;
+    const url = signInLink(ctx.publicUrl, recipient, "/settings/organization");
+    return { kind: notice.kind, ...addressed, from, to, link: { url } };
+  }
+  if (notice.kind !== "invited") return undefined;
+  const by = notice.detail.by_actor_id as string | undefined;
+  return {
+    kind: "invited",
+    ...addressed,
+    inviterName: by ? await nameOf(ctx.tx, by) : null,
+    link: { url: signInLink(ctx.publicUrl, recipient) },
+  };
+}
+
 /**
  * Sends one notice. The row is locked and a notice already sent or dropped is left alone, so a
  * retried or repeated job sends once; an Assignment notice is re-checked and dropped when the
- * Case ended, the Assignment closed, or the recipient is no longer asked or permitted; an
- * Assignment notice carries a fresh link. Every notice of a Case shares one thread.
+ * Case ended, the Assignment closed, or the recipient is no longer asked or permitted, a comment's
+ * and a raised ceiling's likewise; an Assignment notice carries a fresh link. Every notice of a Case shares one thread.
  *
  * `Message-ID` is the notice's id and the attempt, never the notice's id alone: if the provider
  * accepts a message and the commit then fails, the link it carried rolls back with it, and the
@@ -459,7 +496,9 @@ export const sendNotification = defineJobKind({
     };
     const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
     if (checked && "drop" in checked) return drop(checked.drop);
-    const commented = aboutComment(notice.kind) ? await commentContent(ctx, notice) : undefined;
+    const commented = aboutComment(notice.kind)
+      ? await commentContent(ctx, notice)
+      : await managerDrop(ctx, notice);
     if (commented && "drop" in commented) return drop(commented.drop);
     const failedOn =
       notice.kind === "job_failed" && notice.case_id
@@ -481,15 +520,9 @@ export const sendNotification = defineJobKind({
       organizationName: recipient.organization,
     };
     let content: NoticeContent;
-    if (notice.kind === "invited") {
-      content = {
-        kind: "invited",
-        ...addressed,
-        inviterName: notice.detail.by_actor_id
-          ? await nameOf(ctx.tx, notice.detail.by_actor_id as string)
-          : null,
-        link: { url: signInLink(ctx.publicUrl, recipient) },
-      };
+    const toOrganization = await organizationContent(ctx, notice, recipient, addressed);
+    if (toOrganization) {
+      content = toOrganization;
     } else if (commented) {
       // Through sign-in, since a comment is not an Assignment and carries no emailed link.
       content = {

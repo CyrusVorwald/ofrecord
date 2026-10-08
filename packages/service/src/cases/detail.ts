@@ -2,7 +2,8 @@ import { decisionEvidenceIds, decisionSentence, evaluate } from "@ofrecord/engin
 import type { AssignmentRow, CaseDetail, requirementKinds } from "@ofrecord/schemas";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
-import { caseChecks, checkAdvice, decideNotes } from "../checks/views.ts";
+import { caseChecks, checkAdvice } from "../checks/case-checks.ts";
+import { decideNotes } from "../checks/views.ts";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -96,7 +97,7 @@ export async function caseDetail(
     if (!spec) throw new Error("An assignment names a requirement its case does not know.");
     return { requirement_name: spec.name, requirement_kind: spec.kind };
   };
-  const checks = await caseChecks(ctx.tx, loaded, asOf);
+  const checks = await caseChecks(ctx, loaded, asOf);
   const evidence = await evidenceItems(ctx, { caseId, state, asOf }, checks);
   // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
   const reader = asOf ? undefined : ctx.actor.id;

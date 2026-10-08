@@ -86,7 +86,7 @@ const expected: Record<
   "comment.deleted": commentChanged,
   "audit_package.generated": [packages],
   "audit_package.failed": [packages],
-  "check_run.completed": [theCase, previews],
+  "check_run.completed": [theCase, previews, projectProcesses],
   "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
 };
 

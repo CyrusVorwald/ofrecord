@@ -159,6 +159,21 @@ export const packageList = (projectId: string, caseId: string) =>
     "pages",
   );
 
+/** Each Check's figures on a process's cases, read at now, under the processes (A). */
+export const checkAccuracy = (projectId: string, processId: string) =>
+  queryOptions({
+    queryKey: keys.process(projectId, processId, "get-check-accuracy"),
+    queryFn: ({ signal }) =>
+      apiFetch("get-check-accuracy", { project_id: projectId, process_id: processId }, { signal }),
+  });
+/** A process's health, read at now, under the processes (A). */
+export const processHealth = (projectId: string, processId: string) =>
+  queryOptions({
+    queryKey: keys.process(projectId, processId, "get-process-health"),
+    queryFn: ({ signal }) =>
+      apiFetch("get-process-health", { project_id: projectId, process_id: processId }, { signal }),
+  });
+
 /** The Organization's settings: the check ceiling as set, with what unset means and what is in force. */
 export const organizationSettingsOptions = queryOptions({
   queryKey: keys.organizationSettings(),

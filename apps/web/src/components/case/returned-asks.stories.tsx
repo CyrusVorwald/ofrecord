@@ -79,6 +79,23 @@ export const TallySome: Story = {
   },
 };
 
+/** Read by anyone but the reviewer who returned it: the tally names the reviewer, as the read words it. */
+export const TallyToAnother: Story = {
+  name: "Tally, read by another",
+  args: {
+    detail: withAsks(
+      returnedAsks(["done", "to_do"], "Sentinel 1 of 2 things Ada Approver asked for were done."),
+    ),
+    requirementId: "budget",
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Sentinel 1 of 2 things Ada Approver asked for were done."),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/you asked for/)).toBeNull();
+  },
+};
+
 /** One return that reopened two requirements: a tally for each, named. */
 export const TwoReopened: Story = {
   name: "Two requirements reopened",

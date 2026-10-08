@@ -49,6 +49,7 @@ const result = (n: number, reviewer_sentences: string[]) => ({
   result: "concern" as const,
   requester_sentence: `Sentinel requester ${n}.`,
   reviewer_sentences,
+  track_record: `Sentinel track record ${n}.`,
 });
 
 const meta = {
@@ -145,7 +146,10 @@ export const DownloadLinkElsewhere: Story = {
   },
 };
 
-/** Each item's Check results in the engine's words, the override with them, and the advice once. */
+/**
+ * Each item's Check results in the engine's words, the override with them, each Check's track
+ * record after them, muted, and the advice once.
+ */
 export const WithResults: Story = {
   name: "With results",
   args: {
@@ -174,10 +178,18 @@ export const WithResults: Story = {
       "Sentinel Quoted amount found no concern.",
     ])
       await expect(canvas.getByText(sentence)).toBeVisible();
+    const record = canvas.getByText("Sentinel track record 2.");
+    await expect(record).toHaveClass("text-muted-foreground");
+    await expect(record.previousElementSibling).toHaveTextContent(
+      "Sentinel Riley Requester submitted despite this concern.",
+    );
     // An item with no result carries no list.
     await expect(canvas.getAllByRole("list", { name: "Checks" })).toHaveLength(2);
   },
 };
+
+/** A result beside the reader's own submission, which the read gives no track record. */
+const own = (n: number) => ({ ...result(n, [`Sentinel reviewer ${n}.`]), track_record: null });
 
 /**
  * To one asked to submit toward the requirement, its files' results and its own in the requester's
@@ -190,15 +202,17 @@ export const ForTheRequester: Story = {
     within: "documents",
     submitting: ["documents"],
     items: [
-      { ...old, checks: [result(1, ["Sentinel reviewer 1."])] },
-      { ...newer, checks: [result(2, ["Sentinel reviewer 2."])] },
+      { ...old, checks: [own(1)] },
+      { ...newer, checks: [own(2)] },
     ],
-    checks: [result(4, ["Sentinel reviewer 4."])],
+    checks: [own(4)],
   },
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText("Sentinel a check is advice.")).toHaveLength(1);
     await expect(canvas.getByText("Sentinel requester 2.")).toBeVisible();
     await expect(canvas.queryByText("Sentinel reviewer 2.")).toBeNull();
+    // The read leaves the track record out beside the reader's own submission.
+    await expect(canvas.queryByText(/Sentinel track record/)).toBeNull();
     const lists = canvas.getAllByRole("list", { name: "Checks" });
     await expect(lists[0]).toHaveClass("text-muted-foreground");
     await expect(lists.at(-1)).toHaveTextContent("Sentinel requester 4.");

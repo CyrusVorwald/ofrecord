@@ -30,9 +30,12 @@ export const keys = {
     params,
     paging,
   ],
-  /** One process as `get-process` reads it, under the Project's processes so a saved version reaches it. */
-  process: (projectId: string, processId: string) =>
-    ["processes", { project_id: projectId, process_id: processId }, "detail"] as const,
+  /**
+   * One process as `get-process` reads it, or another `read` of it, such as its figures (A), under
+   * the Project's processes so a saved version reaches it.
+   */
+  process: (projectId: string, processId: string, read = "detail") =>
+    ["processes", { project_id: projectId, process_id: processId }, read] as const,
   /** A draft's check, by the draft and its base, under the Project's processes so a saved version reaches it. */
   processCheck: (projectId: string, processId: string, definition: unknown, base: string | null) =>
     [

@@ -14,10 +14,12 @@ import {
   heldPrompt,
   heldSentence,
   overrideConfirmation,
+  provingSentence,
   requesterSentence,
   requesterSummary,
   reviewerSentences,
   type StoredRun,
+  trackRecordSentence,
 } from "./check-sentences.ts";
 import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
@@ -1506,6 +1508,9 @@ describe("how the engine writes", () => {
       requesterSummary(runs.slice(0, 1)),
       requesterSummary([]),
       CHECK_ADVICE,
+      trackRecordSentence({ hits: 0, scored: 0 }),
+      trackRecordSentence({ hits: 4, scored: 5 }),
+      provingSentence(60),
       unavailableSentence(),
       checkedFor([name.check, name.check]),
       ...runs.map(heldPrompt),
@@ -1581,7 +1586,9 @@ describe("how the engine writes", () => {
         [1, 3],
         [1, 1],
         [0, 1],
-      ].map(([m, n]) => askTally(m as number, n as number)),
+      ].flatMap(([m, n]) =>
+        [true, false].map((you) => askTally(name.actor, you, m as number, n as number)),
+      ),
     ].filter((s): s is string => s !== null);
     expectWritten(sentences, [...sampleNames, "Vendor"]);
   });

@@ -26,7 +26,11 @@ export interface TableGrant {
 export const tableGrants = {
   organizations: { policy: "self", update: [], delete: false },
   /** Read in every visible Organization, written in the home one only (policies.ts). */
-  organization_settings: { policy: "organization", update: ["checks_ceiling"], delete: false },
+  organization_settings: {
+    policy: "organization",
+    update: ["checks_ceiling", "profile_ceiling_seen"],
+    delete: false,
+  },
   projects: {
     policy: "home",
     update: ["next_case_number", "name", "archived_at"],

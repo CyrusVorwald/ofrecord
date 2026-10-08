@@ -421,6 +421,7 @@ export const OwnChecks: Story = {
             result: "concern",
             requester_sentence: "Sentinel give a reason.",
             reviewer_sentences: ["Sentinel Reason given found a concern."],
+            track_record: "Sentinel no track record yet.",
           },
         ],
       },

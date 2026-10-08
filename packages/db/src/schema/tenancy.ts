@@ -146,7 +146,8 @@ export function constraints<T extends Constrained>(table: string, t: T) {
 
 /**
  * An Organization's settings (A): one row at most, written the first time one is set. A null
- * setting, like no row, means the deployment's default for it.
+ * setting, like no row, means the deployment's default for it. `profile_ceiling_seen` is the
+ * profile's check ceiling the Organization was last told of, which the System records.
  */
 export const organizationSettings = pgTable(
   "organization_settings",
@@ -154,13 +155,19 @@ export const organizationSettings = pgTable(
     id: id(),
     organizationId: organizationId(),
     checksCeiling: text("checks_ceiling", { enum: checksCeilings }),
+    profileCeilingSeen: text("profile_ceiling_seen", { enum: checksCeilings }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
   (t) => {
     const c = constraints("organization_settings", t);
-    return [...c.scoped(), c.unique(t.organizationId), c.oneOf(t.checksCeiling, checksCeilings)];
+    return [
+      ...c.scoped(),
+      c.unique(t.organizationId),
+      c.oneOf(t.checksCeiling, checksCeilings),
+      c.oneOf(t.profileCeilingSeen, checksCeilings),
+    ];
   },
 );
 

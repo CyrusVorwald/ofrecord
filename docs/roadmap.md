@@ -4,7 +4,7 @@ Capabilities beyond Phase 1, one or two lines each, so their requirements are no
 
 ## Assisted submission
 
-A slice of its own, marked A in the specifications. It follows work package 12 of the [Phase 1 plan](phase-1-plan.md) and precedes Phase 2. It is not part of Phase 3's AI work, since it needs none of it. Specification: [Assisted submission](assisted-submission.md). Work packages: [Assisted submission plan](assisted-submission-plan.md).
+A slice of its own, marked A in the specifications, which shipped after work package 12 of the [Phase 1 plan](phase-1-plan.md) and before Phase 2; its follow-ups are in its plan. It is not part of Phase 3's AI work, since it needs none of it. Specification: [Assisted submission](assisted-submission.md). Work packages: [Assisted submission plan](assisted-submission-plan.md).
 
 - Checks: typed questions a Process author attaches to a Form, a document type, or a Requirement, answered by a model while the requester is on the page, stored, and shown to the reviewer beside the Evidence.
 - The dial per Check (advise, require, decide) under a ceiling the deployment profile sets; `decide` on submission and acknowledgement Requirements only.

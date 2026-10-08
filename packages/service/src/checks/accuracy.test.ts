@@ -1,19 +1,13 @@
 import { canonical } from "@ofrecord/engine";
 import type { AnswerInput } from "@ofrecord/ports";
 import { scriptedModel } from "@ofrecord/ports/testing";
-import type { HeldCheck, ProcessDefinition } from "@ofrecord/schemas";
+import type { CaseDetail, HeldCheck, ProcessDefinition } from "@ofrecord/schemas";
 import type { getCheckAccuracy } from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { one } from "../session/index.ts";
-import {
-  bindQuote,
-  purchaseWithChecks,
-  sampledText,
-  terms,
-  yesNoCheck,
-} from "../testing/checks.ts";
+import { purchaseWithChecks, sampledText, terms, yesNoCheck } from "../testing/checks.ts";
 import {
   createHarness,
   failure,
@@ -58,14 +52,13 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
       confidence: 0.9,
     };
   };
-  const model = scriptedModel({
-    answers: {
-      "docs-signed": says(/unsigned/),
-      "quote-dated": says(/undated/),
-      "terms-signed": choice(/unsigned/),
-      "terms-dated": choice(/undated/),
-    },
-  });
+  const answers = {
+    "docs-signed": says(/unsigned/),
+    "quote-dated": says(/undated/),
+    "terms-signed": choice(/unsigned/),
+    "terms-dated": choice(/undated/),
+  };
+  const model = scriptedModel({ answers });
 
   const accuracy = (person: Person, extra: Record<string, unknown> = {}) =>
     h.run<Accuracy>("get-check-accuracy", person, {
@@ -76,22 +69,23 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
     });
   const ofCheck = (a: Accuracy, id: string) => a.checks.find((c) => c.check_id === id);
 
-  /** A case with `text` on its quote and a justification, its quote checked. */
-  const ready = async (text: string) => {
-    const caseId = (await h.startPurchase({ amount: "100" })).case.id;
-    await bindQuote(h, caseId, text);
-    const { versionIds } = await h.seedDocument({
-      name: "Justification",
-      typeSlug: "justification",
-      projectId,
-    });
-    await h.run("add-evidence", "requester", {
-      project_id: projectId,
-      case_id: caseId,
-      kind: "document",
-      document_version_id: versionIds[0],
-      requirement_id: "documents",
-    });
+  /** A case `by` started with `text` on its quote and a justification, its quote checked. */
+  const ready = async (text: string, by: Person = "requester") => {
+    const caseId = (await h.startPurchase({ amount: "100", by })).case.id;
+    const files = [
+      { name: "Quote", typeSlug: "quote", text },
+      { name: "Justification", typeSlug: "justification" },
+    ];
+    for (const file of files) {
+      const { versionIds } = await h.seedDocument({ ...file, projectId, by });
+      await h.run("add-evidence", by, {
+        project_id: projectId,
+        case_id: caseId,
+        kind: "document",
+        document_version_id: versionIds[0],
+        requirement_id: "documents",
+      });
+    }
     await h.drain();
     return caseId;
   };
@@ -258,12 +252,18 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
     });
   });
 
-  it("counts a result the sample hides as hidden, then scores it once a person decides", async () => {
+  it("counts a result the sample hides as hidden, with no track record, then scores it once a person decides", async () => {
     expect(ofCheck(await accuracy("admin"), "terms-signed")).toMatchObject({
       setting: "decide",
-      proving: true,
+      proving: "This check is sampled at half until 60 of its runs are scored.",
       figures: { runs: { clear: 0, hidden: 1 }, hits: 0, from_sample: 0 },
     });
+    const hidden = await h.run<CaseDetail>("get-case", "reviewer", {
+      project_id: projectId,
+      case_id: hiddenCase,
+    });
+    const run = hidden.evidence.flatMap((e) => e.checks).find((c) => c.check_id === "terms-signed");
+    expect(run).toMatchObject({ result: null, track_record: null });
     h.clock.advance(60_000);
     await h.decide("reviewer", hiddenCase, "terms", "Acknowledge");
     h.clock.advance(60_000);
@@ -343,5 +343,36 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
     expect((await findings(deciding)).map((f) => f.message)).toContain(
       "Quote signed is set to decide but has 5 scored submissions.",
     );
+  });
+
+  it("gives each shown run its own model's track record, the same to every reader, and none beside the requester's own submission", async () => {
+    const results = async (person: Person, caseId: string, id: string) =>
+      (
+        await h.run<CaseDetail>("get-case", person, { project_id: projectId, case_id: caseId })
+      ).evidence
+        .flatMap((e) => e.checks)
+        .filter((c) => c.check_id === id)
+        .map((c) => c.track_record);
+    const accepted = await submitted(SIGNED);
+    await approve(accepted);
+    // Checked under the first model, then again under a second, whose run supersedes the first.
+    const own = await ready(SIGNED);
+    h.useModel(scriptedModel({ answers, describe: { model: { name: "second", version: "2" } } }));
+    const again = { project_id: projectId, case_id: own, requirement_id: "documents" };
+    await h.run("run-checks", "requester", again);
+    h.useModel(model);
+    const now = { as_of: h.clock.now().toISOString() };
+    const first = ofCheck(await accuracy("admin", now), "docs-signed")?.by_model.find(
+      (m) => m.model_name === "scripted",
+    )?.figures;
+    const scored = (first?.hits ?? 0) + (first?.misses ?? 0) + (first?.false_alarms ?? 0);
+    const line = `Reviewers agreed with this check in ${first?.hits} of ${scored} scored runs.`;
+    expect(scored).toBeGreaterThan(0);
+    expect(await results("reviewer", accepted, "docs-signed")).toEqual([line]);
+    expect(await results("approver", accepted, "docs-signed")).toEqual([line]);
+    expect(await results("reviewer", own, "docs-signed")).toEqual([
+      "This check has no track record yet.",
+    ]);
+    expect(await results("requester", own, "docs-signed")).toEqual([null]);
   });
 });

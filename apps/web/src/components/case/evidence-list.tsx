@@ -160,7 +160,8 @@ function EvidenceRow({
 
 /**
  * Each Check's newest result: the requester's sentence to one who submits it, none when it is
- * clear, else the reviewer's sentences; muted beside a replaced item.
+ * clear, else the reviewer's sentences and, muted, the Check's track record when the read carries
+ * it; muted beside a replaced item.
  */
 function CheckResults({ checks, requester, muted = false }: Results) {
   const said = checks.filter((c) => !requester || c.requester_sentence);
@@ -175,6 +176,7 @@ function CheckResults({ checks, requester, muted = false }: Results) {
           {(requester ? [c.requester_sentence] : c.reviewer_sentences).map((sentence) => (
             <span key={sentence}>{sentence}</span>
           ))}
+          {c.track_record && <span className="text-muted-foreground">{c.track_record}</span>}
         </li>
       ))}
     </ul>

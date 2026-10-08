@@ -337,10 +337,21 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await as(fx.A.admin).insert("sessions", rowOf.session(fx.B))).toBe("42501");
   });
 
-  it("lets a worker session read jobs and events across Organizations and nothing else", async () => {
+  it("lets a worker session read jobs, events, and Organizations' settings across Organizations, and nothing else", async () => {
     const s = { worker: true };
     expect(await visibleIds("jobs", s)).toEqual(all("jobs"));
     expect(await visibleIds("events", s)).toEqual(all("events"));
+    expect(await visibleIds("organizations", s)).toEqual(all("organizations"));
+    expect(await visibleIds("organization_settings", s)).toEqual(all("organization_settings"));
+    const settings = fx.rows.find((r) => r.table === "organization_settings")?.id;
+    expect(
+      (
+        await as(s).query(
+          "UPDATE organization_settings SET profile_ceiling_seen = 'off' WHERE id = $1",
+          [settings],
+        )
+      ).rowCount,
+    ).toBe(0);
     expect(await visibleIds("cases", s)).toEqual([]);
     expect(await visibleIds("audit_events", s)).toEqual([]);
     const job = fx.B.projects[0].openJobId;
@@ -399,11 +410,10 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
   it("lets an Organization alone set its settings, and no other Organization change them", async () => {
     const row = (org: { id: string }) =>
       fx.rows.find((r) => r.table === "organization_settings" && r.organizationId === org.id)?.id;
-    const set = (session: Session, id: string | undefined) =>
-      as(session).query(`UPDATE organization_settings SET checks_ceiling = 'off' WHERE id = $1`, [
-        id,
-      ]);
+    const set = (session: Session, id: string | undefined, column = "checks_ceiling") =>
+      as(session).query(`UPDATE organization_settings SET ${column} = 'off' WHERE id = $1`, [id]);
     expect((await set(fx.A.admin, row(fx.B))).rowCount).toBe(0);
+    expect((await set(fx.A.admin, row(fx.B), "profile_ceiling_seen")).rowCount).toBe(0);
     expect(
       await as(fx.A.admin).insert("organization_settings", {
         id: uuidv7(),
@@ -415,9 +425,10 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     const own = await as(fx.A.admin).tx(
       async (c) =>
         (
-          await c.query(`UPDATE organization_settings SET checks_ceiling = NULL WHERE id = $1`, [
-            row(fx.A),
-          ])
+          await c.query(
+            `UPDATE organization_settings SET checks_ceiling = NULL, profile_ceiling_seen = 'decide' WHERE id = $1`,
+            [row(fx.A)],
+          )
         ).rowCount,
       { commit: false },
     );

@@ -27,6 +27,7 @@ import {
 import { commandOperations } from "./cases/command.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
+import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
 import { commentOperations } from "./comments/index.ts";
 import { unreadOperations } from "./comments/unread.ts";
@@ -110,8 +111,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     worker: (extra: Partial<Omit<WorkerOptions, keyof ServiceDeps>> = {}) =>
       createWorker({ ...options, ...extra, kinds: { ...jobKinds, ...(extra.kinds ?? {}) } }),
     /** Creates an Organization with its System Actor, built-in Roles, Party Object, first Project, and Admin. */
-    createOrganization: (input: Omit<CreateOrganizationInput, "now">) =>
-      createOrganization(db, { ...input, now: clock.now() }),
+    createOrganization: (input: Omit<CreateOrganizationInput, "now" | "ceilingSeen">) =>
+      createOrganization(db, { ...input, now: clock.now(), ceilingSeen: offeredCeiling(options) }),
     /** Invites a Member; an active one is told of waiting work at the clock's time. */
     createMember: (session: BoundSession, input: Omit<MemberInput, "now">) =>
       createMember(db, session, { ...input, now: clock.now() }),

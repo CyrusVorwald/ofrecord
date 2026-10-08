@@ -44,13 +44,17 @@ const standings: Record<AskStanding, string> = {
 export const askStandingSentence = (standing: AskStanding, ask: string): string =>
   `${standings[standing]}: ${ask}`;
 
-/** The reviewer's line once the requester submitted again: how many of `n` asks were done. */
-export function askTally(done: number, n: number): string {
+/**
+ * The line on a resubmission: how many of `n` asks `person` named were done, "you" when `you`, to
+ * the reviewer who returned it, as the lead names them.
+ */
+export function askTally(person: string, you: boolean, done: number, n: number): string {
+  const who = you ? "you" : person;
   if (n === 1)
     return done === 1
-      ? "The thing you asked for was done."
-      : "The thing you asked for was not done.";
+      ? `The thing ${who} asked for was done.`
+      : `The thing ${who} asked for was not done.`;
   return done === n
-    ? `All ${n} things you asked for were done.`
-    : `${done} of ${n} things you asked for were done.`;
+    ? `All ${n} things ${who} asked for were done.`
+    : `${done} of ${n} things ${who} asked for were done.`;
 }

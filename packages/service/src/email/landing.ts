@@ -26,9 +26,10 @@ import { linkLife, type Resolved, type ResolvedLink } from "../auth/magic-links.
 import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
-import { loadCase } from "../cases/load-state.ts";
+import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { type CaseHeading, caseFacts, readCaseHeading } from "../cases/summary.ts";
+import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
 import { heldCheck, holds, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
@@ -134,6 +135,12 @@ export interface LandingView {
    * the submit, if it would; null for another kind, or when none has run.
    */
   checks: { summary: string; items: { run: CheckRunView; held: HeldCheck | null }[] } | null;
+  /**
+   * What a Return may ask the requester to fix, named by hand (A; docs/assisted-submission.md,
+   * Return asks): the candidates of the Requirements the Outcomes that return reopen, each once,
+   * with its sentence and the Outcomes it belongs to; null without `returnAsks` or a candidate.
+   */
+  asks: { candidates: (Pick<Candidate, "about" | "text"> & { outcomes: string[] })[] } | null;
   signIn: {
     required: boolean;
     satisfied: boolean;
@@ -332,6 +339,7 @@ export async function emailLanding(
       ...(await latestThreads(tx, link.caseId, now)),
       mayComment: ctx.permissions.project(link.projectId).has("project.write"),
       checks: await submissionChecks(ctx, link, requirement.kind),
+      asks: await namedAsks(ctx, loaded, link.requirementId, outcomes),
       ...(cannotDecide ? { cannotDecide } : {}),
       signIn: {
         required,
@@ -369,6 +377,29 @@ async function submissionChecks(
     : null;
 }
 
+/** A decision tried for the page alone, which records nothing. */
+const TRIED = "00000000-0000-7000-8000-000000000000";
+
+/** What a Return from the page may ask for: the candidates of the Requirements each returning Outcome reopens. */
+async function namedAsks(
+  ctx: OperationContext,
+  loaded: LoadedCase,
+  requirementId: string,
+  outcomes: RequirementEvaluation["outcomes"],
+): Promise<LandingView["asks"]> {
+  if (!loaded.definition.returnAsks) return null;
+  const found = new Map<string, NonNullable<LandingView["asks"]>["candidates"][number]>();
+  for (const { name } of outcomes.filter((o) => o.effect === "returns")) {
+    const tried = { requirementId, decisionId: TRIED, outcome: name, rationale: "-" };
+    const reopened = reopenedBy(ctx, loaded, { command: "decide", ...tried });
+    const list = await candidates(ctx.tx, loaded, Array.isArray(reopened) ? reopened : []);
+    for (const { key, about, text } of list) {
+      found.set(key, { about, text, outcomes: [...(found.get(key)?.outcomes ?? []), name] });
+    }
+  }
+  return found.size ? { candidates: [...found.values()] } : null;
+}
+
 /**
  * The explanation less the sentences the page shows on their own. Each sentence goes wherever it
  * stands, and the spaces left behind collapse to one and trim.
@@ -398,7 +429,7 @@ function whyNot(
     {
       command: "decide",
       requirementId: requirement.id,
-      decisionId: "00000000-0000-7000-8000-000000000000",
+      decisionId: TRIED,
       outcome: outcome?.name ?? "",
       rationale: "-",
     },

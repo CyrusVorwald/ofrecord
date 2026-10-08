@@ -26,10 +26,12 @@ export {
   heldSentence,
   overrideConfirmation,
   overrideSentence,
+  provingSentence,
   requesterSentence,
   requesterSummary,
   reviewerSentences,
   type StoredRun,
+  trackRecordSentence,
 } from "./check-sentences.ts";
 export { commandAuthority } from "./commands/context.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";

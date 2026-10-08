@@ -357,6 +357,19 @@ describe.skipIf(!hasDatabase())("proving", () => {
       requirement_id: "terms",
     });
     expect(provingChecks).not.toHaveBeenCalled();
+    // Sixty-one scored, and the track record, like proving, reads the newest 60.
+    await h.run("close-case", "admin", {
+      project_id: projectId,
+      case_id: proven.case_id,
+      reason: "Done.",
+    });
+    const read = await h.run<CaseDetail>("get-case", "admin", {
+      project_id: projectId,
+      case_id: proven.case_id,
+    });
+    expect(read.evidence.flatMap((e) => e.checks).map((c) => c.track_record)).toContain(
+      "Reviewers agreed with this check in 60 of 60 scored runs.",
+    );
 
     // A new model version starts proving again, and its runs name it.
     h.useModel(answersOnTerms(2));

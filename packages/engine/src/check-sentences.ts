@@ -198,6 +198,16 @@ export function reviewerSentences(run: StoredRun): string[] {
   ];
 }
 
+/** The reviewer's line on a Check's record under the run's model and track: how often reviewers agreed. */
+export const trackRecordSentence = ({ hits, scored }: { hits: number; scored: number }): string =>
+  scored === 0
+    ? "This check has no track record yet."
+    : `Reviewers agreed with this check in ${hits} of ${scored} scored runs.`;
+
+/** Under a deciding Check's figures while it is proving (Sampling, Proving). */
+export const provingSentence = (scored: number): string =>
+  `This check is sampled at half until ${scored} of its runs are scored.`;
+
 /** The line above the submit button: how many concerns a reviewer may send back, or none. */
 export function requesterSummary(runs: StoredRun[]): string {
   const n = runs.filter((r) => r.result === "concern").length;

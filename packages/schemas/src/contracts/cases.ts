@@ -148,6 +148,12 @@ export const EvidenceCheck = z
     result: z.enum(checkRunResults).nullable(),
     requester_sentence: z.string().nullable(),
     reviewer_sentences: z.array(z.string()),
+    /**
+     * The engine's line on how often reviewers agreed with the Check over its newest 60 scored runs
+     * under the run's own adapter, model, and track, counted over every Case so every reader reads
+     * the same figures; null for a hidden result and beside the reader's own submission.
+     */
+    track_record: z.string().nullable(),
   })
   .meta({ id: "EvidenceCheck" });
 export type EvidenceCheck = z.infer<typeof EvidenceCheck>;

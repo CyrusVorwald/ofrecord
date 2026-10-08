@@ -44,6 +44,22 @@ export function formatAge(instant: string, now: Date = new Date()): string {
   return `${Math.floor(days / 365)}y`;
 }
 
+/**
+ * A share as a whole percent, "80%", never 0% or 100% unless exactly that ("under 1%", "over
+ * 99%"); "None" where nothing was measured.
+ */
+export function formatShare(share: number | null): string {
+  if (share === null) return "None";
+  const percent = Math.round(share * 100);
+  if (percent === 0 && share > 0) return "under 1%";
+  return percent === 100 && share < 1 ? "over 99%" : `${percent}%`;
+}
+/** Hours to a tenth with their unit, as a list, "12.5 h and 40 h"; "None" where nothing was measured. */
+export const formatHours = (...hours: (number | null)[]): string =>
+  hours.includes(null)
+    ? "None"
+    : new Intl.ListFormat("en").format(hours.map((h) => `${Math.round((h ?? 0) * 10) / 10} h`));
+
 /** A number of two digits, as a time's parts are written. */
 export const two = (n: number) => String(n).padStart(2, "0");
 /** "3 May 2026, 14:05 UTC": a day and the time to the minute, as the engine's `formatDateTime`. */
