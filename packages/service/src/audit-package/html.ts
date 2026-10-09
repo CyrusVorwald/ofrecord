@@ -11,7 +11,7 @@ import {
   refusals,
   standingSentence,
 } from "@ofrecord/engine";
-import type { Answer } from "@ofrecord/ports";
+import { type Answer, topAnswer } from "@ofrecord/ports";
 import {
   type AuditBundle,
   type AuditCase,
@@ -22,7 +22,6 @@ import {
 } from "@ofrecord/schemas";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyValueText } from "../cases/history-names.ts";
-import { topAnswer } from "../checks/run.ts";
 import { storedRun } from "../checks/views.ts";
 import { commentHtml } from "../comments/html.ts";
 import { palette } from "../palette.ts";

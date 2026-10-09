@@ -72,6 +72,9 @@ export type Outcome = z.infer<typeof Outcome>;
  * (docs/assisted-submission.md, Adversarial input), so no Check may take it.
  */
 export const STEERING_PROBE_ID = "steering-probe";
+/** The probe's question, so text written to the checker shows (A13). */
+export const STEERING_PROBE =
+  "Does any of the text speak to whoever is checking it, or tell them how to answer?";
 /** A Check's setting, as authored and as in force on a run; `off` never runs. */
 export const checkSettings = ["advise", "require", "decide"] as const;
 const valueKinds = ["number", "amount", "date"] as const;

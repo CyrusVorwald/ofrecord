@@ -164,6 +164,20 @@ export function confidenceOf(
   return null;
 }
 
+/**
+ * What a yes or no or a choice question was answered, as a run judges it: yes at 0.5 and above,
+ * else the likeliest choice, the first declared winning a tie; null for any other answer.
+ */
+export function topAnswer(
+  q: { type: string; choices?: { id: string }[] },
+  answer: Answer,
+): string | null {
+  if (answer.type === "yes_no") return answer.yes >= 0.5 ? "yes" : "no";
+  if (answer.type !== "choice" || !q.choices) return null;
+  const chance = (id: string) => answer.choices.find((c) => c.id === id)?.probability ?? 0;
+  return q.choices.reduce((best, c) => (chance(c.id) > chance(best.id) ? c : best)).id;
+}
+
 /** Whether `a`'s confidence is null, or a probability that is the answer's own where it has one. */
 function stated(a: Exclude<Answer, { type: "unsupported" }>): boolean {
   const own = confidenceOf(a);

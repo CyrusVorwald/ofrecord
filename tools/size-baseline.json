@@ -16,8 +16,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2369,
-      "reason": "ADR 0009 M2: the loader builds jev and claude behind the allowed-service list, each key trimmed, claude by key or by federation from one table of its five ANTHROPIC_ settings, 2369 lines (+34)"
+      "lines": 2650,
+      "reason": "ADR 0009 M3: the evaluation harness, a set checked against the port's limits and its own question, split by scenario group, Wilson and grouped-bootstrap intervals, the bound read at each interval's cautious end, and the printed entry, the model taken from loadProfile, 2650 lines (+281)"
     },
     "@ofrecord/db": {
       "lines": 2477,
@@ -28,16 +28,16 @@
       "reason": "assisted submission A8b: the track record and proving sentences and the tally that names the reviewer, 5271 lines (+9)"
     },
     "@ofrecord/ports": {
-      "lines": 414,
-      "reason": "ADR 0009 M2: boundedFetch moved from endpoint for endpoint, jev, and claude, visibleText for the state both send, the refused error, and confidenceOf's empty choice, 414 lines (+47)"
+      "lines": 423,
+      "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5443,
-      "reason": "ADR 0009 M2: refused among a check run's unavailable reasons, 5443 lines (+1)"
+      "lines": 5445,
+      "reason": "ADR 0009 M3: STEERING_PROBE moves here from the service, so the harness asks the probe a run asks, 5445 lines (+2)"
     },
     "@ofrecord/service": {
-      "lines": 18366,
-      "reason": "ADR 0009 M2: a refusal stored as could not run, refused, and never asked again, 18366 lines (+2)"
+      "lines": 18359,
+      "reason": "ADR 0009 M3: topAnswer and STEERING_PROBE move to ports and schemas, 18359 lines (-7)"
     },
     "@ofrecord/ui": {
       "lines": 3184,

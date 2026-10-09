@@ -12,6 +12,7 @@
     "openapi:write": "node src/openapi-write.ts",
     "create-organization": "node src/create-organization.ts",
     "seed": "node src/seed.ts",
+    "evaluate": "node src/evaluate.ts",
     "render": "vitest run src/page-styles.test.ts --update"
   },
   "dependencies": {
