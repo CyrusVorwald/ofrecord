@@ -115,7 +115,7 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `MODEL_DECISIONS_URL` (A) | unset; required when `model_decisions` is `endpoint`, and https outside `dev` | the `endpoint` adapter, with the secret `model-decisions-key` |
 | `OFRECORD_SECRET_JEV_KEY` (A) | unset | the `jev` adapter, as the secret `jev-key` |
 | `OFRECORD_SECRET_ANTHROPIC_KEY` (A) | unset | the `claude` adapter, as the secret `anthropic-key`, when its entry names `key` |
-| `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_AUDIENCE` (A) | unset; required when the `claude` entry names `federation` | the `claude` adapter's token exchange |
+| `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_AUDIENCE` (A) | unset; required when the `claude` entry names `federation`; `ANTHROPIC_WORKSPACE_ID` alone is read with `key` too, for a key scoped to a person | the `claude` adapter's token exchange, and the workspace a key names |
 | `CHROMIUM_PATH` | unset: the headless shell `playwright-core install` placed in its cache (playwright-core never downloads a browser itself) | the Chromium PDF renderer; points at the image's headless shell |
 
 ### Signed URLs in the local adapter

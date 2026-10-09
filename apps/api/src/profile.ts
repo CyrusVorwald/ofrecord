@@ -155,7 +155,12 @@ const buildModel = (l: Loading, kms: KmsPort) =>
       const credentials =
         "credentials" in entry && entry.credentials === "federation"
           ? federation(l.settings)
-          : { key: (await kms.getSecret("anthropic-key")).trim() };
+          : {
+              key: (await kms.getSecret("anthropic-key")).trim(),
+              ...(l.settings.ANTHROPIC_WORKSPACE_ID && {
+                workspaceId: l.settings.ANTHROPIC_WORKSPACE_ID,
+              }),
+            };
       return (await claudeModel({ credentials })) ?? {};
     },
     fixture: () => fixtureModel({ source: resolve(repoRoot, "dev/model-answers.json") }),

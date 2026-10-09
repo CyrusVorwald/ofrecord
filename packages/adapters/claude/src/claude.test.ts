@@ -1,10 +1,11 @@
 /**
  * The `claude` adapter against a stub of the Messages API, its token exchange, and Google Cloud's
- * metadata server. Its replies (fixtures/replies.ts) are drafted from Anthropic's documentation of
- * 2026-10-08 and 09, not recorded, since no key is held; they are to be replaced from the first live
- * call. The stub serves a scenario by the first path segment: `/<scenario>/v1/messages`. The system
- * text and the schema are held by a snapshot, which `pnpm --filter @ofrecord/adapter-claude exec
- * vitest run -u` rewrites; a change to either raises the adapter's version.
+ * metadata server. Its replies (fixtures/replies.ts) take the envelope of calls recorded on
+ * 2026-10-09; the stops, model, region, and errors no key produces on demand are drafted from
+ * Anthropic's documentation. The stub serves a scenario by the first path segment:
+ * `/<scenario>/v1/messages`. The system text and the schema are held by a snapshot, which `pnpm
+ * --filter @ofrecord/adapter-claude exec vitest run -u` rewrites; a change to either raises the
+ * adapter's version.
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,7 +13,7 @@ import { inspect } from "node:util";
 import { type AnswerInput, isPortError, type ModelPort, type Question } from "@ofrecord/ports";
 import { modelDecisionsContract, type SentRequest } from "@ofrecord/ports/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { replies, token } from "./fixtures/replies.ts";
+import { errorBody, replies, token } from "./fixtures/replies.ts";
 import { claudeModel } from "./index.ts";
 
 const KEY = "fake-anthropic-key-7d1f";
@@ -48,7 +49,7 @@ function exchanged(scenario: string): [number, string] | null {
 function answered(scenario: string): [number, string] | null {
   if (scenario === "stall") return null;
   const status = /^status-(\d+)$/.exec(scenario)?.[1];
-  if (status) return [Number(status), `{"error":"${KEY} MARK-77"}`];
+  if (status) return [Number(status), JSON.stringify(errorBody(Number(status), `${KEY} MARK-77`))];
   if (scenario === "garbled") return [200, "{ not json MARK-77"];
   return [200, JSON.stringify(replies[scenario] ?? replies.clear)];
 }
@@ -94,8 +95,13 @@ const ready = (model: ModelPort | null) => {
   if (!model?.answer || !model.describe) throw new Error("The claude adapter did not build.");
   return model as Required<ModelPort>;
 };
-const keyed = async (scenario = "") =>
-  ready(await claudeModel({ credentials: { key: KEY }, url: at(scenario) }));
+const keyed = async (more: string | { workspaceId: string } = "") =>
+  ready(
+    await claudeModel({
+      credentials: { key: KEY, ...(typeof more === "string" ? {} : more) },
+      url: at(typeof more === "string" ? more : ""),
+    }),
+  );
 const federated = (scenario = "", meta = "", log?: (m: string) => void) =>
   claudeModel({
     credentials: { federation },
@@ -256,7 +262,7 @@ describe("claude model", () => {
         { id: "signed", type: "yes_no", yes: 0.08, confidence: null },
       ],
       model: { name: "claude-haiku-5-5", version: "a1" },
-      usage: { inputUnits: 731, outputUnits: 96 },
+      usage: { inputUnits: 1328, outputUnits: 51 },
       latencyMs: out.latencyMs,
     });
   });
@@ -400,11 +406,14 @@ describe("claude model", () => {
     );
   });
 
-  it("sends the key as x-api-key, or the token as a bearer, never both", async () => {
+  it("sends the key as x-api-key, with the workspace it names, or the token as a bearer, never both", async () => {
     await (await keyed()).answer(input);
+    await (await keyed({ workspaceId: "wrkspc_01" })).answer(input);
     await ready(await federated()).answer(input);
-    const [byKey, byToken] = messages().map((r) => r.headers);
+    const [byKey, byScoped, byToken] = messages().map((r) => r.headers);
     expect([byKey?.["x-api-key"], byKey?.authorization]).toEqual([KEY, undefined]);
+    expect(byKey?.["anthropic-workspace-id"]).toBeUndefined();
+    expect(byScoped?.["anthropic-workspace-id"]).toBe("wrkspc_01");
     expect([byToken?.["x-api-key"], byToken?.authorization]).toEqual([
       undefined,
       `Bearer ${TOKEN}`,

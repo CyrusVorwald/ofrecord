@@ -454,8 +454,12 @@ describe("typed decisions per shape (A)", () => {
     const sent = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 500 }));
     onTestFinished(() => void sent.mockRestore());
     const padded = { OFRECORD_SECRET_JEV_KEY: " j\n", OFRECORD_SECRET_ANTHROPIC_KEY: "a\n" };
-    for (const model of ["jev", "claude"]) {
-      const { ports } = await load("saas", await file("saas", "saas", model), padded);
+    const scoped = { ...padded, ANTHROPIC_WORKSPACE_ID: "wrkspc_01" };
+    for (const [model, settings] of [
+      ["jev", padded],
+      ["claude", scoped],
+    ] as const) {
+      const { ports } = await load("saas", await file("saas", "saas", model), settings);
       const question = { id: "q", question: "Is it signed?", type: "yes_no" as const };
       await ports.model
         .answer?.({ state: [], questions: [question], timeoutMs: 1000 })
@@ -463,6 +467,7 @@ describe("typed decisions per shape (A)", () => {
     }
     const headers = sent.mock.calls.map(([, init]) => init?.headers as Record<string, string>);
     expect(headers.map((h) => h.Authorization ?? h["x-api-key"])).toEqual(["Bearer j", "a"]);
+    expect(headers.map((h) => h["anthropic-workspace-id"])).toEqual([undefined, "wrkspc_01"]);
   });
 
   it("starts with typed decisions absent when claude's token exchange fails at startup", async () => {

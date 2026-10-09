@@ -255,8 +255,8 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
   const { model } = asking.description;
   const asked = { ...run, inputs, questions, model_name: model.name, model_version: model.version };
   const started = performance.now();
+  const timeoutMs = asking.timeoutMs;
   try {
-    const timeoutMs = asking.timeoutMs;
     const output = await withinLimit(
       asking.model.answer({ state, questions, timeoutMs }),
       timeoutMs,
@@ -273,14 +273,17 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
       latency_ms: output.latencyMs,
     };
   } catch (error) {
-    // Input outside the port's limits is the service's own fault, and is never stored.
-    if (!isPortError(error) || isPortError(error, "invalid_input")) throw error;
-    const reason =
-      error.code === "timeout" || error.code === "refused" ? error.code : "model_error";
-    return {
-      ...asked,
-      unavailable_reason: reason,
-      latency_ms: Math.round(performance.now() - started),
-    };
+    return { ...asked, ...couldNotRun(error, timeoutMs, started) };
   }
+}
+
+/** Why a call failed and how long it took, or the error again when it was the service's own. */
+function couldNotRun(error: unknown, timeoutMs: number, started: number) {
+  // Input outside the port's limits is the service's own fault, and is never stored.
+  if (!isPortError(error) || isPortError(error, "invalid_input")) throw error;
+  const reason: NewRun["unavailable_reason"] =
+    error.code === "timeout" || error.code === "refused" ? error.code : "model_error";
+  // A call cut at the limit took the limit; a timer can read a millisecond short of it.
+  const latency_ms = reason === "timeout" ? timeoutMs : Math.round(performance.now() - started);
+  return { unavailable_reason: reason, latency_ms };
 }

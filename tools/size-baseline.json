@@ -16,8 +16,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2663,
-      "reason": "The evaluation bound gains coverage, false alarms, and steered answers, read one-sided, 2663 lines (+13)"
+      "lines": 2668,
+      "reason": "The workspace id passed on the key path, 2668 lines (+5)"
     },
     "@ofrecord/db": {
       "lines": 2477,
@@ -60,8 +60,8 @@
       "reason": "ADR 0009 M2: the jev adapter over /v1/systemone, nouls, choices divided by their sum, scores from the most likely level, questions by their place in the call, and no call for the steering probe alone, 149 lines (new)"
     },
     "@ofrecord/adapter-claude": {
-      "lines": 250,
-      "reason": "ADR 0009 M2: the claude adapter over the Messages API, its fixed system text and schema, questions by their place in the call, a refusal as refused, and the key or workload identity federation with one shared renewal, 250 lines (new)"
+      "lines": 254,
+      "reason": "A key scoped to a person names its workspace, 254 lines (+4)"
     }
   }
 }

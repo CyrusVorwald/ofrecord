@@ -10,8 +10,11 @@ interface Federation {
   audience: string;
 }
 
-/** The secret `anthropic-key`, or the settings to exchange an identity token for an access token. */
-export type Credentials = { key: string } | { federation: Federation };
+/**
+ * The secret `anthropic-key`, with the workspace a key scoped to a person must name, or the
+ * settings to exchange an identity token for an access token.
+ */
+export type Credentials = { key: string; workspaceId?: string } | { federation: Federation };
 
 /** The call's abort signal and the time limit its messages name. */
 export const limit = (timeoutMs: number) => ({ timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
@@ -71,7 +74,11 @@ export function authenticator(
   { base, metadataUrl }: { base: string; metadataUrl: string },
 ): Authenticate {
   if ("key" in credentials) {
-    const headers = { "x-api-key": credentials.key };
+    const { key, workspaceId } = credentials;
+    const headers = {
+      "x-api-key": key,
+      ...(workspaceId && { "anthropic-workspace-id": workspaceId }),
+    };
     return async () => headers;
   }
   let held: Token | undefined;

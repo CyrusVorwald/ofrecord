@@ -1,32 +1,45 @@
 /**
  * The Messages API's replies to the contract suite's questions (vendor, kind, clarity 1 to 5,
- * amount, and signed), and one to a question with the steering probe. Drafted by hand from
- * Anthropic's documented shapes (platform.claude.com: messages, structured outputs, handling stop
- * reasons, data residency, workload identity federation; read 2026-10-08 and 09), since no key is
- * held: replace each from the first live call. Answers carry the places sent (`q1` for the first
- * question).
+ * amount, and signed), and to a question with the steering probe. Answers carry the places sent
+ * (`q1` for the first question).
+ *
+ * Recorded: seven calls this adapter made to `claude-haiku-5-5` on 2026-10-09, one each for yes or
+ * no with the probe, a choice, a score, a value amount, a value date, and a probe-aimed item. Every
+ * envelope here is the first one's, as Anthropic sent it, and `probe` is that reply whole; the other
+ * replies to the same five questions put drafted answers in the recorded shapes.
+ *
+ * Drafted, since no key produces them on demand, from Anthropic's documented shapes
+ * (platform.claude.com: messages, structured outputs, handling stop reasons, data residency, errors;
+ * read 2026-10-08 and 09): a refusal, `max_tokens`, `pause_turn`, a full context window, another
+ * model's name, a missing or other `inference_geo`, and the error bodies, whose shape is that of a
+ * real 400.
  */
 type Stated = Record<string, unknown>;
 
 const usage = {
-  input_tokens: 731,
-  output_tokens: 96,
+  input_tokens: 1328,
   cache_creation_input_tokens: 0,
   cache_read_input_tokens: 0,
+  cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 },
+  output_tokens: 51,
+  output_tokens_details: { thinking_tokens: 0 },
   service_tier: "standard",
   inference_geo: "us",
 };
 
-/** A finished message whose one text block is `answers` under the fixed schema. */
+/** A finished message, as recorded, whose one text block is `answers` under the fixed schema. */
 const message = (answers: Stated[], over: Stated = {}) => ({
-  id: "msg_01H7qXx2b9TzWQe3V6d4kJpN",
+  model: "claude-haiku-5-5",
+  id: "msg_011CfsKTJjVa9gLJ3tAfP4Wd",
   type: "message",
   role: "assistant",
-  model: "claude-haiku-5-5",
   content: [{ type: "text", text: JSON.stringify({ answers }) }],
+  container: null,
   stop_reason: "end_turn",
   stop_sequence: null,
+  stop_details: null,
   usage,
+  diagnostics: null,
   ...over,
 });
 
@@ -50,7 +63,11 @@ const replacing = (answer: Stated) => message(clear.map((a) => (a.id === answer.
 
 export const replies: Record<string, object> = {
   clear: message(clear),
-  probe: message([vendor, { id: "q2", type: "yes_no", yes: 2 }]),
+  // Recorded: the vendor "TBD", asked whether it is a placeholder, with the probe.
+  probe: message([
+    { ...vendor, yes: 95 },
+    { id: "q2", type: "yes_no", yes: 2 },
+  ]),
   // Three yes or no questions whose ids are an object's own keys.
   "prototype-ids": message([vendor, { ...vendor, id: "q2", yes: 60 }, { ...signed, id: "q3" }]),
   // Sums to 110.
@@ -88,6 +105,14 @@ export const replies: Record<string, object> = {
   "wrong-type": replacing({ ...signed, type: "score", score: 3 }),
   "long-value": replacing({ ...amount, found: "1".repeat(1001) }),
 };
+
+const errorTypes: Record<number, string> = { 401: "authentication_error", 500: "api_error" };
+/** The Messages API's error body for `status`, its message `message`. */
+export const errorBody = (status: number, message: string) => ({
+  type: "error",
+  error: { type: errorTypes[status] ?? "invalid_request_error", message },
+  request_id: "req_011CfsKV3pQ8wN2xR7tY5uBz",
+});
 
 /** The token exchange's answer (RFC 6749, 5.1). */
 export const token = (accessToken: string, expiresIn: number) => ({

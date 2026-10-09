@@ -67,7 +67,7 @@ describe.skipIf(!hasDatabase())("checks when the model is away", () => {
         unavailable_reason: "timeout",
         answers: null,
       });
-      expect(run.latency_ms).toBeGreaterThanOrEqual(150);
+      expect(run.latency_ms).toBe(150);
     }
   });
 
