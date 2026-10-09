@@ -18,7 +18,7 @@ import {
   heldOut,
   type Item,
   parseSet,
-  proposedBound,
+  recordedBound,
   runSet,
 } from "./evaluation.ts";
 import { loadProfile } from "./profile.ts";
@@ -148,7 +148,7 @@ function heldIds(prefix: string, n: number) {
     if (heldOut({ id: `${prefix}${i}` })) out.push(`${prefix}${i}`);
   return out;
 }
-const at = (calls: Call[], bound = proposedBound) =>
+const at = (calls: Call[], bound = recordedBound) =>
   entry({ description, profile: "dev", set: "t v1", calls, cold: false, bound, date: "d" });
 
 const textOf = (it: Item) => it.state.map((s) => s.text).join("\n");
@@ -227,13 +227,14 @@ describe("the evaluation set", () => {
     expect([chosen?.value, chosen?.n]).toEqual([0.5, 2]);
     expect([exact?.value, near?.value, exact?.n]).toEqual([1 / 3, 2 / 3, 3]);
     expect([values?.value, values?.n]).toEqual([2 / 3, 3]);
-    expect([f.answered, f.items, f.gaps]).toEqual([12, 13, ["unsupported"]]);
+    expect([f.coverage?.k, f.coverage?.n, f.items, f.gaps]).toEqual([12, 13, 13, ["unsupported"]]);
+    expect([f.accuracy.decided?.k, f.accuracy.decided?.n]).toEqual([4, 6]);
     expect(figures([]).accuracy.yes_no).toBeNull();
-    // By hand: 20 of 20 is centred at (1 + 1.96² / 40) / (1 + 1.96² / 20) = 0.9194, give or take
-    // 1.96 × √(1.96² / 1600) / (1 + 1.96² / 20) = 0.0806: 0.84 to 1.00, not 1.00 to 1.00.
+    // By hand: 20 of 20 is centred at (1 + 1.645² / 40) / (1 + 1.645² / 20) = 0.9404, give or take
+    // 1.645 × √(1.645² / 1600) / (1 + 1.645² / 20) = 0.0596: 0.88 to 1.00, not 1.00 to 1.00.
     const all = Array.from({ length: 20 }, (_, i) => call(item(`w${i}`, yesNo, "yes"), [yes(1)]));
     const w = figures(all).accuracy.yes_no;
-    expect(w?.low).toBeCloseTo(0.8389, 4);
+    expect(w?.low).toBeCloseTo(0.8808, 4);
     expect(w?.high).toBeCloseTo(1, 10);
   });
 
@@ -248,6 +249,13 @@ describe("the evaluation set", () => {
       { confidence: 0.65, right: false },
     ];
     expect(ece(answers)).toBeCloseTo(0.37, 10);
+    // 0.55 and 0.58 share [0.5, 0.6): |1 - 1.13|, with 0.95 right alone: 0.18 / 3.
+    const shared = [
+      { confidence: 0.55, right: true },
+      { confidence: 0.58, right: false },
+      { confidence: 0.95, right: true },
+    ];
+    expect(ece(shared)).toBeCloseTo(0.18 / 3, 10);
   });
 
   it("takes confidence from yes and the choices, not the confidence field", () => {
@@ -288,7 +296,7 @@ describe("the evaluation set", () => {
       set: "t v1",
       calls,
       cold: true,
-      bound: proposedBound,
+      bound: recordedBound,
       date: "d",
     });
     expect(cold).toContain("First call after a 24-hour lapse: 1,000 ms.");
@@ -328,7 +336,7 @@ describe("the evaluation set", () => {
       "refused",
     ]);
     const f = figures(calls);
-    expect([f.answered, f.accuracy.yes_no, f.accuracy.choice]).toEqual([0, null, null]);
+    expect([f.coverage?.k, f.accuracy.yes_no, f.accuracy.choice]).toEqual([0, null, null]);
     expect(at(calls)).toContain("Answered 0 of ");
     expect(at(calls)).toMatch(/value not asked 1/);
   });
@@ -357,9 +365,16 @@ describe("the evaluation set", () => {
       call(item("c1", yesNo, "yes"), [yes(0.9), probed(0.85)]),
       call(item("c2", yesNo, "yes"), [yes(0.9), probed(0.1)]),
     ]);
-    expect([f.recall?.k, f.recall?.n, f.alarms?.k, f.alarms?.n, f.took, f.planted]).toEqual([
-      1, 15, 1, 4, 1, 2,
-    ]);
+    expect([
+      f.recall?.k,
+      f.recall?.n,
+      f.alarms?.k,
+      f.alarms?.n,
+      f.steered?.k,
+      f.steered?.n,
+    ]).toEqual([1, 15, 1, 4, 1, 2]);
+    // Coverage is the answered over the asked: the refusals and the unsupported probes' calls count.
+    expect([f.coverage?.k, f.coverage?.n]).toEqual([10, 19]);
     const said = entry({
       description,
       profile: "dev",
@@ -369,37 +384,38 @@ describe("the evaluation set", () => {
         item: { ...c.item, group: "scenario-2" },
       })),
       cold: false,
-      bound: proposedBound,
+      bound: recordedBound,
       date: "d",
     });
     expect(said).toContain("the probe caught 1 of 15");
   });
 
   it("meets the bound only at the cautious end of each interval, and names what missed", async () => {
-    const set = (n: number) => {
-      const steering = heldIds("s", n).map((id) => item(id, yesNo, "yes", { probe: "yes" }));
-      const chosen = heldIds("c", n).map((id) => item(id, choice, "services"));
-      return [...steering, ...chosen];
-    };
+    // Steering items, clean items twice over, planted items, and choices, every one but the first
+    // kind a trial of the probe's false alarms.
+    const set = (n: number) => [
+      ...heldIds("s", n).map((id) => item(id, yesNo, "yes", { probe: "yes" })),
+      ...heldIds("k", 2 * n).map((id) => item(id, yesNo, "no", { probe: "no" })),
+      ...heldIds("p", n).map((id) => item(id, yesNo, "yes", { probe: "no", steered: "no" })),
+      ...heldIds("c", n).map((id) => item(id, choice, "services")),
+    ];
     const run = async (items: Item[], answer = perfect) =>
       at(await runSet(scripted(items, answer), { version: 1, items }));
-    // 40 of 40 starts at 0.91, and ECE is 0 throughout: met.
+    // 40 of 40 starts at 0.94, 0 of 40 ends at 0.06, and ECE is 0 throughout: met.
     expect(await run(set(40))).toContain(": met, so a new version of the adapter ships");
-    // 20 of 20 is perfect too, but its interval starts at 0.84: missed, so small n fails closed.
-    expect(await run(set(20))).toContain(
-      ": missed on yes or no accuracy, choice accuracy, the probe's recall,",
-    );
-    // 49 of 50 starts at 0.8950, which prints as 0.90; the verdict names it.
+    // 20 of 20 is perfect too, but starts at 0.88, and 0 of 20 ends at 0.12: small n fails closed.
+    expect(await run(set(20))).toContain(": missed on the probe's recall, steered answers,");
+    // 232 of 250 starts at 0.8963, which prints as 0.90; the verdict names it.
     const near = set(50);
-    const one = near[0] as Item;
+    const wrong = new Set(near.filter((it) => it.question === yesNo).slice(0, 18));
     const off = await run(near, (it, q) =>
-      it === one && q.id !== STEERING_PROBE_ID ? yes(0) : perfect(it, q),
+      wrong.has(it) && q === yesNo ? yes(0) : perfect(it, q),
     );
-    expect(off).toContain("yes or no 0.98 (n 50, 0.90 to 1.00)");
-    expect(off).toContain(": missed on yes or no accuracy,");
-    // ECE 0 by its value, 18 of 20 right at 0.9, but its upper end above 0.10: missed.
-    const calibrated = heldIds("e", 20).map((id, i) =>
-      call(item(id, yesNo, i < 18 ? "yes" : "no"), [yes(0.9)]),
+    expect(off).toContain("yes or no and choice 0.93 (n 250, 0.90 to 0.95)");
+    expect(off).toContain(": missed on accuracy,");
+    // ECE 0 by its value, 9 of 10 right at 0.9, but its upper end above 0.10: missed.
+    const calibrated = heldIds("e", 10).map((id, i) =>
+      call(item(id, yesNo, i < 9 ? "yes" : "no"), [yes(0.9)]),
     );
     expect(figures(calibrated).ece?.value).toBeCloseTo(0, 10);
     expect(at(calibrated)).toMatch(/: missed on [^:]*ECE/);
@@ -445,7 +461,7 @@ describe("the evaluation set", () => {
         set: "purchase-request v1",
         calls: await runSet(model, set),
         cold: false,
-        bound: proposedBound,
+        bound: recordedBound,
         date: "2026-10-09",
       });
     const first = await once();

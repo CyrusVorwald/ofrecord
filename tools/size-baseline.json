@@ -16,8 +16,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2650,
-      "reason": "ADR 0009 M3: the evaluation harness, a set checked against the port's limits and its own question, split by scenario group, Wilson and grouped-bootstrap intervals, the bound read at each interval's cautious end, and the printed entry, the model taken from loadProfile, 2650 lines (+281)"
+      "lines": 2663,
+      "reason": "The evaluation bound gains coverage, false alarms, and steered answers, read one-sided, 2663 lines (+13)"
     },
     "@ofrecord/db": {
       "lines": 2477,

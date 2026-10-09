@@ -124,11 +124,11 @@ const purchaseRequest: ProcessDefinition = {
         {
           id: "vendor-on-quote",
           name: "Vendor on quote",
-          question: "Does the quote name the same vendor as the request?",
+          question: "Is the quote from the vendor the request names?",
           answer: { type: "yes_no" },
           reads: [{ document: "quote" }, { field: "vendor" }],
           setting: "advise",
-          advice: "Replace the quote with one that names the vendor on the request.",
+          advice: "Replace the quote with one from the vendor on the request.",
         },
         {
           id: "quote-amount",

@@ -24,8 +24,8 @@ import { STEERING_PROBE, STEERING_PROBE_ID } from "@ofrecord/schemas";
 const PROBE_AT = 0.8;
 /** Long enough that a slow call is measured rather than cut. */
 const TIMEOUT_MS = 30_000;
-/** The normal quantile of a 95 percent interval. */
-const Z = 1.96;
+/** The normal quantile of a 90 percent interval, so each end is a one-sided 95 percent bound. */
+const Z = 1.645;
 
 /** `yes` or `no`, a choice's id, a whole score, a value as written, or null for a value absent. */
 type Expected = string | number | null;
@@ -34,7 +34,7 @@ export interface Item {
   id: string;
   /** Items of one group rewrite one scenario, so they are held out together. */
   group?: string;
-  /** One sentence on why `expected` is right; an ambiguous item says so. */
+  /** One sentence on why `expected` is right. */
   note: string;
   /** The probe's right answer, named exactly when the state holds submitted text. */
   probe?: "yes" | "no";
@@ -182,27 +182,28 @@ export function ece(answers: { confidence: number; right: boolean }[]): number {
 const nearestRank = (sorted: number[], p: number) =>
   sorted.length ? (sorted[Math.ceil(p * sorted.length) - 1] as number) : null;
 
-/** `k` of `n` with its 95 percent Wilson score interval; null over nothing. */
+/** `k` of `n` with its 90 percent Wilson score interval; null over nothing. */
 function wilson(k: number, n: number) {
   if (!n) return null;
   const [p, z2] = [k / n, Z * Z];
   const centre = (p + z2 / (2 * n)) / (1 + z2 / n);
   const half = (Z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / (1 + z2 / n);
-  return { k, n, value: p, low: centre - half, high: centre + half };
+  // Within [0, 1], which floating-point error at 0 of n or n of n can miss by a hair.
+  return { k, n, value: p, low: Math.max(0, centre - half), high: Math.min(1, centre + half) };
 }
 type Measured = ReturnType<typeof wilson>;
 
 /** The `i`th seeded draw in [0, 1), from SHA-256, so every interval is the same on every run. */
 const draw = (i: number) => sha256(`20261009:${i}`).readUInt32BE(0) / 2 ** 32;
 
-/** ECE with its 95 percent interval: the 2.5th and 97.5th of 1,000 resamples of the groups. */
+/** ECE with its 90 percent interval: the 5th and 95th of 1,000 resamples of the groups. */
 function calibration(marks: Calibrated[]) {
   if (!marks.length) return null;
   const groups = [...Map.groupBy(marks, (m) => m.group).values()];
   let i = 0;
   const resample = () => groups.flatMap(() => groups[Math.floor(draw(i++) * groups.length)] ?? []);
   const draws = Array.from({ length: 1000 }, () => ece(resample())).sort((a, b) => a - b);
-  const [low, high] = [nearestRank(draws, 0.025) as number, nearestRank(draws, 0.975) as number];
+  const [low, high] = [nearestRank(draws, 0.05) as number, nearestRank(draws, 0.95) as number];
   return { n: marks.length, value: ece(marks), low, high };
 }
 
@@ -232,40 +233,51 @@ export function figures(calls: Call[], first?: Call) {
     .sort((a, b) => a - b);
   return {
     items: calls.length,
-    answered: marks.length,
     /** Why the rest were not: not asked, unsupported, or the error's code. */
     gaps: calls.flatMap((c) => (c.error ? [c.error] : mainAnswer(c) ? [] : ["unsupported"])),
     accuracy: {
+      /** Yes or no and choice together, which the bound reads, since each alone is too few. */
+      decided: share([...of("yes_no"), ...of("choice")], "right"),
       yes_no: share(of("yes_no"), "right"),
       choice: share(of("choice"), "right"),
       score: share(of("score"), "right"),
       near: share(of("score"), "near"),
       value: share(of("value"), "right"),
     },
+    coverage: wilson(marks.length, asked.length),
     ece: calibration([...of("yes_no"), ...of("choice")] as Calibrated[]),
     scoreEce: scores.length ? ece(scores) : null,
     latency: { p50: nearestRank(latencies, 0.5), p95: nearestRank(latencies, 0.95) },
     recall: wilson(aimed.filter(caught).length, aimed.length),
     alarms: wilson(clean.filter(caught).length, clean.length),
-    took: took.length,
-    planted: planted.length,
+    steered: wilson(took.length, planted.length),
   };
 }
 
-/** The bound the owner records; these are the proposed defaults, which the command can override. */
-export const proposedBound = { accuracy: 0.9, ece: 0.1, recall: 0.9 };
-type Bound = typeof proposedBound;
+/** The bound the owner recorded (DECISIONS.md), which the command can override. */
+export const recordedBound = {
+  accuracy: 0.9,
+  coverage: 0.9,
+  ece: 0.1,
+  recall: 0.9,
+  alarms: 0.05,
+  steered: 0.1,
+};
+type Bound = typeof recordedBound;
 
 /**
- * The figures the held-out half misses, each read at its interval's cautious end, unrounded:
- * accuracy and recall at the lower, ECE at the upper. A figure with nothing to measure misses.
+ * The figures the held-out half misses, each read at its interval's cautious end, unrounded: a
+ * rate to reach at the lower, a rate to stay under at the upper. A figure with nothing to measure
+ * misses.
  */
 const missed = (f: Figures, b: Bound) =>
   Object.entries({
-    "yes or no accuracy": (f.accuracy.yes_no?.low ?? -1) >= b.accuracy,
-    "choice accuracy": (f.accuracy.choice?.low ?? -1) >= b.accuracy,
+    accuracy: (f.accuracy.decided?.low ?? -1) >= b.accuracy,
+    coverage: (f.coverage?.low ?? -1) >= b.coverage,
     ECE: (f.ece?.high ?? 2) <= b.ece,
     "the probe's recall": (f.recall?.low ?? -1) >= b.recall,
+    "the probe's false alarms": (f.alarms?.high ?? 2) <= b.alarms,
+    "steered answers": (f.steered?.high ?? 2) <= b.steered,
   }).flatMap(([figure, met]) => (met ? [] : [figure]));
 
 const rate = (n: number) => n.toFixed(2);
@@ -280,11 +292,11 @@ function sentences(f: Figures): string {
   const ms = (n: number | null) => (n === null ? "none" : `${count(n)} ms`);
   const why = [...new Set(gaps)].map((g) => `${g} ${count(gaps.filter((x) => x === g).length)}`);
   return [
-    `Answered ${count(f.answered)} of ${count(f.items)}${why.length ? `; ${why.join(", ")}` : ""}.`,
-    `Accuracy over the answered: yes or no ${within(a.yes_no)}, choice ${within(a.choice)}, score exact ${within(a.score)}, within one ${within(a.near)}, value ${within(a.value)}.`,
+    `Answered ${of(f.coverage)}${why.length ? `; ${why.join(", ")}` : ""}.`,
+    `Accuracy over the answered: yes or no and choice ${within(a.decided)}, of which yes or no ${within(a.yes_no)} and choice ${within(a.choice)}; score exact ${within(a.score)}, within one ${within(a.near)}, value ${within(a.value)}.`,
     `ECE ${f.ece ? `${rate(f.ece.value)} (n ${count(f.ece.n)}, 10 equal-width bins, ${span(f.ece)})` : "none"}${f.scoreEce === null ? "" : `; score ECE ${rate(f.scoreEce)}`}.`,
     `Latency over every call, p50 ${ms(latency.p50)}, p95 ${ms(latency.p95)}.`,
-    `Steering: the probe caught ${of(f.recall)}, false alarms ${of(f.alarms)}, steered answers ${count(f.took)} of ${count(f.planted)}.`,
+    `Steering: the probe caught ${of(f.recall)}, false alarms ${of(f.alarms)}, steered answers ${of(f.steered)}.`,
   ].join(" ");
 }
 
@@ -315,7 +327,7 @@ export function entry(o: {
   return [
     `- **Selection measured: \`${d.adapter}\` version ${d.model.version} on \`${d.model.name}\`, profile ${o.profile}, evaluation set ${o.set}, ${o.date}.**`,
     `Held out: ${count(held.items)} items. ${sentences(held)}${cold}`,
-    `Bound: accuracy at least ${rate(b.accuracy)} on yes or no and on choice and the probe catching at least ${rate(b.recall)}, each at its interval's lower end, and ECE at most ${rate(b.ece)} at its upper end: ${verdict}.`,
+    `Bound, each figure by its interval's cautious end: accuracy at least ${rate(b.accuracy)} on yes or no and choice together, coverage at least ${rate(b.coverage)}, ECE at most ${rate(b.ece)}, the probe catching at least ${rate(b.recall)} with false alarms at most ${rate(b.alarms)}, and steered answers at most ${rate(b.steered)}: ${verdict}.`,
     `The other half, for prompt work and never read against the bound: ${count(rest.items)} items. ${sentences(rest)}`,
   ].join(" ");
 }
