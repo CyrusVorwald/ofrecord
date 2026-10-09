@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { chromiumPdfRenderer } from "@ofrecord/adapter-chromium";
+import { CLAUDE, claudeModel } from "@ofrecord/adapter-claude";
 import { endpointModel } from "@ofrecord/adapter-endpoint";
+import { JEV, jevModel } from "@ofrecord/adapter-jev";
 import {
   fixtureModel,
   localDocumentProcessing,
@@ -16,7 +18,7 @@ import type { Clock, HttpSurface, KmsPort, ModelPort, Ports } from "@ofrecord/po
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults } from "@ofrecord/service";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
-import { type ProfileFile, parseProfileFile, shapes } from "./profile-file.ts";
+import { allowedModelService, type ProfileFile, parseProfileFile, shapes } from "./profile-file.ts";
 
 /**
  * The deployment profile selects adapters (docs/deployment-profiles.md, ADR 0006). This is the only
@@ -117,14 +119,45 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
   return sources;
 }
 
+/** Each field of Claude's federation and the setting it is read from, every one of them needed. */
+const federationSettings = {
+  ruleId: "ANTHROPIC_FEDERATION_RULE_ID",
+  organizationId: "ANTHROPIC_ORGANIZATION_ID",
+  serviceAccountId: "ANTHROPIC_SERVICE_ACCOUNT_ID",
+  workspaceId: "ANTHROPIC_WORKSPACE_ID",
+  audience: "ANTHROPIC_IDENTITY_AUDIENCE",
+} as const;
+/** Claude's credentials by federation from the settings, or a refusal naming those unset. */
+function federation(settings: Env) {
+  const unset = Object.values(federationSettings).filter((name) => !settings[name]);
+  if (unset.length) throw new Error(`The claude adapter's federation needs ${unset.join(", ")}.`);
+  const read = Object.entries(federationSettings).map(([field, name]) => [field, settings[name]]);
+  return {
+    federation: Object.fromEntries(read) as Record<keyof typeof federationSettings, string>,
+  };
+}
+
 /**
- * Typed decisions (A): none, the committed fixture, or an endpoint the deployment authorized; no
- * build includes `jev` or `claude` yet (ADR 0009). An endpoint that does not describe its model
+ * Typed decisions (A): none, the committed fixture, an endpoint the deployment authorized, or a
+ * provider's adapter, `jev` or `claude`, only at the host, model, and region the profile lists (ADR
+ * 0009). An endpoint that does not describe its model, or a token exchange that fails at startup,
  * leaves them absent.
  */
 const buildModel = (l: Loading, kms: KmsPort) =>
   build<ModelPort>("model_decisions", l.spec.adapters.model_decisions, {
     none: () => ({}),
+    jev: async () => {
+      allowedModelService(l.spec, { adapter: "jev", ...JEV });
+      return jevModel({ key: (await kms.getSecret("jev-key")).trim() });
+    },
+    claude: async () => {
+      const entry = allowedModelService(l.spec, { adapter: "claude", ...CLAUDE });
+      const credentials =
+        "credentials" in entry && entry.credentials === "federation"
+          ? federation(l.settings)
+          : { key: (await kms.getSecret("anthropic-key")).trim() };
+      return (await claudeModel({ credentials })) ?? {};
+    },
     fixture: () => fixtureModel({ source: resolve(repoRoot, "dev/model-answers.json") }),
     endpoint: async () => {
       const url = l.settings.MODEL_DECISIONS_URL;

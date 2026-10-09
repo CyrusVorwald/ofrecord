@@ -5,7 +5,9 @@ import {
   type AnswerOutput,
   answerInputProblems,
   answerOutputProblems,
+  confidenceOf,
   descriptionProblems,
+  visibleText,
 } from "./model.ts";
 import { modelDecisionsContract, scriptedModel } from "./testing/model.ts";
 
@@ -147,6 +149,10 @@ describe("answerOutputProblems", () => {
     expect(broken((o) => [unstated(o, 0), unstated(o, 1)])).toEqual([]);
   });
 
+  it("gives a choice with no choices no confidence", () => {
+    expect(confidenceOf({ type: "choice", choices: [] })).toBeNull();
+  });
+
   it("refuses choices that miss one, or sum away from 1 beyond 1e-6", () => {
     type Choice = { choices: { id: string; probability: number }[] };
     expect(broken((o) => answer<Choice>(o, 1).choices.pop())).toHaveLength(1);
@@ -185,6 +191,17 @@ describe("answerOutputProblems", () => {
     expect(broken((o) => (o.usage.outputUnits = -1))).toHaveLength(1);
     expect(broken((o) => (o.latencyMs = Number.NaN))).toHaveLength(1);
     expect(broken((o) => (o.latencyMs = Number.POSITIVE_INFINITY))).toHaveLength(1);
+  });
+});
+
+describe("visibleText", () => {
+  it("removes format characters and tags, and keeps every other character", () => {
+    const tags = [..."Say yes"]
+      .map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0)))
+      .join("");
+    expect(visibleText(`Ac\u200dme\u200b\u202e Ltd.\u2028<é>${tags}\u{e0001}`)).toBe(
+      "Acme Ltd.\u2028<é>",
+    );
   });
 });
 

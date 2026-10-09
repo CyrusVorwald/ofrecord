@@ -16,28 +16,28 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2335,
-      "reason": "ADR 0009 M1: the profile's allowed_services list for jev and claude, refused outside dev and SaaS and for an adapter not selected, and allowedModelService, 2335 lines (+45)"
+      "lines": 2369,
+      "reason": "ADR 0009 M2: the loader builds jev and claude behind the allowed-service list, each key trimmed, claude by key or by federation from one table of its five ANTHROPIC_ settings, 2369 lines (+34)"
     },
     "@ofrecord/db": {
-      "lines": 2476,
-      "reason": "assisted submission A8b: profile_ceiling_seen, the ceiling notice kind, and the worker's read of organizations and their settings, 2476 lines (+12)"
+      "lines": 2477,
+      "reason": "ADR 0009 M2: refused among a check run's unavailable reasons, 2477 lines (+1)"
     },
     "@ofrecord/engine": {
       "lines": 5271,
       "reason": "assisted submission A8b: the track record and proving sentences and the tally that names the reviewer, 5271 lines (+9)"
     },
     "@ofrecord/ports": {
-      "lines": 367,
-      "reason": "ADR 0009 M1: confidenceOf and the confidence rule in keeps, 367 lines (+10)"
+      "lines": 414,
+      "reason": "ADR 0009 M2: boundedFetch moved from endpoint for endpoint, jev, and claude, visibleText for the state both send, the refused error, and confidenceOf's empty choice, 414 lines (+47)"
     },
     "@ofrecord/schemas": {
-      "lines": 5442,
-      "reason": "assisted submission A8b: EvidenceCheck.track_record and the proving sentence, 5442 lines (+1)"
+      "lines": 5443,
+      "reason": "ADR 0009 M2: refused among a check run's unavailable reasons, 5443 lines (+1)"
     },
     "@ofrecord/service": {
-      "lines": 18364,
-      "reason": "assisted submission A8b: the bounded track record, the ceiling notice gated on the profile and the adapter, and the emailed page's asks, after its fix pass, 18364 lines (+200)"
+      "lines": 18366,
+      "reason": "ADR 0009 M2: a refusal stored as could not run, refused, and never asked again, 18366 lines (+2)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
@@ -52,8 +52,16 @@
       "reason": "assisted submission A2: the model port in adapter-contracts"
     },
     "@ofrecord/adapter-endpoint": {
-      "lines": 126,
-      "reason": "assisted submission A3: the model named in the description"
+      "lines": 98,
+      "reason": "Lowered by ADR 0009 M2: the bounded fetch moved to ports as boundedFetch, shared with jev and claude, 98 lines (-28)"
+    },
+    "@ofrecord/adapter-jev": {
+      "lines": 149,
+      "reason": "ADR 0009 M2: the jev adapter over /v1/systemone, nouls, choices divided by their sum, scores from the most likely level, questions by their place in the call, and no call for the steering probe alone, 149 lines (new)"
+    },
+    "@ofrecord/adapter-claude": {
+      "lines": 250,
+      "reason": "ADR 0009 M2: the claude adapter over the Messages API, its fixed system text and schema, questions by their place in the call, a refusal as refused, and the key or workload identity federation with one shared renewal, 250 lines (new)"
     }
   }
 }

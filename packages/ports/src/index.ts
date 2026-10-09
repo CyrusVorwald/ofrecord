@@ -26,6 +26,7 @@ export type {
 } from "./document-source.ts";
 export type { EmailAddress, EmailPort, OutboundEmail } from "./email.ts";
 export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
+export { boundedFetch } from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
 export type { KmsPort } from "./kms.ts";

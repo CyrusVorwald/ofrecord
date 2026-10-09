@@ -211,6 +211,16 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await append(4, { subject_actor_id: uuidv7() })).toBe("23503");
   });
 
+  it("stores a check run that could not run for one of its reasons, refused among them", async () => {
+    const run = (reason: string) =>
+      adminA().insert(
+        "check_runs",
+        rowOf.checkRun(fx.A, fx.A.projects[0], { unavailable_reason: reason }),
+      );
+    expect(await run("refused")).toBeNull();
+    expect(await run("declined")).toBe("23514");
+  });
+
   it("allows one system Actor per Organization", async () => {
     expect(
       await adminA().insert("actors", {

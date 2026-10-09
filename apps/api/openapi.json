@@ -1834,6 +1834,7 @@
               "no_text",
               "input_missing",
               "unsupported",
+              "refused",
               null
             ],
             "type": [

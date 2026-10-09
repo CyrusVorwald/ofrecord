@@ -5,6 +5,7 @@ import {
   type AnswerOutput,
   answerInputProblems,
   answerOutputProblems,
+  boundedFetch,
   descriptionProblems,
   type ModelDescription,
   type ModelPort,
@@ -25,8 +26,6 @@ export interface EndpointModelOptions {
   log?: (message: string) => void;
 }
 
-/** The most an answer's body may hold. */
-const MAX_BODY_BYTES = 1024 * 1024;
 /** How long the describing `GET` at startup may take. */
 const DESCRIBE_TIMEOUT_MS = 10_000;
 
@@ -38,42 +37,9 @@ const headers = (key: string) => ({
 
 const failed = (what: string) => new PortError("provider_error", `The model endpoint ${what}.`);
 
-/** The body as text, refused past `MAX_BODY_BYTES`; the request's signal still applies. */
-async function cappedText(response: Response): Promise<string> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of response.body ?? []) {
-    size += chunk.byteLength;
-    if (size > MAX_BODY_BYTES) throw failed("answered a body over 1 MB");
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
-/**
- * One request's body, or a `PortError` naming what happened: never the body, the key, or the
- * state.
- */
-async function call(url: string, init: RequestInit, timeoutMs: number): Promise<string> {
-  try {
-    const response = await fetch(url, {
-      ...init,
-      redirect: "error",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw failed(`answered ${response.status}`);
-    }
-    return await cappedText(response);
-  } catch (error) {
-    if (error instanceof PortError) throw error;
-    if ((error as Error).name === "TimeoutError")
-      throw new PortError("timeout", `The model endpoint did not answer within ${timeoutMs} ms.`);
-    if (String((error as Error).cause).includes("redirect")) throw failed("redirected");
-    throw failed("could not be reached");
-  }
-}
+/** One request's body, or a `PortError` naming what happened (`boundedFetch`). */
+const call = (url: string, init: RequestInit, timeoutMs: number) =>
+  boundedFetch(url, init, { who: "model endpoint", timeoutMs });
 
 /** The body's description from its declared fields alone. */
 async function describeModel(options: EndpointModelOptions): Promise<ModelDescription> {

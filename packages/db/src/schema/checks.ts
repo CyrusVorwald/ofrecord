@@ -15,6 +15,7 @@ export const checkUnavailableReasons = [
   "no_text",
   "input_missing",
   "unsupported",
+  "refused",
 ] as const;
 export const checkSettings = ["advise", "require", "decide"] as const;
 

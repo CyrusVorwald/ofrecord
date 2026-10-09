@@ -7,8 +7,9 @@ export interface ModelPort {
   complete?(input: { prompt: string; maxTokens: number }): Promise<{ text: string }>;
   /**
    * One answer per question, by id, or `unsupported` for one it cannot answer. Throws `timeout` or
-   * `provider_error` for a failure worth trying again, and `invalid_input` for input outside the
-   * port's limits, before anything is sent. Reads nothing but its input and keeps nothing.
+   * `provider_error` for a failure worth trying again, `refused` for the provider's refusal, and
+   * `invalid_input` for input outside the port's limits, before anything is sent. Reads nothing but
+   * its input and keeps nothing.
    */
   answer?(input: AnswerInput): Promise<AnswerOutput>;
   /** What the typed-decision model can do, and which model and version answer; read once at startup. */
@@ -141,12 +142,25 @@ export function answerInputProblems(input: AnswerInput): string[] {
 }
 
 /**
- * The probability a yes or no or a choice gives the answer it returns: `max(yes, 1 - yes)`, or the
- * top choice's. Null for a score or a value, which carry no distribution; the adapter supplies it.
+ * `text` less Unicode format characters and tags (U+E0000 to U+E007F), which a reviewer cannot see
+ * and a model reads: the state text an adapter sends in a provider's body.
  */
-export function confidenceOf(a: AnswerBody): number | null {
+export const visibleText = (text: string) => text.replace(/[\p{Cf}\u{E0000}-\u{E007F}]/gu, "");
+
+/**
+ * The probability a yes or no or a choice gives the answer it returns: `max(yes, 1 - yes)`, or the
+ * top choice's. Null for a score or a value, which carry no distribution (the adapter supplies it),
+ * and for a choice with none.
+ */
+export function confidenceOf(
+  a:
+    | { type: "yes_no"; yes: number }
+    | { type: "choice"; choices: { probability: number }[] }
+    | { type: "score" | "value" },
+): number | null {
   if (a.type === "yes_no") return Math.max(a.yes, 1 - a.yes);
-  if (a.type === "choice") return Math.max(...a.choices.map((c) => c.probability));
+  if (a.type === "choice" && a.choices.length)
+    return Math.max(...a.choices.map((c) => c.probability));
   return null;
 }
 

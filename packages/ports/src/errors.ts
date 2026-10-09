@@ -24,8 +24,11 @@ type SourceErrorCode =
 type DocumentProcessingErrorCode = "provider_error";
 /** `unavailable` when the renderer cannot start; `render_failed` when one document could not be rendered. */
 type PdfRendererErrorCode = "render_failed" | "unavailable";
-/** `timeout` and `provider_error` are worth trying again; `invalid_input` is never sent. */
-type ModelErrorCode = "timeout" | "provider_error" | "invalid_input";
+/**
+ * `timeout` and `provider_error` are worth trying again; `invalid_input` is never sent, and
+ * `refused`, the provider's refusal, would repeat, so neither is tried again.
+ */
+type ModelErrorCode = "timeout" | "provider_error" | "invalid_input" | "refused";
 
 export type PortErrorCode =
   | IdentityErrorCode

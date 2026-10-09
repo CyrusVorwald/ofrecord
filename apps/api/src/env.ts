@@ -6,7 +6,8 @@ import { z } from "zod";
  * Settings the adapters need, from the environment. The profile file selects adapters; these say
  * where they point. The dev profile has defaults that match compose.yaml and dev/keycloak; every
  * other profile must set each variable; only `OFRECORD_ORGANIZATION` (unless single-tree),
- * `CHROMIUM_PATH`, and `MODEL_DECISIONS_URL` (unless the endpoint is selected) may be left unset.
+ * `CHROMIUM_PATH`, `MODEL_DECISIONS_URL` (unless the endpoint is selected), and the `ANTHROPIC_`
+ * settings (unless the `claude` entry names `federation`) may be left unset.
  * Relative directories resolve from the repository root.
  */
 export const repoRoot = resolve(import.meta.dirname, "../../..");
@@ -45,6 +46,13 @@ export const envSchema = z.object({
   CHROMIUM_PATH: z.string().min(1).optional(),
   /** The `endpoint` adapter's address for typed decisions (A); read only when it is selected. */
   MODEL_DECISIONS_URL: z.url().optional(),
+  /** The `claude` adapter's workload identity federation; read only when its entry names it. */
+  ANTHROPIC_FEDERATION_RULE_ID: z.string().min(1).optional(),
+  ANTHROPIC_ORGANIZATION_ID: z.string().min(1).optional(),
+  ANTHROPIC_SERVICE_ACCOUNT_ID: z.string().min(1).optional(),
+  ANTHROPIC_WORKSPACE_ID: z.string().min(1).optional(),
+  /** The audience the metadata server's identity token is minted for, as the federation rule pins it. */
+  ANTHROPIC_IDENTITY_AUDIENCE: z.string().min(1).optional(),
   EMAIL_FROM: z
     .string()
     .transform(parseEmailAddress)

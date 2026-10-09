@@ -207,7 +207,7 @@ interface ScriptedOptions {
   /** Never answers, but honours the time limit. */
   stall?: true;
   /** Throws on every call. */
-  fail?: "provider_error";
+  fail?: "provider_error" | "refused";
 }
 
 /**

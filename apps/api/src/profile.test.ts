@@ -379,20 +379,108 @@ describe("typed decisions per shape (A)", () => {
     expect((await parse("dev", "endpoint")).adapters.model_decisions).toBe("endpoint");
   });
 
-  it("refuses jev and claude outside dev and SaaS, and wherever no build includes them", async () => {
-    for (const model of ["jev", "claude"]) {
+  it("refuses jev and claude outside dev and SaaS", async () => {
+    for (const model of ["jev", "claude"])
       for (const shape of customerShapes)
         await expect(parse(shape, model)).rejects.toThrow(/for model_decisions/);
-      await expect(load("saas", await file("saas", "saas", model))).rejects.toThrow(
-        new RegExp(`Adapter ${model} for model_decisions is not included in this build`),
-      );
-      const dataDir = await tempDir("ofrecord-profile-");
-      const dir = await tempDir("ofrecord-profiles-");
-      await writeFile(join(dir, "dev.json"), JSON.stringify(await file("dev", "dev", model)));
-      await expect(
-        loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
-      ).rejects.toThrow(/is not included in this build/);
+  });
+
+  /** Dev's own file selecting `model` and listing `listed`, loaded with `extra` settings. */
+  const loadDev = async (model: string, extra: Record<string, string>, ...listed: object[]) => {
+    const dir = await tempDir("ofrecord-profiles-");
+    const spec = await file("dev", "dev", model);
+    await writeFile(
+      join(dir, "dev.json"),
+      listed.length ? listing(spec, ...listed) : JSON.stringify(spec),
+    );
+    const dataDir = await tempDir("ofrecord-profile-");
+    return loadProfile({
+      name: "dev",
+      env: { OFRECORD_DATA_DIR: dataDir, ...extra },
+      profilesDir: dir,
+    });
+  };
+  const secrets = { OFRECORD_SECRET_JEV_KEY: "j", OFRECORD_SECRET_ANTHROPIC_KEY: "a" };
+
+  it("builds jev with jev-key and claude with anthropic-key in dev and SaaS, each describing its pinned model", async () => {
+    const pinned = { jev: "jev-1.13.0", claude: "claude-haiku-5-5" };
+    for (const [model, name] of Object.entries(pinned)) {
+      const saas = await load("saas", await file("saas", "saas", model), secrets);
+      const dev = await loadDev(model, secrets);
+      for (const profile of [saas, dev])
+        expect(profile.ports.model.describe?.()).toMatchObject({
+          adapter: model,
+          model: { name, version: "a1" },
+          reportsConfidence: false,
+        });
     }
+  });
+
+  it("refuses jev or claude when the adapter's host or model is not on the profile's list, before it reads a secret", async () => {
+    for (const [model, entry] of Object.entries(entries)) {
+      const spec = await file("saas", "saas", model);
+      const { adapter, host, model: pinned, region } = entry;
+      for (const listed of [
+        { ...entry, host: `${host}.example` },
+        { ...entry, model: "other-1" },
+      ]) {
+        const dir = await tempDir("ofrecord-profiles-");
+        await writeFile(join(dir, "saas.json"), listing(spec, listed));
+        await expect(
+          loadProfile({ name: "saas", env: await settings(), profilesDir: dir }),
+        ).rejects.toThrow(
+          `Profile saas does not list ${adapter} at ${host} with model ${pinned} in region ${region}.`,
+        );
+      }
+    }
+  });
+
+  it("refuses claude by federation without its settings, and either without its secret", async () => {
+    const federated = { ...entries.claude, credentials: "federation" };
+    await expect(loadDev("claude", secrets, federated)).rejects.toThrow(
+      "The claude adapter's federation needs ANTHROPIC_FEDERATION_RULE_ID, ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID, ANTHROPIC_WORKSPACE_ID, ANTHROPIC_IDENTITY_AUDIENCE.",
+    );
+    const some = { ANTHROPIC_FEDERATION_RULE_ID: "fdrl_01", ANTHROPIC_WORKSPACE_ID: "wrkspc_01" };
+    await expect(loadDev("claude", some, federated)).rejects.toThrow(
+      "The claude adapter's federation needs ANTHROPIC_ORGANIZATION_ID, ANTHROPIC_SERVICE_ACCOUNT_ID, ANTHROPIC_IDENTITY_AUDIENCE.",
+    );
+    for (const [model, secret] of Object.entries({ jev: "jev-key", claude: "anthropic-key" }))
+      await expect(load("saas", await file("saas", "saas", model))).rejects.toThrow(
+        `No secret named ${secret} is configured.`,
+      );
+  });
+
+  it("sends each key trimmed of the whitespace around it as read", async () => {
+    const sent = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 500 }));
+    onTestFinished(() => void sent.mockRestore());
+    const padded = { OFRECORD_SECRET_JEV_KEY: " j\n", OFRECORD_SECRET_ANTHROPIC_KEY: "a\n" };
+    for (const model of ["jev", "claude"]) {
+      const { ports } = await load("saas", await file("saas", "saas", model), padded);
+      const question = { id: "q", question: "Is it signed?", type: "yes_no" as const };
+      await ports.model
+        .answer?.({ state: [], questions: [question], timeoutMs: 1000 })
+        .catch(() => {});
+    }
+    const headers = sent.mock.calls.map(([, init]) => init?.headers as Record<string, string>);
+    expect(headers.map((h) => h.Authorization ?? h["x-api-key"])).toEqual(["Bearer j", "a"]);
+  });
+
+  it("starts with typed decisions absent when claude's token exchange fails at startup", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("fetch failed"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => void vi.restoreAllMocks());
+    const federated = { ...entries.claude, credentials: "federation" };
+    const every = {
+      ANTHROPIC_FEDERATION_RULE_ID: "fdrl_01",
+      ANTHROPIC_ORGANIZATION_ID: "org",
+      ANTHROPIC_SERVICE_ACCOUNT_ID: "svac_01",
+      ANTHROPIC_WORKSPACE_ID: "wrkspc_01",
+      ANTHROPIC_IDENTITY_AUDIENCE: "https://api.anthropic.com",
+    };
+    expect((await loadDev("claude", every, federated)).ports.model).toEqual({});
+    expect(logged).toHaveBeenCalledWith(
+      "Typed decisions are unavailable until a restart. The metadata server could not be reached.",
+    );
   });
 
   it("refuses jev or claude selected without an allow-list entry", async () => {

@@ -108,6 +108,20 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
     ]);
   });
 
+  it("stores a refusal as could not run, refused, and never asks again", async () => {
+    const refusing = model({ fail: "refused" });
+    const caseId = await started("Refused");
+    await bindQuote(h, caseId, "A refused quote.");
+    await h.drain();
+    h.clock.advance(HOUR);
+    await h.drain();
+    expect(refusing.calls).toHaveLength(2);
+    expect((await runsOn(caseId)).map((r) => [r.result, r.unavailable_reason])).toEqual([
+      ["unavailable", "refused"],
+      ["unavailable", "refused"],
+    ]);
+  });
+
   it("keeps the runs an attempt answered, and asks the next only for those that timed out", async () => {
     let attempt = 0;
     const m = model({

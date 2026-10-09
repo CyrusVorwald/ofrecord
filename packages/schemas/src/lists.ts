@@ -118,6 +118,7 @@ export const checkUnavailableReasons = [
   "no_text",
   "input_missing",
   "unsupported",
+  "refused",
 ] as const;
 export type CheckUnavailableReason = (typeof checkUnavailableReasons)[number];
 /** What a Check run is attached to, and when it ran. */

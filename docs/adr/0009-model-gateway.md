@@ -1,6 +1,6 @@
 # ADR 0009: Model calls without a gateway service: provider adapters in process, egress by the profile, the blind sample as the gate
 
-**Status:** Accepted
+**Status:** Accepted. The refusal bullet is superseded by ADR 0010.
 
 ## Context
 

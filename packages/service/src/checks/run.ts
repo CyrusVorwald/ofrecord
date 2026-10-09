@@ -287,9 +287,11 @@ export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
   } catch (error) {
     // Input outside the port's limits is the service's own fault, and is never stored.
     if (!isPortError(error) || isPortError(error, "invalid_input")) throw error;
+    const reason =
+      error.code === "timeout" || error.code === "refused" ? error.code : "model_error";
     return {
       ...asked,
-      unavailable_reason: isPortError(error, "timeout") ? "timeout" : "model_error",
+      unavailable_reason: reason,
       latency_ms: Math.round(performance.now() - started),
     };
   }
