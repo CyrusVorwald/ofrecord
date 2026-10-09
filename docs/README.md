@@ -19,6 +19,7 @@ Specifications are authoritative over code. New here: read the repository README
 | [Assisted submission](assisted-submission.md) | Checks a Process author attaches to Forms, document types, and Requirements: the dial and the profile ceiling, stored runs, Return asks, scoring against what people decided, the model port's typed decisions |
 | [Assisted submission plan](assisted-submission-plan.md) | the slice's work packages, their order, and the tests that prove each |
 | [Phase 1 plan](phase-1-plan.md) | work packages and acceptance criteria mapped to tests |
+| [Core depth plan](core-depth-plan.md) | Phase 2's engine and Case model work: deadlines from a fact, escalation, rule tables, vetoes, claim, `reopen-case`, Conditions, delegation, and reads across Cases; its work packages, their order, and the tests that prove each |
 | [Roadmap](roadmap.md) | later-phase capabilities, one line each, with the requirements they must keep |
 
 Architecture decisions: [adr/](adr/README.md). Research and the original brief: [research/](research/). Smaller choices: [DECISIONS.md](../DECISIONS.md). Open questions: [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).

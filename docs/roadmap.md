@@ -22,6 +22,8 @@ Must keep: evaluation never reads a model; reviews, approvals, waivers, and over
 
 ## Phase 2: outside the walls
 
+Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reopen-case`, Conditions, delegation, and the reads across Cases have their work packages in the [Core depth plan](core-depth-plan.md). Offices, listed below, wait for a plan of their own.
+
 - External Participants: magic-link portal, server-rendered, themed per Organization; Shares to non-tenants.
 - Organization tree with ownership and monitoring edges, Shares, roll-ups; the monitoring isolation test.
 - Case mailboxes: inbound email only to system-owned addresses; never mailbox read scopes on user mailboxes.

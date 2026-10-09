@@ -127,7 +127,7 @@ Tests: engine "every existing fixture's evaluation is unchanged"; "a reopened ca
 Spec: Process definition, Schema (`Outcome.condition?: ConditionSpec`), Meaning (Conditions, Milestones), Verification; Case model, Evaluation (`conditions[]`), Decisions, Case lifecycle; Data model (origin `condition`, `condition_requirement_ids`); Audit package, sections 4 and 9.
 
 Sentences:
-- "An Outcome with effect `satisfies_with_condition` carries a `condition`; the author sets its owner, verifier, and what it blocks." "The decider writes the condition's text, required as a reason is; the Outcome's `text` is the hint the Assignment shows before work starts (Principle 3)."
+- "An Outcome with effect `satisfies_with_condition` carries a `condition`; the author sets its owner, verifier, and what it blocks." "The decider writes the condition's text, required as a reason is; the `text` the author gave the `condition` is the hint the Assignment shows before work starts (Principle 3)."
 - "A Condition is two `mandatory` Requirements of origin `condition`, `<requirement>-condition-<n>-provide` and `-verify`; the verifier's acknowledgement depends on the owner's submission. Those ids are reserved: `duplicate-id` refuses a Requirement that takes one."
 - "A Condition blocks its named Milestone, or under `closure` every final Milestone and `close-case`, and nothing else; it is not an added Requirement."
 - "A Condition still open is withdrawn when the Decision that created it is superseded, by whatever supersedes it."
@@ -252,11 +252,16 @@ The engine grows about 1,750 lines (+33%). Each package records its counts with 
 6. `loadCase` resolves eligibility with today's grants (`load-state.ts:150-159`), so an as-of read shows today's Roles; delegations and escalation, decided by `now` in the engine, do not add to that.
 7. The roadmap lists offices in Phase 2; C0 says they wait for their own plan.
 
-## Questions for the owner
+## Answered
 
-1. Does a deadline that moves with its fact belong on the timeline? Recommended: yes. The re-evaluation records it with "Budget review is now due on 30 September 2026, not 31 August 2026.", since an auditor needs to see when and why something became overdue later or sooner.
-2. Must `reopen-case` name what it reopens? Recommended: no. Under the transition rule a Case ends only when a command makes a final Milestone reached, so the spec's one line stands, and work after a reopening is added or reopened by the commands that exist.
-3. Which Phase 2 template comes first: sub-recipient monitoring under 2 CFR 200, subcontract and vendor approval, or 8(a) compliance? Recommended: sub-recipient monitoring. The roadmap's example of a fact deadline, six months from an audit's acceptance, is its own; its follow-up on findings is a Condition; and it is the template that would bring cited Decisions forward. Offices come forward only if the first template needs a decision per office, which none of the three is yet known to.
+The owner answered on 2026-10-09; `DECISIONS.md` records the reasons.
+
+1. Does a deadline that moves with its fact belong on the timeline? Yes.
+   The re-evaluation records it with "Budget review is now due on 30 September 2026, not 31 August 2026."
+2. Must `reopen-case` name what it reopens? No.
+   A Case ends only when a command makes a final Milestone reached, and work after a reopening uses the commands that exist.
+3. Which Phase 2 template comes first? Sub-recipient monitoring under 2 CFR 200.
+   Subcontract and vendor approval and 8(a) compliance follow; offices come forward only if it needs a decision per office.
 
 ## Left
 

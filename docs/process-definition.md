@@ -45,6 +45,7 @@ type Requirement = {
                                            // for acknowledgement (all satisfies); plus Return (returns) for every kind but acknowledgement, when there is something to return to
   reassignableByAssignee?: boolean;        // default true for submission and acknowledgement, false otherwise
   deadlineHours?: number;                  // from the moment the Requirement first opens
+  deadlineFrom?: { fact: string; months?: number; days?: number };   // 2: counted from a date Attribute
   escalation?: { afterHours: number; to: AssignmentPolicy };   // 2: an additional Assignment; never a state change
   requireSignIn?: boolean;                 // a profile default of true is a floor
   checks?: Check[];                        // A
@@ -95,10 +96,11 @@ type Outcome = {
   effect: "satisfies" | "returns" | "rejects" | "vetoes" | "satisfies_with_condition";   // last two are 2
   returns?: string[];                      // for `returns`: Requirements reopened; default: the Requirements in dependsOn plus
                                            // the Requirements each Milestone in dependsOn or the Stage's entry Milestone requires
+  condition?: ConditionSpec;               // 2: for `satisfies_with_condition`, which carries one
 };
 
 type ConditionSpec = {                     // 2: created by a `satisfies_with_condition` Decision
-  text: string;
+  text: string;                            // the hint shown before work starts; the decider writes the Condition's own text
   owner: AssignmentPolicy;                 // must provide the evidence
   requires?: { evidence?: { min: number } };
   verifier: AssignmentPolicy;              // confirms it is met
@@ -117,7 +119,7 @@ type Milestone = {
   id: string;                              // unique among the milestones
   name: string;
   requires: string[];                      // Requirement ids
-  final?: "approved" | "closed";           // reaching a final Milestone ends the Case
+  final?: "approved" | "closed";           // a command that makes it reached, when it was not, ends the Case
 };
 
 type ImpactPolicy = {
@@ -156,19 +158,19 @@ type RuleTable = {                         // 2
 
 Defaults are applied when a definition is verified or evaluated; the saved definition is exactly what the author wrote.
 
-**Requirements.** An obligation, not a task; who is asked is the assignment policy. A Requirement is practicable: a person who understands it can look at the Case and say whether it is satisfied. Where it cites Policies, it is the author's interpretation of them; the engine enforces the Requirement, never the Policy.
+**Requirements.** An obligation, not a task; who is asked is the assignment policy. A Requirement is practicable: a person who understands it can look at the Case and say whether it is satisfied. Where it cites Policies, it is the author's interpretation of them; the engine enforces the Requirement, never the Policy. `requires.forms` (Phase 2) names Forms whose response must be added toward the Requirement, as `requires.documents` names document types.
 
-**Applicability** is evaluated from current facts. A Requirement that stops applying is withdrawn; one that applies again returns to open, and its unsuperseded Decisions count subject to the impact policy. Tests compare a fact with a literal of the same type; text and yes/no support equality only; a fact that is not set satisfies only `null`.
+**Applicability** is evaluated from current facts. A Requirement that stops applying is withdrawn; one that applies again returns to open, and its unsuperseded Decisions count subject to the impact policy. Tests compare a fact with a literal of the same type; text and yes/no support equality only; a fact that is not set satisfies only `null`. A `{ date }` literal (Phase 2) compares with a date fact by day.
 
-**Rule tables** (Phase 2) hold shared logic. A rule matches when every `when` entry is satisfied; `otherwise` answers when none does. Each rule's `reason` appears in "why this is required".
+**Rule tables** (Phase 2) hold shared logic. A rule matches when every `when` entry is satisfied; `otherwise` answers when none does. Each rule's `reason` appears in "why this is required". A table whose hit policy its matching rules break, two rules under `unique` or different results under `any`, gives no result, as DMN gives null; verification refuses such a table at save.
 
 **Satisfaction** counts unsuperseded satisfying Decisions by distinct deciders, where the decider is the Actor acted for when acting on behalf. Under `all`, "every designated Member" is the current designation: only the deciders now eligible count, and the designated Members a separation-of-duties rule bars are not counted, so no one is asked who would be refused. Once satisfied, a Requirement stays satisfied under further satisfying Decisions; later Decisions are recorded and their other effects apply.
 
-**Outcomes.** `satisfies` counts toward satisfaction. `returns` reopens the named Requirements and supersedes their Decisions; the returning Requirement stays open. `rejects` ends the Case as rejected. `vetoes` (Phase 2) blocks every Milestone requiring the Requirement, however many satisfying Decisions exist, until an override or reopen supersedes it. `satisfies_with_condition` (Phase 2) counts and creates a Condition.
+**Outcomes.** `satisfies` counts toward satisfaction. `returns` reopens the named Requirements and supersedes their Decisions; the returning Requirement stays open. `rejects` ends the Case as rejected. `vetoes` (Phase 2) blocks every Milestone requiring the Requirement, however many satisfying Decisions exist, until an override or reopen supersedes it. A Return never supersedes a veto; only `override-veto` and `reopen-requirement` do. A later satisfying Decision by the vetoer does not lift the veto. After an override, the Requirement stands by its other unsuperseded Decisions: satisfied if they meet its rule, otherwise open. `satisfies_with_condition` (Phase 2) counts and creates a Condition.
 
-**Conditions** (Phase 2) become two Requirements on the Case, both `mandatory`: the owner's submission and the verifier's acknowledgement. `blocks: closure` means every final Milestone and the `close-case` command; `rejects` is unaffected.
+**Conditions** (Phase 2). An Outcome with effect `satisfies_with_condition` carries a `condition`; the author sets its owner, verifier, and what it blocks. The decider writes the Condition's text, required as a reason is; the `text` the author gave the `condition` is the hint the Assignment shows before work starts ([Product principles](product-principles.md), 3). A Condition is two `mandatory` Requirements of origin `condition`, `<requirement>-condition-<n>-provide` and `-verify`: the owner's submission and the verifier's acknowledgement, which depends on the owner's submission. Those ids are reserved: `duplicate-id` refuses a Requirement that takes one. A Condition blocks its named Milestone, or under `closure` every final Milestone and `close-case`, and nothing else; it is not an added Requirement. `rejects` is unaffected. A Condition still open is withdrawn when the Decision that created it is superseded, by whatever supersedes it.
 
-**Enforcement.** `mandatory`: cannot be removed; waivable under `waive` authority. `standard`: removable under `route`, waivable under `waive`. `strict` (Phase 2): neither removed nor waived. A Requirement is neither removed nor waived while its dependencies do not hold, so no mandatory Requirement is passed by.
+**Enforcement.** `mandatory`: cannot be removed; waivable under `waive` authority. `standard`: removable under `route`, waivable under `waive`. `strict` (Phase 2): neither removed nor waived. A Requirement is neither removed nor waived while its dependencies do not hold, so no mandatory Requirement is passed by. A vetoed Requirement is neither waived nor removed.
 
 **Stages** answer "where is this case". A Stage is active from the moment its entry Milestone is reached until its completing Milestone is reached, both derived on every evaluation. Its entry Milestone is a dependency of every Requirement in it. Completing a Stage leaves its open Requirements open.
 
@@ -176,7 +178,7 @@ Defaults are applied when a definition is verified or evaluated; the saved defin
 
 **Requirements do not repeat.** One that must be met again is reopened by `returns`, `reopen-requirement`, or the impact policy; it keeps its identity and its earlier Decisions are superseded.
 
-**Deadlines.** A Requirement opens when it first becomes present and applicable on the Case: at start, when added, when its applicability turns true, or by migration. `due_at` is set then, from `deadlineHours`, and reset only by `reopen-requirement`; a Return does not reset it. Overdue holds while the Requirement is open, blocked, or needs reconfirmation. It is flagged and emitted, never enforced.
+**Deadlines.** A Requirement opens when it first becomes present and applicable on the Case: at start, when added, when its applicability turns true, or by migration. A deadline from `deadlineHours` is counted from then and reset only by `reopen-requirement`; a Return does not reset it. A deadline counted from a fact (`deadlineFrom`, Phase 2) is the fact's date plus the months and days given, on the same day of the month, or the month's last day when it has fewer. It falls due at the next midnight UTC after that day. It follows the fact: a change to the fact moves it, and a fact not set means no deadline yet. A Return does not move it, and `reopen-requirement` does not reset it, since it is not counted from the opening. A deadline that moves or is cleared is recorded: the change that moved it names the Requirement, the new deadline, and the old one. Overdue holds while the Requirement is open, blocked, or needs reconfirmation. It is flagged and emitted, never enforced. Escalation (Phase 2) adds the people its policy names to those asked, `afterHours` after the deadline passes, while the Requirement is still to be worked. It changes no status and writes no history entry. Those it adds are eligible, as any Assignment makes its assignee, and decide under separation of duties. It needs a deadline, and a reset deadline resets it.
 
 **Returns.** A Return reopens the Requirements it names and supersedes their Decisions; the returning Requirement stays open but is blocked until each named Requirement is satisfied or waived again, or stops applying. A Return that names a waived Requirement lifts the waiver; one that names a Requirement that does not apply changes nothing.
 
@@ -186,7 +188,7 @@ Defaults are applied when a definition is verified or evaluated; the saved defin
 
 **Checks** (A) are typed questions a model answers about what is submitted; their meaning, the three settings, and the asks of a Return are in [Assisted submission](assisted-submission.md). A Check never changes applicability or satisfaction. A Check set to `decide` may satisfy a submission or acknowledgement Requirement through the `decide` command, as its own Actor; on a review or approval it is refused.
 
-**Reason** is required on `add-requirement`, `remove-requirement`, `waive-requirement`, `reopen-requirement`, `close-case`, and `reopen-case`. Rationale on a Decision is optional for `satisfies` and required for `returns`, `rejects`, and `vetoes`.
+**Reason** is required on `add-requirement`, `remove-requirement`, `waive-requirement`, `reopen-requirement`, `override-veto`, `close-case`, and `reopen-case`. Rationale on a Decision is optional for `satisfies` and required for `returns`, `rejects`, and `vetoes`.
 
 ## Example: purchase request
 
@@ -253,7 +255,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `return-empty` | warning | a `returns` Outcome resolves to no Requirement | "{requirement} has a return outcome that returns nothing." |
 | `return-self` | blocking | a `returns` Outcome names its own Requirement | "{requirement} cannot return itself." |
 | `stage-membership` | blocking | a Requirement in two Stages | "{requirement} is in more than one stage." |
-| `duplicate-id` | blocking | two requirements, two stages, two milestones, or two Checks (A) share an id; a requirement and a milestone may | "Two requirements share the id {id}.", and so for stages, milestones, and checks |
+| `duplicate-id` | blocking | two requirements, two stages, two milestones, or two Checks (A) share an id, or a requirement takes an id a Condition reserves (2); a requirement and a milestone may share one | "Two requirements share the id {id}.", and so for stages, milestones, and checks; "{requirement} takes an id a condition reserves." |
 | `test-type-mismatch` | blocking | a test literal's type differs from the Attribute's, or an ordered comparison on text or yes/no | "{item} compares {attribute} with {type}, which it is not.", where {type} is "text", "a number", or "yes or no" |
 | `rule-overlap`, `rule-conflict`, `rule-unreachable`, `rule-gap` | 2 | table rules that can both match under `unique`; match with different results under `any`; are unreachable under `first`; leave declared inputs uncovered with no `otherwise` | "In {table}, rules {i} and {j} can both apply to the same case." and kin |
 | `check-decides-judgement` | A, blocking | a `decide` Check on a review or approval | "{check} cannot decide {requirement}, which is {a kind} and must be decided by a person." |
@@ -276,6 +278,8 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `check-reads` | A, ok | any Check | "{check} sends {inputs} to the model this deployment uses." |
 | `mandatory-holds` | ok | enforcement verified | "Every approved case passes {requirement}." |
 | `applicability-explained` | ok | any `appliesWhen` | "{requirement} applies when {sentence}, under {policies}." |
+
+The rule checks (Phase 2) sweep each input's interval boundaries; they explore the table's inputs, not a Case's states, so ADR 0002 holds. Inputs with declared values are covered when every combination of declared values and ranges between the bounds the rules name matches a rule. A gap check names at most the first ten gaps.
 
 Each message has a fixture asserting its sentence, and `writing.test.ts` checks every message against the glossary's writing rules. The Check findings (A) need the ceiling in force, the adapter's description, each Check's setting in the current version, and its scored figures; the service passes them in with the other references, so verification stays pure.
 

@@ -53,10 +53,11 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Condition** | Two Requirements created by a Decision: an owner's submission and a verifier's acknowledgement, blocking a Milestone or final closure. |
 | **Milestone** | An outcome the Case is entitled to once a set of Requirements is satisfied, waived, or not applicable and no blocking Condition is open. A final Milestone ends the Case as approved or closed. |
 | **Assignment** | A Requirement waiting on an Actor, with a deadline. The user's to-do item. |
+| **Escalation** | An additional Assignment made when a Requirement stays overdue; never a state change. |
 | **Decision** | An immutable, attributable judgement: this Actor, exercising this authority, chose this Outcome about this Evidence under these Policy versions, with this rationale, at this time. The product says "reason" to people; the API field is `rationale`. |
 | **Authority** | Why an Actor may act: eligibility, office, delegation, route change, waiver, override, or a Check set to decide (A). |
 | **Delegation** | Authority to decide on behalf of another Actor for a scope and period. |
-| **Reopen** | A command that returns a satisfied, waived, or vetoed Requirement to open and supersedes its Decisions. |
+| **Reopen** | A command that returns a satisfied, waived, or vetoed Requirement to open and supersedes its Decisions, or returns an ended Case to active. Either takes a reason. |
 | **Reconfirmation** | A currently eligible Actor affirming that an earlier Decision still holds against changed Evidence or facts. |
 | **Withdrawn** | A Requirement that stopped applying, or was removed by command or migration. Nothing about it failed. |
 | **Impact policy** | What superseded Evidence, a fact change, or a reopened dependency does to prior Decisions: reconfirm or keep. |
