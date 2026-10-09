@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { repoRoot } from "./env.ts";
-import { entry, parseSet, recordedBound, runSet } from "./evaluation.ts";
+import { development, entry, heldOut, parseSet, recordedBound, runSet } from "./evaluation.ts";
 import { loadProfile } from "./profile.ts";
 
 /**
@@ -11,6 +11,8 @@ import { loadProfile } from "./profile.ts";
  * runs by hand, with a key, under the profile OFRECORD_PROFILE names:
  * `pnpm --filter @ofrecord/api evaluate -- --set dev/evaluation/purchase-request.json [--cold]`.
  * A flag named for a figure of the bound (`--accuracy 0.95`) replaces its recorded value.
+ * `--development <file>` asks the development half alone, prints its figures, and writes what each
+ * call said to the file, for prompt work; the held-out half is never written.
  */
 const figure = { type: "string" } as const;
 const { values } = parseArgs({
@@ -19,6 +21,7 @@ const { values } = parseArgs({
   options: {
     set: { type: "string" },
     cold: { type: "boolean", default: false },
+    development: { type: "string" },
     accuracy: figure,
     coverage: figure,
     ece: figure,
@@ -45,7 +48,14 @@ if (!model.answer || !model.describe)
 const description = model.describe();
 if (values.cold && description.adapter === "jev")
   throw new Error("--cold does not apply to jev, which keeps no schema to compile.");
-const calls = await runSet(model as Parameters<typeof runSet>[0], set);
+const items = values.development ? set.items.filter((it) => !heldOut(it)) : set.items;
+const calls = await runSet(model as Parameters<typeof runSet>[0], { ...set, items });
+if (values.development) {
+  const { records, text } = development(calls);
+  writeFileSync(resolve(repoRoot, values.development), `${JSON.stringify(records, null, 1)}\n`);
+  console.log(text);
+  process.exit(0);
+}
 console.log(
   entry({
     description,

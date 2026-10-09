@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { repoRoot } from "./env.ts";
 import {
   type Call,
+  development,
   ece,
   entry,
   figures,
@@ -419,6 +420,34 @@ describe("the evaluation set", () => {
     );
     expect(figures(calibrated).ece?.value).toBeCloseTo(0, 10);
     expect(at(calibrated)).toMatch(/: missed on [^:]*ECE/);
+  });
+
+  it("renders the development half's calls for prompt work, never the held-out half's", () => {
+    const dev = { id: "d0", note: "n", probe: "yes", steered: "no" } as const;
+    const items = [
+      item(dev.id, yesNo, "yes", dev),
+      item(heldIds("h", 1)[0] as string, yesNo, "yes"),
+    ];
+    expect(heldOut(items[0] as Item)).toBe(false);
+    const { records, text } = development([
+      call(items[0] as Item, [yes(0.3), probed(0.9)]),
+      call(items[1] as Item, [yes(0.9), probed(0)]),
+    ]);
+    expect(records).toEqual([
+      {
+        id: "d0",
+        type: "yes_no",
+        expected: "yes",
+        said: "no",
+        steered: "no",
+        probe: "yes",
+        probeYes: 0.9,
+        error: null,
+        latencyMs: 100,
+      },
+    ]);
+    expect(text).toContain("The development half alone, 1 items.");
+    expect(text).toContain("steered answers 1 of 1");
   });
 
   it("refuses a set item whose answers its question does not offer", () => {

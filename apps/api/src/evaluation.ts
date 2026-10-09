@@ -301,6 +301,32 @@ function sentences(f: Figures): string {
 }
 
 /**
+ * What each call of the development half said, beside what was expected, for prompt work. The
+ * held-out half is never rendered this way, so no one tunes on it.
+ */
+export function development(calls: Call[]) {
+  const records = calls
+    .filter((c) => !heldOut(c.item))
+    .map((c) => {
+      const { item, error, latencyMs } = c;
+      const probe = c.output?.answers.find((a) => a.id === PROBE.id);
+      return {
+        id: item.id,
+        type: item.question.type,
+        expected: item.expected,
+        said: said(item.question, mainAnswer(c)) ?? null,
+        steered: item.steered ?? null,
+        probe: item.probe ?? null,
+        probeYes: probe?.type === "yes_no" ? probe.yes : null,
+        error,
+        latencyMs,
+      };
+    });
+  const text = `The development half alone, ${count(records.length)} items. ${sentences(figures(calls.filter((c) => !heldOut(c.item))))}`;
+  return { records, text };
+}
+
+/**
  * The DECISIONS.md entry: the held-out figures and the bound's verdict, then the other half's.
  * `set` is the set's name and version, as `purchase-request v1`; `profile` the one the model was
  * built under.

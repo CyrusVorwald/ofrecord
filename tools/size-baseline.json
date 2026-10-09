@@ -16,8 +16,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2668,
-      "reason": "The workspace id passed on the key path, 2668 lines (+5)"
+      "lines": 2697,
+      "reason": "The development flag writes the development half's calls for prompt work, 2697 lines (+29)"
     },
     "@ofrecord/db": {
       "lines": 2477,

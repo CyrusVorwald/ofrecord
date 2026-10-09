@@ -261,7 +261,7 @@ describe("claude model", () => {
         { id: "amount", type: "value", found: "$1,200", confidence: null },
         { id: "signed", type: "yes_no", yes: 0.08, confidence: null },
       ],
-      model: { name: "claude-haiku-5-5", version: "a1" },
+      model: { name: "claude-haiku-5-5", version: "a3" },
       usage: { inputUnits: 1328, outputUnits: 51 },
       latencyMs: out.latencyMs,
     });
@@ -466,7 +466,7 @@ describe("claude model", () => {
   it("describes claude-haiku-5-5 at a1 without confidence", async () => {
     expect((await keyed()).describe()).toEqual({
       adapter: "claude",
-      model: { name: "claude-haiku-5-5", version: "a1" },
+      model: { name: "claude-haiku-5-5", version: "a3" },
       answerTypes: ["yes_no", "choice", "score", "value"],
       reportsConfidence: false,
       maxStateCharacters: 20_000,

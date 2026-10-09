@@ -403,14 +403,14 @@ describe("typed decisions per shape (A)", () => {
   const secrets = { OFRECORD_SECRET_JEV_KEY: "j", OFRECORD_SECRET_ANTHROPIC_KEY: "a" };
 
   it("builds jev with jev-key and claude with anthropic-key in dev and SaaS, each describing its pinned model", async () => {
-    const pinned = { jev: "jev-1.13.0", claude: "claude-haiku-5-5" };
-    for (const [model, name] of Object.entries(pinned)) {
+    const pinned = { jev: ["jev-1.13.0", "a1"], claude: ["claude-haiku-5-5", "a3"] };
+    for (const [model, [name, version]] of Object.entries(pinned)) {
       const saas = await load("saas", await file("saas", "saas", model), secrets);
       const dev = await loadDev(model, secrets);
       for (const profile of [saas, dev])
         expect(profile.ports.model.describe?.()).toMatchObject({
           adapter: model,
-          model: { name, version: "a1" },
+          model: { name, version },
           reportsConfidence: false,
         });
     }
