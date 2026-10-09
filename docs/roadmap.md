@@ -11,12 +11,12 @@ A slice of its own, marked A in the specifications, which shipped after work pac
 - Return asks: the reviewer's reason becomes specific asks, and the resubmission is checked against exactly those.
 - Stored runs, never re-run; comparisons of amounts, counts, and dates in code; a blind sample of what a Check would satisfy goes to a person.
 - Each Check scored against what people later decided; process health from the same history.
-- The model port's typed-decision method, a fixture adapter for development and tests, and the first hosted adapter for SaaS once its terms are stated.
+- The model port's typed-decision method, the fixture adapter for development and tests, and the `jev` and `claude` adapters for SaaS.
 - The purchase request template gains Checks on its quote and justification.
 
 Depends on: the web Forms and Case pages (packages 9 and 11), the Process editor (10), the purchase request template (12), text Renditions and the emailed upload (8), the emailed page (7), the registry and the job queue (5), and the ports and profile loader (4).
 
-Does not depend on: Agents, Automations, Runs, the Knowledge base, drafting, text completion through the model gateway, External Participants, Shares, MCP, or anything else in Phase 2 or 3. SSO (package 13) may land before or after it.
+Does not depend on: Agents, Automations, Runs, the Knowledge base, drafting, text completion through the model port, External Participants, Shares, MCP, or anything else in Phase 2 or 3. SSO (package 13) may land before or after it.
 
 Must keep: evaluation never reads a model; reviews, approvals, waivers, and overrides stay with people; the Audit package prints stored results; boundary profiles call nothing outside their boundary.
 
@@ -41,7 +41,7 @@ Must keep: evaluation never reads a model; reviews, approvals, waivers, and over
 
 - Automations: triggers (Requirement opened or overdue, Evidence added, fact changed, schedule, inbound email, webhook), conditions, actions (notify, assign, set fact, add Evidence, request Evidence, call webhook, start Case, decide a submission or acknowledgement only).
 - Agents: goal, bounded tools, Policies to cite, budget; output lands as Evidence at a review a human decides; never a review or approval Decision. Runs retained with the Case, prompts and outputs verbatim. Checks on what is submitted are not Agents and ship earlier, in the assisted submission slice.
-- Model gateway: text completion joins the typed decisions the assisted submission slice ships; one internal gateway, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint.
+- Model: text completion joins the typed decisions the assisted submission slice ships; adapters run in the API process, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint. A gateway service is weighed when a second consumer arrives or a profile requires one egress point, and holds no task logic (ADR 0009).
 - Knowledge base: Policies and Organization documents indexed; `explain-requirement` and `ask-knowledge-base` answer only with citations.
 - Authoring: `draft-process`, `draft-form`, `draft-report`, `import-tracker` from XLSX or CSV with historic rows as closed Cases and `as_of` history, and open applications gathered offline as new Cases with `channel = import`; a conversational first run. All proposals until saved; saving verifies and records the source.
 - Compliance reporting: Report templates mapping Case data to fields with the Policy satisfied; a Filing is a Case in a Process so its approval is in history; Schedules; failed scheduled reports raise an Assignment. Filings are the only artifact that crosses a deployment.

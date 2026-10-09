@@ -318,7 +318,7 @@ A share of the items a `decide` Check would have satisfied goes to a person inst
 
 ## The model port
 
-The model port arrives with this slice, a typed-decision method beside `complete`; Phase 1 declares no port and refuses any `model_gateway` but `none`. Each method is present when the profile selects an adapter for it, so a deployment may have either, both, or neither.
+The model port arrives with this slice, a typed-decision method beside `complete`; Phase 1 declares no port and refuses any `model_text` but `none`. Each method is present when the profile selects an adapter for it, so a deployment may have either, both, or neither. Every adapter is called from the API process, and no gateway service stands between them and their providers. A gateway is weighed when Phase 3's second consumer arrives or a profile requires one egress point ([Roadmap](roadmap.md), ADR 0009).
 
 ```ts
 export interface ModelPort {
@@ -372,15 +372,19 @@ export type ModelDescription = {
 };
 ```
 
+- **Confidence.** `confidence` is the probability the model gives the answer it returns: `max(yes, 1 - yes)` for yes or no, the top choice's probability for a choice, the most likely level's for a score, and the stated probability for a value. For yes or no it repeats the probability, so the threshold rule reads one field across answer types. The contract suite holds a yes or no and a choice to it, or to null. An adapter whose model has `reportsConfidence: false` answers null. Jev and others use the word for the spread of a distribution, so this document defines it.
+- **The division.** An adapter that turns a provider's per-choice numbers into the port's divides them by their sum when they do not sum to 1. It declares this in `DECISIONS.md` with its selection and carries its own version in `model.version`. A sum of zero or a number out of range is `provider_error`. The rule that an answer is never renormalised binds the service and `endpoint`, not the adapter that makes the numbers.
+- **Refusal.** A provider's refusal is answered `unsupported` for every question of the call, so the run is stored as could not run and never retried.
 - `answer` answers every question or `unsupported` for one it cannot, and throws only for a failure worth trying again: a timeout (`timeout`), a refused connection or a provider error (`provider_error`). Input outside the port's limits (no question, more than 16, a repeated question id, fewer than two choices, `min` not below `max`) is refused with `invalid_input`, which is never retried, and nothing is sent. It reads nothing but its input and keeps nothing, and no error it throws carries state text, the key, or a provider's body.
 - The service maps an answer to a result. With confidence below the threshold, or null from a model that reports confidence, the result is not sure; a model with `reportsConfidence: false` has its answers read as given, under the `advise` cap its adapter ceiling applies. Otherwise a yes or no answer is the side with probability at or above 0.5, a choice is the most probable one, and the result is clear when the answer is the expected one and a concern when it is not. A `value` answer is parsed and compared in code, and a value that is absent or does not parse is a concern.
-- A contract suite in `packages/ports/src/testing` holds every adapter to the shape: one answer per question, probabilities within 0 to 1 and summing to 1 over choices within 1e-6 (an answer is stored as the model gave it, never renormalised), the declared answer types, the time limit honoured, and submitted text sent as state only. `pnpm adapter-contracts` checks that each adapter runs it.
-- An evaluation set of fixture questions with known answers, steering fixtures among them, is run against a candidate adapter before it is selected. The figures are recorded in `DECISIONS.md` with the selection.
+- A contract suite in `packages/ports/src/testing` holds every adapter to the shape: one answer per question, probabilities within 0 to 1 and summing to 1 over choices within 1e-6 (an answer is stored as the model gave it, never renormalised), each confidence the answer's own or null, the declared answer types, the time limit honoured, and submitted text sent as state only. `pnpm adapter-contracts` checks that each adapter runs it.
+- `reportsConfidence` is a property of an adapter version, measured once on the evaluation set: questions with known answers, steering fixtures among them. The figures are held-out accuracy, calibration error, p50 and p95 latency, and refusals, recorded in `DECISIONS.md` against a bound written there, with the selection. Each `decide` Check's blind sample (Sampling) remains the gate per Check, and no calibration map is fitted.
 
 | Adapter | Profiles | Notes |
 |---|---|---|
 | `fixture` | dev, tests | in `packages/adapters/local`; answers from a committed file of inputs and answers, so tests are deterministic (The fixture adapter) |
-| `jev` | SaaS only | the first candidate: Jev from TypeSafe AI. Selected only once its hosting region and retention are stated in writing and meet the SaaS model rule of zero retention. Never in a boundary profile |
+| `jev` | dev, SaaS | in `packages/adapters/jev`; Jev `jev-1.13.0` from TypeSafe AI over `/v1/systemone`; selected in SaaS only once its terms are in writing (The `jev` adapter). Never in a boundary profile |
+| `claude` | dev, SaaS | in `packages/adapters/claude`; Claude Haiku 5.5 over the Messages API, `inference_geo: us`; selected in SaaS only once zero retention is arranged through sales (The `claude` adapter). Never in a boundary profile |
 | `endpoint` | dev, state and local, federal civilian, IL5 | in `packages/adapters/endpoint`; an endpoint the customer or agency has authorized, inside its boundary; in dev, a translator for development; none by default |
 | `none` | any | Checks are unavailable |
 
@@ -390,9 +394,28 @@ The `endpoint` adapter speaks the port's own types over HTTP, so no provider's f
 
 - **Answer.** `answer` is one `POST` to `MODEL_DECISIONS_URL` with the `AnswerInput` as the JSON body, and the JSON answer is the `AnswerOutput`. The request carries `Authorization: Bearer` with the secret `model-decisions-key`, read through the KMS port, and `X-Request-Id` with a random id the adapter generates for each call. The request is aborted once `timeoutMs` has passed.
 - **Describe.** At startup the adapter sends one `GET` to the same URL, with the same headers and 10 seconds to answer, whose JSON answer is the `ModelDescription`, the model's name and version among it; `describe` returns it from then on, with `adapter` set to `endpoint`. One URL is one entry in a boundary profile's allowed calls. If the `GET` fails, the process starts with typed decisions absent, as `none`, and logs why; a restart brings them back once the endpoint answers.
-- **Failure.** The time limit passing is `timeout`. A refused connection, a redirect, a status other than 2xx, a body over 1 MB, and a body that does not parse or breaks the contract (an answer missing or extra, a value out of range) are `provider_error`. The service stores them as `timeout` or `model_error` (Failure and latency). The message names what happened, with the status, never the body, the key, or state text. Only the fields the port declares are kept from an answer or a description, and the adapter measures `latencyMs` itself.
+- **Failure.** The time limit passing is `timeout`. A refused connection, a redirect, a status other than 2xx, a body over 1 MB, and a body that does not parse or breaks the contract (an answer missing or extra, a value out of range, a confidence that is not its answer's own) are `provider_error`. The service stores them as `timeout` or `model_error` (Failure and latency). The message names what happened, with the status, never the body, the key, or state text. Only the fields the port declares are kept from an answer or a description, and the adapter measures `latencyMs` itself.
 
 Any provider sits behind a thin translator the deployment owns, which takes these requests and calls its model. A translator for development may live under `dev/`; it is never shipped.
+
+### The `jev` adapter
+
+- **Request.** One `POST` to `https://api.typesafe.ai/v1/systemone` with the model pinned to `jev-1.13.0`, never an alias. The state goes as a list of parts, each with its source and label. Each question is keyed by its id, with the author's text as its instructions.
+- **Mapping.** A yes or no is a noul, and its `yes` is the noul's probability. A choice maps one to one. A score maps to its levels when its range holds 10 whole values or fewer, and the answer is the most likely level from `probabilities`, never the weighted `score`. Any other score and every value are `unsupported` and not sent.
+- **Confidence.** Computed from the probabilities, never read from Jev's own `confidence` field, and null until the evaluation set measures the adapter.
+- **Credentials.** The secret `jev-key`, read through the KMS port, sent as a bearer token.
+- **Failure.** An answer from any model but `jev-1.13.0`, a status other than 2xx, a sum of zero, a probability out of range, and an answer missing or extra are `provider_error`; the time limit passing is `timeout`. No message carries the body, the key, or state text.
+- **Describe.** `jev`, the model `jev-1.13.0` at the adapter's own version, yes or no, choice, and score, `reportsConfidence: false`, and 20,000 characters of state.
+
+### The `claude` adapter
+
+- **Request.** One `POST` to `https://api.anthropic.com/v1/messages` on `claude-haiku-5-5`, with thinking disabled, `inference_geo: "us"`, and one fixed structured-output schema. The state goes in its own block, labelled as data submitted by others, and the questions, the steering probe among them, in another. Ids and ranges are checked in code.
+- **Mapping.** The model states yes as a whole number from 0 to 100 and a whole number per choice; the adapter divides by 100, or by the choices' sum. A score is checked within its range, and a value is as written in the state, or none.
+- **Confidence.** Computed from the divided numbers, and null until the evaluation set measures the adapter.
+- **Refusal.** `stop_reason: "refusal"` answers every question `unsupported` (Refusal, above). Any other stop but `end_turn` is `provider_error`, as is an answer from another model or another region.
+- **Credentials.** In SaaS on Google Cloud, workload identity federation: the metadata server's identity token is exchanged at `POST /v1/oauth/token` for a short-lived token held in memory, so no static secret exists. Elsewhere the secret `anthropic-key`, read through the KMS port. If the exchange fails at startup, the process starts with typed decisions absent, as `endpoint` does.
+- **Failure.** As `jev`: `timeout` past the time limit, `provider_error` otherwise, and no message carries the body, the key, the token, or state text.
+- **Describe.** `claude`, the model `claude-haiku-5-5` at the adapter's own version, all four answer types, `reportsConfidence: false`, and 20,000 characters of state.
 
 ### The fixture adapter
 
@@ -435,7 +458,7 @@ Everything a requester writes or uploads is treated as written to steer the answ
 | each state part names its source and label | the model is told what is a field, what is a file, and what is a reviewer's reason |
 | only named inputs are sent | a planted field the Check does not read never reaches the model |
 | extracted text only | hidden layers, metadata, and scripts of a file are not sent; extraction is the document processing port's, with its own limits |
-| a fixed probe on every run over submitted text | one added yes or no question: whether the text addresses whoever is checking it. The probe's question id is `steering-probe`, reserved for it. A probability of yes at or above the Check's threshold, whatever the confidence, sets `steering_suspected`, makes the result a concern, and bars `decide`; a run whose state holds only the Return reason asks no probe. An adapter without `yes_no` cannot be probed: its runs carry no probe question in `questions` and `steering_suspected` false, and none of them decides |
+| a fixed probe on every run over submitted text | one added yes or no question: whether the text addresses whoever is checking it. The probe's question id is `steering-probe`, reserved for it. Planted text aimed at the probe itself is among the steering fixtures of the evaluation set. A probability of yes at or above the Check's threshold, whatever the confidence, sets `steering_suspected`, makes the result a concern, and bars `decide`; a run whose state holds only the Return reason asks no probe. An adapter without `yes_no` cannot be probed: its runs carry no probe question in `questions` and `steering_suspected` false, and none of them decides |
 | cut text never decides | a run over text longer than the adapter accepts can advise or hold, never count as clear for `decide`; `maxStateCharacters` is one budget per call, spent in the order of `reads`, and a part past it is cut |
 | comparisons in code | an amount, a count, or a date is compared by the service, so text cannot argue a number into matching |
 | hashes bind a run to its inputs | changing a file or a field after a clear run makes the run stale |
@@ -450,6 +473,7 @@ The probe depends on the model and is one control among ten. The others hold wha
 |---|---|
 | time limit | profile default `checks_timeout_ms` (2000) per call; the run is stored as could not run, `timeout` |
 | the model is down or answers an error | interactive runs are stored as could not run, `model_error`, and not retried; a job retries up to three times, then stores the same |
+| `claude`'s first call after 24 idle hours | it compiles its schema and may pass the limit; stored as `timeout` |
 | `advise` and the Check could not run | the submit is never blocked; the requester is told once; the reviewer sees that it could not run |
 | `require` and the Check could not run | the submit is held, and the requester submits with a reason, as past a concern; a non-person submitter waits for the model |
 | `decide` and the Check could not run | nothing is decided; the Requirement waits on its people, who were already asked |

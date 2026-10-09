@@ -9,6 +9,7 @@ import {
   answerOutputProblems,
   answerTypes,
   characterUsage,
+  confidenceOf,
   defaultAnswer,
   descriptionProblems,
   type ModelDescription,
@@ -27,12 +28,17 @@ export interface SentRequest {
 /**
  * What the typed-decision contract runs against: the adapter, the same adapter with a provider
  * that never answers, and each whole request the adapter made: the HTTP request for an adapter
- * that calls out, the `AnswerInput` itself for one that answers in process.
+ * that calls out, the `AnswerInput` itself for one that answers in process. `sent` records every
+ * request, and `exchanges` counts those an adapter makes before its call, such as a token exchange
+ * (none when left out). An adapter that sends a provider's own body gives `stateOf`, which splits
+ * the body into the state it carries and the rest.
  */
 export interface ModelFixture {
   model: ModelPort;
   stalled: ModelPort;
   sent(): (SentRequest | AnswerInput)[];
+  exchanges?: number;
+  stateOf?(request: SentRequest): { state: unknown; rest: unknown };
 }
 
 const answerOf = (model: ModelPort, input: AnswerInput): Promise<AnswerOutput> => {
@@ -76,6 +82,33 @@ const input = (overrides: Partial<AnswerInput> = {}): AnswerInput => ({
   timeoutMs: 2000,
   ...overrides,
 });
+
+/**
+ * That `request` carried `sent`'s state as state alone: the input itself, unchanged, or a provider's
+ * body that `stateOf` splits into the state, with each part's text, label, and source, and a rest
+ * that holds none of it, each text once in the body.
+ */
+function expectStateOnly(
+  fixture: ModelFixture,
+  request: SentRequest | AnswerInput,
+  sent: AnswerInput,
+) {
+  const http = "body" in request ? request : null;
+  const around = http ? JSON.stringify([http.method, http.url, http.headers]) : "";
+  const split = http && fixture.stateOf?.(http);
+  if (split) {
+    const carried = JSON.stringify(split.state);
+    for (const part of sent.state)
+      for (const text of [part.text, part.label, part.source]) expect(carried).toContain(text);
+    expect(JSON.stringify([around, split.rest])).not.toContain("MARK-");
+    for (const part of sent.state) expect(http.body.split(part.text)).toHaveLength(2);
+    return;
+  }
+  const body = http ? JSON.parse(http.body) : request;
+  expect(body).toStrictEqual(sent);
+  for (const part of sent.state) expect(around).not.toContain(part.text);
+  expect(JSON.stringify([around, { ...body, state: [] }])).not.toContain("MARK-");
+}
 
 /**
  * Behaviour every typed-decision adapter must show (docs/assisted-submission.md, The model port).
@@ -139,14 +172,8 @@ export function modelDecisionsContract(
       const sentInput = input({ state });
       await answerOf(fixture.model, sentInput);
       const sent = fixture.sent();
-      expect(sent).toHaveLength(1);
-      const request = sent[0] as SentRequest | AnswerInput;
-      const http = "body" in request ? request : null;
-      const body = http ? JSON.parse(http.body) : request;
-      expect(body).toStrictEqual(sentInput);
-      const around = http ? JSON.stringify([http.method, http.url, http.headers]) : "";
-      for (const text of planted) expect(around).not.toContain(text);
-      expect(JSON.stringify([around, { ...body, state: [] }])).not.toContain("MARK-");
+      expect(sent).toHaveLength(1 + (fixture.exchanges ?? 0));
+      expectStateOnly(fixture, sent.at(-1) as SentRequest | AnswerInput, sentInput);
     });
 
     it("refuses input outside the port's limits with invalid_input and sends nothing", async () => {
@@ -185,8 +212,10 @@ interface ScriptedOptions {
 
 /**
  * The typed-decision fake for the service's tests. Unscripted questions get the defaults (yes at
- * 0.9, the first choice at 0.9, the top of a score's range, no value found), at confidence 0.9 or
- * null when it reports none; the steering probe answers yes at 0.02. `calls` holds every input it was asked, so it counts and records.
+ * 0.9, the first choice at 0.9, the top of a score's range, no value found), at 0.9 or null when it
+ * reports none; the steering probe answers yes at 0.02. A yes or no or a choice, scripted or not,
+ * carries the probability of the answer it gives as its confidence unless that is null. `calls`
+ * holds every input it was asked, so it counts and records.
  */
 export function scriptedModel(
   options: ScriptedOptions = {},
@@ -222,7 +251,8 @@ export function scriptedModel(
           typeof scripted === "function"
             ? scripted(q, input)
             : (scripted ?? defaultAnswer(q, likely, confidence));
-        return { ...body, id: q.id } as Answer;
+        const own = "confidence" in body && body.confidence !== null ? confidenceOf(body) : null;
+        return { ...body, ...(own !== null && { confidence: own }), id: q.id } as Answer;
       });
       return {
         answers,

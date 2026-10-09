@@ -39,7 +39,10 @@ export type Question =
   | { id: string; question: string; type: "score"; min: number; max: number }
   | { id: string; question: string; type: "value"; of: "number" | "amount" | "date" };
 
-/** An answer without its id, as a fixture or a fake writes one. */
+/**
+ * An answer without its id, as a fixture or a fake writes one. `confidence`: the probability the
+ * model gives the answer it returns (ADR 0009).
+ */
 export type AnswerBody =
   /** `yes` is a probability. */
   | { type: "yes_no"; yes: number; confidence: number | null }
@@ -137,10 +140,27 @@ export function answerInputProblems(input: AnswerInput): string[] {
   return out;
 }
 
+/**
+ * The probability a yes or no or a choice gives the answer it returns: `max(yes, 1 - yes)`, or the
+ * top choice's. Null for a score or a value, which carry no distribution; the adapter supplies it.
+ */
+export function confidenceOf(a: AnswerBody): number | null {
+  if (a.type === "yes_no") return Math.max(a.yes, 1 - a.yes);
+  if (a.type === "choice") return Math.max(...a.choices.map((c) => c.probability));
+  return null;
+}
+
+/** Whether `a`'s confidence is null, or a probability that is the answer's own where it has one. */
+function stated(a: Exclude<Answer, { type: "unsupported" }>): boolean {
+  const own = confidenceOf(a);
+  if (a.confidence === null) return true;
+  return probability(a.confidence) && (own === null || Math.abs(a.confidence - own) <= 1e-6);
+}
+
 /** Whether `a` is of its question's type and within its ranges. */
 function keeps(q: Question, a: Answer): boolean {
   if (a.type === "unsupported") return true;
-  if (a.type !== q.type || !(a.confidence === null || probability(a.confidence))) return false;
+  if (a.type !== q.type || !stated(a)) return false;
   if (a.type === "yes_no") return probability(a.yes);
   if (a.type === "value")
     return a.found === null || (typeof a.found === "string" && a.found.length <= 1000);

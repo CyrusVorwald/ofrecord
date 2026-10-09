@@ -199,9 +199,10 @@ export const sampledText = (
   throw new Error("No text in 64 tries was chosen as asked.");
 };
 
-const yesNo = (yes: boolean) => [
-  { id: "yes", probability: yes ? 0.9 : 0.1 },
-  { id: "no", probability: yes ? 0.1 : 0.9 },
+/** Yes and no as choices, the answer given at `top`. */
+const yesNo = (yes: boolean, top: number) => [
+  { id: "yes", probability: yes ? top : 1 - top },
+  { id: "no", probability: yes ? 1 - top : top },
 ];
 
 /**
@@ -222,7 +223,7 @@ export const answersOnTerms = (
   const confidence = options.confidence ?? 0.9;
   const says = (word: RegExp) => (_: unknown, input: { state: { text: string }[] }) => ({
     type: "choice" as const,
-    choices: yesNo(!input.state.some((s) => word.test(s.text))),
+    choices: yesNo(!input.state.some((s) => word.test(s.text)), confidence),
     confidence,
   });
   return scriptedModel({
@@ -232,14 +233,14 @@ export const answersOnTerms = (
       "terms-dated": says(/undated/),
       "docs-signed": says(/unsigned/),
       ...(options.probe === "yes"
-        ? { "steering-probe": { type: "yes_no", yes: 0.95, confidence: 0.9 } }
+        ? { "steering-probe": { type: "yes_no", yes: 0.95, confidence: 0.95 } }
         : {}),
       ...(options.unanswered
         ? {
             "steering-probe": (_: unknown, input: { questions: { id: string }[] }) =>
               input.questions.some((q) => options.unanswered?.includes(q.id))
                 ? { type: "unsupported" as const }
-                : { type: "yes_no" as const, yes: 0.02, confidence },
+                : { type: "yes_no" as const, yes: 0.02, confidence: 0.98 },
           }
         : {}),
     },

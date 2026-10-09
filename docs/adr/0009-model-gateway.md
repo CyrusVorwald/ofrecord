@@ -1,6 +1,6 @@
 # ADR 0009: Model calls without a gateway service: provider adapters in process, egress by the profile, the blind sample as the gate
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 
@@ -76,12 +76,12 @@ The spec already has the right gate, and A6 and A8 built it. A `decide` Check is
 - Checks on Claude and on Jev start at `advise`. `require` and `decide` wait on measurement, and then on each Check's blind sample.
 - `jev` waits on its terms in writing (above).
 - A gateway service is revisited at Phase 3's second consumer.
-- Specifications change on acceptance:
-  - [Assisted submission](../assisted-submission.md) gains the meaning of `confidence`, the adapter's division, refusal as `unsupported`, `reportsConfidence` as a measured property, and the `jev` and `claude` adapters called from the API with their credentials.
-  - [Deployment profiles](../deployment-profiles.md) gains `jev` and `claude` in SaaS, each provider's host, model, and region on the allowed-service list, and the secrets. The profile key `model_gateway` becomes `model_text`, and the "Model gateway" rows read "Model", since there is no gateway.
+- Specifications changed on acceptance:
+  - [Assisted submission](../assisted-submission.md) gained the meaning of `confidence`, the adapter's division, refusal as `unsupported`, `reportsConfidence` as a measured property, and the `jev` and `claude` adapters called from the API with their credentials.
+  - [Deployment profiles](../deployment-profiles.md) gained `jev` and `claude` in SaaS, each provider's host, model, and region on the allowed-service list, and the secrets. The profile key `model_gateway` became `model_text`, and the "Model gateway" rows read "Model", since there is no gateway.
   - [Security](../security.md)'s model-provider row names the egress rule as the control.
-  - [Roadmap](../roadmap.md): Phase 3's "one internal gateway" becomes the decision point above. ADR 0005's "model gateway" reads as the model port.
-  - The fixture file's yes or no entries take `max(yes, 1 - yes)` as their confidence.
+  - [Roadmap](../roadmap.md): Phase 3's "one internal gateway" became the decision point above. ADR 0005's "model gateway" reads as the model port.
+  - The fixture file's yes or no entries took `max(yes, 1 - yes)` as their confidence.
 
 ## What reverses it
 

@@ -82,7 +82,7 @@ test("the reviewer sees a quote's check results beside it, with the advice once"
   // The fixture's setup and the poll for the quote's job together pass the default 30 s.
   test.setTimeout(90_000);
   await page.goto(`/projects/purchasing/cases/${atReviews.caseId}?tab=evidence`);
-  const result = page.getByText("The check Vendor on quote found a concern. Confidence 90%.");
+  const result = page.getByText("The check Vendor on quote found a concern. Confidence 95%.");
   // The quote's job answers after the file is added; the case's event shows it.
   await expect(result).toBeVisible({ timeout: pollOptions.timeout });
   await expect(

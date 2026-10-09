@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-08",
+  "date": "2026-10-09",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -16,8 +16,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2290,
-      "reason": "assisted submission A8b: the emailed Return's asks named by hand, each tick kept for the Outcomes it belongs to, 2290 lines (+37)"
+      "lines": 2335,
+      "reason": "ADR 0009 M1: the profile's allowed_services list for jev and claude, refused outside dev and SaaS and for an adapter not selected, and allowedModelService, 2335 lines (+45)"
     },
     "@ofrecord/db": {
       "lines": 2476,
@@ -28,8 +28,8 @@
       "reason": "assisted submission A8b: the track record and proving sentences and the tally that names the reviewer, 5271 lines (+9)"
     },
     "@ofrecord/ports": {
-      "lines": 357,
-      "reason": "A3: the model description names its model and version, which reuse keys on, +3"
+      "lines": 367,
+      "reason": "ADR 0009 M1: confidenceOf and the confidence rule in keeps, 367 lines (+10)"
     },
     "@ofrecord/schemas": {
       "lines": 5442,

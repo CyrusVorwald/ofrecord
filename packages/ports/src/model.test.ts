@@ -43,7 +43,7 @@ const output = (): AnswerOutput => ({
         { id: "x", probability: 0.7 },
         { id: "y", probability: 0.3 },
       ],
-      confidence: 0.5,
+      confidence: 0.7,
     },
     { id: "c", type: "score", score: 10, confidence: 1 },
     { id: "d", type: "unsupported" },
@@ -124,6 +124,29 @@ describe("answerOutputProblems", () => {
     expect(broken((o) => (answer<{ confidence: number }>(o, 2).confidence = -0.1))).toHaveLength(1);
   });
 
+  it("refuses a yes or no confidence other than max(yes, 1 - yes)", () => {
+    const yes = (o: AnswerOutput) => answer<{ yes: number; confidence: number | null }>(o, 0);
+    expect(broken((o) => Object.assign(yes(o), { confidence: 0.6 }))).toEqual([]);
+    expect(broken((o) => Object.assign(yes(o), { confidence: 0.6 + 5e-7 }))).toEqual([]);
+    expect(broken((o) => Object.assign(yes(o), { confidence: 0.6 + 1e-3 }))).toHaveLength(1);
+    expect(broken((o) => Object.assign(yes(o), { confidence: 0.4 }))).toHaveLength(1);
+    expect(broken((o) => Object.assign(yes(o), { yes: 0.95, confidence: 0.9 }))).toHaveLength(1);
+  });
+
+  it("refuses a choice confidence other than its top probability", () => {
+    const choice = (o: AnswerOutput) => answer<{ confidence: number | null }>(o, 1);
+    expect(broken((o) => (choice(o).confidence = 0.7 - 5e-7))).toEqual([]);
+    expect(broken((o) => (choice(o).confidence = 0.7 - 1e-3))).toHaveLength(1);
+    expect(broken((o) => (choice(o).confidence = 0.3))).toHaveLength(1);
+    expect(broken((o) => (choice(o).confidence = 0.9))).toHaveLength(1);
+  });
+
+  it("accepts a null confidence on either", () => {
+    const unstated = (o: AnswerOutput, i: number) =>
+      Object.assign(answer<object>(o, i), { confidence: null });
+    expect(broken((o) => [unstated(o, 0), unstated(o, 1)])).toEqual([]);
+  });
+
   it("refuses choices that miss one, or sum away from 1 beyond 1e-6", () => {
     type Choice = { choices: { id: string; probability: number }[] };
     expect(broken((o) => answer<Choice>(o, 1).choices.pop())).toHaveLength(1);
@@ -190,6 +213,15 @@ describe("scriptedModel", () => {
       { id: "d", type: "unsupported" },
     ]);
     expect(model.calls).toEqual([input]);
+  });
+
+  it("gives an answer, scripted or not, the probability of the answer it gives as its confidence", async () => {
+    const probe = { id: "steering-probe", question: "P?", type: "yes_no" } as const;
+    const model = scriptedModel({ answers: { a: { type: "yes_no", yes: 0.3, confidence: 0.5 } } });
+    const out = await model.answer({ ...input, questions: [...input.questions, probe] });
+    expect(out.answers.map((a) => ("confidence" in a ? a.confidence : a.type))).toEqual([
+      0.7, 0.9, 0.9, 0.9, 0.98,
+    ]);
   });
 
   it("fails every call when told to", async () => {

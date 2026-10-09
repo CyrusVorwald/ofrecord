@@ -12,7 +12,7 @@
     "document_sources": ["local"],
     "document_processing": "local",
     "pdf_renderer": "chromium",
-    "model_gateway": "none",
+    "model_text": "none",
     "model_decisions": "fixture",
     "logs": "stdout"
   },

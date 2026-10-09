@@ -118,8 +118,9 @@ async function buildDocumentSources(l: Loading): Promise<Ports["documentSources"
 }
 
 /**
- * Typed decisions (A): none, the committed fixture, or an endpoint the deployment authorized; `jev`
- * waits on its terms. An endpoint that does not describe its model leaves them absent.
+ * Typed decisions (A): none, the committed fixture, or an endpoint the deployment authorized; no
+ * build includes `jev` or `claude` yet (ADR 0009). An endpoint that does not describe its model
+ * leaves them absent.
  */
 const buildModel = (l: Loading, kms: KmsPort) =>
   build<ModelPort>("model_decisions", l.spec.adapters.model_decisions, {
@@ -204,12 +205,12 @@ export async function loadProfile({
   const documentSources = await buildDocumentSources(l);
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
-  // identity_external, email_in, logs, and model_gateway select nothing in Phase 1: magic links are
+  // identity_external, email_in, logs, and model_text select nothing in Phase 1: magic links are
   // built in the service, inbound mail is Phase 2, logs go to stdout, and no AI feature ships yet.
   // Every identity_external the schema allows is built in, so only the other three can refuse.
   await nothingBuilt("email_in", spec.adapters.email_in, ["mailpit", "none"]);
   await nothingBuilt("logs", spec.adapters.logs, ["stdout"]);
-  await nothingBuilt("model_gateway", spec.adapters.model_gateway, ["none"]);
+  await nothingBuilt("model_text", spec.adapters.model_text, ["none"]);
 
   const ports: Ports = {
     clock: l.clock,

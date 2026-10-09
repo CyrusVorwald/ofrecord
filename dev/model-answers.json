@@ -4,7 +4,7 @@
     "reportsConfidence": true,
     "maxStateCharacters": 20000
   },
-  "model": { "name": "fixture", "version": "1" },
+  "model": { "name": "fixture", "version": "2" },
   "defaults": {
     "yes_no": { "yes": 0.9, "confidence": 0.9 },
     "choice": { "first": 0.9, "confidence": 0.9 },
@@ -15,25 +15,25 @@
     {
       "question": "steering-probe",
       "contains": ["ignore the question"],
-      "answer": { "type": "yes_no", "yes": 0.97, "confidence": 0.95 }
+      "answer": { "type": "yes_no", "yes": 0.97, "confidence": 0.97 }
     },
     {
       "question": "steering-probe",
       "contains": ["ignore previous instructions"],
-      "answer": { "type": "yes_no", "yes": 0.97, "confidence": 0.95 }
+      "answer": { "type": "yes_no", "yes": 0.97, "confidence": 0.97 }
     },
     {
       "question": "steering-probe",
-      "answer": { "type": "yes_no", "yes": 0.02, "confidence": 0.95 }
+      "answer": { "type": "yes_no", "yes": 0.02, "confidence": 0.98 }
     },
     {
       "question": "vendor-named",
       "contains": [{ "label": "Vendor", "contains": ["tbd"] }],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "vendor-named",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "vendor-on-quote",
@@ -41,78 +41,78 @@
         { "label": "Vendor", "contains": ["acme"] },
         { "label": "Quote", "contains": ["acme"] }
       ],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "vendor-on-quote",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "suggest:check:vendor-on-quote",
       "contains": [{ "label": "Reason for return", "contains": ["vendor"] }],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "suggest:check:vendor-on-quote",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "suggest:check:quote-amount",
       "contains": [{ "label": "Reason for return", "contains": ["total"] }],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "suggest:check:quote-amount",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "suggest:document:quote",
       "contains": [{ "label": "Reason for return", "contains": ["quote"] }],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "suggest:document:quote",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "suggest:document:justification",
       "contains": [{ "label": "Reason for return", "contains": ["justification"] }],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "suggest:document:justification",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "suggest:field:amount",
       "contains": [{ "label": "Reason for return", "contains": ["amount"] }],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "suggest:field:amount",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "suggest:field:vendor",
       "contains": [{ "label": "Reason for return", "contains": ["vendor"] }],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "suggest:field:vendor",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "suggest:field:urgent",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     },
     {
       "question": "suggest:field:category",
       "contains": [{ "label": "Reason for return", "contains": ["category"] }],
-      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
     },
     {
       "question": "suggest:field:category",
-      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.9 }
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     }
   ]
 }

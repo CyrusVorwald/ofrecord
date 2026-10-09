@@ -26,31 +26,21 @@ describe.skipIf(!hasDatabase())("holding a submission", () => {
   const HELD_ONE = "This cannot be submitted yet. 1 check needs a fix or a reason.";
   const STALE = "This changed after it was checked. Check it again.";
 
-  /** Concern on a quote without "acme", or a vendor named "unknown"; `confidence` otherwise 0.9. */
+  /** Concern on a quote without "acme" or a vendor named "unknown", at `confidence` (0.9). */
   const model = (options: { confidence?: number; before?: () => Promise<void> } = {}) => {
     version += 1;
     const confidence = options.confidence ?? 0.9;
     const reads = (input: AnswerInput, source: string, word: RegExp) =>
       input.state.some((s) => s.source === source && word.test(s.text));
+    const yes = (said: boolean) =>
+      ({ type: "yes_no", yes: said ? confidence : 1 - confidence, confidence }) as const;
     const m = scriptedModel({
       describe: { model: { name: "scripted", version: String(version) } },
       answers: {
-        "vendor-on-quote": (_, input) => ({
-          type: "yes_no",
-          yes: reads(input, "document_text", /acme/i) ? 0.9 : 0.1,
-          confidence,
-        }),
-        "vendor-named": (_, input) => ({
-          type: "yes_no",
-          yes: reads(input, "form_field", /unknown/i) ? 0.1 : 0.9,
-          confidence,
-        }),
-        "quote-signed": (_, input) => ({
-          type: "yes_no",
-          yes: reads(input, "document_text", /signed/i) ? 0.9 : 0.1,
-          confidence,
-        }),
-        "reason-given": () => ({ type: "yes_no", yes: 0.1, confidence }),
+        "vendor-on-quote": (_, input) => yes(reads(input, "document_text", /acme/i)),
+        "vendor-named": (_, input) => yes(!reads(input, "form_field", /unknown/i)),
+        "quote-signed": (_, input) => yes(reads(input, "document_text", /signed/i)),
+        "reason-given": () => yes(false),
       },
     });
     const before = options.before;

@@ -22,8 +22,8 @@ const file = (): FixtureFile => ({
   },
   model: { name: "fixture", version: "1" },
   defaults: {
-    yes_no: { yes: 0.8, confidence: 0.9 },
-    choice: { first: 0.6, confidence: 0.9 },
+    yes_no: { yes: 0.8, confidence: 0.8 },
+    choice: { first: 0.6, confidence: 0.6 },
     score: { confidence: 0.9 },
     value: { confidence: 0.7 },
   },
@@ -61,7 +61,11 @@ const ask = async (answers: FixtureFile, questions: Question[], state: StatePart
 describe("fixture model", () => {
   it("matches by state hash, then by words the state contains, then by id, then the default", async () => {
     const state = [part("Acme Ltd quote, total 1,200.")];
-    const yes = (n: number) => ({ type: "yes_no" as const, yes: n, confidence: 0.5 });
+    const yes = (n: number) => ({
+      type: "yes_no" as const,
+      yes: n,
+      confidence: Math.max(n, 1 - n),
+    });
     const f = file();
     f.entries = [
       { question: "vendor", answer: yes(0.3) },
@@ -85,7 +89,7 @@ describe("fixture model", () => {
       yes: 0.4,
     });
     f.entries = [];
-    expect(await first()).toEqual({ id: "vendor", type: "yes_no", yes: 0.8, confidence: 0.9 });
+    expect(await first()).toEqual({ id: "vendor", type: "yes_no", yes: 0.8, confidence: 0.8 });
   });
 
   it("gives each answer type its default, a value as written in the state", async () => {
@@ -177,6 +181,13 @@ describe("fixture model", () => {
           entries: [
             { question: "vendor", answer: { type: "yes_no", yes: "lots" as never, confidence: 1 } },
           ],
+        },
+      ],
+      [
+        yesNo,
+        {
+          ...file(),
+          entries: [{ question: "vendor", answer: { type: "yes_no", yes: 0.95, confidence: 0.9 } }],
         },
       ],
       [

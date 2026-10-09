@@ -28,8 +28,8 @@ describe.skipIf(!hasDatabase())("return asks", () => {
     "field:urgent",
     "field:category",
   ];
-  const no = { type: "yes_no", yes: 0.05, confidence: 0.9 } as const;
-  const yes = { type: "yes_no", yes: 0.95, confidence: 0.9 } as const;
+  const no = { type: "yes_no", yes: 0.05, confidence: 0.95 } as const;
+  const yes = { type: "yes_no", yes: 0.95, confidence: 0.95 } as const;
   /** Suggests the quote alone; each resubmission's question answers `resubmitted`. */
   const model = (resubmitted: Record<string, typeof yes | typeof no> = {}) => {
     const m = scriptedModel({

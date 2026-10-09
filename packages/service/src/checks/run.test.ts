@@ -10,13 +10,17 @@ import type { Planned } from "./sources.ts";
 async function asked(
   answer: Check["answer"],
   body: AnswerBody | null,
-  { probe = 0.02, describe = {} }: { probe?: number; describe?: Partial<ModelDescription> } = {},
+  {
+    probe = 0.02,
+    describe = {},
+    threshold = 0.8,
+  }: { probe?: number; describe?: Partial<ModelDescription>; threshold?: number } = {},
 ) {
-  const check = yesNoCheck("judged", [{ field: "reason" }], { answer, threshold: 0.8 });
+  const check = yesNoCheck("judged", [{ field: "reason" }], { answer, threshold });
   const model = scriptedModel({
     answers: {
       ...(body ? { judged: body } : {}),
-      "steering-probe": { type: "yes_no", yes: probe, confidence: 0.9 },
+      "steering-probe": yes(probe),
     },
     describe,
   });
@@ -58,18 +62,17 @@ async function asked(
   return { ...run, sent: model.calls[0]?.questions.map((q) => q.id) };
 }
 
-const yes = (p: number, confidence: number | null = 0.9): AnswerBody => ({
-  type: "yes_no",
-  yes: p,
-  confidence,
-});
+function yes(p: number, confidence: number | null = Math.max(p, 1 - p)): AnswerBody {
+  return { type: "yes_no", yes: p, confidence };
+}
 
 describe("an answer mapped to a result", () => {
   it("reads yes at exactly 0.5, against the answer expected", async () => {
-    expect((await asked({ type: "yes_no" }, yes(0.5))).result).toBe("clear");
-    expect((await asked({ type: "yes_no" }, yes(0.49))).result).toBe("concern");
-    expect((await asked({ type: "yes_no", expect: "no" }, yes(0.2))).result).toBe("clear");
-    expect((await asked({ type: "yes_no", expect: "no" }, yes(0.5))).result).toBe("concern");
+    const at = { threshold: 0.5 };
+    expect((await asked({ type: "yes_no" }, yes(0.5), at)).result).toBe("clear");
+    expect((await asked({ type: "yes_no" }, yes(0.49), at)).result).toBe("concern");
+    expect((await asked({ type: "yes_no", expect: "no" }, yes(0.2), at)).result).toBe("clear");
+    expect((await asked({ type: "yes_no", expect: "no" }, yes(0.5), at)).result).toBe("concern");
   });
 
   it("takes the most probable choice, the first declared on a tie", async () => {
@@ -83,10 +86,13 @@ describe("an answer mapped to a result", () => {
         { id: "b", probability: 0.5 },
         { id: "a", probability: 0.5 },
       ],
-      confidence: 0.9,
+      confidence: 0.5,
     };
-    expect((await asked({ type: "choice", choices, expect: ["a"] }, tie)).result).toBe("clear");
-    expect((await asked({ type: "choice", choices, expect: ["b"] }, tie)).result).toBe("concern");
+    const at = { threshold: 0.5 };
+    const a = await asked({ type: "choice", choices, expect: ["a"] }, tie, at);
+    expect(a.result).toBe("clear");
+    const b = await asked({ type: "choice", choices, expect: ["b"] }, tie, at);
+    expect(b.result).toBe("concern");
   });
 
   it("holds a score at its least expected value clear", async () => {
@@ -97,8 +103,8 @@ describe("an answer mapped to a result", () => {
   });
 
   it("is not sure below the threshold or with no confidence from a model that reports one", async () => {
-    expect((await asked({ type: "yes_no" }, yes(0.9, 0.79))).result).toBe("unsure");
-    expect((await asked({ type: "yes_no" }, yes(0.9, 0.8))).result).toBe("clear");
+    expect((await asked({ type: "yes_no" }, yes(0.79))).result).toBe("unsure");
+    expect((await asked({ type: "yes_no" }, yes(0.8))).result).toBe("clear");
     expect((await asked({ type: "yes_no" }, yes(0.9, null))).result).toBe("unsure");
   });
 

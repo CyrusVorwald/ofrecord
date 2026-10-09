@@ -12,3 +12,4 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 | [0006](0006-ports-and-adapters-deployment-profiles.md) | Ports and adapters for every environment-varying dependency, selected by deployment profile |
 | [0007](0007-dependency-doctrine.md) | Dependency doctrine: four reasons to import, otherwise roll a bounded implementation |
 | [0008](0008-authorization-in-row-level-security.md) | Row visibility is enforced in Postgres row-level security; no external authorization service |
+| [0009](0009-model-gateway.md) | Model calls without a gateway service: provider adapters in process, egress by the profile, the blind sample as the gate |

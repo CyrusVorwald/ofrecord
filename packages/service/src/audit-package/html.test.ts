@@ -515,10 +515,10 @@ describe("the package HTML", () => {
       ],
       input_hash: "d".repeat(64),
       questions: [],
-      answers: [{ id: "vendor", type: "yes_no", yes: 0.2, confidence: 0.9 }],
+      answers: [{ id: "vendor", type: "yes_no", yes: 0.2, confidence: 0.8 }],
       result: "concern" as const,
       unavailable_reason: null,
-      confidence: 0.9,
+      confidence: 0.8,
       compared: null,
       steering_suspected: false,
       setting_authored: "require" as const,
@@ -539,7 +539,7 @@ describe("the package HTML", () => {
       requirement_id: null,
       requirement_name: null,
       requester_sentence: null,
-      reviewer_sentences: ["The check Vendor <named> found a concern. Confidence 90%."],
+      reviewer_sentences: ["The check Vendor <named> found a concern. Confidence 80%."],
       override: null,
       sequence: 2,
       ...extra,
@@ -618,7 +618,7 @@ describe("the package HTML", () => {
       "Results are printed as stored. Nothing was run again to build this package.",
     );
     expect(shown).toContain(
-      "Vendor <named>\nQuestion\nIs the vendor named?\nVersion\n2\nRead\nVendor\nAnswer\nNo\nConfidence\n90%",
+      "Vendor <named>\nQuestion\nIs the vendor named?\nVersion\n2\nRead\nVendor\nAnswer\nNo\nConfidence\n80%",
     );
     expect(shown).toContain(
       "Setting\nAs authored require, in force require\nModel\nendpoint, judge 3",

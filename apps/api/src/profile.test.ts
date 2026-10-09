@@ -5,7 +5,7 @@ import { isPortError } from "@ofrecord/ports";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
 import { loadProfile } from "./profile.ts";
-import { parseProfileFile, shapes } from "./profile-file.ts";
+import { allowedModelService, parseProfileFile, shapes } from "./profile-file.ts";
 
 const env = { OFRECORD_DATA_DIR: "" };
 
@@ -106,7 +106,7 @@ describe("profile loader", () => {
           document_sources: [],
           document_processing: "local",
           pdf_renderer: "chromium",
-          model_gateway: "none",
+          model_text: "none",
           model_decisions: "none",
           logs: "stdout",
         },
@@ -143,7 +143,7 @@ describe("profile loader", () => {
           document_sources: ["graph"],
           document_processing: "local",
           pdf_renderer: "chromium",
-          model_gateway: "none",
+          model_text: "none",
           model_decisions: "endpoint",
           logs: "otel",
         },
@@ -309,7 +309,17 @@ describe("profile loader", () => {
 describe("typed decisions per shape (A)", () => {
   const devFile = () =>
     readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8").then(JSON.parse);
-  /** Dev's file as `profile` of `shape`, selecting `model` for typed decisions. */
+  const entries = {
+    jev: { adapter: "jev", host: "api.typesafe.ai", model: "jev-1.13.0", region: "us" },
+    claude: {
+      adapter: "claude",
+      host: "api.anthropic.com",
+      model: "claude-haiku-5-5",
+      region: "us",
+      credentials: "key",
+    },
+  };
+  /** Dev's file as `profile` of `shape`, selecting `model` for typed decisions and listing it. */
   const file = async (profile: string, shape: string, model: string, defaults = {}) => {
     const dev = await devFile();
     return {
@@ -318,8 +328,12 @@ describe("typed decisions per shape (A)", () => {
       shape,
       adapters: { ...dev.adapters, model_decisions: model },
       defaults: { ...dev.defaults, ...defaults },
+      allowed_services: { model_decisions: model in entries ? [entries[model as "jev"]] : [] },
     };
   };
+  /** `spec` listing `listed` as its allowed services, as text. */
+  const listing = (spec: object, ...listed: object[]) =>
+    JSON.stringify({ ...spec, allowed_services: { model_decisions: listed } });
   const parse = async (shape: string, model: string, defaults = {}) =>
     parseProfileFile(JSON.stringify(await file(shape, shape, model, defaults)), `${shape}.json`);
   const customerShapes = ["state-local", "federal-civilian", "il5"];
@@ -357,18 +371,90 @@ describe("typed decisions per shape (A)", () => {
   });
 
   it("refuses an endpoint in SaaS and accepts one where the customer runs the deployment, and in dev", async () => {
-    await expect(parse("saas", "endpoint")).rejects.toThrow(/allows jev, none for model_decisions/);
+    await expect(parse("saas", "endpoint")).rejects.toThrow(
+      /allows jev, claude, none for model_decisions/,
+    );
     for (const shape of customerShapes)
       expect((await parse(shape, "endpoint")).adapters.model_decisions).toBe("endpoint");
     expect((await parse("dev", "endpoint")).adapters.model_decisions).toBe("endpoint");
   });
 
-  it("refuses jev outside SaaS, and in SaaS while no build includes it", async () => {
-    for (const shape of ["dev", ...customerShapes])
-      await expect(parse(shape, "jev")).rejects.toThrow(/for model_decisions/);
-    await expect(load("saas", await file("saas", "saas", "jev"))).rejects.toThrow(
-      /Adapter jev for model_decisions is not included in this build/,
-    );
+  it("refuses jev and claude outside dev and SaaS, and wherever no build includes them", async () => {
+    for (const model of ["jev", "claude"]) {
+      for (const shape of customerShapes)
+        await expect(parse(shape, model)).rejects.toThrow(/for model_decisions/);
+      await expect(load("saas", await file("saas", "saas", model))).rejects.toThrow(
+        new RegExp(`Adapter ${model} for model_decisions is not included in this build`),
+      );
+      const dataDir = await tempDir("ofrecord-profile-");
+      const dir = await tempDir("ofrecord-profiles-");
+      await writeFile(join(dir, "dev.json"), JSON.stringify(await file("dev", "dev", model)));
+      await expect(
+        loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
+      ).rejects.toThrow(/is not included in this build/);
+    }
+  });
+
+  it("refuses jev or claude selected without an allow-list entry", async () => {
+    for (const model of ["jev", "claude"]) {
+      const text = listing(await file("saas", "saas", model));
+      expect(() => parseProfileFile(text, "saas.json")).toThrow(
+        `Profile saas selects ${model} but does not list where it may call.`,
+      );
+    }
+  });
+
+  it("refuses an allow-list entry for an adapter its shape does not allow, or the profile does not select", async () => {
+    const refused = async (shape: string, model: string, message: string) => {
+      const spec = await file(shape, shape, model);
+      const text = listing(spec, ...spec.allowed_services.model_decisions, entries.jev);
+      expect(() => parseProfileFile(text, `${shape}.json`)).toThrow(`Profile ${shape} ${message}`);
+    };
+    for (const shape of customerShapes)
+      await refused(shape, "none", `is a ${shape} profile, which may not list jev.`);
+    await refused("dev", "fixture", "lists jev, which it does not select.");
+    await refused("saas", "claude", "lists jev, which it does not select.");
+  });
+
+  it("accepts a claude entry with federation, and refuses one without credentials, credentials on a jev entry, and a host, model, or region out of form", async () => {
+    const spec = await file("saas", "saas", "claude");
+    const { credentials: _c, ...claude } = entries.claude;
+    const federation = { ...claude, credentials: "federation" };
+    expect(parseProfileFile(listing(spec, federation), "saas.json").allowed_services).toEqual({
+      model_decisions: [federation],
+    });
+    const jev = await file("saas", "saas", "jev");
+    const bad: [object, object, string][] = [
+      [spec, claude, ".credentials"],
+      [jev, { ...entries.jev, credentials: "key" }, ""],
+      [jev, { ...entries.jev, host: "https://api.typesafe.ai" }, ".host"],
+      [jev, { ...entries.jev, host: "api.typesafe.ai:443" }, ".host"],
+      [jev, { ...entries.jev, model: "Jev 1.13" }, ".model"],
+      [jev, { ...entries.jev, region: "eu" }, ".region"],
+    ];
+    for (const [base, entry, field] of bad)
+      expect(() => parseProfileFile(listing(base, entry), "saas.json"), field).toThrow(
+        new RegExp(`→ at allowed_services\\.model_decisions\\[0\\]${field.replace(".", "\\.")}$`),
+      );
+  });
+
+  it("allows a service only at the host, model, and region the profile lists", async () => {
+    type Used = Parameters<typeof allowedModelService>[1];
+    const jev = entries.jev as Used;
+    const spec = await parse("dev", "jev");
+    expect(allowedModelService(spec, jev)).toEqual(jev);
+    const claude = entries.claude as Used;
+    expect(allowedModelService(await parse("dev", "claude"), claude)).toEqual(claude);
+    const misses: Used[] = [
+      { ...jev, adapter: "claude" },
+      { ...jev, host: "api.typesafe.ai.example" },
+      { ...jev, model: "jev-1.14.0" },
+      { ...jev, region: "eu" as "us" },
+    ];
+    for (const used of misses)
+      expect(() => allowedModelService(spec, used)).toThrow(
+        `Profile dev does not list ${used.adapter} at ${used.host} with model ${used.model} in region ${used.region}.`,
+      );
   });
 
   it("gives each shape its check defaults when the file sets none", async () => {
