@@ -13,13 +13,18 @@ export const assignmentSorts = ["created", "due"] as const;
  * An Assignment as a list of them shows it, so a person can choose what to open first: what the
  * Requirement asks of them ("Decide on Approval."), from the engine; the case's two lead facts as
  * the case page shows them; when the assignment opened; and its deadline as its own sentence
- * while the Requirement is still to be worked.
+ * while the Requirement is still to be worked; whether it is due soon; and how many comments on the
+ * case the caller has not read, so one row carries both what waits and what was said.
  */
 export const AssignmentListItem = AssignmentRow.extend({
   ask: z.string().nullable(),
   facts: z.array(z.object({ label: z.string(), text: z.string() })),
   since: z.string(),
   due_sentence: z.string().nullable(),
+  /** Open, not overdue, and due within 48 hours of now by the server's clock. */
+  due_soon: z.boolean(),
+  /** How many comments on the case the caller has not read: 0 unless they follow it. */
+  unread_comments: z.int(),
 }).meta({ id: "AssignmentListItem" });
 export type AssignmentListItem = z.infer<typeof AssignmentListItem>;
 
@@ -43,7 +48,7 @@ export const listAssignments = contract({
   output: countedPage(AssignmentListItem),
   permissions: [],
   description:
-    "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, and when it is due. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding.",
+    "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding.",
 });
 
 export const getAssignment = contract({

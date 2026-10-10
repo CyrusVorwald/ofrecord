@@ -46,8 +46,8 @@ import { one, rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
-import { type AssignmentBase, caseDetail, namedAssignment } from "./detail.ts";
-import { caseReaders, poolAsks } from "./eligibility.ts";
+import { type AssignmentBase, caseDetail, dueSoon, namedAssignment } from "./detail.ts";
+import { caseReaders, poolAsks, waitingOn } from "./eligibility.ts";
 import {
   asShown,
   type EvidenceItemRow,
@@ -119,17 +119,6 @@ function caseSort(input: {
     sort === "created" ? [numberKey] : [instantKey(sql`c.updated_at`), idKey(sql`c.id`)];
   return { name, direction, keys: [...groupKeys(group), ...keys] };
 }
-
-/**
- * Whether open Assignment `a` of Case `c` waits on the Actor: it names them, or its pool asks them by the rule
- * eligibility uses and does not bar them (separation of duties, or already decided). One predicate
- * for `list-assignments` with `mine` and `list-cases` by assignee, so the inbox and the Case list
- * agree.
- */
-const waitingOn = (actorId: string): SQL =>
-  sql`(a.assignee_actor_id = ${actorId}::uuid OR (a.assignee_actor_id IS NULL AND a.status = 'open'
-        AND NOT (${actorId}::uuid = ANY(a.barred_actor_ids))
-        AND ${poolAsks(sql`${actorId}::uuid`, sql`a.assignee_role`, sql`a.project_id`, sql`c.created_by_actor_id`)}))`;
 
 /**
  * Whether open Assignment `a` of Case `c` asks anyone: it names an Actor, or its pool asks an
@@ -546,6 +535,7 @@ type ListedAssignment = AssignmentBase & {
   case_title: string;
   process_version_id: string;
   since: string;
+  unread_comments: number;
 };
 
 export const listAssignments = implement(contracts.listAssignments, {
@@ -563,7 +553,8 @@ export const listAssignments = implement(contracts.listAssignments, {
       (
         p,
       ) => sql`SELECT ${assignmentColumns}${p.keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
-                        c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since
+                        c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
+                        ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments
              FROM assignments a
              JOIN case_requirements cr ON cr.id = a.case_requirement_id
              JOIN cases c ON c.id = a.case_id
@@ -611,6 +602,7 @@ export const listAssignments = implement(contracts.listAssignments, {
           case_title,
           process_version_id,
           since,
+          unread_comments,
           ...row
         }) => {
           const ofCase = read.get(row.case_id);
@@ -634,6 +626,8 @@ export const listAssignments = implement(contracts.listAssignments, {
             facts: ofCase?.facts ?? [],
             since,
             due_sentence: asked?.dueSentence ?? null,
+            due_soon: dueSoon(row, ctx.now),
+            unread_comments,
           };
         },
       ),

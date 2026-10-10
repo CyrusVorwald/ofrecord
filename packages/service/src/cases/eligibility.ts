@@ -18,6 +18,17 @@ export const poolAsks = (actor: SQL, role: SQL, projectId: SQL, starterId: SQL):
 };
 
 /**
+ * Whether open Assignment `a` of Case `c` waits on the Actor: it names them, or its pool asks them by the rule
+ * eligibility uses and does not bar them (separation of duties, or already decided). One predicate
+ * for `list-assignments` with `mine`, `list-cases` by assignee, and `list-unread-cases` unassigned,
+ * so the inbox, the Case list, and the unread list agree.
+ */
+export const waitingOn = (actorId: string): SQL =>
+  sql`(a.assignee_actor_id = ${actorId}::uuid OR (a.assignee_actor_id IS NULL AND a.status = 'open'
+        AND NOT (${actorId}::uuid = ANY(a.barred_actor_ids))
+        AND ${poolAsks(sql`${actorId}::uuid`, sql`a.assignee_role`, sql`a.project_id`, sql`c.created_by_actor_id`)}))`;
+
+/**
  * The active Members with enabled Actors who can read a Case, as a table `r` of `actor_id` and
  * `display_name` (docs/tenancy-and-authorization.md): holding `project.read` in its Project and
  * either `read_all` there or a part in the Case, its starter, an assignee, or a decider. Those are

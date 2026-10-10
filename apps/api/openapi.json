@@ -157,6 +157,9 @@
               "null"
             ]
           },
+          "due_soon": {
+            "type": "boolean"
+          },
           "facts": {
             "items": {
               "properties": {
@@ -211,6 +214,9 @@
             ],
             "type": "string"
           },
+          "unread_comments": {
+            "type": "integer"
+          },
           "updated_at": {
             "type": "string"
           }
@@ -236,7 +242,9 @@
           "ask",
           "facts",
           "since",
-          "due_sentence"
+          "due_sentence",
+          "due_soon",
+          "unread_comments"
         ],
         "type": "object"
       },
@@ -7310,7 +7318,7 @@
     },
     "/api/v1/assignments": {
       "get": {
-        "description": "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, and when it is due. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding.",
+        "description": "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding.",
         "operationId": "list-assignments",
         "parameters": [
           {
@@ -28550,9 +28558,17 @@
     },
     "/api/v1/unread-cases": {
       "get": {
-        "description": "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are. A person follows the cases they started, were asked on, decided, commented on, or were mentioned or answered on.",
+        "description": "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are. A person follows the cases they started, were asked on, decided, commented on, or were mentioned or answered on. Unassigned leaves out the cases with an open assignment waiting on the caller, as list-assignments with mine counts them.",
         "operationId": "list-unread-cases",
         "parameters": [
+          {
+            "in": "query",
+            "name": "unassigned",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "in": "query",
             "name": "limit",

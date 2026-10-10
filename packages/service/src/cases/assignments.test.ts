@@ -745,6 +745,43 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     expect(stored[0]?.due_at.getTime()).toBeGreaterThan(now + 71 * 3_600_000);
   });
 
+  it("list-assignments marks due soon an open assignment due within 48 hours, not one overdue", async () => {
+    // Budget review deadlines a minute inside 48 hours, a minute past them, a minute gone, and none.
+    const now = h.clock.now().getTime();
+    const cases: [number | null, boolean, boolean][] = [
+      [48 * 60 - 1, true, false],
+      [48 * 60 + 1, false, false],
+      [-1, false, true],
+      [null, false, false],
+    ];
+    const ids: string[] = [];
+    for (const [minutes] of cases) {
+      const [pool] = await openRows(await smallSubmitted(), "budget");
+      if (!pool) throw new Error("no budget pool");
+      ids.push(pool.id);
+      const due = minutes === null ? null : new Date(now + minutes * MINUTE);
+      await h.sql("admin", (tx) =>
+        tx.execute(
+          sql`UPDATE case_requirements SET due_at = ${due}
+               WHERE id = (SELECT case_requirement_id FROM assignments WHERE id = ${pool.id})`,
+        ),
+      );
+    }
+    const listed = (
+      await h.runAll<Page<Row & { due_soon: boolean; overdue: boolean }>>(
+        "list-assignments",
+        "reviewer",
+        { mine: true },
+      )
+    ).flatMap((p) => p.items);
+    expect(
+      ids.map((id) => {
+        const row = listed.find((r) => r.id === id);
+        return [row?.due_soon, row?.overdue];
+      }),
+    ).toEqual(cases.map(([, soon, overdue]) => [soon, overdue]));
+  });
+
   it("refuses a cursor from another list or another order", async () => {
     const created = await h.run<Page<Row>>("list-assignments", "admin", { limit: 1 });
     const due = await h.run<Page<Row>>("list-assignments", "admin", { limit: 1, sort: "due" });

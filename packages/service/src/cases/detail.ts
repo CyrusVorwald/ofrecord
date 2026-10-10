@@ -53,6 +53,23 @@ export const namedAssignment = (
   overdue: row.due_at !== null && new Date(row.due_at).getTime() < at.getTime(),
 });
 
+/**
+ * How near a deadline is "due soon" on My work. Two days, so a person who opens My work once a day
+ * sees an open Assignment marked due soon on at least two visits before it is overdue, or on one if
+ * they skip a day; a shorter window could pass between visits unseen.
+ */
+const DUE_SOON_HOURS = 48;
+
+/** Whether an Assignment is open, not overdue at `at`, and due within `DUE_SOON_HOURS` of it. */
+export const dueSoon = (
+  row: { status: string; due_at: string | Date | null },
+  at: Date,
+): boolean => {
+  if (row.status !== "open" || row.due_at === null) return false;
+  const left = new Date(row.due_at).getTime() - at.getTime();
+  return left >= 0 && left <= DUE_SOON_HOURS * 3_600_000;
+};
+
 export async function caseDetail(
   ctx: OperationContext,
   input: DetailInput,

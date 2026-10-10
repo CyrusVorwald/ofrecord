@@ -214,13 +214,15 @@ export const listUnreadCases = contract({
   method: "GET",
   path: "/unread-cases",
   input: z.object({
+    /** Only the cases with no open assignment waiting on the caller, which My work already shows. */
+    unassigned: queryBoolean,
     ...pageInput,
     limit: limitUpTo(25),
   }),
   output: countedPage(UnreadCaseRow),
   permissions: [],
   description:
-    "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are. A person follows the cases they started, were asked on, decided, commented on, or were mentioned or answered on.",
+    "The cases the caller follows that have comments they have not read, in every project they can see, the newest comment first, 25 at most to a page, the first page saying how many there are. A person follows the cases they started, were asked on, decided, commented on, or were mentioned or answered on. Unassigned leaves out the cases with an open assignment waiting on the caller, as list-assignments with mine counts them.",
 });
 
 /**

@@ -155,6 +155,43 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
     }
   });
 
+  it("counts a case's unread comments on its assignment, and unassigned leaves the case out", async () => {
+    // A purchase of 10 with its documents submitted waits on the reviewer's role for Budget review.
+    const started = await h.startPurchase({ amount: "10", vendor: "Pooled" });
+    const caseId = started.case.id;
+    await h.bindQuoteAndJustification(caseId);
+    await h.drain();
+    await h.decide("requester", caseId, "documents", "Submit");
+    await comment("reviewer", caseId, "Looking at it.");
+    h.clock.advance(1000);
+    const posted = await comment("admin", caseId, "The quote is attached.");
+    const waiting = async () =>
+      (
+        await h.runAll<{
+          items: { case_id: string; requirement_id: string; unread_comments: number }[];
+          next_cursor: string | null;
+        }>("list-assignments", "reviewer", { mine: true })
+      )
+        .flatMap((p) => p.items)
+        .find((a) => a.case_id === caseId && a.requirement_id === "budget");
+    expect((await waiting())?.unread_comments).toBe(1);
+    // The plain list still shows it; unassigned leaves it out and counts one fewer.
+    const plain = await unreadCases("reviewer");
+    expect(plain.items.some((r) => r.case_id === caseId)).toBe(true);
+    expect(await unreadCases("reviewer", { unassigned: false })).toEqual(plain);
+    const unassigned = await unreadCases("reviewer", { unassigned: true });
+    expect(unassigned.items.some((r) => r.case_id === caseId)).toBe(false);
+    expect(unassigned.total).toBe((plain.total ?? 0) - 1);
+    // The requester is not waited on here, so unassigned keeps it for them.
+    expect(
+      (await unreadCases("requester", { unassigned: true })).items.some(
+        (r) => r.case_id === caseId,
+      ),
+    ).toBe(true);
+    await markRead("reviewer", caseId, posted.created_at);
+    expect((await waiting())?.unread_comments).toBe(0);
+  });
+
   it("moves the marker forward only, never past now, and only on a case the caller reads", async () => {
     const caseId = (await h.startPurchase({ amount: "10", vendor: "Marked" })).case.id;
     const now = h.clock.now();

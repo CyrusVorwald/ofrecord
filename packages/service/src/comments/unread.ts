@@ -3,6 +3,7 @@ import type { UnreadCaseRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
+import { waitingOn } from "../cases/eligibility.ts";
 import { notFound } from "../errors.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
@@ -55,7 +56,11 @@ const markCaseRead = implement(contracts.markCaseRead, {
   },
 });
 
-/** The followed cases with comments the caller has not read, the newest comment first. */
+/**
+ * The followed cases with comments the caller has not read, the newest comment first; unassigned,
+ * only those with no open Assignment waiting on them, by the predicate `list-assignments` with
+ * `mine` uses, so a case shows in one list or the other.
+ */
 const listUnreadCases = implement(contracts.listUnreadCases, {
   scope: "handler",
   async handler(ctx, input) {
@@ -68,7 +73,8 @@ const listUnreadCases = implement(contracts.listUnreadCases, {
                  (array_agg(u.author_actor_id ORDER BY u.created_at DESC, u.id DESC))[1] AS last_author_actor_id
             FROM ${unreadOn(me, sql`c.id`)}) t
        WHERE c.id IN ${followedCases(me)} AND t.unread > 0
-         AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}`;
+         AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}
+         AND ${input.unassigned ? sql`NOT EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND ${waitingOn(me)})` : sql`true`}`;
     const found = await pagedRowsBy<z.input<typeof UnreadCaseRow> & { total: number }>(
       ctx.tx,
       input,
