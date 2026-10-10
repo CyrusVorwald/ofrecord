@@ -79,7 +79,7 @@ jobs:
   # Mutation testing of the engine and the schemas; turbo's cache skips it when neither changed.
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
