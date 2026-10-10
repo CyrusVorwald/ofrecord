@@ -115,6 +115,7 @@ export const decide = commandContract({
     "not-open",
     "blocked",
     "unknown-outcome",
+    "vetoed",
     "rationale-required",
     "evidence-unknown",
     "evidence-replaced",
@@ -205,13 +206,15 @@ export const removeRequirement = commandContract({
   tier: 3,
   permissions: ["project.route"],
   confirmation: "Removing {requirement} {difference}",
-  description: "Removes a requirement from the case; mandatory requirements cannot be removed.",
+  description:
+    "Removes a requirement from the case; a mandatory, strict, or vetoed requirement cannot be removed.",
   destructive: true,
   errors: [
     "not-permitted",
     "unknown-requirement",
     "requirement-removed",
     "mandatory",
+    "vetoed",
     "blocked",
     "reason-required",
     "case-ended",
@@ -230,6 +233,26 @@ export const waiveRequirement = commandContract({
     "requirement-removed",
     "waive-blocked",
     "not-open",
+    "mandatory",
+    "vetoed",
+    "reason-required",
+    "case-ended",
+  ],
+});
+
+export const overrideVeto = commandContract({
+  name: "override-veto",
+  tier: 4,
+  permissions: ["project.override"],
+  confirmation: "Overriding the veto on {requirement} {difference} Reason: {reason}.",
+  description:
+    "Sets aside the veto on a requirement, with a reason; a person's act. The requirement then stands by its other decisions.",
+  errors: [
+    "not-permitted",
+    "not-a-person",
+    "unknown-requirement",
+    "requirement-removed",
+    "not-vetoed",
     "reason-required",
     "case-ended",
   ],
@@ -254,12 +277,34 @@ export const reassign = commandContract({
   ],
 });
 
+export const claimAssignment = commandContract({
+  name: "claim-assignment",
+  tier: 2,
+  permissions: ["project.assignments.complete"],
+  confirmation: "{act} {requirement} changes only who is asked.",
+  description:
+    "Takes an open pool assignment under an any rule for the caller, or with `release` gives back the caller's own claim. Recorded as a reassignment.",
+  errors: [
+    "not-permitted",
+    "unknown-requirement",
+    "requirement-removed",
+    "not-open",
+    "blocked",
+    "not-eligible",
+    "reassign-barred",
+    "claim-shared",
+    "already-assigned",
+    "not-claimed",
+    "case-ended",
+  ],
+});
+
 export const reopenRequirement = commandContract({
   name: "reopen-requirement",
   tier: 3,
   permissions: ["project.route"],
   confirmation: "Reopening {requirement} {difference}",
-  description: "Reopens a satisfied or waived requirement; its decisions are superseded.",
+  description: "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
   errors: [
     "not-permitted",
     "unknown-requirement",
@@ -308,7 +353,9 @@ export const commandContracts = [
   addRequirement,
   removeRequirement,
   waiveRequirement,
+  overrideVeto,
   reassign,
+  claimAssignment,
   reopenRequirement,
   closeCase,
   reopenCase,

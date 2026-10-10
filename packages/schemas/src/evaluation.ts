@@ -83,6 +83,8 @@ export const RequirementEvaluation = z
     satisfiedBy: z.array(DecisionRef),
     needsReconfirmation: z.array(z.object({ decision: DecisionRef, trigger: z.string() })),
     waivedBy: z.object({ actorId: z.string(), reason: z.string(), at: z.string() }).optional(),
+    /** The veto in force (2). */
+    vetoedBy: DecisionRef.optional(),
     changedBy: z
       .object({
         kind: z.enum(["added", "removed"]),
@@ -149,6 +151,8 @@ export const Action = z
     authority: z.enum(authorities).optional(),
     /** The Requirement's name, where the Case does not show it: a discretionary one not yet added. */
     name: z.string().optional(),
+    /** On `claim-assignment` (2): giving back the reader's own claim, not taking one. */
+    release: z.literal(true).optional(),
   })
   .meta({ id: "Action" });
 export type Action = z.infer<typeof Action>;

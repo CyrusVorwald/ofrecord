@@ -37,6 +37,14 @@ export const HistoryChange = z
       ...base,
       reason: z.string(),
     }),
+    /** `override-veto` (2): the veto it set aside, which no longer holds. */
+    z.object({
+      kind: z.literal("overridden"),
+      requirementId: z.string(),
+      decisionId: z.string(),
+      ...base,
+      reason: z.string(),
+    }),
     z.object({
       kind: z.literal("returned"),
       requirementId: z.string(),

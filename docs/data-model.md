@@ -150,7 +150,7 @@ case_history                  -- append-only; one row per command applied
   evidence_ids uuid[], policy_version_ids uuid[]
   xid               text      -- pg_current_xact_id(), returned to the client
   detail            jsonb     -- what the engine recorded with the command and needs back to rebuild the Case state:
-                              -- the changes (added, removed, waived, reopened, returned, migrated, ended, case_reopened, with the
+                              -- the changes (added, removed, waived, reopened, returned, overridden, migrated, ended, case_reopened, with the
                               -- snapshot of an added or removed Requirement), when Requirements opened, a reassignment,
                               -- the attributes a re-evaluation read or a reopening found changed, a migration's difference,
                               -- and the deadline of each Requirement the command set or moved (2), with the one it had when it

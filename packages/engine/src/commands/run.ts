@@ -47,6 +47,7 @@ import { decide, reconfirm } from "./decide.ts";
 import { closeCase, migrateCase, reopenCase } from "./lifecycle.ts";
 import {
   addRequirement,
+  overrideVeto,
   reassign,
   removeRequirement,
   reopenRequirement,
@@ -63,6 +64,7 @@ const handlers: { [C in CommandInput["command"]]: Handler<Extract<CommandInput, 
     "add-requirement": addRequirement,
     "remove-requirement": removeRequirement,
     "waive-requirement": waiveRequirement,
+    "override-veto": overrideVeto,
     reassign,
     "reopen-requirement": reopenRequirement,
     "close-case": closeCase,

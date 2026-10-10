@@ -19,6 +19,8 @@ import { Unattended } from "./route-command";
 type Outcome = RequirementEvaluation["outcomes"][number];
 
 const DECISION = "decision";
+/** Outcomes in the destructive colour, as status.tsx gives vetoed and rejected. */
+const negative = new Set<string>(["rejects", "vetoes"]);
 
 /** Puts focus on the decision's first control, for a reader who turns to decide. */
 export const focusDecision = () =>
@@ -144,7 +146,7 @@ export function DecisionPanel({
     <CommandButton
       key={o.name}
       variant={
-        o === primary && !fileLeads ? "default" : o.effect === "rejects" ? "destructive" : "outline"
+        o === primary && !fileLeads ? "default" : negative.has(o.effect) ? "destructive" : "outline"
       }
       pending={chosen === o.name && command.isPending}
       disabled={command.isPending}

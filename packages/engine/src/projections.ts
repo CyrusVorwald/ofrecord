@@ -118,8 +118,8 @@ export function reassignedRequirements(before: Assignment[], after: Assignment[]
 
 /**
  * Why an Assignment the evaluation no longer wants closes: cancelled when the Case ended or the
- * Requirement is gone, completed when it is satisfied by the pool or by the person asked, and no
- * longer needed otherwise.
+ * Requirement is gone, completed when it is satisfied or vetoed by the pool or by the person asked,
+ * and no longer needed otherwise.
  */
 export function closedReason(
   evaluation: Evaluation,
@@ -127,10 +127,12 @@ export function closedReason(
 ): ClosedReason {
   const requirement = evaluation.requirements.find((r) => r.id === a.requirementId);
   const status = requirement?.status;
-  const decided = requirement?.satisfiedBy.some((d) => d.deciderId === a.assigneeActorId);
+  const decided =
+    requirement?.vetoedBy?.deciderId === a.assigneeActorId ||
+    requirement?.satisfiedBy.some((d) => d.deciderId === a.assigneeActorId);
   return evaluation.ended || status === undefined || isGone(status)
     ? "cancelled"
-    : status === "satisfied" && (a.assigneeActorId === null || decided)
+    : (status === "satisfied" || status === "vetoed") && (a.assigneeActorId === null || decided)
       ? "completed"
       : "no_longer_needed";
 }

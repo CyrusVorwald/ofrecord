@@ -129,6 +129,17 @@ describe("ProcessDefinition", () => {
     ).toBe(true);
   });
 
+  it("accepts a veto and strict enforcement", () => {
+    expect(
+      ProcessDefinition.safeParse(
+        withRequirement({
+          enforcement: "strict",
+          outcomes: [{ name: "Veto", effect: "vetoes" }],
+        }),
+      ).success,
+    ).toBe(true);
+  });
+
   it("rejects a definition without an intake form", () => {
     const { intake: _intake, ...rest } = example;
     expect(ProcessDefinition.safeParse(rest).success).toBe(false);
@@ -223,8 +234,6 @@ describe("ProcessDefinition", () => {
     ["partyAttribute", withRequirement({ assignment: { partyAttribute: "owner" } })],
     ["table", withRequirement({ assignment: { table: "t" } })],
     ["agent", withRequirement({ assignment: { agent: "bot" } })],
-    ["vetoes", withRequirement({ outcomes: [{ name: "Veto", effect: "vetoes" }] })],
-    ["strict", withRequirement({ enforcement: "strict" })],
     ["any applicability", withRequirement({ appliesWhen: { any: [] } })],
     [
       "an empty test list",

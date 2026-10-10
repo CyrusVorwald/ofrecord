@@ -85,7 +85,7 @@ export const previewFor = <P>(preview: P, asked: unknown, body: unknown) =>
   asked !== null && JSON.stringify(asked) === JSON.stringify(body) ? preview : undefined;
 
 /** The forms that change a requirement, each opened on the requirement in `requirement`. */
-const requirementActs = ["reassign", "waive", "reopen", "remove"] as const;
+const requirementActs = ["reassign", "waive", "override", "reopen", "remove"] as const;
 /** The forms that change the case. */
 const caseActs = ["add", "close", "migrate", "reopen-case"] as const;
 export type Act = (typeof requirementActs)[number] | (typeof caseActs)[number];

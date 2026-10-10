@@ -140,7 +140,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
       `by someone other than whoever decided ${parts(names, r.distinctFrom, "or")}`,
     deadlineWords(r, names.attributes) && `due ${deadlineWords(r, names.attributes)}`,
     escalationWords(r),
-    r.enforcement === "mandatory" && "mandatory",
+    r.enforcement !== "standard" && r.enforcement,
     r.discretionary && discretionaryClause(r.plannableBy),
   ]
     .filter(Boolean)

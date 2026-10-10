@@ -13,7 +13,8 @@
               "assignee",
               "project.write",
               "system",
-              "check"
+              "check",
+              "override"
             ],
             "type": "string"
           },
@@ -31,6 +32,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "release": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
           },
           "requirementId": {
             "type": "string"
@@ -222,6 +229,9 @@
           "case_title": {
             "type": "string"
           },
+          "claimable": {
+            "type": "boolean"
+          },
           "completed_by_history_id": {
             "type": [
               "string",
@@ -322,7 +332,8 @@
           "ask",
           "facts",
           "since",
-          "due_sentence"
+          "due_sentence",
+          "claimable"
         ],
         "type": "object"
       },
@@ -2476,7 +2487,8 @@
               "assignee",
               "project.write",
               "system",
-              "check"
+              "check",
+              "override"
             ],
             "type": "string"
           },
@@ -2499,7 +2511,8 @@
             "enum": [
               "satisfies",
               "returns",
-              "rejects"
+              "rejects",
+              "vetoes"
             ],
             "type": "string"
           },
@@ -3899,6 +3912,44 @@
               "by": {
                 "type": "string"
               },
+              "decisionId": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "overridden"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requirementId": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "requirementId",
+              "decisionId",
+              "sequence",
+              "at",
+              "by",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
               "byRequirementId": {
                 "type": "string"
               },
@@ -4214,7 +4265,8 @@
               "assignee",
               "project.write",
               "system",
-              "check"
+              "check",
+              "override"
             ],
             "type": "string"
           },
@@ -4297,6 +4349,7 @@
             "enum": [
               "mandatory",
               "standard",
+              "strict",
               null
             ],
             "type": [
@@ -5108,7 +5161,8 @@
             "enum": [
               "satisfies",
               "returns",
-              "rejects"
+              "rejects",
+              "vetoes"
             ],
             "type": "string"
           },
@@ -5724,6 +5778,7 @@
         "properties": {
           "code": {
             "enum": [
+              "already-assigned",
               "already-present",
               "attribute-in-use",
               "blocked",
@@ -5734,6 +5789,7 @@
               "checks-ceiling-above-profile",
               "checks-limited",
               "checks-unavailable",
+              "claim-shared",
               "close-blocked",
               "decision-superseded",
               "document-archived",
@@ -5748,12 +5804,14 @@
               "mandatory",
               "no-policy-version",
               "not-a-person",
+              "not-claimed",
               "not-discretionary",
               "not-eligible",
               "not-ended",
               "not-newer",
               "not-open",
               "not-permitted",
+              "not-vetoed",
               "process-changed",
               "project-archived",
               "project-has-open-cases",
@@ -5779,6 +5837,7 @@
               "upload-confirmed",
               "upload-missing",
               "version-not-ready",
+              "vetoed",
               "waive-blocked"
             ],
             "type": "string"
@@ -6003,7 +6062,8 @@
           "enforcement": {
             "enum": [
               "mandatory",
-              "standard"
+              "standard",
+              "strict"
             ],
             "type": "string"
           },
@@ -6271,7 +6331,8 @@
           "enforcement": {
             "enum": [
               "mandatory",
-              "standard"
+              "standard",
+              "strict"
             ],
             "type": "string"
           },
@@ -6329,7 +6390,8 @@
                   "enum": [
                     "satisfies",
                     "returns",
-                    "rejects"
+                    "rejects",
+                    "vetoes"
                   ],
                   "type": "string"
                 },
@@ -6383,6 +6445,9 @@
               "ended"
             ],
             "type": "string"
+          },
+          "vetoedBy": {
+            "$ref": "#/components/schemas/DecisionRef"
           },
           "waitingOn": {
             "items": {
@@ -18269,7 +18334,8 @@
                       "enforcement": {
                         "enum": [
                           "mandatory",
-                          "standard"
+                          "standard",
+                          "strict"
                         ],
                         "type": "string"
                       },
@@ -18346,7 +18412,8 @@
                               "enum": [
                                 "satisfies",
                                 "returns",
-                                "rejects"
+                                "rejects",
+                                "vetoes"
                               ],
                               "type": "string"
                             },
@@ -18848,6 +18915,221 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/projects/{project_id}/cases/{case_id}/claim-assignment": {
+      "post": {
+        "description": "Takes an open pool assignment under an any rule for the caller, or with `release` gives back the caller's own claim. Recorded as a reassignment.",
+        "operationId": "claim-assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "expected_version": {
+                    "type": "integer"
+                  },
+                  "release": {
+                    "type": "boolean"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "requirement_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CommandOutput"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictError"
+                }
+              }
+            },
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The command was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "cases"
+        ],
+        "x-ofrecord-confirmation": "{act} {requirement} changes only who is asked.",
+        "x-ofrecord-kind": "command",
+        "x-ofrecord-refusals": [
+          "not-permitted",
+          "unknown-requirement",
+          "requirement-removed",
+          "not-open",
+          "blocked",
+          "not-eligible",
+          "reassign-barred",
+          "claim-shared",
+          "already-assigned",
+          "not-claimed",
+          "case-ended",
+          "project-archived"
+        ],
+        "x-ofrecord-tier": 2
+      }
+    },
     "/api/v1/projects/{project_id}/cases/{case_id}/close-case": {
       "post": {
         "description": "Ends the case as closed, with a reason.",
@@ -19313,6 +19595,7 @@
           "not-open",
           "blocked",
           "unknown-outcome",
+          "vetoed",
           "rationale-required",
           "evidence-unknown",
           "evidence-replaced",
@@ -20048,6 +20331,220 @@
           "project-archived"
         ],
         "x-ofrecord-tier": 3
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/override-veto": {
+      "post": {
+        "description": "Sets aside the veto on a requirement, with a reason; a person's act. The requirement then stands by its other decisions.",
+        "operationId": "override-veto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "expected_version": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "maxLength": 10000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "requirement_id",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CommandOutput"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. Only a person can do this. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictError"
+                }
+              }
+            },
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The command was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "cases"
+        ],
+        "x-ofrecord-confirmation": "Overriding the veto on {requirement} {difference} Reason: {reason}.",
+        "x-ofrecord-kind": "command",
+        "x-ofrecord-refusals": [
+          "not-permitted",
+          "not-a-person",
+          "unknown-requirement",
+          "requirement-removed",
+          "not-vetoed",
+          "reason-required",
+          "case-ended",
+          "project-archived"
+        ],
+        "x-ofrecord-tier": 4
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/read": {
@@ -20853,7 +21350,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/remove-requirement": {
       "post": {
-        "description": "Removes a requirement from the case; mandatory requirements cannot be removed.",
+        "description": "Removes a requirement from the case; a mandatory, strict, or vetoed requirement cannot be removed.",
         "operationId": "remove-requirement",
         "parameters": [
           {
@@ -21058,6 +21555,7 @@
           "unknown-requirement",
           "requirement-removed",
           "mandatory",
+          "vetoed",
           "blocked",
           "reason-required",
           "case-ended",
@@ -21274,7 +21772,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/reopen-requirement": {
       "post": {
-        "description": "Reopens a satisfied or waived requirement; its decisions are superseded.",
+        "description": "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
         "operationId": "reopen-requirement",
         "parameters": [
           {
@@ -22151,6 +22649,8 @@
           "requirement-removed",
           "waive-blocked",
           "not-open",
+          "mandatory",
+          "vetoed",
           "reason-required",
           "case-ended",
           "project-archived"
@@ -23130,7 +23630,8 @@
                             "enforcement": {
                               "enum": [
                                 "mandatory",
-                                "standard"
+                                "standard",
+                                "strict"
                               ],
                               "type": "string"
                             },
@@ -23207,7 +23708,8 @@
                                     "enum": [
                                       "satisfies",
                                       "returns",
-                                      "rejects"
+                                      "rejects",
+                                      "vetoes"
                                     ],
                                     "type": "string"
                                   },
@@ -25395,7 +25897,8 @@
                             "enforcement": {
                               "enum": [
                                 "mandatory",
-                                "standard"
+                                "standard",
+                                "strict"
                               ],
                               "type": "string"
                             },
@@ -25472,7 +25975,8 @@
                                     "enum": [
                                       "satisfies",
                                       "returns",
-                                      "rejects"
+                                      "rejects",
+                                      "vetoes"
                                     ],
                                     "type": "string"
                                   },

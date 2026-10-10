@@ -1,7 +1,7 @@
 import type { Action, Authority, Refusal } from "@ofrecord/schemas";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
-import { isActive, isDecidable, isHeld, isPending, isSettled, isWorkable } from "../status.ts";
+import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
 import { actorName, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
@@ -10,6 +10,7 @@ import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 export const permissions = {
   complete: "project.assignments.complete",
   manageAssignments: "project.assignments.manage",
+  override: "project.override",
   route: "project.route",
   waive: "project.waive",
   write: "project.write",
@@ -65,7 +66,7 @@ export function decideRefusal(
 ): Refusal | null {
   const name = actorName(state.names.actors, actor.id);
   if (!isPerson(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval")) {
-    return refusals.notHuman(name, a.spec.name);
+    return refusals.notHuman(name, `decide ${a.spec.name}`);
   }
   if (actor.kind === "check" && !a.spec.checks?.some((c) => c.setting === "decide")) {
     return refusals.noDecidingCheck(name, a.spec.name);
@@ -120,6 +121,8 @@ export function reassignRefusal(
 
 /** Why a Requirement may not be waived now, or null; the command and the actions list both read it. */
 export function waiveRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
+  if (a.spec.enforcement === "strict") return refusals.mandatory(a.spec.name, "strict", "waived");
+  if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
   if (a.status === "blocked") return refusals.waiveBlocked(a.spec.name, waitsFor(analysis, a));
   if (isPending(a.status)) return null;
   return refusals.notOpen(a.spec.name, "waived", statusPhrase[a.status]);
@@ -130,9 +133,67 @@ export function waiveRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Re
  * it. What it waits for holds first, so no mandatory Requirement is passed by.
  */
 export function removeRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
-  if (a.spec.enforcement !== "standard") return refusals.mandatory(a.spec.name);
+  const { enforcement } = a.spec;
+  if (enforcement !== "standard") return refusals.mandatory(a.spec.name, enforcement, "removed");
+  if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
   if (a.status !== "blocked") return null;
   return refusals.blocked(a.spec.name, "removed", waitsFor(analysis, a));
+}
+
+/** Why an Actor may not override a veto: not a person, without `project.override`, or nothing vetoed. */
+export function overrideRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
+  const name = actorName(state.names.actors, actor.id);
+  const act = `override the veto on ${a.spec.name}`;
+  if (!isPerson(actor.kind)) return refusals.notHuman(name, act);
+  if (!actor.permissions.includes(permissions.override)) return refusals.permission(name, act);
+  return a.status === "vetoed" ? null : refusals.notVetoed(a.spec.name);
+}
+
+/**
+ * Why an Actor may not take a Requirement from its pool, or null when they may (docs/case-model.md,
+ * Commands, `claim-assignment`). The actions list and the command both read it, as `releaseRefusal`.
+ */
+export function claimRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+): Refusal | null {
+  const who = (id: string) => actorName(state.names.actors, id);
+  const name = who(actor.id);
+  if (!actor.permissions.includes(permissions.complete))
+    return refusals.permission(name, `take ${a.spec.name}`);
+  if (a.status === "blocked") return refusals.blocked(a.spec.name, "taken", waitsFor(analysis, a));
+  if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "taken", statusPhrase[a.status]);
+  if (!("any" in a.spec.satisfiedBy)) return refusals.claimShared(a.spec.name);
+  // A `members` policy names its people; a pool is named once a reassignment asks someone eligible.
+  const named =
+    a.reassignment?.actorIds || "members" in a.spec.assignment ? ownAskedOf(a, state) : [];
+  if (named.length) return refusals.alreadyAssigned(a.spec.name, named.map(who));
+  if (!(state.eligibility[a.id] ?? []).includes(actor.id))
+    return refusals.notEligible(name, `take ${a.spec.name}`);
+  const other = a.barred.get(actor.id);
+  return other
+    ? refusals.reassignBarred(name, a.spec.name, requirementName(analysis, other))
+    : null;
+}
+
+/** Why an Actor may not give back a Requirement: only their own claim, naming them alone, is. */
+export function releaseRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
+  if (!isWorkable(a.status))
+    return refusals.notOpen(a.spec.name, "released", statusPhrase[a.status]);
+  // Named alone: a list of one joins to its id.
+  if (a.reassignment?.actorIds?.join() !== actor.id)
+    return refusals.notOnlyAsked(actorName(state.names.actors, actor.id), a.spec.name);
+  return a.reassignment?.claimed ? null : refusals.notClaimed(a.spec.name);
 }
 
 /** The first Outcome that satisfies, the only one a Check chooses (docs/assisted-submission.md, Deciding). */
@@ -173,6 +234,23 @@ function decisionActions(a: RequirementAnalysis, actor: Actor): Action[] {
   ];
 }
 
+/** Giving back one's own claim, else taking the pool, where either applies (2). */
+function claimAction(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+): Action | null {
+  const release = releaseRefusal(a, actor, state) === null;
+  if (!release && claimRefusal(a, actor, state, analysis)) return null;
+  const claim: Action = {
+    command: "claim-assignment",
+    requirementId: a.id,
+    authority: "eligibility",
+  };
+  return release ? { ...claim, release } : claim;
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function actionsFor(
   analysis: CaseAnalysis,
@@ -206,7 +284,11 @@ export function actionsFor(
     if (reassignRefusal(a, actor, state) === null) {
       out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
     }
-    if (isSettled(a.status) && has(permissions.route)) {
+    if (overrideRefusal(a, actor, state) === null)
+      out.push({ command: "override-veto", requirementId: id, authority: "override" });
+    const claim = claimAction(a, actor, state, analysis);
+    if (claim) out.push(claim);
+    if (isReopenable(a.status) && has(permissions.route)) {
       out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });
     }
     if (has(permissions.route) && !removeRefusal(a, analysis)) {

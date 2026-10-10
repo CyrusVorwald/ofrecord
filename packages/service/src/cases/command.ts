@@ -135,10 +135,10 @@ type Mapper<B> = (
 const requirementName = (loaded: LoadedCase, id: string | undefined) =>
   id ? (RequirementCatalog.of(loaded.definition, loaded.state.changes).name(id) ?? id) : undefined;
 
-/** A body that names a Requirement and carries a reason maps the same way for three commands. */
+/** A body that names a Requirement and carries a reason maps the same way for four commands. */
 const requirementWithReason =
   (
-    command: "remove-requirement" | "waive-requirement" | "reopen-requirement",
+    command: "remove-requirement" | "waive-requirement" | "reopen-requirement" | "override-veto",
   ): Mapper<{ requirement_id: string; reason: string }> =>
   async (_ctx, loaded, b, vars) => {
     vars.requirement = requirementName(loaded, b.requirement_id);
@@ -931,6 +931,7 @@ export const caseCommands = {
     contracts.waiveRequirement,
     requirementWithReason("waive-requirement"),
   ),
+  "override-veto": commandOperation(contracts.overrideVeto, requirementWithReason("override-veto")),
   reassign: commandOperation(contracts.reassign, async (_ctx, loaded, b, vars) => {
     vars.requirement = requirementName(loaded, b.requirement_id);
     return {
@@ -941,6 +942,13 @@ export const caseCommands = {
       },
       confirmationVars: vars,
     };
+  }),
+  "claim-assignment": commandOperation(contracts.claimAssignment, async (_ctx, loaded, b, vars) => {
+    vars.requirement = requirementName(loaded, b.requirement_id);
+    vars.act = b.release ? "Releasing" : "Taking";
+    const claim = b.release ? "release" : "take";
+    const input = { command: "reassign", requirementId: b.requirement_id, claim } as const;
+    return { input, confirmationVars: vars };
   }),
   "reopen-requirement": commandOperation(
     contracts.reopenRequirement,

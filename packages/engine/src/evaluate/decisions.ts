@@ -19,6 +19,8 @@ export interface DecisionAnalysis {
   needed: number;
   satisfied: boolean;
   lastReset: number;
+  /** The veto in force (2): it blocks the Requirement however many satisfy it. */
+  veto?: Decision;
 }
 
 /**
@@ -38,6 +40,10 @@ function lastReset(state: CaseState, requirementId: string): number {
   }
   return last;
 }
+
+/** The vetoing Decisions an `override-veto` set aside (2). */
+const overriddenIds = (state: CaseState): Set<string> =>
+  new Set(state.changes.flatMap((c) => (c.kind === "overridden" ? [c.decisionId] : [])));
 
 /** The latest reconfirmation of a Decision, which carries the Evidence it was affirmed against. */
 const latestReconfirm = (state: CaseState, decisionId: string): Decision | undefined =>
@@ -110,8 +116,14 @@ function triggersFor(
   return out.sort((a, b) => a.sequence - b.sequence);
 }
 
-// The Return Decision itself shares its reset's sequence and stays on the record.
-const unsuperseded = (d: Decision, reset: number) => d.sequence >= reset;
+/**
+ * A Requirement's Decisions in force: those since its last reset that no override set aside. The
+ * Return Decision itself shares its reset's sequence and stays on the record.
+ */
+const inForce = (own: Decision[], reset: number, state: CaseState): Decision[] => {
+  const overridden = overriddenIds(state);
+  return own.filter((d) => d.sequence >= reset && !overridden.has(d.id));
+};
 
 /** Which Decisions count, which are superseded, which are affected by impact (docs/case-model.md, Impact). */
 export function analyzeDecisions(
@@ -126,7 +138,10 @@ export function analyzeDecisions(
   const own = state.decisions.filter(
     (d) => d.requirementId === requirement.id && d.kind === "decide",
   );
-  const counted = present ? own.filter((d) => unsuperseded(d, reset)) : [];
+  const counted = present ? inForce(own, reset, state) : [];
+  // The veto in force (docs/process-definition.md, Outcomes): a vetoed Requirement takes no
+  // further Decision and no Return names it, so it is the latest veto unless overridden or reset.
+  const veto = counted.findLast((d) => d.effect === "vetoes");
   const superseded = new Set(own.filter((d) => !counted.includes(d)).map((d) => d.id));
   const rule = requirement.satisfiedBy;
   // Under `all`, "every designated member" is the current designation: eligible and not barred.
@@ -150,6 +165,7 @@ export function analyzeDecisions(
     needed,
     satisfied: deciders.size >= needed,
     lastReset: reset,
+    ...(veto ? { veto } : {}),
   };
 }
 
@@ -157,15 +173,12 @@ export function analyzeDecisions(
 export const satisfyingDecisions = (a: DecisionAnalysis): Decision[] =>
   a.counted.filter((d) => d.effect === "satisfies" && !a.affected.has(d.id));
 
-/** Deciders of unsuperseded Decisions on the named Requirements, for separation of duties. */
+/** Deciders of the Decisions in force on the named Requirements, for separation of duties. */
 export function decidersOf(state: CaseState, requirementIds: string[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const id of requirementIds) {
-    const reset = lastReset(state, id);
-    for (const d of state.decisions) {
-      if (d.requirementId === id && d.kind === "decide" && unsuperseded(d, reset))
-        out.set(d.deciderId, id);
-    }
+    const own = state.decisions.filter((d) => d.requirementId === id && d.kind === "decide");
+    for (const d of inForce(own, lastReset(state, id), state)) out.set(d.deciderId, id);
   }
   return out;
 }

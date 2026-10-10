@@ -48,7 +48,10 @@ export type CommandInput =
     }
   | { command: "remove-requirement"; requirementId: string; reason: string }
   | { command: "waive-requirement"; requirementId: string; reason: string }
+  | { command: "override-veto"; requirementId: string; reason: string }
   | { command: "reassign"; requirementId: string; actorIds: string[] | null }
+  /** `claim-assignment` (2): the Actor takes the pool, or gives back their own claim. */
+  | { command: "reassign"; requirementId: string; claim: "take" | "release" }
   | { command: "reopen-requirement"; requirementId: string; reason: string }
   | { command: "close-case"; reason: string }
   /** `changedAttributes`: the Attributes whose values changed while the Case was ended. */
@@ -119,14 +122,17 @@ export const stamp = (ctx: Context): { by: string; sequence: number; at: Date } 
 /**
  * The permission each command rests on before anything about it is read, with the verb its refusal
  * completes "does not have permission to" with. A decision rests on who is asked, a reassignment
- * on managing assignments or being asked, and adding a Requirement on `route` or the Requirement's
- * `plannableBy`, so their handlers check those, a non-person first.
+ * on managing assignments or being asked, a claim on being in the pool, and adding a Requirement
+ * on `route` or the Requirement's `plannableBy`, so their handlers check those, a non-person first.
  */
-const commandPermissions: Partial<Record<Command, readonly [Permission, string]>> = {
+const commandPermissions: Partial<
+  Record<Command | "claim-assignment", readonly [Permission, string]>
+> = {
   "add-evidence": [permissions.write, "add evidence"],
   "set-fact": [permissions.write, "change this case"],
   "remove-requirement": [permissions.route, "remove a requirement"],
   "waive-requirement": [permissions.waive, "waive a requirement"],
+  "override-veto": [permissions.override, "override a veto"],
   "reopen-requirement": [permissions.route, "reopen a requirement"],
   "close-case": [permissions.route, "close this case"],
   "reopen-case": [permissions.route, "reopen this case"],
@@ -140,7 +146,7 @@ const commandPermissions: Partial<Record<Command, readonly [Permission, string]>
  */
 export function commandAuthority(
   ctx: Pick<Context, "actor" | "state">,
-  command: Command,
+  command: Command | "claim-assignment",
 ): Refusal | null {
   const [permission, verb] = commandPermissions[command] ?? [];
   if (!permission || ctx.actor.permissions.includes(permission)) return null;

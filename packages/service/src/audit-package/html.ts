@@ -607,9 +607,13 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
     const waived = r.waivedBy
       ? `Waived by ${actorName(r.waivedBy.actorId)}: ${r.waivedBy.reason}`
       : "";
-    const change = r.changedBy
+    const changed = r.changedBy
       ? `${words(r.changedBy.kind)} by ${actorName(r.changedBy.actorId)}${r.changedBy.reason ? `: ${r.changedBy.reason}` : ""}`
       : "";
+    const overrides = c.history
+      .filter((h) => h.command === "override_veto" && h.requirement_id === r.id)
+      .map((h) => `Veto overridden by ${actorName(h.actor_id)}: ${h.reason}`);
+    const change = [changed, ...overrides].filter(Boolean).join(". ");
     return row([
       e(r.name),
       e(words(r.origin)),

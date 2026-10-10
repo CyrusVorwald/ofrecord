@@ -176,7 +176,8 @@ describe("how the engine writes", () => {
       findings.unknownReference(r.name, name.role, "r"),
       findings.unknownCompletion(name.other),
       findings.unsatisfiable(r.name, "no one is asked to decide it", "r"),
-      findings.mandatoryBypass({ milestone: m, requirement: r }),
+      findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "mandatory" }),
+      findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "strict" }),
       findings.noFinal(),
       findings.neverSatisfies(r.name, "r"),
       findings.nonHumanJudgement(r.name, "approval", "r"),
@@ -247,6 +248,7 @@ describe("how the engine writes", () => {
       ["unknown-reference", "blocking", ["r"], [], []],
       ["unknown-reference", "blocking", [], [], []],
       ["unsatisfiable", "blocking", ["r"], [], []],
+      ["mandatory-bypass", "blocking", ["r"], ["m"], []],
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
       ["no-final", "blocking", [], [], []],
       ["never-satisfies", "blocking", ["r"], [], []],
@@ -639,7 +641,8 @@ describe("how the engine writes", () => {
       refusals.ended("closed", at(1)),
       refusals.notEnded(),
       refusals.permission(name.actor, "close this case"),
-      refusals.notHuman(name.actor, r),
+      refusals.notHuman(name.actor, `decide ${r}`),
+      refusals.notHuman(name.actor, `override the veto on ${r}`),
       refusals.notEligible(name.actor, `decide ${r}`),
       refusals.notEligible(name.actor, `add evidence toward ${r}`),
       refusals.noDecidingCheck(name.actor, r),
@@ -665,7 +668,14 @@ describe("how the engine writes", () => {
       refusals.reconfirmNotNeeded(r),
       refusals.decisionSuperseded(r),
       refusals.waiveBlocked(r, [name.other]),
-      refusals.mandatory(r),
+      refusals.mandatory(r, "mandatory", "removed"),
+      refusals.mandatory(r, "strict", "waived"),
+      refusals.vetoed(r),
+      refusals.notVetoed(r),
+      refusals.claimShared(r),
+      refusals.alreadyAssigned(r, [name.actor]),
+      refusals.notOnlyAsked(name.actor, r),
+      refusals.notClaimed(r),
       refusals.alreadyPresent(r),
       refusals.requirementUnnamed(),
       refusals.notDiscretionary("vendor-record-review"),
@@ -694,14 +704,16 @@ describe("how the engine writes", () => {
       refusals.checkHeld(2),
       refusals.checkStale(),
     ];
-    // not-eligible has a second sentence, for the Check Actor where no check may decide.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 1);
+    // not-eligible has a second sentence, for the Check Actor where no check may decide, and
+    // not-claimed one for whoever is not the only person asked.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 2);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
       ["not-ended", "This case has not ended, so it cannot be reopened."],
       ["not-permitted", `${name.actor} does not have permission to close this case.`],
       ["not-a-person", `${name.actor} is not a person, so it cannot decide ${r}.`],
+      ["not-a-person", `${name.actor} is not a person, so it cannot override the veto on ${r}.`],
       [
         "not-eligible",
         `${name.actor} may not decide ${r} because they are not among the people asked.`,
@@ -758,6 +770,16 @@ describe("how the engine writes", () => {
       ],
       ["waive-blocked", `${r} cannot be waived while it waits for ${name.other}.`],
       ["mandatory", `${r} is mandatory and cannot be removed.`],
+      ["mandatory", `${r} is strict and cannot be waived.`],
+      ["vetoed", `${r} was vetoed. Override the veto or reopen the requirement first.`],
+      ["not-vetoed", `${r} has no veto to override.`],
+      ["claim-shared", `${r} cannot be taken because it needs more than one person's decision.`],
+      ["already-assigned", `${r} is already waiting on ${name.actor}.`],
+      [
+        "not-claimed",
+        `${name.actor} is not the only person asked on ${r}, so there is nothing to release.`,
+      ],
+      ["not-claimed", `You did not take ${r}, so there is nothing to release.`],
       ["already-present", `${r} is already on this case.`],
       ["requirement-unnamed", "Name the requirement to add."],
       [
@@ -1308,6 +1330,7 @@ describe("how the engine writes", () => {
             decision_id: variant ? "d1" : null,
             attribute_value_id: variant ? "v1" : "v2",
             actor_id: variant ? "kim" : "ghost",
+            authority: "route",
             on_behalf_of_actor_id: variant ? "ana" : null,
             channel,
             reason: variant ? "Covered by the agreement" : null,
@@ -1671,6 +1694,7 @@ describe("how the engine writes", () => {
       decision_id: null,
       attribute_value_id: null,
       actor_id: "kim",
+      authority: "route",
       on_behalf_of_actor_id: null,
       channel: "web",
       reason: "Resumed",
@@ -1765,6 +1789,7 @@ describe("how the engine writes", () => {
           decision_id: null,
           attribute_value_id: null,
           actor_id: "system",
+          authority: "system",
           on_behalf_of_actor_id: null,
           channel: "system",
           reason: null,
@@ -1968,6 +1993,119 @@ describe("how the engine writes", () => {
       "Procurement policy",
       "Legal",
     ]);
+  });
+
+  it("writes the sentences of vetoes, their override, strict, and claim by the rules", () => {
+    const vetoes = withRequirement("legal", {
+      enforcement: "strict",
+      outcomes: [
+        { name: "Approve", effect: "satisfies" },
+        { name: name.outcome, effect: "vetoes" },
+      ],
+    });
+    const direct = withMilestone("approved", { requires: ["legal"] }, vetoes);
+    const sampleActors = { ...names, actors: { ...names.actors, lee: name.actor } };
+    const vetoed = (definition: ProcessDefinition) =>
+      caseWith({
+        definition,
+        names: sampleActors,
+        decisions: [
+          decision(2, "documents", "ana", { outcome: "Submit" }),
+          decision(3, "legal", "lee", { outcome: name.outcome, effect: "vetoes", rationale: "No" }),
+        ],
+        lastSequence: 3,
+      });
+    const single = evaluate(vetoed(direct), at(4), actors.kim);
+    const listed = evaluate(
+      vetoed(withMilestone("approved", { requires: ["approval", "legal"] }, vetoes)),
+      at(4),
+    );
+    const before = evaluate(
+      caseWith({ ...vetoed(direct), decisions: vetoed(direct).decisions.slice(0, 1) }),
+      at(4),
+    );
+    const entry = (patch: Partial<HistorySentenceEntry>): string =>
+      historySentence(
+        {
+          command: "reassign",
+          process_version_id: "pv1",
+          requirement_id: "legal",
+          decision_id: null,
+          attribute_value_id: null,
+          actor_id: "kim",
+          authority: "eligibility",
+          on_behalf_of_actor_id: null,
+          channel: "web",
+          reason: null,
+          milestones_before: [],
+          milestones_after: [],
+          open_requirements_after: [],
+          milestone_names_after: [],
+          evidence_ids: [],
+          detail: { changes: [], reassignment: { actor_ids: ["kim"] } },
+          ...patch,
+        },
+        {
+          actors: { kim: name.actor },
+          requirements: { legal: name.requirement },
+          milestones: {},
+          attributes: {},
+          outcomes: {},
+          evidence: {},
+          values: {},
+          processVersions: {},
+        },
+      );
+    const sentences = [
+      definitionSentences(vetoes, references).requirements.legal as string,
+      ...definitionChanges(purchaseRequest, vetoes, references),
+      ...definitionChanges(
+        vetoes,
+        withRequirement("legal", { enforcement: "standard" }),
+        references,
+      ),
+      single.requirements.find((r) => r.id === "legal")?.explanation as string,
+      ...single.blockers,
+      ...listed.blockers,
+      `${name.outcome} ${consequence(before, single, { caseName: "Case 4", requirementId: "legal", outcome: name.outcome })}`,
+      `Overriding the veto on Legal review ${consequence(single, before, { caseName: "Case 4", requirementId: "legal" })}`,
+      evaluate(
+        caseWith({
+          reassignments: [{ ...reassignment(2, "legal", ["lee"]), claimed: true }],
+          lastSequence: 2,
+        }),
+        at(4),
+        actors.lee,
+        "lee",
+      ).requirements.find((r) => r.id === "legal")?.whyYouMayAct as string,
+      entry({}),
+      entry({ detail: { changes: [], reassignment: { actor_ids: null } } }),
+      entry({
+        command: "override_veto",
+        authority: "override",
+        reason: "Covered by the agreement",
+      }),
+    ];
+    expect(sentences).toEqual([
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, strict.",
+      "Legal review is now strict.",
+      "The outcomes of Legal review changed.",
+      "Legal review is no longer strict.",
+      "The outcomes of Legal review changed.",
+      `Vetoed by ${name.actor} on 1 May 2026: No.`,
+      `The Approved milestone waits for Legal review, which ${name.actor} vetoed.`,
+      "The Approved milestone waits for Approval and Legal review.",
+      "Approval waits for the Reviewed milestone.",
+      "Budget review is waiting on Sam Lee.",
+      `Legal review was vetoed by ${name.actor}.`,
+      `${name.outcome} blocks Legal review until the veto is overridden or the requirement reopened. Waiting on Sam Lee for Budget review.`,
+      `Overriding the veto on Legal review returns Legal review to open. Waiting on Sam Lee for Budget review and on ${name.actor} for Legal review.`,
+      "You took this requirement.",
+      `${name.actor} took ${name.requirement}.`,
+      `${name.actor} released ${name.requirement}.`,
+      `${name.actor} overrode the veto on ${name.requirement}: Covered by the agreement.`,
+    ]);
+    expectWritten(sentences, [...sampleNames, ...definitionNames(vetoes), "Procurement policy"]);
   });
 });
 

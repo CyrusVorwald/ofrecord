@@ -1,4 +1,4 @@
-import type { Refusal, RequirementStatus } from "@ofrecord/schemas";
+import type { Enforcement, Refusal, RequirementStatus } from "@ofrecord/schemas";
 import { count, formatDate, joinNames, lower } from "./text.ts";
 
 /** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
@@ -24,9 +24,10 @@ export const refusals = {
     code: "not-permitted",
     message: `${actor} does not have permission to ${verb}.`,
   }),
-  notHuman: (actor: string, requirement: string): Refusal => ({
+  /** `act` as `permission` takes its verb: "decide Legal review", "override the veto on Legal review". */
+  notHuman: (actor: string, act: string): Refusal => ({
     code: "not-a-person",
-    message: `${actor} is not a person, so it cannot decide ${requirement}.`,
+    message: `${actor} is not a person, so it cannot ${act}.`,
   }),
   noDecidingCheck: (actor: string, requirement: string): Refusal => ({
     code: "not-eligible",
@@ -120,9 +121,33 @@ export const refusals = {
     code: "waive-blocked",
     message: `${requirement} cannot be waived while it waits for ${joinNames(waitsFor)}.`,
   }),
-  mandatory: (requirement: string): Refusal => ({
+  mandatory: (requirement: string, enforcement: Enforcement, verb: string): Refusal => ({
     code: "mandatory",
-    message: `${requirement} is mandatory and cannot be removed.`,
+    message: `${requirement} is ${enforcement} and cannot be ${verb}.`,
+  }),
+  vetoed: (requirement: string): Refusal => ({
+    code: "vetoed",
+    message: `${requirement} was vetoed. Override the veto or reopen the requirement first.`,
+  }),
+  notVetoed: (requirement: string): Refusal => ({
+    code: "not-vetoed",
+    message: `${requirement} has no veto to override.`,
+  }),
+  claimShared: (requirement: string): Refusal => ({
+    code: "claim-shared",
+    message: `${requirement} cannot be taken because it needs more than one person's decision.`,
+  }),
+  alreadyAssigned: (requirement: string, actors: string[]): Refusal => ({
+    code: "already-assigned",
+    message: `${requirement} is already waiting on ${joinNames(actors)}.`,
+  }),
+  notOnlyAsked: (actor: string, requirement: string): Refusal => ({
+    code: "not-claimed",
+    message: `${actor} is not the only person asked on ${requirement}, so there is nothing to release.`,
+  }),
+  notClaimed: (requirement: string): Refusal => ({
+    code: "not-claimed",
+    message: `You did not take ${requirement}, so there is nothing to release.`,
   }),
   alreadyPresent: (requirement: string): Refusal => ({
     code: "already-present",

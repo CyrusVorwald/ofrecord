@@ -17,6 +17,7 @@ import { useOnline } from "@/lib/online";
 /** The commands that change a case's route, each sent from this form. */
 export type RouteCommand =
   | "waive-requirement"
+  | "override-veto"
   | "reopen-requirement"
   | "remove-requirement"
   | "reassign"
@@ -71,7 +72,7 @@ export function useRouteCommand<N extends RouteCommand>(
     send: async () => {
       // A judgement (tier 4) is sent only while its confirmation shows; a press before asks for it.
       if (operations[name].tier === 4 && !confirmation && reason?.trim()) return intent();
-      const versioned = name === "waive-requirement" || name === "reopen-requirement";
+      const versioned = ["waive-requirement", "override-veto", "reopen-requirement"].includes(name);
       const result = await sending.send(
         body,
         versioned ? { expectedVersion: row.version } : undefined,

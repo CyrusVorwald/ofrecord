@@ -3,7 +3,8 @@ import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { ClaimButton } from "@/components/case/claim-button";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { usePaletteGroups } from "@/components/shell/command-palette";
 import { type Pages, ShowMore } from "@/components/show-more";
@@ -24,7 +25,7 @@ const overdueFirst = (row: AssignmentListItem) => (row.overdue ? "overdue" : "wa
  * sees several, and its deadline or how long it has waited. Anything overdue leads under its own
  * heading. The cases with `comments` the reader has not read follow. Arrow keys or j and k move
  * through the rows of both as one list, Enter opens a row, and each Show more leaves focus on the
- * first row it reads.
+ * first row it reads. Take on a pool's row, reached by Tab from it, announces whom the case waits on.
  */
 export function AssignmentList({
   rows,
@@ -40,6 +41,7 @@ export function AssignmentList({
   const target = (row: AssignmentListItem) =>
     caseTarget(projects, row, { requirement: row.requirement_id });
   const navigate = useNavigate();
+  const [announcement, setAnnouncement] = useState("");
   const { itemProps, focusFirstLoaded } = useListNavigation(
     [...shown.map((row) => row.id), ...(comments?.rows.map((row) => row.case_id) ?? [])],
     undefined,
@@ -108,11 +110,28 @@ export function AssignmentList({
                   )}
                 </span>
               }
+              action={
+                row.claimable && (
+                  <ClaimButton
+                    projectId={row.project_id}
+                    caseId={row.case_id}
+                    requirementId={row.requirement_id}
+                    tabIndex={itemProps(row.id).tabIndex}
+                    onDone={(result) => {
+                      setAnnouncement(result.evaluation.headline ?? "");
+                      focusFirstLoaded();
+                    }}
+                  />
+                )
+              }
             />
           ))}
         </WorkSection>
       ))}
       <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       {comments && (
         <UnreadCases {...comments} projects={projects} item={itemProps} onMore={focusFirstLoaded} />
       )}
@@ -245,23 +264,25 @@ function WorkSection({
   );
 }
 
-/** A row of My work: the title and beside it what it is about, then its parts, each before a dot, and when. */
+/** A row of My work: the title and what it is about, its parts each before a dot, when, and `action`. */
 function WorkRow({
   link,
   title,
   aside,
   parts,
   when,
+  action,
 }: {
   link: WorkTarget & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
   title: string;
   aside?: string | null;
   parts: (string | null | undefined)[];
   when: ReactNode;
+  action?: ReactNode;
 }) {
   return (
-    <li>
-      <Link {...link} className={cn(rowLink, "flex flex-col gap-0.5 text-sm")}>
+    <li className={action ? "flex items-center gap-2 pr-4" : undefined}>
+      <Link {...link} className={cn(rowLink, "flex min-w-0 flex-1 flex-col gap-0.5 text-sm")}>
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 truncate font-medium">{title}</span>
           {aside && <span className="shrink-0">{aside}</span>}
@@ -278,6 +299,7 @@ function WorkRow({
           {when}
         </span>
       </Link>
+      {action}
     </li>
   );
 }

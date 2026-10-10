@@ -2,6 +2,10 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **C3's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C3; [Case model](docs/case-model.md), Commands).
+  - Taking a requirement needs `project.assignments.complete`, as deciding does, so a reader who cannot decide never takes the work.
+  - A reassignment is the reader's own claim when its history entry records authority `eligibility`, which before C3 no reassignment recorded (each was `assignments.manage` or `assignee`), so the loader marks it from the stored row and no column is added; the history's "took" and "released" read the same authority.
+
 - **C7b's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C7b; [Audit package](docs/audit-package.md), Inputs, PDF sections, JSON; [API surface](docs/api-surface.md), Audit and reporting).
   - The Project path is its own operation, `generate-cases-audit-package`. A registry entry is one route, one OpenAPI operation, and one MCP tool, and operation ids are unique, so the second path is a second entry; both record the request through one function.
   - A package covers at most 100 Cases, and a filter that matches none or more is refused, so one request cannot hold the worker for a Project's whole history. Packages across more wait with packages across Projects.

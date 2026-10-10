@@ -72,6 +72,8 @@ export interface Reassignment {
   requirementId: string;
   /** Null returns the Requirement to its assignment policy. */
   actorIds: string[] | null;
+  /** Taken or given back by the person asked, recorded under `eligibility` (2). */
+  claimed?: boolean;
   sequence: number;
   at: Date;
 }

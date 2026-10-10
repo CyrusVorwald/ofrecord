@@ -168,8 +168,9 @@ export async function noticeOpenedAssignments(
   const notices = input.opened.flatMap((o) => {
     const requirement = input.after.requirements.find((r) => r.id === o.requirementId);
     const returned = input.returning?.requirementIds.includes(o.requirementId) === true;
-    const kind: NoticeKind =
-      o.via === "reassigned" ? "reassigned" : returned ? "returned" : "assigned";
+    // A reassignment back to the pool asks its people as the pool does.
+    const reassigned = o.via === "reassigned" && o.assigneeActorId !== null;
+    const kind: NoticeKind = reassigned ? "reassigned" : returned ? "returned" : "assigned";
     const asked = input.before?.requirements.find((r) => r.id === o.requirementId)?.waitingOn;
     const sendAfter = input.sendAfterOf?.(o.requirementId);
     const detail =
@@ -189,7 +190,7 @@ export async function noticeOpenedAssignments(
           (o.via === "escalated") !== own.includes(actorId) &&
           actorId !== input.skipActorId &&
           !input.skipRecipient?.(o.id, actorId) &&
-          !(kind === "reassigned" && asked?.includes(actorId)),
+          !(o.via === "reassigned" && asked?.includes(actorId)),
       )
       .map((actorId) => ({
         kind,

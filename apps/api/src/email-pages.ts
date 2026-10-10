@@ -273,16 +273,17 @@ ${fieldProblem("asks-error", problem)}
  * The decision (DECISIONS.md, the emailed decision page): one form whose buttons each post their
  * Outcome's name, so the choice arrives with the reason and needs no script. The satisfying
  * Outcome's button comes first, alone; then the reason and the other Outcomes, so a person who
- * types a reason has Return and Reject under their thumb, not Approve. The field is not `required`,
- * since an approval needs none; the server refuses a missing one in the engine's words, shown
- * between the field's label and the field, and the page opens at the form with the text kept.
+ * types a reason has Return, Reject, and a veto under their thumb, not Approve, the last two in the
+ * destructive colour. The field is not `required`, since an approval needs none; the server refuses
+ * a missing one in the engine's words, shown between the field's label and the field, and the page
+ * opens at the form with the text kept.
  */
 function decisionForm(secret: string, view: LandingView, typed: Typed) {
   const first = view.outcomes.filter((o) => o.effect === "satisfies");
   const rest = view.outcomes.filter((o) => o.effect !== "satisfies");
   const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
   const button = (o: LandingView["outcomes"][number]) =>
-    html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
+    html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" || o.effect === "vetoes" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
   const reason = html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">Reason</label>
 <p id="reason-help" class="text-sm text-muted-foreground">${view.reasonHelp}</p>
 ${fieldProblem("reason-error", missing)}

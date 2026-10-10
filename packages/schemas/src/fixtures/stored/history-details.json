@@ -207,5 +207,18 @@
       }
     ],
     "changed_attributes": ["amount"]
+  },
+  {
+    "changes": [
+      {
+        "kind": "overridden",
+        "requirementId": "legal",
+        "decisionId": "01990000-0000-7000-8000-0000000000d7",
+        "reason": "Covered by the master agreement.",
+        "sequence": 13,
+        "at": "2026-09-05T09:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000001"
+      }
+    ]
   }
 ]

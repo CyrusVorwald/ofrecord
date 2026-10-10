@@ -3,7 +3,7 @@ import { checkDecidedSentence } from "../check-sentences.ts";
 import { needsRationale } from "../definition.ts";
 import { checkOutcome, decideRefusal } from "../evaluate/actions.ts";
 import { currentOf } from "../evaluate/decisions.ts";
-import { actorName, waitsFor } from "../evaluate/names.ts";
+import { actorName, requirementName, waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
@@ -78,6 +78,10 @@ export const decide: Handler<Input<"decide">> = {
         a.spec.outcomes.map((o) => o.name),
       );
     }
+    // A vetoed Requirement takes no Decision until its override or reopen, so no Return names it.
+    const returns = outcome.effect === "returns" ? outcome.returns : [];
+    const vetoed = returns.find((id) => ctx.analysis.requirements.get(id)?.status === "vetoed");
+    if (vetoed) return refusals.vetoed(requirementName(ctx.analysis, vetoed));
     if (needsRationale(outcome.effect) && !ctx.input.rationale?.trim()) {
       return refusals.rationaleRequired(outcome.name, a.spec.name);
     }

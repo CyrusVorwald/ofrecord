@@ -27,6 +27,7 @@ export type HistorySentenceEntry = Pick<
   | "decision_id"
   | "attribute_value_id"
   | "actor_id"
+  | "authority"
   | "on_behalf_of_actor_id"
   | "channel"
   | "reason"
@@ -147,8 +148,8 @@ const changedAttributes = (entry: HistorySentenceEntry, names: HistoryNames): st
 /** What the Actor did, after their name and before the channel. */
 type Act = (entry: HistorySentenceEntry, names: HistoryNames, reader?: string) => string;
 
-/** The act of each command that has one. */
-const acts: Partial<Record<HistoryCommand, Act>> = {
+/** The act of each command; a re-evaluation is the System's and has a sentence of its own. */
+const acts: Record<Exclude<HistoryCommand, "reevaluate">, Act> = {
   start_case: () => "started the case",
   decide: (entry, names) => {
     const req = requirement(names, entry.requirement_id);
@@ -177,11 +178,16 @@ const acts: Partial<Record<HistoryCommand, Act>> = {
   add_requirement: (entry, names) => `added ${requirement(names, entry.requirement_id)}`,
   remove_requirement: (entry, names) => `removed ${requirement(names, entry.requirement_id)}`,
   waive_requirement: (entry, names) => `waived ${requirement(names, entry.requirement_id)}`,
+  override_veto: (entry, names) =>
+    `overrode the veto on ${requirement(names, entry.requirement_id)}`,
   reopen_requirement: (entry, names) => `reopened ${requirement(names, entry.requirement_id)}`,
   close_case: () => "closed the case",
   reopen_case: () => "reopened the case",
   reassign: (entry, names, reader) => {
     const ids = entry.detail.reassignment?.actor_ids;
+    // A claim rests on being in the pool: "Sam Lee took Budget review.", or released it (2).
+    if (entry.authority === "eligibility")
+      return `${ids ? "took" : "released"} ${requirement(names, entry.requirement_id)}`;
     const to = ids
       ? joinNames(ids.map((id) => actorName(names.actors, id, reader)))
       : "everyone asked";
@@ -207,8 +213,7 @@ function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: stri
       ? `The requirements were rechecked after ${joinNames(changed)} changed`
       : "The requirements were rechecked after a change to the record";
   }
-  const act =
-    acts[entry.command]?.(entry, names, reader) ?? `recorded ${entry.command.replaceAll("_", " ")}`;
+  const act = acts[entry.command](entry, names, reader);
   return `${who(entry, names, reader)} ${act}${through(entry.channel)}${withReason(entry)}`;
 }
 

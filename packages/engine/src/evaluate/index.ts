@@ -38,14 +38,14 @@ export function evaluate(state: CaseState, now: Date, actor?: Actor, reader?: st
 
 /**
  * What each active Requirement asks of `actor`, who reads it, and its deadline, as a list of their
- * assignments shows them, from one analysis: `ask` as `askSentence` words it, and the deadline as
- * the evaluation's `dueSentence`.
+ * assignments shows them, from one analysis: `ask` as `askSentence` words it, the deadline as the
+ * evaluation's `dueSentence`, and whether the actions let them take its pool (2).
  */
 export function asks(
   state: CaseState,
   now: Date,
   actor: Actor,
-): Map<string, { ask: string | null; dueSentence: string | null }> {
+): Map<string, { ask: string | null; dueSentence: string | null; claimable: boolean }> {
   const analysis = analyze(state, now);
   const actions = actionsFor(analysis, state, actor, now);
   return new Map(
@@ -56,6 +56,9 @@ export function asks(
         {
           ask: askSentence(a, analysis, state, actions, actor.id),
           dueSentence: dueSentenceOf(a, state, now),
+          claimable: actions.some(
+            (x) => x.command === "claim-assignment" && x.requirementId === id && !x.release,
+          ),
         },
       ];
     }),
@@ -113,6 +116,7 @@ export function render(
           trigger: triggerSentence(t, d, a, analysis, state, reader),
         }));
       }),
+      ...(a.decisions.veto ? { vetoedBy: decisionRef(a.decisions.veto) } : {}),
       ...(a.waiver
         ? {
             waivedBy: {

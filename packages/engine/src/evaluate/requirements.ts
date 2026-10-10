@@ -193,6 +193,7 @@ function baseStatusOf(
   if (!a.present) return "withdrawn";
   if (!a.applies) return opened ? "withdrawn" : "not_applicable";
   if (a.waiver) return "waived";
+  if (a.decisions.veto) return "vetoed";
   if (a.decisions.satisfied) return "satisfied";
   if (a.decisions.affected.size > 0) return "needs_reconfirmation";
   return "open";

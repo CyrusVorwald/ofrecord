@@ -124,8 +124,9 @@ export function definitionChanges(
         );
       if (!same(p.escalation, q.escalation))
         out.push(q.escalation ? `${r} is now ${escalationWords(q)}.` : `${r} no longer escalates.`);
-      if ((p.enforcement === "mandatory") !== (q.enforcement === "mandatory"))
-        out.push(`${r} is ${q.enforcement === "mandatory" ? "now" : "no longer"} mandatory.`);
+      const [bound, binds] = [p.enforcement ?? "standard", q.enforcement ?? "standard"];
+      if (bound !== binds)
+        out.push(binds === "standard" ? `${r} is no longer ${bound}.` : `${r} is now ${binds}.`);
       if (!!p.discretionary !== !!q.discretionary)
         out.push(`${r} is ${q.discretionary ? "now" : "no longer"} added only when needed.`);
       for (const [from, to, words] of [

@@ -12,14 +12,16 @@ export const assignmentSorts = ["created", "due"] as const;
 /**
  * An Assignment as a list of them shows it, so a person can choose what to open first: what the
  * Requirement asks of them ("Decide on Approval."), from the engine; the case's two lead facts as
- * the case page shows them; when the assignment opened; and its deadline as its own sentence
- * while the Requirement is still to be worked.
+ * the case page shows them; when the assignment opened; its deadline as its own sentence while
+ * the Requirement is still to be worked; and whether the caller may take it from its pool with
+ * `claim-assignment` (2).
  */
 export const AssignmentListItem = AssignmentRow.extend({
   ask: z.string().nullable(),
   facts: z.array(z.object({ label: z.string(), text: z.string() })),
   since: z.string(),
   due_sentence: z.string().nullable(),
+  claimable: z.boolean(),
 }).meta({ id: "AssignmentListItem" });
 export type AssignmentListItem = z.infer<typeof AssignmentListItem>;
 

@@ -1,9 +1,12 @@
 import {
+  claimRefusal,
   eligibleOf,
   mayPlan,
+  overrideRefusal,
   permissions,
   reassignAuthority,
   reassignRefusal,
+  releaseRefusal,
   removeRefusal,
   waiveRefusal,
 } from "../evaluate/actions.ts";
@@ -11,7 +14,7 @@ import { actorName, requirementName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Change } from "../state.ts";
-import { isSettled } from "../status.ts";
+import { isReopenable } from "../status.ts";
 import { byCodeUnit } from "../text.ts";
 import { verifyRequirement } from "../verify.ts";
 import {
@@ -136,7 +139,7 @@ export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
-    if (!isSettled(a.status)) {
+    if (!isReopenable(a.status)) {
       return refusals.notOpen(a.spec.name, "reopened", statusPhrase[a.status]);
     }
     if (!ctx.input.reason.trim()) return refusals.reasonRequired("reopen", a.spec.name);
@@ -164,10 +167,48 @@ export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
   },
 };
 
+/** `override-veto` (2): supersedes the veto in force, with a reason (docs/case-model.md, Commands). */
+export const overrideVeto: Handler<Input<"override-veto">> = {
+  check(ctx) {
+    const a = requirementOf(ctx, ctx.input.requirementId);
+    if (isRefusal(a)) return a;
+    return (
+      overrideRefusal(a, ctx.actor, ctx.state) ??
+      (ctx.input.reason.trim()
+        ? null
+        : refusals.reasonRequired("override the veto on", a.spec.name))
+    );
+  },
+  apply(ctx) {
+    const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
+    const veto = a.decisions.veto?.id as string;
+    const change: Change = {
+      kind: "overridden",
+      requirementId: a.id,
+      decisionId: veto,
+      reason: ctx.input.reason,
+      ...stamp(ctx),
+    };
+    return {
+      state: withChanges(ctx.state, [change]),
+      authority: "override",
+      requirementId: a.id,
+      changes: [change],
+      supersededDecisionIds: [veto],
+      reason: ctx.input.reason,
+      enforcement: a.spec.enforcement,
+    };
+  },
+};
+
 export const reassign: Handler<Input<"reassign">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
+    if ("claim" in ctx.input)
+      return ctx.input.claim === "take"
+        ? claimRefusal(a, ctx.actor, ctx.state, ctx.analysis)
+        : releaseRefusal(a, ctx.actor, ctx.state);
     const refused = reassignRefusal(a, ctx.actor, ctx.state);
     if (refused) return refused;
     if (ctx.input.actorIds !== null && ctx.input.actorIds.length === 0) {
@@ -186,11 +227,16 @@ export const reassign: Handler<Input<"reassign">> = {
   },
   apply(ctx) {
     const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
-    const actorIds = ctx.input.actorIds && [...new Set(ctx.input.actorIds)];
+    const { input } = ctx;
+    // The Actors it names, the claimer, or, given back, the policy's (null).
+    const named = "actorIds" in input ? input.actorIds && [...new Set(input.actorIds)] : null;
+    const actorIds = "claim" in input && input.claim === "take" ? [ctx.actor.id] : named;
     // A reassignment to the people already asked changes nothing.
     const asked = (ids: string[] | null) => ids && [...ids].sort(byCodeUnit).join(" ");
     const changed = asked(actorIds) !== asked(a.reassignment?.actorIds ?? null);
-    const entry = { requirementId: a.id, actorIds, sequence: ctx.sequence, at: ctx.now };
+    // A claim rests on being in the pool, whatever the Requirement lets assignees do.
+    const claimed = "claim" in input;
+    const entry = { requirementId: a.id, actorIds, claimed, sequence: ctx.sequence, at: ctx.now };
     return {
       state: changed
         ? {
@@ -199,7 +245,7 @@ export const reassign: Handler<Input<"reassign">> = {
             lastSequence: ctx.sequence,
           }
         : ctx.state,
-      authority: reassignAuthority(ctx.actor),
+      authority: claimed ? "eligibility" : reassignAuthority(ctx.actor),
       requirementId: a.id,
       reassignment: { actorIds },
       changed,

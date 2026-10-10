@@ -53,10 +53,10 @@ export const findings = {
     message: `${requirement} can never be satisfied: ${reason}.`,
     requirementIds: [id],
   }),
-  mandatoryBypass: (i: { milestone: Named; requirement: Named }): Finding => ({
+  mandatoryBypass: (i: { milestone: Named; requirement: Named; enforcement: string }): Finding => ({
     code: "mandatory-bypass",
     level: "blocking",
-    message: `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as mandatory.`,
+    message: `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as ${i.enforcement}.`,
     requirementIds: [i.requirement.id],
     milestoneIds: [i.milestone.id],
   }),

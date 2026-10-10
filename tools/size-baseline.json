@@ -24,28 +24,28 @@
       "reason": "C7b: audit_package_cases, audit_packages.case_filter, the requester's read of a package, a package's events read where it is, and its migration, 2520 lines (+37)"
     },
     "@ofrecord/engine": {
-      "lines": 5947,
-      "reason": "C2a: any, not, nested parts, ranges, and days in the one test evaluator, rule tables under four hit policies with DMN's null and dash, why a rule table matched, grouped sentences, the table and composed changes, the overlap and conflict refusals and the findings over tables and days, 5947 lines (+310)"
+      "lines": 6136,
+      "reason": "C3: vetoes and their override, strict, claim and release; the veto in force, overrideRefusal, claimRefusal, releaseRefusal, their sentences, 6136 lines (+189)"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5641,
-      "reason": "C2a: composed applicability with nested parts, ranges, day literals, typed bounds, and the rule table, 5641 lines (+65)"
+      "lines": 5720,
+      "reason": "C3: vetoes, strict, override, project.override, the overridden change, override-veto and claim-assignment, 5720 lines (+79)"
     },
     "@ofrecord/service": {
-      "lines": 18837,
-      "reason": "C7b: a package over several cases: the request and its filter's terms, each case read in its own transaction, the merged bundle, the combined cover, index, and per-case sections, 18837 lines (+283)"
+      "lines": 18853,
+      "reason": "C3: override-veto and claim-assignment mapped, claimable rows, the Admin migration, the package's overrides, 18853 lines (+16)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18837,
-      "reason": "C2a: rule tables listed by their sentences, and the editor leaving composed applicability to the API, 18837 lines (+16)"
+      "lines": 18951,
+      "reason": "C3: Override veto in the requirement's menu, Take and Release in the decision area and My work, the palette entries, a veto in the destructive colour, 18951 lines (+114)"
     },
     "tools": {
       "lines": 1085,

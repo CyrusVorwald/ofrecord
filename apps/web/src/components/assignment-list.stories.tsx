@@ -1,7 +1,16 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, waitFor, within } from "storybook/test";
-import { assignmentRow, grants, projectsQuery } from "@/testing/stories";
+import { commandResult, json } from "@/testing/fixtures";
+import {
+  assignmentRow,
+  commandApi,
+  grants,
+  never,
+  posted,
+  projectsQuery,
+  storyCase,
+} from "@/testing/stories";
 import { AssignmentList, AssignmentListSkeleton } from "./assignment-list";
 
 /** As the server orders them: by deadline, then the oldest. */
@@ -56,6 +65,28 @@ export const Rows: Story = {
       within(second as HTMLElement).getByText("Waiting since 20 September 2026"),
     ).toBeVisible();
     await expect(canvas.queryByText("Purchasing")).toBeNull();
+  },
+};
+
+/**
+ * A pool the reader may take offers Take after its row, a tab stop only while its row is the
+ * list's, which sends the claim on its press and announces whom the case then waits on.
+ */
+export const TakeFromPool: Story = {
+  name: "Take from a pool",
+  args: { rows: [assignmentRow(34), assignmentRow(35, { claimable: true })] },
+  beforeEach: commandApi(never, () => json(200, commandResult(storyCase()))),
+  play: async ({ canvas, userEvent }) => {
+    const [take, ...others] = canvas.getAllByRole("button", { name: "Take" });
+    await expect(others).toEqual([]);
+    const row = within(canvas.getAllByRole("listitem")[1] as HTMLElement);
+    await expect(row.getByRole("button", { name: "Take" })).toBe(take);
+    await expect(take).toHaveAttribute("tabindex", "-1");
+    await userEvent.click(take as HTMLElement);
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(posted[0]).toMatchObject({ requirement_id: "approval" });
+    const headline = storyCase().evaluation.headline as string;
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(headline));
   },
 };
 

@@ -1,7 +1,7 @@
 /** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
 import type { Difference, Evaluation } from "@ofrecord/schemas";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
-import { isGone, isPending, isSettled, isWorkable } from "./status.ts";
+import { isGone, isPending, isReopenable, isWorkable } from "./status.ts";
 import { canonical, capitalize, joinNames, theMilestone } from "./text.ts";
 
 /** What changed between two evaluations, by id, with the names the sentences use. */
@@ -26,7 +26,7 @@ function changesOf(before: Evaluation, after: Evaluation) {
       introduced.push(r.id);
       if (r.eligible.length === 0) unasked.push(r.id);
     } else if (wasPresent && !isPresent) withdrawn.push(r.id);
-    else if (p && isSettled(p.status) && isWorkable(r.status) && !affected) {
+    else if (p && isReopenable(p.status) && isWorkable(r.status) && !affected) {
       reopened.push(r.id);
     } else if (p?.status === "blocked" && isPending(r.status)) opened.push(r.id);
     if (affected && !wasAffected) needsReconfirmation.push(r.id);
@@ -155,16 +155,20 @@ interface CommandAct {
   outcome?: string;
 }
 
-/** What a decision does to its own Requirement, and the Requirements that says it sent back. */
+/**
+ * What a decision does to its own Requirement, and the Requirements that says it sent back; with
+ * no Outcome, what lifting its veto does: "returns Legal review to open", or satisfies it.
+ */
 function decisionLead(
   before: Evaluation,
   after: Evaluation,
   requirementId: string,
-  outcome: string,
+  outcome?: string,
 ): { lead: string; named: string[] } | undefined {
   const r = after.requirements.find((x) => x.id === requirementId);
   const effect = r?.outcomes.find((o) => o.name === outcome)?.effect;
-  if (!r || !effect) return undefined;
+  const lifted = before.requirements.find((x) => x.id === requirementId)?.status === "vetoed";
+  if (!r || !(effect || lifted)) return undefined;
   if (effect === "returns") {
     const earlier = before.requirements.find((x) => x.id === requirementId)?.blockedBy ?? [];
     const sent = r.blockedBy.filter(
@@ -175,8 +179,14 @@ function decisionLead(
       ? { lead: `sends ${joinNames(sent.map(name))} back for resubmission`, named: sent }
       : { lead: `keeps ${r.name} open`, named: [] };
   }
+  if (r.status === "vetoed")
+    return {
+      lead: `blocks ${r.name} until the veto is overridden or the requirement reopened`,
+      named: [],
+    };
   if (r.status === "satisfied") return { lead: `satisfies ${r.name}`, named: [] };
-  return isWorkable(r.status) ? { lead: `counts toward ${r.name}`, named: [] } : undefined;
+  if (!isWorkable(r.status)) return undefined;
+  return { lead: effect ? `counts toward ${r.name}` : `returns ${r.name} to open`, named: [] };
 }
 
 /**
@@ -188,10 +198,9 @@ function decisionLead(
 export function consequence(before: Evaluation, after: Evaluation, act: CommandAct): string {
   const c = changesOf(before, after);
   if (c.ended) return `ends ${act.caseName} as ${c.ended}.`;
-  const decided =
-    act.requirementId && act.outcome
-      ? decisionLead(before, after, act.requirementId, act.outcome)
-      : undefined;
+  const decided = act.requirementId
+    ? decisionLead(before, after, act.requirementId, act.outcome)
+    : undefined;
   const named = [...(act.requirementId ? [act.requirementId] : []), ...(decided?.named ?? [])];
   const clauses = [
     ...(c.caseReopened ? ["returns it to active"] : []),

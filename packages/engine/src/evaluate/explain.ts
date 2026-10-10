@@ -246,9 +246,9 @@ function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string):
 
 /**
  * Why the reader may act on a Requirement they are asked to act on or may decide (docs/product-
- * principles.md, 8): "This requirement was reassigned to you.", "This requirement was escalated
- * to you on 3 May 2026.", "You are named on this requirement.", or "You hold the Approver role in
- * Purchasing."; null for anyone else.
+ * principles.md, 8): "You took this requirement.", "This requirement was reassigned to you.",
+ * "This requirement was escalated to you on 3 May 2026.", "You are named on this requirement.", or
+ * "You hold the Approver role in Purchasing."; null for anyone else.
  */
 export function whyYouMayAct(
   a: RequirementAnalysis,
@@ -258,7 +258,9 @@ export function whyYouMayAct(
 ): string | null {
   if (!reader || !mayAct) return null;
   if (a.reassignment?.actorIds?.includes(reader)) {
-    return "This requirement was reassigned to you.";
+    return a.reassignment.claimed
+      ? "You took this requirement."
+      : "This requirement was reassigned to you.";
   }
   if (a.escalated?.actorIds.includes(reader)) {
     return `This requirement was escalated to you on ${formatDate(a.escalated.at)}.`;
@@ -349,6 +351,10 @@ function reconfirmationSentences(
   return parts;
 }
 
+/** Who vetoed, calling `reader` "you". */
+const vetoer = (veto: Decision, state: CaseState, reader?: string): string =>
+  actorName(state.names.actors, veto.deciderId, reader);
+
 /** The explanation of one Requirement's status, calling `reader`, when given, "you". */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function statusExplanation(
@@ -369,6 +375,14 @@ export function statusExplanation(
       break;
     case "ended":
       parts.push(`${name} ended with the case.`);
+      break;
+    case "vetoed":
+      if (a.decisions.veto) {
+        const { at, rationale } = a.decisions.veto;
+        parts.push(
+          `Vetoed by ${vetoer(a.decisions.veto, state, reader)} on ${formatDate(at)}${rationale ? `: ${stop(rationale)}` : "."}`,
+        );
+      }
       break;
     case "waived":
       if (a.waiver) {
@@ -527,7 +541,7 @@ export function stageExplanation(stage: StageStanding, analysis: CaseAnalysis): 
  * What blocks completion, one sentence per fact (docs/product-principles.md, 8): each final
  * Milestone and what it waits for, then what each of those waits on or for in turn. A Milestone
  * that waits for one Requirement says its state in the same sentence: "The Approved milestone
- * waits for Approval, which is waiting on you."
+ * waits for Approval, which is waiting on you."; "..., which Rowan Reviewer vetoed."
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function blockers(
@@ -540,11 +554,13 @@ export function blockers(
   const out: string[] = [];
   const seen = new Set<string>();
   /**
-   * Where a Requirement stands, after its name: "is waiting on you", "waits for Budget review";
-   * null when it is open and no one is able to act on it.
+   * Where a Requirement stands, after its name: "is waiting on you", "waits for Budget review",
+   * "was vetoed by Rowan Reviewer"; null when it is open and no one is able to act on it.
    */
   const standing = (a: RequirementAnalysis): string | null => {
     if (a.status === "blocked") return `waits for ${joinNames(waitsFor(analysis, a))}`;
+    if (a.status === "vetoed" && a.decisions.veto)
+      return `was vetoed by ${vetoer(a.decisions.veto, state, reader)}`;
     if (a.status !== "open") return statusPhrase[a.status];
     const who = whoIsAsked(a, state, reader);
     return who && `is waiting on ${who}`;
@@ -577,7 +593,11 @@ export function blockers(
         : undefined;
     if (only && !seen.has(only.id)) {
       seen.add(only.id);
-      out.push(`${subject} waits for ${only.spec.name}, which ${standing(only) ?? NO_ONE_ABLE}.`);
+      const veto = only.status === "vetoed" && only.decisions.veto;
+      const which = veto
+        ? `${vetoer(veto, state, reader)} vetoed`
+        : (standing(only) ?? NO_ONE_ABLE);
+      out.push(`${subject} waits for ${only.spec.name}, which ${which}.`);
       dependencies(only);
       continue;
     }

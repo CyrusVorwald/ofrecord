@@ -36,6 +36,13 @@ describe("verify", () => {
     expect(messages(bypass, "mandatory-bypass")).toEqual([
       "A case can reach the Approved milestone without Legal review, which is marked as mandatory.",
     ]);
+    const strict = withRequirement("legal", { enforcement: "strict" }, bypass);
+    expect(messages(strict, "mandatory-bypass")).toEqual([
+      "A case can reach the Approved milestone without Legal review, which is marked as strict.",
+    ]);
+    expect(
+      messages(withRequirement("legal", { enforcement: "strict" }), "mandatory-holds"),
+    ).toEqual(["Every approved case passes Legal review."]);
   });
 
   it("passes the purchase request with the ok findings", () => {

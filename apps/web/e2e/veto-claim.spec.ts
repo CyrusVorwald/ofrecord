@@ -1,0 +1,124 @@
+import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
+import type { Page as ListPage } from "../src/lib/collections.ts";
+import { api } from "./support/api.ts";
+import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
+import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
+import { startPurchase, submitDocuments } from "./support/purchase.ts";
+
+/**
+ * Acceptance rows C6 and C7 (docs/core-depth-plan.md) in the web app, in a project of the test's
+ * own whose Legal review takes a veto and asks a pool of Rowan Reviewer and Ada Approver: Ada takes
+ * the review from My work and releases it on the case page; Rowan vetoes it; the Admin overrides
+ * the veto with a reason, its confirmation shown before it is sent.
+ */
+test("a member takes and releases a pool, and the admin overrides a veto with a reason", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  test.setTimeout(150_000);
+  const run = marker();
+  const admin = await person("admin");
+  const requester = await person("requester");
+  const reviewer = await person("reviewer");
+  await person("approver");
+  const project = await projectWithTemplate(admin.ctx, `Veto ${run}`);
+  let casePath: string | undefined;
+  try {
+    for (const [email, role] of [
+      ["requester@example.com", "Requester"],
+      ["reviewer@example.com", "Finance"],
+      ["reviewer@example.com", "Legal"],
+      ["approver@example.com", "Legal"],
+    ] as const)
+      await grantRole(admin.ctx, email, role, project.id);
+    await saveDefinition(admin.ctx, project.id, "purchase-request", (current) => ({
+      ...current,
+      requirements: current.requirements.map((r) =>
+        r.id === "legal"
+          ? {
+              ...r,
+              outcomes: [
+                { name: "Approve", effect: "satisfies" },
+                { name: "Veto", effect: "vetoes" },
+              ],
+            }
+          : r,
+      ),
+    }));
+    const driven = await startPurchase({
+      requester: requester.ctx,
+      marker: run,
+      projectSlug: project.slug,
+    });
+    casePath = driven.casePath;
+    await submitDocuments({ requester: requester.ctx, marker: run, baseURL: origin, ...driven });
+    const casePage = `/projects/${project.slug}/cases/${driven.caseId}`;
+    const legal = page.getByRole("region", { name: "Legal review" });
+
+    await test.step("Ada takes the legal review from My work", async () => {
+      await signedIn("approver");
+      await onlyWorkOn(page, driven.caseId);
+      await page.goto("/work");
+      const row = page.getByRole("listitem").filter({ hasText: "Legal review" });
+      const [answer] = await Promise.all([
+        page.waitForResponse((r) => r.url().includes("/claim-assignment")),
+        row.getByRole("button", { name: "Take" }).click(),
+      ]);
+      expect(answer.status()).toBe(200);
+      await expect(row.getByRole("button", { name: /^(Take|Sending)$/ })).toHaveCount(0);
+      // Focus moves to the row that now asks her.
+      await expect(row.getByRole("link")).toBeFocused();
+    });
+
+    await test.step("on the case page she releases it, and it is the pool's again", async () => {
+      await page.goto(`${casePage}?requirement=legal`);
+      await expect(legal.getByText("You took this requirement.")).toBeVisible();
+      await legal.getByRole("button", { name: "Release" }).click();
+      await expect(legal.getByRole("button", { name: "Take" })).toBeVisible();
+      const entries = await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(
+        `${casePath}/history?limit=200`,
+      );
+      expect(entries.items.slice(-2).map((e) => e.sentence)).toEqual([
+        "Ada Approver took Legal review.",
+        "Ada Approver released Legal review.",
+      ]);
+    });
+
+    await test.step("Rowan vetoes; the admin overrides it with a reason, confirmed first", async () => {
+      await api(reviewer.ctx).post(`${casePath}/decide`, {
+        requirement_id: "legal",
+        outcome: "Veto",
+        rationale: `The indemnity is missing ${run}.`,
+      });
+      await page.context().clearCookies();
+      await signedIn("admin");
+      await page.goto(`${casePage}?requirement=legal`);
+      await expect(legal.getByText("Vetoed", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Actions for Legal review" }).click();
+      await page.getByRole("menuitem", { name: "Override veto" }).click();
+      const form = page.getByRole("group", { name: "Override veto" });
+      const reason = `Covered by the master agreement ${run}`;
+      await form.getByRole("textbox", { name: "Reason" }).fill(reason);
+      const button = form.getByRole("button", { name: "Override veto" });
+      await button.hover();
+      await expect(button).toHaveAccessibleDescription(
+        `Overriding the veto on Legal review returns Legal review to open. Waiting on Rowan Reviewer for Budget review and on Rowan Reviewer and Ada Approver for Legal review. Reason: ${reason}.`,
+      );
+      await button.click();
+      await expect(form).toHaveCount(0);
+      await expect(legal.getByText("Open", { exact: true })).toBeVisible();
+      const detail = await api(admin.ctx).get<CaseDetail>(driven.casePath);
+      expect(detail.evaluation.requirements.find((r) => r.id === "legal")?.status).toBe("open");
+      const entries = await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(
+        `${casePath}/history?limit=200`,
+      );
+      expect(entries.items.at(-1)?.sentence).toBe(
+        `You overrode the veto on Legal review: ${reason}.`,
+      );
+    });
+  } finally {
+    await cleanUp(admin.ctx, casePath, project.slug);
+  }
+});

@@ -97,12 +97,14 @@ export const AddRequirement = z
     "Give requirement_id or requirement, not both.",
   );
 
-/** Removing, waiving, or reopening a Requirement: which one, and why. */
+/** Removing, waiving, reopening, or overriding the veto on a Requirement: which one, and why. */
 const requirementWithReason = z.object({ requirement_id: z.string(), reason });
 const Reassign = z.object({
   requirement_id: z.string(),
   assignee_actor_ids: z.array(rowId).nullable(),
 });
+/** Taking an open pool Assignment, or with `release` giving back one's own claim (2). */
+const ClaimAssignment = z.object({ requirement_id: z.string(), release: z.boolean().optional() });
 /** Closing or reopening a Case: why. */
 const CaseWithReason = z.object({ reason });
 export const MigrateCase = z.object({ process_version_id: rowId });
@@ -116,7 +118,9 @@ export const commandBodies = {
   "add-requirement": AddRequirement,
   "remove-requirement": requirementWithReason,
   "waive-requirement": requirementWithReason,
+  "override-veto": requirementWithReason,
   reassign: Reassign,
+  "claim-assignment": ClaimAssignment,
   "reopen-requirement": requirementWithReason,
   "close-case": CaseWithReason,
   "reopen-case": CaseWithReason,

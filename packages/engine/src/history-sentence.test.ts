@@ -46,6 +46,7 @@ function sentenceEntry(patch: Partial<HistorySentenceEntry> = {}): HistorySenten
     decision_id: null,
     attribute_value_id: null,
     actor_id: "ana",
+    authority: "project.write",
     on_behalf_of_actor_id: null,
     channel: "web",
     reason: null,
@@ -260,10 +261,34 @@ describe("historySentence per command", () => {
     );
   });
 
-  it("an unknown command falls back to its name", () => {
-    expect(say({ command: "override_veto", actor_id: "kim" })).toBe(
-      "Kim Chen recorded override veto.",
+  it("overrides a veto with its reason, and takes and releases a pool by eligibility", () => {
+    const override = {
+      command: "override_veto",
+      actor_id: "kim",
+      requirement_id: "legal",
+    } as const;
+    expect(say({ ...override, reason: "The indemnity is in the master agreement" })).toBe(
+      "Kim Chen overrode the veto on Legal review: The indemnity is in the master agreement.",
     );
+    const claim = {
+      command: "reassign",
+      requirement_id: "legal",
+      authority: "eligibility",
+    } as const;
+    expect(say({ ...claim, detail: { changes: [], reassignment: { actor_ids: ["ana"] } } })).toBe(
+      "Ana Ruiz took Legal review.",
+    );
+    expect(say({ ...claim, detail: { changes: [], reassignment: { actor_ids: null } } })).toBe(
+      "Ana Ruiz released Legal review.",
+    );
+    // A reassignment by a manager still names whom it asks.
+    expect(
+      say({
+        ...claim,
+        authority: "assignments.manage",
+        detail: { changes: [], reassignment: { actor_ids: ["kim"] } },
+      }),
+    ).toBe("Ana Ruiz reassigned Legal review to Kim Chen.");
   });
 });
 

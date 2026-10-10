@@ -366,7 +366,7 @@ function structureFindings(n: Normalized, references: References): Finding[] {
   if (finals.length === 0 && !rejects) out.push(findings.noFinal());
   const approved = finals.filter((m) => m.final === "approved");
   const mandatory = [...n.requirements.values()].filter(
-    (r) => r.enforcement === "mandatory" && !r.discretionary,
+    (r) => r.enforcement !== "standard" && !r.discretionary,
   );
   const holds = new Set(mandatory.map((r) => r.id));
   for (const m of approved) {
@@ -376,7 +376,9 @@ function structureFindings(n: Normalized, references: References): Finding[] {
     for (const r of mandatory) {
       if (!covered.has(r.id)) {
         holds.delete(r.id);
-        out.push(findings.mandatoryBypass({ milestone: m, requirement: r }));
+        out.push(
+          findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: r.enforcement }),
+        );
       }
     }
   }

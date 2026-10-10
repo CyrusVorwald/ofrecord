@@ -29,6 +29,7 @@ import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CASE_HEADING, CaseCommand } from "./case-command";
+import { focusClaim } from "./claim-button";
 import { focusDecision } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
@@ -53,6 +54,7 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
 const actKeywords = {
   reassign: ["assign", "ask", "who"],
   waive: ["excuse", "waiver"],
+  override: ["veto"],
   reopen: ["undo", "again"],
   remove: ["withdraw"],
   add: ["requirement", "route"],
@@ -62,9 +64,10 @@ const actKeywords = {
 };
 
 /**
- * What the palette offers on a case, each but the one shown. Adding a file to a requirement comes
- * before deciding on it while its documents are missing. It goes to the decision and never makes
- * one. The audit package is offered when there is a section to go to.
+ * What the palette offers on a case, each but the one shown. Taking a requirement, or releasing
+ * it, comes first; adding a file to a requirement comes before deciding on it while its documents
+ * are missing. Each goes to its control and never sends. The audit package is offered when there
+ * is a section to go to.
  */
 function paletteGroups(
   detail: CaseDetail,
@@ -91,6 +94,9 @@ function paletteGroups(
       items: [
         ...requirements.flatMap((r) => {
           const action = decide(r.id);
+          const claim = actions.find(
+            (a) => a.command === "claim-assignment" && a.requirementId === r.id,
+          );
           const items = [
             action && {
               value: `decide:${r.id}`,
@@ -112,10 +118,23 @@ function paletteGroups(
             },
           ].filter((item) => typeof item === "object");
           return [
+            ...(claim
+              ? [
+                  {
+                    value: `claim:${r.id}`,
+                    label: `${claim.release ? "Release" : "Take"} ${r.name}`,
+                    keywords: ["claim", "mine"],
+                    run: async () => {
+                      await openRequirement(navigate, r.id);
+                      focusClaim();
+                    },
+                  },
+                ]
+              : []),
             ...(r.evidence.missing.length ? items.reverse() : items),
             ...offeredActs(detail, r.id).map((item) => ({
               value: `${item.act}:${r.id}`,
-              label: `${item.label} ${r.name}`,
+              label: `${"phrase" in item ? item.phrase : item.label} ${r.name}`,
               keywords: actKeywords[item.act],
               run: () => openAct(navigate, item.act, r.id),
             })),

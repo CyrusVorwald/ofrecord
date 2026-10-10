@@ -59,6 +59,7 @@ interface HistoryRow {
   id: string;
   sequence: number;
   command: string;
+  authority: string;
   process_version_id: string;
   case_requirement_id: string | null;
   occurred_at: Date;
@@ -105,7 +106,7 @@ export async function loadCase(
   // With every column a public entry has, when the caller prints the history too.
   const columns = input.withHistory
     ? sql`${historyColumns}, h.case_requirement_id`
-    : sql`h.id, h.sequence::int AS sequence, h.command, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail`;
+    : sql`h.id, h.sequence::int AS sequence, h.command, h.authority, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail`;
   const history = await rows<HistoryRow>(
     tx,
     sql`SELECT ${columns}, a.slug AS attribute_slug
@@ -218,6 +219,7 @@ function readHistory(
       reassignments.push({
         requirementId: definitionIdOf.get(h.case_requirement_id) as string,
         actorIds: detail.reassignment.actor_ids,
+        claimed: h.authority === "eligibility",
         sequence: h.sequence,
         at: h.occurred_at,
       });

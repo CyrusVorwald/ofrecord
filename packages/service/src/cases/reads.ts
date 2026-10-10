@@ -653,6 +653,7 @@ export const listAssignments = implement(contracts.listAssignments, {
             facts: ofCase?.facts ?? [],
             since,
             due_sentence: asked?.dueSentence ?? null,
+            claimable: asked?.claimable ?? false,
           };
         },
       ),

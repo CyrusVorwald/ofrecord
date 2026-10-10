@@ -15,6 +15,7 @@ import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
 import { AddFile } from "./add-file";
+import { RequirementClaim } from "./claim-button";
 import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
@@ -55,7 +56,7 @@ export function closeRequirement(navigate: UseNavigateResult<string>, id: string
 
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the
- * deadline, the evidence a decision cites, adding a file, `facts`, then the decision.
+ * deadline, the evidence a decision cites, adding a file, `facts`, Take or Release, the decision.
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
  */
@@ -227,6 +228,8 @@ export function RequirementDetail({
       )}
 
       {facts}
+
+      <RequirementClaim detail={detail} requirementId={requirement.id} onDone={announce} />
 
       {barredReader ? (
         <p className="text-pretty">{barredReader.reason}</p>

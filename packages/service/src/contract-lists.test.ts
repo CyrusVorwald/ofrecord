@@ -58,13 +58,12 @@ const bindings: Record<string, () => void> = {
     expect(written.length).toBeGreaterThan(5);
     within(written as string[], schemas.channels)();
   },
-  // `strict` enforcement is Phase 2: the column allows it, no Phase 1 definition may name it.
-  enforcements: within(schemas.enforcements, stored.enforcements),
+  enforcements: same(schemas.enforcements, stored.enforcements),
   evidenceKinds: same(schemas.evidenceKinds, stored.evidenceKinds),
   finalStates: same(schemas.finalStates, stored.finalStates),
   historyCommands: same(schemas.historyCommands, stored.commands),
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
-  // Vetoes and conditional approval are Phase 2: the column allows them, no Phase 1 outcome names one.
+  // Conditional approval comes with Conditions (2): the column allows it, no outcome names it yet.
   outcomeEffects: within(schemas.outcomeEffects, stored.outcomeEffects),
   // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
   permissionNames: same(schemas.permissionNames, builtinRoles.Admin),
