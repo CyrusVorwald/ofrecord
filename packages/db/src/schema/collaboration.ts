@@ -112,6 +112,42 @@ export const caseReads = pgTable(
   },
 );
 
+/**
+ * A Member's snooze of an open Assignment of their My work (docs/data-model.md, Collaboration):
+ * one row per Assignment and Actor, its own alone, hidden from My work until `snoozed_until_at`
+ * unless it falls overdue first. A reopen or a Return opens a new Assignment, which no snooze names,
+ * so it shows at once. Snoozing again moves `snoozed_until_at` and clears `cleared_at`; Unsnooze
+ * sets `cleared_at`. Those are the only columns that change.
+ */
+export const assignmentSnoozes = pgTable(
+  "assignment_snoozes",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    assignmentId: uuid("assignment_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    snoozedUntilAt: timestamptz("snoozed_until_at").notNull(),
+    /** When the Member unsnoozed it; null while the snooze stands. */
+    clearedAt: timestamptz("cleared_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("assignment_snoozes", t);
+    return [
+      ...c.scoped(),
+      // My work reads the caller's snooze of each row by this key.
+      c.unique(t.assignmentId, t.actorId),
+      c.ref(t.assignmentId, (): Scoped => assignments),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.actor(t.actorId),
+    ];
+  },
+);
+
 export const views = pgTable(
   "views",
   {
@@ -192,6 +228,7 @@ export const notificationKinds = [
   "mentioned",
   "replied",
   "checks_ceiling_raised",
+  "digest",
 ] as const;
 export const notificationDropReasons = [
   "closed",
@@ -201,12 +238,49 @@ export const notificationDropReasons = [
   "comment_deleted",
   "not_mentioned",
   "read",
+  "preference",
+  "digested",
 ] as const;
+/** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
+export const notificationModes = ["immediate", "daily", "off"] as const;
+/** The kinds a Member may hold for the daily summary or turn off; every other kind is sent at once. */
+export const heldNoticeKinds = ["mentioned", "replied", "checks_ceiling_raised"] as const;
+
+/**
+ * How a Member hears of one kind of notice (docs/data-model.md, Collaboration): one row per Actor
+ * and kind, its own alone, written when they change it; no row means the kind's default. Only
+ * `mode` changes. Read by the System Actor, which records each notice and sends the summary.
+ */
+export const notificationPreferences = pgTable(
+  "notification_preferences",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    kind: text("kind", { enum: heldNoticeKinds }).notNull(),
+    mode: text("mode", { enum: notificationModes }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("notification_preferences", t);
+    return [
+      ...c.scoped(),
+      c.unique(t.organizationId, t.actorId, t.kind),
+      c.actor(t.actorId),
+      c.oneOf(t.kind, heldNoticeKinds),
+      c.oneOf(t.mode, notificationModes),
+    ];
+  },
+);
 
 /**
  * A record per notice, sent by a job through the email port (DECISIONS.md, notifications). The key
- * dedupes one notice per recipient per kind per Assignment, one per invitation, and one per
- * recipient per kind per Comment. A notice is sent or dropped once.
+ * dedupes one notice per recipient per kind per Assignment, one per invitation, one per recipient
+ * per kind per Comment, and one summary per recipient per day. A notice is sent or dropped once.
+ * One the recipient hears of in the daily summary is held (`held`): no job sends it, and the
+ * summary that tells of it drops it as `digested`.
  */
 export const notifications = pgTable(
   "notifications",
@@ -226,6 +300,8 @@ export const notifications = pgTable(
     droppedAt: timestamptz("dropped_at"),
     dropReason: text("drop_reason", { enum: notificationDropReasons }),
     providerMessageId: text("provider_message_id"),
+    /** Held for the recipient's daily summary when it was recorded; never changes. */
+    held: boolean("held").notNull().default(false),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(emptyObject),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -246,7 +322,11 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised')) = (${t.assignmentId} is null)`,
+        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest')) = (${t.assignmentId} is null)`,
+      ),
+      c.check(
+        "held",
+        sql`not ${t.held} or ${t.kind} in ('mentioned', 'replied', 'checks_ceiling_raised')`,
       ),
       c.check("comment", sql`${t.kind} not in ('mentioned', 'replied') or ${t.caseId} is not null`),
       c.check("case", sql`${t.assignmentId} is null or ${t.caseId} is not null`),
@@ -254,6 +334,10 @@ export const notifications = pgTable(
       c.index(t.assignmentId),
       c.index(t.actorId),
       c.index(t.caseId),
+      // The summary job reads the notices still held, by recipient.
+      index("notifications_held_idx")
+        .on(t.organizationId, t.actorId)
+        .where(sql`${t.held} and ${t.sentAt} is null and ${t.droppedAt} is null`),
     ];
   },
 );

@@ -88,3 +88,21 @@ export const clientId = z
 
 /** An Actor id, or `me` for the caller. */
 export const actorOrMe = z.union([z.literal("me"), rowId]);
+
+/** Whether `zone` names an IANA time zone this runtime knows, such as "Europe/London" or "UTC". */
+function isTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** An IANA time zone, as a browser reports it (`Intl.DateTimeFormat().resolvedOptions().timeZone`). */
+export const timeZone = z
+  .string()
+  .trim()
+  .min(1, "Choose a time zone.")
+  .max(64, "Choose a time zone such as Europe/London.")
+  .refine(isTimeZone, "Choose a time zone such as Europe/London.");

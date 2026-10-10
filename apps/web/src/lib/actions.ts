@@ -275,6 +275,9 @@ export const ESCAPE_RANK = { document: 3, selection: 2, requirement: 1 } as cons
 
 let pending: Pending | undefined;
 
+/** Whether an action writes: a soft write or a command, which a key held down sends once. */
+const writes = (action: Action) => action.kind === "soft" || action.kind === "command";
+
 // Once, after React's own handlers, so a row or the document viewer that took the key has already
 // prevented it.
 if (typeof document !== "undefined") {
@@ -285,8 +288,8 @@ if (typeof document !== "undefined") {
     pending = next.pending;
     if (pending) return event.preventDefault();
     const { action } = next;
-    // A command's key held down sends once.
-    if (!action || (event.repeat && action.kind === "command")) return;
+    // A write's key held down sends once.
+    if (!action || (event.repeat && writes(action))) return;
     event.preventDefault();
     void action.run();
   });

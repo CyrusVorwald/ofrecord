@@ -169,6 +169,11 @@ export interface Harness {
     input: unknown,
     extra?: Partial<CallerContext>,
   ): Promise<{ status: number; body: T; replayed: boolean }>;
+  /**
+   * Has each person hear of mentions, replies, and a raised ceiling at once rather than in the
+   * daily summary, everyone when none is named, for a test about those notices' own sends.
+   */
+  noticesAtOnce(...persons: Person[]): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -688,6 +693,15 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     updateActor,
     run: async (operation, person, input, extra) =>
       (await runFull(operation, person, input, extra)).body as never,
+    noticesAtOnce: async (...persons) => {
+      const all = ["admin", "requester", "reviewer", "approver"] as const;
+      for (const person of persons.length ? persons : all)
+        await runFull("update-notification-preferences", person, {
+          mentioned: "immediate",
+          replied: "immediate",
+          checks_ceiling_raised: "immediate",
+        });
+    },
     close: () => pool.end(),
   };
 }

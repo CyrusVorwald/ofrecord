@@ -51,6 +51,7 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
     ...(phone(page) ? [] : ["Open in the case page"]),
     /^Decide on Approval/,
     /^Take/,
+    /^Snooze/,
     "Copy link",
   ]);
   expect(await axe(page)).toEqual([]);

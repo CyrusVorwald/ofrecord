@@ -8,7 +8,14 @@ import { NotHere } from "@/components/empty-states";
 import { PageHeader } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
 import { useOnline } from "@/lib/online";
-import { administers, mayDelegate, type Session, seesSettings, useSession } from "@/lib/session";
+import {
+  administers,
+  isMember,
+  mayDelegate,
+  type Session,
+  seesSettings,
+  useSession,
+} from "@/lib/session";
 
 const OFFLINE = "settings-offline";
 const groupHeading = "hidden px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground md:block";
@@ -25,6 +32,7 @@ const sections = {
   Members: { path: "/settings/members", sees: administers },
   Projects: { path: "/settings/projects", sees: administers },
   Organization: { path: "/settings/organization", sees: administers },
+  Notifications: { path: "/settings/notifications", sees: isMember, account: true },
   Delegations: { path: "/settings/delegations", sees: mayDelegate, account: true },
 } as const;
 type Section = keyof typeof sections;
@@ -110,17 +118,20 @@ export function SettingsLayout({
       <div className="flex flex-col md:min-h-0 md:flex-1 md:flex-row">
         <nav
           aria-label="Settings"
-          className="flex gap-4 border-b px-4 md:w-48 md:shrink-0 md:flex-col md:gap-0.5 md:border-r md:border-b-0 md:p-2"
+          className="flex gap-4 overflow-x-auto border-b px-4 md:w-48 md:shrink-0 md:flex-col md:gap-0.5 md:overflow-visible md:border-r md:border-b-0 md:p-2"
         >
           {shown.map((label) => (
             <Fragment key={label}>
-              {/* The reader's own settings, listed last, apart from the workspace's. */}
-              {"account" in sections[label] && <p className={groupHeading}>Your account</p>}
+              {/* The reader's own settings, listed last, apart from the workspace's, under one heading. */}
+              {"account" in sections[label] &&
+                !shown.slice(0, shown.indexOf(label)).some((s) => "account" in sections[s]) && (
+                  <p className={groupHeading}>Your account</p>
+                )}
               <Link
                 to={sections[label].path}
                 className={cn(
                   tabLink,
-                  "md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",
+                  "shrink-0 whitespace-nowrap md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",
                 )}
               >
                 {label}

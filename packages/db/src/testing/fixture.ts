@@ -313,6 +313,28 @@ async function seedLimitedMember(
       } as SeedRow);
     return { started: await run(started.own.caseId), loose: await run(null) };
   });
+  // Their snooze of the Assignment that names them, which only they and the System Actor read.
+  await seeding(client, rows, session(lee.actorId), (s) =>
+    s.insert("assignment_snoozes", {
+      id: uuidv7(),
+      case_id: byAdmin.asked.caseId,
+      assignment_id: byAdmin.asked.assignmentId,
+      actor_id: lee.actorId,
+      snoozed_until_at: new Date(Date.now() + 3_600_000),
+      ...asLee.base,
+    }),
+  );
+  // How they hear of replies, theirs alone, as the administrator's choice is the administrator's.
+  await seeding(client, rows, session(lee.actorId), (s) =>
+    s.insert("notification_preferences", {
+      id: uuidv7(),
+      actor_id: lee.actorId,
+      kind: "replied",
+      mode: "off",
+      organization_id: org.id,
+      created_by_actor_id: lee.actorId,
+    }),
+  );
   const other = await seeding(client, rows, session(kit.actorId), (s) =>
     seedCase(s, ctx, actor(kit.actorId), { number: 6 }),
   );
@@ -799,6 +821,14 @@ async function seedOrganization(
       detail: {},
       ...base,
     });
+    // The administrator's own choice for mentions, which only they and the System Actor read.
+    await s.insert("notification_preferences", {
+      id: uuidv7(),
+      actor_id: adminActorId,
+      kind: "mentioned",
+      mode: "immediate",
+      ...base,
+    });
     const inFlightKeyId = await s.insert("idempotency_keys", {
       id: uuidv7(),
       actor_id: adminActorId,
@@ -1215,6 +1245,14 @@ async function seedProject(
     actor_id: adminActorId,
     assignment_id: assignmentId,
     expires_at: new Date(Date.now() + 3_600_000),
+    ...base,
+  });
+  await s.insert("assignment_snoozes", {
+    id: uuidv7(),
+    case_id: caseId,
+    assignment_id: assignmentId,
+    actor_id: adminActorId,
+    snoozed_until_at: new Date(Date.now() + 3_600_000),
     ...base,
   });
   const notificationId = await s.insert("notifications", {

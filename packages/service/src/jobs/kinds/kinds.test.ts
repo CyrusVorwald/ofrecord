@@ -4,9 +4,11 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AUDIT_PACKAGE_JOB } from "../../audit-package/job.ts";
+import { resurfaceSnooze } from "../../cases/snooze.ts";
 import { decideChecks } from "../../checks/decide.ts";
 import { versionChecks } from "../../checks/upload-job.ts";
 import { SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
+import { SEND_DIGESTS_JOB } from "../../notifications/digest.ts";
 import { RAISED_REQUIREMENT_PREFIX, SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
 import { rows } from "../../session/index.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../../testing/harness.ts";
@@ -33,9 +35,11 @@ async function declaredKinds(): Promise<Set<string>> {
 }
 
 describe("job kinds", () => {
-  it("say what they were for, so a failure is raised, except sending a notice, recording a failure, and checking a file or a requirement", () => {
+  it("say what they were for, so a failure is raised, except sending a notice, recording a failure, checking a file or a requirement, ending a snooze, and the hourly summaries", () => {
     const quiet = [
       SEND_NOTIFICATION_JOB,
+      resurfaceSnooze.name,
+      SEND_DIGESTS_JOB,
       RECORD_JOB_FAILURE_JOB,
       versionChecks.name,
       decideChecks.name,

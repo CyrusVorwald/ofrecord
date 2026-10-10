@@ -59,9 +59,12 @@ export const administers = (session: Session): boolean =>
 export const mayDelegate = (session: Session): boolean =>
   holdsAnywhere(session, "project.assignments.complete");
 
-/** Whether the reader sees the settings: they administer something, or may delegate (2). */
+/** Whether the reader is a Member, and so has their own notification settings. */
+export const isMember = (session: Session): boolean => Boolean(session.member);
+
+/** Whether the reader sees the settings: they administer something, may delegate (2), or are a Member. */
 export const seesSettings = (session: Session): boolean =>
-  administers(session) || mayDelegate(session);
+  administers(session) || mayDelegate(session) || isMember(session);
 
 /**
  * Whether the reader configures the Project in the settings: renames it, enables a template in it,

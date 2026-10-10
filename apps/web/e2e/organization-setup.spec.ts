@@ -180,7 +180,7 @@ test("an administrator creates a project, renames it, enables a template, and ar
   }
 });
 
-test("a member who administers nothing has only Delegations in the settings", async ({
+test("a member who administers nothing has only their own account's settings", async ({
   page,
   signedIn,
 }) => {
@@ -190,9 +190,9 @@ test("a member who administers nothing has only Delegations in the settings", as
   const main = page.getByRole("navigation", { name: "Main" });
   await expect(main.getByRole("link", { name: "My work" })).toBeVisible();
   await main.getByRole("link", { name: "Settings" }).click();
-  await expect(page).toHaveURL(/\/settings\/delegations$/);
+  await expect(page).toHaveURL(/\/settings\/notifications$/);
   const sections = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
-  await expect(sections).toHaveText(["Delegations"]);
+  await expect(sections).toHaveText(["Notifications", "Delegations"]);
   await page.goto("/settings/members");
   await expect(page.getByText("Settings are for administrators")).toBeVisible();
   // A phone taps the way back at touch size.
@@ -202,7 +202,7 @@ test("a member who administers nothing has only Delegations in the settings", as
   await expect(page).toHaveURL("/work");
 });
 
-test("a viewer, who may neither administer nor delegate, has no settings", async ({
+test("a viewer, who may neither administer nor delegate, has their notifications alone", async ({
   page,
   signedIn,
 }) => {
@@ -223,7 +223,11 @@ test("a viewer, who may neither administer nor delegate, has no settings", async
   await openSidebar(page);
   const main = page.getByRole("navigation", { name: "Main" });
   await expect(main.getByRole("link", { name: "My work" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await main.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings\/notifications$/);
+  await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText([
+    "Notifications",
+  ]);
   await page.goto("/settings/delegations");
   await expect(page.getByText("Settings are for administrators")).toBeVisible();
 });

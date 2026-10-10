@@ -419,6 +419,7 @@ export const FromThePalette: Story = {
       "Open Laptop quoteSentinel file 1.",
       "Open Why we need laptopsSentinel file 2.",
       "My work",
+      "Notifications",
       "Sign out",
     ]);
     // Once the palette has grown in.

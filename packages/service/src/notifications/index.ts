@@ -12,17 +12,19 @@ import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { caseFacts, readCaseHeading } from "../cases/summary.ts";
 import { commentNow } from "../comments/reads.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { type ActiveMember, actorNames, membersIn } from "../members.ts";
+import { type ActiveMember, activeMembers, actorNames, membersIn } from "../members.ts";
 import { asActor, holds, systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, uuidArray } from "../sql.ts";
+import { modesOf } from "./preferences.ts";
 import {
   type Addressed,
   type AssignmentNotice,
   type CeilingNotice,
   type CommentNotice,
+  type DigestNotice,
   type InvitationNotice,
   type NoticeCase,
   type NoticeContent,
@@ -44,7 +46,7 @@ export const SEND_NOTIFICATION_JOB = "send-notification";
 export const RAISED_REQUIREMENT_PREFIX = "failed-job-";
 
 export type NoticeKind = (typeof notificationKinds)[number];
-type DropReason = (typeof notificationDropReasons)[number];
+export type DropReason = (typeof notificationDropReasons)[number];
 
 /** Drops that say nothing about the work, only the person: a repair may tell them again. */
 export const replaceableDrops: readonly DropReason[] = ["not_eligible", "no_email"];
@@ -64,6 +66,8 @@ export const noticeKey = {
   /** By the raise's audit entry and the administrator told (A). */
   ceilingRaised: (auditId: string, actorId: string) =>
     `checks_ceiling_raised:${auditId}:${actorId}`,
+  /** One summary per recipient per day of their own, by the date where they are. */
+  digest: (actorId: string, day: string) => `digest:${actorId}:${day}`,
 };
 
 interface NoticeInput {
@@ -80,7 +84,9 @@ interface NoticeInput {
 
 /**
  * Records notices and enqueues their sends, two statements however many; a notice whose key already
- * exists is left as it is. Answers the ids of the notices recorded.
+ * exists is left as it is. A kind the recipient hears of in the daily summary is held, with no
+ * send, and one they turned off is recorded dropped (`preference`), by `modesOf`. Answers the ids
+ * of the notices recorded.
  */
 async function createNotices(
   tx: Tx,
@@ -88,20 +94,32 @@ async function createNotices(
   inputs: readonly NoticeInput[],
 ): Promise<string[]> {
   if (inputs.length === 0) return [];
-  const each = inputs.map((n) => ({ ...n, id: uuidv7(), sendAfter: n.sendAfter ?? scope.now }));
-  const inserted = await rows<{ id: string; send_after: Date }>(
+  const modeOf = await modesOf(tx, scope, inputs);
+  const each = inputs.map((n) => {
+    const mode = modeOf(n.actorId, n.kind);
+    return {
+      ...n,
+      id: uuidv7(),
+      sendAfter: n.sendAfter ?? scope.now,
+      held: mode === "daily",
+      droppedAt: mode === "off" ? scope.now : null,
+      dropReason: mode === "off" ? "preference" : null,
+    };
+  });
+  const inserted = await rows<{ id: string; send_after: Date; held: boolean; dropped: boolean }>(
     tx,
-    sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, detail, created_at, created_by_actor_id)
-        SELECT n.id, ${scope.organizationId}::uuid, n."projectId", n."caseId", n."assignmentId", n."actorId", n.kind, n.key, n."sendAfter", coalesce(n.detail, '{}'), ${scope.now}, ${scope.actorId}::uuid
-          FROM jsonb_to_recordset(${jsonb(each)}) AS n(id uuid, "projectId" uuid, "caseId" uuid, "assignmentId" uuid, "actorId" uuid, kind text, key text, "sendAfter" timestamptz, detail jsonb)
+    sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, held, dropped_at, drop_reason, detail, created_at, created_by_actor_id)
+        SELECT n.id, ${scope.organizationId}::uuid, n."projectId", n."caseId", n."assignmentId", n."actorId", n.kind, n.key, n."sendAfter", n.held, n."droppedAt", n."dropReason", coalesce(n.detail, '{}'), ${scope.now}, ${scope.actorId}::uuid
+          FROM jsonb_to_recordset(${jsonb(each)}) AS n(id uuid, "projectId" uuid, "caseId" uuid, "assignmentId" uuid, "actorId" uuid, kind text, key text, "sendAfter" timestamptz, held boolean, "droppedAt" timestamptz, "dropReason" text, detail jsonb)
         ON CONFLICT (organization_id, key) DO NOTHING
-        RETURNING id, send_after`,
+        RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped`,
   );
-  const sendAfter = new Map(inserted.map((n) => [n.id, n.send_after]));
+  const sent = inserted.filter((n) => !n.held && !n.dropped);
+  const sendAfter = new Map(sent.map((n) => [n.id, n.send_after]));
   await sendNotification.enqueueAll(
     tx,
     scope,
-    inserted.map((n) => ({ notification_id: n.id })),
+    sent.map((n) => ({ notification_id: n.id })),
     { runAt: (p) => sendAfter.get(p.notification_id) },
   );
   return inserted.map((n) => n.id);
@@ -274,7 +292,7 @@ export async function resendMagicLink(db: Db, secret: string, now: Date): Promis
   });
 }
 
-interface NoticeRow {
+export interface NoticeRow {
   id: string;
   project_id: string | null;
   case_id: string | null;
@@ -396,7 +414,7 @@ const aboutComment = (kind: NoticeKind): kind is CommentNotice["kind"] =>
  * once the recipient can no longer read the Case; an ended Case still tells. A reply's mention of
  * its parent's author took the place of `replied`, so edited out it tells them of the reply instead.
  */
-async function commentContent(
+export async function commentContent(
   ctx: OperationContext,
   notice: NoticeRow,
 ): Promise<
@@ -452,7 +470,7 @@ function signInLink(publicUrl: string, recipient: ActiveMember, returnTo?: strin
 }
 
 /** A raised ceiling's notice is dropped once its recipient no longer manages the Organization. */
-const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
+export const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
   notice.kind === "checks_ceiling_raised" &&
   !(await holds(ctx.tx, notice.actor_id, "org.manage", null))
     ? { drop: "not_eligible" as const }
@@ -483,6 +501,114 @@ async function organizationContent(
   };
 }
 
+/** A held notice's line in the summary: who wrote what, its first words. */
+const digestLine = (c: Omit<CommentNotice, keyof Addressed | "link">) => {
+  const said = c.quote.join(" ");
+  const words = said.length > 140 ? `${said.slice(0, 140).replace(/\s+\S*$/, "")}…` : said;
+  return `${c.byName} ${c.kind === "mentioned" ? "mentioned you" : "replied to your comment"}: ${words}`;
+};
+
+/**
+ * What the summary says, read again as it is sent: each notice it covers, checked as its own send
+ * would check it, a case's under the case in the order they came, and a raised ceiling apart.
+ * Dropped as the last of them was when none still applies.
+ */
+async function digestContent(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  recipient: ActiveMember,
+  addressed: Addressed,
+): Promise<{ drop: DropReason } | { content: DigestNotice }> {
+  const covered = await rows<NoticeRow>(
+    ctx.tx,
+    sql`SELECT id, project_id, case_id, assignment_id, actor_id, kind, sent_at, dropped_at, detail
+          FROM notifications WHERE id = ANY(${uuidArray(notice.detail.notification_ids as string[])})
+         ORDER BY created_at, id`,
+  );
+  const cases = new Map<string, DigestNotice["cases"][number]>();
+  const ceilings: DigestNotice["ceilings"] = [];
+  let dropped: DropReason = "read";
+  for (const item of covered) {
+    if (item.kind === "checks_ceiling_raised") {
+      const drop = await managerDrop(ctx, item);
+      if (drop) dropped = drop.drop;
+      else
+        ceilings.push({
+          ...(item.detail as Pick<CeilingNotice, "from" | "to">),
+          link: { url: signInLink(ctx.publicUrl, recipient, "/settings/organization") },
+        });
+      continue;
+    }
+    const read = await commentContent(ctx, item);
+    if ("drop" in read) {
+      dropped = read.drop;
+      continue;
+    }
+    const key = item.case_id as string;
+    const group = cases.get(key) ?? {
+      case: read.content.case,
+      lines: [],
+      link: { url: signInLink(ctx.publicUrl, recipient, read.page) },
+    };
+    group.lines.push(digestLine(read.content));
+    cases.set(key, group);
+  }
+  if (cases.size === 0 && ceilings.length === 0) return { drop: dropped };
+  return {
+    content: {
+      kind: "digest",
+      ...addressed,
+      cases: [...cases.values()],
+      ceilings,
+      link: { url: signInLink(ctx.publicUrl, recipient, "/work") },
+    },
+  };
+}
+
+/** Sends the rendered notice through the email port and records it sent, by the provider's id. */
+async function deliver(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  recipient: ActiveMember,
+  content: NoticeContent,
+  attempt: number,
+): Promise<void> {
+  const rendered = renderNotice(content);
+  const host = hostOf(ctx.publicUrl);
+  const thread = notice.case_id ? `<case-${notice.case_id}@${host}>` : undefined;
+  const sent = await ctx.ports.email.send({
+    to: [{ address: recipient.email, name: headerText(recipient.display_name) }],
+    ...rendered,
+    subject: headerText(rendered.subject),
+    headers: {
+      "Message-ID": `<${notice.id}.${attempt}@${host}>`,
+      ...(thread ? { References: thread, "In-Reply-To": thread } : {}),
+    },
+  });
+  await ctx.tx.execute(
+    sql`UPDATE notifications SET sent_at = ${ctx.now}, provider_message_id = ${sent.providerMessageId} WHERE id = ${notice.id}`,
+  );
+}
+
+/** Sends a summary to its recipient while they are an active Member, else drops it. */
+async function sendDigest(ctx: OperationContext, notice: NoticeRow, attempt: number) {
+  const [recipient] = await activeMembers(ctx.tx, [notice.actor_id]);
+  const addressed = recipient && {
+    recipientName: recipient.display_name,
+    organizationName: recipient.organization,
+  };
+  const built = recipient
+    ? await digestContent(ctx, notice, recipient, addressed as Addressed)
+    : { drop: "no_email" as const };
+  if ("drop" in built) {
+    await ctx.tx.execute(
+      sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${built.drop} WHERE id = ${notice.id}`,
+    );
+    return;
+  }
+  await deliver(ctx, notice, recipient as ActiveMember, built.content, attempt);
+}
+
 /**
  * Sends one notice. The row is locked and a notice already sent or dropped is left alone, so a
  * retried or repeated job sends once; an Assignment notice is re-checked and dropped when the
@@ -508,6 +634,7 @@ export const sendNotification = defineJobKind({
             FROM notifications WHERE id = ${job.payload.notification_id} FOR UPDATE`,
     );
     if (!notice || notice.sent_at || notice.dropped_at) return;
+    if (notice.kind === "digest") return sendDigest(ctx, notice, job.attempts);
     const drop = async (reason: DropReason) => {
       await ctx.tx.execute(
         sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${reason} WHERE id = ${notice.id}`,
@@ -574,20 +701,6 @@ export const sendNotification = defineJobKind({
         },
       };
     }
-    const rendered = renderNotice(content);
-    const host = hostOf(ctx.publicUrl);
-    const thread = notice.case_id ? `<case-${notice.case_id}@${host}>` : undefined;
-    const sent = await ctx.ports.email.send({
-      to: [{ address: recipient.email, name: headerText(recipient.display_name) }],
-      ...rendered,
-      subject: headerText(rendered.subject),
-      headers: {
-        "Message-ID": `<${notice.id}.${job.attempts}@${host}>`,
-        ...(thread ? { References: thread, "In-Reply-To": thread } : {}),
-      },
-    });
-    await ctx.tx.execute(
-      sql`UPDATE notifications SET sent_at = ${ctx.now}, provider_message_id = ${sent.providerMessageId} WHERE id = ${notice.id}`,
-    );
+    await deliver(ctx, notice, recipient, content, job.attempts);
   },
 });

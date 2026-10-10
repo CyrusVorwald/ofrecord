@@ -26,6 +26,7 @@ import {
 } from "./bootstrap.ts";
 import { commandOperations } from "./cases/command.ts";
 import { caseReadOperations } from "./cases/reads.ts";
+import { snoozeOperations } from "./cases/snooze.ts";
 import { startCase } from "./cases/start-case.ts";
 import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
@@ -46,6 +47,7 @@ import { formOperations } from "./forms/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
 import { resendMagicLink } from "./notifications/index.ts";
+import { preferenceOperations } from "./notifications/preferences.ts";
 import { organizationOperations } from "./organization/index.ts";
 import type { MemberInput } from "./organization/writes.ts";
 import { policyOperations } from "./policies/index.ts";
@@ -86,12 +88,14 @@ export const operations = [
   startCase,
   ...commandOperations,
   ...caseReadOperations,
+  ...snoozeOperations,
   ...delegationOperations,
   ...formOperations,
   ...policyOperations,
   ...documentOperations,
   ...commentOperations,
   ...unreadOperations,
+  ...preferenceOperations,
   ...viewOperations,
   ...auditOperations,
   ...auditPackageOperations,

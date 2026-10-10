@@ -47,6 +47,8 @@ export const keys = {
     ] as const,
   /** How many assignments wait on the reader, under the assignments so their invalidation reaches it. */
   waitingCount: () => ["assignments", { mine: true }, "count"] as const,
+  /** How many of the reader's assignments are snoozed, under the assignments as the waiting count is. */
+  snoozedCount: () => ["assignments", { mine: true, snoozed: "only" }, "count"] as const,
   /**
    * What an administration change makes stale: the members and their grants, the session's
    * permissions, and the projects, which a grant gives or takes.
@@ -59,6 +61,8 @@ export const keys = {
   ],
   /** The Organization's settings, which no list holds. */
   organizationSettings: () => ["organization-settings"] as const,
+  /** The reader's own notification settings, which no list holds. */
+  notificationPreferences: () => ["notification-preferences"] as const,
   /** A version's bytes and its extracted text, which never change, so no event makes them stale. */
   documentFile: (id: string) => ["document-file", id] as const,
   textRendition: (id: string) => ["text-rendition", id] as const,

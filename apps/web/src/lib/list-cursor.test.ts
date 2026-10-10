@@ -3,7 +3,8 @@ import { renderHook } from "@/testing/render-hook";
 import { type Action, type ActionKey, actionFor, bind, chordOf, useActions } from "./actions";
 import { type PrimaryList, recalledCursor, rememberCursor, usePrimaryList } from "./list-cursor";
 
-// The page's keys as the registry answers them: a primary list's, and take and release (2).
+// The page's keys as the registry answers them: a primary list's, take and release (2), and
+// snooze and unsnooze.
 const of = (id: string, key: ActionKey, fields: Partial<Action> = {}): Action => ({
   id,
   label: id,
@@ -21,6 +22,8 @@ const pageKeys = [
   of("open", bind("Enter", { fromNoControl: true })),
   of("take", bind("t"), { kind: "command" }),
   of("release", bind("T", { shift: true }), { kind: "command" }),
+  of("snooze", bind("h")),
+  of("unsnooze", bind("H", { shift: true }), { kind: "soft" }),
 ];
 
 const press = (key: string, target: EventTarget | null, mods: Partial<KeyboardEvent> = {}) => {
@@ -193,6 +196,37 @@ describe("t and Shift with T", () => {
     hook.unmount();
     expect(keydown({ key: "t" }).defaultPrevented).toBe(false);
     expect(take).toHaveBeenCalledOnce();
+  });
+});
+
+describe("h and Shift with H", () => {
+  it("snooze with h and unsnooze with Shift and H from anywhere but a field, a dialog, or a menu", () => {
+    expect(press("h", document.body)).toBe("snooze");
+    expect(press("h", inside('<a href="/">Case 12</a>', "a"))).toBe("snooze");
+    expect(press("H", document.body, { shiftKey: true })).toBe("unsnooze");
+    for (const [html, selector] of [
+      ["<input>", "input"],
+      ['<div role="dialog"><button>Close</button></div>', "button"],
+      ['<div role="menu"><div role="menuitem">Tomorrow</div></div>', '[role="menuitem"]'],
+    ] as const) {
+      expect(press("h", inside(html, selector)), html).toBeUndefined();
+      expect(press("H", inside(html, selector), { shiftKey: true }), html).toBeUndefined();
+    }
+    // Caps Lock gives H without Shift; only Shift with H unsnoozes.
+    expect(press("H", document.body)).toBeUndefined();
+    expect(press("h", document.body, { metaKey: true })).toBeUndefined();
+  });
+
+  it("act on the current row that answers them, and leave t to the row that takes", () => {
+    const button = inside("<li data-active><button>Snooze</button></li>", "button");
+    const element = () => button;
+    const shown = (e: HTMLElement | null) => e !== null;
+    const snoozing = of("snooze", bind("h"), { scope: "row", element, rank: 1 });
+    const taking = of("take", bind("t"), { scope: "row", element, rank: 1, kind: "command" });
+    const h = { key: "h", shift: false, noControl: true };
+    expect(actionFor([snoozing, taking], h, shown)).toBe(snoozing);
+    expect(actionFor([snoozing, taking], { ...h, key: "t" }, shown)).toBe(taking);
+    expect(actionFor([snoozing, taking], { ...h, key: "H", shift: true }, shown)).toBeUndefined();
   });
 });
 

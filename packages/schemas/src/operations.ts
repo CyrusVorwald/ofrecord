@@ -424,6 +424,18 @@ export const operations = {
     pathFields: ["assignment_id"],
     permissions: ["project.read"],
   },
+  "snooze-assignment": {
+    method: "POST",
+    path: "/assignments/{assignment_id}/snooze",
+    pathFields: ["assignment_id"],
+    permissions: ["project.read"],
+  },
+  "unsnooze-assignment": {
+    method: "POST",
+    path: "/assignments/{assignment_id}/unsnooze",
+    pathFields: ["assignment_id"],
+    permissions: ["project.read"],
+  },
   "list-delegations": {
     method: "GET",
     path: "/delegations",
@@ -662,6 +674,18 @@ export const operations = {
   "list-unread-cases": {
     method: "GET",
     path: "/unread-cases",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-notification-preferences": {
+    method: "GET",
+    path: "/notification-preferences",
+    pathFields: [],
+    permissions: [],
+  },
+  "update-notification-preferences": {
+    method: "PATCH",
+    path: "/notification-preferences",
     pathFields: [],
     permissions: [],
   },

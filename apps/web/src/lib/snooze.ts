@@ -1,0 +1,95 @@
+import type { AssignmentListItem } from "@ofrecord/schemas";
+import { keys } from "./keys";
+import { useWrite } from "./writes";
+
+// Snoozing a row of My work (docs/client-architecture.md, My work): the reader's own, sent once on
+// a choice and shown when the server answers, as Linear's and Superhuman's snooze are.
+
+const HOUR = 3_600_000;
+
+/** `day` at 9:00 in the reader's own time zone, the hour a snooze to a day ends. */
+const nineOn = (day: Date) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
+const addDays = (day: Date, days: number) =>
+  new Date(day.getFullYear(), day.getMonth(), day.getDate() + days);
+
+export interface SnoozePreset {
+  id: "later" | "tomorrow" | "week";
+  label: string;
+  at: Date;
+}
+
+/**
+ * The times the snooze menu offers from `now`, in the reader's own time zone: later today, three
+ * hours on to the minute; tomorrow at 9:00; and next week, the coming Monday at 9:00.
+ */
+export function snoozePresets(now: Date): SnoozePreset[] {
+  const later = new Date(now.getTime() + 3 * HOUR);
+  later.setSeconds(0, 0);
+  const toMonday = (8 - now.getDay()) % 7 || 7;
+  return [
+    { id: "later", label: "Later today", at: later },
+    { id: "tomorrow", label: "Tomorrow", at: nineOn(addDays(now, 1)) },
+    { id: "week", label: "Next week", at: nineOn(addDays(now, toMonday)) },
+  ];
+}
+
+/** A day picked, `YYYY-MM-DD`, at 9:00 in the reader's own time zone; undefined for no day. */
+export function pickedDay(value: string): Date | undefined {
+  const [y, m, d] = value.split("-").map(Number);
+  if (!y || !m || !d) return undefined;
+  const day = new Date(y, m - 1, d, 9);
+  return day.getDate() === d ? day : undefined;
+}
+
+/** The first day a picker offers: tomorrow, `YYYY-MM-DD`, in the reader's own time zone. */
+export function firstPickable(now: Date): string {
+  const day = addDays(now, 1);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+}
+
+const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const dayAndTime = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/**
+ * When a snooze ends, as the reader's own clock reads it: "today, 15:40", "tomorrow, 09:00", or
+ * "Mon 12 Oct, 09:00".
+ */
+export function formatSnoozeTime(instant: Date | string, now: Date = new Date()): string {
+  const at = new Date(instant);
+  const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  if (sameDay(at, now)) return `today, ${time.format(at)}`;
+  if (sameDay(at, addDays(now, 1))) return `tomorrow, ${time.format(at)}`;
+  return dayAndTime.format(at);
+}
+
+/** What the reader is told once a snooze is applied, by the server's time and whether it met the deadline. */
+export const snoozedSentence = (
+  row: Pick<AssignmentListItem, "case_number">,
+  result: { snoozed_until: string | null; at_deadline: boolean },
+  now: Date = new Date(),
+) =>
+  result.snoozed_until
+    ? `Snoozed Case ${row.case_number} until ${result.at_deadline ? "its deadline, " : ""}${formatSnoozeTime(result.snoozed_until, now)}.`
+    : `Case ${row.case_number} is back in your work.`;
+
+/** Snoozes and unsnoozes the reader's rows, each read again from the server once it answers. */
+export function useSnooze() {
+  const invalidates = [keys.lists("assignments")];
+  const snooze = useWrite("snooze-assignment", { invalidates, scope: "snooze" });
+  const unsnooze = useWrite("unsnooze-assignment", { invalidates, scope: "snooze" });
+  return {
+    snooze: (row: Pick<AssignmentListItem, "id">, at: Date) =>
+      snooze.mutateAsync({ assignment_id: row.id, until: at.toISOString() }),
+    unsnooze: (row: Pick<AssignmentListItem, "id">) =>
+      unsnooze.mutateAsync({ assignment_id: row.id }),
+    pending: snooze.isPending || unsnooze.isPending,
+    error: snooze.error ?? unsnooze.error,
+  };
+}

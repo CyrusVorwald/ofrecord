@@ -6,9 +6,11 @@ import {
   optionalInstant,
   queryBoolean,
   rowId,
+  timeZone,
   written,
 } from "../inputs.ts";
 import { COMMENT_MAX } from "../limits.ts";
+import { atOnceNoticeKinds, notificationModes } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
@@ -226,6 +228,71 @@ export const listUnreadCases = contract({
 });
 
 /**
+ * How the caller hears of notices (docs/api-surface.md, Notices): a mode for each kind they may
+ * hold for the daily summary or turn off, as Linear and GitHub let a person choose for mentions and
+ * replies; the kinds always sent at once, since each asks for work or carries an emailed link to
+ * act on (principle 5); and the time zone the summary comes by, at `summary_hour` there each day.
+ */
+const mode = z.enum(notificationModes);
+/** Why the kinds always sent at once have no setting (principle 5). */
+const ALWAYS_AT_ONCE_REASON =
+  "Assignments, returns, overdue reminders, new links, invitations, and failures are always sent at once, so you can act on them from email.";
+export const NotificationPreferences = z
+  .object({
+    mentioned: mode,
+    replied: mode,
+    checks_ceiling_raised: mode,
+    always_at_once: z.array(z.enum(atOnceNoticeKinds)),
+    /** The IANA time zone the caller's browser reported, or they chose; null until then, read as UTC. */
+    time_zone: z.string().nullable(),
+    /** The hour of the caller's day the daily summary comes at. */
+    summary_hour: z.int(),
+  })
+  .meta({ id: "NotificationPreferences" });
+export type NotificationPreferences = z.infer<typeof NotificationPreferences>;
+
+export const getNotificationPreferences = contract({
+  name: "get-notification-preferences",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/notification-preferences",
+  input: z.object({}),
+  output: NotificationPreferences,
+  permissions: [],
+  description:
+    "How the caller hears of each kind of notice they may change: at once, in the daily summary, or not at all; the kinds always sent at once; and the time zone the daily summary comes by.",
+});
+
+export const updateNotificationPreferences = contract({
+  name: "update-notification-preferences",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  method: "PATCH",
+  path: "/notification-preferences",
+  // A kind always sent at once is refused by name, with why, rather than dropped unread.
+  input: z.strictObject(
+    {
+      mentioned: mode.optional(),
+      replied: mode.optional(),
+      checks_ceiling_raised: mode.optional(),
+      time_zone: timeZone.optional(),
+    },
+    {
+      error: (issue) => (issue.code === "unrecognized_keys" ? ALWAYS_AT_ONCE_REASON : undefined),
+    },
+  ),
+  output: NotificationPreferences,
+  permissions: [],
+  // How a person hears of notices is their own and changes no record.
+  archived: "allowed",
+  description:
+    "Sets how the caller hears of the kinds named, and the time zone their daily summary comes by; a kind or the time zone not named stays as it is. The kinds always sent at once cannot be changed.",
+});
+
+/**
  * Views (docs/api-surface.md, Collaboration): a saved `list-cases` query in a Project, private to
  * its owner or shared with the Project. Anyone who can read the Project keeps private Views;
  * sharing one, or changing a shared one, takes write access for its owner, and whoever manages the
@@ -339,6 +406,8 @@ export const collaborationContracts = [
   deleteComment,
   markCaseRead,
   listUnreadCases,
+  getNotificationPreferences,
+  updateNotificationPreferences,
   listViews,
   getView,
   createView,

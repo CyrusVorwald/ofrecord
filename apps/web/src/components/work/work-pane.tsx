@@ -15,7 +15,6 @@ import { textLink } from "@/components/tab-link";
 import { caseOptions } from "@/lib/case";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
-import type { WorkSearch } from "@/lib/work";
 
 // Loaded when a document first opens in the pane, as on the case page.
 const DocumentViewer = lazy(() =>
@@ -174,11 +173,10 @@ function PaneBody({
   const navigate = useNavigate();
   const requirement = detail?.evaluation.requirements.find((r) => r.id === row.requirement_id);
   const shown = live && detail !== undefined;
-  const fileId = useSearch({ strict: false, select: (search: WorkSearch) => search.file });
+  const fileId = useSearch({ strict: false, select: (search) => search.file });
   const found = detail?.evidence.find((item) => item.id === fileId);
   const file = found && canOpen(found) ? found : undefined;
-  const closeFile = () =>
-    void navigate({ to: ".", search: ({ file: _file, ...prev }: WorkSearch) => prev });
+  const closeFile = () => void navigate({ to: ".", search: ({ file: _file, ...prev }) => prev });
   useEffect(() => {
     if (!focusTurn || !shown) return;
     onFocused();

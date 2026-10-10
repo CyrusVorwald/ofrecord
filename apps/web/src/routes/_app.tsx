@@ -8,6 +8,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { AppShell } from "@/components/shell/app-shell";
 import { PageHeader } from "@/components/shell/page-header";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
+import { useReportTimeZone } from "@/lib/notifications";
 import { useOnline } from "@/lib/online";
 import { isSignedOut, sessionOptions, useSession, useSessionEnded } from "@/lib/session";
 import { actorDirectory, projectList, waitingCount } from "@/lib/tables";
@@ -65,6 +66,7 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
   const online = useOnline();
   const sessionEnded = useSessionEnded();
   useEffect(() => subscribeToEvents(queryClient, setStream), [queryClient]);
+  useReportTimeZone(queryClient, session);
 
   return (
     <AppShell

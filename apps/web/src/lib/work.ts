@@ -3,22 +3,24 @@ import type { AssignmentListItem } from "@ofrecord/schemas";
 /**
  * My work's search: the row chosen to show beside the list from 1280 px, by its case and the
  * requirement its assignment is on, both or neither, and the evidence item whose document is open
- * in its pane.
+ * in its pane; or `view`, the snoozed rows, where nothing is chosen.
  */
 export interface WorkSearch {
   case?: string;
   requirement?: string;
   file?: string;
+  view?: "snoozed";
 }
 
 const named = (value: unknown): value is string => typeof value === "string" && value !== "";
 
 /**
- * Reads My work's search: a case and a requirement, both named, else nothing chosen; and a
- * document open only beside a row chosen.
+ * Reads My work's search: the snoozed view alone; else a case and a requirement, both named, else
+ * nothing chosen; and a document open only beside a row chosen.
  */
 export function validateWorkSearch(search: Record<string, unknown>): WorkSearch {
-  const { case: caseId, requirement, file } = search;
+  const { case: caseId, requirement, file, view } = search;
+  if (view === "snoozed") return { view };
   if (!named(caseId) || !named(requirement)) return {};
   return { case: caseId, requirement, ...(named(file) ? { file } : {}) };
 }

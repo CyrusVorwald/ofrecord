@@ -46,7 +46,13 @@ test("an approver delegates approvals in settings, and the delegate decides for 
 
     await test.step("Ada delegates approvals to Rowan in Settings, Delegations", async () => {
       await signedIn("approver");
+      // Settings opens on the approver's own notifications; Delegations is beside it.
       await page.goto("/settings");
+      await expect(page).toHaveURL(/\/settings\/notifications$/);
+      await page
+        .getByRole("navigation", { name: "Settings" })
+        .getByRole("link", { name: "Delegations" })
+        .click();
       await expect(page).toHaveURL(/\/settings\/delegations$/);
       await page.getByRole("button", { name: "Delegate", expanded: false }).click();
       const form = page.getByRole("form", { name: "Delegate decisions" });

@@ -45,7 +45,14 @@ import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
 import { apple } from "@/lib/send-keys";
-import { administers, mayDelegate, mayStartCase, type Session, useSession } from "@/lib/session";
+import {
+  administers,
+  isMember,
+  mayDelegate,
+  mayStartCase,
+  type Session,
+  useSession,
+} from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
@@ -161,7 +168,7 @@ export function PaletteButton({ className }: { className?: string }) {
  * The command palette (product principle 6), opened by Ctrl or Cmd with K anywhere in the
  * signed-in app, or by the page header's control. It goes to My work, each Project's cases, the
  * Views of the Project shown, and a case by its number or title through the case list's own
- * search; it signs out; and it offers what the screen shown registers with `usePaletteGroups`.
+ * search; it signs out; and it offers what the screen shown registers with `useActions`.
  * What it lists is fixed as it opens, but for the cases found. Escape closes it and returns
  * focus to where it was; a chosen item runs once it has closed, and focus it leaves on the page's
  * body goes to the page's content.
@@ -225,6 +232,7 @@ function usePlace() {
     onSettings: !!matchRoute({ to: "/settings", fuzzy: true }),
     onProjects: !!matchRoute({ to: "/settings/projects" }),
     onDelegations: !!matchRoute({ to: "/settings/delegations" }),
+    onNotifications: !!matchRoute({ to: "/settings/notifications" }),
   };
 }
 type Place = ReturnType<typeof usePlace>;
@@ -242,6 +250,13 @@ function settingsItems(session: Session, place: Place, go: (to: NavigateOptions)
       keywords: ["members", "invite", "roles"],
       to: "/settings/members",
       offered: administers(session) && !place.onSettings,
+    },
+    {
+      id: "settings-notifications",
+      label: "Notifications",
+      keywords: ["settings", "email", "daily summary", "mentions", "time zone"],
+      to: "/settings/notifications",
+      offered: isMember(session) && !place.onNotifications,
     },
     {
       id: "settings-delegations",

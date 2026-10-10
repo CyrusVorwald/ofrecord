@@ -113,7 +113,8 @@ const rows = (canvas: HTMLElement) =>
 
 /**
  * Each delegation in the server's sentence, composing nothing, with Revoke, named for it, on the
- * ones the reader may revoke; Delegations is the settings' one section, under "Your account".
+ * ones the reader may revoke; Delegations is under "Your account" with Notifications, the reader's
+ * own settings, once.
  */
 export const List: Story = {
   play: async ({ canvas, canvasElement }) => {
@@ -124,7 +125,10 @@ export const List: Story = {
     ]);
     await expect(canvas.getByRole("button", { name: "Revoke your delegation" })).toBeVisible();
     const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
-    await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual(["Delegations"]);
+    await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Notifications",
+      "Delegations",
+    ]);
     await expect(nav.getByText("Your account")).toBeVisible();
   },
 };

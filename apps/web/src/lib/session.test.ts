@@ -3,6 +3,7 @@ import { failure } from "../testing/fixtures";
 import { ApiError } from "./api";
 import {
   administers,
+  isMember,
   loadFoundSignedOut,
   managesDefinitions,
   managesProject,
@@ -93,6 +94,13 @@ describe("the session", () => {
     ]);
     expect([mayDelegate(viewer), seesSettings(viewer)]).toEqual([false, false]);
     expect(seesSettings(reader(["org.manage"], {}))).toBe(true);
+    // A Member who may do neither still sees their own notification settings.
+    const member = { id: "m", email: "v@example.com", time_zone: null };
+    expect([
+      isMember(viewer),
+      isMember({ ...viewer, member }),
+      seesSettings({ ...viewer, member }),
+    ]).toEqual([false, true, true]);
   });
 
   it("manages a project with project.manage, or with the permissions to enable a template in it", () => {

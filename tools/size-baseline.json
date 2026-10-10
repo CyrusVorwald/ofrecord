@@ -20,8 +20,8 @@
       "reason": "Merge of main into wave 1: main's C5 email Condition field (2714) plus Wave 1's demo seed, pnpm dev:demo writing about thirty purchase requests through the service as each person, 3066 lines (+352)"
     },
     "@ofrecord/db": {
-      "lines": 2567,
-      "reason": "C6: the delegations table, its policies, grants, revoked-once guard, the delegate index, and migration 0045, 2567 lines (+47)"
+      "lines": 2647,
+      "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
     },
     "@ofrecord/engine": {
       "lines": 6775,
@@ -32,20 +32,20 @@
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5885,
-      "reason": "Merge of main into wave 1: Wave 1's due_soon and unread_comments beside main's claimable and on_behalf_of on AssignmentListItem (+3)"
+      "lines": 6042,
+      "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
     },
     "@ofrecord/service": {
-      "lines": 19132,
-      "reason": "Merge of main into wave 1: Wave 1's unread count and due soon on each assignment, and the merge's inMyWork, one predicate for My work and list-unread-cases unassigned under delegation (+18)"
+      "lines": 19636,
+      "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
     },
     "@ofrecord/ui": {
       "lines": 3428,
       "reason": "Wave 2 A1: shadcn's context-menu, as shipped, for the row menus"
     },
     "@ofrecord/web": {
-      "lines": 21640,
-      "reason": "Wave 2 A2: a compact decision, outcomes in one row with the reason inline, D and 1 to 3 to the outcomes, the case's latest comments and waiting line above it, and evidence opened in My work's pane"
+      "lines": 22474,
+      "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
     },
     "tools": {
       "lines": 1085,

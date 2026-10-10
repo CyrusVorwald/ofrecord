@@ -19,9 +19,9 @@ const whoami = implement(contracts.whoami, {
       sql`SELECT id, name, slug FROM organizations WHERE id = ${ctx.session.organizationId}`,
     );
     if (!organization) throw notFound("That organization was not found.");
-    const member = await one<{ id: string; email: string }>(
+    const member = await one<{ id: string; email: string; time_zone: string | null }>(
       ctx.tx,
-      sql`SELECT id, email FROM members WHERE actor_id = ${ctx.actor.id}`,
+      sql`SELECT id, email, time_zone FROM members WHERE actor_id = ${ctx.actor.id}`,
     );
     return {
       actor: { id: ctx.actor.id, kind: ctx.actor.kind, display_name: ctx.actor.displayName },

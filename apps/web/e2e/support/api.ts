@@ -15,5 +15,8 @@ export function api(ctx: APIRequestContext) {
     async post<T = Record<string, unknown>>(path: string, body: Record<string, unknown> = {}) {
       return parsed<T>("POST", path, await ctx.post(path, { data: body }));
     },
+    async patch<T = Record<string, unknown>>(path: string, body: Record<string, unknown> = {}) {
+      return parsed<T>("PATCH", path, await ctx.patch(path, { data: body }));
+    },
   };
 }

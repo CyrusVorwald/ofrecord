@@ -17,6 +17,7 @@ import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projec
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
 import { Route as AppSettingsDelegationsRouteImport } from './routes/_app.settings.delegations'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app.settings.members'
+import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app.settings.organization'
 import { Route as AppSettingsProjectsIndexRouteImport } from './routes/_app.settings.projects.index'
 import { Route as AppSettingsProjectsSlugRouteImport } from './routes/_app.settings.projects.$slug'
@@ -75,6 +76,12 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsNotificationsRoute =
+  AppSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
 const AppSettingsOrganizationRoute = AppSettingsOrganizationRouteImport.update({
   id: '/organization',
   path: '/organization',
@@ -189,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/delegations': typeof AppSettingsDelegationsRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
@@ -215,6 +223,7 @@ export interface FileRoutesByTo {
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/settings/delegations': typeof AppSettingsDelegationsRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
@@ -244,6 +253,7 @@ export interface FileRoutesById {
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
   '/_app/settings/delegations': typeof AppSettingsDelegationsRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
+  '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
@@ -273,6 +283,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug'
     | '/settings/delegations'
     | '/settings/members'
+    | '/settings/notifications'
     | '/settings/organization'
     | '/settings/'
     | '/settings/projects/$slug'
@@ -299,6 +310,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug'
     | '/settings/delegations'
     | '/settings/members'
+    | '/settings/notifications'
     | '/settings/organization'
     | '/settings'
     | '/settings/projects/$slug'
@@ -327,6 +339,7 @@ export interface FileRouteTypes {
     | '/_app/projects/$projectSlug'
     | '/_app/settings/delegations'
     | '/_app/settings/members'
+    | '/_app/settings/notifications'
     | '/_app/settings/organization'
     | '/_app/settings/'
     | '/_app/settings/projects/$slug'
@@ -408,6 +421,13 @@ declare module '@tanstack/react-router' {
       path: '/members'
       fullPath: '/settings/members'
       preLoaderRoute: typeof AppSettingsMembersRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/notifications': {
+      id: '/_app/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof AppSettingsNotificationsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/organization': {
@@ -542,6 +562,7 @@ declare module '@tanstack/react-router' {
 interface AppSettingsRouteChildren {
   AppSettingsDelegationsRoute: typeof AppSettingsDelegationsRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
+  AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsProjectsSlugRoute: typeof AppSettingsProjectsSlugRoute
@@ -551,6 +572,7 @@ interface AppSettingsRouteChildren {
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsDelegationsRoute: AppSettingsDelegationsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
+  AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsProjectsSlugRoute: AppSettingsProjectsSlugRoute,

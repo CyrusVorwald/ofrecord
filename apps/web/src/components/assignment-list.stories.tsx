@@ -160,8 +160,11 @@ export const OwnerSlotStates: Story = {
     await expect(theirs?.getByRole("img", { name: "Taken by Rowan Reviewer" })).toHaveTextContent(
       "RR",
     );
-    await expect(theirs?.queryByRole("button")).toBeNull();
-    await expect(direct?.queryByRole("button")).toBeNull();
+    // Beside the snooze control, which every row has.
+    const others = (row: typeof theirs) =>
+      row?.queryAllByRole("button").filter((b) => b.getAttribute("aria-label") !== "Snooze");
+    await expect(others(theirs)).toEqual([]);
+    await expect(others(direct)).toEqual([]);
     await expect(direct?.queryByRole("img")).toBeNull();
     // One column: the controls at one place, and the numbers and titles at one place after them.
     const left = (element: Element | null | undefined) => element?.getBoundingClientRect().left;
@@ -439,7 +442,7 @@ const menuItems = async () => {
 
 /**
  * A row's menu, by Shift with F10 on the current row or a right press on any: open it, its
- * decision, take or release it with its key, and copy its link. Take sends on its choice, as t
+ * decision, take or release it and snooze it with their keys, and copy its link. Take sends on its choice, as t
  * does; Escape closes the menu and leaves the row in focus.
  */
 export const ContextMenuOnARow: Story = {
@@ -458,6 +461,7 @@ export const ContextMenuOnARow: Story = {
         "Open",
         "Decide on Sentinel approval 34D",
         "TakeT",
+        "SnoozeH",
         "Copy link",
       ]),
     );
