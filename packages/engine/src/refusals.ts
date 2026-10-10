@@ -166,13 +166,9 @@ export const refusals = {
     code: "already-assigned",
     message: `${requirement} is already waiting on ${joinNames(actors)}.`,
   }),
-  notOnlyAsked: (actor: string, requirement: string): Refusal => ({
+  notClaimed: (actor: string, requirement: string): Refusal => ({
     code: "not-claimed",
-    message: `${actor} is not the only person asked on ${requirement}, so there is nothing to release.`,
-  }),
-  notClaimed: (requirement: string): Refusal => ({
-    code: "not-claimed",
-    message: `You did not take ${requirement}, so there is nothing to release.`,
+    message: `${actor} did not take ${requirement}, so there is nothing to release.`,
   }),
   alreadyPresent: (requirement: string): Refusal => ({
     code: "already-present",
@@ -212,7 +208,7 @@ export const refusals = {
     message: `${actor} cannot reassign ${requirement}. Only someone who manages assignments can.`,
   }),
   /** What still open holds `close-case`: Requirements added by command, and Conditions blocking closure, by their text (2). */
-  closeBlocked: (requirements: string[], conditions: string[] = []): Refusal => ({
+  closeBlocked: (requirements: string[], conditions: string[]): Refusal => ({
     code: "close-blocked",
     message: [
       requirements.length &&

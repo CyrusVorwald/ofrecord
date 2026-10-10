@@ -4,6 +4,7 @@ import type { Normalized, NormalizedRequirement } from "./definition.ts";
 import { findings } from "./findings.ts";
 import type { CheckCeiling, CheckEnvironment, References } from "./state.ts";
 import { bySlug, documentAsk, joinNames, renderLiteral, typeName } from "./text.ts";
+import { attributeOf } from "./verify-rules.ts";
 
 /**
  * A Check, the name of what it is attached to, and that one thing: a Form or a document type by
@@ -94,7 +95,7 @@ function sourceOf(input: CheckInput, a: Attached, n: Normalized, references: Ref
     };
   }
   if ("fact" in input) {
-    const attribute = references.attributes.find((x) => x.slug === input.fact);
+    const attribute = attributeOf(references, input.fact);
     const onForm = a.form !== undefined;
     return {
       label: attribute?.name ?? input.fact,

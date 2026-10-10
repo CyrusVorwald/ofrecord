@@ -23806,7 +23806,8 @@
                   "value": {}
                 },
                 "required": [
-                  "attribute"
+                  "attribute",
+                  "value"
                 ],
                 "type": "object"
               }

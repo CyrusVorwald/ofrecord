@@ -41,11 +41,15 @@ export const named = (what = "name", max = 200) =>
 /** A Document's name, as long as a file's. */
 export const documentName = named("name", MAX_NAME_LENGTH);
 
-/** Text a person writes, trimmed, on as many lines as they like. */
-export const written = (max: number, what: string) => z.string().trim().max(max, atMost(what, max));
+/** Text a person writes, trimmed, on as many lines as they like: "Enter a reason." when not text. */
+export const written = (max: number, what: string) =>
+  z
+    .string({ error: `Enter a ${what}.` })
+    .trim()
+    .max(max, atMost(what, max));
 
 /** An ISO 8601 instant with its offset, as JSON carries one. */
-export const instant = z.iso.datetime({ offset: true });
+export const instant = z.iso.datetime({ offset: true, error: "Enter a date and time." });
 
 /** An ISO 8601 instant read as a Date, or absent: `as_of`, and a range's bounds (docs/api-surface.md). */
 export const optionalInstant = instant.transform((d) => new Date(d)).optional();

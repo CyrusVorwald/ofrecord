@@ -1,5 +1,10 @@
 import { formatDate, parseDay } from "@ofrecord/engine";
-import type { CaseDetail, HistoryEntryPublic, ProcessDefinition } from "@ofrecord/schemas";
+import type {
+  AssignmentListItem,
+  CaseDetail,
+  HistoryEntryPublic,
+  ProcessDefinition,
+} from "@ofrecord/schemas";
 import type { getProcessHealth } from "@ofrecord/schemas/contracts/processes";
 import { type SQL, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -341,9 +346,19 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
 
   it("a person who holds the policy's role and the escalation's is asked once", async () => {
     await h.grantRole("approver", "Finance");
+    // Someone holding the Approver role alone, so the escalation opens its pool.
+    await h.addMember("lea", "Lea Approver", "Approver");
     const c = await h.submittedPurchase({ vendor: "Both roles" });
     await accept(c.record_id, acceptedFor(-10));
     await h.drain();
+    expect((await openRows(c.id, "budget")).map((r) => r.assignee_role)).toEqual([
+      "Approver",
+      "Finance",
+    ]);
+    const mine = (
+      await h.run<{ items: AssignmentListItem[] }>("list-assignments", "approver", { mine: true })
+    ).items.filter((a) => a.case_id === c.id && a.requirement_id === "budget");
+    expect(mine).toHaveLength(1);
     expect((await leads("approver", "Both roles")).filter((l) => l?.startsWith("Budget"))).toEqual([
       "Budget review is waiting on you.",
       "Budget review is overdue.",

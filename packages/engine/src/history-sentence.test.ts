@@ -83,7 +83,22 @@ describe("historySentence per command", () => {
         actor_id: "kim",
         on_behalf_of_actor_id: "sam",
       }),
-    ).toBe("Kim Chen on behalf of Sam Lee chose Approve on Approval.");
+    ).toBe("Kim Chen chose Approve on Approval for Sam Lee.");
+    // To the Actor acted for, by email.
+    expect(
+      historySentence(
+        sentenceEntry({
+          command: "decide",
+          requirement_id: "approval",
+          decision_id: "d1",
+          actor_id: "kim",
+          on_behalf_of_actor_id: "sam",
+          channel: "email",
+        }),
+        historyNames,
+        "sam",
+      ),
+    ).toBe("Kim Chen chose Approve on Approval for you by email.");
   });
 
   it("decide by a check, in the words of its decision, with what the command changed", () => {

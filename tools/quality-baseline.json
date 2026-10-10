@@ -1,6 +1,6 @@
 {
   "date": "2026-10-10",
-  "reason": "lowered",
+  "reason": "Review fix pass A: assignments builds every Assignment through one helper and the blockers share the Milestone explanation, so neither needs a suppression.",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -27,11 +27,9 @@
     "packages/engine/src/evaluate/actions.ts: export function actionsFor(",
     "packages/engine/src/evaluate/decisions.ts: function triggersFor(",
     "packages/engine/src/evaluate/evidence.ts: export function requirementEvidence(",
-    "packages/engine/src/evaluate/explain.ts: export function blockers(",
     "packages/engine/src/evaluate/explain.ts: export function statusExplanation(",
     "packages/engine/src/evaluate/index.ts: const requirements: RequirementEvaluation[] = analysis.order.map((id) => {",
     "packages/engine/src/evaluate/requirements.ts: function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {",
-    "packages/engine/src/projections.ts: export function assignments(analysis: CaseAnalysis, state: CaseState): Assignment[] {",
     "packages/engine/src/verify.ts: function referenceFindings(n: Normalized, references: References): Finding[] {",
     "packages/engine/src/verify.ts: function requirementFindings(",
     "packages/engine/src/verify.ts: function structureFindings(n: Normalized, references: References): Finding[] {",

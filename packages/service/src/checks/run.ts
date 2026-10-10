@@ -61,8 +61,10 @@ const DEFAULT_THRESHOLD = 0.8;
  * A Check's setting under the ceiling in force, which is never `off` once a run is asked for,
  * raised to the setting of a Return's ask that names it, never above the ceiling (Return asks).
  */
-export const inForce = ({ check, askedBy }: Pick<Planned, "check" | "askedBy">, c: ChecksCeiling) =>
-  highest(lowest(check.setting, c), lowest(askedBy ?? "advise", c)) as Check["setting"];
+export const settingInForce = (
+  { check, askedBy }: Pick<Planned, "check" | "askedBy">,
+  c: ChecksCeiling,
+) => highest(lowest(check.setting, c), lowest(askedBy ?? "advise", c)) as Check["setting"];
 
 function question({ id, question, answer }: Check): Question {
   switch (answer.type) {
@@ -203,7 +205,7 @@ const inSample = (planned: Planned, setting: Check["setting"], asking: Asking) =
 export async function ask(planned: Planned, asking: Asking): Promise<NewRun> {
   const { check } = planned;
   const threshold = check.threshold ?? DEFAULT_THRESHOLD;
-  const setting = inForce(planned, asking.ceiling);
+  const setting = settingInForce(planned, asking.ceiling);
   const run: NewRun = {
     project_id: planned.projectId,
     process_id: planned.processId,

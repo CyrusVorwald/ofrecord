@@ -40,10 +40,15 @@ export interface RequirementAnalysis {
   /** Actors a separation-of-duties rule bars, with the Requirement they decided. */
   barred: Map<string, string>;
   /**
-   * The reassignment in force: the latest since the Requirement was last reopened or removed. A
-   * Return keeps it, since it says who is asked and a Return is the ordinary cycle.
+   * The reassignment in force: the latest since the Requirement was last reopened or removed, naming
+   * only those still eligible; one that names none of them gives way to the policy. A Return keeps
+   * it, since it says who is asked and a Return is the ordinary cycle.
    */
   reassignment?: Reassignment;
+  /** Who may decide it now: the policy's eligible Actors, then those an escalation in force names. */
+  eligible: string[];
+  /** Who it asks: the reassignment's, else the policy's, then those the escalation adds. */
+  asked: string[];
   evidence: RequirementEvidence;
   /** Status before dependencies are considered: never `blocked`. */
   baseStatus: RequirementStatus;
@@ -173,6 +178,9 @@ type Unblocked = Omit<
   | "pendingReturns"
   | "overdue"
   | "escalated"
+  | "reassignment"
+  | "eligible"
+  | "asked"
 >;
 
 /** The waiver in force: the last one, unless a later reopen or Return lifted it. */
@@ -244,18 +252,15 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
   const r = base.spec;
   const applicable = applies(r, state.facts);
   const barred = decidersOf(state, r.distinctFrom ?? []);
-  const decisions = analyzeDecisions(r, state, evidence, base.present, new Set(barred.keys()));
+  // Under `all`, every designated member is the policy's, eligible and not barred: an escalation
+  // changes nothing else.
+  const designated = (state.eligibility[r.id] ?? []).filter((id) => !barred.has(id));
+  const decisions = analyzeDecisions(r, state, evidence, base.present, designated);
   const waiver = waiverOf(state, r.id, base.present);
   const openedAt = state.openedAt[r.id];
   const baseStatus = baseStatusOf(
     { present: base.present, applies: applicable, waiver, decisions },
     openedAt !== undefined,
-  );
-  const reset = state.changes.findLast(
-    (c) => (c.kind === "reopened" || c.kind === "removed") && c.requirementId === r.id,
-  );
-  const reassignment = state.reassignments.findLast(
-    (x) => x.requirementId === r.id && x.sequence > (reset?.sequence ?? 0),
   );
   return {
     ...base,
@@ -266,7 +271,6 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     evidence: requirementEvidence(r, evidence, state),
     baseStatus,
     ...deadlineOf(r, state, openedAt),
-    ...(reassignment ? { reassignment } : {}),
   };
 }
 
@@ -307,6 +311,29 @@ function pendingReturnsOf(
   );
 }
 
+/**
+ * Who may decide Requirement `id` and whom it asks (docs/case-model.md, Evaluation): the policy's
+ * eligible Actors, then, once its escalation is due, those the escalation names. The reassignment in
+ * force asks only those still eligible, and naming none of them gives way to the policy. Escalation
+ * adds people not already asked and changes nothing else (docs/process-definition.md, Deadlines).
+ */
+function whoMayDecide(id: string, state: CaseState, escalated: Date | undefined) {
+  const escalation = escalated ? (state.escalationEligibility[id] ?? []) : [];
+  const policy = state.eligibility[id] ?? [];
+  const eligible = [...new Set([...policy, ...escalation])];
+  const reset = state.changes.findLast(
+    (c) => (c.kind === "reopened" || c.kind === "removed") && c.requirementId === id,
+  );
+  const r = state.reassignments.findLast(
+    (x) => x.requirementId === id && x.sequence > (reset?.sequence ?? 0),
+  );
+  const kept = r?.actorIds?.filter((x) => eligible.includes(x));
+  const reassignment = kept?.length === 0 ? undefined : r && { ...r, actorIds: kept ?? null };
+  const own = reassignment?.actorIds ?? policy;
+  const added = escalation.filter((x) => !own.includes(x));
+  return { eligible, reassignment, asked: [...own, ...added], added };
+}
+
 /** Blocked: dependencies, Stage entry, pending Returns. Blocking outranks needing reconfirmation. */
 function analyzeBlocking(
   a: Unblocked,
@@ -335,20 +362,22 @@ function analyzeBlocking(
   // On a Case that ended, what was still to be worked ended with it; what was settled keeps its status.
   const status = ended && isWorkable(live) ? "ended" : live;
   const workable = isWorkable(status);
-  // Escalation adds people not already asked and changes nothing else (docs/process-definition.md, Deadlines).
-  const added = (id: string) => !state.eligibility[a.id]?.includes(id);
-  const escalated =
-    a.escalatesAt && workable && now.getTime() >= a.escalatesAt.getTime()
-      ? { at: a.escalatesAt, actorIds: (state.escalationEligibility?.[a.id] ?? []).filter(added) }
-      : undefined;
+  const due = a.escalatesAt && workable && now.getTime() >= a.escalatesAt.getTime();
+  const { reassignment, added, ...who } = whoMayDecide(
+    a.id,
+    state,
+    due ? a.escalatesAt : undefined,
+  );
   return {
     ...a,
+    ...(reassignment ? { reassignment } : {}),
+    ...who,
     status,
     blockedByRequirements,
     blockedByMilestones,
     pendingReturns,
     overdue: a.dueAt !== undefined && now.getTime() > a.dueAt.getTime() && workable,
-    ...(escalated ? { escalated } : {}),
+    ...(due && a.escalatesAt ? { escalated: { at: a.escalatesAt, actorIds: added } } : {}),
   };
 }
 

@@ -104,7 +104,7 @@ test("an approver delegates approvals in settings, and the delegate decides for 
         `${casePath}/history?limit=200`,
       );
       expect(entries.items.at(-1)?.sentence).toBe(
-        "Rowan Reviewer on behalf of Ada Approver chose Approve on Approval. The case ended as approved.",
+        "Rowan Reviewer chose Approve on Approval for Ada Approver. The case ended as approved.",
       );
     });
   } finally {

@@ -21,19 +21,27 @@ export function literalMatchesType(literal: Literal, type: string): boolean {
 
 type Attribute = References["attributes"][number];
 
+/** The Attribute `references` know by `slug`. */
+export const attributeOf = (references: References, slug: string): Attribute | undefined =>
+  references.attributes.find((a) => a.slug === slug);
+
 /** The most combinations the rule checks try for one table or one Requirement; past it, a check is taken to pass. */
 const SWEEP_LIMIT = 100_000;
 
 /**
  * Each number bound, one below the least and one above the greatest, and between two their
- * midpoint, in order; for whole numbers, the number either side of each bound instead.
+ * midpoint, in order; for whole numbers, the number either side of each bound instead. A currency
+ * or a rating holds nothing below 0, so none is tried.
  */
-function numberLine(literals: Literal[], whole: boolean): number[] {
+function numberLine(literals: Literal[], type: string): number[] {
   const bounds = literals.filter((l): l is number => typeof l === "number").sort((a, b) => a - b);
+  const whole = type === "rating";
   const line = bounds.flatMap((n, i) =>
     whole ? [n - 1, n, n + 1] : [i === 0 ? n - 1 : (n + (bounds[i - 1] as number)) / 2, n],
   );
-  return [...new Set([...line, (bounds.at(-1) ?? 0) + 1])];
+  return [...new Set([...line, (bounds.at(-1) ?? 0) + 1])].filter(
+    (n) => type === "number" || n >= 0,
+  );
 }
 
 /** Each day bound and the day either side of it, in order. */
@@ -58,7 +66,7 @@ const texts = (literals: Literal[]): string[] => [
 function sweep(literals: Literal[], attribute?: Attribute): Fact[] {
   const type = attribute?.type ?? "";
   const scalars: Scalar[] = numericTypes.has(type)
-    ? numberLine(literals, type === "rating")
+    ? numberLine(literals, type)
     : dateTypes.has(type)
       ? dayLine(literals)
       : booleanTypes.has(type)
@@ -73,10 +81,6 @@ function sweep(literals: Literal[], attribute?: Attribute): Fact[] {
     : [];
   return [null, ...scalars, ...lists];
 }
-
-/** Whether one value of an input can pass every test set. */
-const together = (sets: UnaryTests[], attribute?: Attribute): boolean =>
-  sweep(sets.flatMap(literalsOf), attribute).some((c) => sets.every((t) => matchesTests(c, t)));
 
 /** Tests by the Attribute each reads. */
 type Cell = [attribute: string, tests: UnaryTests];
@@ -93,8 +97,9 @@ function sweepBySlug(cells: Cell[], references: References): Map<string, Fact[]>
   const literals = new Map<string, Literal[]>();
   for (const [slug, tests] of cells)
     literals.set(slug, [...(literals.get(slug) ?? []), ...literalsOf(tests)]);
-  const attribute = (slug: string) => references.attributes.find((a) => a.slug === slug);
-  return new Map([...literals].map(([slug, named]) => [slug, sweep(named, attribute(slug))]));
+  return new Map(
+    [...literals].map(([slug, named]) => [slug, sweep(named, attributeOf(references, slug))]),
+  );
 }
 
 /**
@@ -129,16 +134,17 @@ export function satisfiable(r: NormalizedRequirement, references: References): b
  */
 function ruleFindings(t: RuleTable, references: References): Finding[] {
   const hit = t.hit ?? "unique";
-  const inputs = t.inputs.map((i) => references.attributes.find((a) => a.slug === i.attribute));
+  const inputs = t.inputs.map((i) => attributeOf(references, i.attribute));
   return t.rules.flatMap((p, i) =>
     t.rules.slice(i + 1).flatMap((q, k) => {
       const differ = canonical([p.result]) !== canonical([q.result]);
-      const meet = p.when.every((e, j) =>
-        together(
-          [e, q.when[j] ?? "-"].filter((x) => x !== "-"),
-          inputs[j],
-        ),
-      );
+      // Each input has one value that passes both entries.
+      const meet = p.when.every((e, j) => {
+        const sets = [e, q.when[j] ?? "-"].filter((x) => x !== "-");
+        return sweep(sets.flatMap(literalsOf), inputs[j]).some((v) =>
+          sets.every((t) => matchesTests(v, t)),
+        );
+      });
       return meet && (hit === "unique" || (hit === "any" && differ))
         ? [findings.ruleOverlap(t.name, i + 1, i + k + 2, hit === "any")]
         : [];
@@ -186,7 +192,7 @@ function gapSaying(
     return undefined;
   const cells = tableCells(t);
   const sayers = t.inputs.flatMap((input) => {
-    const a = references.attributes.find((x) => x.slug === input.attribute);
+    const a = attributeOf(references, input.attribute);
     if (!a) return [];
     const days = dateTypes.has(a.type);
     const ordered = days || numericTypes.has(a.type);
@@ -286,7 +292,7 @@ export function tableRuleFindings(
   // other input reads it and at most one rule tests it with `not`.
   const sure = t.inputs.every(
     (input, j) =>
-      !references.attributes.find((a) => a.slug === input.attribute)?.multiValue ||
+      !attributeOf(references, input.attribute)?.multiValue ||
       (readers(input.attribute) === 1 &&
         t.rules.filter((rule) => rule.when[j] !== "-" && !Array.isArray(rule.when[j])).length < 2),
   );

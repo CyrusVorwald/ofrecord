@@ -16,6 +16,11 @@ export interface DecisionAnalysis {
   affected: Map<string, Trigger[]>;
   /** Distinct deciders among unaffected satisfying Decisions, each person counted once. */
   deciders: Set<string>;
+  /**
+   * Everyone holding a place through those Decisions: the delegate and the Actor acted for, since a
+   * person holds one place either way (docs/case-model.md, Authority).
+   */
+  placed: Set<string>;
   needed: number;
   satisfied: boolean;
   lastReset: number;
@@ -40,10 +45,6 @@ function lastReset(state: CaseState, requirementId: string): number {
   }
   return last;
 }
-
-/** The vetoing Decisions an `override-veto` set aside (2). */
-const overriddenIds = (state: CaseState): Set<string> =>
-  new Set(state.changes.flatMap((c) => (c.kind === "overridden" ? [c.decisionId] : [])));
 
 /** The latest reconfirmation of a Decision, which carries the Evidence it was affirmed against. */
 const latestReconfirm = (state: CaseState, decisionId: string): Decision | undefined =>
@@ -116,14 +117,20 @@ function triggersFor(
   return out.sort((a, b) => a.sequence - b.sequence);
 }
 
+/** A Requirement's `decide` Decisions, in sequence order since the state is (`ordered()`). */
+const decisionsOn = (state: CaseState, id: string): Decision[] =>
+  state.decisions.filter((d) => d.requirementId === id && d.kind === "decide");
+
 /**
- * A Requirement's Decisions in force: those since its last reset that no override set aside. The
- * Return Decision itself shares its reset's sequence and stays on the record.
+ * A Requirement's Decisions in force: those since its last reset that no `override-veto` set aside
+ * (2). The Return Decision itself shares its reset's sequence and stays on the record.
  */
-const inForce = (own: Decision[], reset: number, state: CaseState): Decision[] => {
-  const overridden = overriddenIds(state);
-  return own.filter((d) => d.sequence >= reset && !overridden.has(d.id));
-};
+function inForce(state: CaseState, id: string, reset = lastReset(state, id)): Decision[] {
+  const overridden = new Set(
+    state.changes.flatMap((c) => (c.kind === "overridden" ? [c.decisionId] : [])),
+  );
+  return decisionsOn(state, id).filter((d) => d.sequence >= reset && !overridden.has(d.id));
+}
 
 /**
  * When a later reset on its Requirement superseded a Decision; undefined while none has. It reads
@@ -140,33 +147,27 @@ export function analyzeDecisions(
   state: CaseState,
   evidence: EvidenceAnalysis,
   present: boolean,
-  barred: Set<string> = new Set(),
+  designated: string[],
 ): DecisionAnalysis {
   const reset = lastReset(state, requirement.id);
-  // The state is in sequence order (`ordered()`), so `own` is too.
-  const own = state.decisions.filter(
-    (d) => d.requirementId === requirement.id && d.kind === "decide",
-  );
-  const counted = present ? inForce(own, reset, state) : [];
+  const own = decisionsOn(state, requirement.id);
+  const counted = present ? inForce(state, requirement.id, reset) : [];
   // The veto in force (docs/process-definition.md, Outcomes): a vetoed Requirement takes no
   // further Decision and no Return names it, so it is the latest veto unless overridden or reset.
   const veto = counted.findLast((d) => d.effect === "vetoes");
   const superseded = new Set(own.filter((d) => !counted.includes(d)).map((d) => d.id));
   const rule = requirement.satisfiedBy;
-  // Under `all`, "every designated member" is the current designation: eligible and not barred.
-  const designated = (state.eligibility[requirement.id] ?? []).filter((id) => !barred.has(id));
   const counts = (id: string) => !("all" in rule) || designated.includes(id);
   const affected = new Map<string, Trigger[]>();
   const deciders = new Set<string>();
-  // A person holds one place, as the delegate or as the Actor acted for (docs/case-model.md, Authority).
-  const people = new Set<string>();
+  const placed = new Set<string>();
   for (const d of counted) {
     if (!isSatisfying(d.effect)) continue;
     const triggers = triggersFor(d, requirement, state, evidence);
     if (triggers.length > 0) affected.set(d.id, triggers);
-    else if (counts(d.deciderId) && !people.has(d.actorId) && !people.has(d.deciderId)) {
+    else if (counts(d.deciderId) && !placed.has(d.actorId) && !placed.has(d.deciderId)) {
       deciders.add(d.deciderId);
-      people.add(d.actorId).add(d.deciderId);
+      placed.add(d.actorId).add(d.deciderId);
     }
   }
   const needed =
@@ -176,6 +177,7 @@ export function analyzeDecisions(
     superseded,
     affected,
     deciders,
+    placed,
     needed,
     satisfied: deciders.size >= needed,
     lastReset: reset,
@@ -194,8 +196,7 @@ export const satisfyingDecisions = (a: DecisionAnalysis): Decision[] =>
 export function decidersOf(state: CaseState, requirementIds: string[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const id of requirementIds) {
-    const own = state.decisions.filter((d) => d.requirementId === id && d.kind === "decide");
-    for (const d of inForce(own, lastReset(state, id), state)) {
+    for (const d of inForce(state, id)) {
       out.set(d.deciderId, id);
       out.set(d.actorId, id);
     }

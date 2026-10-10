@@ -404,10 +404,74 @@ describe("escalation", () => {
       requirementId: "approval",
       assigneeActorId: null,
       assigneeRole: "Finance lead",
-      barredActorIds: ["ana"],
+      // Kim, whom the policy already asks, is left out of the escalation's pool.
+      barredActorIds: ["ana", "kim"],
       dueAt: at(25),
       via: "escalated",
     });
+  });
+
+  it("a reassignment to someone the escalation added gives way to the policy once it lapses", () => {
+    const s = late({
+      definition: escalating({
+        deadlineHours: undefined,
+        deadlineFrom: { fact: "accepted", months: 6 },
+      }),
+    });
+    const escalated = new Date("2026-10-04T00:00:00Z");
+    const toLee = ok(
+      s,
+      { command: "reassign", requirementId: "budget", actorIds: ["lee"] },
+      actors.kim,
+      escalated,
+    );
+    expect(of(toLee.state, escalated)).toMatchObject({
+      eligible: ["sam", "lee"],
+      waitingOn: ["lee"],
+    });
+    // The deadline moves a year later, so the escalation lapses and Lee Park may no longer decide.
+    const later = new Date("2026-10-05T00:00:00Z");
+    const moved = recheck(toLee.state, "2027-03-31", later);
+    expect(of(moved.state, later)).toMatchObject({
+      eligible: ["sam"],
+      waitingOn: ["sam"],
+      explanation: expect.stringMatching(/^Waiting on Sam Lee\./),
+    });
+    expect(assignments(moved.state, later).filter((a) => a.requirementId === "budget")).toEqual([
+      {
+        requirementId: "budget",
+        assigneeActorId: null,
+        assigneeRole: "Finance",
+        dueAt: expect.any(Date),
+      },
+    ]);
+  });
+
+  it("an escalation adds everyone it names whom the requirement does not ask", () => {
+    // Budget review asks Sam Lee and Kim Chen, is reassigned to Sam Lee, and escalates to Kim Chen and Lee Park.
+    const s = late({
+      definition: escalating({
+        escalation: { afterHours: 48, to: { members: ["kim@example.org", "lee@example.org"] } },
+      }),
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "kim"] },
+      escalationEligibility: { budget: ["kim", "lee"] },
+    });
+    const toSam = ok(
+      s,
+      { command: "reassign", requirementId: "budget", actorIds: ["sam"] },
+      actors.kim,
+      at(10),
+    );
+    expect(of(toSam.state, at(121))).toMatchObject({ waitingOn: ["sam", "kim", "lee"] });
+    expect(
+      assignments(toSam.state, at(121))
+        .filter((a) => a.requirementId === "budget")
+        .map((a) => [a.assigneeActorId, a.via]),
+    ).toEqual([
+      ["sam", undefined],
+      ["kim", "escalated"],
+      ["lee", "escalated"],
+    ]);
   });
 
   it("two pools on one requirement are both asked", () => {
@@ -419,6 +483,7 @@ describe("escalation", () => {
         requirementId: "budget",
         assigneeActorId: null,
         assigneeRole: "Finance lead",
+        barredActorIds: ["sam"],
         dueAt: at(73),
         via: "escalated",
       },

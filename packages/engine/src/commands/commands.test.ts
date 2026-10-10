@@ -1095,6 +1095,36 @@ describe("requirement changes", () => {
     expect(handed.entry.authority).toBe("assignee");
   });
 
+  it("an assignee reassigns only a requirement they could decide", () => {
+    // Approval asks Kim Chen, Ana Ruiz, and Sam Lee, and lets them hand it on; Ana Ruiz submitted.
+    const s = caseWith({
+      ...submitted(),
+      definition: withRequirement("approval", { reassignableByAssignee: true }),
+      eligibility: { ...submitted().eligibility, approval: ["kim", "ana", "sam"] },
+    });
+    const toSam: CommandInput = {
+      command: "reassign",
+      requirementId: "approval",
+      actorIds: ["sam"],
+    };
+    expect(refused(s, toSam, actors.ana).message).toBe(
+      "Ana Ruiz cannot reassign Approval. Only someone who manages assignments can.",
+    );
+    const offered = (actor: Actor) =>
+      evaluate(s, now, actor).actions.some(
+        (x) => x.command === "reassign" && x.requirementId === "approval",
+      );
+    expect(offered(actors.ana)).toBe(false);
+    expect(ok(s, toSam, actors.kim).entry.authority).toBe("assignments.manage");
+    const bySam: CommandInput = {
+      command: "reassign",
+      requirementId: "approval",
+      actorIds: ["kim"],
+    };
+    expect(offered(actors.sam)).toBe(true);
+    expect(ok(s, bySam, actors.sam).entry.authority).toBe("assignee");
+  });
+
   it("stores each person asked once, and records nothing for a reassignment already in force", () => {
     const s = caseWith({
       ...submitted(),
@@ -1790,6 +1820,7 @@ describe("start-case", () => {
     policies: caseWith().policies,
     eligibility: caseWith().eligibility,
     plannable: {},
+    escalationEligibility: {},
     names: caseWith().names,
   });
 
@@ -2182,7 +2213,11 @@ describe("vetoes and their override", () => {
       waitingOn: [],
       overdue: false,
     });
-    expect(e.milestones.find((m) => m.id === "approved")?.reached).toBe(false);
+    // The Milestone's explanation and the blockers say it in one wording.
+    expect(e.milestones.find((m) => m.id === "approved")).toMatchObject({
+      reached: false,
+      explanation: "The Approved milestone waits for Legal review, which Lee Park vetoed.",
+    });
     expect(e.blockers[0]).toBe(
       "The Approved milestone waits for Legal review, which Lee Park vetoed.",
     );
@@ -2517,7 +2552,7 @@ describe("claim", () => {
       "Budget review is already waiting on Sam Lee.",
     );
     expect(refused(taken.state, release, actors.lee, at(11)).message).toBe(
-      "Lee Park is not the only person asked on Budget review, so there is nothing to release.",
+      "Lee Park did not take Budget review, so there is nothing to release.",
     );
     expect(refused(pooled(), take, actors.ana).message).toBe(
       "Ana Ruiz may not take Budget review because they are not among the people asked.",
@@ -2625,7 +2660,7 @@ describe("claim", () => {
       actors.kim,
     );
     expect(refused(routed.state, release, actors.sam, at(11)).message).toBe(
-      "You did not take Budget review, so there is nothing to release.",
+      "Sam Lee did not take Budget review, so there is nothing to release.",
     );
     expect(claims(routed.state, actors.sam)).toEqual([]);
     const decided = ok(taken.state, decideOn("budget", "Approve"), actors.sam, at(11));
@@ -2745,6 +2780,28 @@ describe("delegation", () => {
       lastSequence: 6,
     });
     expect(budget(evaluate(twice, now)).status).toBe("open");
+  });
+
+  it("a delegate who decided for another is asked no more", () => {
+    // Budget review needs two decisions and asks Kim Chen, Sam Lee, and Lee Park.
+    const s = caseWith({
+      ...delegated(),
+      definition: withRequirement("budget", { satisfiedBy: { atLeast: 2 } }),
+      eligibility: { ...submitted().eligibility, budget: ["kim", "sam", "lee"] },
+    });
+    const r = ok(s, forSam, actors.lee);
+    const read = evaluate(r.state, at(11), actors.lee, "lee");
+    expect(budget(read).waitingOn).toEqual(["kim"]);
+    expect(read.waitingOnYou).toEqual(["legal"]);
+    expect(read.headline).toBe(
+      "Waiting on you for Legal review and on Kim Chen for Budget review.",
+    );
+    expect(asks(r.state, at(11), actors.lee).get("budget")?.ask).toBeNull();
+    // The pool leaves out both people holding the place, so neither inbox shows it.
+    expect(r.assignments.find((a) => a.requirementId === "budget")).toMatchObject({
+      assigneeRole: "Finance",
+      barredActorIds: ["lee", "sam"],
+    });
   });
 
   it("reconfirms on the delegator's behalf", () => {
@@ -2883,7 +2940,7 @@ describe("delegation", () => {
     const later = evaluate(revoked, at(12), actors.lee, "lee");
     expect(budget(later).status).toBe("satisfied");
     expect(budget(later).satisfiedBy).toMatchObject([{ actorId: "lee", deciderId: "sam" }]);
-    expect(budget(later).explanation).toBe("You on behalf of Sam Lee chose Approve on 1 May 2026.");
+    expect(budget(later).explanation).toBe("You chose Approve for Sam Lee on 1 May 2026.");
     expect(later.actions.some((x) => x.onBehalfOf)).toBe(false);
     // As of before the decision, the delegation held and Lee Park could decide.
     const before = evaluate(

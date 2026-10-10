@@ -61,6 +61,8 @@ export function caseWith(
     policies,
     eligibility,
     plannable: {},
+    escalationEligibility: {},
+    delegations: [],
     names,
     lastSequence: 1,
     ...patch,

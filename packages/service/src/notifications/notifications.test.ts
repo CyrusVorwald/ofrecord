@@ -473,7 +473,6 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("sends an overdue reminder once while the Requirement is open", async () => {
-    const due = formatDate(new Date(h.clock.now().getTime() + DAY * 3));
     const c = await h.submittedPurchase();
     await h.drain();
     h.clock.advance(73 * 3_600_000);
@@ -486,7 +485,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const [message] = messageOf(overdue[0] as NoticeRow);
     expect(message?.subject).toBe(`Purchase request (Case ${c.number})`);
     expect(message?.text).toContain("Budget review is overdue.");
-    expect(message?.text).toContain(`It was due on ${due}.`);
+    // The deadline as the Case page says it, one hour past.
+    expect(message?.text).toContain("It was due today.");
   });
   it("tells a person who became eligible for an open pool Assignment later, once, and nobody else again", async () => {
     const at = await h.purchaseToApproval();
