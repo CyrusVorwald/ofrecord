@@ -89,6 +89,7 @@ function commentChanged(event: Event): QueryKey[] {
       keys.case(event.case_id),
       keys.lists("cases", ofProject(event)),
       keys.lists("unread-cases"),
+      keys.lists("assignments"),
     ];
   const record = (event.payload as { record_id?: unknown }).record_id;
   return typeof record === "string"

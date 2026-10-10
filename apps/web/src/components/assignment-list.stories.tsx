@@ -29,39 +29,72 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+const wide = { viewport: { value: "wide" } };
+const phone = { viewport: { value: "phone" } };
+
 /**
- * Each row: the case's title and the requirement, then what it asks, the case's lead facts, its
- * number, and its deadline or how long it has waited, all as the server wrote them.
+ * Each row, under "Waiting on you": the case's number and title, what it asks, its first fact,
+ * the deadline's day with the engine's sentence to a screen reader, and how long it has waited.
  */
 export const Rows: Story = {
+  globals: wide,
   play: async ({ canvas }) => {
     await expect(canvas.queryByRole("heading")).toBeNull();
-    const [first, second] = canvas.getAllByRole("link") as HTMLElement[];
+    const region = within(canvas.getByRole("region", { name: "Waiting on you" }));
+    const [first, second] = region.getAllByRole("link") as HTMLElement[];
     await expect(first).toHaveAttribute(
       "href",
       `/projects/purchasing/cases/${rows[0]?.case_id}?requirement=approval`,
     );
     for (const text of [
       "Sentinel case title 32",
-      "Sentinel approval 32",
       "Sentinel decide on approval 32.",
-      "Sentinel amount: 32,000.00 USD",
-      "Sentinel reason: Reason 32",
-      "Case 32",
-      "Sentinel it is due on 3 October 2026.",
+      "32,000.00 USD",
+      "3 Oct",
     ]) {
       await expect(within(first as HTMLElement).getByText(text)).toBeVisible();
     }
-    await expect(
-      within(second as HTMLElement).getByText("Waiting since 20 September 2026"),
-    ).toBeVisible();
+    await expect(first).toHaveTextContent("Case 32");
+    await expect(first).toHaveTextContent("Sentinel amount: 32,000.00 USD");
+    await expect(first).toHaveTextContent("Sentinel it is due on 3 October 2026.");
+    await expect(first).not.toHaveTextContent("Reason 32");
+    await expect(second).toHaveTextContent("Waiting since 20 September 2026");
     await expect(canvas.queryByText("Purchasing")).toBeNull();
   },
 };
 
-/** Anything overdue leads under its own heading, the rest after. */
-export const OverdueFirst: Story = {
-  name: "Overdue first",
+/** At 1280 px a row is one line, 36 px tall, its columns at one place down the list. */
+export const DenseRowWide: Story = {
+  name: "Dense row, wide",
+  globals: wide,
+  play: async ({ canvas }) => {
+    const links = canvas.getAllByRole("link");
+    for (const link of links) {
+      await expect(link.getBoundingClientRect().height).toBeLessThanOrEqual(36);
+    }
+    const left = (link: HTMLElement, text: RegExp) =>
+      within(link).getByText(text).getBoundingClientRect().left;
+    const [first, second] = links as [HTMLElement, HTMLElement];
+    await expect(left(first, /^Sentinel case title/)).toBe(left(second, /^Sentinel case title/));
+    await expect(left(first, /^Sentinel decide/)).toBe(left(second, /^Sentinel decide/));
+  },
+};
+
+/** At 390 px a row is two lines and 44 px tall at the least. */
+export const PhoneRowHeight: Story = {
+  name: "Row height, phone",
+  globals: phone,
+  play: async ({ canvas }) => {
+    for (const link of canvas.getAllByRole("link")) {
+      await expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    }
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};
+
+/** Overdue, Due soon, and Later each lead under a heading when more than one is present. */
+export const GroupedByDeadline: Story = {
+  name: "Grouped by deadline",
   args: {
     rows: [
       assignmentRow(31, {
@@ -70,15 +103,45 @@ export const OverdueFirst: Story = {
         overdue: true,
         due_sentence: "Sentinel it was due 3 days ago.",
       }),
+      assignmentRow(34, {
+        due_at: "2026-10-03T09:00:00.000Z",
+        due_soon: true,
+        due_sentence: "Sentinel it is due tomorrow.",
+      }),
       ...rows,
     ],
   },
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole("heading", { name: "Overdue" })).toBeVisible();
-    await expect(canvas.getByRole("heading", { name: "Waiting on you" })).toBeVisible();
+    for (const name of ["Overdue", "Due soon", "Later"]) {
+      await expect(canvas.getByRole("heading", { name })).toBeVisible();
+    }
     const overdue = within(canvas.getByRole("list", { name: "Overdue" }));
-    await expect(overdue.getByText("Sentinel it was due 3 days ago.")).toBeVisible();
-    await expect(canvas.getByRole("list", { name: "Waiting on you" }).children).toHaveLength(2);
+    await expect(overdue.getByText("Overdue")).toBeVisible();
+    await expect(overdue.getByRole("link")).toHaveTextContent("Sentinel it was due 3 days ago.");
+    await expect(canvas.getByRole("list", { name: "Due soon" }).children).toHaveLength(1);
+    await expect(canvas.getByRole("list", { name: "Later" }).children).toHaveLength(2);
+  },
+};
+
+/** The unread comments on an assigned case mark its row, not a row of their own. */
+export const UnreadOnAnAssignment: Story = {
+  name: "Unread on an assignment",
+  args: {
+    rows: [
+      assignmentRow(35, { unread_comments: 2 }),
+      // A second assignment on the same case leaves the mark to the first.
+      assignmentRow(36, {
+        case_id: assignmentRow(35).case_id,
+        case_number: 35,
+        unread_comments: 2,
+      }),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const [first, second] = canvas.getAllByRole("link") as HTMLElement[];
+    await expect(within(first as HTMLElement).getByRole("img", { name: "2 unread" })).toBeVisible();
+    await expect(within(second as HTMLElement).queryByRole("img")).toBeNull();
+    await expect(canvas.queryByRole("list", { name: "Comments" })).toBeNull();
   },
 };
 
@@ -117,49 +180,27 @@ export const SeveralProjects: Story = {
   },
 };
 
-/** At 390 px a row's second line wraps, however long its facts. */
-export const LongFactsOnAPhone: Story = {
-  name: "Long facts, phone",
-  globals: { viewport: { value: "phone" } },
-  args: {
-    rows: [
-      assignmentRow(51, {
-        facts: [
-          { label: "Sentinel amount", text: "38,000.00 USD" },
-          {
-            label: "Sentinel reason",
-            text: "Offsite venue for the planning week in the mountains",
-          },
-        ],
-      }),
-    ],
-  },
-  play: async () => {
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-  },
-};
-
-/** At 390 px a part too long for its line wraps with its dot after its last word, never starting a line. */
+/** At 390 px a long title and a long ask each end in an ellipsis on their own line. */
 export const LongAskOnAPhone: Story = {
-  name: "Long ask, phone",
-  globals: { viewport: { value: "phone" } },
+  name: "Long title and ask, phone",
+  globals: phone,
   args: {
     rows: [
       assignmentRow(52, {
+        case_title: "Sentinel offsite venue for the planning week in the mountains above the lake",
         ask: "Sentinel add the quote and the justification to Quote and justification.",
         facts: [{ label: "Sentinel amount", text: "30,000.00 USD" }],
       }),
     ],
   },
-  play: async ({ canvasElement }) => {
-    const dots = [...canvasElement.querySelectorAll<HTMLElement>("[aria-hidden]")].filter(
-      (dot) => dot.textContent === "·",
-    );
-    await expect(dots.length).toBeGreaterThan(0);
-    for (const dot of dots) {
-      const line = dot.closest(".flex-wrap")?.getBoundingClientRect().left ?? 0;
-      await expect(dot.getBoundingClientRect().left).toBeGreaterThan(line + 1);
-    }
+  play: async ({ canvas }) => {
+    const link = canvas.getByRole("link");
+    const ask = within(link).getByText(/^Sentinel add the quote/);
+    await expect(ask).toBeVisible();
+    await expect(ask.scrollWidth).toBeGreaterThan(ask.clientWidth);
+    // Two lines: the title's, then the number's and the ask's.
+    await expect(link.getBoundingClientRect().height).toBeLessThanOrEqual(64);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
 

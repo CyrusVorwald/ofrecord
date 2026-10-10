@@ -23,7 +23,11 @@ export function useMarkRead(
 ) {
   const visible = useSyncExternalStore(onVisibility, pageVisible, () => false);
   const mark = useWrite("mark-case-read", {
-    invalidates: [keys.lists("cases", { project_id: projectId }), keys.lists("unread-cases")],
+    invalidates: [
+      keys.lists("cases", { project_id: projectId }),
+      keys.lists("unread-cases"),
+      keys.lists("assignments"),
+    ],
   });
   const send = useEffectEvent((project_id: string, case_id: string, read_through: string) =>
     mark.mutate({ project_id, case_id, read_through }),

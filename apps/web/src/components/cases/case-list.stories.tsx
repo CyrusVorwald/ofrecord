@@ -93,6 +93,39 @@ export const EveryOpenRequirementOnAPhone: Story = {
   },
 };
 
+/** From 768 px the columns sit at one place down the list: number, title, stage, requirements, age. */
+export const AlignedColumns: Story = {
+  name: "Aligned columns",
+  globals: wide,
+  args: {
+    rows: [
+      caseRow(14, { summary: summary([legal]) }),
+      caseRow(9, { title: "Sentinel short", summary: summary([approval]) }),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const [first, second] = canvas.getAllByRole("link") as [HTMLElement, HTMLElement];
+    const left = (row: HTMLElement, text: RegExp) =>
+      within(row).getByText(text).getBoundingClientRect().left;
+    for (const text of [/^Case \d+$/, /^Sentinel (case title|short)/, /^Sentinel review stage$/]) {
+      await expect(left(first, text)).toBe(left(second, text));
+    }
+    await expect(left(first, /^Sentinel legal review$/)).toBe(left(second, /^Sentinel approval$/));
+    const age = (row: HTMLElement) => row.querySelector("time")?.getBoundingClientRect().right;
+    await expect(age(first)).toBe(age(second));
+  },
+};
+
+/** At 1280 px a case with one open requirement is one line, 36 px tall. */
+export const DenseRowWide: Story = {
+  name: "Dense row, wide",
+  globals: wide,
+  args: oneRow({ summary: summary([approval]) }),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link").getBoundingClientRect().height).toBeLessThanOrEqual(36);
+  },
+};
+
 /** A requirement the server says waits on the reader marks the row with the one accent. */
 export const WaitingOnYou: Story = {
   name: "Waiting on you",

@@ -16,6 +16,13 @@ const day = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
 });
 export const formatDate = (instant: string): string => day.format(new Date(instant));
+/** A day as a list's column says it, in UTC: "27 Sept". */
+const shortDay = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+export const formatShortDate = (instant: string): string => shortDay.format(new Date(instant));
 /** An instant with its offset, as the API reads one: its date part, then the rest. */
 const instant = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 /** `value` when it is an instant the API would read, a day the calendar has among what it asks. */

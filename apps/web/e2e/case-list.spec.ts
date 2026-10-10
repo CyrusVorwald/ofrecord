@@ -5,6 +5,7 @@ import { axe, phone } from "./support/page.ts";
 import { projectId } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
 import { signedInPage } from "./support/session.ts";
+import { inboxRow } from "./support/work.ts";
 
 // The case list and its Views against the running app. Each test sees its own cases alone by
 // searching for its marker, which the server finds in their titles.
@@ -327,7 +328,7 @@ test("the list and the inbox work with the keyboard alone", async ({
   await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}$`));
 
   await page.goto("/work");
-  await expect(page.getByRole("list", { name: "Waiting on you" })).toBeVisible();
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeVisible();
   await tabTo(async () => (await focused()).includes("Approval"));
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}\\?requirement=approval`));
@@ -368,7 +369,7 @@ test("the list and the inbox pass an accessibility scan", async ({ page, atAppro
   await expect(page.getByRole("list", { name: "Cases" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await page.goto("/work");
-  await expect(page.getByRole("list", { name: "Waiting on you" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Waiting on you" })).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
 

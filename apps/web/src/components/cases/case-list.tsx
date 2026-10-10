@@ -1,8 +1,7 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import type { caseGroups } from "@ofrecord/schemas/lists";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useLocation } from "@tanstack/react-router";
-import { Fragment } from "react";
+import { groupRuns, ListGroup, ListSkeleton } from "@/components/list-rows";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
@@ -54,42 +53,29 @@ export function CaseList({
     { primary: true },
   );
   const showProcess = group !== "process" && new Set(rows.map((row) => row.process_id)).size > 1;
-  const sections: { key: string; rows: CaseListItem[] }[] = [];
-  for (const row of shown) {
-    const key = groupOf(row);
-    const last = sections.at(-1);
-    if (last?.key === key) last.rows.push(row);
-    else sections.push({ key, rows: [row] });
-  }
 
   return (
     <>
-      {sections.map((section) => {
+      {groupRuns(shown, groupOf).map((section) => {
         const totals = groupTotals?.find((g) => g.key === section.key);
         return (
-          <Fragment key={section.key}>
-            {group !== "none" && (
-              <h2 className="border-b px-4 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">
-                {totals?.name}{" "}
-                <span className="tabular-nums">{totals?.total ?? section.rows.length}</span>
-              </h2>
-            )}
-            <ul
-              aria-label={group === "none" ? "Cases" : totals?.name}
-              className="flex flex-col divide-y border-b"
-            >
-              {section.rows.map((row) => (
-                <li key={row.id}>
-                  <CaseRow
-                    row={row}
-                    projectSlug={projectSlug}
-                    showProcess={showProcess}
-                    {...itemProps(row.id)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </Fragment>
+          <ListGroup
+            key={section.key}
+            name={group === "none" ? "Cases" : (totals?.name ?? "")}
+            titled={group !== "none"}
+            count={totals?.total ?? section.rows.length}
+          >
+            {section.rows.map((row) => (
+              <li key={row.id}>
+                <CaseRow
+                  row={row}
+                  projectSlug={projectSlug}
+                  showProcess={showProcess}
+                  {...itemProps(row.id)}
+                />
+              </li>
+            ))}
+          </ListGroup>
         );
       })}
       <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
@@ -98,16 +84,5 @@ export function CaseList({
 }
 
 export function CaseListSkeleton() {
-  return (
-    <ul aria-busy="true" className="flex flex-col divide-y border-b">
-      {[0, 1, 2, 3, 4].map((n) => (
-        <li key={n} className="flex items-center gap-3 px-4 py-2.5 md:py-2">
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-4 flex-1" />
-          <Skeleton className="h-4 w-72 max-md:hidden" />
-          <Skeleton className="h-4 w-8" />
-        </li>
-      ))}
-    </ul>
-  );
+  return <ListSkeleton rows={5} columns={["number", "title", "wide", "age"]} />;
 }

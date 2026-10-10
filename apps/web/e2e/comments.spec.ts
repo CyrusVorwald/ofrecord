@@ -7,7 +7,8 @@ import { sendWaitingNotices } from "./support/notices.ts";
 import { axe } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
-import { startPurchase } from "./support/purchase.ts";
+import { driveToReviews, startPurchase } from "./support/purchase.ts";
+import { commentsRow } from "./support/work.ts";
 
 // Comments on a case's History, between the admin and the requester, each on their own page: what
 // one posts shows on the other's page as it is posted, a reply nests under its comment, a deletion
@@ -254,12 +255,14 @@ test("a comment the requester has not read marks their case until they open it",
   page,
   person,
   signedIn,
+  origin,
 }) => {
   test.setTimeout(120_000);
   const admin = await person("admin");
   const run = marker();
   const requester = await signedIn("requester");
-  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  // At its reviews nothing waits on the requester, so My work lists the case under Comments.
+  const driven = await driveToReviews({ requester: requester.ctx, marker: run, baseURL: origin });
   try {
     // The admin answers the requester's own comment, which is not unread to them.
     const theirs = await api(requester.ctx).post<{ id: string }>("/api/v1/comments", {
@@ -282,11 +285,8 @@ test("a comment the requester has not read marks their case until they open it",
 
     // 2. My work lists it under Comments, the reply counted and their own comment not.
     await page.goto("/work");
-    const comments = page.getByRole("list", { name: "Comments" });
-    const unread = comments
-      .getByRole("link")
-      .filter({ hasText: new RegExp(`Case ${driven.caseNumber}(?!\\d)`) });
-    await expect(unread).toContainText("1 unread");
+    const unread = commentsRow(page, driven.caseNumber);
+    await expect(unread.getByRole("img", { name: "1 unread" })).toBeVisible();
     await expect(unread).toContainText("Avery Admin");
 
     // 3. Opening it shows "New" above the reply, and marks it read.

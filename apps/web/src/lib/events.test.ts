@@ -50,7 +50,12 @@ const caseChanged = [theCase, previews, projectCases, projectProcesses, everyRec
 const assignmentChanged = [...caseChanged, everyAssignmentList];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the unread counts the case list and My work show.
-const commentChanged = [theCase, projectCases, keys.lists("unread-cases")];
+const commentChanged = [
+  theCase,
+  projectCases,
+  keys.lists("unread-cases"),
+  keys.lists("assignments"),
+];
 
 const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
 

@@ -1,10 +1,10 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
+import { RowAge, rowLink, UnreadMark } from "@/components/list-rows";
 import { Overdue, WaitingOnYou } from "@/components/status";
-import { rowLink } from "@/components/tab-link";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
-import { caseStateLabels, formatAge, formatDate } from "@/lib/format";
+import { caseStateLabels } from "@/lib/format";
 
 /**
  * One case (product principle 1): its number and title, its process when the list holds several,
@@ -34,18 +34,16 @@ export function CaseRow({
       {...props}
       className={cn(
         rowLink,
-        "@container flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm md:py-2",
+        "@container flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm max-md:min-h-11 md:min-h-9",
       )}
     >
       <span className="relative w-22 shrink-0 text-muted-foreground tabular-nums">
         {/* In the row's gutter, so the dots line up down the list (Linear). */}
-        {row.unread_comments > 0 && (
-          <span
-            role="img"
-            aria-label="Unread comments"
-            className="absolute top-1/2 -left-3 size-2 -translate-y-1/2 rounded-full bg-brand"
-          />
-        )}
+        <UnreadMark
+          count={row.unread_comments}
+          label="Unread comments"
+          className="absolute top-1/2 -left-3 -translate-y-1/2"
+        />
         Case {row.number}
       </span>
       <span className="flex min-w-0 flex-1 items-baseline gap-2 @3xl:w-72 @3xl:flex-none">
@@ -62,13 +60,11 @@ export function CaseRow({
       <span className="max-w-1/3 shrink-0 truncate text-muted-foreground @max-3xl:empty:hidden @3xl:order-1 @3xl:w-24 @3xl:max-w-none">
         {summary.active_stages.map((stage) => stage.name).join(", ")}
       </span>
-      <time
-        dateTime={row.updated_at}
-        className="shrink-0 text-xs text-muted-foreground tabular-nums @3xl:order-last @3xl:w-8 @3xl:text-right"
-      >
-        <span aria-hidden>{formatAge(row.updated_at)}</span>
-        <span className="sr-only">Last changed {formatDate(row.updated_at)}</span>
-      </time>
+      <RowAge
+        at={row.updated_at}
+        label="Last changed"
+        className="@3xl:order-last @3xl:w-8 @3xl:text-right"
+      />
       {/* On a phone, one line: a requirement that does not fit it whole moves out of view, or ends in an ellipsis when it starts the line. */}
       <span className="relative flex max-h-5 w-full min-w-0 flex-wrap items-baseline gap-x-3 overflow-hidden text-muted-foreground @3xl:contents">
         {marks && <span className="flex items-baseline gap-1 @3xl:hidden">{marks}</span>}

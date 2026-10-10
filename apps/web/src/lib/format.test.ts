@@ -6,6 +6,7 @@ import {
   formatHours,
   formatInstant,
   formatShare,
+  formatShortDate,
   utcDay,
 } from "./format";
 
@@ -33,6 +34,8 @@ describe("what the client words itself", () => {
     // A policy's day is UTC's, whatever the reader's zone, and prints as itself.
     expect(utcDay(new Date("2026-05-03T23:30:00.000-02:00"))).toBe("2026-05-04");
     expect(formatDate("2026-05-04")).toBe("4 May 2026");
+    expect(formatShortDate("2026-05-03T23:30:00.000-02:00")).toBe("4 May");
+    expect(formatShortDate("2026-10-12T09:00:00.000Z")).toBe("12 Oct");
   });
 
   it("writes how long ago an instant was in the list's short form", () => {
