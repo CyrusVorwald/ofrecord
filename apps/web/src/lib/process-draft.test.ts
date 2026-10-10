@@ -342,6 +342,13 @@ describe("the process draft", () => {
     expect(other(["services", "software"])).toBeNull();
     expect(other({ not: ["services"] })).toBeNull();
     expect(other("-")).toBeNull();
+    expect(other([{ date: "2026-05-01" }])).toBeNull();
+    expect(other([{ op: "<", value: { date: "2026-05-01" } }])).toBeNull();
+    expect(other([{ from: 1, to: 2 }])).toBeNull();
+    expect(other([null])).toEqual([{ attribute: "category", op: "is", value: null }]);
+    expect(
+      conditionsOf({ ...legal, appliesWhen: { any: [legal.appliesWhen] } } as never),
+    ).toBeNull();
     const cleared = updateRequirement(purchase, "legal", { appliesWhen: undefined });
     expect(cleared.requirements[2]).not.toHaveProperty("appliesWhen");
     // A condition still being filled is sent as it stands, for the check to mark.

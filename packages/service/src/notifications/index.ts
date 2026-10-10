@@ -168,8 +168,9 @@ export async function noticeOpenedAssignments(
   const notices = input.opened.flatMap((o) => {
     const requirement = input.after.requirements.find((r) => r.id === o.requirementId);
     const returned = input.returning?.requirementIds.includes(o.requirementId) === true;
-    const kind: NoticeKind =
-      o.via === "reassigned" ? "reassigned" : returned ? "returned" : "assigned";
+    // A reassignment back to the pool asks its people as the pool does.
+    const reassigned = o.via === "reassigned" && o.assigneeActorId !== null;
+    const kind: NoticeKind = reassigned ? "reassigned" : returned ? "returned" : "assigned";
     const asked = input.before?.requirements.find((r) => r.id === o.requirementId)?.waitingOn;
     const sendAfter = input.sendAfterOf?.(o.requirementId);
     const detail =
@@ -189,7 +190,7 @@ export async function noticeOpenedAssignments(
           (o.via === "escalated") !== own.includes(actorId) &&
           actorId !== input.skipActorId &&
           !input.skipRecipient?.(o.id, actorId) &&
-          !(kind === "reassigned" && asked?.includes(actorId)),
+          !(o.via === "reassigned" && asked?.includes(actorId)),
       )
       .map((actorId) => ({
         kind,
@@ -218,7 +219,7 @@ export async function noticeOverdue(
   },
 ): Promise<number> {
   if (input.assignments.length === 0) return 0;
-  const loaded = await loadCase(ctx.tx, { caseId: input.caseId });
+  const loaded = await loadCase(ctx, { caseId: input.caseId });
   const requirement = evaluate(loaded.state, ctx.now).requirements.find(
     (r) => r.id === input.requirementId,
   );
@@ -326,7 +327,7 @@ async function assignmentDrop(
   if (!assignment) return { drop: "closed" };
   if (assignment.final_state) return { drop: "case_ended" };
   if (assignment.status !== "open") return { drop: "closed" };
-  const loaded = await loadCase(ctx.tx, { caseId: assignment.case_id });
+  const loaded = await loadCase(ctx, { caseId: assignment.case_id });
   const requirements = evaluate(loaded.state, ctx.now).requirements;
   const requirement = requirements.find((r) => r.id === assignment.requirement_id);
   const asked = recipientsOf(assignment.assignee_actor_id, requirement).includes(notice.actor_id);
@@ -348,6 +349,7 @@ async function assignmentDrop(
         ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
           ? { raised: requirement.changedBy.reason }
           : {}),
+        ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
         // A deadline from a fact names its day, which falls due at the midnight after it.
         ...(requirement.dueAt
           ? { dueAt: parseDay(requirement.dueOn) ?? new Date(requirement.dueAt) }
@@ -519,11 +521,7 @@ export const sendNotification = defineJobKind({
     if (commented && "drop" in commented) return drop(commented.drop);
     const failedOn =
       notice.kind === "job_failed" && notice.case_id
-        ? await noticeCase(
-            ctx.tx,
-            await loadCase(ctx.tx, { caseId: notice.case_id }),
-            notice.actor_id,
-          )
+        ? await noticeCase(ctx.tx, await loadCase(ctx, { caseId: notice.case_id }), notice.actor_id)
         : undefined;
     // An invited Member who signed in before the job ran is active and is still invited.
     const [recipient] = await membersIn(

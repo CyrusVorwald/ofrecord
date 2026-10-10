@@ -25,6 +25,8 @@ export const auditKinds = [
   "member.removed",
   "role.granted",
   "role.revoked",
+  "delegation.created",
+  "delegation.revoked",
   "project.created",
   "project.updated",
   "settings.changed",

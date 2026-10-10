@@ -58,18 +58,17 @@ const bindings: Record<string, () => void> = {
     expect(written.length).toBeGreaterThan(5);
     within(written as string[], schemas.channels)();
   },
-  // `strict` enforcement is Phase 2: the column allows it, no Phase 1 definition may name it.
-  enforcements: within(schemas.enforcements, stored.enforcements),
+  enforcements: same(schemas.enforcements, stored.enforcements),
   evidenceKinds: same(schemas.evidenceKinds, stored.evidenceKinds),
   finalStates: same(schemas.finalStates, stored.finalStates),
   historyCommands: same(schemas.historyCommands, stored.commands),
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
-  // Vetoes and conditional approval are Phase 2: the column allows them, no Phase 1 outcome names one.
-  outcomeEffects: within(schemas.outcomeEffects, stored.outcomeEffects),
+  outcomeEffects: same(schemas.outcomeEffects, stored.outcomeEffects),
   // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
   permissionNames: same(schemas.permissionNames, builtinRoles.Admin),
   renditionKinds: same(schemas.renditionKinds, stored.renditionKinds),
   requirementKinds: same(schemas.requirementKinds, stored.requirementKinds),
+  delegableKinds: same(schemas.delegableKinds, stored.delegableKinds),
   requirementOrigins: same(schemas.requirementOrigins, stored.requirementOrigins),
   // The column stores `blocked` and `ended` as `open` and `needs_reconfirmation` as `satisfied`
   // (the engine's `storedStatus`), so it holds the evaluation's statuses less those three.
@@ -100,6 +99,8 @@ const schemasOwned: Record<string, string> = {
   comparisons: "Part of the Process definition, stored as JSON under its own schema.",
   countedAttributeTypes:
     "The types the service holds to one value or makes several (`holdsOne` and Choices in records), which the web reads to offer Multiple values; nothing stores them.",
+  delegationStandings:
+    "Where a delegation stands now, which the engine derives on read from its dates; nothing stores it.",
   errorCodes:
     "The codes an error body carries; the service and the API type theirs by it, and nothing stores them.",
   eventTypes:

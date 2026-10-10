@@ -64,6 +64,8 @@ export const AuditDecision = DecisionRow.omit({ sentence: true, policy_versions:
     check_run_ids: z.array(z.string()).optional(),
     /** A Return's asks (A); absent when it carries none. */
     asks: z.array(StoredReturnAsk).optional(),
+    /** The Requirements of the Condition it created (2), the owner's first; absent when none. */
+    condition_requirement_ids: z.array(z.string()).optional(),
   })
   .strict();
 
@@ -276,12 +278,27 @@ const AuditProcessVersion = z.strictObject({
   process: IdName,
 });
 
+/**
+ * A term of the `list-cases` filter a package of several Cases was asked for by (2): the field as
+ * `list-cases` takes it, its value resolved, and the value as the case list names it.
+ */
+export const AuditFilterTerm = z.strictObject({
+  field: z.string(),
+  value: z.union([z.string(), z.boolean()]),
+  text: z.string(),
+});
+export type AuditFilterTerm = z.infer<typeof AuditFilterTerm>;
+
 export const AuditBundle = z.strictObject({
   schema_version: z.literal(AUDIT_BUNDLE_SCHEMA_VERSION),
   as_of: z.string(),
   organization: IdName,
   project: IdName,
-  filter: z.strictObject({ case_ids: z.tuple([z.string()]) }),
+  /** The Cases in the package's order, which is id order, and the filter that chose them, if one did. */
+  filter: z.strictObject({
+    case_ids: z.array(z.string()).min(1),
+    list_cases: z.array(AuditFilterTerm).optional(),
+  }),
   cases: z.array(AuditCase),
   actors: z.array(AuditActor),
   policy_versions: z.array(AuditPolicyVersion),

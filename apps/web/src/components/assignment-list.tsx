@@ -2,7 +2,8 @@ import type { AssignmentListItem, UnreadCaseRow } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
+import { ClaimButton } from "@/components/case/claim-button";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import {
   DueCell,
@@ -63,7 +64,9 @@ export interface Selection {
  * more than one is present. The cases with `comments` the reader has not read and nothing waiting
  * on them follow. Arrow keys or j and k move through the rows of both as one list, Enter opens a
  * row, and each Show more leaves focus on the first row it reads. With a `selection`, an
- * assignment's row chooses it rather than opening its case.
+ * assignment's row chooses it rather than opening its case. A delegator's row the reader may decide
+ * for them (2) names whose it is beside the title; Take on a pool's row, reached by Tab from it,
+ * announces whom the case waits on.
  */
 export function AssignmentList({
   rows: shown,
@@ -77,6 +80,8 @@ export function AssignmentList({
   selection?: Selection | undefined;
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
+  const nameOf = useActorNames();
+  const [announcement, setAnnouncement] = useState("");
   const target = (row: AssignmentListItem): RowTarget =>
     selection
       ? { to: ".", search: selectionOf(row), replace: true, resetScroll: false }
@@ -138,6 +143,9 @@ export function AssignmentList({
                     number={row.case_number}
                     title={row.case_title}
                     project={projectName(projects, row)}
+                    onBehalfOf={
+                      row.on_behalf_of ? `For ${nameOf(row.on_behalf_of) ?? "Unknown"}` : undefined
+                    }
                     ask={row.ask ?? row.requirement_name}
                     fact={
                       fact && (
@@ -156,6 +164,21 @@ export function AssignmentList({
                       />
                     }
                     age={<RowAge at={row.since} label="Waiting since" className={cells.age} />}
+                    action={
+                      row.claimable && (
+                        <ClaimButton
+                          projectId={row.project_id}
+                          caseId={row.case_id}
+                          requirementId={row.requirement_id}
+                          tabIndex={itemProps(row.id).tabIndex}
+                          size="sm"
+                          onDone={(result) => {
+                            setAnnouncement(result.evaluation.headline ?? "");
+                            focusFirstLoaded();
+                          }}
+                        />
+                      )
+                    }
                   />
                 );
               })}
@@ -164,6 +187,9 @@ export function AssignmentList({
           <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
         </section>
       )}
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       {comments && (
         <UnreadCases {...comments} projects={projects} item={itemProps} onMore={focusFirstLoaded} />
       )}
@@ -281,7 +307,7 @@ const cells = {
   age: "w-8 text-right max-md:order-4 max-md:w-auto",
 };
 
-/** A row of My work, its columns in `cells`' places. */
+/** A row of My work, its columns in `cells`' places, then `action` beside its link. */
 function WorkRow({
   id,
   link,
@@ -289,10 +315,12 @@ function WorkRow({
   number,
   title,
   project,
+  onBehalfOf,
   ask,
   fact,
   due,
   age,
+  action,
 }: {
   id: string;
   link: RowTarget & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
@@ -300,17 +328,23 @@ function WorkRow({
   number: number;
   title: string;
   project?: string | undefined;
+  /** Whose the row is, on a delegator's (2). */
+  onBehalfOf?: string | undefined;
   ask: string;
   fact?: ReactNode;
   due: ReactNode;
   age: ReactNode;
+  action?: ReactNode;
 }) {
   return (
-    <li>
+    <li className={action ? "flex items-center gap-2 pr-4" : undefined}>
       <Link
         {...link}
         id={id}
-        className={cn(rowLine, "@container flex-wrap gap-y-0.5 max-md:gap-x-2 md:flex-nowrap")}
+        className={cn(
+          rowLine,
+          "@container min-w-0 flex-1 flex-wrap gap-y-0.5 max-md:gap-x-2 md:flex-nowrap",
+        )}
       >
         <UnreadMark count={unread} className={cells.mark} />
         <span className={cells.number}>
@@ -322,6 +356,7 @@ function WorkRow({
         </span>
         <span className={cells.title}>
           <span className="min-w-0 truncate font-medium">{title}</span>
+          {onBehalfOf && <span className="shrink-0 font-medium">{onBehalfOf}</span>}
           {project && <span className="shrink-0 text-muted-foreground">{project}</span>}
         </span>
         <span className={cells.ask}>{ask}</span>
@@ -331,6 +366,7 @@ function WorkRow({
         {/* On a phone, the end of the first line. */}
         <span aria-hidden className="order-4 basis-full md:hidden" />
       </Link>
+      {action}
     </li>
   );
 }

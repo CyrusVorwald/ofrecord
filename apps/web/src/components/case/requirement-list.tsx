@@ -70,7 +70,7 @@ function RequirementRow({
       )}
     >
       <span className="flex items-center gap-2">
-        <span className={cn("min-w-0 flex-1 truncate", !quiet && "font-medium")}>
+        <span className={cn("min-w-0 flex-1 text-pretty", !quiet && "font-medium")}>
           {requirement.name}
         </span>
         {mine && <WaitingOnYou />}

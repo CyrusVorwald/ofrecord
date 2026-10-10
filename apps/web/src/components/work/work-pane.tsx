@@ -1,7 +1,7 @@
 import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
-import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { HEADING_FACTS } from "@/components/case/case-view";
@@ -128,11 +128,18 @@ function Read({ options }: { options: ReturnType<typeof caseOptions> }) {
   return null;
 }
 
-/** A query's state as the cache holds it, heard without asking for it. */
+/**
+ * A query's state as the cache holds it, heard without asking for it: only its own changes, so a
+ * query another component adds while rendering, as a decision's dry run, updates nothing here.
+ */
 function useCachedState<T>(queryKey: QueryKey) {
   const queryClient = useQueryClient();
+  const hash = hashKey(queryKey);
   return useSyncExternalStore(
-    (onChange) => queryClient.getQueryCache().subscribe(onChange),
+    (onChange) =>
+      queryClient.getQueryCache().subscribe((event) => {
+        if (event.query.queryHash === hash) onChange();
+      }),
     () => queryClient.getQueryState<T>(queryKey),
     () => undefined,
   );

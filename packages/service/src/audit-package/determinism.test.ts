@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical } from "@ofrecord/engine";
+import { byCodeUnit, canonical } from "@ofrecord/engine";
 import { pdfTextOf } from "@ofrecord/ports/testing";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
@@ -9,7 +9,7 @@ import { loadCase } from "../cases/load-state.ts";
 import { rows } from "../session/index.ts";
 import { type AuditScenario, auditScenario, readZip } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { buildBundle } from "./bundle.ts";
+import { buildBundle, packageBundle } from "./bundle.ts";
 import { assemblePackage } from "./job.ts";
 
 /**
@@ -35,6 +35,8 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
       pdfRenderer: h.ports.staticPdf,
     });
+
+  type Assembled = Awaited<ReturnType<typeof assemble>>;
 
   beforeAll(async () => {
     h = await createHarness();
@@ -102,6 +104,48 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(a.status).toBe("ready");
     expect(b.package_hash).toBe(a.package_hash);
     expect(b.file_id).toBe(a.file_id);
+  });
+
+  it("gives a package of two cases the same bytes twice, whichever order they were named in", async () => {
+    const other = (await h.purchaseToApproval({ vendor: "Tailspin Toys" })).case.id;
+    h.clock.advance(MINUTE);
+    const at = h.clock.now();
+    const pair = [s.caseId, other].sort(byCodeUnit);
+    const ask = (case_ids: string[]) =>
+      h.run<{ id: string }>("generate-cases-audit-package", "admin", {
+        project_id: s.projectId,
+        case_ids,
+        as_of: at.toISOString(),
+      });
+    const asked = [await ask(pair), await ask(pair.toReversed())];
+    await h.drain();
+    const [a, b] = await Promise.all(
+      asked.map((p) =>
+        h.run<{ status: string; package_hash: string; file_id: string }>(
+          "get-audit-package",
+          "admin",
+          { project_id: s.projectId, audit_package_id: p.id },
+        ),
+      ),
+    );
+    expect(a?.status).toBe("ready");
+    expect(b?.package_hash).toBe(a?.package_hash);
+    expect(b?.file_id).toBe(a?.file_id);
+
+    // Built twice from each case's bundle, every file agrees, the PDF's text layer too.
+    const twice = await Promise.all(
+      [1, 2].map(async () =>
+        assemble(packageBundle(await Promise.all(pair.map((id) => bundleAt(id, at))), null), at),
+      ),
+    );
+    const [first, second] = twice as [Assembled, Assembled];
+    expect(JSON.parse(first.packageJson).cases.map((c: { id: string }) => c.id)).toEqual(pair);
+    expect(second.packageJson).toBe(first.packageJson);
+    expect(second.csv).toEqual(first.csv);
+    expect(second.html).toBe(first.html);
+    expect(await pdfTextOf(second.pdf as Uint8Array)).toEqual(
+      await pdfTextOf(first.pdf as Uint8Array),
+    );
   });
 
   it("shows nothing after the as-of time: later commands, closes, supersessions, deletions, and the end", async () => {
@@ -416,7 +460,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     h.clock.advance(5 * MINUTE);
     const asOf = new Date(base.getTime() + 90_000);
     const loaded = await h.sql("admin", (tx) =>
-      loadCase(tx, { caseId, projectId: s.projectId, asOf }),
+      loadCase({ tx, now: asOf }, { caseId, projectId: s.projectId, asOf }),
     );
     expect(loaded.state.lastSequence).toBe(3);
     // The state holds the second entry too, though it was recorded after the instant.

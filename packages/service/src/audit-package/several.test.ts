@@ -1,0 +1,299 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { byCodeUnit, formatInstant } from "@ofrecord/engine";
+import { pdfTextOf } from "@ofrecord/ports/testing";
+import { AuditBundle, type getAuditPackage } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { z } from "zod";
+import { eventsAfter } from "../events.ts";
+import { type BoundSession, rows } from "../session/index.ts";
+import { readZip, unresolvedIds, uuidsIn } from "../testing/audit-scenario.ts";
+import {
+  createHarness,
+  failure,
+  type Harness,
+  hasDatabase,
+  isNotFound,
+  type Person,
+  untilWaiting,
+} from "../testing/harness.ts";
+
+type PackageRow = z.infer<typeof getAuditPackage.output>;
+
+const MINUTE = 60_000;
+
+/**
+ * An Audit package over several Cases of one Project (docs/audit-package.md, Inputs; core depth
+ * plan, C7b): named by id or by a `list-cases` filter, read Case by Case in id order, and read by
+ * its requester and the holders of read_all only.
+ */
+describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
+  let h: Harness;
+  let projectId: string;
+  let processId: string;
+  /** Two of the requester's cases, in id order, the second started a minute after the first. */
+  let mine: { id: string; number: number; started: Date; record_id: string }[];
+  /** A case the Admin started, which the requester does not read. */
+  let theirs: string;
+
+  const ask = (input: Record<string, unknown>, person: Person = "requester") =>
+    h.run<PackageRow>("generate-cases-audit-package", person, { project_id: projectId, ...input });
+  const get = (id: string, person: Person = "requester") =>
+    h.run<PackageRow>("get-audit-package", person, { project_id: projectId, audit_package_id: id });
+  const filesOf = async (row: PackageRow) => {
+    const [file] = await h.sql("admin", (tx) =>
+      rows<{ storage_key: string }>(
+        tx,
+        sql`SELECT storage_key FROM files WHERE id = ${row.file_id}`,
+      ),
+    );
+    const zip = h.ports.storage.objects.get(file?.storage_key ?? "")?.bytes;
+    if (!zip) throw new Error("The package is not in storage.");
+    return new Map(readZip(zip).map((e) => [e.path, e.data]));
+  };
+  const text = (data: Uint8Array | undefined) => new TextDecoder().decode(data);
+
+  beforeAll(async () => {
+    h = await createHarness();
+    const installed = await h.installPurchaseRequest();
+    projectId = installed.projectId;
+    processId = installed.processId;
+    // The requester may generate a package but reads only their own cases.
+    const roleId = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
+            VALUES (${roleId}, ${h.organization.organizationId}, 'Package requester',
+                    ARRAY['project.read', 'project.audit_package.generate']::text[], ${h.people.admin.id})`,
+      ),
+    );
+    await h.grantRole("requester", "Package requester");
+    await h.grantRole("approver", "Viewer");
+    const started = [];
+    for (const vendor of ["Northwind Traders", "Contoso"]) {
+      const c = (await h.startPurchase({ amount: "300", vendor })).case;
+      started.push({ ...c, started: new Date(c.started_at) });
+      h.clock.advance(MINUTE);
+    }
+    mine = started.sort((a, b) => byCodeUnit(a.id, b.id));
+    theirs = (await h.startPurchase({ amount: "300", vendor: "Fabrikam", by: "admin" })).case.id;
+    h.clock.advance(MINUTE);
+    await h.drain();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("packages two cases by id, read in id order, under a combined cover and index, with no raw id in its text", async () => {
+    const asked = await ask({ case_ids: [mine[1]?.id, mine[0]?.id] });
+    expect(asked).toMatchObject({ case_id: null, status: "queued" });
+    await h.drain();
+    const ready = await get(asked.id);
+    const [project] = await h.sql("admin", (tx) =>
+      rows<{ slug: string }>(tx, sql`SELECT slug FROM projects WHERE id = ${projectId}`),
+    );
+    const stamp = new Date(ready.as_of).toISOString().slice(0, 19).replace("T", "-");
+    expect(ready).toMatchObject({
+      status: "ready",
+      file: { original_name: `project-${project?.slug}-audit-${stamp.replaceAll(":", "")}.zip` },
+    });
+    const files = await filesOf(ready);
+    const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
+    const ids = mine.map((c) => c.id);
+    expect(bundle.cases.map((c) => c.id)).toEqual(ids);
+    expect(bundle.filter).toEqual({ case_ids: ids });
+    expect(unresolvedIds(bundle)).toEqual([]);
+    expect(text(files.get("csv/cases.csv")).trim().split("\r\n")).toHaveLength(3);
+
+    const html = h.ports.staticPdf.lastHtml ?? "";
+    expect(uuidsIn(html)).toEqual([]);
+    const pdf = (await pdfTextOf(files.get("package.pdf") as Uint8Array)).join(" ");
+    expect(uuidsIn(pdf)).toEqual([]);
+    const [first, second] = mine;
+    expect(html).toContain(`<title>Audit package, ${bundle.project.name}, 2 cases</title>`);
+    expect(html).toContain("<dt>Chosen</dt><dd>By case number</dd>");
+    expect(html).toContain("<h2>Index</h2>");
+    // Each case's sections in id order, each heading led by its number, and Integrity once.
+    const headings = [...html.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
+    expect(headings.slice(0, 3)).toEqual([
+      "Index",
+      `Case ${first?.number} · 2. Summary`,
+      `Case ${first?.number} · 3. Timeline`,
+    ]);
+    expect(headings.indexOf(`Case ${second?.number} · 2. Summary`)).toBeGreaterThan(
+      headings.indexOf(`Case ${first?.number} · 10. Shares and comments`),
+    );
+    expect(headings.at(-1)).toBe("11. Integrity");
+    expect(headings.filter((t) => t?.endsWith("Integrity"))).toHaveLength(1);
+  });
+
+  it("resolves a filter when asked, and records each term with what it names", async () => {
+    const asked = await ask({ filter: { process_id: processId, final_state: "active" } }, "admin");
+    await h.drain();
+    const files = await filesOf(await get(asked.id, "admin"));
+    const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
+    expect(bundle.filter.list_cases).toEqual([
+      { field: "process_id", value: processId, text: "Purchase request" },
+      { field: "final_state", value: "active", text: "Active" },
+    ]);
+    expect(unresolvedIds(bundle)).toEqual([]);
+    expect(h.ports.staticPdf.lastHtml).toContain("Process: Purchase request<br>State: Active");
+
+    expect((await failure(ask({ filter: { final_state: "rejected" } }, "admin"))).message).toBe(
+      "No cases match this filter.",
+    );
+    expect(
+      (await failure(ask({ case_ids: [theirs], filter: { final_state: "active" } }, "admin")))
+        .message,
+    ).toBe("Name the cases or a filter, not both.");
+    expect((await failure(ask({}))).message).toBe("Name the cases or a filter.");
+  });
+
+  it("gives one case asked for by id on either path the same package", async () => {
+    const at = { as_of: new Date(h.clock.now()).toISOString() };
+    const one = await h.run<PackageRow>("generate-audit-package", "requester", {
+      project_id: projectId,
+      case_id: mine[0]?.id,
+      ...at,
+    });
+    const several = await ask({ case_ids: [mine[0]?.id], ...at });
+    await h.drain();
+    const [a, b] = [await get(one.id), await get(several.id)];
+    expect(b).toMatchObject({
+      case_id: mine[0]?.id,
+      package_hash: a.package_hash,
+      file_id: a.file_id,
+    });
+  });
+
+  it("names a filter's record by its object, and prints the filter on a one-case cover", async () => {
+    const recordId = mine[0]?.record_id;
+    const asked = await ask({ filter: { party_record_id: recordId } });
+    expect(asked.case_id).toBe(mine[0]?.id);
+    await h.drain();
+    const files = await filesOf(await get(asked.id));
+    const bundle = AuditBundle.parse(JSON.parse(text(files.get("package.json"))));
+    const [object] = await h.sql("admin", (tx) =>
+      rows<{ name: string }>(
+        tx,
+        sql`SELECT o.name FROM records r JOIN objects o ON o.id = r.object_id WHERE r.id = ${recordId}`,
+      ),
+    );
+    const term = `${object?.name}: ${bundle.cases[0]?.record.display_name}`;
+    expect(bundle.filter.list_cases).toEqual([
+      { field: "party_record_id", value: recordId, text: term },
+    ]);
+    expect(h.ports.staticPdf.lastHtml).toContain(`<dt>Chosen</dt><dd>${term}</dd>`);
+  });
+
+  it("a requester without read_all reads their own package and no other", async () => {
+    const own = await ask({ case_ids: mine.map((c) => c.id) });
+    const admins = await ask({ case_ids: mine.map((c) => c.id) }, "admin");
+    await h.drain();
+    expect((await get(own.id)).status).toBe("ready");
+    // A package of several is read by its requester and holders of read_all, not by the readers of its cases.
+    await expect(get(admins.id)).rejects.toSatisfy(isNotFound);
+    expect((await get(admins.id, "approver")).status).toBe("ready");
+    expect((await get(own.id, "approver")).status).toBe("ready");
+    const listed = await h.run<{ items: PackageRow[] }>("list-audit-packages", "requester", {
+      project_id: projectId,
+      limit: 200,
+    });
+    expect(listed.items.map((p) => p.id)).toContain(own.id);
+    expect(listed.items.map((p) => p.id)).not.toContain(admins.id);
+  });
+
+  it("refuses a named case the requester cannot read as not found", async () => {
+    await expect(ask({ case_ids: [mine[0]?.id, theirs] })).rejects.toSatisfy(isNotFound);
+  });
+
+  it("refuses an as_of before a named case started, naming it", async () => {
+    const [first, second] = mine.toSorted((a, b) => a.started.getTime() - b.started.getTime());
+    const between = new Date((first?.started.getTime() ?? 0) + 1000);
+    expect(
+      (await failure(ask({ case_ids: mine.map((c) => c.id), as_of: between.toISOString() })))
+        .message,
+    ).toBe(
+      `Choose a time after Case ${second?.number} started on ${formatInstant(second?.started as Date)}.`,
+    );
+  });
+
+  it("reads each case in its own transaction, so a case read earlier is not locked while a later one waits", async () => {
+    const [first, second] = mine;
+    // Asked before the writer takes its lock, since the request reads the cases.
+    const asked = await ask({ case_ids: mine.map((c) => c.id) }, "admin");
+    const held = Promise.withResolvers<void>();
+    const isLocked = Promise.withResolvers<void>();
+    // A writer holds the later case, so the job waits on it after reading the earlier one.
+    const holding = h.sql("admin", async (tx) => {
+      await tx.execute(sql`SELECT 1 FROM cases WHERE id = ${second?.id} FOR UPDATE`);
+      isLocked.resolve();
+      await held.promise;
+    });
+    await isLocked.promise;
+    const job = h.drain();
+    await untilWaiting(h, sql`wait_event_type = 'Lock'`);
+    const earlier = await h
+      .sql("admin", (tx) =>
+        tx.execute(sql`SELECT 1 FROM cases WHERE id = ${first?.id} FOR UPDATE NOWAIT`),
+      )
+      .then(
+        () => "free",
+        (e: unknown) => String((e as { cause?: { code?: string } }).cause?.code ?? e),
+      );
+    held.resolve();
+    await Promise.all([holding, job]);
+    expect(earlier).toBe("free");
+    expect((await get(asked.id, "admin")).status).toBe("ready");
+  });
+
+  it("lists in each case's Actors the names that case's decisions recorded", async () => {
+    const before = await h.purchaseToApproval();
+    const restore = await h.updateActor(h.people.reviewer.id, { display_name: "Rowan Reed" });
+    const after = await h.purchaseToApproval();
+    await ask({ case_ids: [before.case.id, after.case.id] });
+    await h.drain();
+    const html = h.ports.staticPdf.lastHtml ?? "";
+    const actorsOf = (number: number) =>
+      html.match(new RegExp(`<h2>Case ${number} · 7\\. Actors</h2>[\\s\\S]*?</section>`))?.[0];
+    expect(actorsOf(before.case.number)).toContain(
+      "<tr><td>Rowan Reed</td><td>Rowan Reviewer</td>",
+    );
+    expect(actorsOf(after.case.number)).toContain("<tr><td>Rowan Reed</td><td>Same</td>");
+    await restore();
+  });
+
+  it("shows a package of several's events to its readers only", async () => {
+    const ids = mine.map((c) => c.id);
+    const ready = await ask({ case_ids: ids });
+    await h.drain();
+    const failing = await ask({ case_ids: ids });
+    await h.revokeGrants("requester", { role: "Package requester" });
+    await h.drain();
+    await h.grantRole("requester", "Package requester");
+    // A Member of the Project who reads none of its cases.
+    const member = await h.addMember("sam", "Sam Sample", "Package requester");
+    const eventsOf = async ({ session }: { session: BoundSession }) =>
+      (await eventsAfter(h.db, session, null))
+        .filter((e) => [ready.id, failing.id].includes(e.message.subject_id))
+        .map((e) => e.message.type);
+    expect(await eventsOf(h.caller("requester"))).toEqual([
+      "audit_package.generated",
+      "audit_package.failed",
+    ]);
+    expect(await eventsOf(member)).toEqual([]);
+  });
+
+  // Last, since it adds a hundred cases.
+  it("refuses a filter that matches more than 100 cases", async () => {
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO cases SELECT (jsonb_populate_record(NULL::cases, to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'number', 1000 + g))).*
+              FROM cases c, generate_series(1, 101) g WHERE c.id = ${theirs}`,
+      ),
+    );
+    expect((await failure(ask({ filter: { process_id: processId } }, "admin"))).message).toBe(
+      "A package covers at most 100 cases. Narrow the filter.",
+    );
+  });
+});

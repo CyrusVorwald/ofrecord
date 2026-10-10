@@ -3,6 +3,7 @@ import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   AuditBundle,
   type AuditCase,
+  type AuditFilterTerm,
   type AuditRequirement,
   type FinalState,
   type FormSchema,
@@ -68,6 +69,21 @@ function compareBy<T>(...keys: ((item: T) => string | number | null | undefined)
     return 0;
   };
 }
+
+/** The orders a bundle keeps its Actors, Policy versions, and Process versions in. */
+const byActorName = compareBy<{ display_name: string; id: string }>(
+  (a) => a.display_name,
+  (a) => a.id,
+);
+const byPolicyVersion = compareBy<{ policy: { name: string }; version_number: number; id: string }>(
+  (v) => v.policy.name,
+  (v) => v.version_number,
+  (v) => v.id,
+);
+const byVersion = compareBy<{ version_number: number; id: string }>(
+  (v) => v.version_number,
+  (v) => v.id,
+);
 
 const iso = (d: Date | string | null | undefined): string | null =>
   d === null || d === undefined ? null : typeof d === "string" ? d : d.toISOString();
@@ -169,12 +185,7 @@ async function bundleHistory(tx: Tx, loaded: LoadedCase) {
     sql`SELECT id, process_id, version_number, definition, definition_schema_version, verification_report, source, created_by_actor_id AS saved_by_actor_id, created_at
           FROM process_versions WHERE id = ANY(${uuidArray(versionIds)})`,
   );
-  processVersionRows.sort(
-    compareBy(
-      (v) => v.version_number,
-      (v) => v.id,
-    ),
-  );
+  processVersionRows.sort(byVersion);
   const definitions = new Map(
     processVersionRows.map((v) => [v.id, ProcessDefinition.parse(v.definition)]),
   );
@@ -485,43 +496,38 @@ async function bundleActors(
       id: a.id,
       display_name: a.display_name,
       kind: a.kind,
-      display_name_snapshots: [
-        ...new Set(
-          context.decisions
-            .filter((d) => d.actor_id === a.id && d.actor_display_name_snapshot !== a.display_name)
-            .map((d) => d.actor_display_name_snapshot),
-        ),
-      ].sort(byCodeUnit),
+      display_name_snapshots: namesRecorded(context.decisions, a),
       organization: { id: context.organization.id, name: context.organization.name },
       roles_as_of: [
         ...new Set(roleRows.filter((r) => r.actor_id === a.id).map((r) => r.name)),
       ].sort(byCodeUnit),
     }))
-    .sort(
-      compareBy(
-        (a) => a.display_name,
-        (a) => a.id,
-      ),
-    );
+    .sort(byActorName);
 }
 
+/** The names other than its own that an Actor's Decisions recorded, once each. */
+export const namesRecorded = (
+  decisions: readonly { actor_id: string; actor_display_name_snapshot: string }[],
+  a: { id: string; display_name: string },
+): string[] =>
+  [
+    ...new Set(
+      decisions
+        .filter((d) => d.actor_id === a.id && d.actor_display_name_snapshot !== a.display_name)
+        .map((d) => d.actor_display_name_snapshot),
+    ),
+  ].sort(byCodeUnit);
+
 /** The Policy versions a Decision or an entry cited by the instant, once each. */
-async function bundlePolicyVersions(
+function bundlePolicyVersions(
   tx: Tx,
   decisions: readonly { policy_version_ids: string[] }[],
   history: History,
 ) {
-  const policyVersions = await citedVersions(tx, [
+  return citedVersions(tx, [
     ...decisions.flatMap((d) => d.policy_version_ids),
     ...history.flatMap((h) => h.policy_version_ids),
   ]);
-  return policyVersions.sort(
-    compareBy(
-      (v) => v.policy_name,
-      (v) => v.version_number,
-      (v) => v.id,
-    ),
-  );
 }
 
 /** Each migration by the instant: the versions it moved between and what it changed. */
@@ -684,12 +690,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   await lockForRead(tx, input);
 
   const asOf = input.asOf;
-  const loaded = await loadCase(tx, {
-    caseId: input.caseId,
-    projectId: input.projectId,
-    asOf,
-    withHistory: true,
-  });
+  const loaded = await loadCase({ tx, now: asOf }, { ...input, withHistory: true });
   const row = loaded.row;
   const lastSequence = loaded.state.lastSequence;
   const { organization, project, process, object } = await loadHeading(
@@ -710,9 +711,16 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     case_requirement_id: loaded.requirementRowIds.get(r.id) ?? null,
   }));
 
-  // Decisions, with the deadline each met or missed.
+  // Decisions, with the deadline each met or missed and the Requirements of a Condition set (2).
+  const setBy = (id: string) =>
+    loaded.state.changes.flatMap((c) =>
+      c.kind === "added" && c.origin === "condition" && c.decisionId === id
+        ? [c.requirementId]
+        : [],
+    );
   const decisions = (await decisionsAsOf(tx, row.id, lastSequence)).map((d) => ({
     ...d,
+    ...(setBy(d.id).length ? { condition_requirement_ids: setBy(d.id) } : {}),
     deadline_met:
       d.due_at_snapshot == null
         ? null
@@ -823,10 +831,17 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     filter: { case_ids: [row.id] },
     cases: [caseItem],
     actors,
-    policy_versions: policyVersions.map(({ policy_name, policy_slug, policy_citation, ...v }) => ({
-      ...v,
-      policy: { id: v.policy_id, name: policy_name, slug: policy_slug, citation: policy_citation },
-    })),
+    policy_versions: policyVersions
+      .map(({ policy_name, policy_slug, policy_citation, ...v }) => ({
+        ...v,
+        policy: {
+          id: v.policy_id,
+          name: policy_name,
+          slug: policy_slug,
+          citation: policy_citation,
+        },
+      }))
+      .sort(byPolicyVersion),
     process_versions: processVersionRows.map((v) => ({
       ...v,
       process: { id: process.id, name: process.name },
@@ -834,4 +849,41 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   };
   // Wire values throughout (ISO strings for instants), then the one shape the package promises.
   return AuditBundle.parse(serialize(bundle));
+}
+
+/**
+ * The bundle of a package of several Cases from each Case's own (docs/audit-package.md, JSON): the
+ * Cases in the order given, which is id order, and each Actor, Policy version, and Process version
+ * once, in the orders one Case's bundle keeps them in, an Actor with every name its Decisions
+ * recorded. One Case asked for by id is its own bundle, unchanged.
+ */
+export function packageBundle(
+  bundles: AuditBundle[],
+  terms: AuditFilterTerm[] | null,
+): AuditBundle {
+  const [first] = bundles;
+  if (!first) throw new Error("A package names at least one case.");
+  if (bundles.length === 1 && !terms) return first;
+  const once = <T extends { id: string }>(pick: (b: AuditBundle) => T[]) => [
+    ...new Map(bundles.flatMap(pick).map((item) => [item.id, item])).values(),
+  ];
+  const snapshots = new Map<string, Set<string>>();
+  for (const a of bundles.flatMap((b) => b.actors))
+    snapshots.set(a.id, new Set([...(snapshots.get(a.id) ?? []), ...a.display_name_snapshots]));
+  return {
+    ...first,
+    filter: {
+      case_ids: bundles.flatMap((b) => b.filter.case_ids),
+      ...(terms ? { list_cases: terms } : {}),
+    },
+    cases: bundles.flatMap((b) => b.cases),
+    actors: once((b) => b.actors)
+      .map((a) => ({
+        ...a,
+        display_name_snapshots: [...(snapshots.get(a.id) ?? [])].sort(byCodeUnit),
+      }))
+      .sort(byActorName),
+    policy_versions: once((b) => b.policy_versions).sort(byPolicyVersion),
+    process_versions: once((b) => b.process_versions).sort(byVersion),
+  };
 }

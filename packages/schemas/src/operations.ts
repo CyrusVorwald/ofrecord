@@ -321,11 +321,25 @@ export const operations = {
     permissions: ["project.waive"],
     tier: 4,
   },
+  "override-veto": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/override-veto",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.override"],
+    tier: 4,
+  },
   reassign: {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/reassign",
     pathFields: ["project_id", "case_id"],
     permissions: ["project.assignments.manage"],
+    tier: 2,
+  },
+  "claim-assignment": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/claim-assignment",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.assignments.complete"],
     tier: 2,
   },
   "reopen-requirement": {
@@ -409,6 +423,26 @@ export const operations = {
     path: "/assignments/{assignment_id}",
     pathFields: ["assignment_id"],
     permissions: ["project.read"],
+  },
+  "list-delegations": {
+    method: "GET",
+    path: "/delegations",
+    pathFields: [],
+    permissions: [],
+  },
+  delegate: {
+    method: "POST",
+    path: "/projects/{project_id}/delegations",
+    pathFields: ["project_id"],
+    permissions: ["project.assignments.complete"],
+    confirmation: "Delegate these decisions.",
+  },
+  "revoke-delegation": {
+    method: "POST",
+    path: "/projects/{project_id}/delegations/{delegation_id}/revoke",
+    pathFields: ["project_id", "delegation_id"],
+    permissions: ["project.read"],
+    confirmation: "Revoke this delegation.",
   },
   "list-forms": {
     method: "GET",
@@ -674,6 +708,12 @@ export const operations = {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/audit-packages",
     pathFields: ["project_id", "case_id"],
+    permissions: ["project.audit_package.generate"],
+  },
+  "generate-cases-audit-package": {
+    method: "POST",
+    path: "/projects/{project_id}/audit-packages",
+    pathFields: ["project_id"],
     permissions: ["project.audit_package.generate"],
   },
   "get-audit-package": {

@@ -13,7 +13,9 @@
               "assignee",
               "project.write",
               "system",
-              "check"
+              "check",
+              "override",
+              "delegation"
             ],
             "type": "string"
           },
@@ -26,11 +28,20 @@
           "name": {
             "type": "string"
           },
+          "onBehalfOf": {
+            "type": "string"
+          },
           "outcomes": {
             "items": {
               "type": "string"
             },
             "type": "array"
+          },
+          "release": {
+            "enum": [
+              true
+            ],
+            "type": "boolean"
           },
           "requirementId": {
             "type": "string"
@@ -104,6 +115,92 @@
         ],
         "type": "object"
       },
+      "Applicability": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "all": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attribute": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "is": {
+                          "$ref": "#/components/schemas/UnaryTests"
+                        }
+                      },
+                      "required": [
+                        "attribute",
+                        "is"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Applicability"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "all"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "any": {
+                "items": {
+                  "$ref": "#/components/schemas/Applicability"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "any"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "not": {
+                "$ref": "#/components/schemas/Applicability"
+              }
+            },
+            "required": [
+              "not"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "is": {
+                "$ref": "#/components/schemas/UnaryTests"
+              },
+              "table": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "table",
+              "is"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "AssignmentListItem": {
         "properties": {
           "ask": {
@@ -135,6 +232,9 @@
           },
           "case_title": {
             "type": "string"
+          },
+          "claimable": {
+            "type": "boolean"
           },
           "completed_by_history_id": {
             "type": [
@@ -180,6 +280,12 @@
           },
           "id": {
             "type": "string"
+          },
+          "on_behalf_of": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "overdue": {
             "type": "boolean"
@@ -244,7 +350,9 @@
           "since",
           "due_sentence",
           "due_soon",
-          "unread_comments"
+          "unread_comments",
+          "claimable",
+          "on_behalf_of"
         ],
         "type": "object"
       },
@@ -507,7 +615,10 @@
             "type": "string"
           },
           "case_id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "created_at": {
             "type": "string"
@@ -2295,6 +2406,219 @@
         ],
         "type": "object"
       },
+      "ConditionEvaluation": {
+        "properties": {
+          "blocks": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "milestone": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "milestone"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "closure": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "closure"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirementId": {
+            "type": "string"
+          },
+          "sentence": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "met",
+              "withdrawn",
+              "ended"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "verifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "requirementId",
+          "owner",
+          "verifier",
+          "blocks",
+          "status",
+          "sentence"
+        ],
+        "type": "object"
+      },
+      "ConditionSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "milestone": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "milestone"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "closure": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "closure"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "members": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "members"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "requires": {
+            "additionalProperties": false,
+            "properties": {
+              "evidence": {
+                "additionalProperties": false,
+                "properties": {
+                  "min": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "min"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "text": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "verifier": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "members": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "members"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "owner",
+          "verifier",
+          "blocks"
+        ],
+        "type": "object"
+      },
       "ConflictError": {
         "properties": {
           "changes": {
@@ -2395,7 +2719,9 @@
               "assignee",
               "project.write",
               "system",
-              "check"
+              "check",
+              "override",
+              "delegation"
             ],
             "type": "string"
           },
@@ -2418,7 +2744,9 @@
             "enum": [
               "satisfies",
               "returns",
-              "rejects"
+              "rejects",
+              "vetoes",
+              "satisfies_with_condition"
             ],
             "type": "string"
           },
@@ -2531,12 +2859,86 @@
               "type": "string"
             },
             "type": "object"
+          },
+          "tables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           }
         },
         "required": [
           "requirements",
           "stages",
           "milestones"
+        ],
+        "type": "object"
+      },
+      "DelegationRow": {
+        "properties": {
+          "ends_at": {
+            "type": "string"
+          },
+          "from_actor_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "may_revoke": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "requirement_kinds": {
+            "items": {
+              "enum": [
+                "review",
+                "approval",
+                "submission"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "enum": [
+              "scheduled",
+              "in_force",
+              "ended",
+              "revoked"
+            ],
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "to_actor_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "from_actor_id",
+          "to_actor_id",
+          "requirement_kinds",
+          "starts_at",
+          "ends_at",
+          "revoked_at",
+          "standing",
+          "text",
+          "may_revoke"
         ],
         "type": "object"
       },
@@ -2857,6 +3259,12 @@
           "blockers": {
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionEvaluation"
             },
             "type": "array"
           },
@@ -3663,15 +4071,56 @@
               "at": {
                 "type": "string"
               },
+              "blocks": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "milestone": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "milestone"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "closure": {
+                        "enum": [
+                          true
+                        ],
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "closure"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
               "by": {
                 "type": "string"
               },
               "byMigration": {
                 "type": "boolean"
               },
+              "decisionId": {
+                "type": "string"
+              },
               "kind": {
                 "enum": [
                   "added"
+                ],
+                "type": "string"
+              },
+              "origin": {
+                "enum": [
+                  "condition"
                 ],
                 "type": "string"
               },
@@ -3797,6 +4246,44 @@
             "required": [
               "kind",
               "requirementId",
+              "sequence",
+              "at",
+              "by",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
+              "decisionId": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "overridden"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "requirementId": {
+                "type": "string"
+              },
+              "sequence": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "requirementId",
+              "decisionId",
               "sequence",
               "at",
               "by",
@@ -4127,7 +4614,9 @@
               "assignee",
               "project.write",
               "system",
-              "check"
+              "check",
+              "override",
+              "delegation"
             ],
             "type": "string"
           },
@@ -4210,6 +4699,7 @@
             "enum": [
               "mandatory",
               "standard",
+              "strict",
               null
             ],
             "type": [
@@ -4494,6 +4984,35 @@
           "message"
         ],
         "type": "object"
+      },
+      "Literal": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "type": "string"
+              }
+            },
+            "required": [
+              "date"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "MemberRow": {
         "properties": {
@@ -4988,11 +5507,16 @@
       "Outcome": {
         "additionalProperties": false,
         "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/ConditionSpec"
+          },
           "effect": {
             "enum": [
               "satisfies",
               "returns",
-              "rejects"
+              "rejects",
+              "vetoes",
+              "satisfies_with_condition"
             ],
             "type": "string"
           },
@@ -5253,6 +5777,12 @@
           "stages": {
             "items": {
               "$ref": "#/components/schemas/Stage"
+            },
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/RuleTable"
             },
             "type": "array"
           }
@@ -5602,6 +6132,8 @@
         "properties": {
           "code": {
             "enum": [
+              "already-assigned",
+              "already-decided",
               "already-present",
               "attribute-in-use",
               "blocked",
@@ -5612,8 +6144,13 @@
               "checks-ceiling-above-profile",
               "checks-limited",
               "checks-unavailable",
+              "claim-shared",
               "close-blocked",
+              "condition-blocks-missing",
+              "condition-required",
+              "condition-unexpected",
               "decision-superseded",
+              "delegate-not-permitted",
               "document-archived",
               "evidence-already-added",
               "evidence-missing",
@@ -5624,14 +6161,17 @@
               "invalid-requirement",
               "last-administrator",
               "mandatory",
+              "no-delegation",
               "no-policy-version",
               "not-a-person",
+              "not-claimed",
               "not-discretionary",
               "not-eligible",
               "not-ended",
               "not-newer",
               "not-open",
               "not-permitted",
+              "not-vetoed",
               "process-changed",
               "project-archived",
               "project-has-open-cases",
@@ -5657,6 +6197,7 @@
               "upload-confirmed",
               "upload-missing",
               "version-not-ready",
+              "vetoed",
               "waive-blocked"
             ],
             "type": "string"
@@ -5783,160 +6324,7 @@
         "additionalProperties": false,
         "properties": {
           "appliesWhen": {
-            "additionalProperties": false,
-            "properties": {
-              "all": {
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "attribute": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "is": {
-                      "anyOf": [
-                        {
-                          "enum": [
-                            "-"
-                          ],
-                          "type": "string"
-                        },
-                        {
-                          "items": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "null"
-                              },
-                              {
-                                "additionalProperties": false,
-                                "properties": {
-                                  "op": {
-                                    "enum": [
-                                      "<",
-                                      "<=",
-                                      ">",
-                                      ">="
-                                    ],
-                                    "type": "string"
-                                  },
-                                  "value": {
-                                    "anyOf": [
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "boolean"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "op",
-                                  "value"
-                                ],
-                                "type": "object"
-                              }
-                            ]
-                          },
-                          "minItems": 1,
-                          "type": "array"
-                        },
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "not": {
-                              "items": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "boolean"
-                                  },
-                                  {
-                                    "type": "null"
-                                  },
-                                  {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "op": {
-                                        "enum": [
-                                          "<",
-                                          "<=",
-                                          ">",
-                                          ">="
-                                        ],
-                                        "type": "string"
-                                      },
-                                      "value": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "boolean"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "op",
-                                      "value"
-                                    ],
-                                    "type": "object"
-                                  }
-                                ]
-                              },
-                              "minItems": 1,
-                              "type": "array"
-                            }
-                          },
-                          "required": [
-                            "not"
-                          ],
-                          "type": "object"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "attribute",
-                    "is"
-                  ],
-                  "type": "object"
-                },
-                "minItems": 1,
-                "type": "array"
-              }
-            },
-            "required": [
-              "all"
-            ],
-            "type": "object"
+            "$ref": "#/components/schemas/Applicability"
           },
           "assignment": {
             "anyOf": [
@@ -6034,7 +6422,8 @@
           "enforcement": {
             "enum": [
               "mandatory",
-              "standard"
+              "standard",
+              "strict"
             ],
             "type": "string"
           },
@@ -6302,7 +6691,8 @@
           "enforcement": {
             "enum": [
               "mandatory",
-              "standard"
+              "standard",
+              "strict"
             ],
             "type": "string"
           },
@@ -6356,11 +6746,16 @@
           "outcomes": {
             "items": {
               "properties": {
+                "conditionHint": {
+                  "type": "string"
+                },
                 "effect": {
                   "enum": [
                     "satisfies",
                     "returns",
-                    "rejects"
+                    "rejects",
+                    "vetoes",
+                    "satisfies_with_condition"
                   ],
                   "type": "string"
                 },
@@ -6414,6 +6809,9 @@
               "ended"
             ],
             "type": "string"
+          },
+          "vetoedBy": {
+            "$ref": "#/components/schemas/DecisionRef"
           },
           "waitingOn": {
             "items": {
@@ -6725,6 +7123,238 @@
         ],
         "type": "object"
       },
+      "RuleTable": {
+        "additionalProperties": false,
+        "properties": {
+          "cites": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hit": {
+            "enum": [
+              "unique",
+              "any",
+              "first",
+              "collect"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attribute": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "values": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "date": {
+                            "format": "date",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "date"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "op": {
+                            "enum": [
+                              "<",
+                              "<=",
+                              ">",
+                              ">="
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "date": {
+                                    "format": "date",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "date"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "from": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "date": {
+                                    "format": "date",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "date"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "open": {
+                            "items": {
+                              "enum": [
+                                "from",
+                                "to"
+                              ],
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "to": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "date": {
+                                    "format": "date",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "date"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "attribute"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "output": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "otherwise": {
+                "$ref": "#/components/schemas/Literal"
+              },
+              "values": {
+                "items": {
+                  "$ref": "#/components/schemas/Literal"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "rules": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "reason": {
+                  "type": "string"
+                },
+                "result": {
+                  "$ref": "#/components/schemas/Literal"
+                },
+                "when": {
+                  "items": {
+                    "$ref": "#/components/schemas/UnaryTests"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "when",
+                "result"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "inputs",
+          "output",
+          "rules"
+        ],
+        "type": "object"
+      },
       "Stage": {
         "additionalProperties": false,
         "properties": {
@@ -6865,6 +7495,289 @@
           "enabled_process_id"
         ],
         "type": "object"
+      },
+      "UnaryTests": {
+        "anyOf": [
+          {
+            "enum": [
+              "-"
+            ],
+            "type": "string"
+          },
+          {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "date": {
+                      "format": "date",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "date"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "enum": [
+                        "<",
+                        "<=",
+                        ">",
+                        ">="
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "date": {
+                              "format": "date",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "date"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "date": {
+                              "format": "date",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "date"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "open": {
+                      "items": {
+                        "enum": [
+                          "from",
+                          "to"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "to": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "date": {
+                              "format": "date",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "date"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "not": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "date": {
+                          "format": "date",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "date"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "op": {
+                          "enum": [
+                            "<",
+                            "<=",
+                            ">",
+                            ">="
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "date"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "op",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "date"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        },
+                        "open": {
+                          "items": {
+                            "enum": [
+                              "from",
+                              "to"
+                            ],
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "to": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "date"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "not"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "UnreadCaseRow": {
         "properties": {
@@ -7318,7 +8231,7 @@
     },
     "/api/v1/assignments": {
       "get": {
-        "description": "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding.",
+        "description": "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
         "operationId": "list-assignments",
         "parameters": [
           {
@@ -9594,6 +10507,144 @@
         ],
         "tags": [
           "collaboration"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/delegations": {
+      "get": {
+        "description": "Delegations: those the caller made or holds, and every one of a project where the caller manages assignments, in one project when named, in the order they were made.",
+        "operationId": "list-delegations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/DelegationRow"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1
@@ -16139,6 +17190,279 @@
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1
+      },
+      "post": {
+        "description": "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). It is generated in the background; read it with get-audit-package.",
+        "operationId": "generate-cases-audit-package",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "as_of": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "case_ids": {
+                    "items": {
+                      "format": "uuid",
+                      "type": "string"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "filter": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "assignee_actor_id": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "me"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "format": "uuid",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "final_state": {
+                        "enum": [
+                          "active",
+                          "approved",
+                          "closed",
+                          "rejected"
+                        ],
+                        "type": "string"
+                      },
+                      "milestone_id": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "overdue": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "party_record_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "process_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "q": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "record_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "requirement_id": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "stage_id": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "started_from": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "started_until": {
+                        "format": "date-time",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "formats": {
+                    "items": {
+                      "enum": [
+                        "pdf",
+                        "json",
+                        "csv"
+                      ],
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AuditPackageRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/projects/{project_id}/audit-packages/{audit_package_id}": {
@@ -16177,7 +17501,10 @@
                           "type": "string"
                         },
                         "case_id": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "created_at": {
                           "type": "string"
@@ -17410,160 +18737,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "appliesWhen": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "all": {
-                            "items": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "attribute": {
-                                  "minLength": 1,
-                                  "type": "string"
-                                },
-                                "is": {
-                                  "anyOf": [
-                                    {
-                                      "enum": [
-                                        "-"
-                                      ],
-                                      "type": "string"
-                                    },
-                                    {
-                                      "items": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "boolean"
-                                          },
-                                          {
-                                            "type": "null"
-                                          },
-                                          {
-                                            "additionalProperties": false,
-                                            "properties": {
-                                              "op": {
-                                                "enum": [
-                                                  "<",
-                                                  "<=",
-                                                  ">",
-                                                  ">="
-                                                ],
-                                                "type": "string"
-                                              },
-                                              "value": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "number"
-                                                  },
-                                                  {
-                                                    "type": "string"
-                                                  },
-                                                  {
-                                                    "type": "boolean"
-                                                  },
-                                                  {
-                                                    "type": "null"
-                                                  }
-                                                ]
-                                              }
-                                            },
-                                            "required": [
-                                              "op",
-                                              "value"
-                                            ],
-                                            "type": "object"
-                                          }
-                                        ]
-                                      },
-                                      "minItems": 1,
-                                      "type": "array"
-                                    },
-                                    {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "not": {
-                                          "items": {
-                                            "anyOf": [
-                                              {
-                                                "type": "number"
-                                              },
-                                              {
-                                                "type": "string"
-                                              },
-                                              {
-                                                "type": "boolean"
-                                              },
-                                              {
-                                                "type": "null"
-                                              },
-                                              {
-                                                "additionalProperties": false,
-                                                "properties": {
-                                                  "op": {
-                                                    "enum": [
-                                                      "<",
-                                                      "<=",
-                                                      ">",
-                                                      ">="
-                                                    ],
-                                                    "type": "string"
-                                                  },
-                                                  "value": {
-                                                    "anyOf": [
-                                                      {
-                                                        "type": "number"
-                                                      },
-                                                      {
-                                                        "type": "string"
-                                                      },
-                                                      {
-                                                        "type": "boolean"
-                                                      },
-                                                      {
-                                                        "type": "null"
-                                                      }
-                                                    ]
-                                                  }
-                                                },
-                                                "required": [
-                                                  "op",
-                                                  "value"
-                                                ],
-                                                "type": "object"
-                                              }
-                                            ]
-                                          },
-                                          "minItems": 1,
-                                          "type": "array"
-                                        }
-                                      },
-                                      "required": [
-                                        "not"
-                                      ],
-                                      "type": "object"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "attribute",
-                                "is"
-                              ],
-                              "type": "object"
-                            },
-                            "minItems": 1,
-                            "type": "array"
-                          }
-                        },
-                        "required": [
-                          "all"
-                        ],
-                        "type": "object"
+                        "$ref": "#/components/schemas/Applicability"
                       },
                       "assignment": {
                         "anyOf": [
@@ -17662,7 +18836,8 @@
                       "enforcement": {
                         "enum": [
                           "mandatory",
-                          "standard"
+                          "standard",
+                          "strict"
                         ],
                         "type": "string"
                       },
@@ -17735,11 +18910,16 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "condition": {
+                              "$ref": "#/components/schemas/ConditionSpec"
+                            },
                             "effect": {
                               "enum": [
                                 "satisfies",
                                 "returns",
-                                "rejects"
+                                "rejects",
+                                "vetoes",
+                                "satisfies_with_condition"
                               ],
                               "type": "string"
                             },
@@ -18241,6 +19421,221 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/projects/{project_id}/cases/{case_id}/claim-assignment": {
+      "post": {
+        "description": "Takes an open pool assignment under an any rule for the caller, or with `release` gives back the caller's own claim. Recorded as a reassignment.",
+        "operationId": "claim-assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "expected_version": {
+                    "type": "integer"
+                  },
+                  "release": {
+                    "type": "boolean"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "requirement_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CommandOutput"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictError"
+                }
+              }
+            },
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The command was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "cases"
+        ],
+        "x-ofrecord-confirmation": "{act} {requirement} changes only who is asked.",
+        "x-ofrecord-kind": "command",
+        "x-ofrecord-refusals": [
+          "not-permitted",
+          "unknown-requirement",
+          "requirement-removed",
+          "not-open",
+          "blocked",
+          "not-eligible",
+          "reassign-barred",
+          "claim-shared",
+          "already-assigned",
+          "not-claimed",
+          "case-ended",
+          "project-archived"
+        ],
+        "x-ofrecord-tier": 2
+      }
+    },
     "/api/v1/projects/{project_id}/cases/{case_id}/close-case": {
       "post": {
         "description": "Ends the case as closed, with a reason.",
@@ -18451,7 +19846,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/decide": {
       "post": {
-        "description": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
+        "description": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them. An outcome that satisfies with a condition takes the condition's text (`condition_text`) and asks its owner to provide it.",
         "operationId": "decide",
         "parameters": [
           {
@@ -18531,6 +19926,11 @@
                     "minItems": 1,
                     "type": "array"
                   },
+                  "condition_text": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "evidence_ids": {
                     "items": {
                       "format": "uuid",
@@ -18540,6 +19940,10 @@
                   },
                   "expected_version": {
                     "type": "integer"
+                  },
+                  "on_behalf_of": {
+                    "format": "uuid",
+                    "type": "string"
                   },
                   "outcome": {
                     "type": "string"
@@ -18700,13 +20104,18 @@
           "not-a-person",
           "not-permitted",
           "not-eligible",
+          "no-delegation",
           "separation-of-duties",
+          "already-decided",
           "unknown-requirement",
           "requirement-removed",
           "not-open",
           "blocked",
           "unknown-outcome",
+          "vetoed",
           "rationale-required",
+          "condition-required",
+          "condition-unexpected",
           "evidence-unknown",
           "evidence-replaced",
           "evidence-missing",
@@ -19437,10 +20846,225 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "not-newer",
+          "condition-blocks-missing",
           "case-ended",
           "project-archived"
         ],
         "x-ofrecord-tier": 3
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/override-veto": {
+      "post": {
+        "description": "Sets aside the veto on a requirement, with a reason; a person's act. The requirement then stands by its other decisions.",
+        "operationId": "override-veto",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "expected_version": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "maxLength": 10000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "requirement_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "requirement_id",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/CommandOutput"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. Only a person can do this. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictError"
+                }
+              }
+            },
+            "description": "The case changed since the caller read it: `current` is the case as it now stands and `changes` says what changed since `expected_version`. Or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The command was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "cases"
+        ],
+        "x-ofrecord-confirmation": "Overriding the veto on {requirement} {difference} Reason: {reason}.",
+        "x-ofrecord-kind": "command",
+        "x-ofrecord-refusals": [
+          "not-permitted",
+          "not-a-person",
+          "unknown-requirement",
+          "requirement-removed",
+          "not-vetoed",
+          "reason-required",
+          "case-ended",
+          "project-archived"
+        ],
+        "x-ofrecord-tier": 4
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/read": {
@@ -20030,7 +21654,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/reconfirm": {
       "post": {
-        "description": "Affirms an earlier decision against the current evidence.",
+        "description": "Affirms an earlier decision against the current evidence. With `on_behalf_of`, a delegate reconfirms for the member who delegated to them.",
         "operationId": "reconfirm",
         "parameters": [
           {
@@ -20079,6 +21703,10 @@
                   },
                   "expected_version": {
                     "type": "integer"
+                  },
+                  "on_behalf_of": {
+                    "format": "uuid",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -20236,7 +21864,9 @@
           "not-a-person",
           "not-permitted",
           "not-eligible",
+          "no-delegation",
           "separation-of-duties",
+          "already-decided",
           "case-ended",
           "project-archived"
         ],
@@ -20246,7 +21876,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/remove-requirement": {
       "post": {
-        "description": "Removes a requirement from the case; mandatory requirements cannot be removed.",
+        "description": "Removes a requirement from the case; a mandatory, strict, or vetoed requirement cannot be removed.",
         "operationId": "remove-requirement",
         "parameters": [
           {
@@ -20451,6 +22081,7 @@
           "unknown-requirement",
           "requirement-removed",
           "mandatory",
+          "vetoed",
           "blocked",
           "reason-required",
           "case-ended",
@@ -20667,7 +22298,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/reopen-requirement": {
       "post": {
-        "description": "Reopens a satisfied or waived requirement; its decisions are superseded.",
+        "description": "Reopens a satisfied, waived, or vetoed requirement; its decisions are superseded.",
         "operationId": "reopen-requirement",
         "parameters": [
           {
@@ -21544,6 +23175,8 @@
           "requirement-removed",
           "waive-blocked",
           "not-open",
+          "mandatory",
+          "vetoed",
           "reason-required",
           "case-ended",
           "project-archived"
@@ -22083,6 +23716,385 @@
         "x-ofrecord-tier": 1
       }
     },
+    "/api/v1/projects/{project_id}/delegations": {
+      "post": {
+        "description": "Lets another member decide requirements of the kinds named for the delegator, in one project, until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments.",
+        "operationId": "delegate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "ends_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "from_actor_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "requirement_kinds": {
+                    "items": {
+                      "enum": [
+                        "review",
+                        "approval",
+                        "submission"
+                      ],
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "starts_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "to_actor_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to_actor_id",
+                  "requirement_kinds",
+                  "ends_at"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DelegationRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
+        ],
+        "x-ofrecord-confirmation": "Delegate these decisions.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "delegate-not-permitted",
+          "project-archived"
+        ],
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/delegations/{delegation_id}/revoke": {
+      "post": {
+        "description": "Ends a delegation now, by its delegator or whoever manages the project's assignments. Decisions made under it stand.",
+        "operationId": "revoke-delegation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delegation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DelegationRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
+        ],
+        "x-ofrecord-confirmation": "Revoke this delegation.",
+        "x-ofrecord-destructive": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-tier": 2
+      }
+    },
     "/api/v1/projects/{project_id}/enable-template": {
       "post": {
         "description": "Installs a template's process, forms, policies, roles, object, and document types in a project.",
@@ -22424,160 +24436,7 @@
                           "additionalProperties": false,
                           "properties": {
                             "appliesWhen": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "all": {
-                                  "items": {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "attribute": {
-                                        "minLength": 1,
-                                        "type": "string"
-                                      },
-                                      "is": {
-                                        "anyOf": [
-                                          {
-                                            "enum": [
-                                              "-"
-                                            ],
-                                            "type": "string"
-                                          },
-                                          {
-                                            "items": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "number"
-                                                },
-                                                {
-                                                  "type": "string"
-                                                },
-                                                {
-                                                  "type": "boolean"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                },
-                                                {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "op": {
-                                                      "enum": [
-                                                        "<",
-                                                        "<=",
-                                                        ">",
-                                                        ">="
-                                                      ],
-                                                      "type": "string"
-                                                    },
-                                                    "value": {
-                                                      "anyOf": [
-                                                        {
-                                                          "type": "number"
-                                                        },
-                                                        {
-                                                          "type": "string"
-                                                        },
-                                                        {
-                                                          "type": "boolean"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  "required": [
-                                                    "op",
-                                                    "value"
-                                                  ],
-                                                  "type": "object"
-                                                }
-                                              ]
-                                            },
-                                            "minItems": 1,
-                                            "type": "array"
-                                          },
-                                          {
-                                            "additionalProperties": false,
-                                            "properties": {
-                                              "not": {
-                                                "items": {
-                                                  "anyOf": [
-                                                    {
-                                                      "type": "number"
-                                                    },
-                                                    {
-                                                      "type": "string"
-                                                    },
-                                                    {
-                                                      "type": "boolean"
-                                                    },
-                                                    {
-                                                      "type": "null"
-                                                    },
-                                                    {
-                                                      "additionalProperties": false,
-                                                      "properties": {
-                                                        "op": {
-                                                          "enum": [
-                                                            "<",
-                                                            "<=",
-                                                            ">",
-                                                            ">="
-                                                          ],
-                                                          "type": "string"
-                                                        },
-                                                        "value": {
-                                                          "anyOf": [
-                                                            {
-                                                              "type": "number"
-                                                            },
-                                                            {
-                                                              "type": "string"
-                                                            },
-                                                            {
-                                                              "type": "boolean"
-                                                            },
-                                                            {
-                                                              "type": "null"
-                                                            }
-                                                          ]
-                                                        }
-                                                      },
-                                                      "required": [
-                                                        "op",
-                                                        "value"
-                                                      ],
-                                                      "type": "object"
-                                                    }
-                                                  ]
-                                                },
-                                                "minItems": 1,
-                                                "type": "array"
-                                              }
-                                            },
-                                            "required": [
-                                              "not"
-                                            ],
-                                            "type": "object"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "attribute",
-                                      "is"
-                                    ],
-                                    "type": "object"
-                                  },
-                                  "minItems": 1,
-                                  "type": "array"
-                                }
-                              },
-                              "required": [
-                                "all"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Applicability"
                             },
                             "assignment": {
                               "anyOf": [
@@ -22676,7 +24535,8 @@
                             "enforcement": {
                               "enum": [
                                 "mandatory",
-                                "standard"
+                                "standard",
+                                "strict"
                               ],
                               "type": "string"
                             },
@@ -22749,11 +24609,16 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "condition": {
+                                    "$ref": "#/components/schemas/ConditionSpec"
+                                  },
                                   "effect": {
                                     "enum": [
                                       "satisfies",
                                       "returns",
-                                      "rejects"
+                                      "rejects",
+                                      "vetoes",
+                                      "satisfies_with_condition"
                                     ],
                                     "type": "string"
                                   },
@@ -22959,6 +24824,12 @@
                             "completesAt"
                           ],
                           "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "tables": {
+                        "items": {
+                          "$ref": "#/components/schemas/RuleTable"
                         },
                         "type": "array"
                       }
@@ -24836,160 +26707,7 @@
                           "additionalProperties": false,
                           "properties": {
                             "appliesWhen": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "all": {
-                                  "items": {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "attribute": {
-                                        "minLength": 1,
-                                        "type": "string"
-                                      },
-                                      "is": {
-                                        "anyOf": [
-                                          {
-                                            "enum": [
-                                              "-"
-                                            ],
-                                            "type": "string"
-                                          },
-                                          {
-                                            "items": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "number"
-                                                },
-                                                {
-                                                  "type": "string"
-                                                },
-                                                {
-                                                  "type": "boolean"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                },
-                                                {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "op": {
-                                                      "enum": [
-                                                        "<",
-                                                        "<=",
-                                                        ">",
-                                                        ">="
-                                                      ],
-                                                      "type": "string"
-                                                    },
-                                                    "value": {
-                                                      "anyOf": [
-                                                        {
-                                                          "type": "number"
-                                                        },
-                                                        {
-                                                          "type": "string"
-                                                        },
-                                                        {
-                                                          "type": "boolean"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  "required": [
-                                                    "op",
-                                                    "value"
-                                                  ],
-                                                  "type": "object"
-                                                }
-                                              ]
-                                            },
-                                            "minItems": 1,
-                                            "type": "array"
-                                          },
-                                          {
-                                            "additionalProperties": false,
-                                            "properties": {
-                                              "not": {
-                                                "items": {
-                                                  "anyOf": [
-                                                    {
-                                                      "type": "number"
-                                                    },
-                                                    {
-                                                      "type": "string"
-                                                    },
-                                                    {
-                                                      "type": "boolean"
-                                                    },
-                                                    {
-                                                      "type": "null"
-                                                    },
-                                                    {
-                                                      "additionalProperties": false,
-                                                      "properties": {
-                                                        "op": {
-                                                          "enum": [
-                                                            "<",
-                                                            "<=",
-                                                            ">",
-                                                            ">="
-                                                          ],
-                                                          "type": "string"
-                                                        },
-                                                        "value": {
-                                                          "anyOf": [
-                                                            {
-                                                              "type": "number"
-                                                            },
-                                                            {
-                                                              "type": "string"
-                                                            },
-                                                            {
-                                                              "type": "boolean"
-                                                            },
-                                                            {
-                                                              "type": "null"
-                                                            }
-                                                          ]
-                                                        }
-                                                      },
-                                                      "required": [
-                                                        "op",
-                                                        "value"
-                                                      ],
-                                                      "type": "object"
-                                                    }
-                                                  ]
-                                                },
-                                                "minItems": 1,
-                                                "type": "array"
-                                              }
-                                            },
-                                            "required": [
-                                              "not"
-                                            ],
-                                            "type": "object"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "attribute",
-                                      "is"
-                                    ],
-                                    "type": "object"
-                                  },
-                                  "minItems": 1,
-                                  "type": "array"
-                                }
-                              },
-                              "required": [
-                                "all"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Applicability"
                             },
                             "assignment": {
                               "anyOf": [
@@ -25088,7 +26806,8 @@
                             "enforcement": {
                               "enum": [
                                 "mandatory",
-                                "standard"
+                                "standard",
+                                "strict"
                               ],
                               "type": "string"
                             },
@@ -25161,11 +26880,16 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "condition": {
+                                    "$ref": "#/components/schemas/ConditionSpec"
+                                  },
                                   "effect": {
                                     "enum": [
                                       "satisfies",
                                       "returns",
-                                      "rejects"
+                                      "rejects",
+                                      "vetoes",
+                                      "satisfies_with_condition"
                                     ],
                                     "type": "string"
                                   },
@@ -25371,6 +27095,12 @@
                             "completesAt"
                           ],
                           "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "tables": {
+                        "items": {
+                          "$ref": "#/components/schemas/RuleTable"
                         },
                         "type": "array"
                       }

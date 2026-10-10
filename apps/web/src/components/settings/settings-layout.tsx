@@ -1,22 +1,81 @@
+import { buttonVariants } from "@ofrecord/ui/components/button";
+import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, Outlet, useMatchRoute } from "@tanstack/react-router";
+import { Fragment, type ReactNode } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
+import { NotHere } from "@/components/empty-states";
 import { PageHeader } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
 import { useOnline } from "@/lib/online";
+import { administers, mayDelegate, type Session, seesSettings, useSession } from "@/lib/session";
 
 const OFFLINE = "settings-offline";
+const groupHeading = "hidden px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground md:block";
 
 /** What a settings write's control is described by while offline: the layout's one line saying why. */
 export const useOfflineReason = () => (useOnline() ? undefined : OFFLINE);
 
-/** The settings' sections, each a page of its own under the area's navigation. */
+/**
+ * The settings' sections, each a page of its own under the area's navigation: its path, who sees
+ * it, and the group it is listed under, the reader's own settings apart from the workspace's. The
+ * sections listed, the area's guard, and where `/settings` opens all read this.
+ */
 const sections = {
-  Members: "/settings/members",
-  Projects: "/settings/projects",
-  Organization: "/settings/organization",
+  Members: { path: "/settings/members", sees: administers },
+  Projects: { path: "/settings/projects", sees: administers },
+  Organization: { path: "/settings/organization", sees: administers },
+  Delegations: { path: "/settings/delegations", sees: mayDelegate, account: true },
 } as const;
+type Section = keyof typeof sections;
+
+const all = Object.keys(sections) as Section[];
+const sectionsFor = (session: Session) => all.filter((s) => sections[s].sees(session));
+
+/** The first section the reader sees, which `/settings` opens. */
+export const firstSection = (session: Session) =>
+  sections[sectionsFor(session)[0] ?? "Members"].path;
+
+/**
+ * The settings area: the section the address names to whoever sees it, and `/settings` to whoever
+ * sees any; anyone else is told so, with the way back to My work.
+ */
+export function SettingsArea() {
+  const session = useSession();
+  const matchRoute = useMatchRoute();
+  const at = all.find((s) => matchRoute({ to: sections[s].path, fuzzy: true }));
+  return (at ? sections[at].sees(session) : seesSettings(session)) ? (
+    <Outlet />
+  ) : (
+    <>
+      <PageHeader crumbs={[{ label: "Settings" }]} />
+      <div className="flex flex-1 p-6">
+        <NotHere
+          title="Settings are for administrators"
+          action={
+            <Link to="/work" className={buttonVariants({ variant: "outline", touch: true })}>
+              Back to my work
+            </Link>
+          }
+        />
+      </div>
+    </>
+  );
+}
+
+/** A section's outline while its list is read, `rows` lines of it. */
+export function SettingsSkeleton({ section, rows }: { section: Section; rows: number }) {
+  return (
+    <SettingsLayout section={section}>
+      <div aria-busy="true" className="flex flex-col gap-3">
+        <span className="sr-only">Loading the {section.toLowerCase()}</span>
+        {Array.from({ length: rows }, (_, n) => (
+          <Skeleton key={n} className="h-12 w-full" />
+        ))}
+      </div>
+    </SettingsLayout>
+  );
+}
 
 /**
  * A settings section, as a workspace's settings are in Linear: its header and actions, then the
@@ -30,13 +89,14 @@ export function SettingsLayout({
   actions,
   children,
 }: {
-  section: keyof typeof sections;
+  section: Section;
   page?: string;
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const to = sections[section];
+  const to = sections[section].path;
   const offline = useOfflineReason();
+  const shown = sectionsFor(useSession());
   return (
     <>
       <PageHeader
@@ -52,17 +112,20 @@ export function SettingsLayout({
           aria-label="Settings"
           className="flex gap-4 border-b px-4 md:w-48 md:shrink-0 md:flex-col md:gap-0.5 md:border-r md:border-b-0 md:p-2"
         >
-          {Object.entries(sections).map(([label, path]) => (
-            <Link
-              key={path}
-              to={path}
-              className={cn(
-                tabLink,
-                "md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",
-              )}
-            >
-              {label}
-            </Link>
+          {shown.map((label) => (
+            <Fragment key={label}>
+              {/* The reader's own settings, listed last, apart from the workspace's. */}
+              {"account" in sections[label] && <p className={groupHeading}>Your account</p>}
+              <Link
+                to={sections[label].path}
+                className={cn(
+                  tabLink,
+                  "md:h-8 md:rounded-md md:border-b-0 md:px-2 md:aria-[current=page]:bg-muted",
+                )}
+              >
+                {label}
+              </Link>
+            </Fragment>
           ))}
         </nav>
         <div className="flex min-w-0 flex-1 flex-col md:overflow-y-auto">

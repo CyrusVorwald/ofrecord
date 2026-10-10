@@ -2,6 +2,7 @@ import type {
   CaseState,
   Change,
   Decision,
+  Delegation,
   EvidenceItem,
   Names,
   PolicyVersion,
@@ -28,7 +29,7 @@ import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { caseRowAsOf } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
-import { resolveEligibility } from "./eligibility.ts";
+import { delegationStands, resolveEligibility } from "./eligibility.ts";
 import { caseColumns, historyColumns, historyCutAt } from "./rows.ts";
 
 /**
@@ -59,6 +60,7 @@ interface HistoryRow {
   id: string;
   sequence: number;
   command: string;
+  authority: string;
   process_version_id: string;
   case_requirement_id: string | null;
   occurred_at: Date;
@@ -67,7 +69,8 @@ interface HistoryRow {
 }
 
 export async function loadCase(
-  tx: Tx,
+  /** The transaction, and the clock's instant the Project's delegations are read at, unless `asOf`. */
+  { tx, now }: { tx: Tx; now: Date },
   input: {
     caseId: string;
     projectId?: string;
@@ -105,7 +108,7 @@ export async function loadCase(
   // With every column a public entry has, when the caller prints the history too.
   const columns = input.withHistory
     ? sql`${historyColumns}, h.case_requirement_id`
-    : sql`h.id, h.sequence::int AS sequence, h.command, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail`;
+    : sql`h.id, h.sequence::int AS sequence, h.command, h.authority, h.process_version_id, h.case_requirement_id, h.occurred_at, h.detail`;
   const history = await rows<HistoryRow>(
     tx,
     sql`SELECT ${columns}, a.slug AS attribute_slug
@@ -158,6 +161,7 @@ export async function loadCase(
     input.names,
   );
 
+  const delegations = await projectDelegations(tx, row.project_id, asOf, now);
   const ended = endOf(changes);
   const state: CaseState = {
     definition,
@@ -172,6 +176,7 @@ export async function loadCase(
     eligibility,
     plannable,
     ...(Object.keys(escalationEligibility).length ? { escalationEligibility } : {}),
+    ...delegations,
     names,
     lastSequence,
   };
@@ -218,6 +223,7 @@ function readHistory(
       reassignments.push({
         requirementId: definitionIdOf.get(h.case_requirement_id) as string,
         actorIds: detail.reassignment.actor_ids,
+        claimed: h.authority === "eligibility",
         sequence: h.sequence,
         at: h.occurred_at,
       });
@@ -387,6 +393,42 @@ export async function engineContext(
 }
 
 /**
+ * The Project's delegations that can hold at the instant read, `asOf` or else `now`, or later (2):
+ * the engine decides by `now` which hold, so a read as of an instant sees those in force then. A
+ * delegation never starts before it was made, so none made later can hold earlier.
+ */
+async function projectDelegations(
+  tx: Tx,
+  projectId: string,
+  asOf: Date | null,
+  now: Date,
+): Promise<{ delegations?: Delegation[] }> {
+  const found = await rows<{
+    from_actor_id: string;
+    to_actor_id: string;
+    requirement_kinds: Delegation["kinds"];
+    starts_at: Date;
+    ends_at: Date;
+    revoked_at: Date | null;
+  }>(
+    tx,
+    sql`SELECT d.from_actor_id, d.to_actor_id, d.requirement_kinds, d.starts_at, d.ends_at, d.revoked_at
+          FROM delegations d WHERE d.project_id = ${projectId} AND ${delegationStands(asOf ?? now)} ORDER BY d.id`,
+  );
+  if (found.length === 0) return {};
+  return {
+    delegations: found.map((d) => ({
+      from: d.from_actor_id,
+      to: d.to_actor_id,
+      kinds: d.requirement_kinds,
+      startsAt: d.starts_at,
+      endsAt: d.ends_at,
+      ...(d.revoked_at ? { revokedAt: d.revoked_at } : {}),
+    })),
+  };
+}
+
+/**
  * A Document's current Version as of an instant: the highest version number made ready by then, as
  * the processing job moves the pointer only forward; without an instant, the pointer itself.
  */
@@ -449,7 +491,7 @@ async function formNames(
 }
 
 /** The names every Case of an Organization shares: its Projects, Actors, and document types. */
-interface OrganizationNames {
+export interface OrganizationNames {
   projects: Record<string, string>;
   actors: Record<string, string>;
   documentTypes: Record<string, string>;

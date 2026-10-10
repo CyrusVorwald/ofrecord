@@ -1,5 +1,5 @@
-import type { Refusal, RequirementStatus } from "@ofrecord/schemas";
-import { count, formatDate, joinNames, lower } from "./text.ts";
+import type { Enforcement, Refusal, RequirementStatus } from "@ofrecord/schemas";
+import { capitalize, count, formatDate, joinNames, lower, theMilestone } from "./text.ts";
 
 /** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
 export const refusals = {
@@ -24,9 +24,10 @@ export const refusals = {
     code: "not-permitted",
     message: `${actor} does not have permission to ${verb}.`,
   }),
-  notHuman: (actor: string, requirement: string): Refusal => ({
+  /** `act` as `permission` takes its verb: "decide Legal review", "override the veto on Legal review". */
+  notHuman: (actor: string, act: string): Refusal => ({
     code: "not-a-person",
-    message: `${actor} is not a person, so it cannot decide ${requirement}.`,
+    message: `${actor} is not a person, so it cannot ${act}.`,
   }),
   noDecidingCheck: (actor: string, requirement: string): Refusal => ({
     code: "not-eligible",
@@ -36,6 +37,16 @@ export const refusals = {
   notEligible: (actor: string, act: string): Refusal => ({
     code: "not-eligible",
     message: `${actor} may not ${act} because they are not among the people asked.`,
+  }),
+  /** On behalf of another Actor (2): no delegation from them in force for the Requirement's kind. */
+  noDelegation: (actor: string, from: string, requirement: string): Refusal => ({
+    code: "no-delegation",
+    message: `${actor} holds no delegation from ${from} for ${requirement}.`,
+  }),
+  /** Under `atLeast` and `all`, a person holds one place, for themselves or for another (2). */
+  alreadyDecided: (actor: string, requirement: string): Refusal => ({
+    code: "already-decided",
+    message: `${actor} has already decided ${requirement}.`,
   }),
   separationOfDuties: (
     actor: string,
@@ -79,6 +90,21 @@ export const refusals = {
     code: "rationale-required",
     message: `${outcome} on ${requirement} needs a reason.`,
   }),
+  /** An Outcome that satisfies with a condition takes the Condition's text, as a reason is required (2). */
+  conditionRequired: (outcome: string, requirement: string): Refusal => ({
+    code: "condition-required",
+    message: `${outcome} on ${requirement} needs a condition.`,
+  }),
+  /** A Condition's text with an Outcome that sets none (2). */
+  conditionUnexpected: (outcome: string, requirement: string): Refusal => ({
+    code: "condition-unexpected",
+    message: `${outcome} on ${requirement} takes no condition.`,
+  }),
+  /** A migration would drop a Milestone an open Condition blocks (2). */
+  conditionBlocksMissing: (milestone: string, condition: string): Refusal => ({
+    code: "condition-blocks-missing",
+    message: `${capitalize(theMilestone(milestone))} is gone from the new version, and the condition ${condition} still blocks it.`,
+  }),
   reasonRequired: (verb: string, requirement: string): Refusal => ({
     code: "reason-required",
     message: `A reason is required to ${verb} ${requirement}.`,
@@ -120,9 +146,33 @@ export const refusals = {
     code: "waive-blocked",
     message: `${requirement} cannot be waived while it waits for ${joinNames(waitsFor)}.`,
   }),
-  mandatory: (requirement: string): Refusal => ({
+  mandatory: (requirement: string, enforcement: Enforcement, verb: string): Refusal => ({
     code: "mandatory",
-    message: `${requirement} is mandatory and cannot be removed.`,
+    message: `${requirement} is ${enforcement} and cannot be ${verb}.`,
+  }),
+  vetoed: (requirement: string): Refusal => ({
+    code: "vetoed",
+    message: `${requirement} was vetoed. Override the veto or reopen the requirement first.`,
+  }),
+  notVetoed: (requirement: string): Refusal => ({
+    code: "not-vetoed",
+    message: `${requirement} has no veto to override.`,
+  }),
+  claimShared: (requirement: string): Refusal => ({
+    code: "claim-shared",
+    message: `${requirement} cannot be taken because it needs more than one person's decision.`,
+  }),
+  alreadyAssigned: (requirement: string, actors: string[]): Refusal => ({
+    code: "already-assigned",
+    message: `${requirement} is already waiting on ${joinNames(actors)}.`,
+  }),
+  notOnlyAsked: (actor: string, requirement: string): Refusal => ({
+    code: "not-claimed",
+    message: `${actor} is not the only person asked on ${requirement}, so there is nothing to release.`,
+  }),
+  notClaimed: (requirement: string): Refusal => ({
+    code: "not-claimed",
+    message: `You did not take ${requirement}, so there is nothing to release.`,
   }),
   alreadyPresent: (requirement: string): Refusal => ({
     code: "already-present",
@@ -161,9 +211,17 @@ export const refusals = {
     code: "reassign-not-allowed",
     message: `${actor} cannot reassign ${requirement}. Only someone who manages assignments can.`,
   }),
-  closeBlocked: (requirements: string[]): Refusal => ({
+  /** What still open holds `close-case`: Requirements added by command, and Conditions blocking closure, by their text (2). */
+  closeBlocked: (requirements: string[], conditions: string[] = []): Refusal => ({
     code: "close-blocked",
-    message: `${joinNames(requirements)} ${requirements.length === 1 ? "was" : "were"} added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
+    message: [
+      requirements.length &&
+        `${joinNames(requirements)} ${requirements.length === 1 ? "was" : "were"} added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
+      conditions.length &&
+        `The ${conditions.length === 1 ? "condition" : "conditions"} ${joinNames(conditions)} must be met before the case can be closed.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
   }),
   unknownAttribute: (attribute: string): Refusal => ({
     code: "unknown-attribute",

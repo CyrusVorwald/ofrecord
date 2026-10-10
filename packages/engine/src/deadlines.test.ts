@@ -69,6 +69,7 @@ const sentenceOf = (r: ReturnType<typeof ok>, actorId = "system") => {
     decision_id: null,
     attribute_value_id: null,
     actor_id: actorId,
+    authority: r.entry.authority,
     on_behalf_of_actor_id: null,
     channel: "web",
     reason: r.entry.reason ?? null,

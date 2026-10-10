@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { documentName, rowId, written } from "./inputs.ts";
+import { documentName, named, rowId, written } from "./inputs.ts";
 import { ASKS_MAX, CHECK_REASON_MAX, COMMENT_MAX } from "./limits.ts";
 import { checkOverrideReasonKinds } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
@@ -53,6 +53,10 @@ export const Decide = z.object({
   /** The items the caller was shown; the service cites the current ones and refuses when these differ. */
   evidence_ids: z.array(rowId).optional(),
   check_overrides: checkOverrides,
+  /** The delegator the caller decides for, under a delegation in force (2). */
+  on_behalf_of: rowId.optional(),
+  /** For an Outcome that satisfies with a condition, the Condition's text (2). */
+  condition_text: named("condition").optional(),
   /** On a Return, what the requester must fix (A; docs/assisted-submission.md, Return asks). */
   asks: z
     .array(NewReturnAsk)
@@ -60,7 +64,7 @@ export const Decide = z.object({
     .optional(),
 });
 
-const Reconfirm = z.object({ decision_id: rowId });
+const Reconfirm = z.object({ decision_id: rowId, on_behalf_of: rowId.optional() });
 
 /**
  * A ready Version, a form response, or an uploaded file (`file_id` from `create-upload`), which
@@ -97,12 +101,14 @@ export const AddRequirement = z
     "Give requirement_id or requirement, not both.",
   );
 
-/** Removing, waiving, or reopening a Requirement: which one, and why. */
+/** Removing, waiving, reopening, or overriding the veto on a Requirement: which one, and why. */
 const requirementWithReason = z.object({ requirement_id: z.string(), reason });
 const Reassign = z.object({
   requirement_id: z.string(),
   assignee_actor_ids: z.array(rowId).nullable(),
 });
+/** Taking an open pool Assignment, or with `release` giving back one's own claim (2). */
+const ClaimAssignment = z.object({ requirement_id: z.string(), release: z.boolean().optional() });
 /** Closing or reopening a Case: why. */
 const CaseWithReason = z.object({ reason });
 export const MigrateCase = z.object({ process_version_id: rowId });
@@ -116,7 +122,9 @@ export const commandBodies = {
   "add-requirement": AddRequirement,
   "remove-requirement": requirementWithReason,
   "waive-requirement": requirementWithReason,
+  "override-veto": requirementWithReason,
   reassign: Reassign,
+  "claim-assignment": ClaimAssignment,
   "reopen-requirement": requirementWithReason,
   "close-case": CaseWithReason,
   "reopen-case": CaseWithReason,

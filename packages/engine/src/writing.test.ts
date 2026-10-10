@@ -1,9 +1,11 @@
 import {
+  type Applicability,
   type Check,
   channels,
   historyCommands,
   type ProcessDefinition,
   type Requirement,
+  type RuleTable,
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import {
@@ -25,6 +27,7 @@ import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { consequence, difference } from "./difference.ts";
+import { delegationSentence } from "./evaluate/delegations.ts";
 import { decisionSentence, dueText, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
@@ -47,6 +50,7 @@ import {
   reassignment,
   reconfirmation,
 } from "./fixtures/state.ts";
+import { largeOrNew, vendorRisk, withTable } from "./fixtures/tables.ts";
 import {
   type HistoryNames,
   type HistorySentenceEntry,
@@ -68,7 +72,7 @@ import {
   askText,
   returnedLead,
 } from "./return-ask-sentences.ts";
-import type { CaseState } from "./state.ts";
+import type { Actor, CaseState, Delegation, Fact } from "./state.ts";
 import { capitalize } from "./text.ts";
 import { verify } from "./verify.ts";
 import { unavailableSentence } from "./verify-checks.ts";
@@ -173,7 +177,8 @@ describe("how the engine writes", () => {
       findings.unknownReference(r.name, name.role, "r"),
       findings.unknownCompletion(name.other),
       findings.unsatisfiable(r.name, "no one is asked to decide it", "r"),
-      findings.mandatoryBypass({ milestone: m, requirement: r }),
+      findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "mandatory" }),
+      findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "strict" }),
       findings.noFinal(),
       findings.neverSatisfies(r.name, "r"),
       findings.nonHumanJudgement(r.name, "approval", "r"),
@@ -188,7 +193,18 @@ describe("how the engine writes", () => {
       findings.returnSelf(r.name, "r"),
       findings.stageMembership(r.name, "r"),
       findings.duplicateId("requirements", "r"),
+      findings.reservedId(r.name, "r-condition-1-provide"),
+      findings.conditionMissing(name.outcome, r.name, "r"),
+      findings.nonHumanVerifier(name.outcome, r.name, "r"),
+      findings.conditionUnused(name.outcome, r.name, "r"),
       findings.testTypeMismatch(r.name, name.attribute, "text", "r"),
+      findings.ruleOverlap(name.other, 1, 2, false),
+      findings.ruleOverlap(name.other, 1, 2, true),
+      findings.ruleUnreachable(name.other, 3),
+      findings.ruleGap(
+        name.other,
+        `${name.attribute} is from 25,000 (left out) to 50,000 (left out)`,
+      ),
       findings.deadlineFactType(r.name, name.attribute, "r"),
       findings.deadlineFactType(r.name, name.attribute, "r", true),
       findings.deadlineTwice(r.name, "r"),
@@ -224,9 +240,10 @@ describe("how the engine writes", () => {
       findings.checkSettingRaised(onR, "advise", "require", 40, 50),
       findings.checkReads(onR, `${name.field}, quote, and the reviewer's reason`),
     ];
-    // unknown-reference has a second form, for a stage's Completes at, and check-expects-unknown
-    // one for too few choices.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 2);
+    // unknown-reference has a second form, for a stage's Completes at, check-expects-unknown one
+    // for too few choices, duplicate-id one for a reserved id, and non-human-judgement one for a
+    // condition's verifier; one factory writes rule-overlap and rule-conflict.
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 3);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
       rendered.map((f) => [
@@ -243,6 +260,7 @@ describe("how the engine writes", () => {
       ["unknown-reference", "blocking", [], [], []],
       ["unsatisfiable", "blocking", ["r"], [], []],
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
+      ["mandatory-bypass", "blocking", ["r"], ["m"], []],
       ["no-final", "blocking", [], [], []],
       ["never-satisfies", "blocking", ["r"], [], []],
       ["non-human-judgement", "blocking", ["r"], [], []],
@@ -257,7 +275,15 @@ describe("how the engine writes", () => {
       ["return-self", "blocking", ["r"], [], []],
       ["stage-membership", "blocking", ["r"], [], []],
       ["duplicate-id", "blocking", [], [], []],
+      ["duplicate-id", "blocking", [], [], []],
+      ["condition-missing", "blocking", ["r"], [], []],
+      ["non-human-judgement", "blocking", ["r"], [], []],
+      ["condition-unused", "warning", ["r"], [], []],
       ["test-type-mismatch", "blocking", ["r"], [], []],
+      ["rule-overlap", "blocking", [], [], []],
+      ["rule-conflict", "blocking", [], [], []],
+      ["rule-unreachable", "blocking", [], [], []],
+      ["rule-gap", "warning", [], [], []],
       ["deadline-fact-type", "blocking", ["r"], [], []],
       ["deadline-fact-type", "blocking", ["r"], [], []],
       ["deadline-twice", "blocking", ["r"], [], []],
@@ -632,11 +658,14 @@ describe("how the engine writes", () => {
       refusals.ended("closed", at(1)),
       refusals.notEnded(),
       refusals.permission(name.actor, "close this case"),
-      refusals.notHuman(name.actor, r),
+      refusals.notHuman(name.actor, `decide ${r}`),
+      refusals.notHuman(name.actor, `override the veto on ${r}`),
       refusals.notEligible(name.actor, `decide ${r}`),
       refusals.notEligible(name.actor, `add evidence toward ${r}`),
       refusals.noDecidingCheck(name.actor, r),
       refusals.separationOfDuties(name.actor, name.other, r),
+      refusals.noDelegation(name.actor, name.other, r),
+      refusals.alreadyDecided(name.actor, r),
       refusals.unknownRequirement(),
       refusals.typeNotNeeded(r, "Budget"),
       refusals.typeNotNeeded(r, undefined),
@@ -647,6 +676,9 @@ describe("how the engine writes", () => {
       refusals.blocked(r, "removed", [`the ${name.milestone} milestone`]),
       refusals.unknownOutcome(r, "Maybe", [name.outcome, "Return"]),
       refusals.rationaleRequired(name.outcome, r),
+      refusals.conditionRequired(name.outcome, r),
+      refusals.conditionUnexpected(name.outcome, r),
+      refusals.conditionBlocksMissing(name.milestone, name.field),
       refusals.reasonRequired("waive", r),
       refusals.evidenceReplaced(r),
       refusals.evidenceUnknown(r),
@@ -658,7 +690,14 @@ describe("how the engine writes", () => {
       refusals.reconfirmNotNeeded(r),
       refusals.decisionSuperseded(r),
       refusals.waiveBlocked(r, [name.other]),
-      refusals.mandatory(r),
+      refusals.mandatory(r, "mandatory", "removed"),
+      refusals.mandatory(r, "strict", "waived"),
+      refusals.vetoed(r),
+      refusals.notVetoed(r),
+      refusals.claimShared(r),
+      refusals.alreadyAssigned(r, [name.actor]),
+      refusals.notOnlyAsked(name.actor, r),
+      refusals.notClaimed(r),
       refusals.alreadyPresent(r),
       refusals.requirementUnnamed(),
       refusals.notDiscretionary("vendor-record-review"),
@@ -670,6 +709,8 @@ describe("how the engine writes", () => {
       refusals.reassignNotAllowed(name.actor, r),
       refusals.closeBlocked([r]),
       refusals.closeBlocked([r, name.other]),
+      refusals.closeBlocked([], [name.other]),
+      refusals.closeBlocked([r], [name.other, name.field]),
       refusals.unknownAttribute(name.attribute),
       refusals.recordAttribute(name.attribute),
       refusals.versionNotReady(),
@@ -687,14 +728,16 @@ describe("how the engine writes", () => {
       refusals.checkHeld(2),
       refusals.checkStale(),
     ];
-    // not-eligible has a second sentence, for the Check Actor where no check may decide.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 1);
+    // not-eligible has a second sentence, for the Check Actor where no check may decide, and
+    // not-claimed one for whoever is not the only person asked.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 2);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
       ["not-ended", "This case has not ended, so it cannot be reopened."],
       ["not-permitted", `${name.actor} does not have permission to close this case.`],
       ["not-a-person", `${name.actor} is not a person, so it cannot decide ${r}.`],
+      ["not-a-person", `${name.actor} is not a person, so it cannot override the veto on ${r}.`],
       [
         "not-eligible",
         `${name.actor} may not decide ${r} because they are not among the people asked.`,
@@ -708,6 +751,8 @@ describe("how the engine writes", () => {
         "separation-of-duties",
         `${name.actor} cannot decide ${r} because they decided ${name.other}.`,
       ],
+      ["no-delegation", `${name.actor} holds no delegation from ${name.other} for ${r}.`],
+      ["already-decided", `${name.actor} has already decided ${r}.`],
       ["unknown-requirement", "That requirement is not on this case."],
       ["type-not-needed", `${r} asks for no budget.`],
       ["type-not-needed", `${r} asks for no document of that kind.`],
@@ -730,6 +775,12 @@ describe("how the engine writes", () => {
         `Maybe is not an outcome of ${r}. The outcomes are ${name.outcome} and Return.`,
       ],
       ["rationale-required", `${name.outcome} on ${r} needs a reason.`],
+      ["condition-required", `${name.outcome} on ${r} needs a condition.`],
+      ["condition-unexpected", `${name.outcome} on ${r} takes no condition.`],
+      [
+        "condition-blocks-missing",
+        `The ${name.milestone} milestone is gone from the new version, and the condition ${name.field} still blocks it.`,
+      ],
       ["reason-required", `A reason is required to waive ${r}.`],
       [
         "evidence-replaced",
@@ -751,6 +802,16 @@ describe("how the engine writes", () => {
       ],
       ["waive-blocked", `${r} cannot be waived while it waits for ${name.other}.`],
       ["mandatory", `${r} is mandatory and cannot be removed.`],
+      ["mandatory", `${r} is strict and cannot be waived.`],
+      ["vetoed", `${r} was vetoed. Override the veto or reopen the requirement first.`],
+      ["not-vetoed", `${r} has no veto to override.`],
+      ["claim-shared", `${r} cannot be taken because it needs more than one person's decision.`],
+      ["already-assigned", `${r} is already waiting on ${name.actor}.`],
+      [
+        "not-claimed",
+        `${name.actor} is not the only person asked on ${r}, so there is nothing to release.`,
+      ],
+      ["not-claimed", `You did not take ${r}, so there is nothing to release.`],
       ["already-present", `${r} is already on this case.`],
       ["requirement-unnamed", "Name the requirement to add."],
       [
@@ -776,6 +837,11 @@ describe("how the engine writes", () => {
       [
         "close-blocked",
         `${r} and ${name.other} were added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
+      ],
+      ["close-blocked", `The condition ${name.other} must be met before the case can be closed.`],
+      [
+        "close-blocked",
+        `${r} was added to this case and must be satisfied, waived, or withdrawn before the case can be closed. The conditions ${name.other} and ${name.field} must be met before the case can be closed.`,
       ],
       ["unknown-attribute", `There is no attribute ${name.attribute} on this case.`],
       ["record-attribute", `${name.attribute} belongs to the record; change it on the record.`],
@@ -1301,6 +1367,7 @@ describe("how the engine writes", () => {
             decision_id: variant ? "d1" : null,
             attribute_value_id: variant ? "v1" : "v2",
             actor_id: variant ? "kim" : "ghost",
+            authority: "route",
             on_behalf_of_actor_id: variant ? "ana" : null,
             channel,
             reason: variant ? "Covered by the agreement" : null,
@@ -1664,6 +1731,7 @@ describe("how the engine writes", () => {
       decision_id: null,
       attribute_value_id: null,
       actor_id: "kim",
+      authority: "route",
       on_behalf_of_actor_id: null,
       channel: "web",
       reason: "Resumed",
@@ -1758,6 +1826,7 @@ describe("how the engine writes", () => {
           decision_id: null,
           attribute_value_id: null,
           actor_id: "system",
+          authority: "system",
           on_behalf_of_actor_id: null,
           channel: "system",
           reason: null,
@@ -1819,6 +1888,541 @@ describe("how the engine writes", () => {
       "Quote and justification",
       "Procurement policy",
       "Finance",
+    ]);
+  });
+  it("writes the sentences of composed applicability, ranges, dates, and rule tables by the rules", () => {
+    const table = "Vendor Case Table";
+    const refs = {
+      ...references,
+      attributes: [
+        ...references.attributes,
+        { slug: "start", name: name.attribute, type: "date" as const },
+      ],
+    };
+    const tabled = (patch: Partial<RuleTable> = {}, appliesWhen?: Applicability) =>
+      withTable(
+        { name: table, output: { name: name.field, otherwise: "standard" }, ...patch },
+        appliesWhen,
+      );
+    const dated = withRequirement("legal", {
+      appliesWhen: {
+        any: [
+          largeOrNew,
+          {
+            not: {
+              all: [
+                { attribute: "start", is: [{ op: ">=", value: { date: "2026-05-01" } }] },
+                { attribute: "amount", is: [{ from: 0, to: 100, open: ["from", "to"] }] },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    const large = { attribute: "amount", is: [{ op: ">=" as const, value: 25000 }] };
+    const fresh = { attribute: "vendor", is: ["new"] };
+    const may = {
+      from: { date: "2026-05-01" },
+      to: { date: "2026-05-31" },
+      open: ["from" as const],
+    };
+    const mixed = (appliesWhen: Applicability) =>
+      definitionSentences(withRequirement("legal", { appliesWhen }), refs).requirements.legal;
+    const definitions = [
+      definitionSentences(dated, refs).requirements.legal,
+      mixed({
+        all: [
+          large,
+          { any: [{ all: [fresh] }, { not: { all: [{ attribute: "start", is: [may] }] } }] },
+        ],
+      }),
+      mixed({ any: [{ all: [large, fresh, { attribute: "start", is: "-" }] }, { all: [fresh] }] }),
+      definitionSentences(tabled(), refs).requirements.legal,
+      ...(["unique", "any", "first", "collect"] as const).map(
+        (hit) =>
+          definitionSentences(tabled({ hit, output: { name: name.field } }), refs).tables?.risk,
+      ),
+      definitionSentences(tabled(), refs).tables?.risk,
+    ] as string[];
+    const changes = [
+      ...definitionChanges(purchaseRequest, tabled(), refs),
+      ...definitionChanges(
+        tabled(),
+        tabled({ hit: "unique", rules: [], cites: ["procurement-policy"] }),
+        refs,
+      ),
+      ...definitionChanges(tabled(), { ...tabled({}, largeOrNew), tables: [] }, refs),
+      ...definitionChanges(tabled({ cites: ["procurement-policy"] }), tabled(), refs),
+      // No hit policy is `unique`, so naming it changes nothing.
+      ...definitionChanges(tabled({ hit: undefined }), tabled({ hit: "unique" }), refs),
+    ];
+    const why = (definition: ProcessDefinition, facts: Record<string, Fact>) => {
+      const { legal: _, ...openedAt } = caseWith().openedAt;
+      const s = caseWith({
+        definition,
+        facts,
+        openedAt,
+        names: { ...names, attributes: { amount: name.attribute, vendor: name.field } },
+      });
+      return evaluate(s, at(2), actors.lee, "lee").requirements.find((r) => r.id === "legal")
+        ?.whyRequired as string;
+    };
+    const reason = "Large Records Policy purchases need a second look.";
+    const reasoned = tabled({
+      rules: [
+        { ...(vendorRisk.rules[0] as RuleTable["rules"][number]), reason },
+        ...vendorRisk.rules.slice(1),
+      ],
+    });
+    const explanations = [
+      why(reasoned, { amount: 150000, vendor: "new" }),
+      why(tabled(), { amount: 30000, vendor: "known" }),
+      why(tabled(), { amount: 1, vendor: null }),
+      why(tabled({ hit: "unique" }), { amount: 150000, vendor: "new" }),
+      why(tabled({ hit: "any" }), { amount: 150000, vendor: "known" }),
+      why(withRequirement("legal", { appliesWhen: largeOrNew }), { amount: 1, vendor: "new" }),
+    ];
+    const found = [
+      findings.unknownReference(table, "region"),
+      findings.testTypeMismatch(table, name.attribute, "a date"),
+      ...verify({ ...tabled(), tables: [vendorRisk, vendorRisk] }, refs).findings.map(
+        (f) => f.message,
+      ),
+    ].map((f) => (typeof f === "string" ? f : f.message));
+    const sentences = [...definitions, ...changes, ...explanations, ...found];
+    expect(sentences).toEqual([
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 or Vendor is new or ${name.attribute} is not on or after 1 May 2026 or Amount is not from 0 (left out) to 100 (left out), under Procurement policy, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, mandatory.`,
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, mandatory.",
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by the one rule that matches.`,
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by the rules that match, which must agree.`,
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches.`,
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by every rule that matches.`,
+      `${table}: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches, or standard when none matches.`,
+      `Legal review now applies when ${table} is high.`,
+      `${table} added: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches, or standard when none matches.`,
+      `${table} is now a rule table giving ${name.field} from Amount and Vendor by the one rule that matches, or standard when none matches.`,
+      `The rules of ${table} changed.`,
+      `${table} now cites Procurement policy.`,
+      "Legal review now applies when Amount is at least 25,000 or Vendor is new.",
+      `${table} removed.`,
+      `${table} no longer cites Procurement policy.`,
+      `Legal review applies when ${table} is high, under Procurement policy. ${name.attribute} is 150,000 and ${name.field} is new. ${table} is high: rule 1 matched. ${reason}`,
+      `Legal review does not apply because ${name.attribute} is 30,000 and ${name.field} is known. It applies only when ${table} is high. ${table} is low: rule 3 matched.`,
+      `Legal review does not apply because ${name.attribute} is 1 and ${name.field} is not set. It applies only when ${table} is high. No rule of ${table} matched, so it is standard.`,
+      `Legal review does not apply because ${name.attribute} is 150,000 and ${name.field} is new. It applies only when ${table} is high. ${table} has no result: rules 1 and 2 match, and only one may.`,
+      `Legal review does not apply because ${name.attribute} is 150,000 and ${name.field} is known. It applies only when ${table} is high. ${table} has no result: rules 1 and 3 match with different results.`,
+      `Legal review applies when ${name.attribute} is at least 25,000 or ${name.field} is new, under Procurement policy. ${name.field} is new.`,
+      `${table} refers to region, which does not exist.`,
+      `${table} compares ${name.attribute} with a date, which it is not.`,
+      "Two tables share the id risk.",
+      "Legal review applies when Vendor risk is high, under Procurement policy.",
+      "Every approved case passes Legal review.",
+      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.",
+    ]);
+    expectWritten(sentences, [
+      ...sampleNames,
+      table,
+      "Vendor risk",
+      "Legal review",
+      "Quote and justification",
+      "Procurement policy",
+      "Legal",
+    ]);
+  });
+
+  it("writes the sentences of vetoes, their override, strict, and claim by the rules", () => {
+    const vetoes = withRequirement("legal", {
+      enforcement: "strict",
+      outcomes: [
+        { name: "Approve", effect: "satisfies" },
+        { name: name.outcome, effect: "vetoes" },
+      ],
+    });
+    const direct = withMilestone("approved", { requires: ["legal"] }, vetoes);
+    const sampleActors = { ...names, actors: { ...names.actors, lee: name.actor } };
+    const vetoed = (definition: ProcessDefinition) =>
+      caseWith({
+        definition,
+        names: sampleActors,
+        decisions: [
+          decision(2, "documents", "ana", { outcome: "Submit" }),
+          decision(3, "legal", "lee", { outcome: name.outcome, effect: "vetoes", rationale: "No" }),
+        ],
+        lastSequence: 3,
+      });
+    const single = evaluate(vetoed(direct), at(4), actors.kim);
+    const listed = evaluate(
+      vetoed(withMilestone("approved", { requires: ["approval", "legal"] }, vetoes)),
+      at(4),
+    );
+    const before = evaluate(
+      caseWith({ ...vetoed(direct), decisions: vetoed(direct).decisions.slice(0, 1) }),
+      at(4),
+    );
+    const entry = (patch: Partial<HistorySentenceEntry>): string =>
+      historySentence(
+        {
+          command: "reassign",
+          process_version_id: "pv1",
+          requirement_id: "legal",
+          decision_id: null,
+          attribute_value_id: null,
+          actor_id: "kim",
+          authority: "eligibility",
+          on_behalf_of_actor_id: null,
+          channel: "web",
+          reason: null,
+          milestones_before: [],
+          milestones_after: [],
+          open_requirements_after: [],
+          milestone_names_after: [],
+          evidence_ids: [],
+          detail: { changes: [], reassignment: { actor_ids: ["kim"] } },
+          ...patch,
+        },
+        {
+          actors: { kim: name.actor },
+          requirements: { legal: name.requirement },
+          milestones: {},
+          attributes: {},
+          outcomes: {},
+          evidence: {},
+          values: {},
+          processVersions: {},
+        },
+      );
+    const sentences = [
+      definitionSentences(vetoes, references).requirements.legal as string,
+      ...definitionChanges(purchaseRequest, vetoes, references),
+      ...definitionChanges(
+        vetoes,
+        withRequirement("legal", { enforcement: "standard" }),
+        references,
+      ),
+      single.requirements.find((r) => r.id === "legal")?.explanation as string,
+      ...single.blockers,
+      ...listed.blockers,
+      `${name.outcome} ${consequence(before, single, { caseName: "Case 4", requirementId: "legal", outcome: name.outcome })}`,
+      `Overriding the veto on Legal review ${consequence(single, before, { caseName: "Case 4", requirementId: "legal" })}`,
+      evaluate(
+        caseWith({
+          reassignments: [{ ...reassignment(2, "legal", ["lee"]), claimed: true }],
+          lastSequence: 2,
+        }),
+        at(4),
+        actors.lee,
+        "lee",
+      ).requirements.find((r) => r.id === "legal")?.whyYouMayAct as string,
+      entry({}),
+      entry({ detail: { changes: [], reassignment: { actor_ids: null } } }),
+      entry({
+        command: "override_veto",
+        authority: "override",
+        reason: "Covered by the agreement",
+      }),
+    ];
+    expect(sentences).toEqual([
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, strict.",
+      "Legal review is now strict.",
+      "The outcomes of Legal review changed.",
+      "Legal review is no longer strict.",
+      "The outcomes of Legal review changed.",
+      `Vetoed by ${name.actor} on 1 May 2026: No.`,
+      `The Approved milestone waits for Legal review, which ${name.actor} vetoed.`,
+      "The Approved milestone waits for Approval and Legal review.",
+      "Approval waits for the Reviewed milestone.",
+      "Budget review is waiting on Sam Lee.",
+      `Legal review was vetoed by ${name.actor}.`,
+      `${name.outcome} blocks Legal review until the veto is overridden or the requirement reopened. Waiting on Sam Lee for Budget review.`,
+      `Overriding the veto on Legal review returns Legal review to open. Waiting on Sam Lee for Budget review and on ${name.actor} for Legal review.`,
+      "You took this requirement.",
+      `${name.actor} took ${name.requirement}.`,
+      `${name.actor} released ${name.requirement}.`,
+      `${name.actor} overrode the veto on ${name.requirement}: Covered by the agreement.`,
+    ]);
+    expectWritten(sentences, [...sampleNames, ...definitionNames(vetoes), "Procurement policy"]);
+  });
+  it("writes the sentences of delegation by the rules", () => {
+    const sampleActors = { ...names, actors: { ...names.actors, sam: name.actor } };
+    const d: Delegation = {
+      from: "sam",
+      to: "lee",
+      kinds: ["review", "approval"],
+      startsAt: at(0),
+      endsAt: new Date("2026-05-10T00:00:00Z"),
+    };
+    const s = caseWith({
+      names: sampleActors,
+      evidence: [
+        document(2, "documents", "doc-quote", "v1"),
+        document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+      ],
+      decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+      delegations: [d],
+      lastSequence: 3,
+    });
+    const offered = evaluate(s, at(4), actors.lee, "lee");
+    const decided = run(
+      s,
+      {
+        command: "decide",
+        requirementId: "budget",
+        decisionId: "d-sam",
+        outcome: "Approve",
+        onBehalfOf: "sam",
+      },
+      actors.lee,
+      at(4),
+    );
+    if (!decided.ok) throw new Error(decided.refusal.message);
+    const refused = run(
+      { ...s, delegations: [] },
+      {
+        command: "decide",
+        requirementId: "budget",
+        decisionId: "d-no",
+        outcome: "Approve",
+        onBehalfOf: "sam",
+      },
+      actors.lee,
+      at(4),
+    );
+    const actorsNamed = sampleActors.actors;
+    const sentences = [
+      offered.requirements.find((x) => x.id === "budget")?.whyYouMayAct as string,
+      refused.ok ? "" : refused.refusal.message,
+      decided.after.requirements.find((x) => x.id === "budget")?.explanation as string,
+      delegationSentence(d, actorsNamed, at(4)),
+      delegationSentence({ ...d, by: "sam" }, actorsNamed, at(4), "sam"),
+      delegationSentence({ ...d, by: "kim" }, actorsNamed, at(4)),
+      delegationSentence({ ...d, startsAt: new Date("2026-05-03T00:00:00Z") }, actorsNamed, at(4)),
+      delegationSentence(d, actorsNamed, new Date("2026-05-11T00:00:00Z"), "lee"),
+      delegationSentence(
+        { ...d, revokedAt: new Date("2026-05-05T00:00:00Z") },
+        actorsNamed,
+        new Date("2026-05-06T00:00:00Z"),
+        "sam",
+      ),
+      historySentence(
+        {
+          command: "decide",
+          process_version_id: "pv1",
+          requirement_id: "budget",
+          decision_id: "d-sam",
+          attribute_value_id: null,
+          actor_id: "lee",
+          authority: "delegation",
+          on_behalf_of_actor_id: "sam",
+          channel: "web",
+          reason: null,
+          milestones_before: [],
+          milestones_after: [],
+          open_requirements_after: [],
+          milestone_names_after: [],
+          evidence_ids: [],
+          detail: { changes: [] },
+        },
+        {
+          actors: actorsNamed,
+          requirements: { budget: name.requirement },
+          milestones: {},
+          attributes: {},
+          outcomes: { "d-sam": name.outcome },
+          evidence: {},
+          values: {},
+          processVersions: {},
+        },
+      ),
+    ];
+    expect(sentences).toEqual([
+      `${name.actor} delegated reviews to you until 9 May 2026.`,
+      `Lee Park holds no delegation from ${name.actor} for Budget review.`,
+      `Lee Park on behalf of ${name.actor} chose Approve on 1 May 2026.`,
+      `${name.actor} delegated reviews and approvals to Lee Park until 9 May 2026.`,
+      "You delegated reviews and approvals to Lee Park until 9 May 2026.",
+      `${name.actor}'s reviews and approvals were delegated to Lee Park by Kim Chen until 9 May 2026.`,
+      `${name.actor} delegated reviews and approvals to Lee Park from 3 May 2026 until 9 May 2026.`,
+      `${name.actor}'s delegation of reviews and approvals to you ended on 9 May 2026.`,
+      "Your delegation of reviews and approvals to Lee Park was revoked on 5 May 2026.",
+      `Lee Park on behalf of ${name.actor} chose ${name.outcome} on ${name.requirement}.`,
+    ]);
+    expectWritten(sentences, [...sampleNames, "Budget review", "Lee Park", "Kim Chen", "Approve"]);
+  });
+
+  it("writes the sentences of conditions by the rules", () => {
+    const hint = "Name what the vendor must send.";
+    const withCondition = (blocks: { milestone: string } | { closure: true }) =>
+      withRequirement("legal", {
+        outcomes: [
+          { name: "Approve", effect: "satisfies" },
+          {
+            name: name.outcome,
+            effect: "satisfies_with_condition",
+            condition: {
+              text: hint,
+              owner: { role: "Finance" },
+              verifier: { role: "Legal" },
+              blocks,
+            },
+          },
+          { name: "Return", effect: "returns", returns: ["documents"] },
+        ],
+      });
+    const sampleActors = { ...names, actors: { ...names.actors, lee: name.actor } };
+    const provide = "legal-condition-1-provide";
+    const verifier = "legal-condition-1-verify";
+    const start = (blocks: { milestone: string } | { closure: true } = { milestone: "approved" }) =>
+      caseWith({
+        definition: withCondition(blocks),
+        names: sampleActors,
+        evidence: [
+          document(2, "documents", "doc-quote", "v1"),
+          document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+        ],
+        decisions: [
+          decision(3, "documents", "ana", { outcome: "Submit" }),
+          decision(3, "budget", "sam"),
+        ],
+        eligibility: { ...caseWith().eligibility, [provide]: ["sam"], [verifier]: ["lee"] },
+        delegations: [
+          { from: "lee", to: "kim", kinds: ["review"], startsAt: at(0), endsAt: at(240) },
+        ],
+        lastSequence: 3,
+      });
+    const step = (state: CaseState, input: Parameters<typeof run>[1], who: Actor, when = 4) => {
+      const r = run(state, input, who, at(when));
+      if (!r.ok) throw new Error(r.refusal.message);
+      return r;
+    };
+    const decide = (requirementId: string, outcome: string, more = {}) =>
+      ({
+        command: "decide",
+        requirementId,
+        decisionId: `w-${requirementId}-${outcome}`,
+        outcome,
+        ...more,
+      }) as const;
+    const setting = decide("legal", name.outcome, { conditionText: name.field });
+    const set = step(start(), setting, actors.lee);
+    const closure = step(start({ closure: true }), setting, actors.lee);
+    const behalf = step(start(), { ...setting, onBehalfOf: "lee" }, actors.kim);
+    const approved = step(set.state, decide("approval", "Approve"), actors.kim, 5);
+    const provided = step(set.state, decide(provide, "Submit"), actors.sam, 6);
+    const met = step(provided.state, decide(verifier, "Accept"), actors.lee, 30);
+    const waive = {
+      command: "waive-requirement",
+      requirementId: verifier,
+      reason: "Seen.",
+    } as const;
+    const waived = step(provided.state, waive, actors.kim, 54);
+    const returned = step(
+      set.state,
+      decide("legal", "Return", { rationale: "Again" }),
+      actors.lee,
+      76,
+    );
+    const fact = { command: "set-fact", attribute: "amount", value: 100 } as const;
+    const small = step(set.state, fact, actors.kim, 5);
+    const closed = step(set.state, { command: "close-case", reason: "Done." }, actors.kim, 5);
+    const req = (r: typeof set, id: string) => r.after.requirements.find((x) => x.id === id);
+    const sentence = (r: typeof set) => r.after.conditions?.[0]?.sentence as string;
+    const entry: HistorySentenceEntry = {
+      command: "decide",
+      process_version_id: "pv1",
+      requirement_id: "legal",
+      decision_id: "w",
+      attribute_value_id: null,
+      actor_id: "lee",
+      authority: "eligibility",
+      on_behalf_of_actor_id: null,
+      channel: "email",
+      reason: "Looks fine otherwise",
+      milestones_before: [],
+      milestones_after: [],
+      open_requirements_after: [],
+      milestone_names_after: [],
+      evidence_ids: [],
+      detail: { changes: set.entry.detail.changes },
+    };
+    const historyNames = {
+      actors: sampleActors.actors,
+      requirements: { legal: name.requirement, security: name.other },
+      milestones: {},
+      attributes: {},
+      outcomes: { w: name.outcome },
+      evidence: {},
+      values: {},
+      processVersions: {},
+    };
+    const added = {
+      kind: "added",
+      requirementId: "security",
+      spec: set.state.definition.requirements[0],
+      sequence: 2,
+      at: at(2).toISOString(),
+      by: "kim",
+    } as const;
+    const sentences = [
+      req(set, provide)?.whyRequired as string,
+      req(set, verifier)?.whyRequired as string,
+      asks(set.state, at(4), actors.sam).get(provide)?.ask as string,
+      asks(provided.state, at(6), actors.lee).get(verifier)?.ask as string,
+      sentence(set),
+      sentence(closure),
+      sentence(behalf),
+      sentence(met),
+      sentence(waived),
+      sentence(returned),
+      req(returned, provide)?.explanation as string,
+      sentence(small),
+      req(small, provide)?.explanation as string,
+      sentence(closed),
+      ...approved.after.milestones.map((m) => m.explanation),
+      ...approved.after.blockers,
+      `${name.outcome} ${consequence(set.before, set.after, { caseName: "Case 4", requirementId: "legal", outcome: name.outcome })}`,
+      historySentence(entry, historyNames),
+      historySentence(
+        {
+          ...entry,
+          command: "add_requirement",
+          reason: null,
+          requirement_id: "security",
+          detail: { changes: [added] },
+        },
+        historyNames,
+      ),
+    ];
+    const setThis = `${name.actor} set the condition ${name.field} on Legal review on 1 May 2026.`;
+    expect(sentences).toEqual([
+      `${setThis} ${hint} It blocks the Approved milestone until it is met.`,
+      setThis,
+      `Meet the condition ${name.field}.`,
+      `Verify the condition ${name.field}.`,
+      `${setThis} It blocks the Approved milestone until it is met.`,
+      `${setThis} It blocks the end of the case until it is met.`,
+      // Under a delegation it names the Actor acted for.
+      `${setThis} It blocks the Approved milestone until it is met.`,
+      `${setThis} It was met on 2 May 2026.`,
+      `${setThis} It was met on 3 May 2026.`,
+      `${setThis} It was withdrawn on 4 May 2026, when the decision that set it was superseded.`,
+      `${name.field} was withdrawn on 4 May 2026, when the decision that set it was superseded.`,
+      `${setThis} It is withdrawn while Legal review does not apply.`,
+      `${name.field} is withdrawn while Legal review does not apply.`,
+      `${setThis} It ended with the case.`,
+      "The Reviewed milestone has been reached.",
+      `The Approved milestone waits for the condition ${name.field}.`,
+      `The Approved milestone waits for the condition ${name.field}, which is waiting on Sam Lee.`,
+      `${name.outcome} satisfies Legal review, sets the condition ${name.field}, opens Approval, and reaches the Reviewed milestone. Waiting on Kim Chen for Approval and on Sam Lee for ${name.field}.`,
+      `${name.actor} chose ${name.outcome} on ${name.requirement} by email: ${name.field}. Looks fine otherwise.`,
+      `${name.actor} added ${name.other} by email.`,
+    ]);
+    expectWritten(sentences, [
+      ...sampleNames,
+      ...definitionNames(withCondition({ closure: true })),
+      "Sam Lee",
+      "Kim Chen",
     ]);
   });
 });

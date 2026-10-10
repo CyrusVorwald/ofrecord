@@ -84,6 +84,17 @@ export function DefinitionView({
           <p className="text-sm text-muted-foreground">No milestones</p>
         )}
       </Group>
+      {!!definition.tables?.length && (
+        <Group level={level} title="Rule tables" sentence={card && "Edited through the API."}>
+          <ul className="flex flex-col gap-2">
+            {definition.tables.map((t) => (
+              <li key={t.id} className={`${cardClass} px-3 py-2.5`}>
+                {sentences?.tables?.[t.id] ?? t.name}
+              </li>
+            ))}
+          </ul>
+        </Group>
+      )}
     </div>
   );
 }

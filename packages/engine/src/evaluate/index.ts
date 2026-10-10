@@ -13,6 +13,8 @@ import {
   askSentence,
   barredSentences,
   blockers,
+  conditionEvaluations,
+  conditionWords,
   decisionRef,
   dueSentenceOf,
   headline,
@@ -38,14 +40,14 @@ export function evaluate(state: CaseState, now: Date, actor?: Actor, reader?: st
 
 /**
  * What each active Requirement asks of `actor`, who reads it, and its deadline, as a list of their
- * assignments shows them, from one analysis: `ask` as `askSentence` words it, and the deadline as
- * the evaluation's `dueSentence`.
+ * assignments shows them, from one analysis: `ask` as `askSentence` words it, the deadline as the
+ * evaluation's `dueSentence`, and whether the actions let them take its pool (2).
  */
 export function asks(
   state: CaseState,
   now: Date,
   actor: Actor,
-): Map<string, { ask: string | null; dueSentence: string | null }> {
+): Map<string, { ask: string | null; dueSentence: string | null; claimable: boolean }> {
   const analysis = analyze(state, now);
   const actions = actionsFor(analysis, state, actor, now);
   return new Map(
@@ -56,6 +58,9 @@ export function asks(
         {
           ask: askSentence(a, analysis, state, actions, actor.id),
           dueSentence: dueSentenceOf(a, state, now),
+          claimable: actions.some(
+            (x) => x.command === "claim-assignment" && x.requirementId === id && !x.release,
+          ),
         },
       ];
     }),
@@ -78,17 +83,22 @@ export function render(
     const active = isActive(a) && !analysis.ended;
     const barred = active ? barredSentences(a, analysis, state, reader) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
-    const changedBy = a.removedBy ?? (a.addedBy && !a.addedBy.byMigration ? a.addedBy : undefined);
+    // A Condition's Requirements say who set them in `whyRequired`; they were not added by command.
+    const changedBy = a.removedBy ?? (a.origin === "added" ? a.addedBy : undefined);
     const waiting = active && isWorkable(a.status) ? waitingOn(a, state) : [];
-    const mayAct =
-      (reader !== undefined && waiting.includes(reader)) ||
-      actions.some(
-        (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
-      );
+    const acts = actions.filter(
+      (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
+    );
+    const mayAct = (reader !== undefined && waiting.includes(reader)) || acts.length > 0;
+    // A delegate who may act only for a delegator reads the delegation as their reason (2).
+    const onBehalfOf = acts.some((x) => !x.onBehalfOf) ? undefined : acts[0]?.onBehalfOf;
     const outcomes = a.spec.outcomes.map((o) => ({
       name: o.name,
       effect: o.effect,
       rationaleRequired: needsRationale(o.effect),
+      ...(o.effect === "satisfies_with_condition" && o.condition
+        ? { conditionHint: o.condition.text }
+        : {}),
     }));
     return {
       id,
@@ -98,8 +108,10 @@ export function render(
       origin: a.origin,
       status: a.status,
       stageId: a.spec.stageId ?? null,
-      whyRequired: whyRequired(a, state, now, reader),
-      whyYouMayAct: whyYouMayAct(a, state, reader, mayAct),
+      whyRequired: a.condition
+        ? conditionWords(a, analysis, state, reader).why
+        : whyRequired(a, state, now, reader),
+      whyYouMayAct: whyYouMayAct(a, state, reader, mayAct, now, onBehalfOf),
       blockedBy: [
         ...a.blockedByRequirements,
         ...a.blockedByMilestones.map(milestoneNode),
@@ -113,6 +125,7 @@ export function render(
           trigger: triggerSentence(t, d, a, analysis, state, reader),
         }));
       }),
+      ...(a.decisions.veto ? { vetoedBy: decisionRef(a.decisions.veto) } : {}),
       ...(a.waiver
         ? {
             waivedBy: {
@@ -191,8 +204,10 @@ export function render(
     };
   });
 
+  const conditions = conditionEvaluations(analysis, state, reader);
   return {
     requirements,
+    ...(conditions.length ? { conditions } : {}),
     stages,
     milestones,
     ...(analysis.ended

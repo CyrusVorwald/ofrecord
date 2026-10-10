@@ -220,6 +220,18 @@ describe("notice templates", () => {
     expect(text).toContain(`> ${"b".repeat(300)}\nThe comment continues on the case.`);
   });
 
+  it("says after the lead who set a condition and its hint (2)", () => {
+    const condition =
+      "Rowan Reviewer set the condition Provide the insurance certificate on Legal review on 1 June 2026. Name what the vendor must send. It blocks the Approved milestone until it is met.";
+    const { text } = renderNotice(
+      assignment("assigned", {
+        requirement: { name: "Provide the insurance certificate", condition, overdue: false },
+      }),
+    );
+    expect(text).toMatch(/^Provide the insurance certificate is waiting on you\.\n+Rowan Reviewer/);
+    expect(text).toContain(condition);
+  });
+
   it("paints an overdue date in the warning colour", () => {
     expect(renderNotice(notices.overdue as NoticeContent).html).toContain(
       `color:${palette.light.warning};">It was due on 4 June 2026.</p>`,

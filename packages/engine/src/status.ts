@@ -2,12 +2,12 @@ import type { RequirementStatus } from "@ofrecord/schemas";
 
 /**
  * What each Requirement status means to the rest of the engine, stated once (docs/case-model.md,
- * Requirement status). `vetoed` is Phase 2: it is neither held nor workable until override lands.
+ * Requirement status). `vetoed` (2) is neither held nor workable until an override or a reopen.
  */
 
 /** Nothing remains to be done on it, so a dependency or a Milestone that waits for it is released. An absent Requirement holds. */
 export const isHeld = (status: RequirementStatus | undefined): boolean =>
-  status === undefined || isSettled(status) || isGone(status);
+  status === undefined || status === "satisfied" || status === "waived" || isGone(status);
 
 /** Not on the Case any more, or never was. */
 export const isGone = (status: RequirementStatus): boolean =>
@@ -21,9 +21,9 @@ export const isWorkable = (status: RequirementStatus): boolean =>
 export const isPending = (status: RequirementStatus): boolean =>
   status === "open" || status === "needs_reconfirmation";
 
-/** Decided or waived; a route holder may reopen it. */
-export const isSettled = (status: RequirementStatus): boolean =>
-  status === "satisfied" || status === "waived";
+/** Decided, waived, or vetoed; a route holder may reopen it. */
+export const isReopenable = (status: RequirementStatus): boolean =>
+  status === "satisfied" || status === "waived" || status === "vetoed";
 
 /** A Decision may be recorded: pending, or satisfied when more Decisions are wanted. */
 export const isDecidable = (status: RequirementStatus): boolean =>

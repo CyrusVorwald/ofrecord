@@ -27,6 +27,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "evidence",
     "policy_versions",
     "case_history",
+    "audit_package_cases",
     "comment_versions",
     "audit_events",
     "events",
@@ -396,6 +397,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
       const set = admin().updater("audit_packages", id);
       expect(await set("as_of = now()")).toBe(DENIED);
       expect(await set("case_id = case_id")).toBe(DENIED);
+      expect(await set("case_filter = NULL")).toBe(DENIED);
       expect(await set("formats = '{pdf}'")).toBe(DENIED);
       expect(await admin().state("DELETE FROM audit_packages WHERE id = $1", [id])).toBe(DENIED);
     });
@@ -478,6 +480,20 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("revoked_at = now()")).toBeNull();
     expect(await set("revoked_at = now()")).toBe(REFUSED);
     expect(await admin().state("DELETE FROM actor_grants WHERE id = $1", [id])).toBe(DENIED);
+  });
+
+  it("revokes a delegation once and changes nothing else", async () => {
+    const set = admin().updater("delegations", project().delegationId);
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+    expect(await set("revoked_at = created_at - interval '1 second'")).toBe(REFUSED);
+    expect(await set("ends_at = now()")).toBe(DENIED);
+    expect(await set("to_actor_id = from_actor_id")).toBe(DENIED);
+    expect(await set("revoked_at = now()")).toBeNull();
+    expect(await set("revoked_at = now()")).toBe(REFUSED);
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+    expect(
+      await admin().state("DELETE FROM delegations WHERE id = $1", [project().delegationId]),
+    ).toBe(DENIED);
   });
 
   it("moves a read marker forward only", async () => {

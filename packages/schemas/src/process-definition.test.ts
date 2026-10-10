@@ -129,33 +129,144 @@ describe("ProcessDefinition", () => {
     ).toBe(true);
   });
 
+  it("accepts a veto and strict enforcement", () => {
+    expect(
+      ProcessDefinition.safeParse(
+        withRequirement({
+          enforcement: "strict",
+          outcomes: [{ name: "Veto", effect: "vetoes" }],
+        }),
+      ).success,
+    ).toBe(true);
+  });
+
+  it("says in plain words what a condition needs (2)", () => {
+    const condition = {
+      text: "Name what the vendor must send.",
+      owner: { role: "Requester" },
+      requires: { evidence: { min: 1 } },
+      verifier: { role: "Legal" },
+      blocks: { milestone: "approved" },
+    };
+    const issues = (patch: Record<string, unknown>) =>
+      ProcessDefinition.safeParse(
+        withRequirement({
+          outcomes: [
+            {
+              name: "Approve",
+              effect: "satisfies_with_condition",
+              condition: { ...condition, ...patch },
+            },
+          ],
+        }),
+      ).error?.issues.map((i) => [i.path.slice(4).join("."), i.message]);
+    expect(issues({})).toBeUndefined();
+    expect(issues({ blocks: { closure: true } })).toBeUndefined();
+    expect(issues({ text: "", requires: { evidence: { min: 0 } } })).toEqual([
+      ["condition.text", "Enter a hint."],
+      ["condition.requires.evidence.min", "Too small: expected number to be >=1"],
+    ]);
+    expect(issues({ blocks: { milestone: "" } })).toEqual([
+      ["condition.blocks.milestone", "Choose a milestone."],
+    ]);
+    expect(issues({ blocks: { closure: false } })?.[0]?.[0]).toBe("condition.blocks");
+  });
+
   it("rejects a definition without an intake form", () => {
     const { intake: _intake, ...rest } = example;
     expect(ProcessDefinition.safeParse(rest).success).toBe(false);
   });
 
+  it("accepts composed applicability, an all holding parts, ranges, days, and rule tables (2)", () => {
+    const table = {
+      id: "risk",
+      name: "Vendor risk",
+      inputs: [{ attribute: "amount", values: [{ from: 0, to: 100, open: ["to"] }] }],
+      output: { name: "Risk", values: ["high", { date: "2026-05-01" }], otherwise: null },
+      hit: "collect",
+      rules: [{ when: [[{ op: ">=", value: 100 }]], result: "high", reason: "Large." }],
+      cites: ["procurement-policy"],
+    };
+    const appliesWhen = {
+      any: [
+        {
+          not: {
+            all: [
+              { attribute: "start", is: [{ date: "2024-02-29" }] },
+              { table: "risk", is: ["high"] },
+            ],
+          },
+        },
+        {
+          table: "risk",
+          is: { not: [{ from: { date: "2024-01-01" }, to: { date: "2024-12-31" } }] },
+        },
+      ],
+    };
+    const definition = { ...withRequirement({ appliesWhen }), tables: [table] };
+    expect(ProcessDefinition.parse(definition)).toEqual(definition);
+  });
+
+  it("says in plain words what a day, a table's name, and a rule's tests need", () => {
+    const result = ProcessDefinition.safeParse({
+      ...withRequirement({
+        appliesWhen: {
+          any: [
+            { all: [{ attribute: "start", is: [{ date: "2026-02-30" }] }] },
+            { table: "", is: "-" },
+            { all: [{ attribute: "amount", is: [{ from: 2, to: 1 }] }] },
+          ],
+        },
+      }),
+      tables: [
+        {
+          id: "risk",
+          name: "",
+          inputs: [{ attribute: "amount" }],
+          output: { name: "Risk" },
+          rules: [{ when: ["-"], result: "high" }],
+        },
+      ],
+    });
+    expect(result.error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [
+        ["requirements", 0, "appliesWhen", "any", 0, "all", 0, "is", 0, "date"],
+        "Enter a day as YYYY-MM-DD.",
+      ],
+      [["requirements", 0, "appliesWhen", "any", 1, "table"], "Choose a table."],
+      [
+        ["requirements", 0, "appliesWhen", "any", 2, "all", 0, "is", 0],
+        "The range's start is after its end.",
+      ],
+      [["tables", 0, "name"], "Enter a name."],
+    ]);
+    const short = ProcessDefinition.safeParse({
+      ...example,
+      tables: [
+        {
+          id: "risk",
+          name: "Vendor risk",
+          inputs: [{ attribute: "amount" }],
+          output: { name: "Risk" },
+          rules: [
+            { when: ["-"], result: "low" },
+            { when: [], result: "high" },
+          ],
+        },
+      ],
+    });
+    expect(short.error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [["tables", 0, "rules"], "Each rule tests every input once."],
+    ]);
+  });
+
   it.each([
-    ["tables", { ...example, tables: [] }],
     ["eachOffice", withRequirement({ satisfiedBy: { eachOffice: true } })],
     ["offices", withRequirement({ assignment: { offices: ["x"] } })],
     ["partyAttribute", withRequirement({ assignment: { partyAttribute: "owner" } })],
     ["table", withRequirement({ assignment: { table: "t" } })],
     ["agent", withRequirement({ assignment: { agent: "bot" } })],
-    ["vetoes", withRequirement({ outcomes: [{ name: "Veto", effect: "vetoes" }] })],
-    ["strict", withRequirement({ enforcement: "strict" })],
     ["any applicability", withRequirement({ appliesWhen: { any: [] } })],
-    [
-      "ranges",
-      withRequirement({
-        appliesWhen: { all: [{ attribute: "amount", is: [{ from: 1, to: 2 }] }] },
-      }),
-    ],
-    [
-      "date literals",
-      withRequirement({
-        appliesWhen: { all: [{ attribute: "when", is: [{ date: "2024-01-01" }] }] },
-      }),
-    ],
     [
       "an empty test list",
       withRequirement({ appliesWhen: { all: [{ attribute: "amount", is: [] }] } }),
@@ -185,6 +296,65 @@ describe("ProcessDefinition", () => {
     [
       "an unknown impact trigger on a requirement",
       { ...example, impact: { perRequirement: { documents: { extra: "keep" } } } },
+    ],
+    [
+      "a table without inputs",
+      {
+        ...example,
+        tables: [{ id: "t", name: "T", inputs: [], output: { name: "O" }, rules: [] }],
+      },
+    ],
+    [
+      "a hit policy not offered",
+      {
+        ...example,
+        tables: [
+          {
+            id: "t",
+            name: "T",
+            inputs: [{ attribute: "a" }],
+            output: { name: "O" },
+            hit: "priority",
+            rules: [],
+          },
+        ],
+      },
+    ],
+    [
+      "a range bound that is text",
+      withRequirement({
+        appliesWhen: { all: [{ attribute: "amount", is: [{ from: "a", to: 2 }] }] },
+      }),
+    ],
+    [
+      "an open end not offered",
+      withRequirement({
+        appliesWhen: { all: [{ attribute: "amount", is: [{ from: 1, to: 2, open: ["both"] }] }] },
+      }),
+    ],
+    [
+      "a day with a time",
+      withRequirement({
+        appliesWhen: { all: [{ attribute: "when", is: [{ date: "2024-01-01T10:00:00Z" }] }] },
+      }),
+    ],
+    [
+      "a range that starts after it ends",
+      withRequirement({
+        appliesWhen: { all: [{ attribute: "amount", is: [{ from: 2, to: 1 }] }] },
+      }),
+    ],
+    [
+      "an ordered comparison with no value",
+      withRequirement({
+        appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">", value: null }] }] },
+      }),
+    ],
+    [
+      "an ordered comparison with text",
+      withRequirement({
+        appliesWhen: { all: [{ attribute: "amount", is: [{ op: "<", value: "5" }] }] },
+      }),
     ],
   ])("rejects %s", (_name, definition) => {
     const result = ProcessDefinition.safeParse(definition);

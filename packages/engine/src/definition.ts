@@ -1,4 +1,5 @@
 import {
+  type Applicability,
   defaultEnforcement,
   type Enforcement,
   type ImpactPolicy,
@@ -6,7 +7,9 @@ import {
   type Outcome,
   type ProcessDefinition,
   type Requirement,
+  type RuleTable,
   type Stage,
+  type Test,
 } from "@ofrecord/schemas";
 import { byCodeUnit } from "./text.ts";
 
@@ -27,6 +30,10 @@ export interface NormalizedRequirement extends Requirement {
   requirementDependencies: string[];
   /** Milestone ids in `dependsOn` plus the Stage's entry Milestone. */
   milestoneDependencies: string[];
+  /** The rule tables its applicability reads, as the definition holds them. */
+  tables: RuleTable[];
+  /** Attribute slugs its applicability reads, a table's inputs included. */
+  reads: string[];
 }
 
 export interface Normalized {
@@ -38,8 +45,12 @@ export interface Normalized {
   order: string[];
 }
 
+/** An Outcome that counts toward satisfaction: `satisfies`, or `satisfies_with_condition` (2). */
+export const isSatisfying = (effect: Outcome["effect"]): boolean =>
+  effect === "satisfies" || effect === "satisfies_with_condition";
+
 /** Every Outcome but a satisfying one needs a reason (docs/product-principles.md, 11). */
-export const needsRationale = (effect: Outcome["effect"]): boolean => effect !== "satisfies";
+export const needsRationale = (effect: Outcome["effect"]): boolean => !isSatisfying(effect);
 
 /** Return is part of the default only when the Requirement has something to return to. */
 function defaultOutcomes(kind: Requirement["kind"], canReturn: boolean): Outcome[] {
@@ -101,6 +112,7 @@ export function normalizeRequirement(
     ...(stage ? { stageId: stage.id } : {}),
     requirementDependencies,
     milestoneDependencies,
+    ...reading(leaves(requirement.appliesWhen), definition.tables),
   };
 }
 
@@ -117,9 +129,29 @@ export function normalize(definition: ProcessDefinition): Normalized {
   };
 }
 
-/** Attribute slugs a Requirement's applicability reads. */
-export function attributesRead(requirement: Requirement): string[] {
-  return [...new Set((requirement.appliesWhen?.all ?? []).map((t) => t.attribute))];
+/** A test of a rule table's result. */
+export type TableTest = Extract<Applicability, { table: string }>;
+
+/** The tests an applicability composes, each of an Attribute or of a table, in the order written. */
+export function leaves(a: Applicability | Test | undefined): (Test | TableTest)[] {
+  if (!a) return [];
+  if ("all" in a) return a.all.flatMap(leaves);
+  if ("any" in a) return a.any.flatMap(leaves);
+  if ("not" in a) return leaves(a.not);
+  return [a];
+}
+
+/** The rule tables some tests read, and the Attribute slugs they read, a table's inputs included, each once. */
+export function reading(
+  tests: (Test | TableTest)[],
+  tables: RuleTable[] = [],
+): { tables: RuleTable[]; reads: string[] } {
+  const read = tables.filter((t) => tests.some((x) => "table" in x && x.table === t.id));
+  const slugs = [
+    ...tests.flatMap((x) => ("attribute" in x ? [x.attribute] : [])),
+    ...read.flatMap((t) => t.inputs.map((i) => i.attribute)),
+  ];
+  return { tables: read, reads: [...new Set(slugs)] };
 }
 
 /**

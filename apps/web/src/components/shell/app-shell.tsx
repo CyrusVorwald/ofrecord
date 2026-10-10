@@ -41,7 +41,7 @@ import { SignInAgain } from "@/components/error-message";
 import { firstView } from "@/lib/case-list";
 import { clearAllDrafts } from "@/lib/drafts";
 import { focusShown } from "@/lib/focus";
-import { administers, type Session, useSessionEnded } from "@/lib/session";
+import { type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
 
@@ -113,7 +113,7 @@ export function AppShell({
             <nav aria-label="Main">
               <MyWork waiting={waiting} />
               {project && <ProjectNav projects={projects} project={project} />}
-              {administers(session) && (
+              {seesSettings(session) && (
                 <NavItem to="/settings" label="Settings" icon={SettingsIcon} />
               )}
             </nav>

@@ -18,7 +18,7 @@ export async function reevaluateCase(
   caseId: string,
   changed: readonly [attribute: string, previous: Fact][],
 ): Promise<void> {
-  const loaded = await loadCase(ctx.tx, { caseId, forUpdate: true });
+  const loaded = await loadCase(ctx, { caseId, forUpdate: true });
   if (loaded.row.final_state !== null) return;
   const previous = Object.fromEntries(changed);
   const relevant = changed.map(([s]) => s).filter((s) => s in loaded.state.facts);

@@ -1,7 +1,18 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, waitFor, within } from "storybook/test";
-import { assignmentRow, grants, projectsQuery } from "@/testing/stories";
+import { commandResult, json } from "@/testing/fixtures";
+import {
+  assignmentRow,
+  commandApi,
+  directoryQuery,
+  grants,
+  never,
+  people,
+  posted,
+  projectsQuery,
+  storyCase,
+} from "@/testing/stories";
 import { AssignmentList, AssignmentListSkeleton } from "./assignment-list";
 
 /** As the server orders them: by deadline, then the oldest. */
@@ -16,7 +27,7 @@ const rows = [
 const meta = {
   title: "My work",
   component: AssignmentList,
-  parameters: { layout: "fullscreen", queries: [projectsQuery()] },
+  parameters: { layout: "fullscreen", queries: [projectsQuery(), directoryQuery] },
   args: { rows },
   decorators: [
     (Story) => (
@@ -89,6 +100,38 @@ export const PhoneRowHeight: Story = {
       await expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     }
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};
+
+/** A delegator's row the reader may decide for them (2) says whose it is first. */
+export const ForADelegator: Story = {
+  name: "For a delegator",
+  args: { rows: [assignmentRow(36, { on_behalf_of: people.sam.id })] },
+  play: async ({ canvas }) => {
+    const [row] = canvas.getAllByRole("link") as HTMLElement[];
+    await expect(within(row as HTMLElement).getByText("For Sam Lee")).toBeVisible();
+  },
+};
+
+/**
+ * A pool the reader may take offers Take after its row, a tab stop only while its row is the
+ * list's, which sends the claim on its press and announces whom the case then waits on.
+ */
+export const TakeFromPool: Story = {
+  name: "Take from a pool",
+  args: { rows: [assignmentRow(34), assignmentRow(35, { claimable: true })] },
+  beforeEach: commandApi(never, () => json(200, commandResult(storyCase()))),
+  play: async ({ canvas, userEvent }) => {
+    const [take, ...others] = canvas.getAllByRole("button", { name: "Take" });
+    await expect(others).toEqual([]);
+    const row = within(canvas.getAllByRole("listitem")[1] as HTMLElement);
+    await expect(row.getByRole("button", { name: "Take" })).toBe(take);
+    await expect(take).toHaveAttribute("tabindex", "-1");
+    await userEvent.click(take as HTMLElement);
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(posted[0]).toMatchObject({ requirement_id: "approval" });
+    const headline = storyCase().evaluation.headline as string;
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(headline));
   },
 };
 
@@ -171,7 +214,7 @@ export const MoreToShow: Story = {
 /** Someone in several Projects sees which each case is in. */
 export const SeveralProjects: Story = {
   name: "Several projects",
-  parameters: { queries: [projectsQuery(grants)] },
+  parameters: { queries: [projectsQuery(grants), directoryQuery] },
   args: { rows: [assignmentRow(41), assignmentRow(42, { project_id: grants.id })] },
   play: async ({ canvas }) => {
     const [, second] = canvas.getAllByRole("link");

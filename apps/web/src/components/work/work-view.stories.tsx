@@ -126,6 +126,50 @@ export const Selected: Story = {
   },
 };
 
+/** The case of row 32, its approval a pool the reader may take, for a delegator. */
+const pooled = (() => {
+  const detail = paneCase(32);
+  const decide = detail.evaluation.actions[0] as CaseDetail["evaluation"]["actions"][number];
+  return {
+    ...detail,
+    evaluation: {
+      ...detail.evaluation,
+      actions: [
+        { ...decide, authority: "delegation" as const, onBehalfOf: people.sam.id },
+        {
+          command: "claim-assignment",
+          requirementId: "approval",
+          authority: "eligibility" as const,
+        },
+      ],
+    },
+  };
+})();
+
+/**
+ * In the pane, what the requirement itself offers works as on the case page (2): Take, and the
+ * decision for a delegator; its actions menu, override among them, stays behind "Open case".
+ */
+export const PaneTakeAndDelegation: Story = {
+  name: "Pane, take and decide for a delegator",
+  parameters: {
+    url: choose(first),
+    queries: [
+      projectsQuery(),
+      ...caseQueries(),
+      ...caseSeeds.slice(1),
+      [keys.caseDetail(first.case_id), pooled],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const shown = within(await pane(canvas, 32));
+    await expect(await shown.findByRole("button", { name: "Take" })).toBeVisible();
+    await expect(shown.getByText(/^Decide for/)).toHaveTextContent("Decide for Sam Lee");
+    await expect(shown.queryByRole("button", { name: /actions/i })).toBeNull();
+    await expect(shown.getByRole("link", { name: "Open case" })).toBeVisible();
+  },
+};
+
 /** j from the page chooses the first row, and again the next, focus on the row. */
 export const JMovesTheSelection: Story = {
   name: "j moves the selection",

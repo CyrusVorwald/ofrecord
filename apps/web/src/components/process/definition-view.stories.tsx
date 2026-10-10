@@ -110,5 +110,38 @@ export const Unstaged: Story = {
       [purchaseSentences.requirements.budget],
     ]);
     await expect(canvas.queryByRole("region", { name: "No stage" })).toBeNull();
+    await expect(canvas.queryByRole("region", { name: "Rule tables" })).toBeNull();
+  },
+};
+
+const risk = {
+  id: "risk",
+  name: "Sentinel vendor risk",
+  inputs: [{ attribute: "amount" }],
+  output: { name: "Risk" },
+  rules: [{ when: [[{ op: ">=" as const, value: 25000 }]], result: "high" }],
+};
+
+/**
+ * Rule tables, set through the API, are listed after the milestones, each read by the engine's
+ * sentence, or by its name while a draft's check has not answered, as when a 400 stands.
+ */
+export const RuleTables: Story = {
+  args: {
+    definition: {
+      ...purchaseDefinition,
+      tables: [risk, { ...risk, id: "older", name: "Sentinel older risk" }],
+    },
+    sentences: {
+      ...purchaseSentences,
+      tables: { risk: "Sentinel vendor risk: a rule table giving Risk from Amount." },
+    },
+  },
+  play: async ({ canvas }) => {
+    const tables = within(canvas.getByRole("region", { name: "Rule tables" }));
+    await expect(tables.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Sentinel vendor risk: a rule table giving Risk from Amount.",
+      "Sentinel older risk",
+    ]);
   },
 };

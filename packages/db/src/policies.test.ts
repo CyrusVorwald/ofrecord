@@ -195,6 +195,8 @@ const reviewedWidenings: Record<string, string> = {
     "A session reads its own Member's grants, which its visible Projects come from.",
   "idempotency_keys.delete":
     "The home class deletes nothing; an Organization deletes its in-flight and expired responses.",
+  "audit_packages.select":
+    "A package's requester reads it in a visible Project whatever Cases they read; a package of several has no own-Case branch.",
 };
 
 describe("policy extras", () => {

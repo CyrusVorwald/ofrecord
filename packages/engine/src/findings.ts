@@ -53,10 +53,10 @@ export const findings = {
     message: `${requirement} can never be satisfied: ${reason}.`,
     requirementIds: [id],
   }),
-  mandatoryBypass: (i: { milestone: Named; requirement: Named }): Finding => ({
+  mandatoryBypass: (i: { milestone: Named; requirement: Named; enforcement: string }): Finding => ({
     code: "mandatory-bypass",
     level: "blocking",
-    message: `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as mandatory.`,
+    message: `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as ${i.enforcement}.`,
     requirementIds: [i.requirement.id],
     milestoneIds: [i.milestone.id],
   }),
@@ -145,11 +145,50 @@ export const findings = {
     level: "blocking",
     message: `Two ${parts} share the id ${id}.`,
   }),
-  testTypeMismatch: (item: string, attribute: string, type: string, id: string): Finding => ({
+  /** A Requirement that takes an id a Condition's Requirements are given (2). */
+  reservedId: (requirement: string, id: string): Finding => ({
+    code: "duplicate-id",
+    level: "blocking",
+    message: `${requirement} takes the id ${id}, which conditions use.`,
+  }),
+  conditionMissing: (outcome: string, requirement: string, id: string): Finding => ({
+    code: "condition-missing",
+    level: "blocking",
+    message: `${outcome} on ${requirement} sets a condition but says nothing about it.`,
+    requirementIds: [id],
+  }),
+  nonHumanVerifier: (outcome: string, requirement: string, id: string): Finding => ({
+    code: "non-human-judgement",
+    level: "blocking",
+    message: `The condition ${outcome} sets on ${requirement} must be verified by a person.`,
+    requirementIds: [id],
+  }),
+  conditionUnused: (outcome: string, requirement: string, id: string): Finding => ({
+    code: "condition-unused",
+    level: "warning",
+    message: `${outcome} on ${requirement} carries a condition it never sets.`,
+    requirementIds: [id],
+  }),
+  testTypeMismatch: (item: string, attribute: string, type: string, id?: string): Finding => ({
     code: "test-type-mismatch",
     level: "blocking",
     message: `${item} compares ${attribute} with ${type}, which it is not.`,
-    requirementIds: [id],
+    ...(id ? { requirementIds: [id] } : {}),
+  }),
+  ruleOverlap: (table: string, i: number, j: number, conflict: boolean): Finding => ({
+    code: conflict ? "rule-conflict" : "rule-overlap",
+    level: "blocking",
+    message: `In ${table}, rules ${i} and ${j} ${conflict ? "can apply to the same case with different results" : "can both apply to the same case"}.`,
+  }),
+  ruleUnreachable: (table: string, i: number): Finding => ({
+    code: "rule-unreachable",
+    level: "blocking",
+    message: `In ${table}, rule ${i} never applies, because earlier rules apply to every case it matches.`,
+  }),
+  ruleGap: (table: string, combination: string): Finding => ({
+    code: "rule-gap",
+    level: "warning",
+    message: `In ${table}, no rule applies when ${combination}.`,
   }),
   deadlineFactType: (requirement: string, attribute: string, id: string, list?: true): Finding => ({
     code: "deadline-fact-type",

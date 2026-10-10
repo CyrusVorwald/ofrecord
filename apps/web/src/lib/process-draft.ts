@@ -5,6 +5,7 @@ import type {
   Milestone,
   Requirement,
   Stage,
+  UnaryTest,
 } from "@ofrecord/schemas";
 
 /** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
@@ -316,35 +317,47 @@ export function movePart(def: Definition, section: Part, id: string, delta: -1 |
 }
 
 export type Comparison = "is" | (typeof comparisons)[number];
+/** A value the editor types or chooses: no day, which the API sets. */
+type Value = Exclude<Literal, { date: string }>;
 /** One test of an applicability as the editor sets it: an attribute, a comparison, and a value. */
 export interface Condition {
   attribute: string;
   op: Comparison;
-  value: Literal;
+  value: Value;
 }
 
-/** A requirement's applicability as the editor's tests, each one value; null when it holds more. */
+const isValue = (test: UnaryTest): test is Value => test === null || typeof test !== "object";
+
+/**
+ * A requirement's applicability as the editor's tests, each one value; null when it holds more, or
+ * composes, ranges, or names a day or a table, which the API sets.
+ */
 export function conditionsOf(r: Requirement): Condition[] | null {
-  const out: Condition[] = [];
-  for (const { attribute, is } of r.appliesWhen?.all ?? []) {
-    if (!Array.isArray(is) || is.length !== 1) return null;
-    const [test] = is;
-    out.push(
-      test !== null && typeof test === "object"
-        ? { attribute, op: test.op, value: test.value }
-        : { attribute, op: "is", value: test as Literal },
-    );
-  }
-  return out;
+  const when = r.appliesWhen ?? { all: [] };
+  if (!("all" in when)) return null;
+  const out = when.all.map((part) => {
+    if (!("attribute" in part)) return null;
+    const { attribute, is } = part;
+    const test = Array.isArray(is) && is.length === 1 ? is[0] : undefined;
+    const [op, value]: [Comparison, UnaryTest | undefined] =
+      test !== null && typeof test === "object" && "op" in test
+        ? [test.op, test.value]
+        : ["is", test];
+    return value !== undefined && isValue(value) ? { attribute, op, value } : null;
+  });
+  return out.every((c) => c !== null) ? out : null;
 }
 
-/** The applicability the tests set; none for none. */
+/**
+ * The applicability the tests set; none for none. A comparison's value is sent as it stands, a
+ * number or, while it is still being typed, not one, which the check refuses.
+ */
 export const applicabilityOf = (conditions: Condition[]): Requirement["appliesWhen"] =>
   conditions.length
     ? {
         all: conditions.map(({ attribute, op, value }) => ({
           attribute,
-          is: [op === "is" ? value : { op, value }],
+          is: [op === "is" ? value : ({ op, value } as UnaryTest)],
         })),
       }
     : undefined;

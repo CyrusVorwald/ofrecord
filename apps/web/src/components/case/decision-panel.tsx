@@ -2,9 +2,10 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { ActorName } from "@/components/actor-name";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { TextareaField } from "@/components/fields";
+import { TextareaField, TextField } from "@/components/fields";
 import { ApiError } from "@/lib/api";
 import { awaitsConfirmation, casePreviewOptions, previewFor } from "@/lib/case";
 import { type Body, useCommand } from "@/lib/command";
@@ -19,6 +20,8 @@ import { Unattended } from "./route-command";
 type Outcome = RequirementEvaluation["outcomes"][number];
 
 export const DECISION = "decision";
+/** Outcomes in the destructive colour, as status.tsx gives vetoed and rejected. */
+const negative = new Set<string>(["rejects", "vetoes"]);
 
 /** Puts focus on the decision's first control, for a reader who turns to decide. */
 export const focusDecision = () =>
@@ -37,12 +40,15 @@ export function DecisionPanel({
   detail,
   requirement,
   fileLeads = false,
+  onBehalfOf,
   onDecided,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   /** Adding a file leads, so the satisfying Outcome is not the primary button. */
   fileLeads?: boolean;
+  /** The delegator the reader decides for, under a delegation in force (2). */
+  onBehalfOf?: string | undefined;
   onDecided: (result: CaseDetail) => void;
 }) {
   const id = useId();
@@ -50,16 +56,23 @@ export function DecisionPanel({
   const { case: row, evaluation } = detail;
   const command = useCommand("decide", { projectId: row.project_id, caseId: row.id });
   const [reason, setReason] = useState("");
+  const [condition, setCondition] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   // The body a dry run was asked for on intent.
   const [intent, setIntent] = useState<Body<"decide"> | null>(null);
 
   const allowed = evaluation.actions.find(
-    (a) => a.command === "decide" && a.requirementId === requirement.id,
+    (a) =>
+      a.command === "decide" && a.requirementId === requirement.id && a.onBehalfOf === onBehalfOf,
   )?.outcomes;
   const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
   const primary = outcomes.find((o) => o.effect === "satisfies");
   const rest = outcomes.filter((o) => o !== primary);
+  // The Outcomes that set a condition (2): their text goes with them alone, and the field reads the
+  // hint of the one intended.
+  const conditional = outcomes.filter((o) => o.conditionHint !== undefined);
+  const hint = (conditional.find((o) => o.name === intent?.outcome) ?? conditional[0])
+    ?.conditionHint;
   const held = useHeldSubmit(command.error, { satisfying: primary?.name });
   const confirms = (outcome?: string) => confirmsByShowing(requirement.kind, held, outcome);
   const asks = useReturnAsks({
@@ -76,6 +89,10 @@ export function DecisionPanel({
     requirement_id: requirement.id,
     outcome,
     ...(rationale.trim() ? { rationale } : {}),
+    ...(onBehalfOf ? { on_behalf_of: onBehalfOf } : {}),
+    ...(conditional.some((o) => o.name === outcome) && condition.trim()
+      ? { condition_text: condition.trim() }
+      : {}),
     ...held.extra(outcome),
     ...asks.extra(outcome),
   });
@@ -108,10 +125,10 @@ export function DecisionPanel({
   };
 
   const error = command.error;
-  const missingReason =
-    error instanceof ApiError && error.refusal?.code === "rationale-required"
-      ? error.refusal.message
-      : undefined;
+  const refusedAt = (code: string) =>
+    error instanceof ApiError && error.refusal?.code === code ? error.refusal.message : undefined;
+  const missingReason = refusedAt("rationale-required");
+  const missingCondition = refusedAt("condition-required");
   const conflict = error instanceof ApiError && error.code === "conflict" ? error : undefined;
 
   /** The dry run for the body a press on `outcome` would send, once it was asked for. */
@@ -129,6 +146,7 @@ export function DecisionPanel({
     setChosen(null);
     if (!result) return;
     setReason("");
+    setCondition("");
     setIntent(null);
     onDecided(result);
   };
@@ -137,6 +155,7 @@ export function DecisionPanel({
     confirm: `${id}-confirm`,
     confirmOther: `${id}-confirm-other`,
     reason: `${id}-reason`,
+    condition: `${id}-condition`,
     help: `${id}-reason-description`,
     offline: `${id}-offline`,
   };
@@ -144,7 +163,7 @@ export function DecisionPanel({
     <CommandButton
       key={o.name}
       variant={
-        o === primary && !fileLeads ? "brand" : o.effect === "rejects" ? "destructive" : "outline"
+        o === primary && !fileLeads ? "brand" : negative.has(o.effect) ? "destructive" : "outline"
       }
       pending={chosen === o.name && command.isPending}
       disabled={command.isPending}
@@ -194,9 +213,29 @@ export function DecisionPanel({
       alert
     />
   );
+  const conditionField = hint !== undefined && (
+    <TextField
+      id={ids.condition}
+      label="Condition"
+      description={hint}
+      problem={missingCondition}
+      value={condition}
+      maxLength={200}
+      alert
+      onChange={(event) => {
+        setCondition(event.target.value);
+        if (missingCondition) command.reset();
+      }}
+    />
+  );
 
   return (
     <div id={DECISION} className="flex flex-col gap-3">
+      {onBehalfOf && (
+        <p className="text-sm font-medium">
+          Decide for <ActorName id={onBehalfOf} />
+        </p>
+      )}
       {conflict ? (
         <Alert role="status">
           <AlertTitle>{conflict.message}</AlertTitle>
@@ -207,7 +246,10 @@ export function DecisionPanel({
           </AlertDescription>
         </Alert>
       ) : (
-        error && !missingReason && error.message !== primaryLine && <ErrorMessage error={error} />
+        error &&
+        !missingReason &&
+        !missingCondition &&
+        error.message !== primaryLine && <ErrorMessage error={error} />
       )}
       <HeldChecks
         id={id}
@@ -223,6 +265,7 @@ export function DecisionPanel({
           {primaryBlock}
           <div className="mt-3 flex flex-col gap-3 border-t pt-6">
             {reasonField}
+            {conditionField}
             <ReturnAsks asks={asks} error={command.error} />
             <div className="mt-1 flex flex-col gap-2">{rest.map(button)}</div>
             {confirms() && (
@@ -231,12 +274,17 @@ export function DecisionPanel({
                 className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
               >
                 {/* A refusal at the field is said there, once. */}
-                {!missingReason && intent && intent.outcome !== primary?.name && (
-                  <>
-                    {confirmation(intent.outcome)}
-                    <Unattended sentences={askedFor(intent.outcome)?.data?.difference.unattended} />
-                  </>
-                )}
+                {!missingReason &&
+                  !missingCondition &&
+                  intent &&
+                  intent.outcome !== primary?.name && (
+                    <>
+                      {confirmation(intent.outcome)}
+                      <Unattended
+                        sentences={askedFor(intent.outcome)?.data?.difference.unattended}
+                      />
+                    </>
+                  )}
               </div>
             )}
           </div>

@@ -3,22 +3,41 @@ import { Button } from "@ofrecord/ui/components/button";
 import { type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
 import type { CaseSearch } from "@/lib/case";
 import { focusAddFile } from "./add-file";
+import { focusClaim } from "./claim-button";
 import { focusDecision } from "./decision-panel";
 import { openRequirement } from "./requirement-detail";
 
-/** A way the reader turns to a requirement: to decide on it, or to add a file to it. */
+/** A way the reader turns to a requirement: to take or release it, decide on it, or add a file to it. */
 interface Turn {
-  kind: "decide" | "add-file";
+  kind: "claim" | "decide" | "add-file";
   requirement: RequirementEvaluation;
   label: string;
   keywords: string[];
 }
 
-/** The decision the reader may make on requirement `id`, while it waits on them. */
+/**
+ * The decision the reader may make on requirement `id`, while it waits on them or on a delegator
+ * whose delegation to them is in force (2), as My work lists it; their own first, as the engine
+ * lists it.
+ */
 const decideAction = ({ waitingOnYou, actions }: Evaluation, id: string) =>
-  waitingOnYou.includes(id)
-    ? actions.find((a) => a.command === "decide" && a.requirementId === id)
-    : undefined;
+  actions.find(
+    (a) =>
+      a.command === "decide" &&
+      a.requirementId === id &&
+      (waitingOnYou.includes(id) || a.onBehalfOf !== undefined),
+  );
+
+/**
+ * The reader's Take or Release of requirement `r` (2), which the palette offers before its other
+ * turns. Deciding never needs it: a pool's member decides without taking it first.
+ */
+export function claimTurns({ actions }: Evaluation, r: RequirementEvaluation): Turn[] {
+  const claim = actions.find((a) => a.command === "claim-assignment" && a.requirementId === r.id);
+  if (!claim) return [];
+  const label = `${claim.release ? "Release" : "Take"} ${r.name}`;
+  return [{ kind: "claim", requirement: r, label, keywords: ["claim", "mine"] }];
+}
 
 /**
  * The reader's turns to requirement `r`, as the palette and the page offer them: adding a file
@@ -56,10 +75,12 @@ function decideTarget(evaluation: Evaluation): Turn | undefined {
 export const rowTurn = (evaluation: Evaluation, r: RequirementEvaluation) =>
   decideAction(evaluation, r.id) ? turnsTo(evaluation, r)[0] : undefined;
 
-/** Opens the turn's requirement with focus on its decision or on adding a file; it never decides. */
+const focusFor = { claim: focusClaim, decide: focusDecision, "add-file": focusAddFile };
+
+/** Opens the turn's requirement with focus on its control; it never takes, decides, or adds. */
 export async function takeTurn(navigate: UseNavigateResult<string>, turn: Turn) {
   await openRequirement(navigate, turn.requirement.id);
-  (turn.kind === "decide" ? focusDecision : focusAddFile)();
+  focusFor[turn.kind]();
 }
 
 /**

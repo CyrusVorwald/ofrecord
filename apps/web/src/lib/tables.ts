@@ -33,6 +33,10 @@ export const roleList = defineCollection("roles", "list-roles").listOptions({ li
 export const grantList = defineCollection("role-grants", "list-role-grants").listOptions({
   limit: 200,
 });
+/** The delegations the reader made, holds, or manages, read whole for the settings (2). */
+export const delegationList = defineCollection("delegations", "list-delegations").listOptions({
+  limit: 200,
+});
 export const cases = defineCollection("cases", "list-cases");
 export const views = defineCollection("views", "list-views");
 export const processes = defineCollection("processes", "list-processes");
@@ -160,6 +164,14 @@ export const packageList = (projectId: string, caseId: string) =>
     { project_id: projectId, case_id: caseId, limit: 200, direction: "desc" },
     "pages",
   );
+
+/** One audit package of several cases, which no case lists, read where it was asked for. */
+export const auditPackage = (projectId: string, id: string) =>
+  queryOptions({
+    queryKey: keys.lists("audit-package", { audit_package_id: id }),
+    queryFn: ({ signal }) =>
+      apiFetch("get-audit-package", { project_id: projectId, audit_package_id: id }, { signal }),
+  });
 
 /** Each Check's figures on a process's cases, read at now, under the processes (A). */
 export const checkAccuracy = (projectId: string, processId: string) =>

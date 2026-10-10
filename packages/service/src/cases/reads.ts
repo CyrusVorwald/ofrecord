@@ -47,7 +47,7 @@ import { textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { type AssignmentBase, caseDetail, dueSoon, namedAssignment } from "./detail.ts";
-import { caseReaders, poolAsks, waitingOn } from "./eligibility.ts";
+import { caseReaders, delegatorOf, inMyWork, poolAsks, uuid, waitingOn } from "./eligibility.ts";
 import {
   asShown,
   type EvidenceItemRow,
@@ -176,7 +176,7 @@ const caseState = (state: (typeof caseStates)[number] | undefined): SQL =>
       : sql`c.final_state = ${state}`;
 
 /** A state's name as a group heading reads it. */
-const stateNames: Record<(typeof caseStates)[number], string> = {
+export const stateNames: Record<(typeof caseStates)[number], string> = {
   active: "Active",
   approved: "Approved",
   closed: "Closed",
@@ -265,7 +265,7 @@ export const caseListRows = (ctx: OperationContext, keys: SQL, joins: SQL = sql`
               SELECT cr.requirement_id, cr.spec, cr.due_at,
                      COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
                      max(a.assignee_role) AS role,
-                     bool_or(COALESCE(${waitingOn(ctx.actor.id)}, false)) AS waiting_on_you,
+                     bool_or(COALESCE(${waitingOn(uuid(ctx.actor.id))}, false)) AS waiting_on_you,
                      bool_or(${asksAnyone}) AS asks_anyone
                 FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
                WHERE a.case_id = c.id AND a.status = 'open'
@@ -320,25 +320,45 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
   });
 }
 
+/** What the case list filters on: a View's filters, the search, and a Process version. */
+type CaseListFilter = z.infer<typeof contracts.caseListFilter> & {
+  process_version_id?: string | undefined;
+};
+
+/**
+ * The case list's filter over Case `c` (docs/api-surface.md, `list-cases`), read beside its active
+ * Stages (`s`) and last entry (`last`), which `caseListJoins` adds when the filter reads them. One
+ * predicate for `list-cases` and the Cases a package of several resolves.
+ */
+export function caseListWhere(ctx: OperationContext, projectId: string, input: CaseListFilter) {
+  const assignee = input.assignee_actor_id === "me" ? ctx.actor.id : input.assignee_actor_id;
+  const given = (value: unknown, condition: () => SQL) =>
+    value === undefined ? sql`true` : condition();
+  return sql`c.project_id = ${projectId}
+             AND ${given(input.process_id, () => sql`c.process_id = ${input.process_id}::uuid`)}
+             AND ${given(input.record_id, () => sql`c.record_id = ${input.record_id}::uuid`)}
+             AND ${given(input.party_record_id, () => casesNaming(input.party_record_id as string))}
+             AND ${given(input.process_version_id, () => sql`c.process_version_id = ${input.process_version_id}::uuid`)}
+             AND ${caseState(input.final_state)}
+             AND ${given(input.started_from, () => sql`c.started_at >= ${input.started_from}`)}
+             AND ${given(input.started_until, () => sql`c.started_at < ${input.started_until}`)}
+             AND ${given(input.requirement_id, () => sql`EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id}::text AND cr.status = 'open') AND c.final_state IS NULL`)}
+             AND ${given(assignee, () => sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND ${waitingOn(uuid(assignee as string))})`)}
+             AND ${given(input.overdue, () => sql`${input.overdue}::boolean = ${caseOverdue(ctx.now)}`)}
+             AND ${caseSearch(input.q)}
+             AND ${given(input.milestone_id, () => sql`${input.milestone_id}::text = ANY(COALESCE(last.milestones_after, '{}'))`)}
+             AND ${given(input.stage_id, () => sql`EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.active_stages, '[]'::jsonb)) AS a(stage) WHERE a.stage->>'id' = ${input.stage_id}::text)`)}`;
+}
+
+/** The joins `caseListWhere` reads for a Milestone or a Stage, which only those filters need. */
+export const caseListJoins = (input: CaseListFilter): SQL =>
+  sql`${input.milestone_id !== undefined || input.stage_id !== undefined ? lastEntry : sql``}
+      ${input.stage_id !== undefined ? activeStages : sql``}`;
+
 const listCases = implement(contracts.listCases, {
   scope: "project",
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async handler(ctx, input) {
-    const assignee = input.assignee_actor_id === "me" ? ctx.actor.id : input.assignee_actor_id;
-    const where = sql`c.project_id = ${input.project_id}
-             AND (${input.process_id ?? null}::uuid IS NULL OR c.process_id = ${input.process_id ?? null}::uuid)
-             AND (${input.record_id ?? null}::uuid IS NULL OR c.record_id = ${input.record_id ?? null}::uuid)
-             AND ${input.party_record_id === undefined ? sql`true` : casesNaming(input.party_record_id)}
-             AND (${input.process_version_id ?? null}::uuid IS NULL OR c.process_version_id = ${input.process_version_id ?? null}::uuid)
-             AND ${caseState(input.final_state)}
-             AND (${input.started_from ?? null}::timestamptz IS NULL OR c.started_at >= ${input.started_from ?? null}::timestamptz)
-             AND (${input.started_until ?? null}::timestamptz IS NULL OR c.started_at < ${input.started_until ?? null}::timestamptz)
-             AND (${input.requirement_id ?? null}::text IS NULL OR EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id ?? null}::text AND cr.status = 'open') AND c.final_state IS NULL)
-             AND ${assignee ? sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND ${waitingOn(assignee)})` : sql`true`}
-             AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = ${caseOverdue(ctx.now)})
-             AND ${caseSearch(input.q)}
-             AND ${input.milestone_id === undefined ? sql`true` : sql`${input.milestone_id}::text = ANY(COALESCE(last.milestones_after, '{}'))`}
-             AND ${input.stage_id === undefined ? sql`true` : sql`EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.active_stages, '[]'::jsonb)) AS a(stage) WHERE a.stage->>'id' = ${input.stage_id}::text)`}`;
+    const where = caseListWhere(ctx, input.project_id, input);
     const found = await pagedRowsBy<ListedRow>(
       ctx.tx,
       input,
@@ -351,8 +371,7 @@ const listCases = implement(contracts.listCases, {
             ctx.tx,
             sql`SELECT ${groupCount(input.group)}, count(*)::int AS total FROM cases c
                  JOIN processes pr ON pr.id = c.process_id
-                 ${input.milestone_id !== undefined || input.stage_id !== undefined ? lastEntry : sql``}
-                 ${input.stage_id !== undefined ? activeStages : sql``}
+                 ${caseListJoins(input)}
                 WHERE ${where} GROUP BY 1, 2 ORDER BY ${groupOrder(input.group)}`,
           )
         : null;
@@ -376,7 +395,7 @@ const getCase = implement(contracts.getCase, {
   scope: "project",
   async handler(ctx, input) {
     const asOf = input.as_of ?? null;
-    const loaded = await loadCase(ctx.tx, {
+    const loaded = await loadCase(ctx, {
       caseId: input.case_id,
       projectId: input.project_id,
       ...(asOf ? { asOf } : {}),
@@ -388,7 +407,7 @@ const getCase = implement(contracts.getCase, {
 const explainCase = implement(contracts.explainCase, {
   scope: "project",
   async handler(ctx, input) {
-    const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
+    const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
     const evaluation = evaluate(
       loaded.state,
       ctx.now,
@@ -476,7 +495,7 @@ const listCaseReaders = implement(contracts.listCaseReaders, {
 const listEvidence = implement(contracts.listEvidence, {
   scope: "project",
   async handler(ctx, input) {
-    const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
+    const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
     const found = await pagedRows<EvidenceItemRow>(
       ctx.tx,
       input,
@@ -498,7 +517,7 @@ const getEvidence = implement(contracts.getEvidence, {
       sql`${evidenceItemSelect(ctx, null)} WHERE e.id = ${input.evidence_id}`,
     );
     if (!item) throw notFound("That evidence was not found.");
-    const loaded = await loadCase(ctx.tx, { caseId: item.case_id });
+    const loaded = await loadCase(ctx, { caseId: item.case_id });
     ctx.require("project.read", loaded.row.project_id);
     const checks = await caseChecks(ctx, loaded, null);
     return { ...standingOf(item, evidenceStanding(loaded.state)), checks: checks.of(item) };
@@ -536,6 +555,7 @@ type ListedAssignment = AssignmentBase & {
   process_version_id: string;
   since: string;
   unread_comments: number;
+  on_behalf_of: string | null;
 };
 
 export const listAssignments = implement(contracts.listAssignments, {
@@ -545,7 +565,7 @@ export const listAssignments = implement(contracts.listAssignments, {
               AND ${ctx.permissions.projectFilter("project.read", sql`a.project_id`)}
               AND (${input.case_id ?? null}::uuid IS NULL OR a.case_id = ${input.case_id ?? null}::uuid)
               AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = (cr.due_at IS NOT NULL AND cr.due_at < ${ctx.now}))
-              AND ${input.mine ? waitingOn(ctx.actor.id) : sql`true`}`;
+              AND ${input.mine ? inMyWork(ctx.actor.id, ctx.now) : sql`true`}`;
     const found = await pagedRowsBy<ListedAssignment>(
       ctx.tx,
       input,
@@ -554,7 +574,8 @@ export const listAssignments = implement(contracts.listAssignments, {
         p,
       ) => sql`SELECT ${assignmentColumns}${p.keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
                         c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
-                        ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments
+                        ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments,
+                        ${input.mine ? sql`CASE WHEN ${waitingOn(uuid(ctx.actor.id))} THEN NULL ELSE ${delegatorOf(ctx.actor.id, ctx.now)} END` : sql`NULL::uuid`} AS on_behalf_of
              FROM assignments a
              JOIN case_requirements cr ON cr.id = a.case_requirement_id
              JOIN cases c ON c.id = a.case_id
@@ -580,7 +601,7 @@ export const listAssignments = implement(contracts.listAssignments, {
     >();
     for (const row of found.items) {
       if (read.has(row.case_id)) continue;
-      const loaded = await loadCase(ctx.tx, { caseId: row.case_id, ...(names ? { names } : {}) });
+      const loaded = await loadCase(ctx, { caseId: row.case_id, ...(names ? { names } : {}) });
       // Which facts lead is later a Process's choice; for now the first two besides the title.
       const facts = (await caseFacts(ctx.tx, loaded))
         .slice(0, 2)
@@ -603,6 +624,7 @@ export const listAssignments = implement(contracts.listAssignments, {
           process_version_id,
           since,
           unread_comments,
+          on_behalf_of,
           ...row
         }) => {
           const ofCase = read.get(row.case_id);
@@ -628,6 +650,8 @@ export const listAssignments = implement(contracts.listAssignments, {
             due_sentence: asked?.dueSentence ?? null,
             due_soon: dueSoon(row, ctx.now),
             unread_comments,
+            claimable: asked?.claimable ?? false,
+            on_behalf_of,
           };
         },
       ),
@@ -666,7 +690,7 @@ const getAssignment = implement(contracts.getAssignment, {
     );
     if (!a) throw notFound("That assignment was not found.");
     ctx.require("project.read", a.project_id);
-    const loaded = await loadCase(ctx.tx, { caseId: a.case_id });
+    const loaded = await loadCase(ctx, { caseId: a.case_id });
     const evaluation = evaluate(loaded.state, ctx.now, actorFor(ctx, a.project_id), ctx.actor.id);
     const requirement = evaluation.requirements.find((r) => r.id === a.requirement_id);
     if (!requirement) throw notFound("That assignment was not found.");

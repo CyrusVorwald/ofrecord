@@ -54,8 +54,12 @@ export interface ProjectFixture {
   /** A ready Audit package of the Case and its ZIP. */
   auditPackageId: string;
   auditPackageFileId: string;
+  /** A package of several Cases by the Admin, naming the Project's Case. */
+  severalPackageId: string;
   /** An unexpired, unconfirmed upload into the Document, reserved by the Admin. */
   pendingUploadId: string;
+  /** The Admin's delegation of reviews in the Project to the Organization's other Member (2). */
+  delegationId: string;
 }
 
 /**
@@ -85,6 +89,17 @@ interface Limited {
   other: SeededCase & { session: BoundSession };
   /** Check runs: theirs on `started` and theirs and the Admin's on no Case. */
   checkRuns: { started: string; loose: string; adminLoose: string };
+  /**
+   * Audit packages (C7b): theirs of several, naming `started` and `asked`; the Admin's of several,
+   * naming `started` and the second requester's, with its event; and the Admin's of `started` alone.
+   */
+  packages: {
+    several: string;
+    severalCase: string;
+    admins: string;
+    adminsEvent: string;
+    adminsOfStarted: string;
+  };
 }
 
 interface SeededCase {
@@ -301,6 +316,21 @@ async function seedLimitedMember(
   const other = await seeding(client, rows, session(kit.actorId), (s) =>
     seedCase(s, ctx, actor(kit.actorId), { number: 6 }),
   );
+  const leePackage = await seeding(client, rows, session(lee.actorId), (s) =>
+    seedPackage(s, asLee, [started.own.caseId, byAdmin.asked.caseId]),
+  );
+  const adminPackages = await seeding(client, rows, org.admin, async (s) => {
+    const several = await seedPackage(s, admin, [started.own.caseId, other.caseId]);
+    const event = await s.insert("events", {
+      id: uuidv7(),
+      type: "audit_package.generated",
+      subject_id: several.packageId,
+      case_id: null,
+      payload: { audit_package_id: several.packageId },
+      ...admin.base,
+    });
+    return { several, event, ofStarted: await seedPackage(s, admin, [started.own.caseId]) };
+  });
   return {
     session: session(lee.actorId),
     actorId: lee.actorId,
@@ -313,7 +343,39 @@ async function seedLimitedMember(
     decided: { ...byAdmin.decided, decisionId: byAdmin.decided.decisionId as string },
     other: { ...other, session: session(kit.actorId) },
     checkRuns: { ...leeRuns, adminLoose: byAdmin.adminLoose },
+    packages: {
+      several: leePackage.packageId,
+      severalCase: leePackage.caseRowIds[0] as string,
+      admins: adminPackages.several.packageId,
+      adminsEvent: adminPackages.event,
+      adminsOfStarted: adminPackages.ofStarted.packageId,
+    },
   };
+}
+
+/** A queued Audit package by `by`: of one Case, or of several, each named by a row in order. */
+async function seedPackage(s: Seeder, by: SeedActor, caseIds: string[]) {
+  const several = caseIds.length > 1;
+  const packageId = await s.insert("audit_packages", {
+    id: uuidv7(),
+    case_id: several ? null : caseIds[0],
+    as_of: new Date(),
+    formats: ["json"],
+    ...by.base,
+  });
+  const caseRowIds: string[] = [];
+  for (const [position, caseId] of (several ? caseIds : []).entries()) {
+    caseRowIds.push(
+      await s.insert("audit_package_cases", {
+        id: uuidv7(),
+        audit_package_id: packageId,
+        case_id: caseId,
+        position,
+        ...by.base,
+      }),
+    );
+  }
+  return { packageId, caseRowIds };
 }
 
 type SeedContext = { org: OrgFixture; project: ProjectFixture };
@@ -541,6 +603,7 @@ async function seedOrganization(
   const systemActorId = uuidv7();
   const adminActorId = uuidv7();
   const adminMemberId = uuidv7();
+  const delegateActorId = uuidv7();
   const adminRoleId = uuidv7();
   const checkActorId = uuidv7();
   const projectIds = Array.from({ length: projectCount }, () => uuidv7());
@@ -568,6 +631,12 @@ async function seedOrganization(
       memberId: adminMemberId,
       displayName: "Ada Admin",
       handle: "ada",
+    });
+    await seedMember(s, base, slug, {
+      actorId: delegateActorId,
+      memberId: uuidv7(),
+      displayName: "Dana Delegate",
+      handle: "dana",
     });
     await s.insert("roles", {
       id: adminRoleId,
@@ -789,6 +858,7 @@ async function seedOrganization(
           projectId,
           decides: projectId === projectIds[0],
           adminActorId,
+          delegateActorId,
           formVersionId,
           documentTypeSlug,
           policyVersionId,
@@ -853,6 +923,8 @@ async function seedProject(
     /** Whether its version sets a Check to decide, which the Check Actor's backfill looks for. */
     decides: boolean;
     adminActorId: string;
+    /** Whom the Admin's delegation names. */
+    delegateActorId: string;
     formVersionId: string;
     documentTypeSlug: string;
     policyVersionId: string;
@@ -1198,6 +1270,22 @@ async function seedProject(
     generated_at: new Date(),
     ...base,
   });
+  // A package of several Cases (C7b), naming the one Case this Project holds.
+  const severalPackageId = await s.insert("audit_packages", {
+    id: uuidv7(),
+    case_id: null,
+    case_filter: JSON.stringify([{ field: "final_state", value: "active", text: "Active" }]),
+    as_of: new Date(),
+    formats: ["json"],
+    ...base,
+  });
+  await s.insert("audit_package_cases", {
+    id: uuidv7(),
+    audit_package_id: severalPackageId,
+    case_id: caseId,
+    position: 0,
+    ...base,
+  });
   const pendingUploadId = uuidv7();
   await s.insert("pending_uploads", {
     id: pendingUploadId,
@@ -1206,6 +1294,15 @@ async function seedProject(
     content_type: "application/pdf",
     size_bytes: 12,
     expires_at: new Date(Date.now() + 3_600_000),
+    ...base,
+  });
+  const delegationId = await s.insert("delegations", {
+    id: uuidv7(),
+    from_actor_id: adminActorId,
+    to_actor_id: ctx.delegateActorId,
+    requirement_kinds: ["review"],
+    starts_at: new Date(),
+    ends_at: new Date(Date.now() + 7 * 86_400_000),
     ...base,
   });
   const org = { id: organizationId, adminActorId };
@@ -1241,6 +1338,8 @@ async function seedProject(
     completedJobId,
     auditPackageId,
     auditPackageFileId,
+    severalPackageId,
     pendingUploadId,
+    delegationId,
   };
 }

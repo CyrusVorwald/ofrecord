@@ -5,6 +5,8 @@ import { z } from "zod";
  * operation that answers it (packages/service/src/registry/refusal-codes.test.ts).
  */
 export const refusalCodes = [
+  "already-assigned",
+  "already-decided",
   "already-present",
   "attribute-in-use",
   "blocked",
@@ -15,8 +17,13 @@ export const refusalCodes = [
   "checks-ceiling-above-profile",
   "checks-limited",
   "checks-unavailable",
+  "claim-shared",
   "close-blocked",
+  "condition-blocks-missing",
+  "condition-required",
+  "condition-unexpected",
   "decision-superseded",
+  "delegate-not-permitted",
   "document-archived",
   "evidence-already-added",
   "evidence-missing",
@@ -27,14 +34,17 @@ export const refusalCodes = [
   "invalid-requirement",
   "last-administrator",
   "mandatory",
+  "no-delegation",
   "no-policy-version",
   "not-a-person",
+  "not-claimed",
   "not-discretionary",
   "not-eligible",
   "not-ended",
   "not-newer",
   "not-open",
   "not-permitted",
+  "not-vetoed",
   "process-changed",
   "project-archived",
   "project-has-open-cases",
@@ -60,6 +70,7 @@ export const refusalCodes = [
   "upload-confirmed",
   "upload-missing",
   "version-not-ready",
+  "vetoed",
   "waive-blocked",
 ] as const;
 export type RefusalCode = (typeof refusalCodes)[number];

@@ -6,6 +6,7 @@ import {
   canonical,
   caseChanged,
   commandAuthority,
+  conditionRequirementsOf,
   consequence,
   decisionEvidenceIds,
   difference,
@@ -135,10 +136,10 @@ type Mapper<B> = (
 const requirementName = (loaded: LoadedCase, id: string | undefined) =>
   id ? (RequirementCatalog.of(loaded.definition, loaded.state.changes).name(id) ?? id) : undefined;
 
-/** A body that names a Requirement and carries a reason maps the same way for three commands. */
+/** A body that names a Requirement and carries a reason maps the same way for four commands. */
 const requirementWithReason =
   (
-    command: "remove-requirement" | "waive-requirement" | "reopen-requirement",
+    command: "remove-requirement" | "waive-requirement" | "reopen-requirement" | "override-veto",
   ): Mapper<{ requirement_id: string; reason: string }> =>
   async (_ctx, loaded, b, vars) => {
     vars.requirement = requirementName(loaded, b.requirement_id);
@@ -240,7 +241,7 @@ async function readUpload(
   if (caller.dryRun) throw invalid("A file cannot be previewed. Send it without dry_run.");
   const pending = await runAs(deps, caller, "add-evidence", async (ctx) => {
     await refuseArchived(ctx.tx, input.project_id);
-    const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
+    const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
     ctx.require("project.write", input.project_id);
     const actor = actorFor(ctx, input.project_id);
     const denied = addFileRefusal(loaded.state, input.requirement_id, actor, ctx.clock.now());
@@ -662,7 +663,7 @@ async function withoutEntry(
     skipActorId: ctx.actor.id,
   });
   // Read again under the lock this command holds, so the answer names the new version.
-  const moved = await loadCase(ctx.tx, { caseId: loaded.row.id });
+  const moved = await loadCase({ tx: ctx.tx, now }, { caseId: loaded.row.id });
   return unchangedAnswer({ ctx, loaded: moved, now, difference: result.difference });
 }
 
@@ -699,7 +700,7 @@ export async function runCaseCommand(
   request: CommandRequest,
 ): Promise<Output> {
   await command.lockFirst?.(ctx, request);
-  const loaded = await loadCase(ctx.tx, {
+  const loaded = await loadCase(ctx, {
     caseId: request.caseId,
     projectId: request.projectId,
     forUpdate: true,
@@ -759,7 +760,7 @@ export async function runCaseCommand(
   });
   // The command's own snapshot: read back in its transaction, under the Case lock it holds, as
   // `get-case` would read it once this commits.
-  const after = await loadCase(ctx.tx, { caseId: loaded.row.id });
+  const after = await loadCase({ tx: ctx.tx, now }, { caseId: loaded.row.id });
   return {
     ...(await caseDetail(ctx, { loaded: after, asOf: null, at: now })),
     history_id: historyId,
@@ -851,6 +852,8 @@ const decideInput = (
   ...(b.rationale ? { rationale: b.rationale } : {}),
   evidenceIds: decisionEvidenceIds(state),
   ...(b.evidence_ids ? { shownEvidenceIds: b.evidence_ids } : {}),
+  ...(b.on_behalf_of ? { onBehalfOf: b.on_behalf_of } : {}),
+  ...(b.condition_text ? { conditionText: b.condition_text } : {}),
 });
 
 /** What a decide puts in scope of its Checks when it submits: a satisfying Outcome on a submission Requirement. */
@@ -877,14 +880,28 @@ export const caseCommands = {
       if (ctx.dryRun) vars.overrides = await overridesConfirmed(ctx.tx, b.check_overrides);
       const input = decideInput(loaded.state, b);
       const asks = await asksForDecide(ctx, loaded, b, input);
-      return { input, ...(asks ? { asks } : {}), confirmationVars: vars };
+      // Who a Condition the decision sets asks, resolved as for a Requirement written inline (2).
+      const set = conditionRequirementsOf(
+        loaded.state,
+        b.requirement_id,
+        b.outcome,
+        b.condition_text,
+      );
+      const resolved = await resolveEligibility(
+        ctx.tx,
+        loaded.projectId,
+        set,
+        loaded.row.created_by_actor_id,
+      );
+      const state = withEligibility(loaded.state, resolved, false);
+      return { input, state, ...(asks ? { asks } : {}), confirmationVars: vars };
     },
     {
       // The Checks of a submit the engine would accept now are asked for before the lock.
       prepare: (deps, caller, raw) => {
         const input = raw as DecideBody & { project_id: string; case_id: string };
         return prepareHold(deps, caller, "decide", input, async (ctx) => {
-          const loaded = await loadCase(ctx.tx, {
+          const loaded = await loadCase(ctx, {
             caseId: input.case_id,
             projectId: input.project_id,
           });
@@ -906,7 +923,12 @@ export const caseCommands = {
     const decision = loaded.state.decisions.find((d) => d.id === b.decision_id);
     vars.requirement = requirementName(loaded, decision?.requirementId);
     return {
-      input: { command: "reconfirm", decisionId: uuidv7(), reconfirmsDecisionId: b.decision_id },
+      input: {
+        command: "reconfirm",
+        decisionId: uuidv7(),
+        reconfirmsDecisionId: b.decision_id,
+        ...(b.on_behalf_of ? { onBehalfOf: b.on_behalf_of } : {}),
+      },
       confirmationVars: vars,
     };
   }),
@@ -931,6 +953,7 @@ export const caseCommands = {
     contracts.waiveRequirement,
     requirementWithReason("waive-requirement"),
   ),
+  "override-veto": commandOperation(contracts.overrideVeto, requirementWithReason("override-veto")),
   reassign: commandOperation(contracts.reassign, async (_ctx, loaded, b, vars) => {
     vars.requirement = requirementName(loaded, b.requirement_id);
     return {
@@ -941,6 +964,13 @@ export const caseCommands = {
       },
       confirmationVars: vars,
     };
+  }),
+  "claim-assignment": commandOperation(contracts.claimAssignment, async (_ctx, loaded, b, vars) => {
+    vars.requirement = requirementName(loaded, b.requirement_id);
+    vars.act = b.release ? "Releasing" : "Taking";
+    const claim = b.release ? "release" : "take";
+    const input = { command: "reassign", requirementId: b.requirement_id, claim } as const;
+    return { input, confirmationVars: vars };
   }),
   "reopen-requirement": commandOperation(
     contracts.reopenRequirement,

@@ -772,6 +772,8 @@ export function assignmentRow(
     due_sentence: null,
     due_soon: false,
     unread_comments: 0,
+    claimable: false,
+    on_behalf_of: null,
     ...fields,
   };
 }

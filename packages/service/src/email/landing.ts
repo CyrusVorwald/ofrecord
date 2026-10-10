@@ -6,6 +6,7 @@ import {
   formatDateTime,
   groupDigits,
   isPending,
+  isSatisfying,
   joinNames,
   preview,
   requesterSummary,
@@ -239,7 +240,7 @@ export async function emailLanding(
   return readAs(deps, link, "email-landing", async (ctx) => {
     const { tx, now } = ctx;
     const actor = actorFor(ctx, link.projectId);
-    const loaded = await loadCase(tx, { caseId: link.caseId, projectId: link.projectId });
+    const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
     const evaluation = evaluate(loaded.state, now, actor, link.actor.id);
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
     if (!requirement) throw new Error("The link's requirement is not on its case.");
@@ -423,7 +424,7 @@ function whyNot(
   now: Date,
 ): string | undefined {
   const outcome =
-    requirement.outcomes.find((o) => o.effect !== "satisfies") ?? requirement.outcomes[0];
+    requirement.outcomes.find((o) => !isSatisfying(o.effect)) ?? requirement.outcomes[0];
   const tried = preview(
     state,
     {
@@ -496,7 +497,7 @@ export async function emailUsedLink(
              WHERE l.id = ${used.linkId} AND l.used_at IS NOT NULL`,
       );
       if (!target) return undefined;
-      const loaded = await loadCase(tx, { caseId: target.case_id });
+      const loaded = await loadCase(ctx, { caseId: target.case_id });
       // The Decision recorded when the link was used: its entry's instant is never earlier.
       const decided = await one<{
         actor_id: string;

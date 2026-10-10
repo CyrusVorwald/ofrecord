@@ -1,4 +1,4 @@
-import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import type { ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schemas";
 import { checkNotes } from "./checks.ts";
 import {
   askedWords,
@@ -8,6 +8,7 @@ import {
   plannedBy,
   requirementClauses,
   sentenceNames,
+  tableClauses,
 } from "./definition-sentences.ts";
 import { formResponseLabel } from "./evaluate/evidence.ts";
 import type { References } from "./state.ts";
@@ -33,8 +34,8 @@ const settingsOf = (r: Requirement) => ({
 });
 
 /**
- * What `after` changes from `before`, one sentence each: the requirements, the stages, and the
- * milestones, each in `after`'s order with those removed last, then the checks, then the process. Against no version
+ * What `after` changes from `before`, one sentence each: the requirements, the stages, the
+ * milestones, and the rule tables, each in `after`'s order with those removed last, then the checks, then the process. Against no version
  * every part is added, a requirement with its sentence. Parts are matched by id, so a rename reads
  * as one. The requirements' order is not told: the stack's comes from what each waits for.
  */
@@ -60,8 +61,8 @@ export function definitionChanges(
     if (gone.length) out.push(`${subject} ${lost} ${joinNames(gone.map(show))}.`);
   };
   const each = <T extends { id: string; name: string }>(
-    was: T[],
-    now: T[],
+    was: T[] = [],
+    now: T[] = [],
     [noun, plural]: [string, string | null],
     changes: (p: T, q: T) => void,
     added = (q: T) => `${q.name}${noun} added.`,
@@ -86,7 +87,7 @@ export function definitionChanges(
   const documents = (r: Requirement) => [...new Set(r.requires?.documents?.map((d) => d.type))];
 
   each(
-    before?.requirements ?? [],
+    before?.requirements,
     after.requirements,
     ["", null],
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -100,7 +101,7 @@ export function definitionChanges(
       if (!same(p.appliesWhen, q.appliesWhen))
         out.push(
           q.appliesWhen
-            ? `${r} now applies when ${describeApplicability(q.appliesWhen.all, attributes)}.`
+            ? `${r} now applies when ${describeApplicability(q.appliesWhen, names)}.`
             : `${r} now applies to every case.`,
         );
       const asked = (t: string) => `the ${typeName(types, t)}`;
@@ -123,8 +124,9 @@ export function definitionChanges(
         );
       if (!same(p.escalation, q.escalation))
         out.push(q.escalation ? `${r} is now ${escalationWords(q)}.` : `${r} no longer escalates.`);
-      if ((p.enforcement === "mandatory") !== (q.enforcement === "mandatory"))
-        out.push(`${r} is ${q.enforcement === "mandatory" ? "now" : "no longer"} mandatory.`);
+      const [bound, binds] = [p.enforcement ?? "standard", q.enforcement ?? "standard"];
+      if (bound !== binds)
+        out.push(binds === "standard" ? `${r} is no longer ${bound}.` : `${r} is now ${binds}.`);
       if (!!p.discretionary !== !!q.discretionary)
         out.push(`${r} is ${q.discretionary ? "now" : "no longer"} added only when needed.`);
       for (const [from, to, words] of [
@@ -146,7 +148,7 @@ export function definitionChanges(
     },
     (q) => `${q.name} added: ${requirementClauses(q, names)}.`,
   );
-  each(before?.stages ?? [], after.stages ?? [], [" stage", "stages"], (p, q) => {
+  each(before?.stages, after.stages, [" stage", "stages"], (p, q) => {
     const s = `The ${q.name} stage`;
     if (p.entersWhen !== q.entersWhen)
       out.push(
@@ -155,12 +157,24 @@ export function definitionChanges(
     if (p.completesAt !== q.completesAt)
       out.push(`${s} now completes at ${milestone(q.completesAt)}.`);
   });
-  each(before?.milestones ?? [], after.milestones, [" milestone", "milestones"], (p, q) => {
+  each(before?.milestones, after.milestones, [" milestone", "milestones"], (p, q) => {
     const m = capitalize(theMilestone(q.name));
     delta(m, p.requires, q.requires, ["now requires", "no longer requires"]);
     if (p.final !== q.final)
       out.push(q.final ? `${m} now ends the case as ${q.final}.` : `${m} no longer ends the case.`);
   });
+  const shape = (t: RuleTable) => [t.inputs, t.output, t.hit ?? "unique"];
+  each(
+    before?.tables,
+    after.tables,
+    ["", null],
+    (p, q) => {
+      if (!same(shape(p), shape(q))) out.push(`${q.name} is now ${tableClauses(q, attributes)}.`);
+      if (!same(p.rules, q.rules)) out.push(`The rules of ${q.name} changed.`);
+      delta(q.name, p.cites, q.cites, ["now cites", "no longer cites"], (s) => policies[s] ?? s);
+    },
+    (q) => `${q.name} added: ${tableClauses(q, attributes)}.`,
+  );
   out.push(...checkNotes(before, after, true));
   if (before) {
     if (before.intake !== after.intake) out.push("The intake form changed.");

@@ -180,13 +180,19 @@ test("an administrator creates a project, renames it, enables a template, and ar
   }
 });
 
-test("a member who administers nothing has no settings", async ({ page, signedIn }) => {
+test("a member who administers nothing has only Delegations in the settings", async ({
+  page,
+  signedIn,
+}) => {
   await signedIn("requester");
   await page.goto("/work");
   await openSidebar(page);
   const main = page.getByRole("navigation", { name: "Main" });
   await expect(main.getByRole("link", { name: "My work" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await main.getByRole("link", { name: "Settings" }).click();
+  await expect(page).toHaveURL(/\/settings\/delegations$/);
+  const sections = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
+  await expect(sections).toHaveText(["Delegations"]);
   await page.goto("/settings/members");
   await expect(page.getByText("Settings are for administrators")).toBeVisible();
   // A phone taps the way back at touch size.
@@ -194,6 +200,32 @@ test("a member who administers nothing has no settings", async ({ page, signedIn
   if (page.viewportSize()?.width === 390) expect(back?.height).toBeGreaterThanOrEqual(44);
   await page.getByRole("link", { name: "Back to my work" }).click();
   await expect(page).toHaveURL("/work");
+});
+
+test("a viewer, who may neither administer nor delegate, has no settings", async ({
+  page,
+  signedIn,
+}) => {
+  await signedIn("requester");
+  // The seed grants every person a role that may delegate; this reader's session holds only what
+  // reads the project, as a Viewer's does.
+  await page.route(/\/api\/v1\/whoami$/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as {
+      permissions: { organization: string[]; projects: Record<string, string[]> };
+    };
+    body.permissions.projects = Object.fromEntries(
+      Object.keys(body.permissions.projects).map((id) => [id, ["project.read"]]),
+    );
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto("/work");
+  await openSidebar(page);
+  const main = page.getByRole("navigation", { name: "Main" });
+  await expect(main.getByRole("link", { name: "My work" })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await page.goto("/settings/delegations");
+  await expect(page.getByText("Settings are for administrators")).toBeVisible();
 });
 
 test("on a phone an archive refused for open cases is brought into view, its link at touch size", async ({

@@ -1,7 +1,10 @@
 import type { Action, Authority, Refusal } from "@ofrecord/schemas";
+import { isSatisfying } from "../definition.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
-import { isActive, isDecidable, isHeld, isPending, isSettled, isWorkable } from "../status.ts";
+import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
+import { conditionHolds, provideOf } from "./conditions.ts";
+import { delegatorsOf } from "./delegations.ts";
 import { actorName, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
@@ -10,6 +13,7 @@ import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 export const permissions = {
   complete: "project.assignments.complete",
   manageAssignments: "project.assignments.manage",
+  override: "project.override",
   route: "project.route",
   waive: "project.waive",
   write: "project.write",
@@ -54,18 +58,24 @@ export const askedOf = (a: RequirementAnalysis, state: CaseState): string[] =>
  * Why an Actor may not decide a Requirement, or null when they may: a person for a judgement (a
  * review or approval, docs/tenancy-and-authorization.md, Actors), with the permission, eligible,
  * and not barred by separation of duties (docs/case-model.md, Authority). The Check Actor decides
- * only a Requirement that carries a `decide` Check (docs/assisted-submission.md, Deciding). The
- * actions list and the `decide` refusal both come from here, so they cannot disagree.
+ * only a Requirement that carries a `decide` Check (docs/assisted-submission.md, Deciding). On
+ * behalf of another Actor (2), the delegate needs a delegation in force from them for the
+ * Requirement's kind, the delegator must be eligible, either one barred bars the decision, and
+ * either one holding a place already refuses it. The actions list and the `decide` refusal both
+ * come from here, so they cannot disagree.
  */
 export function decideRefusal(
   a: RequirementAnalysis,
   actor: Actor,
   state: CaseState,
   analysis: CaseAnalysis,
+  now: Date,
+  onBehalfOf?: string,
 ): Refusal | null {
-  const name = actorName(state.names.actors, actor.id);
+  const who = (id: string) => actorName(state.names.actors, id);
+  const name = who(actor.id);
   if (!isPerson(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval")) {
-    return refusals.notHuman(name, a.spec.name);
+    return refusals.notHuman(name, `decide ${a.spec.name}`);
   }
   if (actor.kind === "check" && !a.spec.checks?.some((c) => c.setting === "decide")) {
     return refusals.noDecidingCheck(name, a.spec.name);
@@ -73,15 +83,40 @@ export function decideRefusal(
   if (!actor.permissions.includes(permissions.complete)) {
     return refusals.permission(name, `decide ${a.spec.name}`);
   }
-  if (!eligibleOf(a, state).includes(actor.id)) {
-    return refusals.notEligible(name, `decide ${a.spec.name}`);
+  if (
+    onBehalfOf &&
+    !delegatorsOf(state, actor.id, a.spec.kind, now).some((d) => d.from === onBehalfOf)
+  )
+    return refusals.noDelegation(name, who(onBehalfOf), a.spec.name);
+  const decider = onBehalfOf ?? actor.id;
+  if (!eligibleOf(a, state).includes(decider)) {
+    return refusals.notEligible(who(decider), `decide ${a.spec.name}`);
   }
-  const other = a.barred.get(actor.id);
-  if (other) {
-    return refusals.separationOfDuties(name, requirementName(analysis, other), a.spec.name);
+  const barred = [actor.id, decider].find((id) => a.barred.has(id));
+  if (barred) {
+    const other = a.barred.get(barred) as string;
+    return refusals.separationOfDuties(who(barred), requirementName(analysis, other), a.spec.name);
   }
-  return null;
+  const placed = placeHolder(a, [actor.id, decider]);
+  return placed ? refusals.alreadyDecided(who(placed), a.spec.name) : null;
 }
+
+/**
+ * Where a Requirement counts several places (`atLeast`, `all`), the one of `ids` who already holds
+ * one: a satisfying Decision in force they made or that was made for them (docs/case-model.md,
+ * Authority).
+ */
+function placeHolder(a: RequirementAnalysis, ids: string[]): string | undefined {
+  if ("any" in a.spec.satisfiedBy) return undefined;
+  const placed = a.decisions.counted.flatMap((d) =>
+    isSatisfying(d.effect) ? [d.actorId, d.deciderId] : [],
+  );
+  return ids.find((id) => placed.includes(id));
+}
+
+/** The authority a Decision rests on: a Check's own (A), a delegation (2), else eligibility. */
+export const decisionAuthority = (byCheck: boolean, onBehalfOf?: string): Authority =>
+  byCheck ? "check" : onBehalfOf ? "delegation" : "eligibility";
 
 /**
  * Why an Actor who may write may not add evidence toward a Requirement, or null when it is asked of
@@ -120,6 +155,8 @@ export function reassignRefusal(
 
 /** Why a Requirement may not be waived now, or null; the command and the actions list both read it. */
 export function waiveRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
+  if (a.spec.enforcement === "strict") return refusals.mandatory(a.spec.name, "strict", "waived");
+  if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
   if (a.status === "blocked") return refusals.waiveBlocked(a.spec.name, waitsFor(analysis, a));
   if (isPending(a.status)) return null;
   return refusals.notOpen(a.spec.name, "waived", statusPhrase[a.status]);
@@ -130,9 +167,67 @@ export function waiveRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Re
  * it. What it waits for holds first, so no mandatory Requirement is passed by.
  */
 export function removeRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
-  if (a.spec.enforcement !== "standard") return refusals.mandatory(a.spec.name);
+  const { enforcement } = a.spec;
+  if (enforcement !== "standard") return refusals.mandatory(a.spec.name, enforcement, "removed");
+  if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
   if (a.status !== "blocked") return null;
   return refusals.blocked(a.spec.name, "removed", waitsFor(analysis, a));
+}
+
+/** Why an Actor may not override a veto: not a person, without `project.override`, or nothing vetoed. */
+export function overrideRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
+  const name = actorName(state.names.actors, actor.id);
+  const act = `override the veto on ${a.spec.name}`;
+  if (!isPerson(actor.kind)) return refusals.notHuman(name, act);
+  if (!actor.permissions.includes(permissions.override)) return refusals.permission(name, act);
+  return a.status === "vetoed" ? null : refusals.notVetoed(a.spec.name);
+}
+
+/**
+ * Why an Actor may not take a Requirement from its pool, or null when they may (docs/case-model.md,
+ * Commands, `claim-assignment`). The actions list and the command both read it, as `releaseRefusal`.
+ */
+export function claimRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+): Refusal | null {
+  const who = (id: string) => actorName(state.names.actors, id);
+  const name = who(actor.id);
+  if (!actor.permissions.includes(permissions.complete))
+    return refusals.permission(name, `take ${a.spec.name}`);
+  if (a.status === "blocked") return refusals.blocked(a.spec.name, "taken", waitsFor(analysis, a));
+  if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "taken", statusPhrase[a.status]);
+  if (!("any" in a.spec.satisfiedBy)) return refusals.claimShared(a.spec.name);
+  // A `members` policy names its people; a pool is named once a reassignment asks someone eligible.
+  const named =
+    a.reassignment?.actorIds || "members" in a.spec.assignment ? ownAskedOf(a, state) : [];
+  if (named.length) return refusals.alreadyAssigned(a.spec.name, named.map(who));
+  if (!(state.eligibility[a.id] ?? []).includes(actor.id))
+    return refusals.notEligible(name, `take ${a.spec.name}`);
+  const other = a.barred.get(actor.id);
+  return other
+    ? refusals.reassignBarred(name, a.spec.name, requirementName(analysis, other))
+    : null;
+}
+
+/** Why an Actor may not give back a Requirement: only their own claim, naming them alone, is. */
+export function releaseRefusal(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
+  if (!isWorkable(a.status))
+    return refusals.notOpen(a.spec.name, "released", statusPhrase[a.status]);
+  // Named alone: a list of one joins to its id.
+  if (a.reassignment?.actorIds?.join() !== actor.id)
+    return refusals.notOnlyAsked(actorName(state.names.actors, actor.id), a.spec.name);
+  return a.reassignment?.claimed ? null : refusals.notClaimed(a.spec.name);
 }
 
 /** The first Outcome that satisfies, the only one a Check chooses (docs/assisted-submission.md, Deciding). */
@@ -140,12 +235,14 @@ export const checkOutcome = (spec: RequirementAnalysis["spec"]): string | undefi
   spec.outcomes.find((o) => o.effect === "satisfies")?.name;
 
 /**
- * What an Actor who may decide a Requirement may do now: decide it while pending, and reconfirm each
- * affected Decision while it takes one. A Check chooses the satisfying Outcome only and never
- * reconfirms.
+ * What an Actor who may decide a Requirement may do now, for themselves or on behalf of a delegator
+ * (2): decide it while pending, and reconfirm each affected Decision while it takes one. A Check
+ * chooses the satisfying Outcome only and never reconfirms.
  */
-function decisionActions(a: RequirementAnalysis, actor: Actor): Action[] {
+function decisionActions(a: RequirementAnalysis, actor: Actor, onBehalfOf?: string): Action[] {
   const byCheck = actor.kind === "check";
+  const authority = decisionAuthority(byCheck, onBehalfOf);
+  const behalf = onBehalfOf ? { onBehalfOf } : {};
   const outcomes = byCheck
     ? [checkOutcome(a.spec)].filter((o) => o !== undefined)
     : a.spec.outcomes.map((o) => o.name);
@@ -155,7 +252,8 @@ function decisionActions(a: RequirementAnalysis, actor: Actor): Action[] {
           command: "decide",
           requirementId: a.id,
           outcomes,
-          authority: byCheck ? "check" : "eligibility",
+          authority,
+          ...behalf,
         },
       ]
     : [];
@@ -167,10 +265,48 @@ function decisionActions(a: RequirementAnalysis, actor: Actor): Action[] {
         command: "reconfirm",
         requirementId: a.id,
         decisionId,
-        authority: "eligibility",
+        authority,
+        ...behalf,
       }),
     ),
   ];
+}
+
+/**
+ * The decisions open to the Actor on a Requirement: their own, then one set for each Actor whose
+ * delegation in force lets them decide it (2); none while a cited Policy has no version in force.
+ */
+function decideActions(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+  now: Date,
+): Action[] {
+  if (policiesInForce(state, a.spec.cites ?? [], now).missing.length) return [];
+  const delegators = new Set(delegatorsOf(state, actor.id, a.spec.kind, now).map((d) => d.from));
+  return [undefined, ...delegators].flatMap((from) =>
+    decideRefusal(a, actor, state, analysis, now, from) === null
+      ? decisionActions(a, actor, from)
+      : [],
+  );
+}
+
+/** Giving back one's own claim, else taking the pool, where either applies (2). */
+function claimAction(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+): Action | null {
+  const release = releaseRefusal(a, actor, state) === null;
+  if (!release && claimRefusal(a, actor, state, analysis)) return null;
+  const claim: Action = {
+    command: "claim-assignment",
+    requirementId: a.id,
+    authority: "eligibility",
+  };
+  return release ? { ...claim, release } : claim;
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -188,10 +324,7 @@ export function actionsFor(
   for (const id of analysis.order) {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     if (!isActive(a)) continue;
-    const mayDecide =
-      decideRefusal(a, actor, state, analysis) === null &&
-      policiesInForce(state, a.spec.cites ?? [], now).missing.length === 0;
-    if (mayDecide) out.push(...decisionActions(a, actor));
+    out.push(...decideActions(a, actor, state, analysis, now));
     if (has(permissions.waive) && !waiveRefusal(a, analysis)) {
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     }
@@ -206,7 +339,11 @@ export function actionsFor(
     if (reassignRefusal(a, actor, state) === null) {
       out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
     }
-    if (isSettled(a.status) && has(permissions.route)) {
+    if (overrideRefusal(a, actor, state) === null)
+      out.push({ command: "override-veto", requirementId: id, authority: "override" });
+    const claim = claimAction(a, actor, state, analysis);
+    if (claim) out.push(claim);
+    if (isReopenable(a.status) && has(permissions.route)) {
       out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });
     }
     if (has(permissions.route) && !removeRefusal(a, analysis)) {
@@ -226,7 +363,7 @@ export function actionsFor(
   if (has(permissions.route)) {
     // A Requirement written for this Case alone, named in the command.
     out.push({ command: "add-requirement", authority: "route" });
-    if (openAdditions(analysis).length === 0)
+    if (openAdditions(analysis).length === 0 && openClosureConditions(analysis).length === 0)
       out.push({ command: "close-case", authority: "route" });
     out.push({ command: "migrate-case", authority: "route" });
   }
@@ -237,4 +374,12 @@ export function actionsFor(
 export const openAdditions = (analysis: CaseAnalysis): RequirementAnalysis[] =>
   [...analysis.requirements.values()].filter(
     (a) => a.origin === "added" && isActive(a) && !isHeld(a.status),
+  );
+
+/** The text of each open Condition that blocks closure (2). */
+export const openClosureConditions = (analysis: CaseAnalysis): string[] =>
+  [...analysis.requirements.values()].flatMap((a) =>
+    a.condition && conditionHolds(a, (b) => "closure" in b)
+      ? [requirementName(analysis, provideOf(a.condition.id))]
+      : [],
   );

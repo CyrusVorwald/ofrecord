@@ -135,7 +135,7 @@ export const NoMenu: Story = {
 };
 
 /** The reason first, then the act and Cancel; nothing is asked until the act is approached. */
-const reasonForm = (act: "waive" | "reopen" | "remove", label: string): Story => ({
+const reasonForm = (act: "waive" | "override" | "reopen" | "remove", label: string): Story => ({
   parameters: { url: `/?requirement=budget&act=${act}` },
   play: async ({ canvas, userEvent }) => {
     const form = canvas.getByRole("group", { name: label });
@@ -186,6 +186,22 @@ export const ReopenOpen: Story = { name: "Reopen open", ...reasonForm("reopen", 
 /** Removing is destructive, and its button says so. */
 export const RemoveOpen: Story = { name: "Remove open", ...reasonForm("remove", "Remove") };
 
+const vetoed = offering([route("override-veto"), route("reopen-requirement")]);
+/** A vetoed requirement offers Override veto and Reopen to a person who holds project.override. */
+export const VetoedMenu: Story = {
+  name: "Vetoed menu",
+  args: { detail: vetoed },
+  play: async ({ userEvent }) => {
+    await userEvent.click(menu());
+    const items = await screen.findAllByRole("menuitem");
+    await expect(items.map((i) => i.textContent)).toEqual(["Override veto", "Reopen"]);
+  },
+};
+export const OverrideVetoOpen: Story = {
+  name: "Override veto open",
+  args: { detail: vetoed },
+  ...reasonForm("override", "Override veto"),
+};
 /** One dry run per intent: a reason changed after it waits for the next, and no keystroke asks. */
 export const ConfirmedAfterIntent: Story = {
   name: "Confirmed after intent",

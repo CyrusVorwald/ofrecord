@@ -29,7 +29,7 @@ import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CASE_HEADING, CaseCommand } from "./case-command";
-import { DecideControl, takeTurn, turnsTo } from "./decide-control";
+import { claimTurns, DecideControl, takeTurn, turnsTo } from "./decide-control";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
 import { offeredActs } from "./requirement-actions";
@@ -53,6 +53,7 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
 const actKeywords = {
   reassign: ["assign", "ask", "who"],
   waive: ["excuse", "waiver"],
+  override: ["veto"],
   reopen: ["undo", "again"],
   remove: ["withdraw"],
   add: ["requirement", "route"],
@@ -62,9 +63,10 @@ const actKeywords = {
 };
 
 /**
- * What the palette offers on a case, each but the one shown. Adding a file to a requirement comes
- * before deciding on it while its documents are missing. It goes to the decision and never makes
- * one. The audit package is offered when there is a section to go to.
+ * What the palette offers on a case, each but the one shown. Taking a requirement, or releasing
+ * it, comes first; adding a file to a requirement comes before deciding on it while its documents
+ * are missing. Each goes to its control and never sends. The audit package is offered when there
+ * is a section to go to.
  */
 function paletteGroups(
   detail: CaseDetail,
@@ -86,15 +88,17 @@ function paletteGroups(
       value: `Case ${detail.case.number}`,
       items: [
         ...requirements.flatMap((r) => [
-          ...turnsTo(detail.evaluation, r).map((turn) => ({
-            value: `${turn.kind}:${r.id}`,
-            label: turn.label,
-            keywords: turn.keywords,
-            run: () => takeTurn(navigate, turn),
-          })),
+          ...[...claimTurns(detail.evaluation, r), ...turnsTo(detail.evaluation, r)].map(
+            (turn) => ({
+              value: `${turn.kind}:${r.id}`,
+              label: turn.label,
+              keywords: turn.keywords,
+              run: () => takeTurn(navigate, turn),
+            }),
+          ),
           ...offeredActs(detail, r.id).map((item) => ({
             value: `${item.act}:${r.id}`,
-            label: `${item.label} ${r.name}`,
+            label: `${"phrase" in item ? item.phrase : item.label} ${r.name}`,
             keywords: actKeywords[item.act],
             run: () => openAct(navigate, item.act, r.id),
           })),

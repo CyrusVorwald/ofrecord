@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { CaseRow } from "@/components/cases/case-row";
+import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
 import { Pending } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { ShowMore } from "@/components/show-more";
@@ -43,6 +44,12 @@ export function RecordCases({ recordId }: { recordId: string }) {
                     </li>
                   ))}
                 </ul>
+                <div className="px-4 pt-3 pb-1 empty:hidden">
+                  <CasesAuditPackage
+                    projectId={project.id}
+                    filter={{ party_record_id: recordId }}
+                  />
+                </div>
               </div>
             );
           })}

@@ -66,11 +66,13 @@ const runOf = (c: AuditCase, id: string) => c.check_runs?.find((r) => r.id === i
 /**
  * The columns the assisted submission slice adds to `history.csv` and `decisions.csv`
  * (docs/audit-package.md, CSV): the runs and the reasons past them when some Case has runs, and a
- * Return's asks when some Decision carries any, so a package without either keeps its bytes.
+ * Return's asks when some Decision carries any, so a package without either keeps its bytes; and
+ * likewise the Requirements of the Conditions a Decision created (2).
  */
-function checkColumns(cases: readonly AuditCase[]) {
+function checkColumns(cases: readonly AuditCase[], index: BundleIndex) {
   const withRuns = cases.some((c) => c.check_runs);
   const withAsks = cases.some((c) => c.decisions.some((d) => d.asks));
+  const withConditions = cases.some((c) => c.decisions.some((d) => d.condition_requirement_ids));
   type Entry = OnCase<AuditCase["history"][number]>;
   type Decision = OnCase<AuditCase["decisions"][number]>;
   const runIds = <T extends { check_run_ids?: string[] | undefined }>() =>
@@ -93,6 +95,18 @@ function checkColumns(cases: readonly AuditCase[]) {
         ? [
             col<Decision>("asks", ({ item: d }) => (d.asks ?? []).map((a) => a.text)),
             col<Decision>("ask_origins", ({ item: d }) => (d.asks ?? []).map((a) => a.origin)),
+          ]
+        : []),
+      // The Requirements of the Conditions each Decision created (2), when some Decision did.
+      ...(withConditions
+        ? [
+            col<Decision>(
+              "condition_requirement_ids",
+              ({ item: d }) => d.condition_requirement_ids ?? [],
+            ),
+            col<Decision>("condition_requirement_names", ({ c, item: d }) =>
+              (d.condition_requirement_ids ?? []).map((id) => index.requirementName(c, id) ?? id),
+            ),
           ]
         : []),
     ],
@@ -171,7 +185,7 @@ export function bundleCsvFiles(
   index: BundleIndex,
 ): Record<string, string> {
   const cases = bundle.cases;
-  const checks = checkColumns(cases);
+  const checks = checkColumns(cases, index);
   const onCases = <T>(pick: (c: AuditCase) => readonly T[]): OnCase<T>[] =>
     cases.flatMap((c) => pick(c).map((item) => ({ c, item })));
   type Requirement = OnCase<AuditCase["requirements_as_of"][number]>;

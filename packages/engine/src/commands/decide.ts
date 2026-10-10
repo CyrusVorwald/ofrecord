@@ -1,9 +1,10 @@
 import type { Refusal } from "@ofrecord/schemas";
 import { checkDecidedSentence } from "../check-sentences.ts";
-import { needsRationale } from "../definition.ts";
-import { checkOutcome, decideRefusal } from "../evaluate/actions.ts";
+import { isSatisfying, needsRationale } from "../definition.ts";
+import { checkOutcome, decideRefusal, decisionAuthority } from "../evaluate/actions.ts";
+import { conditionRequirements } from "../evaluate/conditions.ts";
 import { currentOf } from "../evaluate/decisions.ts";
-import { actorName, waitsFor } from "../evaluate/names.ts";
+import { actorName, requirementName, waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
@@ -60,13 +61,39 @@ function byCheckRefusal(ctx: Context<Input<"decide">>, a: RequirementAnalysis): 
   return refusals.permission(name, `choose ${outcome} on ${a.spec.name}`);
 }
 
+/** The delegator a delegate decides for (2); naming oneself is as if absent. */
+const behalfOf = (ctx: Context<Input<"decide"> | Input<"reconfirm">>): string | undefined =>
+  ctx.input.onBehalfOf === ctx.actor.id ? undefined : ctx.input.onBehalfOf;
+
+/** The Condition a Decision sets (2; docs/process-definition.md, Conditions): its two Requirements, by the ordinary `added` change. */
+function conditionChanges(
+  ctx: Context<Input<"decide">>,
+  decision: Decision,
+  outcome: RequirementAnalysis["spec"]["outcomes"][number],
+): Change[] {
+  if (outcome.effect !== "satisfies_with_condition" || !outcome.condition) return [];
+  const { blocks } = outcome.condition;
+  const text = (ctx.input.conditionText as string).trim();
+  return conditionRequirements(ctx.state, decision.requirementId, outcome.condition, text).map(
+    (spec) => ({
+      kind: "added",
+      requirementId: spec.id,
+      spec,
+      origin: "condition",
+      decisionId: decision.id,
+      blocks,
+      ...stamp(ctx),
+    }),
+  );
+}
+
 export const decide: Handler<Input<"decide">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
     // Who may decide comes before the Requirement's state, so a non-person hears that first.
     const refused =
-      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ??
+      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis, ctx.now, behalfOf(ctx)) ??
       byCheckRefusal(ctx, a) ??
       gate(ctx, a, "decided");
     if (refused) return refused;
@@ -78,12 +105,22 @@ export const decide: Handler<Input<"decide">> = {
         a.spec.outcomes.map((o) => o.name),
       );
     }
+    // A vetoed Requirement takes no Decision until its override or reopen, so no Return names it.
+    const returns = outcome.effect === "returns" ? outcome.returns : [];
+    const vetoed = returns.find((id) => ctx.analysis.requirements.get(id)?.status === "vetoed");
+    if (vetoed) return refusals.vetoed(requirementName(ctx.analysis, vetoed));
     if (needsRationale(outcome.effect) && !ctx.input.rationale?.trim()) {
       return refusals.rationaleRequired(outcome.name, a.spec.name);
     }
+    const sets = outcome.effect === "satisfies_with_condition";
+    if (sets !== !!ctx.input.conditionText?.trim())
+      return (sets ? refusals.conditionRequired : refusals.conditionUnexpected)(
+        outcome.name,
+        a.spec.name,
+      );
     const cited = citedRefusal(ctx, a);
     if (cited) return cited;
-    if (outcome.effect === "satisfies" && !a.evidence.complete) {
+    if (isSatisfying(outcome.effect) && !a.evidence.complete) {
       return refusals.evidenceMissing(a.spec.name, outcome.name, a.evidence.missing);
     }
     return null;
@@ -95,10 +132,11 @@ export const decide: Handler<Input<"decide">> = {
     ) as (typeof a.spec.outcomes)[number];
     // A Check's Decision rests on its Checks, which its authority and its reason name (A).
     const checks = ctx.actor.kind === "check" ? ctx.input.checks : undefined;
-    const authority = checks ? "check" : "eligibility";
     const rationale = checks
       ? checkDecidedSentence({ requirement: a.spec.name, outcome: outcome.name, checks })
       : ctx.input.rationale;
+    const onBehalfOf = behalfOf(ctx);
+    const authority = decisionAuthority(checks !== undefined, onBehalfOf);
     const decision: Decision = {
       id: ctx.input.decisionId,
       sequence: ctx.sequence,
@@ -106,7 +144,7 @@ export const decide: Handler<Input<"decide">> = {
       kind: "decide",
       requirementId: a.id,
       actorId: ctx.actor.id,
-      deciderId: ctx.actor.id,
+      deciderId: onBehalfOf ?? ctx.actor.id,
       outcome: outcome.name,
       effect: outcome.effect,
       ...(rationale ? { rationale } : {}),
@@ -115,7 +153,7 @@ export const decide: Handler<Input<"decide">> = {
       ...(a.dueAt ? { dueAt: a.dueAt } : {}),
       authority,
     };
-    const changes: Change[] = [];
+    const changes: Change[] = conditionChanges(ctx, decision, outcome);
     const supersededDecisionIds: string[] = [];
     if (outcome.effect === "returns") {
       // The returning Requirement stays open: its own earlier satisfying Decisions no longer count.
@@ -170,7 +208,9 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
           )
         : null;
     return (
-      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ?? byCheck ?? gate(ctx, a, "reconfirmed")
+      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis, ctx.now, behalfOf(ctx)) ??
+      byCheck ??
+      gate(ctx, a, "reconfirmed")
     );
   },
   apply(ctx) {
@@ -178,6 +218,8 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
       (d) => d.id === ctx.input.reconfirmsDecisionId,
     ) as Decision;
     const a = ctx.analysis.requirements.get(original.requirementId) as RequirementAnalysis;
+    const onBehalfOf = behalfOf(ctx);
+    const authority = decisionAuthority(false, onBehalfOf);
     const decision: Decision = {
       id: ctx.input.decisionId,
       sequence: ctx.sequence,
@@ -185,13 +227,13 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
       kind: "reconfirm",
       requirementId: a.id,
       actorId: ctx.actor.id,
-      deciderId: ctx.actor.id,
+      deciderId: onBehalfOf ?? ctx.actor.id,
       outcome: "Reconfirm",
       effect: "satisfies",
       evidenceIds: original.evidenceIds.map((id) => currentOf(id, ctx.analysis.evidence)),
       policyVersionIds: citedVersionIds(ctx, a),
       ...(a.dueAt ? { dueAt: a.dueAt } : {}),
-      authority: "eligibility",
+      authority,
       reconfirmsDecisionId: original.id,
     };
     return {
@@ -200,7 +242,7 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
         decisions: [...ctx.state.decisions, decision],
         lastSequence: ctx.sequence,
       },
-      authority: "eligibility",
+      authority,
       requirementId: a.id,
       decision,
     };

@@ -27,6 +27,7 @@ import { commentHtml } from "../comments/html.ts";
 import { palette } from "../palette.ts";
 import { citedVersionText } from "../policies/cited.ts";
 import { escapeHtml } from "../text.ts";
+import { namesRecorded } from "./bundle.ts";
 import { type BundleIndex, bundleIndex } from "./lookup.ts";
 
 /**
@@ -75,9 +76,15 @@ const FONT = "'Liberation Sans', 'DejaVu Sans', Arial, Helvetica, sans-serif";
 const band = (content: string) =>
   `<div style="font-size:8px;width:100%;margin:0 16mm;color:${palette.light["muted-foreground"]};-webkit-print-color-adjust:exact;print-color-adjust:exact;font-family:${FONT}">${content}</div>`;
 
+/** "Case 12", or for several Cases "Purchasing, 3 cases". */
+const packageTitle = (bundle: AuditBundle): string =>
+  bundle.cases.length === 1
+    ? (bundle.cases[0]?.display_name ?? "")
+    : `${bundle.project.name}, ${bundle.cases.length} cases`;
+
 /** "Case 12 · As of 3 May 2026, 14:05:07 UTC", repeated at the top of every page. */
 export const packageHeaderHtml = (bundle: AuditBundle): string =>
-  band(`${e(bundle.cases[0]?.display_name ?? "")} · As of ${e(instant(bundle.as_of))}`);
+  band(`${e(packageTitle(bundle))} · As of ${e(instant(bundle.as_of))}`);
 
 /** "Package hash {hash} · Page n of m", repeated at the bottom of every page. */
 export const packageFooterHtml = (packageHash: string): string =>
@@ -244,13 +251,48 @@ const requirementChanges = {
   override_veto: "overridden",
 } satisfies Partial<Record<HistoryCommand, string>>;
 
-function coverSection({ bundle, c, meta, index, asOf }: CaseView): string {
-  const standing = c.final_state
+/** How a Case ended, or the engine's standing sentence for one not ended. */
+const standingOf = (c: AuditCase): string =>
+  c.final_state
     ? refusals.ended(c.final_state, new Date(c.ended_at as string)).message
     : standingSentence(
         c.stages_as_of.filter((s) => s.status === "active").map((s) => s.name),
         c.requirements_as_of.filter((r) => isWorkable(r.status)).map((r) => r.name),
       );
+
+/** Each `list-cases` field as the case list's filter names it; a Party's term names its own Object. */
+const filterLabels: Record<string, string> = {
+  process_id: "Process",
+  final_state: "State",
+  assignee_actor_id: "Waiting on",
+  overdue: "Overdue",
+  stage_id: "Stage",
+  requirement_id: "Requirement",
+  milestone_id: "Milestone",
+  record_id: "Record",
+  started_from: "Started from",
+  started_until: "Started until",
+  q: "Search",
+};
+
+/**
+ * The lines every cover ends with: how a filter chose the Cases, each term as the case list names
+ * it, else `unfiltered` if given; then `as_of` and the generation.
+ */
+function coverEnd(bundle: AuditBundle, meta: PackageMeta, unfiltered?: string): [string, string][] {
+  const chosen =
+    bundle.filter.list_cases
+      ?.map((t) => e([filterLabels[t.field], t.text].filter(Boolean).join(": ")))
+      .join("<br>") || unfiltered;
+  return [
+    ...(chosen ? [["Chosen", chosen] as [string, string]] : []),
+    ["As of", e(instant(bundle.as_of))],
+    ["Generated", e(`${when(meta.generatedAt)} by ${meta.generatedBy}`)],
+    ["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`],
+  ];
+}
+
+function coverSection({ bundle, c, meta, index, asOf }: CaseView): string {
   return `<section class="cover">
 <p class="muted">Audit package</p>
 <h1>${e(c.record.display_name === c.display_name ? c.display_name : `${c.display_name}: ${c.record.display_name}`)}</h1>
@@ -261,11 +303,42 @@ ${pairs([
   ["Case number", String(c.number)],
   ["Record", e(c.record.display_name)],
   ["Process", e(index.versionName(c.process_version_id) ?? c.process.name)],
-  ["Status", e(standing)],
-  ["As of", e(asOf)],
-  ["Generated", e(`${when(meta.generatedAt)} by ${meta.generatedBy}`)],
-  ["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`],
+  ["Status", e(standingOf(c))],
+  ...coverEnd(bundle, meta),
 ])}
+</section>`;
+}
+
+/** The combined cover of a package of several Cases: the Project, how they were chosen, and when. */
+function packageCover(bundle: AuditBundle, meta: PackageMeta): string {
+  return `<section class="cover">
+<p class="muted">Audit package</p>
+<h1>${e(packageTitle(bundle))}</h1>
+<p class="notice">This package reflects the record as of ${e(instant(bundle.as_of))}.</p>
+${pairs([
+  ["Organization", e(bundle.organization.name)],
+  ["Project", e(bundle.project.name)],
+  ["Cases", String(bundle.cases.length)],
+  ...coverEnd(bundle, meta, "By case number"),
+])}
+</section>`;
+}
+
+/** The index of a package of several Cases: each Case, in the order its sections follow. */
+function packageIndex(bundle: AuditBundle, index: BundleIndex): string {
+  return `<section>
+<h2>Index</h2>
+${table(
+  ["Case", "Record", "Process", "Status"],
+  bundle.cases.map((c) =>
+    row([
+      e(c.display_name),
+      e(c.record.display_name),
+      e(index.versionName(c.process_version_id) ?? c.process.name),
+      e(standingOf(c)),
+    ]),
+  ),
+)}
 </section>`;
 }
 
@@ -377,12 +450,18 @@ ${pairs([
   ["Reason", e(d.rationale ?? "None given")],
   ["Evidence cited", cited.length ? cited.join("<br>") : "None"],
   ["Policy versions cited", policies.length ? policies.join("<br>") : "None"],
-  ["Conditions created", "None"],
+  ["Conditions created", conditionsCreated(view, d)],
   ["Superseded", e(superseded)],
   ...decisionChecks(view, d),
 ])}
 </div>`;
 }
+
+/** The Condition a Decision created (2), by its text, the name of its owner's Requirement, which comes first. */
+const conditionsCreated = ({ c, index }: CaseView, d: AuditDecision): string => {
+  const provide = d.condition_requirement_ids?.[0];
+  return provide ? e(index.requirementName(c, provide) ?? "") : "None";
+};
 
 /** An ask's sentence, then where it came from: "Suggested by a check" or "Named by the reviewer". */
 const askLine = (a: { text: string; origin: string }) =>
@@ -534,9 +613,13 @@ function requirementsSection({ bundle, c, index, actorName }: CaseView): string 
     const waived = r.waivedBy
       ? `Waived by ${actorName(r.waivedBy.actorId)}: ${r.waivedBy.reason}`
       : "";
-    const change = r.changedBy
+    const changed = r.changedBy
       ? `${words(r.changedBy.kind)} by ${actorName(r.changedBy.actorId)}${r.changedBy.reason ? `: ${r.changedBy.reason}` : ""}`
       : "";
+    const overrides = c.history
+      .filter((h) => h.command === "override_veto" && h.requirement_id === r.id)
+      .map((h) => `Veto overridden by ${actorName(h.actor_id)}: ${h.reason}`);
+    const change = [changed, ...overrides].filter(Boolean).join(". ");
     return row([
       e(r.name),
       e(words(r.origin)),
@@ -612,10 +695,10 @@ ${c.comments.length ? table(["Time", "Author", "Comment"], c.comments.map(commen
 </section>`;
 }
 
-function integritySection({ c, meta }: CaseView): string {
-  const integrity = c.integrity;
+/** Integrity, numbered 12 when a Case has check runs and 11 otherwise, for each Case given. */
+function integrityHtml(meta: PackageMeta, cases: readonly AuditCase[]): string {
   return `<section>
-<h2>${c.check_runs ? 12 : 11}. Integrity</h2>
+<h2>${cases.some((c) => c.check_runs) ? 12 : 11}. Integrity</h2>
 ${pairs([["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`]])}
 ${table(
   ["File", "SHA-256", "Size in bytes"],
@@ -624,13 +707,20 @@ ${table(
   ),
 )}
 <p class="muted">The package hash is the SHA-256 of package.json. package.pdf is this document; its hash is in manifest.json.</p>
-<p${integrity.contiguous ? "" : ' class="gap"'}>${e(
-    integrity.contiguous
-      ? `History sequence numbers for ${c.display_name} are contiguous from 1 to ${integrity.last_sequence ?? 0}.`
-      : `History sequence numbers for ${c.display_name} are not contiguous. Missing: ${integrity.missing_sequences.join(", ") || "none"}.`,
-  )}</p>
+${cases
+  .map(
+    ({ integrity, display_name: name }) =>
+      `<p${integrity.contiguous ? "" : ' class="gap"'}>${e(
+        integrity.contiguous
+          ? `History sequence numbers for ${name} are contiguous from 1 to ${integrity.last_sequence ?? 0}.`
+          : `History sequence numbers for ${name} are not contiguous. Missing: ${integrity.missing_sequences.join(", ") || "none"}.`,
+      )}</p>`,
+  )
+  .join("\n")}
 </section>`;
 }
+
+const integritySection = ({ c, meta }: CaseView): string => integrityHtml(meta, [c]);
 
 const pct = (n: number | null) => (n === null ? "None" : `${Math.round(n * 100)}%`);
 const yesNo = (b: boolean) => (b ? "Yes" : "No");
@@ -781,21 +871,58 @@ const caseSections = [
   integritySection,
 ];
 
-/** The whole document, the cover and sections 2 to 11 for the one Case in a Phase 1 package. */
+/**
+ * A package of several Cases as one of them reads it: the Process versions and Policy versions it
+ * names, and the Actors those and it name, so its Summary and Actors are its own. An id is a UUID,
+ * so the Case names one exactly when its JSON holds it.
+ */
+function caseBundle(bundle: AuditBundle, c: AuditCase): AuditBundle {
+  const named = JSON.stringify(c);
+  const process_versions = bundle.process_versions.filter((v) => named.includes(v.id));
+  const policy_versions = bundle.policy_versions.filter((p) => named.includes(p.id));
+  const savers = JSON.stringify(
+    [...process_versions, ...policy_versions].map((v) => v.saved_by_actor_id),
+  );
+  const actors = bundle.actors
+    .filter((a) => named.includes(a.id) || savers.includes(a.id))
+    .map((a) => ({ ...a, display_name_snapshots: namesRecorded(c.decisions, a) }));
+  return { ...bundle, cases: [c], actors, policy_versions, process_versions };
+}
+
+/**
+ * The document's sections: for one Case its cover and sections 2 to 12; for several the combined
+ * cover and the index, then sections 2 to 11 of each Case, each heading led by its number, then one
+ * Integrity section (docs/audit-package.md, PDF sections).
+ */
+function packageSections(bundle: AuditBundle, meta: PackageMeta): string[] {
+  const [only] = bundle.cases;
+  if (only && bundle.cases.length === 1)
+    return caseSections.map((section) => section(caseView(bundle, only, meta))).filter(Boolean);
+  // Between the cover and Integrity, which the package has once.
+  const perCase = caseSections.slice(1, -1);
+  return [
+    packageCover(bundle, meta),
+    packageIndex(bundle, meta.index),
+    ...bundle.cases.flatMap((c) => {
+      const view = caseView(caseBundle(bundle, c), c, meta);
+      return perCase
+        .map((section) => section(view))
+        .filter(Boolean)
+        .map((html) => html.replace("<h2>", `<h2>${e(c.display_name)} · `));
+    }),
+    integrityHtml(meta, bundle.cases),
+  ];
+}
+
+/** The whole document. */
 export function renderPackageHtml(bundle: AuditBundle, meta: PackageMeta): string {
-  const body = bundle.cases
-    .flatMap((c) => {
-      const view = caseView(bundle, c, meta);
-      return caseSections.map((section) => section(view)).filter(Boolean);
-    })
-    .join("\n");
-  const c = bundle.cases[0];
+  const body = packageSections(bundle, meta).join("\n");
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<title>${e(`Audit package, ${c ? c.display_name : ""}`)}</title>
+<title>${e(`Audit package, ${packageTitle(bundle)}`)}</title>
 <style>${STYLE}</style>
 </head>
 <body>

@@ -6,8 +6,11 @@ import {
   type Requirement,
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { normalizeRequirement } from "../definition.ts";
+import { definitionSentences } from "../definition-sentences.ts";
 import { consequence, difference } from "../difference.ts";
-import { evaluate } from "../evaluate/index.ts";
+import { delegationStanding } from "../evaluate/delegations.ts";
+import { asks, evaluate } from "../evaluate/index.ts";
 import { check, checkActor, withChecks } from "../fixtures/checks.ts";
 import {
   purchaseRequest,
@@ -15,9 +18,17 @@ import {
   withMilestone,
   withRequirement,
 } from "../fixtures/purchase-request.ts";
-import { actors, at, caseWith, decision, document } from "../fixtures/state.ts";
+import {
+  actors,
+  at,
+  caseWith,
+  change,
+  decision,
+  document,
+  reassignment,
+} from "../fixtures/state.ts";
 import { closedReason, reassignedRequirements } from "../projections.ts";
-import type { Actor, CaseState } from "../state.ts";
+import type { Actor, CaseState, Delegation } from "../state.ts";
 import type { Command } from "./context.ts";
 import { tightened } from "./lifecycle.ts";
 import { type CommandInput, historyCommand, preview, run, startCase } from "./run.ts";
@@ -36,7 +47,8 @@ const drawn: [command: string, code: string][] = [];
 function refused(state: CaseState, input: CommandInput, actor: Actor, when = now) {
   const r = run(state, input, actor, when);
   if (r.ok) throw new Error("expected a refusal");
-  drawn.push([input.command, r.refusal.code]);
+  // A claim is a reassignment its own operation answers for.
+  drawn.push(["claim" in input ? "claim-assignment" : input.command, r.refusal.code]);
   return r.refusal;
 }
 const status = (r: { after: { requirements: { id: string; status: string }[] } }, rid: string) =>
@@ -136,6 +148,11 @@ describe("decide", () => {
     expect(refused(noPolicy, decideOn("budget", "Approve"), actors.sam).message).toBe(
       "No version of Procurement policy is in force today, so Budget review cannot be decided yet.",
     );
+    expect(evaluate(noPolicy, now, actors.sam).actions).toEqual([
+      { command: "add-evidence" },
+      { command: "set-fact" },
+      { command: "claim-assignment", requirementId: "budget", authority: "eligibility" },
+    ]);
     expect(refused(caseWith(), decideOn("documents", "Submit"), actors.ana).message).toBe(
       "Quote and justification is not ready for Submit. The quote is missing. The justification is missing.",
     );
@@ -1410,7 +1427,10 @@ describe("tightened", () => {
         false,
       ],
     ];
-    expect(cases.map(([prior, next]) => tightened(prior, next))).toEqual(cases.map((c) => c[2]));
+    const spec = (r: Requirement) => normalizeRequirement(r, purchaseRequest);
+    expect(cases.map(([prior, next]) => tightened(spec(prior), spec(next)))).toEqual(
+      cases.map((c) => c[2]),
+    );
   });
 });
 
@@ -1426,6 +1446,7 @@ describe("historyCommand", () => {
       "add-requirement",
       "remove-requirement",
       "waive-requirement",
+      "override-veto",
       "reassign",
       "reopen-requirement",
       "close-case",
@@ -2111,6 +2132,742 @@ describe("requires.forms and plannableBy", () => {
     expect(refused(closed, reopen(), actors.ana).message).toBe(
       "Ana Ruiz does not have permission to reopen this case.",
     );
+  });
+});
+
+describe("vetoes and their override", () => {
+  const outcomes: Requirement["outcomes"] = [
+    { name: "Approve", effect: "satisfies" },
+    { name: "Veto", effect: "vetoes" },
+  ];
+  /** Legal review takes a veto, under `rule`, from Lee Park, Sam Lee, and Ana Ruiz. */
+  const vetoable = (rule: Requirement["satisfiedBy"] = { any: true }, base = purchaseRequest) =>
+    caseWith({
+      ...submitted(),
+      decisions: [...submitted().decisions, decision(5, "budget", "sam")],
+      lastSequence: 5,
+      definition: withRequirement("legal", { satisfiedBy: rule, outcomes }, base),
+      eligibility: { ...caseWith().eligibility, legal: ["lee", "sam", "ana"] },
+    });
+  const veto = decideOn("legal", "Veto", { rationale: "The indemnity is missing." });
+  const ada: Actor = {
+    ...actors.kim,
+    permissions: [...actors.kim.permissions, "project.override"],
+  };
+  const overrideLegal = {
+    command: "override-veto",
+    requirementId: "legal",
+    reason: "Covered by the master agreement.",
+  } as const;
+
+  it("a veto blocks the milestone however many approved", () => {
+    const direct = withMilestone("approved", { requires: ["legal"] });
+    const approvedTwice = caseWith({
+      ...vetoable({ atLeast: 2 }, direct),
+      decisions: [
+        ...submitted().decisions,
+        decision(5, "budget", "sam"),
+        decision(6, "legal", "sam"),
+        decision(7, "legal", "ana"),
+        decision(8, "legal", "lee", { outcome: "Veto", effect: "vetoes", rationale: "No." }),
+        // A later satisfying decision by the vetoer does not lift it.
+        decision(9, "legal", "lee"),
+      ],
+      lastSequence: 9,
+    });
+    const e = evaluate(approvedTwice, now, ada, "kim");
+    expect(e.requirements.find((r) => r.id === "legal")).toMatchObject({
+      status: "vetoed",
+      explanation: "Vetoed by Lee Park on 1 May 2026: No.",
+      waitingOn: [],
+      overdue: false,
+    });
+    expect(e.milestones.find((m) => m.id === "approved")?.reached).toBe(false);
+    expect(e.blockers[0]).toBe(
+      "The Approved milestone waits for Legal review, which Lee Park vetoed.",
+    );
+    expect(e.actions).toContainEqual({
+      command: "override-veto",
+      requirementId: "legal",
+      authority: "override",
+    });
+    // Recorded by a command: the requirement satisfied by one approval is vetoed, and nothing more is decided on it.
+    const approved = ok(vetoable(), decideOn("legal", "Approve"), actors.sam);
+    expect(refused(approved.state, decideOn("legal", "Veto"), actors.lee, at(11)).code).toBe(
+      "rationale-required",
+    );
+    const vetoed = ok(approved.state, veto, actors.lee, at(11));
+    expect(status(vetoed, "legal")).toBe("vetoed");
+    expect(vetoed.difference.sentences).toEqual([
+      "The Reviewed milestone would no longer be reached.",
+    ]);
+    expect(
+      consequence(vetoed.before, vetoed.after, {
+        caseName: "Case 4",
+        requirementId: "legal",
+        outcome: "Veto",
+      }),
+    ).toBe(
+      "blocks Legal review until the veto is overridden or the requirement reopened. The Reviewed milestone would no longer be reached.",
+    );
+    expect(refused(vetoed.state, decideOn("legal", "Approve"), actors.ana, at(12)).message).toBe(
+      "Legal review cannot be decided because it has been vetoed.",
+    );
+    // The vetoer's assignment closes completed, as any decider's does.
+    expect(closedReason(vetoed.after, { requirementId: "legal", assigneeActorId: "lee" })).toBe(
+      "completed",
+    );
+    expect(closedReason(vetoed.after, { requirementId: "legal", assigneeActorId: "ana" })).toBe(
+      "no_longer_needed",
+    );
+    expect(closedReason(vetoed.after, { requirementId: "approval", assigneeActorId: null })).toBe(
+      "no_longer_needed",
+    );
+    // A veto with no reason is explained without one.
+    const silent = caseWith({
+      ...vetoable(),
+      decisions: [
+        ...vetoable().decisions,
+        decision(6, "legal", "lee", { outcome: "Veto", effect: "vetoes" }),
+      ],
+      lastSequence: 6,
+    });
+    expect(evaluate(silent, now).requirements.find((r) => r.id === "legal")?.explanation).toBe(
+      "Vetoed by Lee Park on 1 May 2026.",
+    );
+  });
+
+  it("a veto under all is refused to everyone else, and after its override the vetoer may approve", () => {
+    const vetoed = ok(vetoable({ all: true }), veto, actors.lee);
+    expect(refused(vetoed.state, decideOn("legal", "Approve"), actors.sam, at(11)).code).toBe(
+      "not-open",
+    );
+    const overridden = ok(vetoed.state, overrideLegal, ada, at(11));
+    expect(overridden.after.requirements.find((r) => r.id === "legal")).toMatchObject({
+      status: "open",
+      remaining: { sentence: "0 of 3 reviews; 3 pending" },
+    });
+    expect(
+      status(ok(overridden.state, decideOn("legal", "Approve"), actors.lee, at(12)), "legal"),
+    ).toBe("open");
+  });
+
+  it("a return does not lift a veto: one naming a vetoed requirement is refused", () => {
+    const returning = withRequirement(
+      "budget",
+      {
+        outcomes: [
+          { name: "Approve", effect: "satisfies" },
+          { name: "Return", effect: "returns", returns: ["legal"] },
+        ],
+      },
+      vetoable().definition,
+    );
+    const s = caseWith({ ...vetoable(), decisions: submitted().decisions, definition: returning });
+    const sendBack = decideOn("budget", "Return", { rationale: "Recheck the vendor." });
+    expect(refused(ok(s, veto, actors.lee).state, sendBack, actors.sam, at(11))).toEqual({
+      code: "vetoed",
+      message: "Legal review was vetoed. Override the veto or reopen the requirement first.",
+    });
+    // A Return Decision stays counted on its own Requirement, so a reopen of it supersedes it.
+    const returned = ok(s, sendBack, actors.sam);
+    const resubmitted = ok(returned.state, decideOn("legal", "Approve"), actors.lee, at(11));
+    const approved = ok(resubmitted.state, decideOn("budget", "Approve"), actors.sam, at(12));
+    const reopened = ok(
+      approved.state,
+      { command: "reopen-requirement", requirementId: "budget", reason: "Start again." },
+      actors.kim,
+      at(13),
+    );
+    expect(reopened.supersededDecisionIds).toContain(returned.decision?.id);
+  });
+
+  it("separation of duties bars a vetoer while the veto stands, and not once it is overridden", () => {
+    const definition = withRequirement(
+      "approval",
+      { distinctFrom: ["legal"] },
+      withRequirement(
+        "budget",
+        {
+          outcomes: [
+            { name: "Approve", effect: "satisfies" },
+            { name: "Return", effect: "returns", returns: ["legal"] },
+          ],
+        },
+        vetoable().definition,
+      ),
+    );
+    const s = caseWith({
+      ...vetoable(),
+      decisions: submitted().decisions,
+      definition,
+      eligibility: { ...vetoable().eligibility, approval: ["kim", "lee", "sam"] },
+    });
+    const barred = (state: CaseState) =>
+      evaluate(state, now)
+        .requirements.find((r) => r.id === "approval")
+        ?.barred.map((b) => b.actorId);
+    // Through a Return: Budget review sends Legal review back, and Lee Park's later veto bars them.
+    const returned = ok(
+      s,
+      decideOn("budget", "Return", { rationale: "Recheck the vendor." }),
+      actors.sam,
+    );
+    const vetoed = ok(returned.state, veto, actors.lee, at(11));
+    expect(barred(vetoed.state)).toEqual(["lee"]);
+    expect(barred(ok(vetoed.state, overrideLegal, ada, at(12)).state)).toEqual([]);
+  });
+
+  it("override restores satisfaction from the other decisions", () => {
+    const approvedThenVetoed = (rule: Requirement["satisfiedBy"]) =>
+      ok(
+        ok(vetoable(rule), decideOn("legal", "Approve"), actors.sam).state,
+        veto,
+        actors.lee,
+        at(11),
+      );
+    const any = approvedThenVetoed({ any: true });
+    const overridden = ok(any.state, overrideLegal, ada, at(12));
+    expect(status(overridden, "legal")).toBe("satisfied");
+    expect(overridden.entry).toMatchObject({
+      command: "override_veto",
+      requirementId: "legal",
+      authority: "override",
+      reason: "Covered by the master agreement.",
+      enforcement: "mandatory",
+    });
+    expect(overridden.entry.detail.changes).toMatchObject([
+      { kind: "overridden", requirementId: "legal", decisionId: any.decision?.id },
+    ]);
+    expect(overridden.supersededDecisionIds).toEqual([any.decision?.id]);
+    expect(overridden.difference.sentences).toEqual(["This reaches the Reviewed milestone."]);
+    const preview_ = preview(any.state, overrideLegal, ada, at(12));
+    expect(preview_.ok && preview_.difference.sentences).toEqual([
+      "This reaches the Reviewed milestone.",
+    ]);
+    // Under atLeast 2 the one approval left does not meet the rule: the requirement is open again.
+    const two = ok(approvedThenVetoed({ atLeast: 2 }).state, overrideLegal, ada, at(12));
+    expect(status(two, "legal")).toBe("open");
+    const act = { caseName: "Case 4", requirementId: "legal" };
+    expect(consequence(two.before, two.after, act)).toMatch(/^returns Legal review to open\. /);
+    expect(consequence(overridden.before, overridden.after, act)).toBe(
+      "satisfies Legal review, opens Approval, and reaches the Reviewed milestone. Waiting on Kim Chen for Approval.",
+    );
+    expect(refused(two.state, overrideLegal, ada, at(13)).message).toBe(
+      "Legal review has no veto to override.",
+    );
+    // A vetoed requirement that no longer applies has no veto to override either.
+    const lower = { command: "set-fact", attribute: "amount", value: 1000 } as const;
+    const withdrawn = ok(any.state, lower, actors.kim, at(12));
+    expect(status(withdrawn, "legal")).toBe("withdrawn");
+    expect(refused(withdrawn.state, overrideLegal, ada, at(13)).code).toBe("not-vetoed");
+    // Reopening supersedes a veto too.
+    const reopened = ok(
+      any.state,
+      { command: "reopen-requirement", requirementId: "legal", reason: "Start again." },
+      actors.kim,
+      at(12),
+    );
+    expect(status(reopened, "legal")).toBe("open");
+    expect(reopened.supersededDecisionIds).toContain(any.decision?.id);
+  });
+
+  it("holds a veto through another requirement's reopen, and a removal and re-adding lifts it", () => {
+    const vetoed = ok(vetoable(), veto, actors.lee);
+    const other = ok(
+      vetoed.state,
+      { command: "reopen-requirement", requirementId: "budget", reason: "Again." },
+      actors.kim,
+      at(11),
+    );
+    expect(status(other, "legal")).toBe("vetoed");
+    const readded = caseWith({
+      ...vetoed.state,
+      definition: withRequirement("budget", { outcomes }),
+      decisions: [
+        ...submitted().decisions,
+        decision(5, "budget", "sam", { outcome: "Veto", effect: "vetoes" }),
+      ],
+      changes: [
+        change(6, { kind: "removed", requirementId: "budget", reason: "Not needed." }),
+        change(7, { kind: "added", requirementId: "budget", reason: "Needed after all." }),
+      ],
+      lastSequence: 7,
+    });
+    const e = evaluate(readded, now, ada, "kim");
+    expect(e.requirements.find((r) => r.id === "budget")?.status).toBe("open");
+    expect(e.actions).not.toContainEqual(expect.objectContaining({ command: "override-veto" }));
+  });
+
+  it("the engine refuses override-veto by the system", () => {
+    const vetoed = ok(vetoable(), veto, actors.lee);
+    const all = [...ada.permissions];
+    expect(
+      refused(vetoed.state, overrideLegal, { ...actors.system, permissions: all }, at(11)),
+    ).toEqual({
+      code: "not-a-person",
+      message: "System is not a person, so it cannot override the veto on Legal review.",
+    });
+    const token: Actor = { id: "token", kind: "api_token", permissions: all };
+    expect(refused(vetoed.state, overrideLegal, token, at(11)).code).toBe("not-a-person");
+    expect(
+      evaluate(vetoed.state, at(11), { ...actors.system, permissions: all }).actions,
+    ).not.toContainEqual(expect.objectContaining({ command: "override-veto" }));
+    expect(refused(vetoed.state, overrideLegal, actors.kim, at(11)).message).toBe(
+      "Kim Chen does not have permission to override a veto.",
+    );
+    expect(refused(vetoed.state, { ...overrideLegal, reason: " " }, ada, at(11)).message).toBe(
+      "A reason is required to override the veto on Legal review.",
+    );
+  });
+
+  it("waive and remove refuse a vetoed requirement", () => {
+    const s = caseWith({
+      ...submitted(),
+      definition: withRequirement("budget", { outcomes }),
+    });
+    const vetoed = ok(s, decideOn("budget", "Veto", { rationale: "Over budget." }), actors.sam);
+    for (const command of ["waive-requirement", "remove-requirement"] as const) {
+      expect(
+        refused(
+          vetoed.state,
+          { command, requirementId: "budget", reason: "x" },
+          actors.kim,
+          at(11),
+        ),
+      ).toEqual({
+        code: "vetoed",
+        message: "Budget review was vetoed. Override the veto or reopen the requirement first.",
+      });
+    }
+    const offered = evaluate(vetoed.state, at(11), actors.kim).actions;
+    expect(offered.filter((a) => a.requirementId === "budget").map((a) => a.command)).toEqual([
+      "reopen-requirement",
+    ]);
+  });
+
+  it("strict cannot be waived or removed", () => {
+    const s = caseWith({
+      ...submitted(),
+      definition: withRequirement("budget", { enforcement: "strict" }),
+    });
+    expect(
+      refused(s, { command: "waive-requirement", requirementId: "budget", reason: "x" }, actors.kim)
+        .message,
+    ).toBe("Budget review is strict and cannot be waived.");
+    expect(
+      refused(
+        s,
+        { command: "remove-requirement", requirementId: "budget", reason: "x" },
+        actors.kim,
+      ),
+    ).toEqual({ code: "mandatory", message: "Budget review is strict and cannot be removed." });
+    const offered = evaluate(s, now, actors.kim).actions.filter(
+      (a) => a.requirementId === "budget",
+    );
+    expect(offered.map((a) => a.command)).toEqual(["reassign"]);
+    // Named as standard, a requirement says nothing of its enforcement.
+    const standard = withRequirement("budget", { enforcement: "standard" });
+    expect(definitionSentences(standard, references).requirements.budget).not.toMatch(
+      /standard|strict|mandatory/,
+    );
+  });
+});
+
+describe("claim", () => {
+  /** Budget review asks a Finance pool of Sam Lee and Lee Park. */
+  const pooled = (rule: Requirement["satisfiedBy"] = { any: true }) =>
+    caseWith({
+      ...submitted(),
+      definition: withRequirement("budget", { satisfiedBy: rule }),
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "lee"] },
+    });
+  const take = { command: "reassign", requirementId: "budget", claim: "take" } as const;
+  const release = { command: "reassign", requirementId: "budget", claim: "release" } as const;
+  const claims = (state: CaseState, actor: Actor) =>
+    evaluate(state, now, actor).actions.filter(
+      (a) => a.command === "claim-assignment" && a.requirementId === "budget",
+    );
+
+  it("claim reassigns an any pool to the caller under eligibility and the history says took", () => {
+    expect(claims(pooled(), actors.sam)).toEqual([
+      { command: "claim-assignment", requirementId: "budget", authority: "eligibility" },
+    ]);
+    const taken = ok(pooled(), take, actors.sam);
+    expect(taken.entry).toMatchObject({
+      command: "reassign",
+      requirementId: "budget",
+      authority: "eligibility",
+      detail: { reassignment: { actor_ids: ["sam"] } },
+    });
+    expect(taken.assignments.filter((a) => a.requirementId === "budget")).toEqual([
+      { requirementId: "budget", assigneeActorId: "sam", dueAt: expect.any(Date) },
+    ]);
+    expect(taken.reassigned).toEqual(["budget"]);
+    expect(claims(taken.state, actors.sam)).toEqual([
+      {
+        command: "claim-assignment",
+        requirementId: "budget",
+        authority: "eligibility",
+        release: true,
+      },
+    ]);
+    expect(claims(taken.state, actors.lee)).toEqual([]);
+    expect(refused(taken.state, take, actors.lee, at(11)).message).toBe(
+      "Budget review is already waiting on Sam Lee.",
+    );
+    expect(refused(taken.state, release, actors.lee, at(11)).message).toBe(
+      "Lee Park is not the only person asked on Budget review, so there is nothing to release.",
+    );
+    expect(refused(pooled(), take, actors.ana).message).toBe(
+      "Ana Ruiz may not take Budget review because they are not among the people asked.",
+    );
+    expect(
+      evaluate(taken.state, now, actors.sam, "sam").requirements.find((r) => r.id === "budget")
+        ?.whyYouMayAct,
+    ).toBe("You took this requirement.");
+  });
+
+  it("a pool reassigned to someone no longer eligible may be taken again", () => {
+    const stale = caseWith({
+      ...pooled(),
+      reassignments: [reassignment(5, "budget", ["sam"])],
+      eligibility: { ...pooled().eligibility, budget: ["lee"] },
+      lastSequence: 5,
+    });
+    expect(ok(stale, take, actors.lee, at(11)).entry).toMatchObject({ authority: "eligibility" });
+  });
+
+  it("refuses a claim by one who cannot complete assignments, on a blocked or settled requirement, or outside the pool", () => {
+    const viewer: Actor = { id: "sam", kind: "member", permissions: ["project.read"] };
+    expect(refused(pooled(), take, viewer).message).toBe(
+      "Sam Lee does not have permission to take Budget review.",
+    );
+    expect(refused(caseWith({ ...pooled(), decisions: [] }), take, actors.sam).message).toBe(
+      "Budget review cannot be taken yet because it waits for Quote and justification.",
+    );
+    const decided = caseWith({
+      ...pooled(),
+      decisions: [...submitted().decisions, decision(5, "budget", "lee")],
+      lastSequence: 5,
+    });
+    expect(refused(decided, take, actors.sam).message).toBe(
+      "Budget review cannot be taken because it is already satisfied.",
+    );
+    const unasked = caseWith({ ...pooled(), eligibility: { documents: ["ana"] } });
+    expect(refused(unasked, take, actors.sam).code).toBe("not-eligible");
+  });
+
+  it("says in My work whose pool the caller may take", () => {
+    const claimable = (state: CaseState, actor: Actor) =>
+      [...asks(state, now, actor)].filter(([, a]) => a.claimable).map(([id]) => id);
+    expect(claimable(pooled(), actors.sam)).toEqual(["budget"]);
+    expect(claimable(ok(pooled(), take, actors.sam).state, actors.sam)).toEqual([]);
+    expect(claimable(pooled(), actors.ana)).toEqual([]);
+  });
+
+  it("claim under atLeast and under all is refused", () => {
+    for (const rule of [{ atLeast: 2 }, { all: true }] as const) {
+      expect(refused(pooled(rule), take, actors.sam)).toEqual({
+        code: "claim-shared",
+        message: "Budget review cannot be taken because it needs more than one person's decision.",
+      });
+      expect(claims(pooled(rule), actors.sam)).toEqual([]);
+    }
+  });
+
+  it("the claimer releases a claim the requirement does not let assignees reassign", () => {
+    const taken = ok(pooled(), take, actors.sam);
+    expect(
+      refused(
+        taken.state,
+        { command: "reassign", requirementId: "budget", actorIds: null },
+        actors.sam,
+        at(11),
+      ).code,
+    ).toBe("reassign-not-allowed");
+    const released = ok(taken.state, release, actors.sam, at(11));
+    expect(released.entry).toMatchObject({
+      authority: "eligibility",
+      detail: { reassignment: { actor_ids: null } },
+    });
+    expect(released.assignments.filter((a) => a.requirementId === "budget")).toMatchObject([
+      { requirementId: "budget", assigneeActorId: null, assigneeRole: "Finance" },
+    ]);
+    // A manager's reassignment is not the assignee's to give back.
+    const routed = ok(
+      pooled(),
+      { command: "reassign", requirementId: "budget", actorIds: ["sam"] },
+      actors.kim,
+    );
+    expect(refused(routed.state, release, actors.sam, at(11)).message).toBe(
+      "You did not take Budget review, so there is nothing to release.",
+    );
+    expect(claims(routed.state, actors.sam)).toEqual([]);
+    const decided = ok(taken.state, decideOn("budget", "Approve"), actors.sam, at(11));
+    expect(refused(decided.state, release, actors.sam, at(12)).message).toBe(
+      "Budget review cannot be released because it is already satisfied.",
+    );
+  });
+
+  it("refuses a members policy, which names its people", () => {
+    const named = withRequirement("budget", { assignment: { members: ["sam@x", "lee@x"] } });
+    expect(refused(caseWith({ ...pooled(), definition: named }), take, actors.sam).code).toBe(
+      "already-assigned",
+    );
+  });
+
+  it("refuses a caller a separation-of-duties rule bars", () => {
+    const s = caseWith({
+      ...pooled(),
+      definition: withRequirement("budget", { distinctFrom: ["documents"] }),
+      eligibility: { ...caseWith().eligibility, budget: ["sam", "ana"] },
+    });
+    expect(refused(s, take, actors.ana).code).toBe("reassign-barred");
+  });
+});
+
+describe("delegation", () => {
+  // It holds through 9 May 2026, ending at the next midnight.
+  const until = new Date("2026-05-10T00:00:00Z");
+  /** Sam Lee, asked on Budget review, delegates reviews to Lee Park, who is not. */
+  const delegated = (patch: Partial<Delegation> = {}, base = submitted()) =>
+    caseWith({
+      ...base,
+      delegations: [
+        { from: "sam", to: "lee", kinds: ["review"], startsAt: at(0), endsAt: until, ...patch },
+      ],
+    });
+  const forSam = decideOn("budget", "Approve", { onBehalfOf: "sam" });
+  const budget = (e: { requirements: { id: string }[] }) =>
+    e.requirements.find((r) => r.id === "budget") as ReturnType<
+      typeof evaluate
+    >["requirements"][number];
+
+  it("a delegate's decision counts as the delegator's", () => {
+    const s = delegated();
+    const offered = evaluate(s, now, actors.lee, "lee");
+    expect(offered.actions.filter((x) => x.requirementId === "budget")).toEqual([
+      {
+        command: "decide",
+        requirementId: "budget",
+        outcomes: ["Approve", "Return"],
+        authority: "delegation",
+        onBehalfOf: "sam",
+      },
+    ]);
+    expect(budget(offered).whyYouMayAct).toBe("Sam Lee delegated reviews to you until 9 May 2026.");
+    // Lee Park is not asked on Budget review in their own right.
+    expect(refused(s, decideOn("budget", "Approve"), actors.lee).code).toBe("not-eligible");
+    const r = ok(s, forSam, actors.lee);
+    expect(r.decision).toMatchObject({ actorId: "lee", deciderId: "sam", authority: "delegation" });
+    expect(r.entry).toMatchObject({ authority: "delegation", onBehalfOf: "sam" });
+    expect(status(r, "budget")).toBe("satisfied");
+    expect(budget(r.after).satisfiedBy).toMatchObject([{ actorId: "lee", deciderId: "sam" }]);
+    // The delegator keeps their own authority, and deciding for oneself is deciding.
+    expect(
+      evaluate(s, now, actors.sam).actions.some(
+        (x) => x.command === "decide" && x.requirementId === "budget" && !x.onBehalfOf,
+      ),
+    ).toBe(true);
+    const own = ok(s, decideOn("budget", "Approve", { onBehalfOf: "sam" }), actors.sam);
+    expect(own.decision).toMatchObject({ deciderId: "sam", authority: "eligibility" });
+    expect(own.entry.onBehalfOf).toBeUndefined();
+  });
+
+  it("a person holds one place on a requirement, for themselves or for another", () => {
+    // Budget review asks Kim Chen, Sam Lee, and Lee Park; Sam Lee and Kim Chen delegate to Lee Park.
+    const three = (satisfiedBy: Requirement["satisfiedBy"]) =>
+      caseWith({
+        ...submitted(),
+        definition: withRequirement("budget", {
+          satisfiedBy,
+          assignment: { members: ["kim@example.org", "sam@example.org", "lee@example.org"] },
+        }),
+        eligibility: { ...submitted().eligibility, budget: ["kim", "sam", "lee"] },
+        delegations: [
+          { from: "sam", to: "lee", kinds: ["review"], startsAt: at(0), endsAt: until },
+          { from: "kim", to: "lee", kinds: ["review"], startsAt: at(0), endsAt: until },
+        ],
+      });
+    const forKim = decideOn("budget", "Approve", { onBehalfOf: "kim" });
+    const leeTwice = "Lee Park has already decided Budget review.";
+    // atLeast 2: Lee Park decides, then may not decide again for Sam Lee, nor is it offered.
+    const own = ok(three({ atLeast: 2 }), decideOn("budget", "Approve"), actors.lee);
+    expect(status(own, "budget")).toBe("open");
+    expect(refused(own.state, forSam, actors.lee, at(11)).message).toBe(leeTwice);
+    expect(
+      evaluate(own.state, at(11), actors.lee).actions.filter((x) => x.requirementId === "budget"),
+    ).toEqual([]);
+    // atLeast 2: Lee Park decides for Sam Lee, then may not for Kim Chen.
+    const forOne = ok(three({ atLeast: 2 }), forSam, actors.lee);
+    expect(refused(forOne.state, forKim, actors.lee, at(11)).message).toBe(leeTwice);
+    // all: Lee Park decides, then may not for Sam Lee.
+    const all = ok(three({ all: true }), decideOn("budget", "Approve"), actors.lee);
+    expect(refused(all.state, forSam, actors.lee, at(11)).message).toBe(leeTwice);
+    // Sam Lee decided himself, so no one may decide for him again.
+    const sam = ok(three({ atLeast: 2 }), decideOn("budget", "Approve"), actors.sam);
+    expect(refused(sam.state, forSam, actors.lee, at(11)).message).toBe(
+      "Sam Lee has already decided Budget review.",
+    );
+    // Recorded twice by one person, the Decisions count once.
+    const twice = caseWith({
+      ...three({ atLeast: 2 }),
+      decisions: [
+        ...submitted().decisions,
+        decision(5, "budget", "lee"),
+        decision(6, "budget", "sam", { actorId: "lee", authority: "delegation" }),
+      ],
+      lastSequence: 6,
+    });
+    expect(budget(evaluate(twice, now)).status).toBe("open");
+  });
+
+  it("reconfirms on the delegator's behalf", () => {
+    const made = decision(5, "budget", "sam", {
+      actorId: "lee",
+      authority: "delegation",
+      evidenceIds: [quote.id],
+    });
+    const s = delegated(
+      {},
+      caseWith({
+        ...submitted(),
+        evidence: [quote, justification, document(6, "documents", "doc-quote", "v2")],
+        decisions: [...submitted().decisions, made],
+        lastSequence: 6,
+      }),
+    );
+    expect(evaluate(s, now, actors.lee).actions.find((x) => x.command === "reconfirm")).toEqual({
+      command: "reconfirm",
+      requirementId: "budget",
+      decisionId: made.id,
+      authority: "delegation",
+      onBehalfOf: "sam",
+    });
+    const again = ok(
+      s,
+      {
+        command: "reconfirm",
+        decisionId: id("d"),
+        reconfirmsDecisionId: made.id,
+        onBehalfOf: "sam",
+      },
+      actors.lee,
+    );
+    expect(again.decision).toMatchObject({ deciderId: "sam", authority: "delegation" });
+    expect(again.entry).toMatchObject({ authority: "delegation", onBehalfOf: "sam" });
+    expect(status(again, "budget")).toBe("satisfied");
+  });
+
+  it("separation of duties bars a delegate who submitted", () => {
+    // Kim Chen, asked on Approval, delegates approvals to Ana Ruiz, who submitted.
+    const toAna = delegated({ from: "kim", to: "ana", kinds: ["approval"] }, reviewed());
+    const forKim = decideOn("approval", "Approve", { onBehalfOf: "kim" });
+    expect(refused(toAna, forKim, actors.ana).message).toBe(
+      "Ana Ruiz cannot decide Approval because they decided Quote and justification.",
+    );
+    expect(evaluate(toAna, now, actors.ana).actions.some((x) => x.onBehalfOf)).toBe(false);
+    // Either Actor barred bars it: Ana Ruiz delegates approvals to Kim Chen.
+    const toKim = delegated({ from: "ana", to: "kim", kinds: ["approval"] }, reviewed());
+    expect(
+      refused(toKim, decideOn("approval", "Approve", { onBehalfOf: "ana" }), actors.kim).message,
+    ).toBe("Ana Ruiz cannot decide Approval because they decided Quote and justification.");
+    // A delegate who submitted on another's behalf is barred, and so is the Actor acted for.
+    const open = caseWith({ evidence: [quote, justification], lastSequence: 3 });
+    const submits = delegated({ from: "ana", to: "kim", kinds: ["submission"] }, open);
+    const onBehalf = ok(
+      submits,
+      decideOn("documents", "Submit", { onBehalfOf: "ana" }),
+      actors.kim,
+    );
+    expect(onBehalf.decision).toMatchObject({ actorId: "kim", deciderId: "ana" });
+    expect(
+      refused(onBehalf.state, decideOn("approval", "Approve"), actors.kim, at(11)).message,
+    ).toBe("Kim Chen cannot decide Approval because they decided Quote and justification.");
+    expect(refused(onBehalf.state, decideOn("approval", "Approve"), actors.ana, at(11)).code).toBe(
+      "separation-of-duties",
+    );
+  });
+
+  it("an expired or revoked delegation is refused", () => {
+    const refusal = "Lee Park holds no delegation from Sam Lee for Budget review.";
+    const cases = [
+      delegated({ endsAt: at(10) }),
+      delegated({ revokedAt: at(9) }),
+      delegated({ startsAt: at(11) }),
+      delegated({ kinds: ["approval"] }),
+      delegated({ to: "ana" }),
+    ];
+    for (const s of cases) {
+      expect(refused(s, forSam, actors.lee).message).toBe(refusal);
+      expect(evaluate(s, now, actors.lee).actions.some((x) => x.onBehalfOf)).toBe(false);
+    }
+    // A revocation recorded later does not hold yet.
+    ok(delegated({ revokedAt: at(11) }), forSam, actors.lee);
+  });
+
+  it("a delegation holds from its start until its end, for the delegator it names", () => {
+    const held = (patch: Partial<Delegation>) =>
+      ({ ...delegated().delegations?.[0], ...patch }) as Delegation;
+    expect(delegationStanding(held({ startsAt: now }), now)).toBe("in_force");
+    expect(delegationStanding(held({ revokedAt: now }), now)).toBe("revoked");
+    expect(delegationStanding(held({ endsAt: now }), now)).toBe("ended");
+    // A delegation from someone else does not cover the delegator named.
+    const fromKim = caseWith({
+      ...reviewed(),
+      eligibility: { ...caseWith().eligibility, approval: ["kim", "ana", "sam"] },
+      delegations: [held({ from: "kim", kinds: ["approval"] })],
+    });
+    expect(
+      refused(fromKim, decideOn("approval", "Approve", { onBehalfOf: "sam" }), actors.lee).code,
+    ).toBe("no-delegation");
+  });
+
+  it("a delegate reads the delegation they may act under, or their own reason when asked", () => {
+    // Ana Ruiz, who submitted, and Kim Chen both delegate approvals to Lee Park: only Kim Chen's holds.
+    const both = caseWith({
+      ...reviewed(),
+      delegations: [
+        { from: "ana", to: "lee", kinds: ["approval"], startsAt: at(0), endsAt: until },
+        { from: "kim", to: "lee", kinds: ["approval"], startsAt: at(0), endsAt: until },
+      ],
+    });
+    const approval = evaluate(both, now, actors.lee, "lee").requirements.find(
+      (r) => r.id === "approval",
+    );
+    expect(approval?.whyYouMayAct).toBe("Kim Chen delegated approvals to you until 9 May 2026.");
+    const asked = delegated(
+      {},
+      caseWith({
+        ...submitted(),
+        eligibility: { ...caseWith().eligibility, legal: ["lee", "sam"] },
+      }),
+    );
+    expect(
+      evaluate(asked, now, actors.lee, "lee").requirements.find((r) => r.id === "legal")
+        ?.whyYouMayAct,
+    ).toBe("You hold the Legal role.");
+  });
+
+  it("an as-of read after the revocation shows the decision made under it", () => {
+    const decided = ok(delegated(), forSam, actors.lee);
+    const revoked = {
+      ...decided.state,
+      delegations: [{ ...decided.state.delegations?.[0], revokedAt: at(11) } as Delegation],
+    };
+    const later = evaluate(revoked, at(12), actors.lee, "lee");
+    expect(budget(later).status).toBe("satisfied");
+    expect(budget(later).satisfiedBy).toMatchObject([{ actorId: "lee", deciderId: "sam" }]);
+    expect(budget(later).explanation).toBe("You on behalf of Sam Lee chose Approve on 1 May 2026.");
+    expect(later.actions.some((x) => x.onBehalfOf)).toBe(false);
+    // As of before the decision, the delegation held and Lee Park could decide.
+    const before = evaluate(
+      { ...revoked, decisions: revoked.decisions.slice(0, -1) },
+      now,
+      actors.lee,
+    );
+    expect(before.actions.some((x) => x.onBehalfOf === "sam")).toBe(true);
   });
 });
 

@@ -2,16 +2,18 @@ import type {
   Finding,
   ProcessDefinition,
   Requirement,
-  Test,
+  RuleTable,
+  UnaryTests,
   VerificationReport,
 } from "@ofrecord/schemas";
-import { numericAttributeTypes } from "@ofrecord/schemas/lists";
 import { checksOf } from "./checks.ts";
 import {
   ancestors,
   findCycle,
   graph,
   isRequirementNode,
+  isSatisfying,
+  leaves,
   milestoneNode,
   type Node,
   type Normalized,
@@ -20,9 +22,9 @@ import {
   normalize,
   requirementNode,
 } from "./definition.ts";
-import { literalsOf, matchesTests } from "./evaluate/applicability.ts";
+import { literalsOf } from "./evaluate/applicability.ts";
 import { findings } from "./findings.ts";
-import type { Fact, References, Scalar } from "./state.ts";
+import type { References } from "./state.ts";
 import {
   byCodeUnit,
   bySlug,
@@ -30,8 +32,10 @@ import {
   describeApplicability,
   documentAsk,
   literalType,
+  tableNames,
 } from "./text.ts";
 import { checkFindings } from "./verify-checks.ts";
+import { literalMatchesType, satisfiable, tableRuleFindings } from "./verify-rules.ts";
 
 /**
  * How a member email is matched: without regard to case. `verify` checks named members this way and
@@ -39,42 +43,9 @@ import { checkFindings } from "./verify-checks.ts";
  */
 export const memberKey = (email: string): string => email.toLowerCase();
 
-const numericTypes = new Set<string>(numericAttributeTypes);
-const booleanTypes = new Set(["checkbox"]);
-
-function literalMatchesType(literal: Scalar | null, type: string): boolean {
-  if (literal === null) return true;
-  if (typeof literal === "number") return numericTypes.has(type);
-  if (typeof literal === "boolean") return booleanTypes.has(type);
-  return !numericTypes.has(type) && !booleanTypes.has(type);
-}
-
-/** Whether some fact value satisfies every test on each attribute; structural, over the literals mentioned. */
-function satisfiable(tests: Test[]): boolean {
-  const byAttribute = new Map<string, Test[]>();
-  for (const t of tests) byAttribute.set(t.attribute, [...(byAttribute.get(t.attribute) ?? []), t]);
-  for (const group of byAttribute.values()) {
-    const literals = group.flatMap((t) => literalsOf(t.is));
-    const candidates: Fact[] = [null, true, false, "(any other text)", 0];
-    const numbers = literals
-      .filter((l): l is number => typeof l === "number")
-      .sort((a, b) => a - b);
-    for (const l of literals) {
-      candidates.push(l);
-      if (typeof l === "number") candidates.push(l - 1, l + 1);
-    }
-    for (let i = 1; i < numbers.length; i++) {
-      candidates.push(((numbers[i - 1] as number) + (numbers[i] as number)) / 2);
-    }
-    if (!candidates.some((c) => group.every((t) => matchesTests(c, t.is)))) return false;
-  }
-  return true;
-}
-
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function referenceFindings(n: Normalized, references: References): Finding[] {
   const out: Finding[] = [];
-  const attributeSlugs = references.attributes.map((a) => a.slug);
   const policySlugs = references.policies.map((p) => p.slug);
   const documentTypeSlugs = references.documentTypes.map((d) => d.slug);
   const requirementIds = new Set(n.order);
@@ -98,8 +69,6 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
     for (const role of r.plannableBy ?? []) if (!references.roles.includes(role)) miss(role);
     for (const other of r.distinctFrom ?? []) if (!requirementIds.has(other)) miss(other);
     for (const o of r.outcomes) for (const id of o.returns) if (!requirementIds.has(id)) miss(id);
-    for (const t of r.appliesWhen?.all ?? [])
-      if (!attributeSlugs.includes(t.attribute)) miss(t.attribute);
   }
   for (const s of n.stages.values()) {
     for (const id of s.requirements)
@@ -157,7 +126,7 @@ function requirementFindings(
       out.push(findings.nonHumanJudgement(r.name, r.kind, r.id));
     }
   }
-  if (!r.outcomes.some((o) => o.effect === "satisfies"))
+  if (!r.outcomes.some((o) => isSatisfying(o.effect)))
     out.push(findings.neverSatisfies(r.name, r.id));
   for (const o of r.outcomes) {
     if (o.effect !== "returns") continue;
@@ -174,29 +143,65 @@ function requirementFindings(
     }
     seen.add(key);
   }
-  out.push(...deadlineFindings(r, references), ...escalationFindings(r, references));
+  out.push(
+    ...deadlineFindings(r, references),
+    ...escalationFindings(r, references),
+    ...conditionFindings(r, n, references),
+  );
   if ((r.distinctFrom ?? []).includes(r.id)) out.push(findings.sodSelfReference(r.name, r.id));
   if (r.plannableBy?.length && !r.discretionary)
     out.push(findings.plannableNotDiscretionary(r.name, r.id));
   const stages = [...n.stages.values()].filter((s) => s.requirements.includes(r.id));
   if (stages.length > 1) out.push(findings.stageMembership(r.name, r.id));
-  for (const t of r.appliesWhen?.all ?? []) {
-    const attribute = references.attributes.find((a) => a.slug === t.attribute);
-    if (!attribute) continue;
-    const ordered =
-      t.is !== "-" &&
-      (Array.isArray(t.is) ? t.is : t.is.not).some((u) => u !== null && typeof u === "object");
-    for (const literal of literalsOf(t.is)) {
-      if (
-        !literalMatchesType(literal, attribute.type) ||
-        (ordered && !numericTypes.has(attribute.type))
-      ) {
-        out.push(findings.testTypeMismatch(r.name, attribute.name, literalType(literal), r.id));
-        break;
-      }
-    }
-  }
+  out.push(...applicabilityFindings(r, references));
   return out;
+}
+
+/**
+ * What a requirement's applicability names: Attributes and tables that exist, literals of each
+ * Attribute's type, and of a type its table gives.
+ */
+function applicabilityFindings(r: NormalizedRequirement, references: References): Finding[] {
+  return leaves(r.appliesWhen).flatMap((x) => {
+    if ("table" in x) {
+      const table = r.tables.find((t) => t.id === x.table);
+      if (!table) return [findings.unknownReference(r.name, x.table, r.id)];
+      const gives = [...table.rules.map((rule) => rule.result), table.output.otherwise ?? null];
+      const types = gives.filter((l) => l !== null).map(literalType);
+      const literal = literalsOf(x.is).find((l) => l !== null && !types.includes(literalType(l)));
+      return literal === undefined
+        ? []
+        : [findings.testTypeMismatch(r.name, table.name, literalType(literal), r.id)];
+    }
+    const attribute = references.attributes.find((a) => a.slug === x.attribute);
+    if (!attribute) return [findings.unknownReference(r.name, x.attribute, r.id)];
+    const literal = literalsOf(x.is).find((l) => !literalMatchesType(l, attribute.type));
+    return literal === undefined
+      ? []
+      : [findings.testTypeMismatch(r.name, attribute.name, literalType(literal), r.id)];
+  });
+}
+
+/**
+ * What a rule table names (docs/process-definition.md, Verification): its inputs and Policies
+ * exist, and every declared value and rule entry of an input fits its type, said once per input.
+ */
+function tableFindings(t: RuleTable, references: References): Finding[] {
+  const policies = references.policies.map((p) => p.slug);
+  return [
+    ...(t.cites ?? []).flatMap((p) =>
+      policies.includes(p) ? [] : [findings.unknownReference(t.name, p)],
+    ),
+    ...t.inputs.flatMap((input, j) => {
+      const attribute = references.attributes.find((a) => a.slug === input.attribute);
+      if (!attribute) return [findings.unknownReference(t.name, input.attribute)];
+      const cells = [input.values ?? [], ...t.rules.map((rule) => rule.when[j] as UnaryTests)];
+      const literal = cells.flatMap(literalsOf).find((l) => !literalMatchesType(l, attribute.type));
+      return literal === undefined
+        ? []
+        : [findings.testTypeMismatch(t.name, attribute.name, literalType(literal))];
+    }),
+  ];
 }
 
 /** What a deadline counted from a fact needs: a `date` Attribute that exists, months or days, and no second deadline. */
@@ -231,14 +236,46 @@ function escalationFindings(r: NormalizedRequirement, references: References): F
     out.push(findings.escalationWithoutDeadline(r.name, r.id));
   if ("all" in r.satisfiedBy) out.push(findings.escalationUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.escalationToSame(r.name, r.id));
-  const known = new Set(references.members.map(memberKey));
-  const named = "role" in to ? [to.role] : to.members;
-  const exists = (x: string) =>
-    "role" in to ? references.roles.includes(x) : known.has(memberKey(x));
-  for (const x of named) if (!exists(x)) out.push(findings.unknownReference(r.name, x, r.id));
-  if (named.length === 0)
+  for (const x of unknownNamed(to, references))
+    out.push(findings.unknownReference(r.name, x, r.id));
+  if (("role" in to ? [to.role] : to.members).length === 0)
     out.push(findings.unsatisfiable(r.name, "its escalation asks no one", r.id));
   return out;
+}
+
+/**
+ * What each Outcome that sets a condition needs (2; docs/process-definition.md, Conditions): a
+ * `condition`, a Milestone it blocks that exists, an owner and a verifier who exist, and a verifier
+ * who is a person.
+ */
+function conditionFindings(
+  r: NormalizedRequirement,
+  n: Normalized,
+  references: References,
+): Finding[] {
+  return r.outcomes.flatMap((o) => {
+    if (o.effect !== "satisfies_with_condition")
+      return o.condition ? [findings.conditionUnused(o.name, r.name, r.id)] : [];
+    const c = o.condition;
+    if (!c) return [findings.conditionMissing(o.name, r.name, r.id)];
+    const miss = (name: string) => findings.unknownReference(r.name, name, r.id);
+    // Phase 3 policies, an agent's or an automation's, reach here only past the schema.
+    const person = "role" in c.verifier || "members" in c.verifier;
+    return [
+      ...("milestone" in c.blocks && !n.milestones.has(c.blocks.milestone)
+        ? [miss(c.blocks.milestone)]
+        : []),
+      ...[c.owner, c.verifier].flatMap((p) => unknownNamed(p, references).map(miss)),
+      ...(person ? [] : [findings.nonHumanVerifier(o.name, r.name, r.id)]),
+    ];
+  });
+}
+
+/** The Role or the Members an assignment policy names that do not exist. */
+function unknownNamed(policy: NormalizedRequirement["assignment"], references: References) {
+  if ("role" in policy) return references.roles.includes(policy.role) ? [] : [policy.role];
+  const known = new Set(references.members.map(memberKey));
+  return ("members" in policy ? policy.members : []).filter((m) => !known.has(memberKey(m)));
 }
 
 /** The other Requirements a separation-of-duties rule names, leaving out itself and unknown ids. */
@@ -276,7 +313,7 @@ function structureFindings(n: Normalized, references: References): Finding[] {
       if (r.discretionary) {
         out.push(findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }));
       }
-      if (r.appliesWhen && !satisfiable(r.appliesWhen.all)) {
+      if (!satisfiable(r, references)) {
         out.push(findings.unreachableMilestone({ milestone: m, requirement: r }));
       }
     }
@@ -288,7 +325,7 @@ function structureFindings(n: Normalized, references: References): Finding[] {
   if (finals.length === 0 && !rejects) out.push(findings.noFinal());
   const approved = finals.filter((m) => m.final === "approved");
   const mandatory = [...n.requirements.values()].filter(
-    (r) => r.enforcement === "mandatory" && !r.discretionary,
+    (r) => r.enforcement !== "standard" && !r.discretionary,
   );
   const holds = new Set(mandatory.map((r) => r.id));
   for (const m of approved) {
@@ -298,21 +335,26 @@ function structureFindings(n: Normalized, references: References): Finding[] {
     for (const r of mandatory) {
       if (!covered.has(r.id)) {
         holds.delete(r.id);
-        out.push(findings.mandatoryBypass({ milestone: m, requirement: r }));
+        out.push(
+          findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: r.enforcement }),
+        );
       }
     }
   }
   if (approved.length > 0) {
     for (const r of mandatory) if (holds.has(r.id)) out.push(findings.mandatoryHolds(r.name, r.id));
   }
-  const attributeNames = bySlug(references.attributes);
+  const names = {
+    attributes: bySlug(references.attributes),
+    tables: tableNames(n.definition.tables),
+  };
   const policyNames = bySlug(references.policies);
   for (const r of n.requirements.values()) {
     if (!r.appliesWhen) continue;
     out.push(
       findings.applicabilityExplained(
         r.name,
-        describeApplicability(r.appliesWhen.all, attributeNames),
+        describeApplicability(r.appliesWhen, names),
         (r.cites ?? []).map((p) => policyNames[p] ?? p),
         r.id,
       ),
@@ -360,17 +402,29 @@ const duplicateIdFindings = (lists: Record<string, { id: string }[]>): Finding[]
     ),
   );
 
+/** Each Requirement that takes an id a Condition's Requirements are given (2). */
+const reservedIdFindings = (requirements: Requirement[]): Finding[] =>
+  requirements
+    .filter((r) => /-condition-[1-9]\d*-(provide|verify)$/.test(r.id))
+    .map((r) => findings.reservedId(r.name, r.id));
+
 /** Verification on `check-process` and `save-process-version` (docs/process-definition.md). */
 export function verify(definition: ProcessDefinition, references: References): VerificationReport {
   const n = normalize(definition);
   return report([
+    ...reservedIdFindings(definition.requirements),
     ...duplicateIdFindings({
       requirements: definition.requirements,
       stages: definition.stages ?? [],
       milestones: definition.milestones,
+      tables: definition.tables ?? [],
       checks: checksOf(definition).map((c) => c.check),
     }),
     ...referenceFindings(n, references),
+    ...(definition.tables ?? []).flatMap((t) => [
+      ...tableFindings(t, references),
+      ...tableRuleFindings(t, references),
+    ]),
     ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
     ...structureFindings(n, references),
     ...checkFindings(n, references),
@@ -395,6 +449,7 @@ export function verifyRequirement(
     ...requirementFindings(r, n, references),
     ...(cycle?.includes(requirementNode(requirement.id)) ? [cycleFinding(cycle, n)] : []),
     ...checkFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
+    ...reservedIdFindings([requirement]),
     // The definition was verified when saved, so a Check id repeated now is on the added Requirement.
     ...duplicateIdFindings({ checks: checksOf(merged).map((c) => c.check) }),
   ]);

@@ -1,4 +1,4 @@
-import { attributesRead, type NormalizedRequirement } from "../definition.ts";
+import { isSatisfying, type NormalizedRequirement } from "../definition.ts";
 import type { CaseState, Change, Decision } from "../state.ts";
 import type { EvidenceAnalysis } from "./evidence.ts";
 
@@ -14,11 +14,13 @@ export interface DecisionAnalysis {
   /** Ids of Decisions a later reset or removal superseded. */
   superseded: Set<string>;
   affected: Map<string, Trigger[]>;
-  /** Distinct deciders among unaffected satisfying Decisions. */
+  /** Distinct deciders among unaffected satisfying Decisions, each person counted once. */
   deciders: Set<string>;
   needed: number;
   satisfied: boolean;
   lastReset: number;
+  /** The veto in force (2): it blocks the Requirement however many satisfy it. */
+  veto?: Decision;
 }
 
 /**
@@ -38,6 +40,10 @@ function lastReset(state: CaseState, requirementId: string): number {
   }
   return last;
 }
+
+/** The vetoing Decisions an `override-veto` set aside (2). */
+const overriddenIds = (state: CaseState): Set<string> =>
+  new Set(state.changes.flatMap((c) => (c.kind === "overridden" ? [c.decisionId] : [])));
 
 /** The latest reconfirmation of a Decision, which carries the Evidence it was affirmed against. */
 const latestReconfirm = (state: CaseState, decisionId: string): Decision | undefined =>
@@ -75,9 +81,8 @@ function triggersFor(
     }
   }
   if (requirement.impact.onFactChange === "reconfirm") {
-    const read = attributesRead(requirement);
     for (const f of state.factChanges) {
-      if (read.includes(f.attribute) && f.sequence > since) {
+      if (requirement.reads.includes(f.attribute) && f.sequence > since) {
         out.push({ kind: "fact", attribute: f.attribute, sequence: f.sequence, at: f.at });
       }
     }
@@ -111,8 +116,23 @@ function triggersFor(
   return out.sort((a, b) => a.sequence - b.sequence);
 }
 
-// The Return Decision itself shares its reset's sequence and stays on the record.
-const unsuperseded = (d: Decision, reset: number) => d.sequence >= reset;
+/**
+ * A Requirement's Decisions in force: those since its last reset that no override set aside. The
+ * Return Decision itself shares its reset's sequence and stays on the record.
+ */
+const inForce = (own: Decision[], reset: number, state: CaseState): Decision[] => {
+  const overridden = overriddenIds(state);
+  return own.filter((d) => d.sequence >= reset && !overridden.has(d.id));
+};
+
+/**
+ * When a later reset on its Requirement superseded a Decision; undefined while none has. It reads
+ * a Condition's Decision, which no override sets aside (DECISIONS.md, C5).
+ */
+export function supersededAt(state: CaseState, d: Decision): Date | undefined {
+  const reset = lastReset(state, d.requirementId);
+  return d.sequence < reset ? state.changes.find((c) => c.sequence === reset)?.at : undefined;
+}
 
 /** Which Decisions count, which are superseded, which are affected by impact (docs/case-model.md, Impact). */
 export function analyzeDecisions(
@@ -127,7 +147,10 @@ export function analyzeDecisions(
   const own = state.decisions.filter(
     (d) => d.requirementId === requirement.id && d.kind === "decide",
   );
-  const counted = present ? own.filter((d) => unsuperseded(d, reset)) : [];
+  const counted = present ? inForce(own, reset, state) : [];
+  // The veto in force (docs/process-definition.md, Outcomes): a vetoed Requirement takes no
+  // further Decision and no Return names it, so it is the latest veto unless overridden or reset.
+  const veto = counted.findLast((d) => d.effect === "vetoes");
   const superseded = new Set(own.filter((d) => !counted.includes(d)).map((d) => d.id));
   const rule = requirement.satisfiedBy;
   // Under `all`, "every designated member" is the current designation: eligible and not barred.
@@ -135,11 +158,16 @@ export function analyzeDecisions(
   const counts = (id: string) => !("all" in rule) || designated.includes(id);
   const affected = new Map<string, Trigger[]>();
   const deciders = new Set<string>();
+  // A person holds one place, as the delegate or as the Actor acted for (docs/case-model.md, Authority).
+  const people = new Set<string>();
   for (const d of counted) {
-    if (d.effect !== "satisfies") continue;
+    if (!isSatisfying(d.effect)) continue;
     const triggers = triggersFor(d, requirement, state, evidence);
     if (triggers.length > 0) affected.set(d.id, triggers);
-    else if (counts(d.deciderId)) deciders.add(d.deciderId);
+    else if (counts(d.deciderId) && !people.has(d.actorId) && !people.has(d.deciderId)) {
+      deciders.add(d.deciderId);
+      people.add(d.actorId).add(d.deciderId);
+    }
   }
   const needed =
     "atLeast" in rule ? rule.atLeast : "all" in rule ? Math.max(1, designated.length) : 1;
@@ -151,21 +179,25 @@ export function analyzeDecisions(
     needed,
     satisfied: deciders.size >= needed,
     lastReset: reset,
+    ...(veto ? { veto } : {}),
   };
 }
 
 /** The counted Decisions that satisfy the Requirement and are not awaiting reconfirmation. */
 export const satisfyingDecisions = (a: DecisionAnalysis): Decision[] =>
-  a.counted.filter((d) => d.effect === "satisfies" && !a.affected.has(d.id));
+  a.counted.filter((d) => isSatisfying(d.effect) && !a.affected.has(d.id));
 
-/** Deciders of unsuperseded Decisions on the named Requirements, for separation of duties. */
+/**
+ * Deciders of the Decisions in force on the named Requirements, for separation of duties: the
+ * Actor acted for and, on a Decision made on behalf (2), the delegate who made it.
+ */
 export function decidersOf(state: CaseState, requirementIds: string[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const id of requirementIds) {
-    const reset = lastReset(state, id);
-    for (const d of state.decisions) {
-      if (d.requirementId === id && d.kind === "decide" && unsuperseded(d, reset))
-        out.set(d.deciderId, id);
+    const own = state.decisions.filter((d) => d.requirementId === id && d.kind === "decide");
+    for (const d of inForce(own, lastReset(state, id), state)) {
+      out.set(d.deciderId, id);
+      out.set(d.actorId, id);
     }
   }
   return out;

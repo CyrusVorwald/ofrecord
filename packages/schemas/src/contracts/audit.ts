@@ -4,6 +4,7 @@ import { optionalInstant, rowId } from "../inputs.ts";
 import { sortDirections } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { caseListFilter } from "./cases.ts";
 import { FileInfo } from "./documents.ts";
 
 /** The application audit log, readable with `org.audit.read` (docs/security.md). */
@@ -29,7 +30,8 @@ export const AuditPackageRow = z
   .object({
     id: z.string(),
     project_id: z.string(),
-    case_id: z.string(),
+    /** The Case of a one-Case package; null for a package of several, which names its Cases itself. */
+    case_id: z.string().nullable(),
     as_of: z.string(),
     formats: z.array(z.enum(auditPackageFormats)),
     status: z.enum(auditPackageStatuses),
@@ -91,6 +93,33 @@ export const generateAuditPackage = contract({
     "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, and CSV files. It is generated in the background; read it with get-audit-package.",
 });
 
+/** The most Cases one package covers. */
+export const MAX_PACKAGE_CASES = 100;
+
+export const generateCasesAuditPackage = contract({
+  name: "generate-cases-audit-package",
+  group: "audit",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  status: 202,
+  path: "/projects/{project_id}/audit-packages",
+  input: z.object({
+    project_id: rowId,
+    /** The Cases by id; or `filter`, not both. */
+    case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES).optional(),
+    /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
+    filter: caseListFilter.optional(),
+    as_of: optionalInstant,
+    formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+  }),
+  output: AuditPackageRow,
+  permissions: ["project.audit_package.generate"],
+  archived: "allowed",
+  description:
+    "Asks for one audit package of several cases of a project, by id or by a list-cases filter, at most 100, as of a time (default now). It is generated in the background; read it with get-audit-package.",
+});
+
 export const getAuditPackage = contract({
   name: "get-audit-package",
   group: "audit",
@@ -133,6 +162,7 @@ export const listAuditPackages = contract({
 export const auditContracts = [
   listAuditEvents,
   generateAuditPackage,
+  generateCasesAuditPackage,
   getAuditPackage,
   listAuditPackages,
 ];

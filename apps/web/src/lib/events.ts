@@ -2,7 +2,7 @@ import type { EventMessage, EventType } from "@ofrecord/schemas";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { keys } from "./keys";
 import { sessionOptions } from "./session";
-import { packageList } from "./tables";
+import { auditPackage, packageList } from "./tables";
 
 type Event = Extract<EventMessage, { type: EventType }>;
 
@@ -57,6 +57,12 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "check_run.completed": (event) => [...ofCase(event), keys.lists("processes", ofProject(event))],
   "member.changed": keys.administration,
   "role_grant.changed": keys.administration,
+  // Who may decide for whom: the delegations, the delegate's work, and every case's actions (2).
+  "delegation.changed": () => [
+    keys.lists("delegations"),
+    keys.lists("assignments"),
+    keys.everyCase(),
+  ],
   "project.changed": () => [keys.lists("projects")],
   // The ceiling in force is in the settings and in every check of a process's draft (A).
   "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],
@@ -66,11 +72,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
 function ofCase(event: Event): QueryKey[] {
   return event.case_id ? [keys.case(event.case_id), keys.casePreviews(event.case_id)] : [];
 }
-/** A package's events change the case's list of packages and nothing else it shows. */
+/** A case's list of packages, and the package itself where it was asked for beside a list of cases. */
 function packagesOf(event: Event): QueryKey[] {
-  return event.case_id && event.project_id
-    ? [packageList(event.project_id, event.case_id).queryKey]
-    : [];
+  if (!event.project_id) return [];
+  const asked = auditPackage(event.project_id, event.subject_id).queryKey;
+  return event.case_id ? [packageList(event.project_id, event.case_id).queryKey, asked] : [asked];
 }
 function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};

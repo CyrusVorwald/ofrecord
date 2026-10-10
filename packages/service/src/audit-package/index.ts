@@ -1,6 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { formatInstant } from "@ofrecord/engine";
-import { type AuditPackageRow, auditPackageFormats } from "@ofrecord/schemas";
+import {
+  type AuditFilterTerm,
+  type AuditPackageFormat,
+  type AuditPackageRow,
+  auditPackageFormats,
+} from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -12,13 +17,14 @@ import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { generateAuditPackage } from "./job.ts";
+import { type PackageCase, packageCases } from "./selection.ts";
 
 const columns = sql`id, project_id, case_id, as_of, formats, status, failure_reason, file_id, package_hash, manifest_hash, generator_version, generated_at, created_by_actor_id AS generated_by_actor_id, created_at, updated_at`;
 
 /** `json` always, since the other formats are rendered from it, in the order json, pdf, csv. */
 function normalizeFormats(
-  formats: readonly (typeof auditPackageFormats)[number][] | undefined,
-): (typeof auditPackageFormats)[number][] {
+  formats: readonly AuditPackageFormat[] | undefined,
+): AuditPackageFormat[] {
   const asked = new Set(formats ?? auditPackageFormats);
   asked.add("json");
   return (["json", "pdf", "csv"] as const).filter((f) => asked.has(f));
@@ -30,29 +36,68 @@ const loadPackage = (ctx: OperationContext, id: string, projectId: string) =>
     sql`SELECT ${columns} FROM audit_packages WHERE id = ${id} AND project_id = ${projectId}`,
   );
 
+/**
+ * Records a request for a package of `cases`, in id order, and queues its job: `as_of` no later
+ * than now and no earlier than any of them started. One Case is that Case's package; several are
+ * named by `audit_package_cases`, each at its position, with the filter that chose them.
+ */
+async function requestPackage(
+  ctx: OperationContext,
+  input: Pick<
+    z.infer<typeof contracts.generateAuditPackage.input>,
+    "project_id" | "as_of" | "formats"
+  >,
+  cases: PackageCase[],
+  terms: AuditFilterTerm[] | null,
+) {
+  const at = input.as_of ?? ctx.now;
+  if (at.getTime() > ctx.now.getTime()) throw invalid("Choose a time no later than now.");
+  const several = cases.length > 1;
+  for (const c of cases) {
+    if (at.getTime() >= c.started_at.getTime()) continue;
+    const when = formatInstant(c.started_at);
+    throw invalid(
+      several
+        ? `Choose a time after Case ${c.number} started on ${when}.`
+        : `Choose a time after the case started on ${when}.`,
+    );
+  }
+  const id = uuidv7();
+  await generateAuditPackage.enqueue(ctx.tx, scopeOf(ctx), { audit_package_id: id });
+  const row = await exactlyOne<z.input<typeof AuditPackageRow>>(
+    ctx.tx,
+    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, created_by_actor_id)
+        VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${several ? null : (cases[0]?.id ?? null)},
+                ${terms ? JSON.stringify(terms) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${ctx.actor.id})
+        RETURNING ${columns}`,
+    "audit package",
+  );
+  for (const [position, c] of (several ? cases : []).entries()) {
+    await ctx.tx.execute(
+      sql`INSERT INTO audit_package_cases (id, organization_id, project_id, audit_package_id, case_id, position, created_by_actor_id)
+          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.project_id}, ${id}, ${c.id}, ${position}, ${ctx.actor.id})`,
+    );
+  }
+  return row;
+}
+
 const generateAuditPackageOperation = implement(contracts.generateAuditPackage, {
   scope: "project",
   async handler(ctx, input) {
-    const c = await one<{ id: string; started_at: Date }>(
+    const c = await one<PackageCase>(
       ctx.tx,
-      sql`SELECT id, started_at FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
+      sql`SELECT id, number, started_at FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
     );
     if (!c) throw notFound("That case was not found.");
-    const at = input.as_of ?? ctx.now;
-    if (at.getTime() > ctx.now.getTime()) throw invalid("Choose a time no later than now.");
-    if (at.getTime() < c.started_at.getTime())
-      throw invalid(`Choose a time after the case started on ${formatInstant(c.started_at)}.`);
-    const id = uuidv7();
-    await generateAuditPackage.enqueue(ctx.tx, scopeOf(ctx), {
-      audit_package_id: id,
-    });
-    return exactlyOne<z.input<typeof AuditPackageRow>>(
-      ctx.tx,
-      sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, as_of, formats, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${c.id}, ${at}, ${textArray(normalizeFormats(input.formats))}, ${ctx.actor.id})
-          RETURNING ${columns}`,
-      "audit package",
-    );
+    return requestPackage(ctx, input, [c], null);
+  },
+});
+
+const generateCasesAuditPackage = implement(contracts.generateCasesAuditPackage, {
+  scope: "project",
+  async handler(ctx, input) {
+    const { cases, terms } = await packageCases(ctx, input);
+    return requestPackage(ctx, input, cases, terms);
   },
 });
 
@@ -97,6 +142,7 @@ const listAuditPackages = implement(contracts.listAuditPackages, {
 
 export const auditPackageOperations = [
   generateAuditPackageOperation,
+  generateCasesAuditPackage,
   getAuditPackage,
   listAuditPackages,
 ];

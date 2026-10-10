@@ -1,6 +1,11 @@
 import { canonical } from "@ofrecord/engine";
 import type { PdfRendererPort } from "@ofrecord/ports";
-import type { AuditBundle, AuditManifest, AuditPackageFormat } from "@ofrecord/schemas";
+import type {
+  AuditBundle,
+  AuditFilterTerm,
+  AuditManifest,
+  AuditPackageFormat,
+} from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -13,7 +18,7 @@ import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
-import { buildBundle } from "./bundle.ts";
+import { buildBundle, packageBundle } from "./bundle.ts";
 import { bundleCsvFiles } from "./csv.ts";
 import {
   packageFooterHtml,
@@ -114,7 +119,9 @@ export async function assemblePackage(input: {
 interface PackageRow {
   id: string;
   project_id: string;
-  case_id: string;
+  /** Null for a package of several Cases. */
+  case_id: string | null;
+  case_filter: AuditFilterTerm[] | null;
   as_of: Date;
   formats: AuditPackageFormat[];
   status: string;
@@ -124,12 +131,22 @@ interface PackageRow {
 const loadForUpdate = (ctx: OperationContext, id: string) =>
   one<PackageRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, as_of, formats, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
+    sql`SELECT id, project_id, case_id, case_filter, as_of, formats, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
   );
+
+/** The Cases a package names, in its order: its one Case, or the rows of a package of several. */
+async function casesOf(ctx: OperationContext, row: PackageRow): Promise<string[]> {
+  if (row.case_id) return [row.case_id];
+  const named = await rows<{ case_id: string }>(
+    ctx.tx,
+    sql`SELECT case_id FROM audit_package_cases WHERE audit_package_id = ${row.id} ORDER BY position`,
+  );
+  return named.map((n) => n.case_id);
+}
 
 /** Fails a package still queued and announces it, as the ready package is announced. */
 async function markFailed(ctx: OperationContext, id: string, reason: string): Promise<void> {
-  const [failed] = await rows<{ project_id: string; case_id: string }>(
+  const [failed] = await rows<{ project_id: string; case_id: string | null }>(
     ctx.tx,
     sql`UPDATE audit_packages SET status = 'failed', failure_reason = ${reason} WHERE id = ${id} AND status = 'queued'
         RETURNING project_id, case_id`,
@@ -140,19 +157,20 @@ async function markFailed(ctx: OperationContext, id: string, reason: string): Pr
       type: "audit_package.failed",
       subjectId: id,
       projectId: failed.project_id,
-      caseId: failed.case_id,
+      ...(failed.case_id ? { caseId: failed.case_id } : {}),
       payload: { audit_package_id: id, case_id: failed.case_id, failure_reason: reason },
     },
   ]);
 }
 
 /**
- * The job in three parts, so no lock is held while the PDF renders. The first transaction locks the
- * request, checks it is still queued and the requester may still generate it, and reads the bundle
- * under share locks on the Record, the Case, and its Documents; committing releases them. The files are written
- * and the PDF rendered outside any transaction. The second transaction locks the request again,
- * checks it is still queued, stores the ZIP (removed again if the transaction rolls back), records
- * the File, marks the request ready, and writes the audit event and the event.
+ * The job in parts, so no lock is held while the PDF renders. The first transaction locks the
+ * request and checks it is still queued and the requester may still generate it. Then each Case's
+ * bundle is read in a transaction of its own, under share locks on its Record, the Case, and its
+ * Documents, in id order, so no two Cases are ever locked at once; committing releases them. The
+ * files are written and the PDF rendered outside any transaction. The last transaction locks the
+ * request again, checks it is still queued, stores the ZIP (removed again if the transaction rolls
+ * back), records the File, marks the request ready, and writes the audit event and the event.
  */
 async function generateAuditPackageJob(
   worker: Pick<WorkerView, "transaction">,
@@ -172,27 +190,32 @@ async function generateAuditPackageJob(
       await markFailed(ctx, row.id, AUDIT_PACKAGE_REVOKED_REASON);
       return null;
     }
-    const actor = await exactlyOne<{ display_name: string }>(
+    const named = await exactlyOne<{ display_name: string; slug: string }>(
       ctx.tx,
-      sql`SELECT display_name FROM actors WHERE id = ${row.generated_by_actor_id}`,
+      sql`SELECT a.display_name, p.slug FROM actors a, projects p WHERE a.id = ${row.generated_by_actor_id} AND p.id = ${row.project_id}`,
       "requesting actor",
     );
-    const bundle = await buildBundle(ctx.tx, {
-      caseId: row.case_id,
-      projectId: row.project_id,
-      asOf: row.as_of,
-    });
     return {
       row,
-      bundle,
-      requesterName: actor.display_name,
+      caseIds: await casesOf(ctx, row),
+      requesterName: named.display_name,
+      projectSlug: named.slug,
       now: ctx.now,
       pdfRenderer: ctx.ports.pdfRenderer,
     };
   });
   if (!read) return;
 
-  const { row, bundle } = read;
+  const { row } = read;
+  const bundles: AuditBundle[] = [];
+  for (const caseId of read.caseIds) {
+    bundles.push(
+      await worker.transaction((ctx) =>
+        buildBundle(ctx.tx, { caseId, projectId: row.project_id, asOf: row.as_of }),
+      ),
+    );
+  }
+  const bundle = packageBundle(bundles, row.case_filter);
   const assembled = await assemblePackage({
     bundle,
     formats: row.formats,
@@ -202,7 +225,7 @@ async function generateAuditPackageJob(
   });
   const manifestHash = sha256Hex(assembled.manifestJson);
   const packageHash = assembled.manifest.package_hash;
-  const caseNumber = bundle.cases[0]?.number ?? 0;
+  const stem = row.case_id ? `case-${bundle.cases[0]?.number ?? 0}` : `project-${read.projectSlug}`;
 
   await worker.transaction(async (ctx) => {
     const again = await loadForUpdate(ctx, id);
@@ -210,7 +233,7 @@ async function generateAuditPackageJob(
     if (again?.status !== "queued") return;
     const stored = await storeFile(ctx, assembled.zip, {
       contentType: "application/zip",
-      originalName: packageFileName(caseNumber, row.as_of),
+      originalName: packageFileName(stem, row.as_of),
     });
     await ctx.tx.execute(
       sql`UPDATE audit_packages SET status = 'ready', file_id = ${stored.id}, package_hash = ${packageHash}, manifest_hash = ${manifestHash},
@@ -240,7 +263,7 @@ async function generateAuditPackageJob(
         type: "audit_package.generated",
         subjectId: row.id,
         projectId: row.project_id,
-        caseId: row.case_id,
+        ...(row.case_id ? { caseId: row.case_id } : {}),
         payload: detail,
         // Now, not when the job started reading: the package is ready once this commits.
         at: ctx.clock.now(),
@@ -270,15 +293,23 @@ export const generateAuditPackage = defineJobKind({
   },
   /** Raised to the requester by notice, never as a Requirement on the Case. */
   async failure(ctx, job) {
-    const row = await one<{ generated_by_actor_id: string; project_id: string; number: number }>(
+    const row = await one<{
+      generated_by_actor_id: string;
+      project_id: string;
+      number: number | null;
+      cases: number;
+    }>(
       ctx.tx,
-      sql`SELECT p.created_by_actor_id AS generated_by_actor_id, p.project_id, c.number FROM audit_packages p JOIN cases c ON c.id = p.case_id
+      sql`SELECT p.created_by_actor_id AS generated_by_actor_id, p.project_id, c.number,
+                 (SELECT count(*)::int FROM audit_package_cases n WHERE n.audit_package_id = p.id) AS cases
+            FROM audit_packages p LEFT JOIN cases c ON c.id = p.case_id
            WHERE p.id = ${job.payload.audit_package_id}`,
     );
     if (!row) return null;
+    const named = row.number === null ? `${row.cases} cases` : `Case ${row.number}`;
     return {
-      title: `Audit package failed: Case ${row.number}`,
-      what: `generate the audit package for Case ${row.number}`,
+      title: `Audit package failed: ${named}`,
+      what: `generate the audit package for ${named}`,
       ownerActorIds: [row.generated_by_actor_id],
       projectId: row.project_id,
     };

@@ -197,6 +197,75 @@ export const NoDecisionWhenNotWaiting: Story = {
 };
 
 /**
+ * A decision the reader may make only for a delegator (2) is in the header too, as My work lists
+ * it, and opens on "Decide for" the delegator.
+ */
+export const DecisionForADelegatorInHeader: Story = {
+  name: "Decision for a delegator in the header",
+  globals: wide,
+  decorators: [withHeader],
+  beforeEach: commandApi(previews[1]),
+  args: {
+    detail: storyCase({
+      evaluation: {
+        waitingOnYou: [],
+        actions: [
+          {
+            command: "decide",
+            requirementId: "budget",
+            outcomes: ["Approve", "Return", "Reject"],
+            authority: "delegation",
+            onBehalfOf: people.sam.id,
+          },
+        ],
+      },
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Decide on Budget review" }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await expect(canvas.getByText(/^Decide for/)).toHaveTextContent("Decide for Sam Lee");
+    await expect(posted).toEqual([]);
+  },
+};
+
+/**
+ * A pool the reader may take (2): the palette offers Take first, which opens the requirement with
+ * focus on Take and sends nothing; the header still leads with the decision, which needs no Take.
+ */
+export const TakeFromThePalette: Story = {
+  name: "Take from the command palette",
+  globals: wide,
+  decorators: [withHeader, inPalette],
+  args: {
+    detail: storyCase({
+      evaluation: {
+        actions: [
+          {
+            command: "decide",
+            requirementId: "budget",
+            outcomes: ["Approve", "Return", "Reject"],
+            authority: "eligibility",
+          },
+          { command: "claim-assignment", requirementId: "budget", authority: "eligibility" },
+        ],
+      },
+    }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("button", { name: "Decide on Budget review" })).toBeVisible();
+    await openPalette(userEvent);
+    const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+    await waitFor(() =>
+      expect(options().slice(0, 2)).toEqual(["Take Budget review", "Decide on Budget review"]),
+    );
+    await userEvent.click(screen.getByRole("option", { name: "Take Budget review" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Take" })).toHaveFocus());
+    await expect(posted).toEqual([]);
+  },
+};
+
+/**
  * On a phone the decision is a bar held at the bottom of the screen, a touch target tall, in place
  * of the header's button; it opens the requirement with focus on its first Outcome.
  */

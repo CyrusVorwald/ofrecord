@@ -1,7 +1,9 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { checkNotes } from "../checks.ts";
-import { normalize } from "../definition.ts";
-import { openAdditions } from "../evaluate/actions.ts";
+import { type NormalizedRequirement, normalize } from "../definition.ts";
+import { openAdditions, openClosureConditions } from "../evaluate/actions.ts";
+import { conditionHolds, provideOf } from "../evaluate/conditions.ts";
+import { milestoneName, requirementName } from "../evaluate/names.ts";
 import type { CaseAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
 import type { Change } from "../state.ts";
@@ -19,9 +21,9 @@ import {
 export const closeCase: Handler<Input<"close-case">> = {
   check(ctx) {
     if (!ctx.input.reason.trim()) return refusals.reasonRequired("close", "this case");
-    const added = openAdditions(ctx.analysis);
-    if (added.length) return refusals.closeBlocked(added.map((a) => a.spec.name));
-    return null;
+    const added = openAdditions(ctx.analysis).map((a) => a.spec.name);
+    const conditions = openClosureConditions(ctx.analysis);
+    return added.length || conditions.length ? refusals.closeBlocked(added, conditions) : null;
   },
   apply(ctx) {
     const change: Change = {
@@ -63,18 +65,32 @@ export const reopenCase: Handler<Input<"reopen-case">> = {
   },
 };
 
-const canonicalApplicability = (r: Requirement): string =>
-  canonical(
-    r.appliesWhen
-      ? { all: [...r.appliesWhen.all].sort((a, b) => byCodeUnit(a.attribute, b.attribute)) }
-      : null,
-  );
+/**
+ * What a requirement's applicability means: an `all`'s parts in any order are one, and of each table
+ * it reads only what decides its result, so a renamed table or an edited reason changes nothing.
+ */
+const canonicalApplicability = (r: NormalizedRequirement): string =>
+  canonical([
+    r.appliesWhen && "all" in r.appliesWhen
+      ? { all: r.appliesWhen.all.map((x) => canonical([x])).sort(byCodeUnit) }
+      : (r.appliesWhen ?? null),
+    r.tables
+      .map((t) => ({
+        id: t.id,
+        inputs: t.inputs.map((i) => i.attribute),
+        hit: t.hit ?? "unique",
+        otherwise: t.output.otherwise ?? null,
+        rules: t.rules.map(({ when, result }) => ({ when, result })),
+      }))
+      .sort((a, b) => byCodeUnit(a.id, b.id)),
+  ]);
 
 /**
  * Whether `next` asks more of a Requirement than `prior`: a tighter satisfaction rule, a new or
- * larger document or evidence requirement, a new Form, or a changed applicability (docs/process-definition.md, Versioning).
+ * larger document or evidence requirement, a new Form, or a changed applicability, a table it reads
+ * included (docs/process-definition.md, Versioning).
  */
-export function tightened(prior: Requirement, next: Requirement): boolean {
+export function tightened(prior: NormalizedRequirement, next: NormalizedRequirement): boolean {
   const rank = (r: Requirement): number =>
     "all" in r.satisfiedBy
       ? Number.MAX_SAFE_INTEGER
@@ -116,7 +132,8 @@ function migrationPlan(
   const removed: string[] = [];
   const migrated: string[] = [];
   for (const a of analysis.requirements.values()) {
-    if (!a.present) continue;
+    // A Condition's Requirements go with the Decision that set them, never with a version.
+    if (!a.present || a.origin === "condition") continue;
     const after = next.requirements.get(a.id);
     // One the case added from its version is withdrawn with the version that drops it.
     if (a.origin === "added") {
@@ -128,8 +145,17 @@ function migrationPlan(
 }
 
 export const migrateCase: Handler<Input<"migrate-case">> = {
-  check() {
-    return null;
+  check(ctx) {
+    // An open Condition keeps the Milestone it blocks (2).
+    const next = normalize(ctx.input.definition).milestones;
+    const held = [...ctx.analysis.requirements.values()].find((a) =>
+      conditionHolds(a, (b) => "milestone" in b && !next.has(b.milestone)),
+    )?.condition;
+    if (!held || !("milestone" in held.blocks)) return null;
+    return refusals.conditionBlocksMissing(
+      milestoneName(ctx.analysis, held.blocks.milestone),
+      requirementName(ctx.analysis, provideOf(held.id)),
+    );
   },
   apply(ctx) {
     const plan = migrationPlan(ctx.state, ctx.analysis, ctx.input.definition);

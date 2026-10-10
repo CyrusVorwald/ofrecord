@@ -11,13 +11,14 @@ import { type RouteCommand, RouteCommandForm, useRouteCommand } from "./route-co
 
 const MENU = "requirement-actions";
 
-/** A requirement's forms, in the menu's order, each with the command it sends. */
+/** A requirement's forms, in the menu's order, with the command each sends and the palette's `phrase`. */
 const items = [
   { act: "reassign", label: "Reassign", command: "reassign" },
   { act: "waive", label: "Waive", command: "waive-requirement" },
+  { act: "override", label: "Override veto", phrase: "Override veto on", command: "override-veto" },
   { act: "reopen", label: "Reopen", command: "reopen-requirement" },
   { act: "remove", label: "Remove", command: "remove-requirement" },
-] as const satisfies { act: Act; label: string; command: RouteCommand }[];
+] as const satisfies { act: Act; label: string; phrase?: string; command: RouteCommand }[];
 type Item = (typeof items)[number];
 
 /** The forms the engine offers the reader on this requirement. */
@@ -79,7 +80,7 @@ interface FormProps {
   onDone: (result: CaseDetail) => Promise<void>;
 }
 
-/** Waive, reopen, or remove: a reason, then the act. */
+/** Waive, override a veto, reopen, or remove: a reason, then the act. */
 function ReasonForm({
   item,
   detail,

@@ -1,4 +1,4 @@
-import type { RequirementStatus, Test } from "@ofrecord/schemas";
+import type { ConditionSpec, RequirementStatus } from "@ofrecord/schemas";
 import { addCalendar, DAY_MS, parseDay } from "../dates.ts";
 import {
   type Normalized,
@@ -10,6 +10,12 @@ import type { CaseState, Change, Reassignment } from "../state.ts";
 import { isHeld, isPending, isWorkable } from "../status.ts";
 import { byCodeUnit } from "../text.ts";
 import { applies } from "./applicability.ts";
+import {
+  type ConditionLink,
+  conditionHolds,
+  conditionLink,
+  withdrawConditions,
+} from "./conditions.ts";
 import { analyzeDecisions, type DecisionAnalysis, decidersOf } from "./decisions.ts";
 import {
   analyzeEvidence,
@@ -22,12 +28,13 @@ import {
 export interface RequirementAnalysis {
   id: string;
   spec: NormalizedRequirement;
-  origin: "definition" | "added";
+  origin: "definition" | "added" | "condition";
   present: boolean;
+  /** For a Requirement of a Condition (2): the Condition it belongs to. */
+  condition?: ConditionLink;
   addedBy?: Change & { kind: "added" };
   removedBy?: Change & { kind: "removed" };
   applies: boolean;
-  matchedTests: Test[];
   waiver?: Change & { kind: "waived" };
   decisions: DecisionAnalysis;
   /** Actors a separation-of-duties rule bars, with the Requirement they decided. */
@@ -97,13 +104,14 @@ export function ordered(state: CaseState): CaseState {
 
 type Base = Pick<
   RequirementAnalysis,
-  "id" | "spec" | "origin" | "present" | "addedBy" | "removedBy"
+  "id" | "spec" | "origin" | "present" | "addedBy" | "removedBy" | "condition"
 >;
 
 /**
  * The Requirement set: definition Requirements that are not discretionary, plus additions, minus
  * removals. A Requirement added by command, even one the definition knows, has origin `added` and
- * blocks closure until it is done (docs/case-model.md, Commands).
+ * blocks closure until it is done (docs/case-model.md, Commands); one a Condition added has origin
+ * `condition` and blocks only what the Condition names (docs/process-definition.md, Conditions).
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
@@ -117,12 +125,14 @@ function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
         ? normalizeRequirement(c.spec, n.definition)
         : (n.requirements.get(c.requirementId) ?? null);
       if (!spec) continue;
+      const condition = conditionLink(c, state);
       set.set(c.requirementId, {
         id: c.requirementId,
         spec,
-        origin: c.byMigration ? "definition" : "added",
+        origin: c.byMigration ? "definition" : condition ? "condition" : "added",
         present: true,
         addedBy: c,
+        ...(condition ? { condition } : {}),
       });
     } else if (c.kind === "removed") {
       const existing = set.get(c.requirementId);
@@ -194,6 +204,7 @@ function baseStatusOf(
   if (!a.present) return "withdrawn";
   if (!a.applies) return opened ? "withdrawn" : "not_applicable";
   if (a.waiver) return "waived";
+  if (a.decisions.veto) return "vetoed";
   if (a.decisions.satisfied) return "satisfied";
   if (a.decisions.affected.size > 0) return "needs_reconfirmation";
   return "open";
@@ -231,13 +242,13 @@ function deadlineOf(
 
 function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalysis): Unblocked {
   const r = base.spec;
-  const applicability = applies(r, state.facts);
+  const applicable = applies(r, state.facts);
   const barred = decidersOf(state, r.distinctFrom ?? []);
   const decisions = analyzeDecisions(r, state, evidence, base.present, new Set(barred.keys()));
   const waiver = waiverOf(state, r.id, base.present);
   const openedAt = state.openedAt[r.id];
   const baseStatus = baseStatusOf(
-    { present: base.present, applies: applicability.applies, waiver, decisions },
+    { present: base.present, applies: applicable, waiver, decisions },
     openedAt !== undefined,
   );
   const reset = state.changes.findLast(
@@ -248,8 +259,7 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
   );
   return {
     ...base,
-    applies: applicability.applies,
-    matchedTests: applicability.tests,
+    applies: applicable,
     ...(waiver ? { waiver } : {}),
     decisions,
     barred,
@@ -260,18 +270,23 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
   };
 }
 
-/** Milestones from base statuses; final Milestones also wait for added Requirements (docs/case-model.md). */
+/**
+ * Milestones from base statuses; final Milestones also wait for added Requirements (docs/case-model.md),
+ * and a Milestone waits for each open Condition that blocks it, by its verifier's Requirement.
+ */
 function analyzeMilestones(
   n: Normalized,
   requirements: Map<string, Unblocked>,
 ): CaseAnalysis["milestones"] {
   const milestones = new Map<string, { reached: boolean; blockedBy: string[] }>();
-  const addedOpen = [...requirements.values()].filter(
-    (a) => a.origin === "added" && a.present && !isHeld(a.baseStatus),
-  );
+  const all = [...requirements.values()];
+  const addedOpen = all.filter((a) => a.origin === "added" && a.present && !isHeld(a.baseStatus));
   for (const m of n.milestones.values()) {
     const blockedBy = m.requires.filter((id) => !isHeld(requirements.get(id)?.baseStatus));
-    if (m.final) for (const a of addedOpen) if (!blockedBy.includes(a.id)) blockedBy.push(a.id);
+    const blocks = (b: ConditionSpec["blocks"]) =>
+      "closure" in b ? !!m.final : b.milestone === m.id;
+    const waits = [...(m.final ? addedOpen : []), ...all.filter((a) => conditionHolds(a, blocks))];
+    for (const a of waits) if (!blockedBy.includes(a.id)) blockedBy.push(a.id);
     milestones.set(m.id, { reached: blockedBy.length === 0, blockedBy });
   }
   return milestones;
@@ -346,6 +361,7 @@ export function analyze(input: CaseState, now: Date): CaseAnalysis {
   for (const base of requirementSet(state, n).values()) {
     unblocked.set(base.id, analyzeUnblocked(base, state, evidence));
   }
+  withdrawConditions(unblocked, state);
   const milestones = analyzeMilestones(n, unblocked);
   const ended = endOf(state.changes);
   const requirements = new Map<string, RequirementAnalysis>();

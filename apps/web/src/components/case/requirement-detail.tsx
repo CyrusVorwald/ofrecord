@@ -16,6 +16,7 @@ import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
 import { AddFile } from "./add-file";
+import { RequirementClaim } from "./claim-button";
 import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
@@ -56,7 +57,7 @@ export function closeRequirement(navigate: UseNavigateResult<string>, id: string
 
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the
- * deadline, the evidence a decision cites, adding a file, `facts`, then the decision.
+ * deadline, the evidence a decision cites, adding a file, `facts`, Take or Release, the decision.
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
  * Shown away from the case page, as My work shows it: `onDecided` hears a decision in place of
@@ -94,13 +95,16 @@ export function RequirementDetail({
   // Its own Checks' results that read no file, after its evidence (A).
   const own = detail.requirement_checks[requirement.id] ?? [];
   const decisions = detail.decisions.filter((d) => d.requirement_id === requirement.id);
-  const deciding = evaluation.actions.some(
+  // The reader's own decision, which the engine lists first, else one for a delegator (2).
+  const decides = evaluation.actions.filter(
     (a) => a.command === "decide" && a.requirementId === requirement.id,
   );
-  const reconfirmable = new Set(
+  const deciding = decides.length > 0;
+  const reconfirmable = new Map(
     evaluation.actions
       .filter((a) => a.command === "reconfirm" && a.requirementId === requirement.id)
-      .map((a) => a.decisionId),
+      .reverse()
+      .map((a) => [a.decisionId, a.onBehalfOf]),
   );
   const addingFile = evaluation.actions.some(
     (a) => a.command === "add-evidence" && a.requirementId === requirement.id,
@@ -210,12 +214,15 @@ export function RequirementDetail({
 
       {facts}
 
+      <RequirementClaim detail={detail} requirementId={requirement.id} onDone={announce} />
+
       <Decision
         detail={detail}
         requirement={requirement}
         barred={barredReader?.reason}
         deciding={deciding}
         fileLeads={fileLeads}
+        onBehalfOf={decides[0]?.onBehalfOf}
         onDecided={onDecided ?? announce}
       />
 
@@ -236,7 +243,12 @@ export function RequirementDetail({
                   .map((n) => n.trigger)}
               >
                 {reconfirmable.has(decision.id) && (
-                  <ReconfirmButton detail={detail} decisionId={decision.id} onDone={announce} />
+                  <ReconfirmButton
+                    detail={detail}
+                    decisionId={decision.id}
+                    onBehalfOf={reconfirmable.get(decision.id)}
+                    onDone={announce}
+                  />
                 )}
               </DecisionRecord>
             ))}
@@ -258,6 +270,7 @@ function Decision({
   barred: string | undefined;
   deciding: boolean;
   fileLeads: boolean;
+  onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
 }) {
   if (barred) return <p className="text-pretty">{barred}</p>;

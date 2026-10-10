@@ -1,6 +1,6 @@
 # Core depth plan
 
-The slice deepens the engine and the Case model for Phase 2: deadlines from a fact, escalation, applicability composition and rule tables, vetoes and their override, `strict`, claim, `reopen-case`, `requires.forms`, Conditions, delegation, and two reads across Cases. It adds no port, adapter, or service; its new tables are `delegations` and `audit_package_cases`. The slice is done when every acceptance row below passes and packages C0 to C7b have landed; C2b is the tail that can be cut. What it leaves is listed at the end, each item with what brings it forward.
+The slice deepens the engine and the Case model for Phase 2: deadlines from a fact, escalation, applicability composition and rule tables, vetoes and their override, `strict`, claim, `reopen-case`, `requires.forms`, Conditions, delegation, and two reads across Cases. It adds no port, adapter, or service; its new tables are `delegations` and `audit_package_cases`. Every acceptance row below passes and every package has landed, C5 last on 2026-10-10, so the slice is complete; what it leaves is listed at the end, each item with what brings it forward.
 
 Like the other specifications, this plan capitalizes the terms the glossary defines; every sentence quoted as the product's follows "How the product writes".
 
@@ -10,7 +10,7 @@ Each package applies a known pattern, recorded in `DECISIONS.md` by C0.
 
 - Deadlines from a fact are calendar-month arithmetic that clamps to the month's last day, as java.time's `plusMonths` and PostgreSQL's `date + interval '6 months'` do. They fire as durable timers do in workflow engines (Temporal's timers, BPMN timer events): the job is a wake-up call that reads the current state when it fires, never a copy of the rule.
 - Escalation is BPMN's non-interrupting timer boundary event on a user task: when the timer fires, a second party is asked and the task stays where it was. An SLA breach adds an assignee without changing state.
-- Applicability and rule tables are DMN decision tables, called rule tables in the product: FEEL-style unary tests, the hit policies unique, any, first, and collect, and a table that breaks its hit policy giving no result, as DMN gives null. The overlap, conflict, unreachable, and gap checks sweep each input's interval boundaries, as in the DMN analysis work of Calvanese, Dumas, Maggi, Montali, and colleagues, without enumerating cells.
+- Applicability and rule tables are DMN decision tables, called rule tables in the product: FEEL-style unary tests, the hit policies unique, any, first, and collect, and a table that breaks its hit policy giving no result, as DMN gives null. The overlap, conflict, unreachable, and gap checks sweep each input's interval boundaries, as in the DMN analysis work of Calvanese, Dumas, Maggi, Montali, and colleagues: one value for each stretch between the bounds the rules name, input by input, with neighbouring stretches that leave the same rules merged, under a limit past which a check is taken to pass.
 - A veto blocks however many approvals there are, as Gerrit's −2 holds a change against any number of +2s. Its override is break-glass: a named permission held by people, a reason required, and the act recorded.
 - Claim is "assign to me" from a shared queue, as Jira and Zendesk offer it.
 - `reopen-case` is reopening as issue trackers do it (Jira's reopen transition, GitHub's reopen): a transition back to active with a reason, the record of the end kept. A Case ends on a transition into a final Milestone, an occurrence, never on the level of one being reached.
@@ -70,17 +70,19 @@ Tests: engine "counts a deadline in calendar months from a date fact, clamping t
 
 Spec: Process definition, Schema (`Applicability`, `UnaryTest`, `Literal`, `RuleTable`), Meaning (Applicability, Rule tables), Verification (`test-type-mismatch`, `applicability-explained`).
 
-Sentences: "A `{ date }` literal compares with a date fact by day." "A table whose hit policy its matching rules break, two rules under `unique` or different results under `any`, gives no result, as DMN gives null; C2b refuses such a table at save."
+Sentences: "A `{ date }` literal compares with a date fact by day." "A table whose hit policy its matching rules break, two rules under `unique` or different results under `any`, gives no result, as DMN gives null." "The rule checks refuse at save a table whose matching rules could break its hit policy (two rules that can both match under `unique`, rules that can match with different results under `any`), so at run time a table without a result is one no rule matched and `otherwise` does not cover; such a Requirement does not apply, as one whose fact is not yet set does not."
 
-Engine: `any` and `not` in `evaluate/applicability.ts`; ranges with open ends; date literals through `dates.ts`; tables under the four hit policies; `whyRequired` names the matched rule's `reason`; `test-type-mismatch` for dates and ranges; `unknown-reference` for a table; the definition sentence "when Amount is at least 25,000 or Vendor is new". Service: `References.attributes` already carries types. Web: the engine's sentences, read only; tables authored through the API.
+Engine: `any` and `not` in `evaluate/applicability.ts`; ranges with open ends; date literals through `dates.ts`; tables under the four hit policies; `whyRequired` names the matched rule's `reason`; `test-type-mismatch` for dates and ranges; `unknown-reference` for a table; `rule-overlap` under `unique` and `rule-conflict` under `any`, each pair of rules tried at the bounds their entries name; the definition sentence "when Amount is at least 25,000 or Vendor is new". Service: `References.attributes` already carries types. Web: the engine's sentences, read only; tables authored through the API.
 
-Tests: a fixture per finding; "a first-hit table explains the rule it matched"; "a unique table two rules match gives no result"; the date boundary; Stryker's floor holds.
+Tests: a fixture per finding; "a first-hit table explains the rule it matched"; "a unique table two rules match gives no result"; "a unique table with two matching rules is refused at save"; the date boundary; Stryker's floor holds.
 
-### C2b. The rule findings (the tail that can be cut)
+### C2b. The rule findings
 
-Spec: Process definition, Verification (`rule-overlap`, `rule-conflict`, `rule-unreachable`, `rule-gap`), with a message for each (only the first is written) and the sentence "Inputs with declared values are covered when every combination of declared values and ranges between the bounds the rules name matches a rule." Verification gains: "The rule checks sweep each input's interval boundaries; they explore the table's inputs, not a Case's states, so ADR 0002 holds. A gap check names at most the first ten gaps."
+C2b must land in the release: the save-time checks are what make a run-time no-result safe. C2a carries `rule-overlap` and `rule-conflict`, which refuse what gives no result; C2b carries the rest.
 
-Engine: the sweep and its four findings, blocking under the hit policy each concerns. Tests: a fixture per finding; "a unique table with two matching rules is refused at save".
+Spec: Process definition, Verification (`rule-unreachable`, `rule-gap`), with a message for each and the sentence "Inputs with declared values are covered when every combination of declared values and ranges between the bounds the rules name matches a rule." Verification gains: "The rule checks sweep each input's interval boundaries; they explore the table's inputs, not a Case's states, so ADR 0002 holds. A gap check names at most the first ten gaps."
+
+Engine: the sweep and its two findings, blocking under the hit policy each concerns, on C2a's pairwise trial. Tests: a fixture per finding.
 
 ### C3. Vetoes, override, strict, and claim
 
@@ -134,9 +136,9 @@ Sentences:
 
 Engine: Conditions reuse the `added` change with `origin: "condition"` and a spec snapshot (`commands/requirements.ts:52-60`); `requirementSet` maps it to the third origin, which `analyzeMilestones` leaves out of the added rule (`requirements.ts:97-109,222-223`) and which blocks only what the Condition names; withdrawal falls out of supersession; `conditions[]`; `close-blocked` names the Condition. Findings: `condition-missing` (blocking) "{outcome} on {requirement} sets a condition but says nothing about it."; `unknown-reference` for `blocks`; `non-human-judgement` for the verifier. History: "Ana Ruiz chose Approve with conditions on Legal review: Provide the insurance certificate."
 
-Db: `decisions.condition_requirement_ids uuid[] NOT NULL DEFAULT '{}'`, written on insert only. Service: `decide` takes `condition_text`; persist writes the two `case_requirements`; the owner is asked; confirmation "Approve with conditions satisfies Legal review and asks Sam Lee for Provide the insurance certificate." Web: a required "Condition" field under that Outcome, the hint above it; the Case page lists Conditions. Audit package: section 4 names the Conditions created; CSV `condition_requirement_names`.
+Db: no column; the Decision's history entry holds the Requirements of its Condition, which the Audit package reads. Service: `decide` takes `condition_text`; persist writes the two `case_requirements`; the owner is asked, the notice carrying the hint; confirmation "Approve with conditions satisfies Legal review and sets the condition Provide the insurance certificate." Web: a "Condition" field under the reason for an Outcome that sets one, described by its hint; the Case page shows a Condition as its two Requirements, the owner's `whyRequired` saying what it blocks. Audit package: section 4 names the Conditions created; CSV `condition_requirement_names`.
 
-Tests: engine "a condition blocks the named milestone until verified"; "closure blocks close-case"; "a return on the deciding requirement withdraws its open conditions"; "override and migration withdraw them too"; "a definition taking a reserved id is refused"; a fixture per finding. Service: the decide-with-condition registry test; the scan for bare ids.
+Tests: engine "a condition blocks the named milestone until verified"; "closure blocks close-case"; "a return on the deciding requirement withdraws its open conditions"; "reopen and migration withdraw them too, and an override leaves a condition beside a veto standing"; "a definition taking a reserved id is refused"; a fixture per finding. Service: the decide-with-condition registry test; the scan for bare ids.
 
 ### C6. Delegation
 
@@ -147,7 +149,7 @@ Sentences:
 - "A delegate decides on the delegator's behalf where the delegator is eligible; the Decision and its history entry record both, with authority `delegation`." "Separation of duties bars the decision when either Actor is barred." "The delegator keeps their own authority."
 - "A delegation is a soft write in the audit log. It creates no Assignment: My work lists the delegator's open Assignments to the delegate, marked 'For Sam Lee'."
 
-Engine: the state gains the raw `delegations` (`from`, `to`, `kinds`, `startsAt`, `endsAt`, `revokedAt`), and the engine decides by `now` which hold, as it does for Policies' effective dates, so previews and as-of reads stay honest; no authorities map. `decide` and `reconfirm` take `onBehalfOf`, `deciderId` becomes it, and `HistoryEntry` gains `onBehalfOf`. Refusal `no-delegation` "You hold no delegation from Sam Lee for Budget review."; `whyYouMayAct` "Sam Lee delegated reviews to you until 9 May 2026."; separation of duties checks both Actors.
+Engine: the state gains the raw `delegations` (`from`, `to`, `kinds`, `startsAt`, `endsAt`, `revokedAt`), and the engine decides by `now` which hold, as it does for Policies' effective dates, so previews and as-of reads stay honest; no authorities map. `decide` and `reconfirm` take `onBehalfOf`, `deciderId` becomes it, and `HistoryEntry` gains `onBehalfOf`. Refusal `no-delegation` "Lee Park holds no delegation from Sam Lee for Budget review."; `whyYouMayAct` "Sam Lee delegated reviews to you until 9 May 2026."; separation of duties checks both Actors.
 
 Db: `delegations` (`organization_id`, `project_id`, `from_actor_id`, `to_actor_id`, `requirement_kinds text[]`, `starts_at`, `ends_at`, `revoked_at`, `created_by_actor_id`); RLS Project-scoped; INSERT for one's own `from_actor_id` or under `project.assignments.manage`; UPDATE of `revoked_at` once under the frozen-columns guard; no DELETE; RLS and grants tests.
 
@@ -184,7 +186,7 @@ Each is the reversible choice.
 11. The author fixes a Condition's owner, verifier, and what it blocks; the decider writes its text. A Condition is withdrawn whenever its Decision is superseded, and its two Requirements have distinct, reserved ids.
 12. A delegate holds read-all and `project.assignments.complete` in the Project; separation of duties binds both Actors; delegations reach the engine raw and are filtered there by `now`; they create no Assignment rows.
 13. A multi-Case package stays within one Project; its requester and read-all holders read it.
-14. The rule checks sweep interval boundaries; there is no cell cap and no `rule-too-large`.
+14. The rule checks sweep one value per stretch between the bounds the rules name and walk the inputs in order, under one limit of 100,000 combinations shared with `unreachable-milestone`; past it nothing is refused, so a large table saves with the checks it had time for.
 15. The rule-table editor waits; tables are authored through the API.
 16. The Audit package's generator version moves once in the release, in the first package that changes what the package prints for some Case, and later packages of the release add to that version.
 17. Migrations are numbered when their package lands, regenerated on rebase, since Drizzle chains each snapshot to the last. C3, C5, C6, C7a, and C7b carry one each.
@@ -193,7 +195,9 @@ OPEN_QUESTIONS candidates: whether a later supersession of a cited Decision affe
 
 ## Order
 
-C0 first. Then C1, C4, and C7a in parallel; they share `writing.test.ts`, `definition-sentences.ts`, `persist.ts`, `load-state.ts`, and `health.ts`, in different functions, and each rebases on the one before. Then C3, C2a (which reuses C1's `dates.ts`), and C7b. Then C6, after C1 and C3, since all three change who may decide, `decideRefusal`, and the "why you may act" sentence; and C2b beside it. Then C5, after C3, since both widen `outcomeEffects`. The first usable cut is after C1 and C3: fact deadlines, escalation, vetoes, and claim on the purchase request.
+C0 first. Then C1, C4, and C7a in parallel; they share `writing.test.ts`, `definition-sentences.ts`, `persist.ts`, `load-state.ts`, and `health.ts`, in different functions, and each rebases on the one before. Then C3, C2a (which reuses C1's `dates.ts`), and C7b. Then C6, after C1 and C3, since all three change who may decide, `decideRefusal`, and the "why you may act" sentence; and C2b beside it, which must land in the release. Then C5, after C3, since both widen `outcomeEffects`. The first usable cut is after C1 and C3: fact deadlines, escalation, vetoes, and claim on the purchase request.
+
+As it ran: C0; C7a, C4, and C1 landed in that order after a parallel build (C1's rebase onto C4 resolved 22 conflicts); then C7b, C2a, and C3; then C2b and C6; then C5. Each package was built from a brief, reviewed twice, fixed subtractively, and verified on the merged tree before landing. The reviews changed the plan in five places, each recorded in the spec and in `DECISIONS.md`: a reopened Case ends again when a command settles it; the overlap and conflict refusals moved from C2b into C2a, so a run-time no-result means no rule matched and C2b became required; a Return cannot name a vetoed Requirement; a person holds one place on a Requirement whether they decide for themselves or for another; a Condition is withdrawn while the Requirement it was set on does not apply, and its verifier is never its submitter.
 
 Working loop: each package follows `CLAUDE.md`: a plan naming the spec sections it implements and the tests that prove it, the build with its tests, and a review against the spec, in its own worktree, landing as one commit fast-forwarded to main.
 
@@ -210,7 +214,7 @@ Working loop: each package follows `CLAUDE.md`: a plan naming the spec sections 
 | C7 | A pool Assignment under `any` is taken and released by an eligible Member; one under `atLeast` is not | engine fixtures; registry test |
 | C8 | An ended Case reopens with a reason; a Case never reopened is unchanged; a fact changed while it was ended asks for reconfirmation; the Audit package shows it ended then reopened | engine fixtures; health and score tests; determinism over a reopened Case |
 | C9 | A Requirement that names a Form is not satisfied until the Form response is added | engine fixture |
-| C10 | A Decision with a Condition blocks its Milestone until the verifier acknowledges, and its open Conditions are withdrawn when it is superseded | engine fixtures; package section 4 names the Conditions created |
+| C10 | A Decision with a Condition blocks its Milestone until the verifier accepts, and its open Conditions are withdrawn when it is superseded | engine fixtures; package section 4 names the Conditions created |
 | C11 | A delegate decides for an absent approver; the Decision and history entry record both; separation of duties binds both | engine fixtures; registry test; RLS test for `delegations` |
 | C12 | A Party's page lists its Cases across the Projects the reader sees | list test with an invisible Project; EXPLAIN test |
 | C13 | One Audit package covers several Cases deterministically, readable by its requester and read-all holders | determinism over two Cases; policy test; UUID scan |
@@ -280,3 +284,5 @@ Each item with what brings it forward:
 - `casesNaming` as a union of its three parts, so `cases` is read by index, comes once a Party's Cases are slow.
 - The Party filter's list pages once an Organization holds hundreds of Parties.
 - The web adds a form response toward a Requirement once a template asks for one; until then the API adds it.
+- A deadline on a Condition ("before occupation") comes once a template times one; until then its owner is never told it is overdue and escalation cannot reach it.
+- Telling the owner when their Condition is withdrawn comes once an owner asks; today its Assignment is cancelled with no notice, as for any withdrawal.

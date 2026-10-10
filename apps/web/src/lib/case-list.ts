@@ -139,6 +139,15 @@ export function listInput(
   };
 }
 
+/** The list's filters and search as a package of these cases takes them, while any is in force. */
+export function packageFilter(
+  search: CasesSearch,
+): Input<"generate-cases-audit-package">["filter"] {
+  const { project_id, sort, direction, group, limit, ...filter } = listInput("", search);
+  const given = Object.entries(filter).filter(([, value]) => value !== undefined);
+  return given.length ? Object.fromEntries(given) : undefined;
+}
+
 /** The columns a View's definition must name; the row shows a fixed set, so every View saves these. */
 const columns: CaseViewDefinition["columns"] = [
   "number",

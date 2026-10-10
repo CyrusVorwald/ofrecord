@@ -203,6 +203,7 @@ export const builtinRoles = {
     "project.route",
     "project.waive",
     "project.audit_package.generate",
+    "project.override",
   ],
   Contributor: ["project.read", readAllCases, "project.write", "project.assignments.complete"],
   "Project admin": [

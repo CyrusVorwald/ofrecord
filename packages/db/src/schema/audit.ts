@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
 import { createdAt, id, nonEmptySubsetOf, timestamptz, updatedAt } from "./columns.ts";
 import { files } from "./documents.ts";
@@ -9,8 +9,9 @@ export const auditPackageFormats = ["pdf", "json", "csv"] as const;
 export const auditPackageStatuses = ["queued", "ready", "failed"] as const;
 
 /**
- * One requested Audit package of one Case as of an instant (docs/audit-package.md). Queued, then
- * ready with its File and hashes, or failed with a reason, once. The request never changes.
+ * One requested Audit package of one Case, or of several Cases of its Project, as of an instant
+ * (docs/audit-package.md). Queued, then ready with its File and hashes, or failed with a reason,
+ * once. The request never changes.
  */
 export const auditPackages = pgTable(
   "audit_packages",
@@ -18,7 +19,10 @@ export const auditPackages = pgTable(
     id: id(),
     organizationId: organizationId(),
     projectId: uuid("project_id").notNull(),
-    caseId: uuid("case_id").notNull(),
+    /** Null for a package of several Cases, which `audit_package_cases` names. */
+    caseId: uuid("case_id"),
+    /** The terms of the `list-cases` filter the package was asked for by, as the package prints them. */
+    caseFilter: jsonb("case_filter").$type<unknown[]>(),
     asOf: timestamptz("as_of").notNull(),
     formats: text("formats").array().notNull(),
     status: text("status", { enum: auditPackageStatuses }).notNull().default("queued"),
@@ -43,6 +47,10 @@ export const auditPackages = pgTable(
       c.ref(t.fileId, () => files),
       c.oneOf(t.status, auditPackageStatuses),
       c.check("formats", nonEmptySubsetOf(t.formats, auditPackageFormats)),
+      c.check(
+        "case_filter",
+        sql`${t.caseFilter} is null or jsonb_typeof(${t.caseFilter}) = 'array'`,
+      ),
       c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
       c.check("file", sql`(${t.status} = 'ready') = (${t.fileId} is not null)`),
       c.check(
@@ -55,6 +63,32 @@ export const auditPackages = pgTable(
       ),
       c.index(t.caseId),
       c.index(t.fileId),
+    ];
+  },
+);
+
+/** The Cases a package of several names, one row each, in the package's order, which is id order. */
+export const auditPackageCases = pgTable(
+  "audit_package_cases",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    auditPackageId: uuid("audit_package_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    position: integer("position").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("audit_package_cases", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.auditPackageId, () => auditPackages),
+      c.ref(t.caseId, () => cases),
+      c.unique(t.auditPackageId, t.position),
+      c.unique(t.auditPackageId, t.caseId),
+      c.index(t.caseId),
     ];
   },
 );
