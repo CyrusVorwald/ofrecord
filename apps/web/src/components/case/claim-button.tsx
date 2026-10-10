@@ -1,4 +1,5 @@
 import type { CaseDetail } from "@ofrecord/schemas";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { type ComponentProps, useId } from "react";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
@@ -18,6 +19,7 @@ export function ClaimButton({
   requirementId,
   release = false,
   onDone,
+  className,
   ...button
 }: {
   projectId: string;
@@ -25,7 +27,7 @@ export function ClaimButton({
   requirementId: string;
   release?: boolean | undefined;
   onDone: (result: CaseDetail) => void;
-} & Pick<ComponentProps<typeof CommandButton>, "id" | "tabIndex" | "size">) {
+} & Pick<ComponentProps<typeof CommandButton>, "id" | "tabIndex" | "size" | "className">) {
   const offline = `${useId()}-offline`;
   const online = useOnline();
   const command = useCommand("claim-assignment", { projectId, caseId });
@@ -44,7 +46,7 @@ export function ClaimButton({
           if (result) onDone(result);
         }}
         touch
-        className="w-fit"
+        className={cn("w-fit", className)}
       >
         {release ? "Release" : "Take"}
       </CommandButton>

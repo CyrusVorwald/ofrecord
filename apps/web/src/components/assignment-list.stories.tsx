@@ -135,6 +135,47 @@ export const TakeFromPool: Story = {
   },
 };
 
+const pools = [assignmentRow(34, { claimable: true }), assignmentRow(35, { claimable: true })];
+/** Whether each row's Take is seen, by its opacity once its transition ends. */
+const takesSeen = (canvas: {
+  getAllByRole: (role: "button", options: { name: string }) => HTMLElement[];
+}) =>
+  canvas
+    .getAllByRole("button", { name: "Take" })
+    .map((take) => getComputedStyle(take).opacity === "1");
+
+/**
+ * From 768 px, Take is seen only on the row the keys are on, or under the pointer, or holding focus,
+ * as Tab to it shows it; it stays in the page on every row for a screen reader. (The story's pointer
+ * is simulated and moves no CSS hover, so the pointer's row is left to the end-to-end tests.)
+ */
+export const TakeOnlyOnTheActiveRow: Story = {
+  name: "Take only on the active row",
+  globals: wide,
+  args: { rows: pools },
+  play: async ({ canvas, userEvent }) => {
+    await waitFor(() => expect(takesSeen(canvas)).toEqual([false, false]));
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("jj");
+    (document.activeElement as HTMLElement | null)?.blur();
+    await waitFor(() => expect(takesSeen(canvas)).toEqual([false, true]));
+    canvas.getAllByRole("link")[0]?.focus();
+    await userEvent.tab();
+    await expect(canvas.getAllByRole("button", { name: "Take" })[0]).toHaveFocus();
+    await waitFor(() => expect(takesSeen(canvas)[0]).toBe(true));
+  },
+};
+
+/** On a phone, with no pointer or keys to choose a row, every row shows its Take. */
+export const TakeOnEveryRowOnAPhone: Story = {
+  name: "Take on every row on a phone",
+  globals: phone,
+  args: { rows: pools },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(takesSeen(canvas)).toEqual([true, true]));
+  },
+};
+
 /** Overdue, Due soon, and Later each lead under a heading when more than one is present. */
 export const GroupedByDeadline: Story = {
   name: "Grouped by deadline",

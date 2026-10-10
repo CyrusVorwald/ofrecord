@@ -197,13 +197,13 @@ export const NoDecisionWhenNotWaiting: Story = {
 };
 
 /**
- * A decision the reader may make only for a delegator (2) is in the header too, as My work lists
- * it, and opens on "Decide for" the delegator.
+ * A decision the reader may make only for a delegator (2) is in the header and the palette too, as
+ * My work lists it, and opens on "Decide for" the delegator.
  */
 export const DecisionForADelegatorInHeader: Story = {
-  name: "Decision for a delegator in the header",
+  name: "Decision for a delegator in the header and the palette",
   globals: wide,
-  decorators: [withHeader],
+  decorators: [withHeader, inPalette],
   beforeEach: commandApi(previews[1]),
   args: {
     detail: storyCase({
@@ -222,7 +222,9 @@ export const DecisionForADelegatorInHeader: Story = {
     }),
   },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Decide on Budget review" }));
+    await expect(canvas.getByRole("button", { name: "Decide on Budget review" })).toBeVisible();
+    await openPalette(userEvent);
+    await userEvent.click(await screen.findByRole("option", { name: "Decide on Budget review" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
     await expect(canvas.getByText(/^Decide for/)).toHaveTextContent("Decide for Sam Lee");
     await expect(posted).toEqual([]);

@@ -172,6 +172,7 @@ export function AssignmentList({
                           requirementId={row.requirement_id}
                           tabIndex={itemProps(row.id).tabIndex}
                           size="sm"
+                          className={onTheRow}
                           onDone={(result) => {
                             setAnnouncement(result.evaluation.headline ?? "");
                             focusFirstLoaded();
@@ -307,6 +308,14 @@ const cells = {
   age: "w-8 text-right max-md:order-4 max-md:w-auto",
 };
 
+/**
+ * A row's action, from 768 px seen only on the row the keys are on, under the pointer, or holding
+ * focus; on a phone, with no pointer or keys to say which, on every row. It stays in the page for a
+ * screen reader and for Tab, which shows it.
+ */
+const onTheRow =
+  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-data-active:opacity-100 max-md:opacity-100";
+
 /** A row of My work, its columns in `cells`' places, then `action` beside its link. */
 function WorkRow({
   id,
@@ -337,7 +346,10 @@ function WorkRow({
   action?: ReactNode;
 }) {
   return (
-    <li className={action ? "flex items-center gap-2 pr-4" : undefined}>
+    <li
+      data-active={link["data-active"]}
+      className={action ? "group flex items-center gap-2 pr-4" : undefined}
+    >
       <Link
         {...link}
         id={id}

@@ -62,9 +62,16 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       await onlyWorkOn(page, driven.caseId);
       await page.goto("/work");
       const row = page.getByRole("listitem").filter({ hasText: "Legal review" });
+      const take = row.getByRole("button", { name: "Take" });
+      // From 768 px Take is seen on the row under the pointer or the keys; a phone shows it on each.
+      if (test.info().project.name !== "phone") {
+        await expect(take).toHaveCSS("opacity", "0");
+        await row.getByRole("link").hover();
+      }
+      await expect(take).toHaveCSS("opacity", "1");
       const [answer] = await Promise.all([
         page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-        row.getByRole("button", { name: "Take" }).click(),
+        take.click(),
       ]);
       expect(answer.status()).toBe(200);
       await expect(row.getByRole("button", { name: /^(Take|Sending)$/ })).toHaveCount(0);
