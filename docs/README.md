@@ -20,6 +20,7 @@ Specifications are authoritative over code. New here: read the repository README
 | [Assisted submission plan](assisted-submission-plan.md) | the slice's work packages, their order, and the tests that prove each |
 | [Phase 1 plan](phase-1-plan.md) | work packages and acceptance criteria mapped to tests |
 | [Core depth plan](core-depth-plan.md) | Phase 2's engine and Case model work: deadlines from a fact, escalation, rule tables, vetoes, claim, `reopen-case`, Conditions, delegation, and reads across Cases; its work packages, their order, and the tests that prove each |
+| [Subrecipient monitoring plan](subrecipient-monitoring-plan.md) | the first Phase 2 templates, Subaward monitoring and Single audit follow-up under 2 CFR 200.332: the processes as a pass-through runs them, the rule tables, the clocks, the Checks, the sample package, their work packages, and the tests that prove each |
 | [Roadmap](roadmap.md) | later-phase capabilities, one line each, with the requirements they must keep |
 
 Architecture decisions: [adr/](adr/README.md). Research and the original brief: [research/](research/). Smaller choices: [DECISIONS.md](../DECISIONS.md). Open questions: [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).
