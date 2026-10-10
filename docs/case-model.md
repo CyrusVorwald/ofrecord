@@ -42,7 +42,7 @@ Every change to a Case is a command with a `preview` that returns the evaluation
 
 | Command | Effect | Authority |
 |---|---|---|
-| `start-case` | creates the Case from a Record and an intake Form response, or from inline values that create both | `project.write` |
+| `start-case` | creates the Case from a Record and an intake Form response, or from inline values that create both; the System may start one for a Project that watches single audits ([Public records plan](public-records-plan.md)) | `project.write` |
 | `decide` | records a Decision with an Outcome, rationale, and cited Evidence; a `returns` Outcome also supersedes the deciding Requirement's own earlier satisfying Decisions, so it stays open; a `satisfies_with_condition` Outcome (2) takes the Condition's text and creates the Condition, its history saying "Ana Ruiz chose Approve with conditions on Legal review: Provide the insurance certificate." and its confirmation "Approve with conditions satisfies Legal review and sets the condition Provide the insurance certificate."; a delegate decides on another Actor's behalf under delegation (2), below | `project.assignments.complete` plus eligibility; or office authority or delegation (2) |
 | `reconfirm` | a currently eligible Actor affirms one Decision against the current Evidence; the Requirement clears when every affected unsuperseded Decision is reconfirmed or replaced; refused for a Decision that is not affected or is superseded | as `decide`, including separation of duties |
 | `add-evidence` | binds a ready Document Version or a Form response toward the Case, optionally toward a Requirement in a role; a newer item for the same Document or Form toward the same Requirement and role supersedes the earlier one | `project.write` |

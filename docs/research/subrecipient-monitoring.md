@@ -125,3 +125,19 @@ So a fiscal year from 1 July 2024 to 30 June 2025 keeps the $750,000 threshold. 
 3. Move a Saturday, Sunday, or Federal holiday to the next business day.
 
 **Threshold.** The rule table should test the start of the fiscal year, not its end. Use $1,000,000 when the fiscal year began on or after 2024-10-01, and $750,000 otherwise. A table keyed on fiscal year end needs to know the fiscal year's length. For a standard 12-month year, the test is "Fiscal year end ≥ 2025-09-30". The first year under the new threshold is the year ending 30 September 2025. For other year ends, the first is the one ending in the month before the new threshold's start month in 2025 or 2026: 31 December 2025, 31 March 2026, and 30 June 2026. "Fiscal year end ≥ 2025-09-30" is only exact for 12-month years. If the table can hold the fiscal year start date, it should test "Fiscal year start ≥ 2024-10-01", which is the sources' own wording and handles short or long transition years.
+
+# The registry, as verified on 2026-10-10
+
+For [docs/public-records-plan.md](../public-records-plan.md). Sources: fac.gov/api and its getting-started page, the FAC's data dictionary, the FAC's own source on GitHub (GSA-TTS/FAC, `search_forms.py`, `general_information.py`, `InstructionsFederalAwards.libsonnet`), and the api.data.gov developer manual.
+
+| Fact | Status |
+|---|---|
+| FAC API at `api.fac.gov`, PostgREST, key from api.data.gov sent as `X-Api-Key`; a key has 1,000 requests an hour by default | verified |
+| Production data "typically updated once per week on Wednesdays"; no push or webhook | verified |
+| `general`: `report_id`, `auditee_uei`, `audit_year`, `fy_end_date`, `fac_accepted_date`, `entity_type` (`state`, `local`, `tribal`, `higher-ed`, `non-profit`, `unknown`), `total_amount_expended`, `is_public` | verified |
+| `federal_awards`: `report_id`, `award_reference`, `federal_agency_prefix` with `federal_award_extension` (the assistance listing), `findings_count`, `is_passthrough_award` | verified |
+| `passthrough.passthrough_id` is the number the pass-through assigned; the FAC holds no pass-through UEI anywhere | verified |
+| An ordinary key does not see suppressed tribal audits; that needs separate Federal authorization | verified |
+| `additional_ueis` lists an auditee's other UEIs | verified as a table |
+| The bulk CSV download's columns equal the API's | **unverified**; not on the plan's path |
+| SAM.gov exclusions: `api.sam.gov/entity-information/v4/exclusions`, `api_key` as a query parameter, filter `ueiSAM`, active records by default; 10 requests a day without a role, 1,000 with a role or a non-federal system account, whose requester must be associated with a registered entity | verified; deferred with SAM.gov |
