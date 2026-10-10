@@ -21,6 +21,8 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
   beforeAll(async () => {
     h = await createHarness();
     processId = (await h.installPurchaseRequest()).processId;
+    // These tests read each notice as sent at once, not held for the daily summary.
+    await h.noticesAtOnce();
   });
   afterAll(async () => {
     await h.close();

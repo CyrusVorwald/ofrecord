@@ -71,6 +71,7 @@ export function expectedVisible(
         return owned(r, created(r) || own.has(r.id));
       case "case_reads":
       case "assignment_snoozes":
+      case "notification_preferences":
         return home(r) && (value(r, "actor_id") === me || me === systemActorId);
       case "case_participants":
       case "idempotency_keys":

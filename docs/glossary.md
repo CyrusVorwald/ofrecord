@@ -116,6 +116,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
 | **Magic link** | A URL bound to one Actor and one Assignment that records one decision and expires; opening it records nothing. The product says 'link'. |
 | **Notification** | A record of one message to one person about one Assignment or failed job, sent by email. |
+| **Daily summary** | One email each morning, at 08:00 where the person is, telling of the mentions, replies, and other notices they chose not to get at once. What asks them to act is never held for it. The API calls it a `digest` notice. |
 | **Deployment profile** | Configuration selecting adapters for identity, email, storage, keys, and models, and setting defaults such as the Check ceiling. |
 
 ## Checks

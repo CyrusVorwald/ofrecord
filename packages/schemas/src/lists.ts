@@ -107,6 +107,30 @@ export const delegationStandings = ["scheduled", "in_force", "ended", "revoked"]
 /** The Requirement kinds a delegation may name (2): an acknowledgement is personal and stays so. */
 export const delegableKinds = ["review", "approval", "submission"] as const;
 
+/** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
+export const notificationModes = ["immediate", "daily", "off"] as const;
+export type NotificationMode = (typeof notificationModes)[number];
+/**
+ * The kinds of notice a Member may hold for the daily summary or turn off, as Linear and GitHub let a
+ * person choose for mentions and replies (docs/api-surface.md, Notices).
+ */
+export const heldNoticeKinds = ["mentioned", "replied", "checks_ceiling_raised"] as const;
+export type HeldNoticeKind = (typeof heldNoticeKinds)[number];
+/**
+ * The kinds always sent at once, which no setting holds: each asks for work or carries what the
+ * person needs to act now, an emailed link to decide among them (principle 5).
+ */
+export const atOnceNoticeKinds = [
+  "assigned",
+  "reassigned",
+  "returned",
+  "overdue",
+  "resent",
+  "invited",
+  "job_failed",
+] as const;
+export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
+
 /**
  * A Check's setting as the ceiling caps it, lowest first (docs/assisted-submission.md, The dial and
  * the ceiling): the setting in force is the lowest of the values in this order.

@@ -22,7 +22,7 @@ export interface Addressed {
 export interface AssignmentNotice extends Addressed {
   kind: Exclude<
     NoticeKind,
-    "job_failed" | "invited" | "mentioned" | "replied" | "checks_ceiling_raised"
+    "job_failed" | "invited" | "mentioned" | "replied" | "checks_ceiling_raised" | "digest"
   >;
   case: NoticeCase;
   requirement: {
@@ -84,12 +84,27 @@ export interface CeilingNotice extends Addressed {
   link: { url: string };
 }
 
+/**
+ * The daily summary (docs/api-surface.md, Notices): the notices a Member holds for it, each case's
+ * under its heading with a line each and a link to the case through sign-in, then those about no
+ * case, and one button to My work through sign-in. It carries no emailed link: what asks for a
+ * decision is always sent at once.
+ */
+export interface DigestNotice extends Addressed {
+  kind: "digest";
+  cases: { case: CaseHeading; lines: string[]; link: { url: string } }[];
+  /** Each raise of the check ceiling it holds, to an administrator, with a link to the settings. */
+  ceilings: (Pick<CeilingNotice, "from" | "to"> & { link: { url: string } })[];
+  link: { url: string };
+}
+
 export type NoticeContent =
   | AssignmentNotice
   | FailureNotice
   | InvitationNotice
   | CommentNotice
-  | CeilingNotice;
+  | CeilingNotice
+  | DigestNotice;
 
 interface RenderedNotice {
   subject: string;
@@ -156,8 +171,17 @@ interface NoticeParts {
   due?: { sentence: string; overdue: boolean } | undefined;
   heading?: { title: string; started: string } | undefined;
   facts: { label: string; value: string }[];
+  /** The summary's sections: a case's, or one about no case, each with its own link. */
+  groups?: NoticeGroup[] | undefined;
   action?: { label: string; url: string; life?: string } | undefined;
   footer: string[];
+}
+
+interface NoticeGroup {
+  title?: string | undefined;
+  meta?: string | undefined;
+  lines: string[];
+  link: { label: string; url: string };
 }
 
 /** A record with no title is headed by its case line, which the started sentence then leaves out. */
@@ -168,6 +192,40 @@ const headingOf = (k: CaseHeading) => ({
 
 const caseSubject = (k: CaseHeading) => `${k.processName} (Case ${k.number})`;
 
+/** "1 case", "3 cases". */
+const casesCount = (n: number) => (n === 1 ? "1 case" : `${n} cases`);
+
+/**
+ * The summary's parts: its subject says what it holds, so the inbox reads it without opening it
+ * ("Your OfRecord summary: 3 cases with new comments"); each case's section is headed by the case
+ * as a notice names it, with its line beneath when the Record has a title.
+ */
+function digestParts(c: DigestNotice, footer: string[]): NoticeParts {
+  const said = [
+    ...(c.cases.length ? [`${casesCount(c.cases.length)} with new comments`] : []),
+    ...(c.ceilings.length ? ["checks can do more"] : []),
+  ];
+  return {
+    subject: `Your OfRecord summary: ${said.join(" and ")}`,
+    lead: [`Here is what happened in ${c.organizationName} since your last summary.`],
+    facts: [],
+    groups: [
+      ...c.cases.map(({ case: k, lines, link }) => ({
+        title: headingOf(k).title,
+        meta: k.untitled ? undefined : `${k.processName}, Case ${k.number}`,
+        lines,
+        link: { label: `Open Case ${k.number}`, url: link.url },
+      })),
+      ...c.ceilings.map(({ from, to, link }) => ({
+        lines: ceilingLead({ ...c, kind: "checks_ceiling_raised", from, to, link }).slice(0, 1),
+        link: { label: "Open settings", url: link.url },
+      })),
+    ],
+    action: { label: "Open my work", url: c.link.url },
+    footer,
+  };
+}
+
 /** The raised ceiling's lead: what the deployment allows now and before, and what you can do. */
 const ceilingLead = ({ from, to, organizationName }: CeilingNotice) => {
   const now = `This deployment now allows checks up to ${to} in ${organizationName}`;
@@ -176,6 +234,23 @@ const ceilingLead = ({ from, to, organizationName }: CeilingNotice) => {
     "You can set a lower ceiling for the organization in Settings.",
   ];
 };
+
+/** An invitation's parts: from its inviter, or to the administrator an operator's Organization invites. */
+function invitationParts(c: InvitationNotice, footer: string[]): NoticeParts {
+  const invited = `${c.inviterName} invited you to ${c.organizationName}`;
+  return {
+    subject: c.inviterName ? invited : `Join ${c.organizationName} on OfRecord`,
+    lead: c.inviterName
+      ? [`${invited} on OfRecord.`, "Sign in with this email address to join."]
+      : [
+          `You are the administrator of ${c.organizationName} on OfRecord.`,
+          "Sign in with this email address to set it up.",
+        ],
+    facts: [],
+    action: { label: "Sign in", url: c.link.url },
+    footer,
+  };
+}
 
 /**
  * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
@@ -186,21 +261,8 @@ function noticeParts(c: NoticeContent): NoticeParts {
     `Not ${c.recipientName}? Please ignore this email.`,
     `Sent by OfRecord for ${c.organizationName}.`,
   ];
-  if (c.kind === "invited") {
-    const invited = `${c.inviterName} invited you to ${c.organizationName}`;
-    return {
-      subject: c.inviterName ? invited : `Join ${c.organizationName} on OfRecord`,
-      lead: c.inviterName
-        ? [`${invited} on OfRecord.`, "Sign in with this email address to join."]
-        : [
-            `You are the administrator of ${c.organizationName} on OfRecord.`,
-            "Sign in with this email address to set it up.",
-          ],
-      facts: [],
-      action: { label: "Sign in", url: c.link.url },
-      footer,
-    };
-  }
+  if (c.kind === "digest") return digestParts(c, footer);
+  if (c.kind === "invited") return invitationParts(c, footer);
   if (c.kind === "checks_ceiling_raised") {
     return {
       subject: `Checks can do more in ${c.organizationName}`,
@@ -256,6 +318,7 @@ function noticeText(p: NoticeParts): string {
     [...p.lead, p.due?.sentence],
     [...(p.quote?.lines.map((l) => `> ${l}`) ?? []), p.quote?.more],
     [p.heading?.title, p.heading?.started],
+    ...(p.groups ?? []).map((g) => [g.title, g.meta, ...g.lines, g.link.label, g.link.url]),
     p.facts.map((f) => `${f.label}: ${f.value}`),
     p.action ? [p.action.label, p.action.url, p.action.life] : [],
     p.footer,
@@ -321,6 +384,18 @@ const fact = (role: Role, style: string, text: string) =>
   );
 
 /**
+ * A section of the summary: divided from the one above, its title and line, its lines, and its
+ * link as text, so the one button stays the summary's own.
+ */
+const groupHtml = (g: NoticeGroup) =>
+  `<tr><td ${paint(["rule"], "padding:16px 0;border-top:1px solid;")}>${[
+    g.title ? line("text", `${type(18, 26)}font-weight:600;margin-bottom:2px;`, g.title, "h2") : "",
+    g.meta ? line("muted", `${small}margin-bottom:8px;`, g.meta) : "",
+    ...g.lines.map((l) => line("text", `${body}margin-bottom:8px;overflow-wrap:anywhere;`, l)),
+    `<p style="${small}"><a href="${escapeHtml(g.link.url)}" ${paint(["text"], "text-decoration:underline;font-weight:500;")}>${escapeHtml(g.link.label)}</a></p>`,
+  ].join("")}</td></tr>`;
+
+/**
  * The HTML body: Postmark's skeleton (a centred presentation table, the light colours inline)
  * holding the emailed page's order at its width, 576 px, with its 20 px gutter.
  */
@@ -371,8 +446,9 @@ ${p.action.life ? line("muted", small, p.action.life) : ""}`
         : "",
       "0 0 24px",
     ),
+    ...(p.groups ?? []).map(groupHtml),
     section(facts, "0 0 32px"),
-    section(action, "0 0 32px"),
+    section(action, p.groups?.length ? "16px 0 32px" : "0 0 32px"),
     `<tr><td ${paint(["rule"], "padding:24px 0 0;border-top:1px solid;")}>${p.footer.map((l) => line("muted", small, l)).join("")}</td></tr>`,
   ].join("\n");
   const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${escapeHtml(p.subject)}</title><style>${darkStyle}</style>`;

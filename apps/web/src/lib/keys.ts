@@ -61,6 +61,8 @@ export const keys = {
   ],
   /** The Organization's settings, which no list holds. */
   organizationSettings: () => ["organization-settings"] as const,
+  /** The reader's own notification settings, which no list holds. */
+  notificationPreferences: () => ["notification-preferences"] as const,
   /** A version's bytes and its extracted text, which never change, so no event makes them stale. */
   documentFile: (id: string) => ["document-file", id] as const,
   textRendition: (id: string) => ["text-rendition", id] as const,

@@ -10,6 +10,7 @@ import { repairProjections } from "../cases/projections.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, noticeIdOf } from "../testing/harness.ts";
+import { sendDigests } from "./digest.ts";
 import { createNotice, SEND_NOTIFICATION_JOB } from "./index.ts";
 
 const DAY = 24 * 3_600_000;
@@ -38,6 +39,8 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   beforeAll(async () => {
     h = await createHarness();
     processId = (await h.installPurchaseRequest()).processId;
+    // These tests read each notice as sent at once, not held for the daily summary.
+    await h.noticesAtOnce();
   });
   afterAll(async () => {
     await h.close();
@@ -649,6 +652,43 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const sent = await about(kept);
     expect(sent.sent_at).toBeTruthy();
     expect(messageOf(sent)[0]?.text).toContain("> @Avery Admin four.");
+  });
+
+  it("drops a notice of a kind turned off as it is recorded, and one held as the summary tells of it", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Summed" })).case.id;
+    const at = mentionMarkdown(h.people.admin.displayName, h.people.admin.id);
+    const post = (body: string) =>
+      h.run<{ id: string }>("create-comment", "requester", { case_id: caseId, body });
+    const about = async (comment: { id: string }) => {
+      const [n] = (await notices(caseId)).filter((x) => x.detail.comment_id === comment.id);
+      if (!n) throw new Error("no notice about the comment");
+      return n;
+    };
+    await h.run("update-notification-preferences", "admin", { mentioned: "off" });
+    expectDropped(await about(await post(`${at} off.`)), "preference");
+    await h.run("update-notification-preferences", "admin", {
+      mentioned: "daily",
+      time_zone: "UTC",
+    });
+    const held = await post(`${at} held.`);
+    // The next 08:00 UTC, when the hourly run sends the admin's summary.
+    const eight = new Date(h.clock.now());
+    eight.setUTCHours(8, 5, 0, 0);
+    if (eight <= h.clock.now()) eight.setUTCDate(eight.getUTCDate() + 1);
+    h.clock.set(eight);
+    await h.sql("admin", (tx) =>
+      sendDigests.enqueue(
+        tx,
+        { ...adminScope(), now: new Date(eight.getTime() - 3_600_000) },
+        {},
+        {
+          runAt: eight,
+        },
+      ),
+    );
+    await h.drain();
+    expectDropped(await about(held), "digested");
+    await h.noticesAtOnce("admin");
   });
 
   it("has a test above for every reason a notice can be dropped", () => {

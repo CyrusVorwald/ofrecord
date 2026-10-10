@@ -677,6 +677,18 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "get-notification-preferences": {
+    method: "GET",
+    path: "/notification-preferences",
+    pathFields: [],
+    permissions: [],
+  },
+  "update-notification-preferences": {
+    method: "PATCH",
+    path: "/notification-preferences",
+    pathFields: [],
+    permissions: [],
+  },
   "list-views": {
     method: "GET",
     path: "/projects/{project_id}/views",

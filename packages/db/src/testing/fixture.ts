@@ -324,6 +324,17 @@ async function seedLimitedMember(
       ...asLee.base,
     }),
   );
+  // How they hear of replies, theirs alone, as the administrator's choice is the administrator's.
+  await seeding(client, rows, session(lee.actorId), (s) =>
+    s.insert("notification_preferences", {
+      id: uuidv7(),
+      actor_id: lee.actorId,
+      kind: "replied",
+      mode: "off",
+      organization_id: org.id,
+      created_by_actor_id: lee.actorId,
+    }),
+  );
   const other = await seeding(client, rows, session(kit.actorId), (s) =>
     seedCase(s, ctx, actor(kit.actorId), { number: 6 }),
   );
@@ -808,6 +819,14 @@ async function seedOrganization(
       subject_kind: "member",
       subject_id: adminMemberId,
       detail: {},
+      ...base,
+    });
+    // The administrator's own choice for mentions, which only they and the System Actor read.
+    await s.insert("notification_preferences", {
+      id: uuidv7(),
+      actor_id: adminActorId,
+      kind: "mentioned",
+      mode: "immediate",
       ...base,
     });
     const inFlightKeyId = await s.insert("idempotency_keys", {

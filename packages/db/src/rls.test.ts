@@ -867,6 +867,75 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         expect.arrayContaining([theirs, own[0]]),
       );
     });
+
+    it("keeps how a Member hears of notices their own, changed in its mode alone, and shows it to the System Actor", async () => {
+      const { session, actorId, other: kit } = lee();
+      const choice = (kind: string, actor = actorId) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        actor_id: actor,
+        kind,
+        mode: "daily",
+        created_by_actor_id: actorId,
+      });
+      const mine = await as(session).rows<{ id: string }>(
+        "SELECT id FROM notification_preferences WHERE actor_id = $1",
+        [actorId],
+      );
+      expect(mine).toHaveLength(1);
+      const own = [mine[0]?.id];
+      const state = (statement: string) => as(session).state(statement, own);
+      // Only its mode changes, and nothing is deleted, even of their own.
+      expect(
+        await state("UPDATE notification_preferences SET mode = 'immediate' WHERE id = $1"),
+      ).toBeNull();
+      expect(
+        await state("UPDATE notification_preferences SET kind = 'mentioned' WHERE id = $1"),
+      ).toBe("42501");
+      expect(await state("DELETE FROM notification_preferences WHERE id = $1")).toBe("42501");
+      // They add one for another kind, and none in another Member's name.
+      expect(await as(session).insert("notification_preferences", choice("mentioned"))).toBeNull();
+      expect(
+        await as(session).insert(
+          "notification_preferences",
+          choice("mentioned", kit.session.actorId),
+        ),
+      ).toBe("42501");
+      // Nor a kind that is always sent at once.
+      expect(await as(session).insert("notification_preferences", choice("assigned"))).toBe(
+        "23514",
+      );
+      // The administrator's is neither read nor changed by them.
+      const theirs = fx.rows.find(
+        (r) =>
+          r.table === "notification_preferences" &&
+          r.organizationId === fx.B.id &&
+          r.values.actor_id !== actorId,
+      )?.id as string;
+      expect(theirs).toBeDefined();
+      expect(await as(session).ids("notification_preferences")).not.toContain(theirs);
+      const touch = "UPDATE notification_preferences SET mode = 'off' WHERE id = $1";
+      expect((await as(session).query(touch, [theirs])).rowCount).toBe(0);
+      // The System Actor, which records notices and sends the summary, reads every Member's.
+      expect(await as(fx.B.system).ids("notification_preferences")).toEqual(
+        expect.arrayContaining([theirs, own[0]]),
+      );
+    });
+
+    it("lets a Member's time zone change and nothing else of their membership but its standing", async () => {
+      const { session } = lee();
+      const member = fx.rows.find(
+        (r) =>
+          r.table === "members" &&
+          r.organizationId === fx.B.id &&
+          r.values.actor_id === session.actorId,
+      )?.id as string;
+      const state = (statement: string) => as(session).state(statement, [member]);
+      expect(
+        await state("UPDATE members SET time_zone = 'Europe/London' WHERE id = $1"),
+      ).toBeNull();
+      expect(await state("UPDATE members SET email = email WHERE id = $1")).toBe("42501");
+    });
   });
 
   describe("pending uploads", () => {

@@ -5,6 +5,7 @@ import {
   type AssignmentNotice,
   type CeilingNotice,
   type CommentNotice,
+  type DigestNotice,
   type FailureNotice,
   failureSentence,
   type InvitationNotice,
@@ -85,6 +86,30 @@ const ceiling = (extra: Partial<CeilingNotice> = {}): CeilingNotice => ({
   },
   ...extra,
 });
+const signIn = (to: string) =>
+  `https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=${encodeURIComponent(to)}`;
+const digest = (extra: Partial<DigestNotice> = {}): DigestNotice => ({
+  kind: "digest",
+  ...addressed,
+  cases: [
+    {
+      case: onCase,
+      lines: [
+        "Rowan Reviewer mentioned you: @Ada Approver can you check the quote before Friday?",
+        "Riley Requester replied to your comment: The second quote is attached.",
+      ],
+      link: { url: signIn("/projects/purchasing/cases/c1?tab=history#comment-1") },
+    },
+    {
+      case: { ...untitled, number: 14 },
+      lines: ["Avery Admin mentioned you: Please confirm the budget code."],
+      link: { url: signIn("/projects/purchasing/cases/c2?tab=history#comment-2") },
+    },
+  ],
+  ceilings: [{ from: "require", to: "decide", link: { url: signIn("/settings/organization") } }],
+  link: { url: signIn("/work") },
+  ...extra,
+});
 const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
 /** What a raised acknowledgement's addition recorded as its reason (raise.ts). */
 const raised = failureSentence("track the deadline for Approval", 3);
@@ -131,9 +156,12 @@ const notices: Record<string, NoticeContent> = {
   replied: comment("replied", [
     `${"The second quote is lower but ships later. ".repeat(14)}That is all.`,
   ]),
+  digest: digest(),
+  "digest-one-case": digest({ cases: digest().cases.slice(0, 1), ceilings: [] }),
 };
-/** The six distinct shapes of the HTML; every kind's text is committed. */
+/** The seven distinct shapes of the HTML; every kind's text is committed. */
 const htmlShapes = new Set([
+  "digest",
   "assigned",
   "returned-without-reason",
   "job_failed-without-case",
@@ -171,14 +199,22 @@ describe("notice templates", () => {
     it(`says the same in the same order in the text and the HTML of ${name}`, () => {
       const { text, html } = renderNotice(content);
       const about =
-        content.kind === "invited" || content.kind === "checks_ceiling_raised"
+        content.kind === "invited" ||
+        content.kind === "checks_ceiling_raised" ||
+        content.kind === "digest"
           ? undefined
           : content.case;
       const onCaseFacts = about && "facts" in about ? (about as NoticeCase).facts : [];
       const facts = new Map(onCaseFacts.map((f) => [`${f.label}: ${f.value}`, f]));
+      // A summary's section links by its words in the HTML; the text spells out the address.
+      const behindLinks = new Set(
+        content.kind === "digest"
+          ? [...content.cases, ...content.ceilings].map((g) => g.link.url)
+          : [],
+      );
       const expected = text
         .split("\n")
-        .filter(Boolean)
+        .filter((l) => l && !behindLinks.has(l))
         // The text marks a quoted comment's lines as mail quotes; the HTML sets them off by a rule.
         .map((l) => l.replace(/^> /, ""))
         .flatMap((l) => {
@@ -209,6 +245,13 @@ describe("notice templates", () => {
       "Riley Requester invited you to Example",
     );
     expect(renderNotice(ceiling()).subject).toBe("Checks can do more in Example");
+    // The summary says what it holds, so the inbox reads it unopened.
+    expect(renderNotice(digest()).subject).toBe(
+      "Your OfRecord summary: 2 cases with new comments and checks can do more",
+    );
+    expect(renderNotice(notices["digest-one-case"] as NoticeContent).subject).toBe(
+      "Your OfRecord summary: 1 case with new comments",
+    );
     // The operator's new organization invites its administrator from no one.
     expect(renderNotice(invitation({ inviterName: null })).text).toContain(
       "You are the administrator of Example on OfRecord.",

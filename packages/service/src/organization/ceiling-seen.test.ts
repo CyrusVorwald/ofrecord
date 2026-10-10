@@ -23,6 +23,8 @@ describe.skipIf(!hasDatabase())("the notice as a profile raises its ceiling", ()
   beforeAll(async () => {
     h = await createHarness();
     organizationId = h.organization.organizationId;
+    // These tests read each notice as sent at once, not held for the daily summary.
+    await h.noticesAtOnce();
   });
   afterAll(async () => {
     await h.close();

@@ -74,7 +74,14 @@ const WhoamiOutput = z
   .object({
     actor: ActorRef,
     organization: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
-    member: z.object({ id: z.string(), email: z.string() }).nullable(),
+    member: z
+      .object({
+        id: z.string(),
+        email: z.string(),
+        /** The IANA time zone their browser reported; null until one has. */
+        time_zone: z.string().nullable(),
+      })
+      .nullable(),
     channel: z.string(),
     permissions: z.object({
       organization: z.array(z.string()),

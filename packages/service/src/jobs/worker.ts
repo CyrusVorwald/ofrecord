@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { purgeAbandonedUploads } from "../documents/files.ts";
 import { cleanError } from "../errors.ts";
+import { startDigests } from "../notifications/digest.ts";
 import type { FailedJobSubject } from "../notifications/raise.ts";
 import { noticeCeilingChanges } from "../organization/ceiling-seen.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
@@ -94,7 +95,8 @@ export interface Worker {
   /**
    * Reclaims expired leases per kind, deletes old succeeded jobs, expired idempotency keys,
    * sessions, and emailed links, removes expired uploads with the bytes of those never confirmed,
-   * and tells each Organization of a changed profile ceiling (A). One instance at a time.
+   * tells each Organization of a changed profile ceiling (A), and starts the hourly daily-summary
+   * run in each Organization with none waiting. One instance at a time.
    */
   maintenance(): Promise<{
     reclaimed: number;
@@ -104,6 +106,7 @@ export interface Worker {
     magicLinks: number;
     uploads: number;
     ceilings: number;
+    digests: number;
   } | null>;
   start(): void;
   /** Stops claiming and waits for in-flight jobs; never rejects. */
@@ -338,7 +341,14 @@ export function createWorker(options: WorkerOptions): Worker {
       return { reclaimed, deleted, keys: keys.rowCount ?? 0, sessions, magicLinks, uploads };
     });
     const told = (error: unknown) => options.onError?.("worker: ceiling", error);
-    return purged && { ...purged, ceilings: await noticeCeilingChanges(options, told) };
+    const started = (error: unknown) => options.onError?.("worker: digests", error);
+    return (
+      purged && {
+        ...purged,
+        ceilings: await noticeCeilingChanges(options, told),
+        digests: await startDigests(options, options.clock.now(), started),
+      }
+    );
   };
 
   const tick = async () => {

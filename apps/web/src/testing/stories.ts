@@ -100,7 +100,11 @@ export function session(
   return {
     actor: { id: reader.id, kind: "member", display_name: reader.name },
     organization: { id: "0190a000-0000-7000-8000-0000000000ff", name: "Example", slug: "example" },
-    member: { id: "0190a000-0000-7000-8000-0000000000dd", email: "approver@example.com" },
+    member: {
+      id: "0190a000-0000-7000-8000-0000000000dd",
+      email: "approver@example.com",
+      time_zone: "Europe/London",
+    },
     channel: "web",
     permissions,
   };

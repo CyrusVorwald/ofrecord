@@ -271,6 +271,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     update: both(OWN_IN_PROJECT),
   },
   /**
+   * How a Member hears of each kind of notice is theirs alone; the System Actor, which records each
+   * notice and sends the daily summary, reads it to hold or drop a notice.
+   */
+  notification_preferences: {
+    select: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
+    insert: write(OWN_KEY),
+    update: both(OWN_KEY),
+  },
+  /**
    * An emailed link is read with its Assignment, so a command that closes an Assignment revokes
    * its links; it is redeemed by its hash; only the worker deletes, and only expired rows.
    */

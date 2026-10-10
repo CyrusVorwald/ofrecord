@@ -1,0 +1,93 @@
+import type { AtOnceNoticeKind, HeldNoticeKind, NotificationMode } from "@ofrecord/schemas/lists";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { apiFetch } from "./api";
+import { two } from "./format";
+import { keys } from "./keys";
+import type { Session } from "./session";
+
+// Notification settings (docs/client-architecture.md, Settings): how the reader hears of each kind
+// of notice they may change, the kinds always sent at once, and the time zone their daily summary
+// comes by, which the browser reports on the first load that finds none.
+
+export const notificationPreferencesOptions = queryOptions({
+  queryKey: keys.notificationPreferences(),
+  queryFn: ({ signal }) => apiFetch("get-notification-preferences", {}, { signal }),
+});
+
+/** Each kind the reader may change, by what it tells them of. */
+export const heldKindLabels: Record<HeldNoticeKind, { label: string; description: string }> = {
+  mentioned: { label: "Mentions", description: "Someone mentions you in a comment." },
+  replied: { label: "Replies", description: "Someone replies to your comment." },
+  checks_ceiling_raised: {
+    label: "Check ceiling",
+    description: "This deployment lets checks do more in your organization.",
+  },
+};
+
+export const modeLabels: Record<NotificationMode, string> = {
+  immediate: "At once",
+  daily: "Daily summary",
+  off: "Off",
+};
+
+/** The kinds always sent at once, by what they tell the reader of. */
+export const atOnceLabels: Record<AtOnceNoticeKind, string> = {
+  assigned: "Something is waiting on you",
+  reassigned: "Something is reassigned to you",
+  returned: "A case is returned to you",
+  overdue: "Something waiting on you is overdue",
+  resent: "A new link you asked for",
+  invited: "An invitation to join",
+  job_failed: "Something OfRecord could not do for you",
+};
+
+/** Why the kinds above have no setting (principle 5). */
+export const AT_ONCE_REASON =
+  "These ask you to act, and their email carries what you need to act on it, so they always come at once.";
+
+/** When the summary comes: "Each morning at 08:00, Europe/London." */
+export const summaryLine = (zone: string | null, hour: number): string =>
+  `Each morning at ${two(hour)}:00, ${zone ?? "UTC"}.`;
+
+/** The IANA time zone this browser reports, or undefined where it reports none. */
+export function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Every IANA time zone this browser knows, for the reader to choose from, `current` among them. */
+export function timeZones(current: string | null): string[] {
+  const known = Intl.supportedValuesOf("timeZone");
+  return current && !known.includes(current) ? [current, ...known] : known;
+}
+
+/**
+ * Reports the browser's time zone once, for a Member whose zone is not yet known, so the daily
+ * summary comes at 08:00 their time; a soft write of their own, and a failure leaves it for the
+ * next load.
+ */
+export async function reportTimeZone(queryClient: QueryClient, session: Session): Promise<void> {
+  const zone = browserTimeZone();
+  if (!session.member || session.member.time_zone !== null || !zone) return;
+  try {
+    await apiFetch("update-notification-preferences", { time_zone: zone });
+  } catch {
+    return;
+  }
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.session() }),
+    queryClient.invalidateQueries({ queryKey: keys.notificationPreferences() }),
+  ]);
+}
+
+/** Runs `reportTimeZone` once for the session shown. */
+export function useReportTimeZone(queryClient: QueryClient, session: Session): void {
+  const unknown = session.member !== null && session.member.time_zone === null;
+  useEffect(() => {
+    if (unknown) void reportTimeZone(queryClient, session);
+  }, [queryClient, unknown, session]);
+}

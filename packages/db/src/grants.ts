@@ -39,7 +39,7 @@ export const tableGrants = {
   actors: { policy: "actors", update: [], delete: false },
   members: {
     policy: "home",
-    update: ["idp_issuer", "idp_subject", "status"],
+    update: ["idp_issuer", "idp_subject", "status", "time_zone"],
     delete: false,
   },
   roles: { policy: "organization", update: [], delete: false },
@@ -161,6 +161,8 @@ export const tableGrants = {
     update: ["snoozed_until_at", "cleared_at"],
     delete: false,
   },
+  /** `mode`: a Member changes how they hear of one kind of notice (docs/data-model.md, Collaboration). */
+  notification_preferences: { policy: "home", update: ["mode"], delete: false },
   views: {
     policy: "views",
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],

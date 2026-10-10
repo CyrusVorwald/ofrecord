@@ -47,6 +47,7 @@ import { formOperations } from "./forms/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
 import { resendMagicLink } from "./notifications/index.ts";
+import { preferenceOperations } from "./notifications/preferences.ts";
 import { organizationOperations } from "./organization/index.ts";
 import type { MemberInput } from "./organization/writes.ts";
 import { policyOperations } from "./policies/index.ts";
@@ -94,6 +95,7 @@ export const operations = [
   ...documentOperations,
   ...commentOperations,
   ...unreadOperations,
+  ...preferenceOperations,
   ...viewOperations,
   ...auditOperations,
   ...auditPackageOperations,

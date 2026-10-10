@@ -63,6 +63,15 @@ const bindings: Record<string, () => void> = {
   finalStates: same(schemas.finalStates, stored.finalStates),
   historyCommands: same(schemas.historyCommands, stored.commands),
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
+  notificationModes: same(schemas.notificationModes, stored.notificationModes),
+  heldNoticeKinds: same(schemas.heldNoticeKinds, stored.heldNoticeKinds),
+  // Every kind but the summary itself is held or sent at once, never both.
+  atOnceNoticeKinds: () => {
+    within(schemas.atOnceNoticeKinds, stored.notificationKinds)();
+    expect([...schemas.atOnceNoticeKinds, ...schemas.heldNoticeKinds, "digest"].sort()).toEqual(
+      [...stored.notificationKinds].sort(),
+    );
+  },
   outcomeEffects: same(schemas.outcomeEffects, stored.outcomeEffects),
   // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
   permissionNames: same(schemas.permissionNames, builtinRoles.Admin),

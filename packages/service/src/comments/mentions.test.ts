@@ -19,6 +19,8 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
   let h: Harness;
   beforeAll(async () => {
     h = await createHarness();
+    // These tests read each notice as sent at once, not held for the daily summary.
+    await h.noticesAtOnce();
   });
   afterAll(async () => {
     await h.close();

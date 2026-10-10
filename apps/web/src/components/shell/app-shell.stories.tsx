@@ -47,7 +47,8 @@ export const OneProject: Story = {
     const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
     await expect(nav.getByRole("link", { name: "My work" })).toHaveAttribute("href", "/work");
     await expect(nav.queryByText("waiting")).toBeNull();
-    await expect(nav.queryByRole("link", { name: "Settings" })).toBeNull();
+    // A Member always has their own notification settings.
+    await expect(nav.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     // The list opens on its first View, Active.
     await expect(nav.getByRole("link", { name: "Cases" })).toHaveAttribute(
       "href",
@@ -86,7 +87,7 @@ export const WithObjects: Story = {
   play: async ({ canvas }) => {
     const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
     const links = nav.getAllByRole("link").map((l) => l.textContent);
-    await expect(links).toEqual(["My work", "Cases", "Parties", "Purchase requests"]);
+    await expect(links).toEqual(["My work", "Cases", "Parties", "Purchase requests", "Settings"]);
     await expect(nav.getByRole("link", { name: "Parties" })).toHaveAttribute(
       "href",
       "/projects/purchasing/objects/party",

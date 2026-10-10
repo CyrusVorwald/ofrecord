@@ -1,0 +1,127 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import {
+  atOnceNoticeKinds,
+  type HeldNoticeKind,
+  heldNoticeKinds,
+  type NotificationMode,
+} from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/collaboration";
+import { sql } from "drizzle-orm";
+import { asSystem } from "../permissions.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
+import type { Scope } from "../scope.ts";
+import { one, rows, type Tx } from "../session/index.ts";
+import { textArray, uuidArray } from "../sql.ts";
+
+/**
+ * Notification settings (docs/api-surface.md, Notices): how a Member hears of each kind they may
+ * change, as Linear and GitHub let a person choose for mentions and replies. A mention, a reply,
+ * and a raised check ceiling come in the daily summary unless the Member says otherwise; every
+ * other kind is sent at once, since it asks for work or carries an emailed link to act on, and
+ * email approval must keep working (principle 5).
+ */
+
+/** What a kind comes as when the Member has not chosen. */
+const DEFAULT_MODES: Record<HeldNoticeKind, NotificationMode> = {
+  mentioned: "daily",
+  replied: "daily",
+  checks_ceiling_raised: "daily",
+};
+
+/** The hour of the Member's own day the daily summary comes at. */
+export const SUMMARY_HOUR = 8;
+
+/** The time zone a summary is timed by while no browser has reported the Member's. */
+export const UNKNOWN_TIME_ZONE = "UTC";
+
+const isHeldKind = (kind: string): kind is HeldNoticeKind =>
+  (heldNoticeKinds as readonly string[]).includes(kind);
+
+const preferenceKey = (actorId: string, kind: string) => `${actorId}:${kind}`;
+
+/**
+ * How each recipient hears of each notice of a kind they may change, by `preferenceKey`, the
+ * default where they have not chosen; read as the System Actor, since a notice is recorded in the
+ * session of whoever caused it and a Member's settings are their own. No read for the kinds always
+ * sent at once.
+ */
+export async function modesOf(
+  tx: Tx,
+  scope: Scope,
+  notices: readonly { kind: string; actorId: string }[],
+): Promise<(actorId: string, kind: string) => NotificationMode> {
+  const asked = notices.filter((n) => isHeldKind(n.kind));
+  const stored =
+    asked.length === 0
+      ? []
+      : await asSystem(tx, scope, (inner) =>
+          rows<{ actor_id: string; kind: HeldNoticeKind; mode: NotificationMode }>(
+            inner,
+            sql`SELECT actor_id, kind, mode FROM notification_preferences
+                 WHERE actor_id = ANY(${uuidArray([...new Set(asked.map((n) => n.actorId))])})
+                   AND kind = ANY(${textArray([...new Set(asked.map((n) => n.kind))])})`,
+          ),
+        );
+  const chosen = new Map(stored.map((p) => [preferenceKey(p.actor_id, p.kind), p.mode]));
+  return (actorId, kind) =>
+    isHeldKind(kind)
+      ? (chosen.get(preferenceKey(actorId, kind)) ?? DEFAULT_MODES[kind])
+      : "immediate";
+}
+
+/** The caller's settings as `get-notification-preferences` answers them. */
+async function preferencesOf(ctx: OperationContext): Promise<contracts.NotificationPreferences> {
+  const stored = await rows<{ kind: HeldNoticeKind; mode: NotificationMode }>(
+    ctx.tx,
+    sql`SELECT kind, mode FROM notification_preferences WHERE actor_id = ${ctx.actor.id}`,
+  );
+  const member = await one<{ time_zone: string | null }>(
+    ctx.tx,
+    sql`SELECT time_zone FROM members WHERE actor_id = ${ctx.actor.id}`,
+  );
+  const modes = { ...DEFAULT_MODES };
+  for (const p of stored) modes[p.kind] = p.mode;
+  return {
+    ...modes,
+    always_at_once: [...atOnceNoticeKinds],
+    time_zone: member?.time_zone ?? null,
+    summary_hour: SUMMARY_HOUR,
+  };
+}
+
+/** A zone as the runtime names it, so "europe/london" is stored as "Europe/London". */
+const canonicalZone = (zone: string) =>
+  new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+
+const getNotificationPreferences = implement(contracts.getNotificationPreferences, {
+  scope: "organization",
+  handler: (ctx) => preferencesOf(ctx),
+});
+
+/**
+ * A soft write of the caller's own: each kind named is stored as chosen, a default included, so a
+ * later change of the default leaves a choice made alone; the time zone is the caller's Member's.
+ */
+const updateNotificationPreferences = implement(contracts.updateNotificationPreferences, {
+  scope: "organization",
+  async handler(ctx, input) {
+    const me = ctx.actor.id;
+    for (const kind of heldNoticeKinds) {
+      const mode = input[kind];
+      if (!mode) continue;
+      await ctx.tx.execute(
+        sql`INSERT INTO notification_preferences (id, organization_id, actor_id, kind, mode, created_at, created_by_actor_id)
+            VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${me}, ${kind}, ${mode}, ${ctx.now}, ${me})
+            ON CONFLICT (organization_id, actor_id, kind) DO UPDATE SET mode = EXCLUDED.mode`,
+      );
+    }
+    if (input.time_zone) {
+      await ctx.tx.execute(
+        sql`UPDATE members SET time_zone = ${canonicalZone(input.time_zone)} WHERE actor_id = ${me}`,
+      );
+    }
+    return preferencesOf(ctx);
+  },
+});
+
+export const preferenceOperations = [getNotificationPreferences, updateNotificationPreferences];

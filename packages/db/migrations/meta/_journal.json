@@ -330,6 +330,13 @@
       "when": 1791651204786,
       "tag": "0046_assignment_snoozes",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1791653948386,
+      "tag": "0047_notification_preferences",
+      "breakpoints": true
     }
   ]
 }

@@ -200,6 +200,11 @@ export const members = pgTable(
     idpIssuer: text("idp_issuer").notNull(),
     idpSubject: text("idp_subject").notNull(),
     status: text("status", { enum: memberStatuses }).notNull().default("invited"),
+    /**
+     * The Member's IANA time zone, as their browser reports it, by which the daily summary comes at
+     * 08:00 their time; null until a browser reports one, read as UTC.
+     */
+    timeZone: text("time_zone"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -210,6 +215,7 @@ export const members = pgTable(
       ...c.scoped(),
       c.actor(t.actorId),
       c.oneOf(t.status, memberStatuses),
+      c.check("time_zone", sql`length(${t.timeZone}) between 1 and 64`),
       c.unique(t.actorId),
       unique("members_organization_id_idp_unique").on(t.organizationId, t.idpIssuer, t.idpSubject),
     ];
