@@ -6294,6 +6294,7 @@
               "type-not-needed",
               "unknown-attribute",
               "unknown-decision",
+              "unknown-object",
               "unknown-outcome",
               "unknown-requirement",
               "upload-confirmed",
@@ -25285,7 +25286,8 @@
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "blocking-findings",
-          "project-archived"
+          "project-archived",
+          "unknown-object"
         ],
         "x-ofrecord-tier": 2
       }

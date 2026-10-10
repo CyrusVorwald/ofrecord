@@ -28,7 +28,7 @@ import { ensureRole } from "../organization/writes.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
 import { asSystem, ensureCheckActor } from "../permissions.ts";
 import { ensurePolicy } from "../policies/index.ts";
-import { attributeRowColumns, ensureObject } from "../records/index.ts";
+import { attributeRowColumns, ensureObject, type ObjectSeed } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -406,6 +406,29 @@ async function insertProcess(
 }
 
 /**
+ * A seed reference names its Object by slug, the Project's before the Organization's
+ * (docs/data-model.md, Attribute types).
+ */
+async function resolveSeed(ctx: OperationContext, projectId: string, seed: ObjectSeed) {
+  const attributes: ObjectSeed["attributes"] = [];
+  for (const { objectSlug, ...a } of seed.attributes) {
+    if (objectSlug === undefined) {
+      attributes.push(a);
+      continue;
+    }
+    const target = await one<{ id: string }>(
+      ctx.tx,
+      sql`SELECT id FROM objects WHERE slug = ${objectSlug}
+           AND (project_id IS NULL OR project_id = ${projectId}) ORDER BY project_id NULLS LAST LIMIT 1`,
+    );
+    if (!target)
+      throw refused({ code: "unknown-object", message: `No object has the slug ${objectSlug}.` });
+    attributes.push({ ...a, config: { ...a.config, object_id: target.id } });
+  }
+  return { ...seed, attributes };
+}
+
+/**
  * Installs a Template: each part through the module that owns it, reusing a part the Project or
  * the Organization already has, then the Process and its first version.
  */
@@ -417,7 +440,7 @@ async function installTemplate(ctx: OperationContext, projectId: string, t: Temp
     await ensureRole(ctx.tx, scopeOf(ctx), name, permissions);
   for (const d of t.documentTypes) await ensureDocumentType(ctx, d);
   for (const p of t.policies) await ensurePolicy(ctx, p);
-  const objectId = await ensureObject(ctx, projectId, t.object);
+  const objectId = await ensureObject(ctx, projectId, await resolveSeed(ctx, projectId, t.object));
   const formId = await ensureForm(ctx, projectId, t.form);
   // Installed means saved from this template, as `list-templates` counts it; another Process with
   // the slug is refused at it below.

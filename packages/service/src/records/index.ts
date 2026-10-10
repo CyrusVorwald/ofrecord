@@ -348,6 +348,8 @@ export interface ObjectSeed {
     type: AttributeTypeName;
     required?: boolean;
     config?: Record<string, unknown>;
+    /** A record reference's Object by slug, which install resolves to `config.object_id`. */
+    objectSlug?: string;
   }[];
 }
 
