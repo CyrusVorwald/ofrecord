@@ -25,6 +25,16 @@ vi.mock("node:worker_threads", async (importOriginal) => {
   return { ...actual, Worker: CountedWorker };
 });
 
+/*
+ * Every PDF is read in a fresh thread that compiles pdf.js (about 2 MB of JavaScript) before it
+ * parses: the isolation the adapter exists for. That takes about a tenth of a second on a quiet
+ * machine, but CI runs every package's tests at once on a shared runner, where one PDF has taken
+ * over four seconds. The tests below read at most three PDFs one after another, so each gets 30
+ * seconds rather than vitest's five. The canvas warning pdf.js prints on import is not a slower
+ * path: the canvas is only for rendering, which text extraction never does.
+ */
+vi.setConfig({ testTimeout: 30_000 });
+
 documentProcessingContract("local", async () => localDocumentProcessing());
 
 const pdf = (pages: string[][]) => ({
@@ -84,10 +94,10 @@ describe("local document processing", () => {
     threads.peak = 0;
     const before = threads.started;
     const answers = await Promise.all(
-      Array.from({ length: 6 }, (_, i) => processing.extractText(pdf([[`Page ${i}`]]))),
+      Array.from({ length: 3 }, (_, i) => processing.extractText(pdf([[`Page ${i}`]]))),
     );
-    expect(answers).toEqual(Array.from({ length: 6 }, (_, i) => ({ text: `Page ${i}` })));
-    expect(threads.started - before).toBe(6);
+    expect(answers).toEqual(Array.from({ length: 3 }, (_, i) => ({ text: `Page ${i}` })));
+    expect(threads.started - before).toBe(3);
     expect(threads.peak).toBeLessThanOrEqual(2);
     expect(threads.peak).toBeGreaterThan(0);
   });
@@ -118,16 +128,16 @@ describe("local document processing", () => {
       return { body, contentType: "application/pdf" };
     };
     const answers = await Promise.all(
-      Array.from({ length: 6 }, (_, i) => processing.extractText(counted(i))),
+      Array.from({ length: 3 }, (_, i) => processing.extractText(counted(i))),
     );
-    expect(answers).toEqual(Array.from({ length: 6 }, (_, i) => ({ text: `Held ${i}` })));
+    expect(answers).toEqual(Array.from({ length: 3 }, (_, i) => ({ text: `Held ${i}` })));
     expect(peak).toBe(2);
   });
 
   it("takes the limit as an option, and a body that fails gives its turn back", async () => {
     const processing = localDocumentProcessing({ maxConcurrentPdfs: 1 });
     threads.peak = 0;
-    await Promise.all([1, 2, 3].map((i) => processing.extractText(pdf([[`One ${i}`]]))));
+    await Promise.all([1, 2].map((i) => processing.extractText(pdf([[`One ${i}`]]))));
     expect(threads.peak).toBe(1);
     const failing = new ReadableStream<Uint8Array>({
       pull() {

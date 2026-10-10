@@ -122,13 +122,26 @@ describe("the comment markdown", () => {
   });
 
   it("reads a long run of markers in linear time", () => {
-    // The best of three, so a busy machine does not fail it; a quadratic rule takes hundreds.
-    const times = [1, 2, 3].map(() => {
+    // A wall-clock limit fails on a busy shared runner, so this compares the parser with itself:
+    // eight times the markers take about eight times as long when the rule is linear, and
+    // sixty-four times as long when it is quadratic. The sizes are timed in turn, the fastest of
+    // several kept, so a stall on the runner slows both or is discarded; the limit of 24 sits
+    // between the two growth rates with room for noise on either side.
+    const small = "*a".repeat(4000);
+    const large = "*a".repeat(32_000);
+    const time = (body: string) => {
       const started = performance.now();
-      commentTree("*a".repeat(5000));
+      commentTree(body);
       return performance.now() - started;
-    });
-    expect(Math.min(...times)).toBeLessThan(50);
+    };
+    time(large); // warm the parser so compilation is not counted against the first size
+    let fastestSmall = Number.POSITIVE_INFINITY;
+    let fastestLarge = Number.POSITIVE_INFINITY;
+    for (let round = 0; round < 7; round += 1) {
+      fastestSmall = Math.min(fastestSmall, time(small));
+      fastestLarge = Math.min(fastestLarge, time(large));
+    }
+    expect(fastestLarge / fastestSmall).toBeLessThan(24);
   });
 
   it("reads as plain text, a line each, for a notice", () => {

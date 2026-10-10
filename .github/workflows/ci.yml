@@ -19,7 +19,9 @@ env:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The service and web suites alone run about fifteen minutes side by side on a hosted runner,
+    # and setup takes three more; at twenty the job finished with seconds to spare or was cut off.
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16

@@ -223,10 +223,15 @@ function gapSaying(
  * break its hit policy; under `first`, each rule no case reaches; the first ten gaps no rule covers. Input by input, it keeps the rules
  * that still match, one branch for each stretch of neighbouring values that leave the same rules,
  * as Calvanese and colleagues merge them; a stretch none matches is a gap whatever the inputs after
- * it hold, and the first rule left after the last input is reached. Past `SWEEP_LIMIT` values
- * tried, every rule is taken as reached.
+ * it hold, and the first rule left after the last input is reached. Past `limit` values tried,
+ * every rule is taken as reached; it is `SWEEP_LIMIT` but in a test, which proves the stop on a
+ * table small enough to walk quickly.
  */
-export function tableRuleFindings(t: RuleTable, references: References): Finding[] {
+export function tableRuleFindings(
+  t: RuleTable,
+  references: References,
+  limit = SWEEP_LIMIT,
+): Finding[] {
   const values = sweepBySlug(tableCells(t), references);
   const gap = gapSaying(t, references, values);
   const reached = new Set<number>();
@@ -240,7 +245,7 @@ export function tableRuleFindings(t: RuleTable, references: References): Finding
   // With no gap left to name, a branch matters only for a rule not yet reached, and two branches
   // with the same rules left at the same input end alike.
   const settled = (j: number, active: number[]): boolean => {
-    if (tried > SWEEP_LIMIT) return true;
+    if (tried > limit) return true;
     if (gap && gaps.size < 10) return false;
     if (t.hit !== "first" || active.every((k) => reached.has(k))) return true;
     const key = `${j}:${active}`;
@@ -286,7 +291,7 @@ export function tableRuleFindings(t: RuleTable, references: References): Finding
         t.rules.filter((rule) => rule.when[j] !== "-" && !Array.isArray(rule.when[j])).length < 2),
   );
   const unreached =
-    t.hit === "first" && sure && tried <= SWEEP_LIMIT
+    t.hit === "first" && sure && tried <= limit
       ? t.rules.flatMap((_, i) => (reached.has(i) ? [] : [findings.ruleUnreachable(t.name, i + 1)]))
       : [];
   return [

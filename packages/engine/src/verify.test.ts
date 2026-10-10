@@ -8,6 +8,7 @@ import type {
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { attributeUses, definitionSentences } from "./definition-sentences.ts";
+import { findings } from "./findings.ts";
 import {
   purchaseRequest,
   references,
@@ -17,6 +18,7 @@ import {
 import { largeOrNew, vendorRisk, withTable } from "./fixtures/tables.ts";
 import { refusals } from "./refusals.ts";
 import { memberKey, verify, verifyRequirement } from "./verify.ts";
+import { tableRuleFindings } from "./verify-rules.ts";
 
 const messages = (definition: ProcessDefinition, code: string) =>
   verify(definition, references)
@@ -1119,7 +1121,10 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     expect(found(twice, "rule-unreachable")).toEqual([]);
   });
 
-  it("a table of six inputs and fifty rules stops at the limit and refuses nothing past it", () => {
+  it("a table's walk stops at its limit and refuses nothing past it", () => {
+    // Walking a table to the real limit of 100,000 values takes a fifth of a second alone and over
+    // thirty seconds under mutation testing's instrumentation on a shared runner, so the stop is
+    // proved at smaller limits passed in, on tables each walk of which takes milliseconds.
     const slugs = ["x0", "x1", "x2", "x3", "x4", "x5"];
     const wide = {
       ...refs,
@@ -1128,50 +1133,53 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
         ...slugs.map((slug) => ({ slug, name: slug, type: "number" as const })),
       ],
     };
+    const inputs = slugs.map((attribute) => ({ attribute }));
+    const otherwise = { when: slugs.map((): UnaryTests => "-"), result: "low" };
     // Each rule tests one of the first five inputs against its own bound and the last by equality.
-    const rules = Array.from({ length: 50 }, (_, r) => ({
-      when: slugs.map((_, j): UnaryTests => {
-        if (j === 5) return [r];
-        return j === r % 5 ? [{ op: ">=", value: r * 10 }] : "-";
-      }),
-      result: "high",
-    }));
-    const table = (hit: RuleTable["hit"], more: RuleTable["rules"]) =>
-      withTable({
-        hit,
-        output: { name: "Risk" },
-        inputs: slugs.map((attribute) => ({ attribute })),
-        rules: [...rules, ...more],
-      });
-    // Rule 51 repeats rule 1, so a walk that finished would refuse it.
-    const shadowed = table("first", [
-      rules[0] as RuleTable["rules"][number],
-      { when: slugs.map(() => "-"), result: "low" },
-    ]);
-    // Every rule tests every input against bounds that rise, so rule 1 takes every case of rules 2
-    // to 50, which the walk finds within the limit by taking branches that leave the same rules once.
-    const rising = Array.from({ length: 50 }, (_, r) => ({
+    const rules = (count: number) =>
+      Array.from({ length: count }, (_, r) => ({
+        when: slugs.map((_, j): UnaryTests => {
+          if (j === 5) return [r];
+          return j === r % 5 ? [{ op: ">=", value: r * 10 }] : "-";
+        }),
+        result: "high",
+      }));
+    // Rule 11 repeats rule 1, so the walk refuses it once it finishes, and refuses nothing when it
+    // stops at its limit first.
+    const ten = rules(10);
+    const shadowed: RuleTable = {
+      ...vendorRisk,
+      hit: "first",
+      output: { name: "Risk" },
+      inputs,
+      rules: [...ten, ten[0] as RuleTable["rules"][number], otherwise],
+    };
+    const unreachable = (limit?: number) =>
+      tableRuleFindings(shadowed, wide, limit).filter((f) => f.code === "rule-unreachable");
+    expect(unreachable()).toEqual([findings.ruleUnreachable(shadowed.name, 11)]);
+    expect(unreachable(1000)).toEqual([]);
+    // Fifty rules leave more than ten gaps; a walk stopped early names only those it found.
+    const gapped: RuleTable = { ...shadowed, hit: "unique", rules: rules(50) };
+    const gaps = (limit?: number) =>
+      tableRuleFindings(gapped, wide, limit).filter((f) => f.code === "rule-gap").length;
+    expect(gaps()).toBe(10);
+    expect(gaps(200)).toBeGreaterThan(0);
+    expect(gaps(200)).toBeLessThan(10);
+    const report = verify(withTable(gapped), wide);
+    expect(report.blocking).toBe(false);
+    expect(report.findings.filter((f) => f.code === "rule-gap")).toHaveLength(10);
+    // Every rule tests every input against bounds that rise, so rule 1 takes every case of the
+    // rules after it. Six inputs of twenty bounds each are far more combinations than the limit,
+    // so the walk finds this within it only by taking branches that leave the same rules once.
+    const rising = Array.from({ length: 20 }, (_, r) => ({
       when: slugs.map((_, j): UnaryTests => [{ op: ">=", value: (r + 1) * 10 + j }]),
       result: "high",
     }));
-    const covered = withTable({
-      inputs: slugs.map((attribute) => ({ attribute })),
-      output: { name: "Risk" },
-      rules: [...rising, { when: slugs.map(() => "-"), result: "low" }],
-    });
+    const covered = withTable({ inputs, output: { name: "Risk" }, rules: [...rising, otherwise] });
     expect(
       verify(covered, wide).findings.filter((f) => f.code === "rule-unreachable"),
-    ).toHaveLength(49);
-    for (const [d, gaps] of [
-      [shadowed, 0],
-      [table("unique", []), 10],
-    ] as const) {
-      const report = verify(d, wide);
-      expect(report.blocking).toBe(false);
-      expect(report.findings.filter((f) => f.code === "rule-gap")).toHaveLength(gaps);
-    }
-    // The walk takes a fifth of a second alone; a loaded machine gets room before the limit's proof fails.
-  }, 30_000);
+    ).toHaveLength(19);
+  });
 
   it("a gap is named with its first combinations", () => {
     const gaps = (patch: Partial<RuleTable>) =>
