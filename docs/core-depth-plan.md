@@ -1,6 +1,6 @@
 # Core depth plan
 
-The slice deepens the engine and the Case model for Phase 2: deadlines from a fact, escalation, applicability composition and rule tables, vetoes and their override, `strict`, claim, `reopen-case`, `requires.forms`, Conditions, delegation, and two reads across Cases. It adds no port, adapter, or service; its new tables are `delegations` and `audit_package_cases`. The slice is done when every acceptance row below passes and packages C0 to C7b have landed. What it leaves is listed at the end, each item with what brings it forward.
+The slice deepens the engine and the Case model for Phase 2: deadlines from a fact, escalation, applicability composition and rule tables, vetoes and their override, `strict`, claim, `reopen-case`, `requires.forms`, Conditions, delegation, and two reads across Cases. It adds no port, adapter, or service; its new tables are `delegations` and `audit_package_cases`. Every acceptance row below passes and every package has landed, C5 last on 2026-10-10, so the slice is complete; what it leaves is listed at the end, each item with what brings it forward.
 
 Like the other specifications, this plan capitalizes the terms the glossary defines; every sentence quoted as the product's follows "How the product writes".
 
@@ -196,6 +196,8 @@ OPEN_QUESTIONS candidates: whether a later supersession of a cited Decision affe
 ## Order
 
 C0 first. Then C1, C4, and C7a in parallel; they share `writing.test.ts`, `definition-sentences.ts`, `persist.ts`, `load-state.ts`, and `health.ts`, in different functions, and each rebases on the one before. Then C3, C2a (which reuses C1's `dates.ts`), and C7b. Then C6, after C1 and C3, since all three change who may decide, `decideRefusal`, and the "why you may act" sentence; and C2b beside it, which must land in the release. Then C5, after C3, since both widen `outcomeEffects`. The first usable cut is after C1 and C3: fact deadlines, escalation, vetoes, and claim on the purchase request.
+
+As it ran: C0; C7a, C4, and C1 landed in that order after a parallel build (C1's rebase onto C4 resolved 22 conflicts); then C7b, C2a, and C3; then C2b and C6; then C5. Each package was built from a brief, reviewed twice, fixed subtractively, and verified on the merged tree before landing. The reviews changed the plan in five places, each recorded in the spec and in `DECISIONS.md`: a reopened Case ends again when a command settles it; the overlap and conflict refusals moved from C2b into C2a, so a run-time no-result means no rule matched and C2b became required; a Return cannot name a vetoed Requirement; a person holds one place on a Requirement whether they decide for themselves or for another; a Condition is withdrawn while the Requirement it was set on does not apply, and its verifier is never its submitter.
 
 Working loop: each package follows `CLAUDE.md`: a plan naming the spec sections it implements and the tests that prove it, the build with its tests, and a review against the spec, in its own worktree, landing as one commit fast-forwarded to main.
 
