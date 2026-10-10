@@ -236,6 +236,8 @@ test("Open case from the pane, then Back, returns to the row chosen", async ({
   await expect(page).toHaveURL(
     `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
   );
+  // The address changes before the case page is drawn; Back only returns once the list is left.
+  await expect(page.getByRole("region", { name: "Waiting on you" })).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
   await expect(row).toBeFocused();

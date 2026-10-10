@@ -8,7 +8,7 @@ const coverage = "src/registry-coverage.test.ts";
  * project in a later group. A `--sequence` flag replaces each project's sequence, group order
  * included; the differing worker counts then make Vitest refuse the run rather than mix the groups.
  * The longest scenarios, a case list paged thirty times or a submission held four ways, take eight
- * seconds on a ten-core laptop and forty on CI's four-core runner, so CI gives each test and hook
+ * seconds on a ten-core laptop and forty on CI's runner, so CI gives each test and hook
  * ninety seconds.
  */
 const timeout = process.env.CI ? 90_000 : 30_000;
