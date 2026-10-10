@@ -6,6 +6,7 @@ import {
   type Requirement,
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import { normalizeRequirement } from "../definition.ts";
 import { consequence, difference } from "../difference.ts";
 import { evaluate } from "../evaluate/index.ts";
 import { check, checkActor, withChecks } from "../fixtures/checks.ts";
@@ -1410,7 +1411,10 @@ describe("tightened", () => {
         false,
       ],
     ];
-    expect(cases.map(([prior, next]) => tightened(prior, next))).toEqual(cases.map((c) => c[2]));
+    const spec = (r: Requirement) => normalizeRequirement(r, purchaseRequest);
+    expect(cases.map(([prior, next]) => tightened(spec(prior), spec(next)))).toEqual(
+      cases.map((c) => c[2]),
+    );
   });
 });
 

@@ -1,13 +1,15 @@
 import type {
   Action,
+  Applicability,
   DecisionRef,
   OutcomeEffect,
   RequirementEvaluation,
+  RuleTable,
   Stage,
   StageEvaluation,
 } from "@ofrecord/schemas";
-import { DAY_MS, parseDay } from "../dates.ts";
-import { needsRationale } from "../definition.ts";
+import { DAY_MS, dayOf, isDateLiteral, parseDay } from "../dates.ts";
+import { needsRationale, reading } from "../definition.ts";
 import { deadlineWords } from "../definition-sentences.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { CaseState, Decision } from "../state.ts";
@@ -16,15 +18,16 @@ import {
   byCodeUnit,
   capitalize,
   count,
-  describeTests,
+  describeApplicability,
   formatDate,
   joinNames,
   renderLiteral,
   stop,
+  tableNames,
   theMilestone,
 } from "../text.ts";
 import { askedOf } from "./actions.ts";
-import { factOf, matchesTests } from "./applicability.ts";
+import { factOf, literalsOf, settling, tableResult } from "./applicability.ts";
 import { satisfyingDecisions, type Trigger } from "./decisions.ts";
 import { evidenceLabel, the } from "./evidence.ts";
 import {
@@ -72,7 +75,8 @@ export function whyRequired(
   reader?: string,
 ): string {
   const name = a.spec.name;
-  const { inForce, missing } = policiesInForce(state, a.spec.cites ?? [], now);
+  const cites = [...(a.spec.cites ?? []), ...a.spec.tables.flatMap((t) => t.cites ?? [])];
+  const { inForce, missing } = policiesInForce(state, [...new Set(cites)], now);
   const policyNames = [
     ...inForce.map((p) => p.name),
     ...missing.map((m) => `${m} (no version in force today)`),
@@ -81,24 +85,71 @@ export function whyRequired(
   if (a.removedBy) {
     return `${name} was removed by ${actorName(state.names.actors, a.removedBy.by, reader)} on ${formatDate(a.removedBy.at)}${a.removedBy.reason ? `: ${stop(a.removedBy.reason)}` : "."}`;
   }
-  const tests = a.matchedTests;
-  if (tests.length === 0) {
+  const when = a.spec.appliesWhen;
+  if (!when) {
     const added =
       a.addedBy && !a.addedBy.byMigration
         ? `${name} was added by ${actorName(state.names.actors, a.addedBy.by, reader)} on ${formatDate(a.addedBy.at)}${a.addedBy.reason ? `: ${stop(a.addedBy.reason)}` : "."}`
         : `${name} applies to every case${under}.`;
     return a.spec.description ? `${added} ${a.spec.description}` : added;
   }
-  const rule = joinNames(
-    tests.map((t) => describeTests(nameOrId(state.names.attributes, t.attribute), t.is)),
-  );
-  const fact = (t: (typeof tests)[number]) =>
-    `${nameOrId(state.names.attributes, t.attribute)} is ${renderLiteral(factOf(state.facts, t.attribute))}`;
-  if (!a.applies) {
-    const failing = tests.filter((t) => !matchesTests(factOf(state.facts, t.attribute), t.is));
-    return `${name} does not apply because ${joinNames(failing.map(fact))}. It applies only when ${rule}.`;
-  }
-  return `${name} applies when ${rule}${under}. ${joinNames(tests.map(fact))}.`;
+  return applicabilitySentence(a, when, state, under);
+}
+
+/** Why a Requirement with `appliesWhen` applies or not: the rule, the facts that settle it, and what each table it reads gave. */
+function applicabilitySentence(
+  a: RequirementAnalysis,
+  when: Applicability,
+  state: CaseState,
+  under: string,
+): string {
+  const name = a.spec.name;
+  const rule = describeApplicability(when, {
+    attributes: state.names.attributes,
+    tables: tableNames(a.spec.tables),
+  });
+  const tests = settling(when, state.facts, a.spec.tables);
+  const { tables: read, reads } = reading(tests, a.spec.tables);
+  // A fact a test or a rule compares with a day is said as its day.
+  const dated = (slug: string) =>
+    [
+      ...tests.flatMap((x) => ("attribute" in x && x.attribute === slug ? [x.is] : [])),
+      ...read.flatMap((t) =>
+        t.rules.flatMap((r) => r.when.filter((_, j) => t.inputs[j]?.attribute === slug)),
+      ),
+    ].some((is) => literalsOf(is).some(isDateLiteral));
+  const facts = reads.map((slug) => {
+    const fact = factOf(state.facts, slug);
+    const day = dated(slug) ? dayOf(fact) : undefined;
+    return `${nameOrId(state.names.attributes, slug)} is ${day === undefined ? renderLiteral(fact) : formatDate(new Date(day))}`;
+  });
+  const rules = read.flatMap((t) => ruleSentences(t, state)).join(" ");
+  const said = a.applies
+    ? `${name} applies when ${rule}${under}. ${joinNames(facts)}.`
+    : `${name} does not apply because ${joinNames(facts)}. It applies only when ${rule}.`;
+  return rules ? `${said} ${rules}` : said;
+}
+
+/**
+ * What a rule table gave, for "why this is required": its result and the rules that gave it, each
+ * with its reason; the otherwise when none matched; or why it has no result.
+ */
+function ruleSentences(t: RuleTable, state: CaseState): string[] {
+  const { result, rules } = tableResult(t, state.facts);
+  const numbers = joinNames(rules.map((i) => String(i + 1)));
+  if (result === undefined)
+    return [
+      `${t.name} has no result: rules ${numbers} match${t.hit === "any" ? " with different results" : ", and only one may"}.`,
+    ];
+  if (rules.length === 0)
+    return [`No rule of ${t.name} matched, so it is ${renderLiteral(result)}.`];
+  const gave = Array.isArray(result)
+    ? joinNames(result.map(renderLiteral)) || "not set"
+    : renderLiteral(result);
+  return [
+    `${t.name} is ${gave}: ${rules.length > 1 ? "rules" : "rule"} ${numbers} matched.`,
+    ...rules.flatMap((i) => (t.rules[i]?.reason ? [stop(t.rules[i].reason)] : [])),
+  ];
 }
 
 /** "The quote changed after Sam Lee decided Budget review on 1 May 2026." */

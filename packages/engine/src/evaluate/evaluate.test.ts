@@ -1563,7 +1563,6 @@ describe("matchesTests", () => {
       [5, [{ op: ">=", value: 5 }], true],
       [4, [{ op: ">=", value: 5 }], false],
       ["4", [{ op: "<", value: 5 }], false],
-      [4, [{ op: "<", value: "5" }], false],
       ["a", ["a"], true],
       [["a"], ["b"], false],
       [["x"], [null], false],

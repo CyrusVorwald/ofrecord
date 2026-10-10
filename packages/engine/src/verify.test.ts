@@ -1,4 +1,11 @@
-import type { ProcessDefinition, Requirement, Test } from "@ofrecord/schemas";
+import type {
+  Applicability,
+  ProcessDefinition,
+  Requirement,
+  RuleTable,
+  Test,
+  UnaryTests,
+} from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { attributeUses, definitionSentences } from "./definition-sentences.ts";
 import {
@@ -7,6 +14,7 @@ import {
   withMilestone,
   withRequirement,
 } from "./fixtures/purchase-request.ts";
+import { largeOrNew, vendorRisk, withTable } from "./fixtures/tables.ts";
 import { refusals } from "./refusals.ts";
 import { memberKey, verify, verifyRequirement } from "./verify.ts";
 
@@ -515,11 +523,11 @@ describe("verify", () => {
     expect(
       messages(
         withRequirement("legal", {
-          appliesWhen: { all: [when("vendor", [{ op: ">", value: "A" }])] },
+          appliesWhen: { all: [when("vendor", [{ op: ">", value: 1 }])] },
         }),
         "test-type-mismatch",
       ),
-    ).toEqual(["Legal review compares Vendor with text, which it is not."]);
+    ).toEqual(["Legal review compares Vendor with a number, which it is not."]);
     expect(
       messages(
         withRequirement("legal", { appliesWhen: { all: [when("urgent", [1])] } }),
@@ -548,11 +556,11 @@ describe("verify", () => {
     expect(
       messages(
         withRequirement("legal", {
-          appliesWhen: { all: [when("vendor", ["Acme", { op: ">", value: "B" }])] },
+          appliesWhen: { all: [when("vendor", ["Acme", { op: ">", value: 2 }])] },
         }),
         "test-type-mismatch",
       ),
-    ).toEqual(["Legal review compares Vendor with text, which it is not."]);
+    ).toEqual(["Legal review compares Vendor with a number, which it is not."]);
   });
 
   it("applicability-explained without policies and with lists", () => {
@@ -780,5 +788,229 @@ describe("attributeUses", () => {
     expect(refusals.attributeInUse("Vendor", [], ["Purchase request"]).message).toBe(
       "The form Purchase request sets Vendor. Remove it there to archive Vendor.",
     );
+  });
+});
+
+describe("applicability composition, ranges, dates, and rule tables", () => {
+  const refs = {
+    ...references,
+    attributes: [
+      ...references.attributes,
+      { slug: "start", name: "Start date", type: "date" as const },
+      { slug: "seen", name: "Seen at", type: "timestamp" as const },
+    ],
+  };
+  const found = (definition: ProcessDefinition, code: string) =>
+    verify(definition, refs)
+      .findings.filter((f) => f.code === code)
+      .map((f) => [f.level, f.message]);
+  const applying = (appliesWhen: Applicability) => withRequirement("legal", { appliesWhen });
+  const day = { date: "2026-05-01" };
+
+  it("unknown-reference reaches a table, its inputs, and its policies", () => {
+    expect(found(withTable({}, { table: "tiers", is: ["high"] }), "unknown-reference")).toEqual([
+      ["blocking", "Legal review refers to tiers, which does not exist."],
+    ]);
+    const missing = withTable({
+      inputs: [{ attribute: "amount" }, { attribute: "region" }],
+      cites: ["procurement-policy", "risk-policy"],
+    });
+    expect(found(missing, "unknown-reference")).toEqual([
+      ["blocking", "Vendor risk refers to risk-policy, which does not exist."],
+      ["blocking", "Vendor risk refers to region, which does not exist."],
+    ]);
+    expect(
+      found(
+        applying({ any: [largeOrNew, { not: { all: [{ attribute: "x", is: "-" }] } }] }),
+        "unknown-reference",
+      ),
+    ).toEqual([["blocking", "Legal review refers to x, which does not exist."]]);
+    expect(verify(withTable(), refs).blocking).toBe(false);
+  });
+
+  it("test-type-mismatch for dates and ranges, in tests and in a table's rules", () => {
+    expect(
+      found(applying({ all: [{ attribute: "amount", is: [day] }] }), "test-type-mismatch"),
+    ).toEqual([["blocking", "Legal review compares Amount with a date, which it is not."]]);
+    expect(
+      found(
+        applying({ any: [{ all: [{ attribute: "vendor", is: [{ from: 1, to: 2 }] }] }] }),
+        "test-type-mismatch",
+      ),
+    ).toEqual([["blocking", "Legal review compares Vendor with a number, which it is not."]]);
+    expect(
+      found(applying({ all: [{ attribute: "start", is: [5] }] }), "test-type-mismatch"),
+    ).toEqual([["blocking", "Legal review compares Start date with a number, which it is not."]]);
+    expect(
+      found(applying({ all: [{ attribute: "vendor", is: [day] }] }), "test-type-mismatch"),
+    ).toEqual([["blocking", "Legal review compares Vendor with a date, which it is not."]]);
+    // A table test's values are of a type the table gives, its results and otherwise.
+    const tested = (is: UnaryTests) =>
+      found(withTable({}, { table: "risk", is }), "test-type-mismatch");
+    for (const is of [[5], [{ op: ">", value: 1 }]] as UnaryTests[])
+      expect(tested(is)).toEqual([
+        ["blocking", "Legal review compares Vendor risk with a number, which it is not."],
+      ]);
+    for (const is of [["standard", null], "-"] as UnaryTests[]) expect(tested(is)).toEqual([]);
+    const cells = withTable({
+      rules: [
+        ...vendorRisk.rules,
+        { when: [[day], [{ op: ">", value: 1 }]], result: "low" },
+      ] as RuleTable["rules"],
+    });
+    expect(found(cells, "test-type-mismatch")).toEqual([
+      ["blocking", "Vendor risk compares Amount with a date, which it is not."],
+      ["blocking", "Vendor risk compares Vendor with a number, which it is not."],
+    ]);
+    const declared = withTable({
+      inputs: [{ attribute: "amount", values: ["big"] }, { attribute: "vendor" }],
+    });
+    expect(found(declared, "test-type-mismatch")).toEqual([
+      ["blocking", "Vendor risk compares Amount with text, which it is not."],
+    ]);
+    // A day fits a date or a timestamp, ordered or in a range, and a number range fits a number.
+    for (const t of [
+      { attribute: "start", is: [day, { op: "<=", value: day }] },
+      { attribute: "seen", is: [{ from: day, to: { date: "2026-06-01" }, open: ["to"] }] },
+      { attribute: "amount", is: [{ from: 0, to: 25000 }] },
+    ] as Test[])
+      expect(found(applying({ all: [t] }), "test-type-mismatch")).toEqual([]);
+  });
+
+  it("applicability-explained says composed applicability, ranges, dates, and tables", () => {
+    expect(found(applying(largeOrNew), "applicability-explained")).toEqual([
+      [
+        "ok",
+        "Legal review applies when Amount is at least 25,000 or Vendor is new, under Procurement policy.",
+      ],
+    ]);
+    const composed = applying({
+      not: {
+        any: [
+          {
+            all: [
+              {
+                attribute: "start",
+                is: [{ from: day, to: { date: "2026-05-31" }, open: ["from"] }],
+              },
+            ],
+          },
+          {
+            all: [
+              { attribute: "vendor", is: "-" },
+              { attribute: "urgent", is: [null] },
+            ],
+          },
+        ],
+      },
+    });
+    expect(found(composed, "applicability-explained")).toEqual([
+      [
+        "ok",
+        "Legal review applies when Start date is not from 2 May 2026 to 31 May 2026 and either Vendor is not set or Urgent is set, under Procurement policy.",
+      ],
+    ]);
+    expect(found(withTable(), "applicability-explained")).toEqual([
+      ["ok", "Legal review applies when Vendor risk is high, under Procurement policy."],
+    ]);
+  });
+
+  it("duplicate-id reaches tables", () => {
+    const twice = { ...withTable(), tables: [vendorRisk, { ...vendorRisk, name: "Other risk" }] };
+    expect(found(twice, "duplicate-id")).toEqual([["blocking", "Two tables share the id risk."]]);
+  });
+
+  it("unreachable-milestone reads an any by its parts and a date test by its days", () => {
+    const never = {
+      all: [
+        { attribute: "amount", is: [1] },
+        { attribute: "amount", is: [2] },
+      ],
+    };
+    expect(found(applying({ any: [never, never] }), "unreachable-milestone")).toEqual([
+      ["warning", "The Reviewed milestone requires Legal review, which never applies."],
+    ]);
+    for (const a of [
+      { any: [never, largeOrNew] },
+      { not: never },
+      { table: "risk", is: ["high"] },
+      {
+        all: [
+          { attribute: "start", is: [{ op: ">", value: day }] },
+          { attribute: "start", is: [{ op: "<", value: { date: "2026-05-03" } }] },
+        ],
+      },
+      { all: [{ attribute: "start", is: [{ op: "<", value: day }] }] },
+    ] as Applicability[])
+      expect(found({ ...applying(a), tables: [vendorRisk] }, "unreachable-milestone")).toEqual([]);
+    const adjacent = {
+      all: [
+        {
+          attribute: "start",
+          is: [{ from: day, to: { date: "2026-05-02" }, open: ["from", "to"] }],
+        },
+      ],
+    };
+    expect(found(applying(adjacent as Applicability), "unreachable-milestone")).toHaveLength(1);
+  });
+
+  it("names the requirements that read an attribute through a table or a composition", () => {
+    expect(attributeUses(withTable(), "vendor")).toEqual(["Legal review"]);
+    expect(attributeUses(applying(largeOrNew), "vendor")).toEqual(["Legal review"]);
+    expect(attributeUses(withTable(), "urgent")).toEqual([]);
+  });
+
+  it("a unique table with two matching rules is refused at save", () => {
+    const several = {
+      ...refs,
+      attributes: [
+        ...refs.attributes,
+        { slug: "tags", name: "Tags", type: "multi_select" as const, multiValue: true },
+      ],
+    };
+    const rules = (attribute: string, hit: RuleTable["hit"], when: UnaryTests[][]) =>
+      verify(
+        withTable({
+          inputs: [{ attribute }],
+          hit,
+          rules: when.map((w) => ({ when: w, result: "high" })),
+        }),
+        several,
+      )
+        .findings.filter((f) => f.code.startsWith("rule-"))
+        .map((f) => f.message);
+    expect(found(withTable({ hit: "unique" }), "rule-overlap")).toEqual([
+      ["blocking", "In Vendor risk, rules 1 and 2 can both apply to the same case."],
+      ["blocking", "In Vendor risk, rules 1 and 3 can both apply to the same case."],
+    ]);
+    expect(found(withTable({ hit: "any" }), "rule-conflict")).toEqual([
+      [
+        "blocking",
+        "In Vendor risk, rules 1 and 3 can apply to the same case with different results.",
+      ],
+    ]);
+    expect(found(withTable({ hit: "any" }), "rule-overlap")).toEqual([]);
+    expect(found(withTable(), "rule-overlap")).toEqual([]);
+    // Ranges meet only where both include the bound, days too; `-` meets anything, not set included.
+    expect(
+      rules("amount", "unique", [[[{ from: 0, to: 10, open: ["to"] }]], [[{ from: 10, to: 20 }]]]),
+    ).toEqual([]);
+    expect(
+      rules("amount", "unique", [[[{ from: 0, to: 10 }]], [[{ from: 10, to: 20 }]]]),
+    ).toHaveLength(1);
+    expect(
+      rules("start", undefined, [
+        [[{ op: "<", value: day }]],
+        [[{ op: ">=", value: day }]],
+        [[{ op: "<=", value: day }]],
+      ]),
+    ).toEqual([
+      "In Vendor risk, rules 1 and 3 can both apply to the same case.",
+      "In Vendor risk, rules 2 and 3 can both apply to the same case.",
+    ]);
+    expect(rules("vendor", "unique", [["-"], [[null]]])).toHaveLength(1);
+    // Two values of one input that holds several can meet two rules.
+    expect(rules("vendor", "unique", [[["a"]], [["b"]]])).toEqual([]);
+    expect(rules("tags", "unique", [[["a"]], [["b"]]])).toHaveLength(1);
   });
 });

@@ -104,6 +104,92 @@
         ],
         "type": "object"
       },
+      "Applicability": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "all": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "attribute": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "is": {
+                          "$ref": "#/components/schemas/UnaryTests"
+                        }
+                      },
+                      "required": [
+                        "attribute",
+                        "is"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Applicability"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "all"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "any": {
+                "items": {
+                  "$ref": "#/components/schemas/Applicability"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "any"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "not": {
+                "$ref": "#/components/schemas/Applicability"
+              }
+            },
+            "required": [
+              "not"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "is": {
+                "$ref": "#/components/schemas/UnaryTests"
+              },
+              "table": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "table",
+              "is"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "AssignmentListItem": {
         "properties": {
           "ask": {
@@ -2526,6 +2612,12 @@
               "type": "string"
             },
             "type": "object"
+          },
+          "tables": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
           }
         },
         "required": [
@@ -4490,6 +4582,35 @@
         ],
         "type": "object"
       },
+      "Literal": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "date": {
+                "format": "date",
+                "type": "string"
+              }
+            },
+            "required": [
+              "date"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "MemberRow": {
         "properties": {
           "actor_id": {
@@ -5250,6 +5371,12 @@
               "$ref": "#/components/schemas/Stage"
             },
             "type": "array"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/RuleTable"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -5778,160 +5905,7 @@
         "additionalProperties": false,
         "properties": {
           "appliesWhen": {
-            "additionalProperties": false,
-            "properties": {
-              "all": {
-                "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "attribute": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "is": {
-                      "anyOf": [
-                        {
-                          "enum": [
-                            "-"
-                          ],
-                          "type": "string"
-                        },
-                        {
-                          "items": {
-                            "anyOf": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "boolean"
-                              },
-                              {
-                                "type": "null"
-                              },
-                              {
-                                "additionalProperties": false,
-                                "properties": {
-                                  "op": {
-                                    "enum": [
-                                      "<",
-                                      "<=",
-                                      ">",
-                                      ">="
-                                    ],
-                                    "type": "string"
-                                  },
-                                  "value": {
-                                    "anyOf": [
-                                      {
-                                        "type": "number"
-                                      },
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "boolean"
-                                      },
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "op",
-                                  "value"
-                                ],
-                                "type": "object"
-                              }
-                            ]
-                          },
-                          "minItems": 1,
-                          "type": "array"
-                        },
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "not": {
-                              "items": {
-                                "anyOf": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "boolean"
-                                  },
-                                  {
-                                    "type": "null"
-                                  },
-                                  {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "op": {
-                                        "enum": [
-                                          "<",
-                                          "<=",
-                                          ">",
-                                          ">="
-                                        ],
-                                        "type": "string"
-                                      },
-                                      "value": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "boolean"
-                                          },
-                                          {
-                                            "type": "null"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "op",
-                                      "value"
-                                    ],
-                                    "type": "object"
-                                  }
-                                ]
-                              },
-                              "minItems": 1,
-                              "type": "array"
-                            }
-                          },
-                          "required": [
-                            "not"
-                          ],
-                          "type": "object"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "attribute",
-                    "is"
-                  ],
-                  "type": "object"
-                },
-                "minItems": 1,
-                "type": "array"
-              }
-            },
-            "required": [
-              "all"
-            ],
-            "type": "object"
+            "$ref": "#/components/schemas/Applicability"
           },
           "assignment": {
             "anyOf": [
@@ -6720,6 +6694,238 @@
         ],
         "type": "object"
       },
+      "RuleTable": {
+        "additionalProperties": false,
+        "properties": {
+          "cites": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hit": {
+            "enum": [
+              "unique",
+              "any",
+              "first",
+              "collect"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "attribute": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "values": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "date": {
+                            "format": "date",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "date"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "op": {
+                            "enum": [
+                              "<",
+                              "<=",
+                              ">",
+                              ">="
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "date": {
+                                    "format": "date",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "date"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "op",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "from": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "date": {
+                                    "format": "date",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "date"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "open": {
+                            "items": {
+                              "enum": [
+                                "from",
+                                "to"
+                              ],
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "to": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "date": {
+                                    "format": "date",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "date"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "attribute"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "output": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "otherwise": {
+                "$ref": "#/components/schemas/Literal"
+              },
+              "values": {
+                "items": {
+                  "$ref": "#/components/schemas/Literal"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "rules": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "reason": {
+                  "type": "string"
+                },
+                "result": {
+                  "$ref": "#/components/schemas/Literal"
+                },
+                "when": {
+                  "items": {
+                    "$ref": "#/components/schemas/UnaryTests"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "when",
+                "result"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "inputs",
+          "output",
+          "rules"
+        ],
+        "type": "object"
+      },
       "Stage": {
         "additionalProperties": false,
         "properties": {
@@ -6860,6 +7066,289 @@
           "enabled_process_id"
         ],
         "type": "object"
+      },
+      "UnaryTests": {
+        "anyOf": [
+          {
+            "enum": [
+              "-"
+            ],
+            "type": "string"
+          },
+          {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "date": {
+                      "format": "date",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "date"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "op": {
+                      "enum": [
+                        "<",
+                        "<=",
+                        ">",
+                        ">="
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "date": {
+                              "format": "date",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "date"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "date": {
+                              "format": "date",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "date"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "open": {
+                      "items": {
+                        "enum": [
+                          "from",
+                          "to"
+                        ],
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "to": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "date": {
+                              "format": "date",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "date"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "not": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "date": {
+                          "format": "date",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "date"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "op": {
+                          "enum": [
+                            "<",
+                            "<=",
+                            ">",
+                            ">="
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "date"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "op",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "date"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        },
+                        "open": {
+                          "items": {
+                            "enum": [
+                              "from",
+                              "to"
+                            ],
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "to": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "date": {
+                                  "format": "date",
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "date"
+                              ],
+                              "type": "object"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "not"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "UnreadCaseRow": {
         "properties": {
@@ -17681,160 +18170,7 @@
                     "additionalProperties": false,
                     "properties": {
                       "appliesWhen": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "all": {
-                            "items": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "attribute": {
-                                  "minLength": 1,
-                                  "type": "string"
-                                },
-                                "is": {
-                                  "anyOf": [
-                                    {
-                                      "enum": [
-                                        "-"
-                                      ],
-                                      "type": "string"
-                                    },
-                                    {
-                                      "items": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string"
-                                          },
-                                          {
-                                            "type": "boolean"
-                                          },
-                                          {
-                                            "type": "null"
-                                          },
-                                          {
-                                            "additionalProperties": false,
-                                            "properties": {
-                                              "op": {
-                                                "enum": [
-                                                  "<",
-                                                  "<=",
-                                                  ">",
-                                                  ">="
-                                                ],
-                                                "type": "string"
-                                              },
-                                              "value": {
-                                                "anyOf": [
-                                                  {
-                                                    "type": "number"
-                                                  },
-                                                  {
-                                                    "type": "string"
-                                                  },
-                                                  {
-                                                    "type": "boolean"
-                                                  },
-                                                  {
-                                                    "type": "null"
-                                                  }
-                                                ]
-                                              }
-                                            },
-                                            "required": [
-                                              "op",
-                                              "value"
-                                            ],
-                                            "type": "object"
-                                          }
-                                        ]
-                                      },
-                                      "minItems": 1,
-                                      "type": "array"
-                                    },
-                                    {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "not": {
-                                          "items": {
-                                            "anyOf": [
-                                              {
-                                                "type": "number"
-                                              },
-                                              {
-                                                "type": "string"
-                                              },
-                                              {
-                                                "type": "boolean"
-                                              },
-                                              {
-                                                "type": "null"
-                                              },
-                                              {
-                                                "additionalProperties": false,
-                                                "properties": {
-                                                  "op": {
-                                                    "enum": [
-                                                      "<",
-                                                      "<=",
-                                                      ">",
-                                                      ">="
-                                                    ],
-                                                    "type": "string"
-                                                  },
-                                                  "value": {
-                                                    "anyOf": [
-                                                      {
-                                                        "type": "number"
-                                                      },
-                                                      {
-                                                        "type": "string"
-                                                      },
-                                                      {
-                                                        "type": "boolean"
-                                                      },
-                                                      {
-                                                        "type": "null"
-                                                      }
-                                                    ]
-                                                  }
-                                                },
-                                                "required": [
-                                                  "op",
-                                                  "value"
-                                                ],
-                                                "type": "object"
-                                              }
-                                            ]
-                                          },
-                                          "minItems": 1,
-                                          "type": "array"
-                                        }
-                                      },
-                                      "required": [
-                                        "not"
-                                      ],
-                                      "type": "object"
-                                    }
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "attribute",
-                                "is"
-                              ],
-                              "type": "object"
-                            },
-                            "minItems": 1,
-                            "type": "array"
-                          }
-                        },
-                        "required": [
-                          "all"
-                        ],
-                        "type": "object"
+                        "$ref": "#/components/schemas/Applicability"
                       },
                       "assignment": {
                         "anyOf": [
@@ -22695,160 +23031,7 @@
                           "additionalProperties": false,
                           "properties": {
                             "appliesWhen": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "all": {
-                                  "items": {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "attribute": {
-                                        "minLength": 1,
-                                        "type": "string"
-                                      },
-                                      "is": {
-                                        "anyOf": [
-                                          {
-                                            "enum": [
-                                              "-"
-                                            ],
-                                            "type": "string"
-                                          },
-                                          {
-                                            "items": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "number"
-                                                },
-                                                {
-                                                  "type": "string"
-                                                },
-                                                {
-                                                  "type": "boolean"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                },
-                                                {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "op": {
-                                                      "enum": [
-                                                        "<",
-                                                        "<=",
-                                                        ">",
-                                                        ">="
-                                                      ],
-                                                      "type": "string"
-                                                    },
-                                                    "value": {
-                                                      "anyOf": [
-                                                        {
-                                                          "type": "number"
-                                                        },
-                                                        {
-                                                          "type": "string"
-                                                        },
-                                                        {
-                                                          "type": "boolean"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  "required": [
-                                                    "op",
-                                                    "value"
-                                                  ],
-                                                  "type": "object"
-                                                }
-                                              ]
-                                            },
-                                            "minItems": 1,
-                                            "type": "array"
-                                          },
-                                          {
-                                            "additionalProperties": false,
-                                            "properties": {
-                                              "not": {
-                                                "items": {
-                                                  "anyOf": [
-                                                    {
-                                                      "type": "number"
-                                                    },
-                                                    {
-                                                      "type": "string"
-                                                    },
-                                                    {
-                                                      "type": "boolean"
-                                                    },
-                                                    {
-                                                      "type": "null"
-                                                    },
-                                                    {
-                                                      "additionalProperties": false,
-                                                      "properties": {
-                                                        "op": {
-                                                          "enum": [
-                                                            "<",
-                                                            "<=",
-                                                            ">",
-                                                            ">="
-                                                          ],
-                                                          "type": "string"
-                                                        },
-                                                        "value": {
-                                                          "anyOf": [
-                                                            {
-                                                              "type": "number"
-                                                            },
-                                                            {
-                                                              "type": "string"
-                                                            },
-                                                            {
-                                                              "type": "boolean"
-                                                            },
-                                                            {
-                                                              "type": "null"
-                                                            }
-                                                          ]
-                                                        }
-                                                      },
-                                                      "required": [
-                                                        "op",
-                                                        "value"
-                                                      ],
-                                                      "type": "object"
-                                                    }
-                                                  ]
-                                                },
-                                                "minItems": 1,
-                                                "type": "array"
-                                              }
-                                            },
-                                            "required": [
-                                              "not"
-                                            ],
-                                            "type": "object"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "attribute",
-                                      "is"
-                                    ],
-                                    "type": "object"
-                                  },
-                                  "minItems": 1,
-                                  "type": "array"
-                                }
-                              },
-                              "required": [
-                                "all"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Applicability"
                             },
                             "assignment": {
                               "anyOf": [
@@ -23230,6 +23413,12 @@
                             "completesAt"
                           ],
                           "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "tables": {
+                        "items": {
+                          "$ref": "#/components/schemas/RuleTable"
                         },
                         "type": "array"
                       }
@@ -25107,160 +25296,7 @@
                           "additionalProperties": false,
                           "properties": {
                             "appliesWhen": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "all": {
-                                  "items": {
-                                    "additionalProperties": false,
-                                    "properties": {
-                                      "attribute": {
-                                        "minLength": 1,
-                                        "type": "string"
-                                      },
-                                      "is": {
-                                        "anyOf": [
-                                          {
-                                            "enum": [
-                                              "-"
-                                            ],
-                                            "type": "string"
-                                          },
-                                          {
-                                            "items": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "number"
-                                                },
-                                                {
-                                                  "type": "string"
-                                                },
-                                                {
-                                                  "type": "boolean"
-                                                },
-                                                {
-                                                  "type": "null"
-                                                },
-                                                {
-                                                  "additionalProperties": false,
-                                                  "properties": {
-                                                    "op": {
-                                                      "enum": [
-                                                        "<",
-                                                        "<=",
-                                                        ">",
-                                                        ">="
-                                                      ],
-                                                      "type": "string"
-                                                    },
-                                                    "value": {
-                                                      "anyOf": [
-                                                        {
-                                                          "type": "number"
-                                                        },
-                                                        {
-                                                          "type": "string"
-                                                        },
-                                                        {
-                                                          "type": "boolean"
-                                                        },
-                                                        {
-                                                          "type": "null"
-                                                        }
-                                                      ]
-                                                    }
-                                                  },
-                                                  "required": [
-                                                    "op",
-                                                    "value"
-                                                  ],
-                                                  "type": "object"
-                                                }
-                                              ]
-                                            },
-                                            "minItems": 1,
-                                            "type": "array"
-                                          },
-                                          {
-                                            "additionalProperties": false,
-                                            "properties": {
-                                              "not": {
-                                                "items": {
-                                                  "anyOf": [
-                                                    {
-                                                      "type": "number"
-                                                    },
-                                                    {
-                                                      "type": "string"
-                                                    },
-                                                    {
-                                                      "type": "boolean"
-                                                    },
-                                                    {
-                                                      "type": "null"
-                                                    },
-                                                    {
-                                                      "additionalProperties": false,
-                                                      "properties": {
-                                                        "op": {
-                                                          "enum": [
-                                                            "<",
-                                                            "<=",
-                                                            ">",
-                                                            ">="
-                                                          ],
-                                                          "type": "string"
-                                                        },
-                                                        "value": {
-                                                          "anyOf": [
-                                                            {
-                                                              "type": "number"
-                                                            },
-                                                            {
-                                                              "type": "string"
-                                                            },
-                                                            {
-                                                              "type": "boolean"
-                                                            },
-                                                            {
-                                                              "type": "null"
-                                                            }
-                                                          ]
-                                                        }
-                                                      },
-                                                      "required": [
-                                                        "op",
-                                                        "value"
-                                                      ],
-                                                      "type": "object"
-                                                    }
-                                                  ]
-                                                },
-                                                "minItems": 1,
-                                                "type": "array"
-                                              }
-                                            },
-                                            "required": [
-                                              "not"
-                                            ],
-                                            "type": "object"
-                                          }
-                                        ]
-                                      }
-                                    },
-                                    "required": [
-                                      "attribute",
-                                      "is"
-                                    ],
-                                    "type": "object"
-                                  },
-                                  "minItems": 1,
-                                  "type": "array"
-                                }
-                              },
-                              "required": [
-                                "all"
-                              ],
-                              "type": "object"
+                              "$ref": "#/components/schemas/Applicability"
                             },
                             "assignment": {
                               "anyOf": [
@@ -25642,6 +25678,12 @@
                             "completesAt"
                           ],
                           "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "tables": {
+                        "items": {
+                          "$ref": "#/components/schemas/RuleTable"
                         },
                         "type": "array"
                       }

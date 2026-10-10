@@ -1,4 +1,4 @@
-import type { RequirementStatus, Test } from "@ofrecord/schemas";
+import type { RequirementStatus } from "@ofrecord/schemas";
 import { addCalendar, DAY_MS, parseDay } from "../dates.ts";
 import {
   type Normalized,
@@ -27,7 +27,6 @@ export interface RequirementAnalysis {
   addedBy?: Change & { kind: "added" };
   removedBy?: Change & { kind: "removed" };
   applies: boolean;
-  matchedTests: Test[];
   waiver?: Change & { kind: "waived" };
   decisions: DecisionAnalysis;
   /** Actors a separation-of-duties rule bars, with the Requirement they decided. */
@@ -231,13 +230,13 @@ function deadlineOf(
 
 function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalysis): Unblocked {
   const r = base.spec;
-  const applicability = applies(r, state.facts);
+  const applicable = applies(r, state.facts);
   const barred = decidersOf(state, r.distinctFrom ?? []);
   const decisions = analyzeDecisions(r, state, evidence, base.present, new Set(barred.keys()));
   const waiver = waiverOf(state, r.id, base.present);
   const openedAt = state.openedAt[r.id];
   const baseStatus = baseStatusOf(
-    { present: base.present, applies: applicability.applies, waiver, decisions },
+    { present: base.present, applies: applicable, waiver, decisions },
     openedAt !== undefined,
   );
   const reset = state.changes.findLast(
@@ -248,8 +247,7 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
   );
   return {
     ...base,
-    applies: applicability.applies,
-    matchedTests: applicability.tests,
+    applies: applicable,
     ...(waiver ? { waiver } : {}),
     decisions,
     barred,

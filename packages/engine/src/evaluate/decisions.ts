@@ -1,4 +1,4 @@
-import { attributesRead, type NormalizedRequirement } from "../definition.ts";
+import type { NormalizedRequirement } from "../definition.ts";
 import type { CaseState, Change, Decision } from "../state.ts";
 import type { EvidenceAnalysis } from "./evidence.ts";
 
@@ -75,9 +75,8 @@ function triggersFor(
     }
   }
   if (requirement.impact.onFactChange === "reconfirm") {
-    const read = attributesRead(requirement);
     for (const f of state.factChanges) {
-      if (read.includes(f.attribute) && f.sequence > since) {
+      if (requirement.reads.includes(f.attribute) && f.sequence > since) {
         out.push({ kind: "fact", attribute: f.attribute, sequence: f.sequence, at: f.at });
       }
     }

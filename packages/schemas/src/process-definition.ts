@@ -20,20 +20,32 @@ export const comparisons = ["<", "<=", ">", ">="] as const;
 /** How a final Milestone ends a Case; a rejection ends it without one. */
 export const milestoneFinals = ["approved", "closed"] as const;
 
-export const Literal = z.union([z.number(), z.string(), z.boolean(), z.null()]);
+/** A day, `YYYY-MM-DD`, which compares with a date fact by day. */
+const DateLiteral = z.strictObject({ date: z.iso.date("Enter a day as YYYY-MM-DD.") });
+export const Literal = z
+  .union([z.number(), z.string(), z.boolean(), z.null(), DateLiteral])
+  .meta({ id: "Literal" });
 export type Literal = z.infer<typeof Literal>;
+const Bound = z.union([z.number(), DateLiteral], { error: "Enter a number or a day." });
+/** A bound as it orders: a number, or a day's text, which orders as the day does. */
+const order = (b: z.infer<typeof Bound>) => (typeof b === "number" ? b : b.date);
 
 export const UnaryTest = z.union([
   Literal,
-  z.strictObject({ op: z.enum(comparisons), value: Literal }),
+  z.strictObject({ op: z.enum(comparisons), value: Bound }),
+  z
+    .strictObject({ from: Bound, to: Bound, open: z.array(z.enum(["from", "to"])).optional() })
+    .refine((r) => !(order(r.from) > order(r.to)), "The range's start is after its end."),
 ]);
 export type UnaryTest = z.infer<typeof UnaryTest>;
 
-export const UnaryTests = z.union([
-  z.literal("-"),
-  z.array(UnaryTest).min(1),
-  z.strictObject({ not: z.array(UnaryTest).min(1) }),
-]);
+export const UnaryTests = z
+  .union([
+    z.literal("-"),
+    z.array(UnaryTest).min(1),
+    z.strictObject({ not: z.array(UnaryTest).min(1) }),
+  ])
+  .meta({ id: "UnaryTests" });
 export type UnaryTests = z.infer<typeof UnaryTests>;
 
 export const Test = z.strictObject({
@@ -42,7 +54,59 @@ export const Test = z.strictObject({
 });
 export type Test = z.infer<typeof Test>;
 
-const Applicability = z.strictObject({ all: z.array(Test).min(1) });
+export type Applicability =
+  | { all: (Test | Applicability)[] }
+  | { any: Applicability[] }
+  | { not: Applicability }
+  | { table: string; is: UnaryTests };
+export const Applicability: z.ZodType<Applicability, Applicability> = z
+  .union([
+    // Lazy, not a getter: a union under a getter recurses without end in the OpenAPI generator.
+    z.strictObject({ all: z.array(z.union([Test, z.lazy(() => Applicability)])).min(1) }),
+    z.strictObject({
+      get any() {
+        return z.array(Applicability).min(1);
+      },
+    }),
+    z.strictObject({
+      get not() {
+        return Applicability;
+      },
+    }),
+    z.strictObject({ table: z.string().min(1, "Choose a table."), is: UnaryTests }),
+  ])
+  .meta({ id: "Applicability" });
+
+/** Shared logic for applicability (docs/process-definition.md, Rule tables); each rule tests every input once. */
+export const RuleTable = z
+  .strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1, "Enter a name."),
+    inputs: z
+      .array(
+        z.strictObject({
+          attribute: z.string().min(1, "Choose an attribute."),
+          values: z.array(UnaryTest).optional(),
+        }),
+      )
+      .min(1),
+    output: z.strictObject({
+      name: z.string().min(1, "Enter a name."),
+      values: z.array(Literal).optional(),
+      otherwise: Literal.optional(),
+    }),
+    hit: z.enum(["unique", "any", "first", "collect"]).optional(),
+    rules: z.array(
+      z.strictObject({ when: z.array(UnaryTests), result: Literal, reason: z.string().optional() }),
+    ),
+    cites: z.array(z.string().min(1)).optional(),
+  })
+  .refine((t) => t.rules.every((r) => r.when.length === t.inputs.length), {
+    message: "Each rule tests every input once.",
+    path: ["rules"],
+  })
+  .meta({ id: "RuleTable" });
+export type RuleTable = z.infer<typeof RuleTable>;
 
 const Satisfaction = z.union([
   z.strictObject({ any: z.literal(true) }),
@@ -248,6 +312,7 @@ export const ProcessDefinition = z
     requirements: z.array(Requirement),
     stages: z.array(Stage).optional(),
     milestones: z.array(Milestone),
+    tables: z.array(RuleTable).optional(),
     impact: ImpactPolicy.optional(),
     forms: z.array(FormChecks).optional(),
     documentTypes: z.array(DocumentTypeChecks).optional(),

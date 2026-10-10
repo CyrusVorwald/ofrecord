@@ -145,11 +145,16 @@ export const findings = {
     level: "blocking",
     message: `Two ${parts} share the id ${id}.`,
   }),
-  testTypeMismatch: (item: string, attribute: string, type: string, id: string): Finding => ({
+  testTypeMismatch: (item: string, attribute: string, type: string, id?: string): Finding => ({
     code: "test-type-mismatch",
     level: "blocking",
     message: `${item} compares ${attribute} with ${type}, which it is not.`,
-    requirementIds: [id],
+    ...(id ? { requirementIds: [id] } : {}),
+  }),
+  ruleOverlap: (table: string, i: number, j: number, conflict: boolean): Finding => ({
+    code: conflict ? "rule-conflict" : "rule-overlap",
+    level: "blocking",
+    message: `In ${table}, rules ${i} and ${j} ${conflict ? "can apply to the same case with different results" : "can both apply to the same case"}.`,
   }),
   deadlineFactType: (requirement: string, attribute: string, id: string, list?: true): Finding => ({
     code: "deadline-fact-type",

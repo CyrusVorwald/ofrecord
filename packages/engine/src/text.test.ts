@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   byCodeUnit,
   canonical,
+  describeApplicability,
   describeTests,
   formatDate,
   formatDateTime,
@@ -184,5 +185,65 @@ describe("describeTests", () => {
       "Amount is neither a nor b",
       "Amount is not a, b, or c",
     ]);
+  });
+});
+
+describe("applicability in words", () => {
+  const names = {
+    attributes: { start: "Start", amount: "Amount" },
+    tables: { risk: "Vendor risk" },
+  };
+  const day = { date: "2026-05-01" };
+  const say = (is: Parameters<typeof describeTests>[1]) => describeTests("Start", is);
+
+  it("says a day, its order, and a range in one phrase", () => {
+    const tests = [
+      [day],
+      [{ op: "<", value: day }],
+      [{ op: "<=", value: day }],
+      [{ op: ">", value: day }],
+      [{ op: ">=", value: day }],
+      [{ from: day, to: { date: "2026-05-31" } }],
+      [{ from: day, to: { date: "2026-05-31" }, open: ["from", "to"] }],
+      [{ from: 0, to: 10, open: ["from"] }],
+      [{ from: 0, to: 10, open: ["to"] }],
+    ] as Parameters<typeof describeTests>[1][];
+    expect(tests.map(say)).toEqual([
+      "Start is 1 May 2026",
+      "Start is before 1 May 2026",
+      "Start is on or before 1 May 2026",
+      "Start is after 1 May 2026",
+      "Start is on or after 1 May 2026",
+      "Start is from 1 May 2026 to 31 May 2026",
+      "Start is from 2 May 2026 to 30 May 2026",
+      "Start is from 0 (left out) to 10",
+      "Start is from 0 to 10 (left out)",
+    ]);
+    expect(renderLiteral({ date: "2026-02-30" })).toBe("2026-02-30");
+  });
+
+  it("says not by negating each test inside it", () => {
+    const not = (is: Parameters<typeof describeTests>[1]) =>
+      describeApplicability({ not: { all: [{ attribute: "start", is }] } }, names);
+    expect([not("-"), not([null]), not(["a"]), not(["a", "b"]), not({ not: ["a"] })]).toEqual([
+      "Start is not set",
+      "Start is set",
+      "Start is not a",
+      "Start is neither a nor b",
+      "Start is a",
+    ]);
+    expect(
+      describeApplicability(
+        {
+          not: {
+            any: [
+              { table: "risk", is: ["high"] },
+              { table: "gone", is: "-" },
+            ],
+          },
+        },
+        names,
+      ),
+    ).toBe("Vendor risk is not high and gone is not set");
   });
 });

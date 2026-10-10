@@ -1,6 +1,6 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { checkNotes } from "../checks.ts";
-import { normalize } from "../definition.ts";
+import { type NormalizedRequirement, normalize } from "../definition.ts";
 import { openAdditions } from "../evaluate/actions.ts";
 import type { CaseAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
@@ -63,18 +63,32 @@ export const reopenCase: Handler<Input<"reopen-case">> = {
   },
 };
 
-const canonicalApplicability = (r: Requirement): string =>
-  canonical(
-    r.appliesWhen
-      ? { all: [...r.appliesWhen.all].sort((a, b) => byCodeUnit(a.attribute, b.attribute)) }
-      : null,
-  );
+/**
+ * What a requirement's applicability means: an `all`'s parts in any order are one, and of each table
+ * it reads only what decides its result, so a renamed table or an edited reason changes nothing.
+ */
+const canonicalApplicability = (r: NormalizedRequirement): string =>
+  canonical([
+    r.appliesWhen && "all" in r.appliesWhen
+      ? { all: r.appliesWhen.all.map((x) => canonical([x])).sort(byCodeUnit) }
+      : (r.appliesWhen ?? null),
+    r.tables
+      .map((t) => ({
+        id: t.id,
+        inputs: t.inputs.map((i) => i.attribute),
+        hit: t.hit ?? "unique",
+        otherwise: t.output.otherwise ?? null,
+        rules: t.rules.map(({ when, result }) => ({ when, result })),
+      }))
+      .sort((a, b) => byCodeUnit(a.id, b.id)),
+  ]);
 
 /**
  * Whether `next` asks more of a Requirement than `prior`: a tighter satisfaction rule, a new or
- * larger document or evidence requirement, a new Form, or a changed applicability (docs/process-definition.md, Versioning).
+ * larger document or evidence requirement, a new Form, or a changed applicability, a table it reads
+ * included (docs/process-definition.md, Versioning).
  */
-export function tightened(prior: Requirement, next: Requirement): boolean {
+export function tightened(prior: NormalizedRequirement, next: NormalizedRequirement): boolean {
   const rank = (r: Requirement): number =>
     "all" in r.satisfiedBy
       ? Number.MAX_SAFE_INTEGER

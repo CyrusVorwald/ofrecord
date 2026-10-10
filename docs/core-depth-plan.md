@@ -1,6 +1,6 @@
 # Core depth plan
 
-The slice deepens the engine and the Case model for Phase 2: deadlines from a fact, escalation, applicability composition and rule tables, vetoes and their override, `strict`, claim, `reopen-case`, `requires.forms`, Conditions, delegation, and two reads across Cases. It adds no port, adapter, or service; its new tables are `delegations` and `audit_package_cases`. The slice is done when every acceptance row below passes and packages C0 to C7b have landed; C2b is the tail that can be cut. What it leaves is listed at the end, each item with what brings it forward.
+The slice deepens the engine and the Case model for Phase 2: deadlines from a fact, escalation, applicability composition and rule tables, vetoes and their override, `strict`, claim, `reopen-case`, `requires.forms`, Conditions, delegation, and two reads across Cases. It adds no port, adapter, or service; its new tables are `delegations` and `audit_package_cases`. The slice is done when every acceptance row below passes and packages C0 to C7b have landed. What it leaves is listed at the end, each item with what brings it forward.
 
 Like the other specifications, this plan capitalizes the terms the glossary defines; every sentence quoted as the product's follows "How the product writes".
 
@@ -70,17 +70,19 @@ Tests: engine "counts a deadline in calendar months from a date fact, clamping t
 
 Spec: Process definition, Schema (`Applicability`, `UnaryTest`, `Literal`, `RuleTable`), Meaning (Applicability, Rule tables), Verification (`test-type-mismatch`, `applicability-explained`).
 
-Sentences: "A `{ date }` literal compares with a date fact by day." "A table whose hit policy its matching rules break, two rules under `unique` or different results under `any`, gives no result, as DMN gives null; C2b refuses such a table at save."
+Sentences: "A `{ date }` literal compares with a date fact by day." "A table whose hit policy its matching rules break, two rules under `unique` or different results under `any`, gives no result, as DMN gives null." "The rule checks refuse at save a table whose matching rules could break its hit policy (two rules that can both match under `unique`, rules that can match with different results under `any`), so at run time a table without a result is one no rule matched and `otherwise` does not cover; such a Requirement does not apply, as one whose fact is not yet set does not."
 
-Engine: `any` and `not` in `evaluate/applicability.ts`; ranges with open ends; date literals through `dates.ts`; tables under the four hit policies; `whyRequired` names the matched rule's `reason`; `test-type-mismatch` for dates and ranges; `unknown-reference` for a table; the definition sentence "when Amount is at least 25,000 or Vendor is new". Service: `References.attributes` already carries types. Web: the engine's sentences, read only; tables authored through the API.
+Engine: `any` and `not` in `evaluate/applicability.ts`; ranges with open ends; date literals through `dates.ts`; tables under the four hit policies; `whyRequired` names the matched rule's `reason`; `test-type-mismatch` for dates and ranges; `unknown-reference` for a table; `rule-overlap` under `unique` and `rule-conflict` under `any`, each pair of rules tried at the bounds their entries name; the definition sentence "when Amount is at least 25,000 or Vendor is new". Service: `References.attributes` already carries types. Web: the engine's sentences, read only; tables authored through the API.
 
-Tests: a fixture per finding; "a first-hit table explains the rule it matched"; "a unique table two rules match gives no result"; the date boundary; Stryker's floor holds.
+Tests: a fixture per finding; "a first-hit table explains the rule it matched"; "a unique table two rules match gives no result"; "a unique table with two matching rules is refused at save"; the date boundary; Stryker's floor holds.
 
-### C2b. The rule findings (the tail that can be cut)
+### C2b. The rule findings
 
-Spec: Process definition, Verification (`rule-overlap`, `rule-conflict`, `rule-unreachable`, `rule-gap`), with a message for each (only the first is written) and the sentence "Inputs with declared values are covered when every combination of declared values and ranges between the bounds the rules name matches a rule." Verification gains: "The rule checks sweep each input's interval boundaries; they explore the table's inputs, not a Case's states, so ADR 0002 holds. A gap check names at most the first ten gaps."
+C2b must land in the release: the save-time checks are what make a run-time no-result safe. C2a carries `rule-overlap` and `rule-conflict`, which refuse what gives no result; C2b carries the rest.
 
-Engine: the sweep and its four findings, blocking under the hit policy each concerns. Tests: a fixture per finding; "a unique table with two matching rules is refused at save".
+Spec: Process definition, Verification (`rule-unreachable`, `rule-gap`), with a message for each and the sentence "Inputs with declared values are covered when every combination of declared values and ranges between the bounds the rules name matches a rule." Verification gains: "The rule checks sweep each input's interval boundaries; they explore the table's inputs, not a Case's states, so ADR 0002 holds. A gap check names at most the first ten gaps."
+
+Engine: the sweep and its two findings, blocking under the hit policy each concerns, on C2a's pairwise trial. Tests: a fixture per finding.
 
 ### C3. Vetoes, override, strict, and claim
 
@@ -193,7 +195,7 @@ OPEN_QUESTIONS candidates: whether a later supersession of a cited Decision affe
 
 ## Order
 
-C0 first. Then C1, C4, and C7a in parallel; they share `writing.test.ts`, `definition-sentences.ts`, `persist.ts`, `load-state.ts`, and `health.ts`, in different functions, and each rebases on the one before. Then C3, C2a (which reuses C1's `dates.ts`), and C7b. Then C6, after C1 and C3, since all three change who may decide, `decideRefusal`, and the "why you may act" sentence; and C2b beside it. Then C5, after C3, since both widen `outcomeEffects`. The first usable cut is after C1 and C3: fact deadlines, escalation, vetoes, and claim on the purchase request.
+C0 first. Then C1, C4, and C7a in parallel; they share `writing.test.ts`, `definition-sentences.ts`, `persist.ts`, `load-state.ts`, and `health.ts`, in different functions, and each rebases on the one before. Then C3, C2a (which reuses C1's `dates.ts`), and C7b. Then C6, after C1 and C3, since all three change who may decide, `decideRefusal`, and the "why you may act" sentence; and C2b beside it, which must land in the release. Then C5, after C3, since both widen `outcomeEffects`. The first usable cut is after C1 and C3: fact deadlines, escalation, vetoes, and claim on the purchase request.
 
 Working loop: each package follows `CLAUDE.md`: a plan naming the spec sections it implements and the tests that prove it, the build with its tests, and a review against the spec, in its own worktree, landing as one commit fast-forwarded to main.
 

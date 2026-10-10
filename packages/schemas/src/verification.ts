@@ -28,8 +28,13 @@ export type VerificationReport = z.infer<typeof VerificationReport>;
 
 const sentenceById = z.record(z.string(), z.string());
 
-/** One sentence for each part of a definition, by its id, as the engine renders it. */
+/** One sentence for each part of a definition, by its id, as the engine renders it; rule tables where it has some. */
 export const DefinitionSentences = z
-  .object({ requirements: sentenceById, stages: sentenceById, milestones: sentenceById })
+  .object({
+    requirements: sentenceById,
+    stages: sentenceById,
+    milestones: sentenceById,
+    tables: sentenceById.optional(),
+  })
   .meta({ id: "DefinitionSentences" });
 export type DefinitionSentences = z.infer<typeof DefinitionSentences>;

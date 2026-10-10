@@ -1,4 +1,4 @@
-import type { Literal, Requirement } from "@ofrecord/schemas";
+import type { Requirement } from "@ofrecord/schemas";
 import { numericAttributeTypes } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
@@ -26,7 +26,7 @@ const comparisons = Object.entries(comparisonLabels).map(
 );
 
 /** A typed value as it is sent: a number where it reads as one, else the text as typed. */
-const typed = (text: string): Literal =>
+const typed = (text: string): number | string =>
   text.trim() !== "" && !Number.isNaN(Number(text)) ? Number(text) : text;
 const yesNo: Option[] = [
   { id: "true", label: "Yes" },

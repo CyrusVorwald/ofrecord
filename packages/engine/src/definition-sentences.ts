@@ -1,4 +1,10 @@
-import type { DefinitionSentences, ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import type {
+  DefinitionSentences,
+  ProcessDefinition,
+  Requirement,
+  RuleTable,
+} from "@ofrecord/schemas";
+import { leaves, reading } from "./definition.ts";
 import { formResponseLabel } from "./evaluate/evidence.ts";
 import type { References } from "./state.ts";
 import {
@@ -7,6 +13,8 @@ import {
   describeApplicability,
   documentAsk,
   joinNames,
+  renderLiteral,
+  tableNames,
   theMilestone,
   withArticle,
 } from "./text.ts";
@@ -67,11 +75,22 @@ function partNames(definitions: ProcessDefinition[]) {
   return { milestone, part: (id: string) => names.get(id) ?? milestone(id) };
 }
 
-/** The names of the requirements whose applicability tests the attribute, in the definition's order. */
+/** The names of the requirements whose applicability reads the attribute, through a table too, in the definition's order. */
 export const attributeUses = (d: ProcessDefinition, slug: string): string[] =>
   d.requirements
-    .filter((r) => r.appliesWhen?.all.some((t) => t.attribute === slug))
+    .filter((r) => reading(leaves(r.appliesWhen), d.tables).reads.includes(slug))
     .map((r) => r.name);
+
+const hitWords = {
+  unique: "the one rule that matches",
+  any: "the rules that match, which must agree",
+  first: "the first rule that matches",
+  collect: "every rule that matches",
+};
+
+/** What a rule table is, after its name: "a rule table giving Risk from Amount and Vendor by the first rule that matches". */
+export const tableClauses = (t: RuleTable, attributes: Record<string, string>): string =>
+  `a rule table giving ${t.output.name} from ${joinNames(t.inputs.map((i) => attributes[i.attribute] ?? i.attribute))} by ${hitWords[t.hit ?? "unique"]}${t.output.otherwise === undefined ? "" : `, or ${renderLiteral(t.output.otherwise)} when none matches`}`;
 
 type SentenceReferences = Pick<
   References,
@@ -87,6 +106,7 @@ export const sentenceNames = (
   types: bySlug(references.documentTypes),
   attributes: bySlug(references.attributes),
   forms: bySlug(references.formFields ?? []),
+  tables: tableNames(definitions.flatMap((d) => d.tables ?? [])),
   ...partNames(definitions),
 });
 type SentenceNames = ReturnType<typeof sentenceNames>;
@@ -113,7 +133,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     who ? `${withArticle(r.kind)} by ${who}` : `${withArticle(r.kind)}, with no one asked`,
     several && `needing ${decisionsNeeded(r)}`,
     r.dependsOn?.length && `after ${parts(names, r.dependsOn)}`,
-    r.appliesWhen && `when ${describeApplicability(r.appliesWhen.all, names.attributes)}`,
+    r.appliesWhen && `when ${describeApplicability(r.appliesWhen, names)}`,
     asked.length > 0 && `asking for ${joinNames(asked)}`,
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
     r.distinctFrom?.length &&
@@ -128,7 +148,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
 }
 
 /**
- * One sentence for each Requirement, Stage, and Milestone of a definition, by id, naming what each
+ * One sentence for each Requirement, Stage, Milestone, and rule table of a definition, by id, naming what each
  * refers to as `references` name it: what the process editor's cards and a version's page read.
  */
 export function definitionSentences(
@@ -155,5 +175,10 @@ export function definitionSentences(
         return [m.id, `${m.name} ${requires}${m.final ? ` and ends the case as ${m.final}` : ""}.`];
       }),
     ),
+    ...(d.tables && {
+      tables: Object.fromEntries(
+        d.tables.map((t) => [t.id, `${t.name}: ${tableClauses(t, names.attributes)}.`]),
+      ),
+    }),
   };
 }

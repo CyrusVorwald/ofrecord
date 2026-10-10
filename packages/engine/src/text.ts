@@ -1,4 +1,5 @@
-import type { Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
+import type { Applicability, Test, UnaryTest, UnaryTests } from "@ofrecord/schemas";
+import { addCalendar, isDateLiteral, parseDay } from "./dates.ts";
 
 /**
  * Compares strings by UTF-16 code unit: the one order for every tie-break and sorted list, which
@@ -99,13 +100,23 @@ export function groupDigits(numeral: string): string {
 
 export function renderLiteral(value: unknown): string {
   if (value === null || value === undefined) return "not set";
+  if (isDateLiteral(value)) {
+    const day = parseDay(value.date);
+    return day ? formatDate(day) : value.date;
+  }
   if (typeof value === "boolean") return value ? "yes" : "no";
   if (typeof value === "number") return groupDigits(String(value));
   return value === "" ? "empty" : String(value);
 }
 
 export const literalType = (value: unknown): string =>
-  typeof value === "number" ? "a number" : typeof value === "boolean" ? "yes or no" : "text";
+  typeof value === "number"
+    ? "a number"
+    : typeof value === "boolean"
+      ? "yes or no"
+      : isDateLiteral(value)
+        ? "a date"
+        : "text";
 
 export const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -122,6 +133,10 @@ export const theMilestone = (name: string): string => `the ${name} milestone`;
 /** Names by slug, from a list of references. */
 export const bySlug = (list: { slug: string; name: string }[]): Record<string, string> =>
   Object.fromEntries(list.map((x) => [x.slug, x.name]));
+
+/** Rule tables' names by id. */
+export const tableNames = (tables: { id: string; name: string }[] = []): Record<string, string> =>
+  Object.fromEntries(tables.map((t) => [t.id, t.name]));
 
 /** A document type by its name, lowercase, or by its slug when the project has none by it. */
 export const typeName = (types: Record<string, string>, slug: string): string =>
@@ -144,22 +159,27 @@ export function documentAsk(
 export const withArticle = (noun: string): string =>
   `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
-/** "at least 25,000"; "person"; "not set". */
+const orderWords = {
+  number: { "<": "less than", "<=": "at most", ">": "more than", ">=": "at least" },
+  date: { "<": "before", "<=": "on or before", ">": "after", ">=": "on or after" },
+} as const;
+
+/**
+ * "at least 25,000"; "person"; "not set"; "1 May 2026"; "on or after 1 May 2026"; a range in one
+ * phrase, so "not" takes all of it: "from 0 to 25,000", "from 0 (left out) to 25,000", and an open
+ * end of days as the closed day beside it, "from 2 May 2026 to 31 May 2026".
+ */
 function describeUnary(test: UnaryTest): string {
-  if (test !== null && typeof test === "object") {
-    const value = renderLiteral(test.value);
-    switch (test.op) {
-      case "<":
-        return `less than ${value}`;
-      case "<=":
-        return `at most ${value}`;
-      case ">":
-        return `more than ${value}`;
-      case ">=":
-        return `at least ${value}`;
-    }
-  }
-  return renderLiteral(test);
+  if (test === null || typeof test !== "object" || isDateLiteral(test)) return renderLiteral(test);
+  if ("op" in test)
+    return `${orderWords[isDateLiteral(test.value) ? "date" : "number"][test.op]} ${renderLiteral(test.value)}`;
+  const open = test.open ?? [];
+  const end = (bound: number | { date: string }, side: "from" | "to", step: number) => {
+    const day = isDateLiteral(bound) ? parseDay(bound.date) : undefined;
+    if (!open.includes(side)) return renderLiteral(bound);
+    return day ? formatDate(addCalendar(day, 0, step)) : `${renderLiteral(bound)} (left out)`;
+  };
+  return `from ${end(test.from, "from", 1)} to ${end(test.to, "to", -1)}`;
 }
 
 /** "Amount is at least 25,000"; "Category is services or works"; "Urgent is not yes"; "Vendor is set". */
@@ -175,11 +195,52 @@ export function describeTests(attribute: string, tests: UnaryTests): string {
   return `${attribute} is not ${joinNames(parts, "or")}`;
 }
 
+/** The tests that hold where `tests` do not: "is set" for "is not set", a list for its negation. */
+const negated = (tests: UnaryTests): UnaryTests =>
+  tests === "-"
+    ? [null]
+    : !Array.isArray(tests)
+      ? tests.not
+      : tests.length === 1 && tests[0] === null
+        ? "-"
+        : { not: tests };
+
+/** How a composition's parts join once said, `not` turning "and" to "or" and back. */
+const joinerOf = (a: Applicability | Test, negate: boolean): "and" | "or" =>
+  "any" in a !== negate ? "or" : "and";
+
+/**
+ * "Amount is at least 25,000 or Vendor is new": an `all` joined by "and", an `any` by "or", a
+ * table's result under the table's name, `not` said by negating each test inside it, and a part
+ * that joins otherwise than its parent grouped: "both Amount is at least 25,000 and Vendor is new,
+ * or Urgent is yes".
+ */
 export function describeApplicability(
-  tests: Test[],
-  attributeNames: Record<string, string>,
+  a: Applicability | Test,
+  names: { attributes: Record<string, string>; tables: Record<string, string> },
+  negate = false,
 ): string {
-  return joinNames(
-    tests.map((t) => describeTests(attributeNames[t.attribute] ?? t.attribute, t.is)),
-  );
+  if ("not" in a) return describeApplicability(a.not, names, !negate);
+  if ("attribute" in a || "table" in a)
+    return describeTests(
+      "table" in a
+        ? (names.tables[a.table] ?? a.table)
+        : (names.attributes[a.attribute] ?? a.attribute),
+      negate ? negated(a.is) : a.is,
+    );
+  const joiner = joinerOf(a, negate);
+  let firstGrouped = false;
+  const parts = ("any" in a ? a.any : a.all).map((x, i) => {
+    let [inner, flip] = [x, negate];
+    while ("not" in inner) [inner, flip] = [inner.not, !flip];
+    const said = describeApplicability(x, names, negate);
+    const items = "any" in inner ? inner.any : "all" in inner ? inner.all : [];
+    const own = joinerOf(inner, flip);
+    if (items.length < 2 || own === joiner) return said;
+    const both = own === "and" ? ["both", "all of"] : ["either", "one of"];
+    firstGrouped ||= i === 0;
+    return `${both[items.length === 2 ? 0 : 1]} ${said}`;
+  });
+  // A grouped part ends at a comma, the first of two too.
+  return firstGrouped && parts.length === 2 ? parts.join(`, ${joiner} `) : joinNames(parts, joiner);
 }

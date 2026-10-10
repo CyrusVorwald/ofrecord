@@ -24,16 +24,16 @@
       "reason": "C7b: audit_package_cases, audit_packages.case_filter, the requester's read of a package, a package's events read where it is, and its migration, 2520 lines (+37)"
     },
     "@ofrecord/engine": {
-      "lines": 5637,
-      "reason": "C1: dates.ts, the fact deadline and its sentences, the escalation in the analysis and the desired Assignments, the moved-deadline record and its wake-up calls, six findings, 5637 lines (+262)"
+      "lines": 5947,
+      "reason": "C2a: any, not, nested parts, ranges, and days in the one test evaluator, rule tables under four hit policies with DMN's null and dash, why a rule table matched, grouped sentences, the table and composed changes, the overlap and conflict refusals and the findings over tables and days, 5947 lines (+310)"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5576,
-      "reason": "C7b: generate-cases-audit-package, the bundle's filter of several cases and its terms, caseListFilter, 5576 lines (+41)"
+      "lines": 5641,
+      "reason": "C2a: composed applicability with nested parts, ranges, day literals, typed bounds, and the rule table, 5641 lines (+65)"
     },
     "@ofrecord/service": {
       "lines": 18837,
@@ -44,8 +44,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18821,
-      "reason": "C7b: Audit package for these cases on the case list and a record's cases, 18821 lines (+83)"
+      "lines": 18837,
+      "reason": "C2a: rule tables listed by their sentences, and the editor leaving composed applicability to the API, 18837 lines (+16)"
     },
     "tools": {
       "lines": 1085,
