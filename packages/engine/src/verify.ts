@@ -1,17 +1,12 @@
 import type {
-  Applicability,
   Finding,
-  Literal,
   ProcessDefinition,
   Requirement,
   RuleTable,
-  Test,
   UnaryTests,
   VerificationReport,
 } from "@ofrecord/schemas";
-import { numericAttributeTypes } from "@ofrecord/schemas/lists";
 import { checksOf } from "./checks.ts";
-import { DAY_MS, isDateLiteral } from "./dates.ts";
 import {
   ancestors,
   findCycle,
@@ -26,13 +21,12 @@ import {
   normalize,
   requirementNode,
 } from "./definition.ts";
-import { literalsOf, matchesTests } from "./evaluate/applicability.ts";
+import { literalsOf } from "./evaluate/applicability.ts";
 import { findings } from "./findings.ts";
-import type { Fact, References, Scalar } from "./state.ts";
+import type { References } from "./state.ts";
 import {
   byCodeUnit,
   bySlug,
-  canonical,
   count,
   describeApplicability,
   documentAsk,
@@ -40,85 +34,13 @@ import {
   tableNames,
 } from "./text.ts";
 import { checkFindings } from "./verify-checks.ts";
+import { literalMatchesType, satisfiable, tableRuleFindings } from "./verify-rules.ts";
 
 /**
  * How a member email is matched: without regard to case. `verify` checks named members this way and
  * the service's eligibility resolver matches them this way.
  */
 export const memberKey = (email: string): string => email.toLowerCase();
-
-const numericTypes = new Set<string>(numericAttributeTypes);
-const booleanTypes = new Set(["checkbox"]);
-const dateTypes = new Set(["date", "timestamp"]);
-
-function literalMatchesType(literal: Literal, type: string): boolean {
-  if (literal === null) return true;
-  if (typeof literal === "number") return numericTypes.has(type);
-  if (typeof literal === "boolean") return booleanTypes.has(type);
-  if (isDateLiteral(literal)) return dateTypes.has(type);
-  return !numericTypes.has(type) && !booleanTypes.has(type);
-}
-
-/**
- * Whether one value can pass every test set; structural, over the values around the literals they
- * name, a pair of them too for an input that holds several.
- */
-function together(sets: UnaryTests[], several?: boolean): boolean {
-  const literals = sets.flatMap(literalsOf);
-  const candidates: Fact[] = [null, true, false, "(any other text)", 0];
-  const numbers = literals.filter((l): l is number => typeof l === "number").sort((a, b) => a - b);
-  const day = (l: { date: string }, d: number) =>
-    new Date(Date.parse(l.date) + d * DAY_MS).toISOString().slice(0, 10);
-  for (const l of literals) {
-    if (isDateLiteral(l)) candidates.push(day(l, -1), l.date, day(l, 1));
-    else candidates.push(l);
-    if (typeof l === "number") candidates.push(l - 1, l + 1);
-  }
-  for (let i = 1; i < numbers.length; i++) {
-    candidates.push(((numbers[i - 1] as number) + (numbers[i] as number)) / 2);
-  }
-  const scalars = candidates.filter((c): c is Scalar => c !== null);
-  if (several) candidates.push(...scalars.flatMap((a) => scalars.map((b) => [a, b])));
-  return candidates.some((c) => sets.every((t) => matchesTests(c, t)));
-}
-
-/**
- * Whether some facts make an applicability hold; structural, over the literals mentioned. An
- * `all`'s tests are tried per Attribute and its other parts each, an `any` holds when a part can;
- * `not` and a table are taken to hold.
- */
-function satisfiable(a: Applicability | Test): boolean {
-  if ("any" in a) return a.any.some(satisfiable);
-  if (!("all" in a)) return true;
-  const byAttribute = new Map<string, UnaryTests[]>();
-  for (const t of a.all)
-    if ("attribute" in t)
-      byAttribute.set(t.attribute, [...(byAttribute.get(t.attribute) ?? []), t.is]);
-  return a.all.every(satisfiable) && [...byAttribute.values()].every((sets) => together(sets));
-}
-
-/**
- * The pairs of a table's rules that can match one case and so break its hit policy: under
- * `unique` any two, under `any` two with different results (docs/process-definition.md, Rule tables).
- */
-function ruleFindings(t: RuleTable, references: References): Finding[] {
-  const hit = t.hit ?? "unique";
-  const inputs = t.inputs.map((i) => references.attributes.find((a) => a.slug === i.attribute));
-  return t.rules.flatMap((p, i) =>
-    t.rules.slice(i + 1).flatMap((q, k) => {
-      const differ = canonical([p.result]) !== canonical([q.result]);
-      const meet = p.when.every((e, j) =>
-        together(
-          [e, q.when[j] ?? "-"].filter((x) => x !== "-"),
-          inputs[j]?.multiValue,
-        ),
-      );
-      return meet && (hit === "unique" || (hit === "any" && differ))
-        ? [findings.ruleOverlap(t.name, i + 1, i + k + 2, hit === "any")]
-        : [];
-    }),
-  );
-}
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function referenceFindings(n: Normalized, references: References): Finding[] {
@@ -354,7 +276,7 @@ function structureFindings(n: Normalized, references: References): Finding[] {
       if (r.discretionary) {
         out.push(findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }));
       }
-      if (r.appliesWhen && !satisfiable(r.appliesWhen)) {
+      if (!satisfiable(r, references)) {
         out.push(findings.unreachableMilestone({ milestone: m, requirement: r }));
       }
     }
@@ -457,7 +379,7 @@ export function verify(definition: ProcessDefinition, references: References): V
     ...referenceFindings(n, references),
     ...(definition.tables ?? []).flatMap((t) => [
       ...tableFindings(t, references),
-      ...ruleFindings(t, references),
+      ...tableRuleFindings(t, references),
     ]),
     ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
     ...structureFindings(n, references),

@@ -24,8 +24,8 @@
       "reason": "C7b: audit_package_cases, audit_packages.case_filter, the requester's read of a package, a package's events read where it is, and its migration, 2520 lines (+37)"
     },
     "@ofrecord/engine": {
-      "lines": 6136,
-      "reason": "C3: vetoes and their override, strict, claim and release; the veto in force, overrideRefusal, claimRefusal, releaseRefusal, their sentences, 6136 lines (+189)"
+      "lines": 6316,
+      "reason": "C2b: the rule sweep input by input, neighbouring stretches that leave the same rules merged, one limit of 100,000 combinations, rule-unreachable and rule-gap with their sentences, and unreachable-milestone evaluating not and table tests, 6316 lines (+180)"
     },
     "@ofrecord/ports": {
       "lines": 423,

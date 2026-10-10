@@ -63,6 +63,10 @@ export function matchesTests(fact: Fact, tests: UnaryTests): boolean {
   return !tests.not.some((t) => matchesUnary(fact, t));
 }
 
+/** A rule's entry against its input: a test, or `-`, which matches whatever the input holds, set or not. */
+export const matchesEntry = (fact: Fact, tests: UnaryTests): boolean =>
+  tests === "-" || matchesTests(fact, tests);
+
 export const factOf = (facts: Record<string, Fact>, attribute: string): Fact =>
   facts[attribute] ?? null;
 
@@ -81,7 +85,7 @@ export interface TableResult {
 export function tableResult(table: RuleTable, facts: Record<string, Fact>): TableResult {
   const inputs = table.inputs.map((input) => factOf(facts, input.attribute));
   const matched = table.rules.flatMap((rule, i) =>
-    rule.when.every((tests, j) => tests === "-" || matchesTests(inputs[j] ?? null, tests))
+    rule.when.every((tests, j) => matchesEntry(inputs[j] ?? null, tests))
       ? [{ i, result: asFact(rule.result) }]
       : [],
   );

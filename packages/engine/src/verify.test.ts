@@ -805,6 +805,10 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
       ...references.attributes,
       { slug: "start", name: "Start date", type: "date" as const },
       { slug: "seen", name: "Seen at", type: "timestamp" as const },
+      { slug: "tags", name: "Tags", type: "multi_select" as const, multiValue: true },
+      { slug: "score", name: "Score", type: "rating" as const },
+      { slug: "n", name: "N", type: "number" as const },
+      { slug: "m", name: "M", type: "number" as const },
     ],
   };
   const found = (definition: ProcessDefinition, code: string) =>
@@ -968,13 +972,6 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
   });
 
   it("a unique table with two matching rules is refused at save", () => {
-    const several = {
-      ...refs,
-      attributes: [
-        ...refs.attributes,
-        { slug: "tags", name: "Tags", type: "multi_select" as const, multiValue: true },
-      ],
-    };
     const rules = (attribute: string, hit: RuleTable["hit"], when: UnaryTests[][]) =>
       verify(
         withTable({
@@ -982,7 +979,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
           hit,
           rules: when.map((w) => ({ when: w, result: "high" })),
         }),
-        several,
+        refs,
       )
         .findings.filter((f) => f.code.startsWith("rule-"))
         .map((f) => f.message);
@@ -1019,5 +1016,328 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     // Two values of one input that holds several can meet two rules.
     expect(rules("vendor", "unique", [[["a"]], [["b"]]])).toEqual([]);
     expect(rules("tags", "unique", [[["a"]], [["b"]]])).toHaveLength(1);
+  });
+
+  it("a rule no input reaches under first is refused at save", () => {
+    const third: Partial<RuleTable> = {
+      inputs: [{ attribute: "amount" }],
+      rules: [
+        { when: [[{ op: ">=", value: 50000 }]], result: "high" },
+        { when: [[{ op: "<", value: 50000 }]], result: "low" },
+        { when: [[{ op: ">=", value: 100000 }]], result: "high" },
+      ],
+    };
+    const shadowed = withTable(third);
+    expect(found(shadowed, "rule-unreachable")).toEqual([
+      [
+        "blocking",
+        "In Vendor risk, rule 3 never applies, because earlier rules apply to every case it matches.",
+      ],
+    ]);
+    expect(verify(shadowed, refs).blocking).toBe(true);
+    // Only `first` reads its rules in order; every rule of the fixture is reached.
+    expect(found(withTable(), "rule-unreachable")).toEqual([]);
+    expect(found(withTable({ ...third, hit: "any" }), "rule-unreachable")).toEqual([]);
+    // A `-` and a `not` take a case whose input is not set too; a rule reached only so is reached.
+    const vendor = (when: UnaryTests[]) =>
+      withTable({
+        inputs: [{ attribute: "vendor" }],
+        rules: when.map((w) => ({ when: [w], result: "low" })),
+      });
+    expect(found(vendor(["-", [null]]), "rule-unreachable")).toHaveLength(1);
+    expect(found(vendor([["new"], "-"]), "rule-unreachable")).toEqual([]);
+    expect(found(vendor([["new"], [null]]), "rule-unreachable")).toEqual([]);
+    expect(found(vendor([["new"], { not: ["new"] }, [null]]), "rule-unreachable")).toHaveLength(1);
+    // A list holding a, b, and c fails the three `not` rules and reaches the fourth; with `not` in
+    // two rules of an input that holds several, the check is left alone, and with one, it is made.
+    const tags = (when: UnaryTests[]) =>
+      found(
+        withTable({
+          inputs: [{ attribute: "tags" }],
+          rules: when.map((w) => ({ when: [w], result: "low" })),
+        }),
+        "rule-unreachable",
+      );
+    expect(tags([{ not: ["a"] }, { not: ["b"] }, { not: ["c"] }, "-"])).toEqual([]);
+    expect(tags([{ not: ["a"] }, ["b"], ["b"], "-"])).toHaveLength(1);
+    // No list tried holds a, b, and c without d or e, so a fourth `not` rule is left alone.
+    expect(tags([{ not: ["a"] }, { not: ["b"] }, { not: ["c"] }, { not: ["d", "e"] }])).toEqual([]);
+    // A list without x or y holding a and b reaches the fourth rule.
+    expect(tags([["x"], ["y"], { not: ["a"] }, ["b"]])).toEqual([]);
+    const reads = (inputs: string[], when: UnaryTests[][]) =>
+      found(
+        withTable({
+          inputs: inputs.map((attribute) => ({ attribute })),
+          rules: when.map((w) => ({ when: w, result: "low" })),
+        }),
+        "rule-unreachable",
+      );
+    expect(
+      reads(
+        ["tags", "amount"],
+        [
+          [["a"], "-"],
+          [["a"], "-"],
+        ],
+      ),
+    ).toHaveLength(1);
+    expect(
+      reads(
+        ["tags", "tags", "tags"],
+        [
+          [["x"], "-", "-"],
+          [["y"], "-", "-"],
+          [["b"], ["c"], ["d"]],
+        ],
+      ),
+    ).toEqual([]);
+    expect(reads(["vendor"], [[{ not: ["a"] }], [{ not: ["b"] }], [[null]]])).toHaveLength(1);
+    // All three values in one list make an applicability over them apply.
+    const all = { all: ["a", "b", "c"].map((v) => when("tags", [v])) };
+    expect(found(applying(all), "unreachable-milestone")).toEqual([]);
+    const allButD = { all: [...all.all, { not: { all: [when("tags", ["d"])] } }] };
+    expect(found(applying(allButD), "unreachable-milestone")).toEqual([]);
+    // A rating holds whole numbers, 2 and 3 between 1 and 4.
+    const score = withTable({
+      inputs: [{ attribute: "score" }],
+      rules: [[1], [4], [{ from: 1, to: 4, open: ["from" as const, "to" as const] }]].map((w) => ({
+        when: [w],
+        result: "low",
+      })),
+    });
+    expect(found(score, "rule-unreachable")).toEqual([]);
+    // One Attribute read by two inputs holds one value for both, so N is 5 reaches rule 3 through
+    // the stretch above 3, whose rules left are the stretch below 3's.
+    const twice = withTable({
+      inputs: [{ attribute: "n" }, { attribute: "n" }],
+      rules: [
+        { when: [[3], "-"], result: "a" },
+        { when: ["-", [1]], result: "b" },
+        { when: ["-", [5]], result: "c" },
+      ],
+    });
+    expect(found(twice, "rule-unreachable")).toEqual([]);
+  });
+
+  it("a table of six inputs and fifty rules stops at the limit and refuses nothing past it", () => {
+    const slugs = ["x0", "x1", "x2", "x3", "x4", "x5"];
+    const wide = {
+      ...refs,
+      attributes: [
+        ...refs.attributes,
+        ...slugs.map((slug) => ({ slug, name: slug, type: "number" as const })),
+      ],
+    };
+    // Each rule tests one of the first five inputs against its own bound and the last by equality.
+    const rules = Array.from({ length: 50 }, (_, r) => ({
+      when: slugs.map((_, j): UnaryTests => {
+        if (j === 5) return [r];
+        return j === r % 5 ? [{ op: ">=", value: r * 10 }] : "-";
+      }),
+      result: "high",
+    }));
+    const table = (hit: RuleTable["hit"], more: RuleTable["rules"]) =>
+      withTable({
+        hit,
+        output: { name: "Risk" },
+        inputs: slugs.map((attribute) => ({ attribute })),
+        rules: [...rules, ...more],
+      });
+    // Rule 51 repeats rule 1, so a walk that finished would refuse it.
+    const shadowed = table("first", [
+      rules[0] as RuleTable["rules"][number],
+      { when: slugs.map(() => "-"), result: "low" },
+    ]);
+    // Every rule tests every input against bounds that rise, so rule 1 takes every case of rules 2
+    // to 50, which the walk finds within the limit by taking branches that leave the same rules once.
+    const rising = Array.from({ length: 50 }, (_, r) => ({
+      when: slugs.map((_, j): UnaryTests => [{ op: ">=", value: (r + 1) * 10 + j }]),
+      result: "high",
+    }));
+    const covered = withTable({
+      inputs: slugs.map((attribute) => ({ attribute })),
+      output: { name: "Risk" },
+      rules: [...rising, { when: slugs.map(() => "-"), result: "low" }],
+    });
+    expect(
+      verify(covered, wide).findings.filter((f) => f.code === "rule-unreachable"),
+    ).toHaveLength(49);
+    for (const [d, gaps] of [
+      [shadowed, 0],
+      [table("unique", []), 10],
+    ] as const) {
+      const report = verify(d, wide);
+      expect(report.blocking).toBe(false);
+      expect(report.findings.filter((f) => f.code === "rule-gap")).toHaveLength(gaps);
+    }
+    // The walk takes a fifth of a second alone; a loaded machine gets room before the limit's proof fails.
+  }, 30_000);
+
+  it("a gap is named with its first combinations", () => {
+    const gaps = (patch: Partial<RuleTable>) =>
+      found(withTable({ output: { name: "Risk" }, hit: "unique", ...patch }), "rule-gap");
+    const amount = { attribute: "amount", values: [{ op: ">=" as const, value: 0 }] };
+    const between: Partial<RuleTable> = {
+      inputs: [amount, { attribute: "vendor", values: ["new", "known"] }],
+      rules: [
+        { when: [[{ from: 0, to: 25000 }], "-"], result: "low" },
+        { when: [[{ op: ">=", value: 50000 }], ["new"]], result: "high" },
+        { when: [[{ op: ">=", value: 50000 }], ["known"]], result: "low" },
+      ],
+    };
+    // No rule matches between 25,000 and 50,000 whatever the vendor, so the gap names Amount alone.
+    expect(gaps(between)).toEqual([
+      [
+        "warning",
+        "In Vendor risk, no rule applies when Amount is from 25,000 (left out) to 50,000 (left out).",
+      ],
+    ]);
+    const onlyNew = { ...between, rules: (between.rules ?? []).slice(0, 2) };
+    // Neighbouring stretches that leave the same rules are one gap.
+    expect(gaps(onlyNew).map(([, message]) => message)).toEqual([
+      "In Vendor risk, no rule applies when Amount is from 25,000 (left out) to 50,000 (left out).",
+      "In Vendor risk, no rule applies when Amount is at least 50,000 and Vendor is known.",
+    ]);
+    const nm = gaps({
+      inputs: [{ attribute: "n" }, { attribute: "m" }],
+      rules: [
+        { when: [[{ op: "<", value: 10 }], [{ op: "<", value: 30 }]], result: "high" },
+        { when: [[{ op: ">=", value: 20 }], [{ op: ">=", value: 30 }]], result: "high" },
+      ],
+    });
+    expect(nm.map(([, message]) => message)).toEqual([
+      "In Vendor risk, no rule applies when N is less than 10 and M is at least 30.",
+      "In Vendor risk, no rule applies when N is from 10 to 20 (left out).",
+      "In Vendor risk, no rule applies when N is at least 20 and M is less than 30.",
+    ]);
+    // An input any value of which leaves the gap is left out of it.
+    expect(
+      gaps({
+        inputs: [{ attribute: "amount" }, { attribute: "vendor", values: ["new", "known"] }],
+        rules: [{ when: ["-", ["new"]], result: "low" }],
+      }),
+    ).toEqual([["warning", "In Vendor risk, no rule applies when Vendor is known."]]);
+    expect(
+      verify(withTable({ ...between, output: { name: "Risk" }, hit: "unique" }), refs).blocking,
+    ).toBe(false);
+    // `otherwise` answers a gap, and a text input that declares no values is not checked.
+    expect(gaps({ ...between, output: { name: "Risk", otherwise: "standard" } })).toEqual([]);
+    expect(gaps({ ...between, inputs: [amount, { attribute: "vendor" }] })).toEqual([]);
+    const one = (
+      attribute: string,
+      values: UnaryTests[],
+      declared?: RuleTable["inputs"][number]["values"],
+    ) =>
+      gaps({
+        inputs: [{ attribute, ...(declared ? { values: declared } : {}) }],
+        rules: values.map((v) => ({ when: [v], result: "low" })),
+      }).map(([, message]) => message);
+    expect(one("category", [["goods"], ["services"]], ["goods", "services", "works"])).toEqual([
+      "In Vendor risk, no rule applies when Category is works.",
+    ]);
+    expect(one("urgent", [[true]])).toEqual(["In Vendor risk, no rule applies when Urgent is no."]);
+    expect(one("urgent", [[false]])).toEqual([
+      "In Vendor risk, no rule applies when Urgent is yes.",
+    ]);
+    // Rules written high to low leave the same stretches; a rating has none between whole numbers.
+    expect(one("n", [[3], [1], [2]]).slice(2)).toEqual([
+      "In Vendor risk, no rule applies when N is from 2 (left out) to 3 (left out).",
+      "In Vendor risk, no rule applies when N is more than 3.",
+    ]);
+    expect(
+      one(
+        "score",
+        [1, 2, 3, 4, 5].map((v) => [v]),
+        [{ from: 1, to: 5 }],
+      ),
+    ).toEqual([]);
+    expect(one("score", [[1]])).toEqual([
+      "In Vendor risk, no rule applies when Score is less than 1.",
+      "In Vendor risk, no rule applies when Score is more than 1.",
+    ]);
+    expect(one("n", [[{ op: ">", value: 10 }]])).toEqual([
+      "In Vendor risk, no rule applies when N is at most 10.",
+    ]);
+    expect(one("n", [[{ op: "<", value: 100 }], [{ op: ">", value: 100 }]])).toEqual([
+      "In Vendor risk, no rule applies when N is 100.",
+    ]);
+    expect(
+      one("start", [[{ op: ">=", value: { date: "2026-05-05" } }], [{ op: "<=", value: day }]]),
+    ).toEqual([
+      "In Vendor risk, no rule applies when Start date is from 2 May 2026 to 4 May 2026.",
+    ]);
+    expect(gaps({ ...between, inputs: [amount, { attribute: "region" }] })).toEqual([]);
+    expect(
+      one("start", [[{ op: "<=", value: day }], [{ op: ">=", value: { date: "2026-05-03" } }]]),
+    ).toEqual(["In Vendor risk, no rule applies when Start date is 2 May 2026."]);
+    expect(
+      one("start", [[{ op: "<=", value: day }], [{ op: ">=", value: { date: "2026-05-05" } }]]),
+    ).toEqual([
+      "In Vendor risk, no rule applies when Start date is from 2 May 2026 to 4 May 2026.",
+    ]);
+    // Twelve values leave thirteen stretches between and beyond them; the first ten are named.
+    const twelve = one(
+      "amount",
+      Array.from({ length: 12 }, (_, i) => [i + 1]),
+    );
+    expect(twelve).toHaveLength(10);
+    expect(twelve.slice(0, 2)).toEqual([
+      "In Vendor risk, no rule applies when Amount is less than 1.",
+      "In Vendor risk, no rule applies when Amount is from 1 (left out) to 2 (left out).",
+    ]);
+  });
+
+  it("unreachable-milestone evaluates not and a table test", () => {
+    const large: Applicability = { all: [when("amount", [{ op: ">=", value: 25000 }])] };
+    const cases: [Applicability, number][] = [
+      [{ table: "risk", is: ["extreme"] }, 1],
+      [
+        {
+          all: [
+            large,
+            { not: { all: [{ attribute: "amount", is: [{ op: ">=", value: 10000 }] }] } },
+          ],
+        },
+        1,
+      ],
+      [{ all: [{ table: "risk", is: ["high"] }, { not: large }] }, 1],
+      [
+        {
+          all: [
+            { table: "risk", is: ["high"] },
+            { not: { all: [{ attribute: "vendor", is: ["new"] }] } },
+          ],
+        },
+        0,
+      ],
+      [{ not: { table: "risk", is: ["low", "high", "standard"] } }, 1],
+    ];
+    // Past 100,000 combinations a Requirement is taken to apply: four inputs of 26 values each.
+    const wide = (inputs: string[]) =>
+      withTable(
+        {
+          inputs: inputs.map((attribute) => ({ attribute })),
+          rules: Array.from({ length: 25 }, (_, i) => ({
+            when: inputs.map(() => [{ op: ">=" as const, value: i }]),
+            result: "high",
+          })),
+        },
+        { table: "risk", is: ["extreme"] },
+      );
+    const numbers = ["w", "x", "y", "z"].map((slug) => ({
+      slug,
+      name: slug,
+      type: "number" as const,
+    }));
+    const counted = (d: ProcessDefinition) =>
+      verify(d, { ...refs, attributes: [...refs.attributes, ...numbers] }).findings.filter(
+        (f) => f.code === "unreachable-milestone",
+      );
+    expect(counted(wide(["w", "x", "y"]))).toHaveLength(1);
+    expect(counted(wide(["w", "x", "y", "z"]))).toEqual([]);
+    for (const [a, n] of cases)
+      expect(found({ ...applying(a), tables: [vendorRisk] }, "unreachable-milestone")).toHaveLength(
+        n,
+      );
   });
 });

@@ -223,6 +223,41 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect((await versions()).items).toHaveLength(before);
   });
 
+  it("refuses to save a table that breaks its hit policy or has a rule no case reaches, and names a gap", async () => {
+    const table = (hit: "unique" | "first") => ({
+      id: "risk",
+      name: "Vendor risk",
+      inputs: [{ attribute: "amount" }],
+      output: { name: "Risk" },
+      hit,
+      rules: [
+        { when: [[{ op: ">=", value: 50000 }]], result: "high" },
+        { when: [[{ op: ">=", value: 100000 }]], result: "high" },
+      ],
+    });
+    const legal = withRequirement("legal", { appliesWhen: { table: "risk", is: ["high"] } });
+    const path = { project_id: h.organization.projectId, process_id: installed.process.id };
+    for (const hit of ["unique", "first"] as const) {
+      const definition = { ...legal, tables: [table(hit)] };
+      const report = await h.run<{ findings: { code: string; message: string }[] }>(
+        "check-process",
+        "admin",
+        { project_id: h.organization.projectId, object_id: installed.object_id, definition },
+      );
+      expect(
+        report.findings.filter((f) => f.code.startsWith("rule-")).map((f) => f.message),
+      ).toEqual([
+        hit === "unique"
+          ? "In Vendor risk, rules 1 and 2 can both apply to the same case."
+          : "In Vendor risk, rule 2 never applies, because earlier rules apply to every case it matches.",
+        "In Vendor risk, no rule applies when Amount is less than 50,000.",
+      ]);
+      await expect(
+        h.run("save-process-version", "admin", { ...path, definition }),
+      ).rejects.toSatisfy(refusedWith("blocking-findings"));
+    }
+  });
+
   it("saves a second version, moves the pointer, and keeps every version", async () => {
     const v2Definition = { ...purchaseRequest, description: "Second version." };
     const v2 = await h.run<{ id: string; version_number: number }>(

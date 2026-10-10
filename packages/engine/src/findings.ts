@@ -156,6 +156,16 @@ export const findings = {
     level: "blocking",
     message: `In ${table}, rules ${i} and ${j} ${conflict ? "can apply to the same case with different results" : "can both apply to the same case"}.`,
   }),
+  ruleUnreachable: (table: string, i: number): Finding => ({
+    code: "rule-unreachable",
+    level: "blocking",
+    message: `In ${table}, rule ${i} never applies, because earlier rules apply to every case it matches.`,
+  }),
+  ruleGap: (table: string, combination: string): Finding => ({
+    code: "rule-gap",
+    level: "warning",
+    message: `In ${table}, no rule applies when ${combination}.`,
+  }),
   deadlineFactType: (requirement: string, attribute: string, id: string, list?: true): Finding => ({
     code: "deadline-fact-type",
     level: "blocking",
