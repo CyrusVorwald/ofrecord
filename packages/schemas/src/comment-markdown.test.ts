@@ -122,13 +122,20 @@ describe("the comment markdown", () => {
   });
 
   it("reads a long run of markers in linear time", () => {
-    // The best of three, so a busy machine does not fail it; a quadratic rule takes hundreds.
-    const times = [1, 2, 3].map(() => {
+    // Ten times the markers takes ten to twenty times as long when linear, and a hundred when
+    // quadratic. A ratio holds on any machine where milliseconds do not; the best of five of each,
+    // taken in turn, keeps a pause from deciding it.
+    const best = { short: Number.POSITIVE_INFINITY, long: Number.POSITIVE_INFINITY };
+    const time = (markers: number) => {
       const started = performance.now();
-      commentTree("*a".repeat(5000));
+      commentTree("*a".repeat(markers));
       return performance.now() - started;
-    });
-    expect(Math.min(...times)).toBeLessThan(50);
+    };
+    for (let i = 0; i < 5; i++) {
+      best.short = Math.min(best.short, time(5000));
+      best.long = Math.min(best.long, time(50_000));
+    }
+    expect(best.long / best.short).toBeLessThan(40);
   });
 
   it("reads as plain text, a line each, for a notice", () => {

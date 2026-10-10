@@ -19,7 +19,7 @@ env:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16
@@ -66,7 +66,9 @@ jobs:
       - run: pnpm --filter @ofrecord/db exec drizzle-kit generate && git diff --exit-code -- packages/db/migrations && test -z "$(git status --porcelain packages/db/migrations)"
       # The Audit package PDF renders in Chromium's headless shell; its tests fail without it.
       - uses: ./.github/actions/chromium-shell
-      - run: pnpm turbo run typecheck test build --cache-dir=.turbo --continue=dependencies-successful
+      # Two tasks at once on the runner's four cores: the service, API, and web suites each run
+      # workers of their own, and ten at once starved them past their timeouts.
+      - run: pnpm turbo run typecheck test build --cache-dir=.turbo --continue=dependencies-successful --concurrency=2
       - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
       # Outside turbo, so a restored cache can never hide an OpenAPI document that is out of date.
       - run: pnpm --filter @ofrecord/api openapi:write && git diff --exit-code -- apps/api/openapi.json
@@ -86,7 +88,8 @@ jobs:
           path: .turbo
           key: turbo-mutation-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-mutation-${{ runner.os }}-
-      - run: pnpm turbo run mutation --cache-dir=.turbo
+      # One package at a time: each Stryker run takes all four cores for its own workers.
+      - run: pnpm turbo run mutation --cache-dir=.turbo --concurrency=1
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
