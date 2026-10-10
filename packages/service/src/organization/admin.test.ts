@@ -414,12 +414,17 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     expect((await auditOf("role.revoked", second.id)).map((a) => a.detail)).toEqual([
       { member_id: pat.id, role_id: roles.Admin, project_id: null },
     ]);
-    // Two crossed revokes of the last two administrators: one answers, the other is refused.
+    // Two crossed revokes of the last two administrators: one answers, the other is refused. When
+    // the Admin's own goes first and the other starts only after it commits, as on a slow machine,
+    // the Admin no longer manages members, and that one is not permitted.
     const third = (await grant("admin", pat.id, "Admin", null)).body as Grant;
     const crossed = [own, third].map((g) =>
       h.runFull("revoke-role", "admin", { role_grant_id: g.id }),
     );
-    expect((await settled(crossed)).sort()).toEqual([200, "refused"]);
+    const answers = await settled(crossed);
+    expect(answers).toEqual(
+      answers[1] === 200 ? ["refused", 200] : [200, expect.toBeOneOf(["refused", "not_permitted"])],
+    );
     if ((await grantsOf(admin)).every((g) => g.id !== own.id)) {
       // The Admin lost theirs: Pat, the administrator left, grants it back.
       const signed = await signIn("pat-again", "pat@example.com");
