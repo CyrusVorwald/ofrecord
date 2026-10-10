@@ -1,5 +1,10 @@
 import type { CaseCommandName } from "@ofrecord/schemas";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  notifyManager,
+  type QueryClient,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useRef } from "react";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { writeCaseDetail } from "./case";
@@ -24,6 +29,19 @@ export const IN_FLIGHT_RETRY_MS = 1000;
 
 /** An applied command's answer, and the change-feed position its change took. */
 type Answered = { result: Result; syncId: string | undefined };
+
+/**
+ * The lists whose membership only the server can judge, a Project's cases and every list of
+ * assignments, move with the command's own change once the delta brings it, asked for at once;
+ * when it does not arrive within ECHO_MS, or the store holds nothing, they are read again.
+ */
+async function readUnjudged(queryClient: QueryClient, projectId: string, syncId?: string) {
+  const echoed =
+    syncId !== undefined && (await replicaOf(queryClient).sync.settle(syncId, ECHO_MS));
+  if (echoed) return;
+  void queryClient.invalidateQueries({ queryKey: keys.lists("cases", { project_id: projectId }) });
+  void queryClient.invalidateQueries({ queryKey: keys.lists("assignments") });
+}
 
 export function useCommand<N extends CommandName>(
   command: N,
@@ -58,24 +76,25 @@ export function useCommand<N extends CommandName>(
         return send();
       }
     },
-    // Pending until the command's own change reaches the store, so the lists it holds change as
-    // the button stops saying "Sending"; past ECHO_MS, the answer is applied and the lists read.
+    // The answer is the server's, confirmed: the case and the assignments it closed go into the
+    // store at its change-feed position, and "Sending" ends at once. What only the server can judge
+    // arrives with the delta, asked for now; past ECHO_MS without it, those lists are read again.
     onSuccess: async ({ result, syncId }) => {
       armed.current = null;
       const answered = result.case.id;
       queryClient.removeQueries({ queryKey: keys.casePreviews(answered) });
-      const echoed =
-        syncId !== undefined && (await replicaOf(queryClient).sync.settle(syncId, ECHO_MS));
+      // Asked before the answer is held, which would place an empty store's cursor at it.
+      void readUnjudged(queryClient, projectId, syncId);
       await writeCaseDetail(queryClient, result, syncId);
-      const lists = echoed ? ["processes"] : ["cases", "processes"];
-      for (const list of lists)
-        void queryClient.invalidateQueries({
-          queryKey: keys.lists(list, { project_id: projectId }),
-        });
+      if (syncId !== undefined) replicaOf(queryClient).store.confirm(result, syncId);
       void queryClient.invalidateQueries({
-        queryKey: echoed ? keys.waitingCount() : keys.lists("assignments"),
+        queryKey: keys.lists("processes", { project_id: projectId }),
       });
-      await queryClient.invalidateQueries(filters.caseLists(answered));
+      void queryClient.invalidateQueries({ queryKey: keys.waitingCount() });
+      void queryClient.invalidateQueries(filters.caseLists(answered));
+      // Ends once the cache has told the screen of the answer, so what follows a send, such as
+      // focus on what it changed, finds the answer drawn.
+      await new Promise<void>((resolve) => notifyManager.schedule(resolve));
     },
     onError: async (error) => {
       if (!(error instanceof ApiError) || error.code === "network") return;

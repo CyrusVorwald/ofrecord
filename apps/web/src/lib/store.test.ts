@@ -135,6 +135,69 @@ describe("createStore", () => {
     });
   });
 
+  describe("a command's confirmed answer", () => {
+    const decided = assignmentRow(1);
+    const other = assignmentRow(2, { case_id: decided.case_id });
+    const elsewhere = assignmentRow(3);
+    /** The case of `decided` as a command answers it, with the assignments still open. */
+    const answer = (...open: { id: string }[]) => ({
+      case: { id: decided.case_id },
+      assignments: open,
+    });
+    const holdMyWork = () => {
+      const store = createStore();
+      store.put("inbox", "assignment", asRows(decided, other, elsewhere), "10");
+      return store;
+    };
+    const closed = { ...decided, status: "completed" as const };
+
+    it("empties each assignment of its case the answer no longer holds open, at its position", () => {
+      const store = holdMyWork();
+      store.confirm(answer(other), "12");
+      expect(store.get("assignment", decided.id)).toMatchObject({ at: "12", data: null });
+      expect(store.collections.assignment.get(decided.id)?.data).toBeNull();
+      // Still open, and another case's: the answer proves nothing about them.
+      expect(store.get("assignment", other.id)).toMatchObject({ at: "10", data: other });
+      expect(store.get("assignment", elsewhere.id)?.data).toBe(elsewhere);
+    });
+
+    it("takes the delta at the same position, which says what the assignment became", () => {
+      const store = holdMyWork();
+      store.confirm(answer(other), "12");
+      const { changes } = store.apply(
+        delta("12", { rows: [{ model: "assignment", id: decided.id, data: closed }] }),
+      );
+      expect(store.get("assignment", decided.id)?.data).toEqual(closed);
+      expect(changes).toEqual([
+        { model: "assignment", id: decided.id, before: null, after: closed },
+      ]);
+    });
+
+    it("never lets a delta from before the answer bring the assignment back open", () => {
+      const store = holdMyWork();
+      store.confirm(answer(other), "12");
+      store.apply(delta("11", { rows: [{ model: "assignment", id: decided.id, data: decided }] }));
+      expect(store.get("assignment", decided.id)).toMatchObject({ at: "12", data: null });
+      store.put("inbox again", "assignment", asRows(decided), "11");
+      expect(store.get("assignment", decided.id)?.data).toBeNull();
+    });
+
+    it("lets a delta after the answer win", () => {
+      const store = holdMyWork();
+      store.confirm(answer(other), "12");
+      const reopened = { ...decided, updated_at: "2026-10-10T10:00:00.000Z" };
+      store.apply(delta("14", { rows: [{ model: "assignment", id: decided.id, data: reopened }] }));
+      expect(store.get("assignment", decided.id)).toMatchObject({ at: "14", data: reopened });
+    });
+
+    it("changes nothing the store already holds newer than the answer", () => {
+      const store = holdMyWork();
+      store.apply(delta("14", { rows: [{ model: "assignment", id: decided.id, data: decided }] }));
+      store.confirm(answer(other), "12");
+      expect(store.get("assignment", decided.id)).toMatchObject({ at: "14", data: decided });
+    });
+  });
+
   it("drops every row on clear", () => {
     const store = createStore();
     store.put("list", "case", asRows(one, two), "10");

@@ -68,17 +68,28 @@ describe("createSync", () => {
     expect(sync.cursor).toBe("12");
   });
 
-  it("asks once for a burst of events, after the first waits a moment", async () => {
+  it("asks at once for the first event of a burst, whose delta holds the rest", async () => {
     const { sync, asked, applied } = harness(delta("15"));
+    sync.observe("10");
+    sync.notify("11");
+    expect(asked).toEqual(["10"]);
+    sync.notify("13");
+    sync.notify("15");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toEqual(["10"]);
+    expect(applied).toHaveLength(1);
+    expect(sync.cursor).toBe("15");
+  });
+
+  it("asks once more after a burst whose rest the first delta did not reach", async () => {
+    const { sync, asked } = harness(delta("11"), delta("15"));
     sync.observe("10");
     sync.notify("11");
     sync.notify("13");
     sync.notify("15");
-    await vi.advanceTimersByTimeAsync(PULL_MS - 1);
-    expect(asked).toEqual([]);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(asked).toEqual(["10"]);
-    expect(applied).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toEqual(["10", "11"]);
+    expect(sync.cursor).toBe("15");
   });
 
   it("drops an event at or before its cursor, a duplicate or one that came late", async () => {

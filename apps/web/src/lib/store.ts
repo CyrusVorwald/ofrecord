@@ -273,6 +273,28 @@ export function createStore() {
       write("assignment", joinCase(byModel.get("case") ?? []));
       return { changes: into.changes, entrants: into.entrants };
     },
+    /**
+     * A command's answer, which the server confirmed at `at`: each assignment of its case the store
+     * holds open that the answer's open assignments no longer name is emptied there, so it leaves
+     * every list at once. What it became, and any list it joins, the delta says; one at or after
+     * `at` replaces it, and none before does.
+     */
+    confirm(detail: { case: { id: string }; assignments: readonly { id: string }[] }, at: string) {
+      const open = new Set(detail.assignments.map((a) => a.id));
+      const closed = [...(held.get("assignment")?.values() ?? [])].filter((row) => {
+        const data = row.data as DataOf<"assignment"> | null;
+        return (
+          data?.case_id === detail.case.id &&
+          data.status === "open" &&
+          !open.has(row.id) &&
+          laterOrSame(at, row.at)
+        );
+      });
+      write(
+        "assignment",
+        closed.map((row) => ({ ...row, at, data: null })),
+      );
+    },
     /** Every row held, emptied: the feed could not resume, so every read is made again. */
     clear() {
       for (const model of models) write(model, [], [...(held.get(model)?.keys() ?? [])]);

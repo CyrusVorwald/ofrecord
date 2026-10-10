@@ -19,7 +19,7 @@ const rechecking = new Set<EventType>([
   "delegation.changed",
 ]);
 
-/** Events arrive in bursts; one delta is asked for this long after the first. */
+/** A read held from before the cursor asks for the events between this long after. */
 export const PULL_MS = 50;
 /**
  * How long a write waits for its own change to reach the store before its answer is applied
@@ -132,11 +132,14 @@ export function createSync(deps: SyncDeps) {
         schedule(PULL_MS);
       }
     },
-    /** The stream announced an event at `id`. */
+    /**
+     * The stream announced an event at `id`: the delta is asked for at once. The rest of a burst,
+     * announced while it is read, is either in it already or asked for when it ends.
+     */
     notify(id: string) {
       if (cursor === undefined || laterOrSame(cursor, id)) return;
       want(id);
-      schedule(PULL_MS);
+      pull();
     },
     /** The stream opened: whatever came after the cursor is read. */
     kick() {
