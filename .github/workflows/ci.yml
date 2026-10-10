@@ -19,7 +19,8 @@ env:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Twenty-one minutes measured on ubuntu-latest.
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16
@@ -66,7 +67,7 @@ jobs:
       - run: pnpm --filter @ofrecord/db exec drizzle-kit generate && git diff --exit-code -- packages/db/migrations && test -z "$(git status --porcelain packages/db/migrations)"
       # The Audit package PDF renders in Chromium's headless shell; its tests fail without it.
       - uses: ./.github/actions/chromium-shell
-      # Two tasks at once on the runner's four cores: the service, API, and web suites each run
+      # Two tasks at once on the runner's few cores: the service, API, and web suites each run
       # workers of their own, and ten at once starved them past their timeouts.
       - run: pnpm turbo run typecheck test build --cache-dir=.turbo --continue=dependencies-successful --concurrency=2
       - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
@@ -79,6 +80,7 @@ jobs:
   # Mutation testing of the engine and the schemas; turbo's cache skips it when neither changed.
   mutation:
     runs-on: ubuntu-latest
+    # A cold run measured an hour and forty minutes: the schemas ten, the engine ninety.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -88,7 +90,7 @@ jobs:
           path: .turbo
           key: turbo-mutation-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-mutation-${{ runner.os }}-
-      # One package at a time: each Stryker run takes all four cores for its own workers.
+      # One package at a time: each Stryker run takes every core for its own workers.
       - run: pnpm turbo run mutation --cache-dir=.turbo --concurrency=1
       - if: failure()
         uses: actions/upload-artifact@v7
@@ -99,7 +101,8 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Nineteen minutes measured, seventeen of them the browser tests on one worker.
+    timeout-minutes: 30
     needs: checks
     services:
       postgres:
