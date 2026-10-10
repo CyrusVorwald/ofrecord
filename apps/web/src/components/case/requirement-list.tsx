@@ -1,11 +1,23 @@
 import type { Evaluation, RequirementEvaluation } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useNavigate } from "@tanstack/react-router";
+import type { MouseEvent } from "react";
 import { Overdue, RequirementStatusBadge, WaitingOnYou } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
+import { rowTurn, takeTurn } from "./decide-control";
 import { openRequirement, requirementRowId, requirementSearch } from "./requirement-detail";
 
-/** The case's requirements; arrow keys move through them, and Enter opens one into the panel. */
+/** A plain click, which the page handles itself, unlike one that opens a tab or a window. */
+const plainClick = (event: MouseEvent) =>
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+
+/**
+ * The case's requirements; arrow keys move through them, and Enter opens one into the panel with
+ * focus on its name. A click on one the reader decides on opens it with focus on their turn, as the
+ * palette and the header do.
+ */
 export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
   const navigate = useNavigate();
   const { requirements, waitingOnYou } = evaluation;
@@ -20,6 +32,12 @@ export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
           <RequirementRow
             requirement={requirement}
             mine={waitingOnYou.includes(requirement.id)}
+            onClick={(event: MouseEvent) => {
+              const turn = rowTurn(evaluation, requirement);
+              if (!turn || !plainClick(event)) return;
+              event.preventDefault();
+              void takeTurn(navigate, turn);
+            }}
             {...itemProps(requirement.id)}
           />
         </li>
@@ -35,6 +53,7 @@ function RequirementRow({
 }: {
   requirement: RequirementEvaluation;
   mine: boolean;
+  onClick: (event: MouseEvent) => void;
 } & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>) {
   const quiet = requirement.status === "not_applicable" || requirement.status === "withdrawn";
   return (

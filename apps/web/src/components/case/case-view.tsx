@@ -24,12 +24,11 @@ import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
 import { mayRun, useSession } from "@/lib/session";
 import { commentList, objectList, packageList, processList } from "@/lib/tables";
-import { focusAddFile } from "./add-file";
 import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CASE_HEADING, CaseCommand } from "./case-command";
-import { focusDecision } from "./decision-panel";
+import { DecideControl, takeTurn, turnsTo } from "./decide-control";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
 import { offeredActs } from "./requirement-actions";
@@ -74,11 +73,7 @@ function paletteGroups(
   newer: VersionRef | undefined,
   mayComment: boolean,
 ): PaletteGroup[] {
-  const { requirements, waitingOnYou, actions } = detail.evaluation;
-  const decide = (id: string) =>
-    waitingOnYou.includes(id)
-      ? actions.find((a) => a.command === "decide" && a.requirementId === id)
-      : undefined;
+  const { requirements } = detail.evaluation;
   const tab = search.tab ?? "requirements";
   const tabs = [
     { value: "requirements", label: "Show requirements" },
@@ -89,38 +84,20 @@ function paletteGroups(
     {
       value: `Case ${detail.case.number}`,
       items: [
-        ...requirements.flatMap((r) => {
-          const action = decide(r.id);
-          const items = [
-            action && {
-              value: `decide:${r.id}`,
-              label: `Decide on ${r.name}`,
-              keywords: (action.command === "decide" && action.outcomes) || [],
-              run: async () => {
-                await openRequirement(navigate, r.id);
-                focusDecision();
-              },
-            },
-            actions.some((a) => a.command === "add-evidence" && a.requirementId === r.id) && {
-              value: `add-file:${r.id}`,
-              label: `Add a file to ${r.name}`,
-              keywords: ["attach", "upload", "document", "file", "evidence"],
-              run: async () => {
-                await openRequirement(navigate, r.id);
-                focusAddFile();
-              },
-            },
-          ].filter((item) => typeof item === "object");
-          return [
-            ...(r.evidence.missing.length ? items.reverse() : items),
-            ...offeredActs(detail, r.id).map((item) => ({
-              value: `${item.act}:${r.id}`,
-              label: `${item.label} ${r.name}`,
-              keywords: actKeywords[item.act],
-              run: () => openAct(navigate, item.act, r.id),
-            })),
-          ];
-        }),
+        ...requirements.flatMap((r) => [
+          ...turnsTo(detail.evaluation, r).map((turn) => ({
+            value: `${turn.kind}:${r.id}`,
+            label: turn.label,
+            keywords: turn.keywords,
+            run: () => takeTurn(navigate, turn),
+          })),
+          ...offeredActs(detail, r.id).map((item) => ({
+            value: `${item.act}:${r.id}`,
+            label: `${item.label} ${r.name}`,
+            keywords: actKeywords[item.act],
+            run: () => openAct(navigate, item.act, r.id),
+          })),
+        ]),
         ...offeredCaseActs(detail, newer).map((item) => ({
           value: `act:${item.act}`,
           label: item.label,
@@ -365,6 +342,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
           <CaseRecord detail={detail} facts={facts.slice(HEADING_FACTS)} />
         )}
       </div>
+      <DecideControl detail={detail} bar />
     </div>
   );
 }

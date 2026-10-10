@@ -158,6 +158,26 @@ test("a decision made elsewhere appears without a reload", async ({
   await expect(reason).toHaveValue("Still thinking");
 });
 
+test("the header opens the decision with focus on Approve", async ({ page, atApproval }) => {
+  await page.goto(casePage(atApproval.caseId));
+  // In the header from 768 px, and on a phone in the bar at the bottom of the screen.
+  const decide = page.getByRole("button", { name: "Decide on Approval" });
+  await expect(decide).toBeVisible();
+  await expect(decide).toBeInViewport();
+  const decided: string[] = [];
+  page.on("request", (r) => {
+    if (/\/decide$/.test(new URL(r.url()).pathname) && !r.url().includes("dry_run")) {
+      decided.push(r.url());
+    }
+  });
+  await decide.click();
+  await expect(page).toHaveURL(/requirement=approval/);
+  await expect(await confirmed(page, "Approve")).toBeFocused();
+  await expect(decide).toHaveCount(0);
+  // It opens the decision and sends none.
+  expect(decided).toEqual([]);
+});
+
 test("an assignment can be completed with the keyboard alone", async ({
   page,
   atApproval,

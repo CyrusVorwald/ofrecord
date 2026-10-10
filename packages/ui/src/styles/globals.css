@@ -6,3 +6,9 @@
 @import "./theme.css";
 
 @source "../**/*.{ts,tsx}";
+
+/* Padding under a bar held at the bottom of a phone's screen: the inset that clears the home
+   indicator where the page draws under it, and never less than the bar's own padding. */
+@utility pb-safe {
+  padding-bottom: max(--spacing(2), env(safe-area-inset-bottom));
+}

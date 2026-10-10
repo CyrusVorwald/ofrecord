@@ -1,6 +1,8 @@
-import type { EvidenceItem } from "@ofrecord/schemas";
+import type { CaseDetail, EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useQuery } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
+import type { ReactElement } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
@@ -24,6 +26,7 @@ import {
   PROJECT_ID,
   pack,
   people,
+  posted,
   preview,
   previews,
   processListItem,
@@ -38,6 +41,7 @@ import {
 import { CaseActions } from "./case-actions";
 import { CaseNotFound, CasePageSkeleton } from "./case-page-states";
 import { CaseView } from "./case-view";
+import { DecideControl } from "./decide-control";
 
 const historyKey = history.infiniteListOptions({
   project_id: PROJECT_ID,
@@ -129,6 +133,103 @@ export const WaitingOnSomeoneElse: Story = {
     await expect(canvas.queryByText("Waiting on you", { exact: true })).toBeNull();
     // One blocker says no more than the headline.
     await expect(canvas.queryByRole("heading", { name: "Where it stands" })).toBeNull();
+  },
+};
+
+/** The page's header as the route fills it, with the address it leaves shown. */
+function HeaderWithAddress({ detail }: { detail: CaseDetail }) {
+  const location = useRouterState({ select: (state) => state.location });
+  return (
+    <header className="flex h-12 items-center justify-end gap-2 border-b px-3">
+      <output aria-label="Address">{location.searchStr}</output>
+      <DecideControl detail={detail} />
+    </header>
+  );
+}
+const withHeader = (Story: () => ReactElement, { args }: { args: { detail: CaseDetail } }) => (
+  <>
+    <HeaderWithAddress detail={args.detail} />
+    <Story />
+  </>
+);
+
+/**
+ * The decision waiting on the reader is a button in the page's header, which opens the requirement
+ * with focus on its first Outcome and decides nothing; it is gone while the requirement is open.
+ */
+export const DecisionInHeader: Story = {
+  name: "Decision in the header",
+  globals: wide,
+  decorators: [withHeader],
+  beforeEach: commandApi(previews[1]),
+  play: async ({ canvas, userEvent }) => {
+    const button = canvas.getByRole("button", { name: "Decide on Budget review" });
+    await expect(button).toBeVisible();
+    await userEvent.click(button);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await expect(canvas.getByRole("status", { name: "Address" })).toHaveTextContent(
+      "requirement=budget",
+    );
+    await expect(canvas.queryByRole("button", { name: "Decide on Budget review" })).toBeNull();
+    // It opens the decision and sends none.
+    await expect(posted).toEqual([]);
+  },
+};
+
+/** Nothing waits on the reader, so neither the header nor a phone offers a decision. */
+export const NoDecisionWhenNotWaiting: Story = {
+  name: "No decision when not waiting",
+  globals: wide,
+  decorators: [withHeader],
+  args: {
+    detail: storyCase({
+      evaluation: {
+        headline: "Sentinel waiting on Sam Lee for Budget review.",
+        waitingOnYou: [],
+        actions: [],
+      },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Decide on/ })).toBeNull();
+  },
+};
+
+/**
+ * On a phone the decision is a bar held at the bottom of the screen, a touch target tall, in place
+ * of the header's button; it opens the requirement with focus on its first Outcome.
+ */
+export const DecisionBarOnAPhone: Story = {
+  name: "Decision bar on a phone",
+  globals: phone,
+  decorators: [withHeader],
+  play: async ({ canvas, userEvent }) => {
+    const [bar, ...others] = canvas.getAllByRole("button", { name: "Decide on Budget review" });
+    await expect(others).toEqual([]);
+    const box = (bar as HTMLElement).getBoundingClientRect();
+    await expect(box.height).toBeGreaterThanOrEqual(44);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(box.width).toBeGreaterThan(300);
+    await userEvent.click(bar as HTMLElement);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await expect(canvas.queryByRole("button", { name: "Decide on Budget review" })).toBeNull();
+  },
+};
+
+/**
+ * A click on the reader's own requirement opens it with focus on the decision, as the header and
+ * the palette do; a click on another opens it and leaves focus where the click put it.
+ */
+export const RowClickToTheDecision: Story = {
+  name: "Row click to the decision",
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("link", { name: /^Budget review/ }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    await userEvent.click(canvas.getByRole("link", { name: /^Approval/ }));
+    await expect(await canvas.findByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
+    await expect(canvas.getByRole("link", { name: /^Approval/ })).toHaveFocus();
   },
 };
 
