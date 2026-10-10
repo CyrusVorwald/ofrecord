@@ -23,6 +23,12 @@ export const Meta = z
     organization_id: z.string(),
     channel: Channel,
     request_id: z.string().nullable(),
+    /**
+     * The Organization's newest change-feed position once the operation ran (ADR 0011): for a
+     * write, its own last event's, or the newest when it wrote none. A client whose feed has
+     * reached it holds every change the response reflects. A replay answers the first one.
+     */
+    sync_id: z.string(),
   })
   .meta({ id: "Meta" });
 export type Meta = z.infer<typeof Meta>;

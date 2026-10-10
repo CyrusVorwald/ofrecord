@@ -113,7 +113,9 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
           },
           // Its subject records the failure with an event, as a Version that failed does.
           async onFailed(ctx, job) {
-            ctx.emit([{ type: "record.updated", subjectId: job.id, projectId: null, payload: {} }]);
+            ctx.emit([
+              { type: "document_version.failed", subjectId: job.id, projectId: null, payload: {} },
+            ]);
           },
           async failure() {
             return { title: "Locks failed", what: "test the locks", caseId };
@@ -149,7 +151,10 @@ describe.skipIf(!hasDatabase())("a job that runs out of attempts", () => {
     );
     expect(raised).toHaveLength(1);
     const recorded = await h.sql("admin", (tx) =>
-      rows(tx, sql`SELECT id FROM events WHERE subject_id = ${jobId} AND type = 'record.updated'`),
+      rows(
+        tx,
+        sql`SELECT id FROM events WHERE subject_id = ${jobId} AND type = 'document_version.failed'`,
+      ),
     );
     expect(recorded).toHaveLength(1);
   });

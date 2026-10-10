@@ -1,7 +1,8 @@
 import type { CommentRow } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { one, rows, type Tx } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 
 // Comment reads (docs/api-surface.md, Collaboration), which the writes, the notices, the emailed
 // page, and the Audit package share.
@@ -59,4 +60,11 @@ export const commentNow = (tx: Tx, id: string) =>
   one<z.input<typeof CommentRow>>(
     tx,
     sql`SELECT ${columnsAsOf(null)} FROM ${commentsAt(null)} WHERE id = ${id}`,
+  );
+
+/** Comments as they are now by id, those the session cannot see or `where` refuses left out. */
+export const commentsNow = (tx: Tx, ids: readonly string[], where: SQL) =>
+  rows<z.input<typeof CommentRow>>(
+    tx,
+    sql`SELECT ${columnsAsOf(null)} FROM ${commentsAt(null)} WHERE id = ANY(${uuidArray([...ids])}) AND ${where} ORDER BY id`,
   );

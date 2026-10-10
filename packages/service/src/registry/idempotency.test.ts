@@ -3,6 +3,7 @@ import { PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
+import { newestEventSequence } from "../events.ts";
 import { rows } from "../session/index.ts";
 import {
   createHarness,
@@ -63,6 +64,21 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
     );
   const documentsNamed = (name: string) =>
     h.sql("admin", (tx) => rows(tx, sql`SELECT id FROM documents WHERE name = ${name}`));
+  /** The `document.created` events the requester wrote, which they read as their writer. */
+  const documentEvents = async () =>
+    (
+      await h.sql("requester", (tx) =>
+        rows<{ n: number }>(
+          tx,
+          sql`SELECT count(*)::int AS n FROM events WHERE type = 'document.created'`,
+        ),
+      )
+    )[0]?.n;
+  const newestSequence = () =>
+    newestEventSequence(h.db, {
+      organizationId: h.organization.organizationId,
+      actorId: h.people.admin.id,
+    });
   const decisionsOn = (caseId: string) =>
     h.sql("admin", (tx) => rows(tx, sql`SELECT id FROM decisions WHERE case_id = ${caseId}`));
   const submitted = async () => {
@@ -86,6 +102,7 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
         BEGIN IF NEW.key = '${key}' THEN RAISE EXCEPTION 'stopped'; END IF; RETURN NEW; END $$;
         CREATE TRIGGER ${fn} BEFORE UPDATE ON idempotency_keys FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
     );
+    const eventsBefore = await documentEvents();
     try {
       await expect(
         h.runFull("create-document", "requester", input, { idempotencyKey: key }),
@@ -95,12 +112,23 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
     }
     expect(await documentsNamed(key)).toHaveLength(0);
     expect(await keyRow("requester", key)).toHaveLength(0);
+    // The answer is stored after the events, in their transaction: they rolled back with it.
+    expect(await documentEvents()).toBe(eventsBefore);
 
     const first = await h.runFull("create-document", "requester", input, { idempotencyKey: key });
     expect(await documentsNamed(key)).toHaveLength(1);
     expect(await keyRow("requester", key)).toEqual([
       { state: "completed", status: first.status, response: first.body },
     ]);
+    // Its sync id is its own event's, stored with the answer (ADR 0011).
+    expect(first.syncId).toBe(await newestSequence());
+    const stored = await h.sql("requester", (tx) =>
+      rows<{ sync_id: string }>(tx, sql`SELECT sync_id FROM idempotency_keys WHERE key = ${key}`),
+    );
+    expect(stored).toEqual([{ sync_id: String(first.syncId) }]);
+    // A later write moves the feed on; the replay still answers the first request's sync id.
+    const later = await h.runFull("create-document", "requester", { ...input, name: `${key}-2` });
+    expect(later.syncId).toBeGreaterThan(first.syncId);
     const again = await h.runFull("create-document", "requester", input, { idempotencyKey: key });
     expect(again).toEqual({ ...first, replayed: true });
     expect(await documentsNamed(key)).toHaveLength(1);
@@ -187,6 +215,7 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
         BEGIN IF NEW.name = '${key}' THEN PERFORM pg_sleep(1.5); END IF; RETURN NEW; END $$;
         CREATE TRIGGER ${fn} AFTER INSERT ON documents FOR EACH ROW EXECUTE FUNCTION ${fn}();`),
     );
+    const eventsBefore = await documentEvents();
     try {
       const original = h
         .runFull("create-document", "requester", input, { idempotencyKey: key })
@@ -208,6 +237,8 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
       );
       expect(isServiceError(await original, "in_flight")).toBe(true);
       expect(await documentsNamed(key)).toHaveLength(0);
+      // Its events were written before the claim was found gone, and rolled back with the rest.
+      expect(await documentEvents()).toBe(eventsBefore);
       expect(
         await h.sql("requester", (tx) =>
           rows(tx, sql`SELECT id, state FROM idempotency_keys WHERE key = ${key}`),

@@ -205,13 +205,13 @@ Checks belong to the assisted submission slice (A). Every sentence below is the 
 
 ## Keeping Phase 3 additive
 
-Phase 3 adds read-path replication (ADR 0003). These rules, in force from Phase 1, make that a configuration change rather than a rewrite:
+Read-path replication runs on the change feed (ADR 0011). These rules, in force from Phase 1, keep it additive:
 
 - Ids are UUIDv7. Soft creates take a client-minted id (`create-comment`, `create-view`), whenever the client minted it; lists of those rows order by what the server records, not by the id. Commands and rows the server numbers take no client id.
-- Every Case row carries `version`; command responses carry `xid`, the Postgres transaction id, so a replicated collection can wait for it.
+- Every Case row carries `version`; every response carries `meta.sync_id`, the change-feed position its effect reached, so a store settles a write once its feed has reached that id; command responses also carry `xid`, the Postgres transaction id.
 - A read returns a table's row with its own columns unchanged, extended only by read-only fields the client never writes back (names beside ids, a list row's summary, an Evidence item's standing), so principle 1 holds without a request per row and a replicated row plus a derived read can supply them in Phase 3.
 - The UI reads only through the `Collection<T>` facade.
-- The `events` table is the change feed the stream announces; a replication layer replaces the transport, not the source.
+- The `events` table is the replication log (ADR 0011): the stream announces it with each event's `sync_id` as its SSE id, a reopened stream resumes after the last id it was sent, and `get-sync-delta` answers the rows it names. `src/lib/events.ts` sends the cursor on every reopen and reads everything again only on its first open and on a `reset`.
 - Row visibility is a predicate the sync proxy can reuse (row-level security, ADR 0008).
 
 ## Design system

@@ -3,8 +3,41 @@ import { contracts } from "@ofrecord/schemas";
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { operations } from "./index.ts";
+import { jobKinds } from "./jobs/kinds/index.ts";
+import { RECORD_JOB_FAILURE_JOB } from "./jobs/record-failure.ts";
 import { Registry, reservedOutputKeys } from "./registry/index.ts";
-import { clearCoverage, coveredOperations, coveredRuns } from "./testing/coverage.ts";
+import {
+  clearCoverage,
+  coveredOperations,
+  coveredRuns,
+  EMITTED,
+  emitters,
+} from "./testing/coverage.ts";
+
+/**
+ * The writes and jobs that emit no event, each with why: none changes a row a client holds, or the
+ * change reaches clients through an event of another write or job (ADR 0011).
+ */
+const emitsNothing: Record<string, string> = {
+  "operation:create-document-type":
+    "A document type is read whole by the editors that offer it; no client holds it as a row.",
+  "operation:create-document-version":
+    "A version is processed by its job, which emits `document_version.ready` or `.failed`.",
+  "operation:create-upload": "A pending upload is its uploader's alone until it is confirmed.",
+  "operation:generate-audit-package":
+    "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
+  "operation:generate-cases-audit-package":
+    "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
+  "operation:mark-case-read":
+    "A read marker is its member's own, and the answer carries it; no one else reads it.",
+  "operation:submit-form":
+    "A form response joins a case only through the command that binds it, which emits.",
+  "operation:suggest-return-asks":
+    "It records runs and changes no case; the decision that uses its asks emits.",
+  "job:reproject-open-cases":
+    "It queues a `reevaluate-case` job for each open case, and each emits what it changed.",
+  "job:send-notification": "A notice goes by email; it changes no row a client holds.",
+};
 
 /**
  * Runs last, as its own project in a later group (vitest.config.ts): every registered operation
@@ -19,10 +52,29 @@ describe.skipIf(!templateUrl())("registry coverage", () => {
     expect(missing).toEqual([]);
   });
 
+  /**
+   * The change feed covers every write (ADR 0011): each write operation and each job kind wrote an
+   * event in some test of this run, or is listed in `emitsNothing` with the reason it writes no
+   * row a client holds. An entry that does emit is taken off the list.
+   */
+  it("every write and job emits an event, or says why it does not", () => {
+    const emitted = emitters();
+    const writes = operations.filter((o) => o.kind !== "read").map((o) => `operation:${o.name}`);
+    const jobs = [...Object.keys(jobKinds), RECORD_JOB_FAILURE_JOB].map((k) => `job:${k}`);
+    const silent = [...writes, ...jobs].filter(
+      (name) => !emitted.has(name) && !(name in emitsNothing),
+    );
+    expect(silent.sort()).toEqual([]);
+    expect(Object.keys(emitsNothing).filter((name) => emitted.has(name))).toEqual([]);
+    const known = new Set([...writes, ...jobs]);
+    expect(Object.keys(emitsNothing).filter((name) => !known.has(name))).toEqual([]);
+  });
+
   it("every refusal an operation answered is one it lists", () => {
     const runs = coveredRuns();
     const unlisted: string[] = [];
     for (const run of runs) {
+      if (run.startsWith(EMITTED)) continue;
       const [op, , code] = run.split(":");
       if (!code) continue;
       const entry = operations.find((o) => o.name === op);

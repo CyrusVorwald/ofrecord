@@ -313,7 +313,11 @@ export const auditEvents = pgTable(
   },
 );
 
-/** Delivery outbox for the event stream; not a source of truth. */
+/**
+ * The Organization's change feed (ADR 0011): ordered by `sequence`, read under row-level security,
+ * naming the rows each change touched. The history tables stay the record; this is how a client
+ * learns what to read again.
+ */
 export const events = pgTable(
   "events",
   {
@@ -412,6 +416,11 @@ export const idempotencyKeys = pgTable(
     state: text("state", { enum: idempotencyStates }).notNull().default("in_flight"),
     status: integer("status"),
     response: jsonb("response"),
+    /**
+     * The change-feed position a success answered in `meta.sync_id` (ADR 0011), replayed with it;
+     * null on a stored refusal, which carries no meta.
+     */
+    syncId: bigint("sync_id", { mode: "number" }),
     startedAt: timestamptz("started_at").notNull().defaultNow(),
     expiresAt: timestamptz("expires_at").notNull(),
     createdAt: createdAt(),

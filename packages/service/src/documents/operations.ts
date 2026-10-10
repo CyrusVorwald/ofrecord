@@ -10,8 +10,8 @@ import { refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
-import { exactlyOne, one, type Tx } from "../session/index.ts";
-import { orgOrProject } from "../sql.ts";
+import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
+import { orgOrProject, uuidArray } from "../sql.ts";
 import { nextVersionNumber } from "../versions.ts";
 import {
   fileKey,
@@ -139,12 +139,43 @@ export async function insertDocument(
     sql`SELECT id FROM document_types WHERE slug = ${input.documentTypeSlug} AND archived_at IS NULL`,
   );
   if (!type) throw invalid("There is no document type by that slug.");
-  return exactlyOne<z.input<typeof DocumentRow>>(
+  const document = await exactlyOne<z.input<typeof DocumentRow>>(
     ctx.tx,
     sql`INSERT INTO documents (id, organization_id, project_id, document_type_slug, name, created_by_actor_id)
         VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.projectId}, ${input.documentTypeSlug}, ${input.name}, ${ctx.actor.id})
         RETURNING ${documentColumns}`,
     "document",
+  );
+  documentEvent(ctx, "document.created", document);
+  return document;
+}
+
+/**
+ * A Document's own change (ADR 0011), read only where the Document is: its subject the Document,
+ * its Project the Document's, and its id in the payload.
+ */
+function documentEvent(
+  ctx: OperationContext,
+  type: "document.created" | "document.updated" | "document.archived",
+  document: { id: string; project_id: string | null },
+): void {
+  ctx.emit([
+    {
+      type,
+      subjectId: document.id,
+      projectId: document.project_id,
+      payload: { document_id: document.id },
+    },
+  ]);
+}
+
+/** Documents by id, those the caller cannot read left out (ADR 0011, the delta). */
+export function documentsByIds(ctx: OperationContext, ids: readonly string[]) {
+  return rows<z.input<typeof DocumentRow>>(
+    ctx.tx,
+    sql`SELECT ${documentColumns} FROM documents
+         WHERE id = ANY(${uuidArray([...ids])}) AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
+         ORDER BY id`,
   );
 }
 
@@ -216,6 +247,7 @@ const updateDocument = implement(contracts.updateDocument, {
   scope: "handler",
   async handler(ctx, input) {
     const document = await writableDocument(ctx, input.document_id);
+    documentEvent(ctx, "document.updated", document);
     return exactlyOne<z.input<typeof DocumentRow>>(
       ctx.tx,
       sql`UPDATE documents SET name = ${input.name} WHERE id = ${document.id} RETURNING ${documentColumns}`,
@@ -228,9 +260,10 @@ const archiveDocument = implement(contracts.archiveDocument, {
   scope: "handler",
   async handler(ctx, input) {
     const document = await writableDocument(ctx, input.document_id);
-    await ctx.tx.execute(
+    const archived = await ctx.tx.execute(
       sql`UPDATE documents SET archived_at = ${ctx.now} WHERE id = ${document.id} AND archived_at IS NULL`,
     );
+    if (archived.rowCount) documentEvent(ctx, "document.archived", document);
     return loadDocument(ctx.tx, document.id);
   },
 });

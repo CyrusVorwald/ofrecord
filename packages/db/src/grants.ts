@@ -175,7 +175,7 @@ export const tableGrants = {
   },
   idempotency_keys: {
     policy: "home",
-    update: ["state", "status", "response"],
+    update: ["state", "status", "response", "sync_id"],
     delete: true,
     freeze: [],
   },

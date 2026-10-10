@@ -84,7 +84,7 @@ export function bindRegistry(app: Hono<Env>, service: Service): void {
       const result = await service.execute(op.name, { ...caller, ...run }, input);
       if (result.replayed) c.header("Idempotent-Replayed", "true");
       return c.json(
-        { ...(result.body as Record<string, unknown>), meta: meta(c, caller) },
+        { ...(result.body as Record<string, unknown>), meta: meta(c, caller, result.syncId) },
         result.status as 200,
       );
     });

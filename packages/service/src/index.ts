@@ -41,7 +41,7 @@ import {
   emailRejectedLink,
   emailUsedLink,
 } from "./email/landing.ts";
-import { eventsAfter, newestEventSequence } from "./events.ts";
+import { eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { formOperations } from "./forms/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
@@ -55,6 +55,7 @@ import type { CallerContext, ServiceDeps } from "./registry/definition.ts";
 import { execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
 import type { BoundSession } from "./session/index.ts";
+import { syncOperations } from "./sync/delta.ts";
 import { viewOperations } from "./views/index.ts";
 
 export {
@@ -96,6 +97,7 @@ export const operations = [
   ...auditOperations,
   ...auditPackageOperations,
   ...checkOperations,
+  ...syncOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
@@ -148,6 +150,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       newestInOrganization: (session: BoundSession) => newestEventSequence(db, session),
       after: (session: BoundSession, after: number | null, limit?: number) =>
         eventsAfter(db, session, after, limit),
+      /** Whether a stream may replay what follows `after`, within the bound (ADR 0011). */
+      resumable: (session: BoundSession, input: { after: number; events: number; since: Date }) =>
+        resumable(db, session, input),
     },
     /** The link an emailed secret names, or why it does not open. Reads only. */
     resolveMagicLink: (secret: string) => resolveMagicLink(db, secret, clock.now()),

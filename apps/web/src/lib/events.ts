@@ -28,6 +28,8 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "case.milestone_lost": caseChanged,
   "case.ended": caseChanged,
   "case.reopened": caseChanged,
+  // A case's row changed outside a command: its title, which My work shows too, or a repair.
+  "case.updated": assignmentChanged,
   "assignment.created": assignmentChanged,
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
@@ -37,6 +39,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "document_version.failed": () => [],
   "document_version.stale": ofCase,
   "evidence.added": ofCase,
+  // No list reads documents; a document's name shows on the evidence of every case that cites it.
+  "document.created": () => [],
+  "document.updated": () => [keys.everyCase()],
+  "document.archived": () => [keys.everyCase()],
+  "record.created": () => [keys.lists("records")],
   // A Record's values are the facts and title of every case of it, and the event names none; its
   // own reads, every list of records, which may show it, and every record's cases, since a value
   // names a Party, read it again, but no case's previews.
@@ -50,6 +57,10 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
+  // A view's events reach its owner, and the Project while it is or was shared.
+  "view.created": viewsOf,
+  "view.updated": viewsOf,
+  "view.deleted": viewsOf,
   "definition.changed": (event) => byKind[String(event.payload.kind)]?.(ofProject(event)) ?? [],
   "audit_package.generated": packagesOf,
   "audit_package.failed": packagesOf,
@@ -77,6 +88,9 @@ function packagesOf(event: Event): QueryKey[] {
   if (!event.project_id) return [];
   const asked = auditPackage(event.project_id, event.subject_id).queryKey;
   return event.case_id ? [packageList(event.project_id, event.case_id).queryKey, asked] : [asked];
+}
+function viewsOf(event: Event): QueryKey[] {
+  return [keys.lists("views", ofProject(event))];
 }
 function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};
@@ -112,9 +126,19 @@ function assignmentChanged(event: Event): QueryKey[] {
 
 /** The reads a message makes stale; a heartbeat, or a type this tab does not know, makes none. */
 export function invalidationsFor(message: EventMessage): QueryKey[] {
-  if (message.type === "heartbeat") return [];
+  if (message.type === "heartbeat" || message.type === "reset") return [];
   return (stale as Partial<typeof stale>)[message.type]?.(message) ?? [];
 }
+
+const STREAM = "/api/v1/events/stream";
+
+/**
+ * Where a stream opens: after the cursor the last one reached, so the server replays what this tab
+ * missed (ADR 0011), or at the newest event when it has none yet. A browser that reconnects by
+ * itself sends the cursor as `Last-Event-ID` instead.
+ */
+export const streamUrl = (cursor: string | undefined): string =>
+  cursor ? `${STREAM}?after=${encodeURIComponent(cursor)}` : STREAM;
 
 /** Events arrive in bursts; their reads are marked stale together this long after the first. */
 export const FLUSH_MS = 100;
@@ -127,9 +151,12 @@ const RETRY_MS = [1_000, 5_000, 15_000, 30_000];
 
 /**
  * Opens the stream and keeps it open: a stream the browser gave up on, or that fell silent, is
- * opened again after a pause that grows, and the session is read again in case it ended. Each
- * time it opens, every read made before then is read again, since an event between that read and
- * the connect was never sent. Returns its closer.
+ * opened again after a pause that grows, and the session is read again in case it ended. Every
+ * message and heartbeat carries the stream's cursor as its id, and a stream opened again resumes
+ * after it, so nothing is read again; only the first open, which has no cursor, reads again every
+ * read made before it, since an event between that read and the connect was never sent. A
+ * `reset`, which the server sends when it cannot resume, reads everything again too. Returns its
+ * closer.
  */
 export function subscribeToEvents(
   queryClient: QueryClient,
@@ -139,6 +166,8 @@ export function subscribeToEvents(
   let silence: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
+  // The id of the last message or heartbeat: where the next stream resumes.
+  let cursor: string | undefined;
   const due = new Map<string, QueryKey>();
   let flush: ReturnType<typeof setTimeout> | undefined;
   // One invalidation per read per burst, and none cancels a refetch already running.
@@ -164,22 +193,34 @@ export function subscribeToEvents(
     clearTimeout(silence);
     silence = setTimeout(reopen, SILENCE_MS);
   };
+  // Every read made before now is read again: on the first open, and on a reset.
+  const readAgain = () => {
+    const before = Date.now();
+    void queryClient.invalidateQueries(
+      { predicate: (query) => query.state.dataUpdatedAt <= before },
+      { cancelRefetch: false },
+    );
+  };
   function open() {
-    source = new EventSource("/api/v1/events/stream");
+    source = new EventSource(streamUrl(cursor));
     listen();
+    // With a cursor the server resumes after it: this tab's own `?after=`, or the browser's
+    // `Last-Event-ID` when it reconnects by itself.
     source.onopen = () => {
       failures = 0;
       onStatus("open");
-      const opened = Date.now();
-      void queryClient.invalidateQueries(
-        { predicate: (query) => query.state.dataUpdatedAt <= opened },
-        { cancelRefetch: false },
-      );
+      if (cursor === undefined) readAgain();
     };
     source.onmessage = (message) => {
       listen();
+      if (message.lastEventId) cursor = message.lastEventId;
       markStale(invalidationsFor(JSON.parse(message.data) as EventMessage));
     };
+    source.addEventListener("reset", (message) => {
+      listen();
+      cursor = (message as MessageEvent).lastEventId || undefined;
+      readAgain();
+    });
     // The browser reconnects by itself after a dropped connection, but not after a refused one.
     source.onerror = () => {
       if (source?.readyState === EventSource.CLOSED) reopen();

@@ -1,7 +1,13 @@
 import { type EventMessage, type EventType, eventTypes } from "@ofrecord/schemas";
 import { partialMatchKey, QueryClient, type QueryKey } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FLUSH_MS, invalidationsFor, type StreamStatus, subscribeToEvents } from "./events";
+import {
+  FLUSH_MS,
+  invalidationsFor,
+  type StreamStatus,
+  streamUrl,
+  subscribeToEvents,
+} from "./events";
 import { keys } from "./keys";
 import { sessionOptions } from "./session";
 import {
@@ -33,6 +39,7 @@ const subject = "subject-1";
 
 const message = (type: EventType, caseScoped = true, payload = {}): EventMessage => ({
   id: "event-1",
+  sync_id: "41",
   type,
   subject_id: subject,
   project_id: projectId,
@@ -76,6 +83,7 @@ const expected: Record<
   "case.milestone_lost": caseChanged,
   "case.ended": caseChanged,
   "case.reopened": caseChanged,
+  "case.updated": assignmentChanged,
   "assignment.created": assignmentChanged,
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
@@ -84,6 +92,10 @@ const expected: Record<
   "document_version.failed": [],
   "document_version.stale": [theCase, previews],
   "evidence.added": [theCase, previews],
+  "document.created": [],
+  "document.updated": [keys.everyCase()],
+  "document.archived": [keys.everyCase()],
+  "record.created": [keys.lists("records")],
   "record.updated": [
     keys.everyCase(),
     projectCases,
@@ -94,6 +106,9 @@ const expected: Record<
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
+  "view.created": [keys.lists("views", { project_id: projectId })],
+  "view.updated": [keys.lists("views", { project_id: projectId })],
+  "view.deleted": [keys.lists("views", { project_id: projectId })],
   "audit_package.generated": [packages, auditPackage(projectId, subject).queryKey],
   "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
@@ -246,10 +261,20 @@ describe("invalidationsFor", () => {
     expect(invalidationsFor(unknown)).toEqual([]);
   });
 
-  it("marks nothing for a heartbeat", () => {
+  it("marks nothing for a heartbeat or a reset, which the stream handles itself", () => {
     expect(
       invalidationsFor({ type: "heartbeat", occurred_at: "2026-09-27T10:00:00.000Z" }),
     ).toEqual([]);
+    expect(invalidationsFor({ type: "reset", occurred_at: "2026-09-27T10:00:00.000Z" })).toEqual(
+      [],
+    );
+  });
+});
+
+describe("streamUrl", () => {
+  it("opens at the newest event without a cursor, and after the cursor with one", () => {
+    expect(streamUrl(undefined)).toBe("/api/v1/events/stream");
+    expect(streamUrl("1207")).toBe("/api/v1/events/stream?after=1207");
   });
 });
 
@@ -259,12 +284,20 @@ class FakeSource {
   static opened: FakeSource[] = [];
   readyState = 0;
   onopen: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
+  onmessage: ((event: { data: string; lastEventId: string }) => void) | null = null;
   onerror: (() => void) | null = null;
+  readonly listeners = new Map<string, (event: { data: string; lastEventId: string }) => void>();
   readonly url: string;
   constructor(url: string) {
     this.url = url;
     FakeSource.opened.push(this);
+  }
+  addEventListener(name: string, listener: (event: { data: string; lastEventId: string }) => void) {
+    this.listeners.set(name, listener);
+  }
+  /** A message as the server sends it, with the cursor as its id. */
+  send(data: unknown, lastEventId: string) {
+    this.onmessage?.({ data: JSON.stringify(data), lastEventId });
   }
   close() {
     this.readyState = FakeSource.CLOSED;
@@ -294,11 +327,11 @@ describe("subscribeToEvents", () => {
       { cancelRefetch: false },
     );
     invalidate.mockClear();
-    first.onmessage?.({ data: JSON.stringify({ type: "heartbeat", occurred_at: "" }) });
+    first.send({ type: "heartbeat", occurred_at: "" }, "40");
     expect(invalidate).not.toHaveBeenCalled();
     // A burst is marked stale once, after it, and cancels no refetch already running.
-    first.onmessage?.({ data: JSON.stringify(message("evidence.added")) });
-    first.onmessage?.({ data: JSON.stringify(message("case.command_applied")) });
+    first.send(message("evidence.added"), "41");
+    first.send(message("case.command_applied"), "42");
     expect(invalidate).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(FLUSH_MS);
     expect(invalidate.mock.calls).toEqual([
@@ -316,14 +349,52 @@ describe("subscribeToEvents", () => {
     // The session is read again, in case it ended.
     expect(invalidate).toHaveBeenCalledWith({ queryKey: sessionOptions.queryKey });
     await vi.advanceTimersByTimeAsync(1_000);
+    // It resumes after the last id it was sent, so nothing is read again.
     const second = FakeSource.opened[1] as FakeSource;
+    expect(second.url).toBe("/api/v1/events/stream?after=42");
     invalidate.mockClear();
     second.onopen?.();
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(statuses).toEqual(["open", "down", "open"]);
+    close();
+  });
+
+  it("reads everything again on a reset, and resumes after the reset's id", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const close = subscribeToEvents(queryClient, () => {});
+    const first = FakeSource.opened[0] as FakeSource;
+    first.onopen?.();
+    first.send({ type: "heartbeat", occurred_at: "" }, "9");
+    invalidate.mockClear();
+    first.listeners.get("reset")?.({ data: JSON.stringify({ type: "reset" }), lastEventId: "120" });
     expect(invalidate).toHaveBeenCalledWith(
       { predicate: expect.any(Function) },
       { cancelRefetch: false },
     );
-    expect(statuses).toEqual(["open", "down", "open"]);
+    first.readyState = FakeSource.CLOSED;
+    first.onerror?.();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((FakeSource.opened[1] as FakeSource).url).toBe("/api/v1/events/stream?after=120");
+    close();
+  });
+
+  it("leaves a dropped stream to the browser, which resumes it once it was sent an id", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("EventSource", FakeSource);
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const close = subscribeToEvents(queryClient, () => {});
+    const first = FakeSource.opened[0] as FakeSource;
+    first.onopen?.();
+    first.send({ type: "heartbeat", occurred_at: "" }, "7");
+    first.onerror?.();
+    invalidate.mockClear();
+    // The browser sent `Last-Event-ID: 7`, so the server resumed.
+    first.onopen?.();
+    expect(invalidate).not.toHaveBeenCalled();
     close();
   });
 

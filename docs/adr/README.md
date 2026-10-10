@@ -14,3 +14,4 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 | [0008](0008-authorization-in-row-level-security.md) | Row visibility is enforced in Postgres row-level security; no external authorization service |
 | [0009](0009-model-gateway.md) | Model calls without a gateway service: provider adapters in process, egress by the profile, the blind sample as the gate |
 | [0010](0010-refusal-reason.md) | A provider's refusal is stored under its own reason |
+| [0011](0011-events-are-the-replication-log.md) | The events table is the replication log |

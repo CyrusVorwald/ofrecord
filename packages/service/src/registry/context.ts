@@ -4,6 +4,7 @@ import { audit } from "../audit/log.ts";
 import { cleanError, databaseCode, isServiceError, ServiceError } from "../errors.ts";
 import { EVENTS_CHANNEL, type EventNotification, type OutboundEvent } from "../events.ts";
 import {
+  asSystem,
   type EffectivePermissions,
   effectivePermissions,
   systemPermissions,
@@ -13,7 +14,7 @@ import { rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
 
-interface ContextOptions {
+interface ContextOptions<T> {
   /** The Actor's permissions; resolved from the caller's grants in the transaction when absent. */
   permissions?: EffectivePermissions;
   /** What an `after_commit_failed` or `rollback_failed` audit names as its subject; the error joins the detail. */
@@ -25,6 +26,12 @@ interface ContextOptions {
   asRequest?: boolean;
   /** The instant the context carries; the clock's when absent. */
   now?: Date;
+  /**
+   * The transaction's last work, after its events are written, with the handler's result and the
+   * last event sequence it wrote (null when it wrote none): a request stores its answer here, so a
+   * replay carries the sync id the events gave it (ADR 0011).
+   */
+  settle?: (ctx: OperationContext, result: T, lastSequence: number | null) => Promise<void>;
 }
 
 /**
@@ -39,7 +46,7 @@ interface ContextOptions {
 export async function runInContext<T>(
   deps: ServiceDeps,
   caller: CallerContext,
-  options: ContextOptions,
+  options: ContextOptions<T>,
   fn: (ctx: OperationContext) => Promise<T>,
 ): Promise<T> {
   const now = options.now ?? deps.clock.now();
@@ -54,7 +61,7 @@ export async function runInContext<T>(
         (caller.actor.kind === "system"
           ? systemPermissions()
           : await effectivePermissions(tx, caller.actor.id));
-      const out = await fn({
+      const ctx: OperationContext = {
         ...caller,
         tx,
         now,
@@ -67,12 +74,14 @@ export async function runInContext<T>(
         afterCommit: (work) => afterCommit.push(work),
         onRollback: (work) => onRollback.push(work),
         emit: (queued) => events.push(...queued),
-      });
-      await writeEvents(
+      };
+      const out = await fn(ctx);
+      const lastSequence = await writeEvents(
         tx,
         { organizationId: caller.session.organizationId, actorId: caller.actor.id, now },
         events,
       );
+      await options.settle?.(ctx, out, lastSequence);
       return out;
     }).catch((error: unknown) => {
       throw options.asRequest ? translateDatabaseError(error) : error;
@@ -88,6 +97,8 @@ export async function runInContext<T>(
     }
     throw error;
   }
+  const { kind, detail } = options.auditSubject;
+  deps.observeEvents?.({ kind, name: String(detail.operation ?? detail.kind) }, events.length);
   for (const work of afterCommit) {
     await work().catch((cause: unknown) =>
       recordFailure(deps, caller, options, "after_commit_failed", cause),
@@ -114,19 +125,26 @@ export async function inSavepoint<T>(
  * table's identity while this transaction holds the Organization's events lock, which it keeps
  * until commit, so within an Organization sequences rise in commit order and a stream that has read
  * sequence N has read every committed event below it. Ids stay UUIDv7 and play no part in the
- * order. It is the transaction's last statement, so the lock is held only for these inserts.
+ * order. It is the transaction's last statement, so the lock is held only for these inserts, and
+ * answers the last sequence it wrote, the request's sync id (ADR 0011).
  */
-async function writeEvents(tx: Tx, scope: Scope, events: readonly OutboundEvent[]): Promise<void> {
-  if (events.length === 0) return;
+async function writeEvents(
+  tx: Tx,
+  scope: Scope,
+  events: readonly OutboundEvent[],
+): Promise<number | null> {
+  if (events.length === 0) return null;
   await lockTx(tx, "events", scope.organizationId);
   let lastSequence = 0;
   for (const e of events) {
-    const [written] = await rows<{ sequence: string }>(
-      tx,
-      sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
-          VALUES (${uuidv7()}, ${scope.organizationId}, ${e.projectId}, ${e.type}, ${e.subjectId}, ${e.caseId ?? null}, ${jsonb(e.payload)}, ${e.at ?? scope.now}, ${scope.actorId})
-          RETURNING sequence`,
-    );
+    const insert = (into: Tx) =>
+      rows<{ sequence: string }>(
+        into,
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, case_id, payload, occurred_at, created_by_actor_id)
+            VALUES (${uuidv7()}, ${scope.organizationId}, ${e.projectId}, ${e.type}, ${e.subjectId}, ${e.caseId ?? null}, ${jsonb(e.payload)}, ${e.at ?? scope.now}, ${scope.actorId})
+            RETURNING sequence`,
+      );
+    const [written] = e.system ? await asSystem(tx, scope, insert) : await insert(tx);
     lastSequence = Number(written?.sequence);
   }
   const notification: EventNotification = {
@@ -134,6 +152,7 @@ async function writeEvents(tx: Tx, scope: Scope, events: readonly OutboundEvent[
     last_sequence: lastSequence,
   };
   await tx.execute(sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(notification)})`);
+  return lastSequence;
 }
 
 /**
@@ -144,7 +163,7 @@ async function writeEvents(tx: Tx, scope: Scope, events: readonly OutboundEvent[
 async function recordFailure(
   deps: ServiceDeps,
   caller: CallerContext,
-  options: ContextOptions,
+  options: Pick<ContextOptions<unknown>, "auditSubject">,
   kind: "after_commit_failed" | "rollback_failed",
   error: unknown,
 ): Promise<void> {

@@ -558,6 +558,116 @@ type ListedAssignment = AssignmentBase & {
   on_behalf_of: string | null;
 };
 
+/**
+ * The rows `list-assignments` reads, `keys` after the columns: with `mine`, whose Assignment the
+ * caller would decide for under a delegation in force (2).
+ */
+const assignmentRows = (ctx: OperationContext, mine: boolean, keys: SQL = sql``) =>
+  sql`SELECT ${assignmentColumns}${keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
+             c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
+             ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments,
+             ${mine ? sql`CASE WHEN ${waitingOn(uuid(ctx.actor.id))} THEN NULL ELSE ${delegatorOf(ctx.actor.id, ctx.now)} END` : sql`NULL::uuid`} AS on_behalf_of
+        FROM assignments a
+        JOIN case_requirements cr ON cr.id = a.case_requirement_id
+        JOIN cases c ON c.id = a.case_id`;
+
+/**
+ * Assignment rows as `list-assignments` answers them: what each asks of the reader and its case's
+ * lead facts, each case read once, with the Organization's names read once for all of them.
+ */
+async function assignmentItems(ctx: OperationContext, found: ListedAssignment[]) {
+  const definitions = await definitionsOf(
+    ctx.tx,
+    found.map((a) => a.process_version_id),
+  );
+  const names = found.length ? await organizationNames(ctx.tx) : undefined;
+  const read = new Map<
+    string,
+    { asks: ReturnType<typeof asks>; facts: { label: string; text: string }[] }
+  >();
+  for (const row of found) {
+    if (read.has(row.case_id)) continue;
+    const loaded = await loadCase(ctx, { caseId: row.case_id, ...(names ? { names } : {}) });
+    // Which facts lead is later a Process's choice; for now the first two besides the title.
+    const facts = (await caseFacts(ctx.tx, loaded))
+      .slice(0, 2)
+      .map((f) => ({ label: f.label, text: f.value }));
+    read.set(row.case_id, {
+      asks: asks(loaded.state, ctx.now, actorFor(ctx, row.project_id)),
+      facts,
+    });
+  }
+  return found.map(
+    ({
+      project_id,
+      requirement_kind,
+      spec,
+      case_number,
+      case_title,
+      process_version_id,
+      since,
+      unread_comments,
+      on_behalf_of,
+      ...row
+    }) => {
+      const ofCase = read.get(row.case_id);
+      const asked = ofCase?.asks.get(row.requirement_id);
+      return {
+        ...namedAssignment(
+          row,
+          {
+            project_id,
+            case_number,
+            case_title,
+            requirement_name:
+              rowCatalog(definitions.get(process_version_id), row.requirement_id, spec).name(
+                row.requirement_id,
+              ) ?? row.requirement_id,
+            requirement_kind,
+          },
+          ctx.now,
+        ),
+        ask: asked?.ask ?? null,
+        facts: ofCase?.facts ?? [],
+        since,
+        due_sentence: asked?.dueSentence ?? null,
+        due_soon: dueSoon(row, ctx.now),
+        unread_comments,
+        claimable: asked?.claimable ?? false,
+        claimed_by: asked?.claimedBy ?? null,
+        on_behalf_of,
+      };
+    },
+  );
+}
+
+/**
+ * Assignments by id as `list-assignments` answers them with `mine`, open or closed, those the caller
+ * cannot read left out (ADR 0011, the delta).
+ */
+export async function assignmentsByIds(ctx: OperationContext, ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  const found = await rows<ListedAssignment>(
+    ctx.tx,
+    sql`${assignmentRows(ctx, true)}
+         WHERE a.id = ANY(${uuidArray([...ids])}) AND ${ctx.permissions.projectFilter("project.read", sql`a.project_id`)}
+         ORDER BY a.id`,
+  );
+  return assignmentItems(ctx, found);
+}
+
+/** Cases by id as `list-cases` answers them, those the caller cannot read left out (ADR 0011). */
+export async function casesByIds(ctx: OperationContext, ids: readonly string[]) {
+  if (ids.length === 0) return [];
+  const found = await rows<ListedRow>(
+    ctx.tx,
+    sql`${caseListRows(ctx, sql``)}
+         WHERE c.id = ANY(${uuidArray([...ids])}) AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}
+         ORDER BY c.id`,
+  );
+  return caseListItems(ctx, found);
+}
+
 export const listAssignments = implement(contracts.listAssignments, {
   scope: "handler",
   async handler(ctx, input) {
@@ -570,16 +680,8 @@ export const listAssignments = implement(contracts.listAssignments, {
       ctx.tx,
       input,
       assignmentSort(input.sort),
-      (
-        p,
-      ) => sql`SELECT ${assignmentColumns}${p.keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
-                        c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
-                        ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments,
-                        ${input.mine ? sql`CASE WHEN ${waitingOn(uuid(ctx.actor.id))} THEN NULL ELSE ${delegatorOf(ctx.actor.id, ctx.now)} END` : sql`NULL::uuid`} AS on_behalf_of
-             FROM assignments a
-             JOIN case_requirements cr ON cr.id = a.case_requirement_id
-             JOIN cases c ON c.id = a.case_id
-            WHERE ${where} AND ${p.after} ${p.tail}`,
+      (p) =>
+        sql`${assignmentRows(ctx, input.mine === true, p.keys)} WHERE ${where} AND ${p.after} ${p.tail}`,
     );
     const counted =
       input.cursor === undefined
@@ -588,74 +690,10 @@ export const listAssignments = implement(contracts.listAssignments, {
             sql`SELECT count(*)::int AS total FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id JOIN cases c ON c.id = a.case_id WHERE ${where}`,
           )
         : null;
-    const definitions = await definitionsOf(
-      ctx.tx,
-      found.items.map((a) => a.process_version_id),
-    );
-    // What each asks of the reader and the case's lead facts, each case on the page read once,
-    // with the Organization's names read once for all of them.
-    const names = found.items.length ? await organizationNames(ctx.tx) : undefined;
-    const read = new Map<
-      string,
-      { asks: ReturnType<typeof asks>; facts: { label: string; text: string }[] }
-    >();
-    for (const row of found.items) {
-      if (read.has(row.case_id)) continue;
-      const loaded = await loadCase(ctx, { caseId: row.case_id, ...(names ? { names } : {}) });
-      // Which facts lead is later a Process's choice; for now the first two besides the title.
-      const facts = (await caseFacts(ctx.tx, loaded))
-        .slice(0, 2)
-        .map((f) => ({ label: f.label, text: f.value }));
-      read.set(row.case_id, {
-        asks: asks(loaded.state, ctx.now, actorFor(ctx, row.project_id)),
-        facts,
-      });
-    }
     return {
       ...found,
       total: counted ? counted.total : null,
-      items: found.items.map(
-        ({
-          project_id,
-          requirement_kind,
-          spec,
-          case_number,
-          case_title,
-          process_version_id,
-          since,
-          unread_comments,
-          on_behalf_of,
-          ...row
-        }) => {
-          const ofCase = read.get(row.case_id);
-          const asked = ofCase?.asks.get(row.requirement_id);
-          return {
-            ...namedAssignment(
-              row,
-              {
-                project_id,
-                case_number,
-                case_title,
-                requirement_name:
-                  rowCatalog(definitions.get(process_version_id), row.requirement_id, spec).name(
-                    row.requirement_id,
-                  ) ?? row.requirement_id,
-                requirement_kind,
-              },
-              ctx.now,
-            ),
-            ask: asked?.ask ?? null,
-            facts: ofCase?.facts ?? [],
-            since,
-            due_sentence: asked?.dueSentence ?? null,
-            due_soon: dueSoon(row, ctx.now),
-            unread_comments,
-            claimable: asked?.claimable ?? false,
-            claimed_by: asked?.claimedBy ?? null,
-            on_behalf_of,
-          };
-        },
-      ),
+      items: await assignmentItems(ctx, found.items),
     };
   },
 });

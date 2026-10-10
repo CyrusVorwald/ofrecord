@@ -345,7 +345,8 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       {
         type: "assignment.reassigned",
         subject_id: budgetRow?.id,
-        payload: { requirement_id: "budget" },
+        // The rows that closed and opened, so the delta can read each (ADR 0011).
+        payload: { requirement_id: "budget", assignment_ids: [before?.id, after?.id] },
       },
     ]);
     const told = await h.sql("admin", (tx) =>

@@ -3,7 +3,7 @@ import type { Clock } from "@ofrecord/ports";
 import type { EventMessage } from "@ofrecord/schemas";
 import { EVENTS_CHANNEL, EventNotification, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
-import { streamSSE } from "hono/streaming";
+import { type SSEStreamingApi, streamSSE } from "hono/streaming";
 import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./caller.ts";
 import { API_BASE } from "./router.ts";
 
@@ -24,16 +24,27 @@ import { API_BASE } from "./router.ts";
  * everything visible up to the highest sequence announced before the read began has been sent,
  * and the cursor moves to it. A poll with no notification reads the Organization's newest sequence
  * instead, which is a number and not a row.
+ *
+ * The cursor is the change feed's (ADR 0011): each message's SSE id is its `sequence`, and each
+ * heartbeat carries the cursor too, so a reconnect resumes past events the Member cannot see. A
+ * stream opened with `Last-Event-ID`, which a browser sends when it reconnects, or with `?after=`,
+ * replays what the Member can see after it, as the stream reads, when at most `resumeEvents`
+ * follow it and the first is younger than `resumeMs`; otherwise, or for a cursor it cannot read,
+ * it sends `event: reset`, with the newest sequence as its id, and goes on from there.
  */
 const HEARTBEAT_MS = 15_000;
 const POLL_EVERY_TICKS = 4;
 const PAGE = 500;
+const RESUME_EVENTS = 5000;
+const RESUME_MS = 24 * 60 * 60 * 1000;
 
-/** The stream's timing and page size, injectable so a test can watch each without waiting. */
+/** The stream's timing, page size, and resume bound, injectable so a test can watch each without waiting. */
 export interface StreamTiming {
   heartbeatMs: number;
   pollEveryTicks: number;
   page: number;
+  resumeEvents: number;
+  resumeMs: number;
 }
 
 export interface EventHub {
@@ -119,28 +130,76 @@ export function bindEventStream(
     heartbeatMs: HEARTBEAT_MS,
     pollEveryTicks: POLL_EVERY_TICKS,
     page: PAGE,
+    resumeEvents: RESUME_EVENTS,
+    resumeMs: RESUME_MS,
     ...deps.timing,
   };
   app.get(`${API_BASE}/events/stream`, async (c) => {
     const caller = await callerFrom(c, deps);
     if (!caller) return errorResponse(c, notSignedIn());
     const signedIn = async () => (await callerFrom(c, deps)) !== null;
-    return streamEvents(c, caller.session, { ...deps, timing, signedIn });
+    return streamEvents(c, caller.session, { ...deps, timing, signedIn, cursor: cursorOf(c) });
   });
 }
 
-function streamEvents(
-  c: Context,
-  session: { organizationId: string; actorId: string },
-  deps: {
-    service: Pick<Service, "events">;
-    clock: Clock;
-    hub: EventHub;
-    timing: StreamTiming;
-    /** Whether the session still stands; a stream whose session was revoked or expired ends. */
-    signedIn: () => Promise<boolean>;
-  },
-) {
+/**
+ * The cursor a stream was opened with: `Last-Event-ID`, which a browser sends on its own
+ * reconnect, else `?after=`; `given` with a null value when it is not a sequence.
+ */
+function cursorOf(c: Context): { given: boolean; value: number | null } {
+  const raw = c.req.header("last-event-id") ?? c.req.query("after");
+  if (raw === undefined || raw === "") return { given: false, value: null };
+  return { given: true, value: /^\d{1,15}$/.test(raw) ? Number(raw) : null };
+}
+
+/**
+ * Where a stream starts: after its cursor when it can resume there, else at the Organization's
+ * newest, with a `reset` sent when a cursor it could not honour was given.
+ */
+async function startingPoint(
+  stream: SSEStreamingApi,
+  session: BoundSession,
+  deps: Pick<StreamDeps, "service" | "clock" | "timing" | "cursor">,
+): Promise<number | null> {
+  const { cursor, timing, service } = deps;
+  const after = cursor.value;
+  if (
+    after !== null &&
+    (await service.events.resumable(session, {
+      after,
+      events: timing.resumeEvents,
+      since: new Date(deps.clock.now().getTime() - timing.resumeMs),
+    }))
+  ) {
+    return after;
+  }
+  const newest = await service.events.newestInOrganization(session);
+  if (cursor.given) {
+    await stream.writeSSE({
+      event: "reset",
+      id: String(newest ?? 0),
+      data: JSON.stringify({
+        type: "reset",
+        occurred_at: deps.clock.now().toISOString(),
+      } satisfies EventMessage),
+    });
+  }
+  return newest;
+}
+
+type BoundSession = { organizationId: string; actorId: string };
+
+interface StreamDeps {
+  service: Pick<Service, "events">;
+  clock: Clock;
+  hub: EventHub;
+  timing: StreamTiming;
+  /** Whether the session still stands; a stream whose session was revoked or expired ends. */
+  signedIn: () => Promise<boolean>;
+  cursor: { given: boolean; value: number | null };
+}
+
+function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
   const recheckMs = deps.timing.heartbeatMs * deps.timing.pollEveryTicks;
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   return streamSSE(c, async (stream) => {
@@ -162,7 +221,7 @@ function streamEvents(
     stream.onAbort(stop);
     deps.hub.closing.addEventListener("abort", stop);
     try {
-      let last = await deps.service.events.newestInOrganization(session);
+      let last = await startingPoint(stream, session, deps);
       let ticks = 0;
       let checked = performance.now();
       while (alive) {
@@ -186,14 +245,16 @@ function streamEvents(
             for (const { sequence, message } of rows) {
               last = sequence;
               sent += 1;
-              await stream.writeSSE({ id: message.id, data: JSON.stringify(message) });
+              await stream.writeSSE({ id: String(sequence), data: JSON.stringify(message) });
             }
           } while (rows.length === deps.timing.page && alive);
           // Everything visible up to the ceiling was sent; the rest up to it is another Project's.
           last = later(last, ceiling);
         }
         if (sent === 0) {
+          // The cursor as its id, so a reconnect resumes past what this Member cannot see.
           await stream.writeSSE({
+            id: String(last ?? 0),
             data: JSON.stringify({
               type: "heartbeat",
               occurred_at: deps.clock.now().toISOString(),
