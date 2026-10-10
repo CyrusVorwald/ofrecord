@@ -173,10 +173,7 @@ export function AssignmentList({
                   link={{ ...target(row), ...itemProps(row.id) }}
                   unread={unreadOn.has(row.id) ? row.unread_comments : 0}
                   project={projectName(projects, row)}
-                  onClaimed={(result) => {
-                    setAnnouncement(result.evaluation.headline ?? "");
-                    focusFirstLoaded();
-                  }}
+                  onClaimed={(result) => setAnnouncement(result.evaluation.headline ?? "")}
                 />
               ))}
             </ListGroup>
@@ -196,14 +193,9 @@ export function AssignmentList({
 
 /** The assignments that carry their case's unread comments: the first shown of each case. */
 function firstOfEachCase(rows: AssignmentListItem[]) {
-  const seen = new Set<string>();
-  const first = new Set<string>();
-  for (const row of rows) {
-    if (seen.has(row.case_id)) continue;
-    seen.add(row.case_id);
-    first.add(row.id);
-  }
-  return first;
+  const first = new Map<string, string>();
+  for (const row of rows) if (!first.has(row.case_id)) first.set(row.case_id, row.id);
+  return new Set(first.values());
 }
 
 export function AssignmentListSkeleton() {
@@ -451,8 +443,12 @@ function WorkRow({
         </span>
         <span className={cells.title}>
           <span className="min-w-0 truncate font-medium">{title}</span>
-          {onBehalfOf && <span className="shrink-0 font-medium">{onBehalfOf}</span>}
-          {project && <span className="shrink-0 text-muted-foreground">{project}</span>}
+          {(onBehalfOf || project) && (
+            <span className="max-w-1/2 shrink-0 truncate">
+              {onBehalfOf && <span className="font-medium">{onBehalfOf} </span>}
+              {project && <span className="text-muted-foreground">{project}</span>}
+            </span>
+          )}
         </span>
         <span className={cells.ask}>{ask}</span>
         <span className={cells.fact}>{fact}</span>

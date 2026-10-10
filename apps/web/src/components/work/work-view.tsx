@@ -2,7 +2,7 @@ import type { AssignmentListItem, CaseDetail, UnreadCaseRow } from "@ofrecord/sc
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Announcement } from "@/components/announcement";
 import {
   AssignmentList,
@@ -18,6 +18,7 @@ import { focusShown } from "@/lib/focus";
 import { projectList } from "@/lib/tables";
 import {
   around,
+  byRequirement,
   isSelected,
   nextAfter,
   selectionOf,
@@ -51,7 +52,7 @@ export function WorkView({
   const navigate = useNavigate();
   const projects = useSuspenseQuery(projectList).data.items;
   const search = useSearch({ strict: false, select: validateWorkSearch });
-  const shown = useInboxOrder(rows);
+  const shown = useInboxOrder(useMemo(() => byRequirement(rows), [rows]));
   const { selected, chosen, following } = useChoice(shown, search);
   const [announcement, setAnnouncement] = useState<string[]>([]);
   const [turn, setTurn] = useState<string | null>(null);

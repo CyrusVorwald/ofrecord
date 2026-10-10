@@ -49,22 +49,20 @@ export function claimTurns({ actions }: Evaluation, r: RequirementEvaluation): T
 export function turnsTo(evaluation: Evaluation, r: RequirementEvaluation): Turn[] {
   const decide = decideAction(evaluation, r.id);
   const turns: Turn[] = [];
-  if (decide) {
+  if (decide)
     turns.push({
       kind: "decide",
       requirement: r,
       label: `Decide on ${r.name}`,
       keywords: decide.outcomes ?? [],
     });
-  }
-  if (evaluation.actions.some((a) => a.command === "add-evidence" && a.requirementId === r.id)) {
+  if (evaluation.actions.some((a) => a.command === "add-evidence" && a.requirementId === r.id))
     turns.push({
       kind: "add-file",
       requirement: r,
       label: `Add a file to ${r.name}`,
       keywords: ["attach", "upload", "document", "file", "evidence"],
     });
-  }
   return r.evidence.missing.length ? turns.reverse() : turns;
 }
 

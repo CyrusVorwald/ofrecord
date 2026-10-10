@@ -7,6 +7,7 @@ import {
   evidenceStanding,
   explanationWithDue,
   type HistoryNameFields,
+  joinNames,
   refusals,
   waitingOnPhrase,
 } from "@ofrecord/engine";
@@ -213,7 +214,8 @@ interface ListedCase {
     actor_ids: string[];
     role: string | null;
     waiting_on_you: boolean;
-    asks_anyone: boolean;
+    /** The Roles of its pools that ask someone: the policy's, and an escalation's. */
+    roles: string[];
   }[];
   overdue: boolean;
   unread_comments: number;
@@ -260,13 +262,13 @@ export const caseListRows = (ctx: OperationContext, keys: SQL, joins: SQL = sql`
         ${lastEntry}
         ${activeStages}
         LEFT JOIN LATERAL (
-          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'asks_anyone', q.asks_anyone)) AS open_requirements
+          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles)) AS open_requirements
             FROM (
               SELECT cr.requirement_id, cr.spec, cr.due_at,
                      COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
                      max(a.assignee_role) AS role,
                      bool_or(COALESCE(${waitingOn(uuid(ctx.actor.id))}, false)) AS waiting_on_you,
-                     bool_or(${asksAnyone}) AS asks_anyone
+                     COALESCE(array_agg(DISTINCT a.assignee_role) FILTER (WHERE a.assignee_role IS NOT NULL AND ${asksAnyone}), '{}') AS roles
                 FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
                WHERE a.case_id = c.id AND a.status = 'open'
                GROUP BY cr.id, cr.requirement_id, cr.spec, cr.due_at
@@ -302,7 +304,7 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
         waiting_on_you: q.waiting_on_you,
         waiting_on: waitingOnPhrase({
           actorIds,
-          role: q.asks_anyone ? q.role : null,
+          role: q.roles.length ? joinNames([...q.roles].sort(byCodeUnit), "or") : null,
           poolAsksReader: q.waiting_on_you,
           reader: ctx.actor.id,
           actors,
@@ -526,7 +528,7 @@ const getEvidence = implement(contracts.getEvidence, {
 
 /**
  * The keyset `list-assignments` pages on: by creation, the id; by deadline, its Requirement's, those
- * with one first, soonest first, then the id.
+ * with one first, soonest first, then its Requirement, then the id.
  */
 function assignmentSort(sort: (typeof assignmentSorts)[number]): KeysetSort {
   const name = `${contracts.listAssignments.name}:${sort}`;
@@ -541,6 +543,8 @@ function assignmentSort(sort: (typeof assignmentSorts)[number]): KeysetSort {
         parse: (v) => (v === "true" || v === "false" ? sql`${v === "true"}::boolean` : null),
       },
       instantKey(sql`COALESCE(cr.due_at, 'epoch'::timestamptz)`),
+      // By the requirement before the assignment, so a take or a release keeps the row's place.
+      { ...idKey(sql`a.case_requirement_id`), cursor: { field: "case_requirement_id" } },
       idKey(sql`a.id`),
     ],
   };

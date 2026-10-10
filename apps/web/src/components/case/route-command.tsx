@@ -9,7 +9,7 @@ import { CommandButton, OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, TextareaField } from "@/components/fields";
 import { ApiError, type Input } from "@/lib/api";
-import { casePreviewOptions, closeAct } from "@/lib/case";
+import { awaitsConfirmation, casePreviewOptions, closeAct } from "@/lib/case";
 import { type Body, type Result, useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
@@ -51,27 +51,24 @@ export function useRouteCommand<N extends RouteCommand>(
       project_id: row.project_id,
       case_id: row.id,
     } as unknown as Input<N> & { case_id: string }),
-    enabled: previewed !== null && online,
+    // Not while it sends or once applied, when the case's previews are dropped.
+    enabled: previewed !== null && online && !sending.isPending && !sending.isSuccess,
   });
   const refused =
     preview.error instanceof ApiError && preview.error.refusal ? preview.error.message : undefined;
   const confirmation = !current ? "" : (refused ?? preview.data?.confirmation ?? "");
   const unattended = current && !refused ? (preview.data?.difference.unattended ?? []) : [];
-  const intent = () => {
-    if (!reason?.trim()) return;
-    if (current && preview.isError) void preview.refetch();
-    else setAsked(body);
-  };
+  // Asks for the dry run of the body as it is, once; true until it answers.
+  const ask = () => awaitsConfirmation(current ? preview : undefined, () => setAsked(body));
   const error = sending.error;
-  const refusal = error instanceof ApiError ? error.refusal : undefined;
   return {
     name,
     confirmation,
     unattended,
-    intent,
+    intent: () => void (reason?.trim() && ask()),
     send: async () => {
-      // A judgement (tier 4) is sent only while its confirmation shows; a press before asks for it.
-      if (operations[name].tier === 4 && !confirmation && reason?.trim()) return intent();
+      // A judgement (tier 4) is sent only once its dry run answered, a reason missing included.
+      if (operations[name].tier === 4 && ask()) return;
       const versioned = ["waive-requirement", "override-veto", "reopen-requirement"].includes(name);
       const result = await sending.send(
         body,
@@ -81,9 +78,16 @@ export function useRouteCommand<N extends RouteCommand>(
     },
     pending: sending.isPending,
     error,
-    missingReason:
-      refusal?.code === "reason-required" ? refusal.message : problemAt(error, "reason"),
+    reset: sending.reset,
+    // From the dry run or the command, it stands until the reason is edited.
+    missingReason: reasonProblem(error ?? (current ? preview.error : null)),
   };
+}
+
+/** The problem at the reason a dry run or a command met: the refusal of none, or the field's. */
+function reasonProblem(failed: unknown) {
+  const refusal = failed instanceof ApiError ? failed.refusal : undefined;
+  return refusal?.code === "reason-required" ? refusal.message : problemAt(failed, "reason");
 }
 type RouteCommandState = ReturnType<typeof useRouteCommand<RouteCommand>>;
 const destructive: RouteCommand[] = ["remove-requirement", "close-case"];
@@ -144,7 +148,10 @@ export function RouteCommandForm({
             label="Reason"
             problem={reason.problem}
             value={reason.value}
-            onChange={(event) => reason.onChange(event.target.value)}
+            onChange={(event) => {
+              reason.onChange(event.target.value);
+              if (reason.problem) command.reset();
+            }}
             rows={3}
             aria-required
             alert

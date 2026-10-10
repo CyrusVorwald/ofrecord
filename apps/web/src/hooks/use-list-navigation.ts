@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { onScreen, recalledCursor, rememberCursor, usePrimaryList } from "@/lib/list-cursor";
+import { cursors, onScreen, usePrimaryList } from "@/lib/list-cursor";
 
 export type Step = "next" | "previous" | "first" | "last";
 
@@ -62,7 +62,7 @@ export function useListNavigation(
   };
   const remember = (id: string) => {
     const key = primary && entry();
-    if (key) rememberCursor(key, { id, index: ids.indexOf(id) });
+    if (key) cursors.set(key, { id, index: ids.indexOf(id) });
   };
   useRecall(primary ? entry : undefined, ids, at, (id) => {
     setActive(id);
@@ -203,7 +203,7 @@ function useRecall(
     if (!(pending.current && entry && ids.length)) return;
     pending.current = false;
     const key = entry();
-    const id = recalledRow(ids, key ? recalledCursor(key) : undefined, held);
+    const id = recalledRow(ids, key ? cursors.get(key) : undefined, held);
     if (id === undefined) return;
     recall(id);
     requestAnimationFrame(() => recall(id));

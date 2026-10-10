@@ -73,15 +73,18 @@ export function CaseRow({
         )}
         <span className="@max-3xl:contents @3xl:order-1 @3xl:flex @3xl:min-w-0 @3xl:flex-1 @3xl:flex-wrap @3xl:items-baseline @3xl:gap-x-4 @3xl:gap-y-0.5">
           {requirements.map((r) => (
-            <span key={r.id} className="min-w-0 @max-3xl:truncate">
-              <span className="text-foreground">{r.name}</span>
-              <Separator />
-              <span>{r.waiting_on}</span>
+            // On a phone the overdue mark keeps its room, and the words before it give way.
+            <span key={r.id} className="flex min-w-0 items-baseline">
+              <span className="min-w-0 @max-3xl:truncate">
+                <span className="text-foreground">{r.name}</span>
+                <Separator />
+                <span>{r.waiting_on}</span>
+              </span>
               {r.due_text && (
-                <>
+                <span className="shrink-0 whitespace-pre">
                   <Separator />
                   {r.overdue ? <Overdue /> : <span className="tabular-nums">{r.due_text}</span>}
-                </>
+                </span>
               )}
             </span>
           ))}
