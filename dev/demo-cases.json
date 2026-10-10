@@ -1,0 +1,260 @@
+[
+  {
+    "vendor": "Halvorsen Office Supply",
+    "amount": 2480,
+    "category": "equipment",
+    "reason": "Standing desks for the four new analysts",
+    "path": "approval",
+    "daysAgo": 9
+  },
+  {
+    "vendor": "Brightline Analytics",
+    "amount": 48000,
+    "category": "software",
+    "reason": "Annual licence for the procurement dashboard",
+    "path": "approval",
+    "daysAgo": 12
+  },
+  {
+    "vendor": "Cedar & Pike Consulting",
+    "amount": 126500,
+    "category": "services",
+    "reason": "Records retention review for the regional offices",
+    "path": "approval",
+    "daysAgo": 15,
+    "urgent": true
+  },
+  {
+    "vendor": "Atlas Fleet Services",
+    "amount": 18750,
+    "category": "services",
+    "reason": "Quarterly maintenance for the field vehicles",
+    "path": "approval",
+    "daysAgo": 7
+  },
+  {
+    "vendor": "Kestrel Networks",
+    "amount": 34200,
+    "category": "equipment",
+    "reason": "Replacement switches for the second floor",
+    "path": "approval",
+    "daysAgo": 6
+  },
+  {
+    "vendor": "Mosaic Learning",
+    "amount": 5600,
+    "category": "services",
+    "reason": "Writing course for the grants team",
+    "path": "approval",
+    "daysAgo": 4
+  },
+  {
+    "vendor": "Tern Translation Group",
+    "amount": 3150,
+    "category": "services",
+    "reason": "Spanish translation of the public notices",
+    "path": "approval",
+    "daysAgo": 3
+  },
+  {
+    "vendor": "Granite Data Systems",
+    "amount": 87900,
+    "category": "software",
+    "reason": "Three year case archive storage subscription",
+    "path": "approval",
+    "daysAgo": 18
+  },
+  {
+    "vendor": "Pinecrest Furniture",
+    "amount": 11240,
+    "category": "equipment",
+    "reason": "Seating for the public meeting room",
+    "path": "approval",
+    "daysAgo": 2
+  },
+  {
+    "vendor": "Lumen Signage",
+    "amount": 26800,
+    "category": "equipment",
+    "reason": "Wayfinding signs for the new service center",
+    "path": "resubmitted",
+    "daysAgo": 16
+  },
+  {
+    "vendor": "Northgate Security",
+    "amount": 41500,
+    "category": "services",
+    "reason": "Badge readers and installation for the annex",
+    "path": "returned",
+    "daysAgo": 11
+  },
+  {
+    "vendor": "Clearwater Print Works",
+    "amount": 1960,
+    "category": "services",
+    "reason": "Printed annual report, 300 copies",
+    "path": "budget",
+    "daysAgo": 6
+  },
+  {
+    "vendor": "Summit Ergonomics",
+    "amount": 4380,
+    "category": "equipment",
+    "reason": "Ergonomic assessments and keyboard trays",
+    "path": "budget",
+    "daysAgo": 5
+  },
+  {
+    "vendor": "Orchard Cloud",
+    "amount": 9600,
+    "category": "software",
+    "reason": "Form builder seats for the permitting team",
+    "path": "budget",
+    "daysAgo": 1
+  },
+  {
+    "vendor": "Bluebird Courier",
+    "amount": 820,
+    "category": "services",
+    "reason": "Same day courier account for the clerk's office",
+    "path": "budget",
+    "daysAgo": 0.3
+  },
+  {
+    "vendor": "Harbor Point Legal Research",
+    "amount": 31000,
+    "category": "services",
+    "reason": "Case law research service for the year",
+    "path": "reviews",
+    "daysAgo": 8
+  },
+  {
+    "vendor": "Vantage Imaging",
+    "amount": 58400,
+    "category": "equipment",
+    "reason": "Two high volume scanners for records intake",
+    "path": "reviews",
+    "daysAgo": 2
+  },
+  {
+    "vendor": "Ridgeline Engineering",
+    "amount": 179500,
+    "category": "services",
+    "reason": "Structural assessment of the parking structure",
+    "path": "reviews",
+    "daysAgo": 1,
+    "urgent": true
+  },
+  {
+    "vendor": "Ironwood Audio Visual",
+    "amount": 27350,
+    "category": "equipment",
+    "reason": "Council chamber microphones and streaming encoder",
+    "path": "legal",
+    "daysAgo": 5
+  },
+  {
+    "vendor": "Sparrow Health Benefits",
+    "amount": 64000,
+    "category": "services",
+    "reason": "Benefits administration for the next plan year",
+    "path": "legal",
+    "daysAgo": 3
+  },
+  {
+    "vendor": "Fernhill Paper Co.",
+    "amount": 1240,
+    "category": "equipment",
+    "reason": "Copy paper for the second quarter",
+    "path": "approved",
+    "daysAgo": 20
+  },
+  {
+    "vendor": "Quarry Lane IT",
+    "amount": 22900,
+    "category": "equipment",
+    "reason": "Laptops for the new inspectors",
+    "path": "approved",
+    "daysAgo": 19
+  },
+  {
+    "vendor": "Meridian GIS",
+    "amount": 52300,
+    "category": "software",
+    "reason": "Mapping platform renewal",
+    "path": "approved",
+    "daysAgo": 17
+  },
+  {
+    "vendor": "Copperleaf Catering",
+    "amount": 2650,
+    "category": "services",
+    "reason": "Lunch for the volunteer training day",
+    "path": "approved",
+    "daysAgo": 14
+  },
+  {
+    "vendor": "Wexford Workplace",
+    "amount": 15800,
+    "category": "services",
+    "reason": "Office move for the planning department",
+    "path": "approved",
+    "daysAgo": 10
+  },
+  {
+    "vendor": "Solano Drone Works",
+    "amount": 38900,
+    "category": "equipment",
+    "reason": "Survey drone with thermal camera",
+    "path": "rejected",
+    "daysAgo": 13
+  },
+  {
+    "vendor": "Paragon Events",
+    "amount": 7400,
+    "category": "services",
+    "reason": "Staff appreciation event venue",
+    "path": "rejected",
+    "daysAgo": 8
+  },
+  {
+    "vendor": "Driftwood Design Studio",
+    "amount": 6200,
+    "category": "services",
+    "reason": "Refresh of the visitor brochure",
+    "path": "draft",
+    "daysAgo": 1
+  },
+  {
+    "vendor": "Oakmont Water Testing",
+    "amount": 3900,
+    "category": "services",
+    "reason": "Lab testing for the spring water samples",
+    "path": "attached",
+    "daysAgo": 2
+  },
+  {
+    "vendor": "Corvid Software",
+    "amount": 14500,
+    "category": "software",
+    "reason": "Help desk ticketing licences",
+    "path": "draft",
+    "daysAgo": 0.2
+  },
+  {
+    "vendor": "Beacon Training Partners",
+    "amount": 8800,
+    "category": "services",
+    "reason": "Supervisor training, two cohorts",
+    "path": "withdrawn",
+    "daysAgo": 9
+  },
+  {
+    "vendor": "Stonebridge Facilities",
+    "amount": 72000,
+    "category": "services",
+    "reason": "Janitorial contract for the annex",
+    "path": "cancelled",
+    "daysAgo": 12
+  }
+]
