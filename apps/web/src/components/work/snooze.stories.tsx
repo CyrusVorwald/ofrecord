@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { AssignmentList } from "@/components/assignment-list";
+import { Toaster } from "@/components/toaster";
 import { json } from "@/testing/fixtures";
 import {
   assignmentRow,
@@ -12,6 +13,12 @@ import {
   projectsQuery,
 } from "@/testing/stories";
 import { SnoozedList } from "./snoozed-list";
+
+/** The toast that says `title`, once it shows. */
+const toast = (title: string) =>
+  within(screen.getByRole("region", { name: "Notifications" })).findByRole("dialog", {
+    name: title,
+  });
 
 // Snoozing a row of My work and the Snoozed view (docs/client-architecture.md, My work).
 
@@ -54,6 +61,7 @@ const meta = {
     (Story) => (
       <main className="flex min-h-svh flex-col">
         <Story />
+        <Toaster />
       </main>
     ),
   ],
@@ -72,7 +80,7 @@ const phone = { viewport: { value: "phone" } };
 export const SnoozeWithH: Story = {
   name: "Snooze with h",
   globals: wide,
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ userEvent }) => {
     (document.activeElement as HTMLElement | null)?.blur();
     // Before any row is current, h does nothing.
     await userEvent.keyboard("h");
@@ -91,11 +99,24 @@ export const SnoozeWithH: Story = {
     await expect(sent[0]?.action).toBe("snooze");
     const until = new Date(String(sent[0]?.body.until));
     await expect([until.getHours(), until.getMinutes()]).toEqual([9, 0]);
-    await waitFor(() =>
-      expect(canvas.getByRole("status")).toHaveTextContent(
-        "Snoozed Case 32 until tomorrow, 09:00.",
-      ),
+    await expect(await toast("Snoozed Case 32 until tomorrow, 09:00.")).toBeVisible();
+  },
+};
+
+/** The toast's Undo unsnoozes the row at once. */
+export const UndoASnooze: Story = {
+  name: "Undo a snooze",
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      within(canvas.getAllByRole("listitem")[0] as HTMLElement).getByRole("button", {
+        name: "Snooze",
+      }),
     );
+    await userEvent.click(await screen.findByRole("menuitem", { name: /^Tomorrow/ }));
+    const said = await toast("Snoozed Case 32 until tomorrow, 09:00.");
+    await userEvent.click(within(said).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(sent.map((s) => s.action)).toEqual(["snooze", "unsnooze"]));
   },
 };
 
@@ -223,11 +244,9 @@ export const MovedToTheDeadline: Story = {
       }),
     );
     await userEvent.click(await screen.findByRole("menuitem", { name: /^Next week/ }));
-    await waitFor(() =>
-      expect(canvas.getByRole("status")).toHaveTextContent(
-        "Snoozed Case 32 until its deadline, Mon 5 Jan, 09:00.",
-      ),
-    );
+    await expect(
+      await toast("Snoozed Case 32 until its deadline, Mon 5 Jan, 09:00."),
+    ).toBeVisible();
   },
 };
 
@@ -329,9 +348,7 @@ export const SnoozedRows: StoryObj<typeof SnoozedList> = {
     await userEvent.keyboard("{Shift>}H{/Shift}");
     await waitFor(() => expect(sent).toHaveLength(1));
     await expect(sent[0]?.action).toBe("unsnooze");
-    await waitFor(() =>
-      expect(canvas.getByRole("status")).toHaveTextContent("Case 50 is back in your work."),
-    );
+    await expect(await toast("Case 50 is back in your work.")).toBeVisible();
     await userEvent.click(canvas.getAllByRole("button", { name: "Unsnooze" })[1] as HTMLElement);
     await waitFor(() => expect(sent).toHaveLength(2));
   },

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LoadError } from "@/components/error-message";
 import { MembersPage } from "@/components/settings/members";
-import { SettingsLayout, SettingsSkeleton } from "@/components/settings/settings-layout";
+import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { administers } from "@/lib/session";
 import { grantList, memberList, roleList } from "@/lib/tables";
 
@@ -15,11 +15,11 @@ export const Route = createFileRoute("/_app/settings/members")({
       queryClient.ensureQueryData(grantList),
     ]);
   },
-  pendingComponent: () => <SettingsSkeleton section="Members" rows={3} />,
   errorComponent: ({ error }) => (
     <SettingsLayout section="Members">
       <LoadError what="The members" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
+  pendingComponent: () => <SettingsLoading section="Members" />,
   component: MembersPage,
 });

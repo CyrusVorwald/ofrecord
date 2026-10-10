@@ -6,7 +6,7 @@ import { failure, json, PROJECT_ID as projectId } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { uuidv7 } from "./ids";
 import type { Session } from "./session";
-import { useViewWrites, viewList } from "./views";
+import { recreated, reverted, useViewWrites, viewList } from "./views";
 
 const reader = "0190a000-0000-7000-8000-0000000000ee";
 const session: Session = {
@@ -196,5 +196,39 @@ describe("changing and deleting a view", () => {
       await deleting;
     });
     await vi.waitFor(() => expect(listed()).toEqual(["Zeta"]));
+  });
+});
+
+describe("undoing a view's write", () => {
+  it("makes a deleted view again under its id, with what it held", () => {
+    const shared = view({ name: "Team", is_shared: true, process_id: "p1" });
+    expect(recreated(shared)).toEqual({
+      project_id: projectId,
+      id: shared.id,
+      name: "Team",
+      definition,
+      process_id: "p1",
+      is_shared: true,
+    });
+    expect(recreated(view({ name: "Mine" }))).not.toHaveProperty("process_id");
+  });
+
+  it("puts back only what a change changed, against the time the change was stored", () => {
+    const before = view({ name: "Mine", process_id: "p1" });
+    const grouped = { ...definition, group: "process" as const };
+    const change = { project_id: projectId, view_id: before.id, definition: grouped };
+    expect(reverted(change, before, "2026-10-10T10:00:00.000Z")).toEqual({
+      project_id: projectId,
+      view_id: before.id,
+      expected_updated_at: "2026-10-10T10:00:00.000Z",
+      definition,
+    });
+    const share = { project_id: projectId, view_id: before.id, is_shared: true };
+    expect(reverted(share, before, "t")).toEqual({
+      project_id: projectId,
+      view_id: before.id,
+      expected_updated_at: "t",
+      is_shared: false,
+    });
   });
 });

@@ -18,7 +18,7 @@ import {
   withShell,
 } from "@/testing/stories";
 import { MembersPage } from "./members";
-import { SettingsSkeleton } from "./settings-layout";
+import { SettingsLoading } from "./settings-layout";
 
 type Member = Output<"list-members">["items"][number];
 const id = (n: number) => `0190a000-0000-7000-8000-00000000a${String(n).padStart(3, "0")}`;
@@ -203,7 +203,7 @@ export const DefinitionsOnly: Story = {
   },
 };
 
-export const Loading: StoryObj = { render: () => <SettingsSkeleton section="Members" rows={3} /> };
+export const Loading: StoryObj = { render: () => <SettingsLoading section="Members" /> };
 
 let invited: Record<string, unknown> | undefined;
 /** Each problem the server names shows at its field, and focus goes to the first. */

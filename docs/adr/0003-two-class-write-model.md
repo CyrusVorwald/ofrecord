@@ -1,6 +1,6 @@
 # ADR 0003: Two-class write model: optimistic soft data, server-authoritative commands
 
-**Status:** Accepted
+**Status:** Accepted. Its sentence "Soft data gets ordinary undo." is superseded by [ADR 0012](0012-undo-in-a-toast.md).
 
 ## Context
 

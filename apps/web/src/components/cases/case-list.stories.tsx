@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { caseQueries, caseRow, GRANT_ID, openRequirement } from "@/testing/stories";
-import { CaseList, CaseListSkeleton } from "./case-list";
+import { CaseList } from "./case-list";
 
 const budget = openRequirement({
   id: "budget",
@@ -333,8 +333,6 @@ export const KeyboardFromThePage: Story = {
     await expect(rows[0]).toHaveFocus();
   },
 };
-
-export const Loading: StoryObj = { render: () => <CaseListSkeleton /> };
 
 /**
  * A case's menu, by a right press or by the menu key on the current row: open it, decide on what

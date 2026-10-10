@@ -3,11 +3,12 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { CaseActions } from "@/components/case/case-actions";
-import { CaseNotFound, CasePageSkeleton } from "@/components/case/case-page-states";
+import { CaseNotFound } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
 import { DecideControl } from "@/components/case/decide-control";
 import { closedSearch, closeRequirement } from "@/components/case/requirement-detail";
 import { LoadError } from "@/components/error-message";
+import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
 import { caseOptions, validateCaseSearch } from "@/lib/case";
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/$caseId"
   },
   pendingComponent: () => (
     <Page>
-      <CasePageSkeleton />
+      <PageLoading />
     </Page>
   ),
   notFoundComponent: () => (

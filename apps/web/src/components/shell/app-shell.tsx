@@ -38,6 +38,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
+import { Toaster } from "@/components/toaster";
 import { firstView } from "@/lib/case-list";
 import { clearAllDrafts } from "@/lib/drafts";
 import { focusShown } from "@/lib/focus";
@@ -51,10 +52,10 @@ export type Connection = "live" | "reconnecting" | "offline" | "signed-out";
 
 /**
  * The signed-in frame: the Organization, the Project and its screens, who is signed in, and
- * whether what is shown is live, with the command palette over it. On a phone the sidebar is a
- * sheet the page header opens. From 768 px the frame is the screen's height and each page scrolls
- * within it, and the sidebar folds away while a document is open (`file` in the page's search)
- * unless the reader opens it beside the documents.
+ * whether what is shown is live, with the command palette over it and the toasts at its corner
+ * (`Toaster`). On a phone the sidebar is a sheet the page header opens. From 768 px the frame is
+ * the screen's height and each page scrolls within it, and the sidebar folds away while a document
+ * is open (`file` in the page's search) unless the reader opens it beside the documents.
  */
 export function AppShell({
   session,
@@ -133,6 +134,7 @@ export function AppShell({
           <SessionNotice />
           {children}
         </SidebarInset>
+        <Toaster />
       </CommandPalette>
     </SidebarProvider>
   );

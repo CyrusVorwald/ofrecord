@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import { focusDecision } from "@/components/case/decision-panel";
 import { requirementSearch } from "@/components/case/requirement-detail";
-import { groupRuns, ListGroup, ListSkeleton } from "@/components/list-rows";
+import { groupRuns, ListGroup } from "@/components/list-rows";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -142,8 +142,4 @@ export function CaseList({
       <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
     </>
   );
-}
-
-export function CaseListSkeleton() {
-  return <ListSkeleton rows={5} columns={["number", "title", "wide", "age"]} />;
 }

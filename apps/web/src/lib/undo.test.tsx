@@ -1,0 +1,217 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/toaster";
+import { json } from "../testing/fixtures";
+import { renderHook } from "../testing/render-hook";
+import { keys } from "./keys";
+import { UNDO_MS, undoLatest } from "./toasts";
+import { useHeldWrite, useUndoableWrite } from "./writes";
+
+// Undo in a toast (docs/client-architecture.md, Toasts and undo): a held write is sent only once
+// its toast closes, Undo sends nothing, the page unloading sends it at once, and Ctrl or Cmd with Z
+// presses the newest Undo.
+
+const COMMENT = "0190a000-0000-7000-8000-0000000000c1";
+const ASSIGNMENT = "0190a000-0000-7000-8000-0000000000a1";
+const comments = keys.lists("comments", { case_id: "c" });
+const deletedComment = {
+  id: COMMENT,
+  project_id: null,
+  case_id: null,
+  record_id: null,
+  parent_comment_id: null,
+  body: null,
+  author_actor_id: "a",
+  channel: "web",
+  deleted_at: "2026-10-10T10:00:00.000Z",
+  deleted_by_actor_id: "a",
+  edited_at: null,
+  created_at: "2026-10-10T09:00:00.000Z",
+};
+
+let queryClient: QueryClient;
+let fetch: ReturnType<typeof vi.fn>;
+const calls = () =>
+  (fetch.mock.calls as [string, RequestInit][]).map(([url, init]) => ({
+    url,
+    method: init.method,
+    key: (init.headers as Record<string, string>)["idempotency-key"],
+    keepalive: init.keepalive ?? false,
+  }));
+
+const wrap = (children: React.ReactNode) => (
+  <QueryClientProvider client={queryClient}>
+    <Toaster />
+    {children}
+  </QueryClientProvider>
+);
+
+const held = () =>
+  renderHook(
+    () =>
+      useHeldWrite("delete-comment", {
+        invalidates: [comments],
+        idOf: (input) => input.comment_id,
+        title: "Comment deleted",
+      }),
+    undefined,
+    wrap,
+  );
+
+const snooze = () =>
+  renderHook(
+    () =>
+      useUndoableWrite("snooze-assignment", {
+        invalidates: [keys.lists("assignments")],
+        undo: () => ({
+          title: "Snoozed Case 7 until tomorrow, 09:00.",
+          revert: (send) => send("unsnooze-assignment", { assignment_id: ASSIGNMENT }),
+        }),
+      }),
+    undefined,
+    wrap,
+  );
+
+const pressUndoKey = () => {
+  const event = new KeyboardEvent("keydown", {
+    key: "z",
+    metaKey: true,
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  document.body.dispatchEvent(event);
+  return event;
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  fetch = vi.fn(async (url: string) =>
+    url.endsWith("/snooze") || url.endsWith("/unsnooze")
+      ? json(200, { assignment_id: ASSIGNMENT, snoozed_until: null, at_deadline: false })
+      : json(200, deletedComment),
+  );
+  vi.stubGlobal("fetch", fetch);
+});
+afterEach(() => {
+  act(() => undoLatest());
+  queryClient.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("a held write", () => {
+  it("shows at once and sends nothing until its toast has closed, then sends once", async () => {
+    const { result, unmount } = held();
+    act(() => result.current.hold({ comment_id: COMMENT }));
+    expect(result.current.stateOf(COMMENT)).toEqual({ state: "held" });
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS - 100));
+    expect(fetch).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(calls()).toEqual([
+      {
+        url: `/api/v1/comments/${COMMENT}/delete`,
+        method: "POST",
+        key: expect.any(String),
+        keepalive: false,
+      },
+    ]);
+    await vi.waitFor(() => expect(result.current.stateOf(COMMENT)).toBeUndefined());
+    unmount();
+  });
+
+  it("is dropped unsent by Undo", async () => {
+    const { result, unmount } = held();
+    act(() => result.current.hold({ comment_id: COMMENT }));
+    act(() => undoLatest());
+    expect(result.current.stateOf(COMMENT)).toBeUndefined();
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS * 2));
+    expect(fetch).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("is sent at once as the page unloads, under the key its toast would send it with", async () => {
+    const { result, unmount } = held();
+    act(() => result.current.hold({ comment_id: COMMENT }));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(calls()).toEqual([
+      {
+        url: `/api/v1/comments/${COMMENT}/delete`,
+        method: "POST",
+        key: expect.any(String),
+        keepalive: true,
+      },
+    ]);
+    // A page restored from the back-forward cache sends it again when the toast closes, under the
+    // same key, which the server answers once.
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
+    const [unloaded, closed] = calls();
+    expect(closed?.key).toBe(unloaded?.key);
+    unmount();
+  });
+
+  it("shows a refusal by the row, and the comment again", async () => {
+    fetch.mockImplementationOnce(async () =>
+      json(403, {
+        error: { code: "not_permitted", message: "You may not delete it.", request_id: null },
+      }),
+    );
+    const { result, unmount } = held();
+    act(() => result.current.hold({ comment_id: COMMENT }));
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
+    await vi.waitFor(() => expect(result.current.stateOf(COMMENT)?.state).toBe("failed"));
+    unmount();
+  });
+});
+
+describe("an undoable write", () => {
+  it("says what it did once applied, and Undo sends the write that reverts it", async () => {
+    const { result, unmount } = snooze();
+    await act(() =>
+      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
+    );
+    expect(document.body.textContent).toContain("Snoozed Case 7 until tomorrow, 09:00.");
+    await act(async () => {
+      undoLatest();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await vi.waitFor(() =>
+      expect(calls().map((c) => c.url)).toEqual([
+        `/api/v1/assignments/${ASSIGNMENT}/snooze`,
+        `/api/v1/assignments/${ASSIGNMENT}/unsnooze`,
+      ]),
+    );
+    unmount();
+  });
+
+  it("is undone by Ctrl or Cmd with Z from the page, and only while its toast is open", async () => {
+    const { result, unmount } = snooze();
+    expect(pressUndoKey().defaultPrevented).toBe(false);
+    await act(() =>
+      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
+    );
+    let press: KeyboardEvent | undefined;
+    await act(async () => {
+      press = pressUndoKey();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(press?.defaultPrevented).toBe(true);
+    await vi.waitFor(() => expect(calls()).toHaveLength(2));
+    // The toast closed with its Undo, so the key undoes nothing more.
+    expect(pressUndoKey().defaultPrevented).toBe(false);
+    unmount();
+  });
+
+  it("offers no Undo once the toast has timed out", async () => {
+    const { result, unmount } = snooze();
+    await act(() =>
+      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
+    expect(pressUndoKey().defaultPrevented).toBe(false);
+    expect(calls()).toHaveLength(1);
+    unmount();
+  });
+});

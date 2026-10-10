@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { apiFetch } from "./api";
 import { two } from "./format";
 import { keys } from "./keys";
-import { administers, type Session } from "./session";
+import type { Session } from "./session";
 
 // Notification settings (docs/client-architecture.md, Settings): how the reader hears of each kind
 // of notice they may change, the kinds always sent at once, and the time zone their daily summary
@@ -31,11 +31,14 @@ export const heldKindLabels: Record<HeldNoticeKind, { label: string; description
 };
 
 /**
- * The kinds the reader is shown a choice for: Check ceiling only to whoever administers something,
- * as the settings' administration sections are, since no one else is told of it.
+ * The kinds the reader is shown a choice for: Check ceiling only to whoever manages the whole
+ * organization (`org.manage` across it), the members the server tells of a raised ceiling.
  */
 export const kindsFor = (session: Session): HeldNoticeKind[] =>
-  heldNoticeKinds.filter((kind) => kind !== "checks_ceiling_raised" || administers(session));
+  heldNoticeKinds.filter(
+    (kind) =>
+      kind !== "checks_ceiling_raised" || session.permissions.organization.includes("org.manage"),
+  );
 
 export const modeLabels: Record<NotificationMode, string> = {
   immediate: "At once",

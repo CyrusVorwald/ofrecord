@@ -1,10 +1,10 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, useParams } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
+import { PageLoading } from "@/components/page-loading";
 import { AppShell } from "@/components/shell/app-shell";
 import { PageHeader } from "@/components/shell/page-header";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
@@ -24,11 +24,11 @@ export const Route = createFileRoute("/_app")({
     return { session, projects: projects.items };
   },
   loader: ({ context: { queryClient } }) => queryClient.ensureQueryData(actorDirectory),
-  pendingComponent: ShellPending,
+  pendingComponent: PageLoading,
   errorComponent: ({ error }) =>
     // A first read that finds the session over sends the browser to sign in (router.tsx).
     isSignedOut(error) ? (
-      <ShellPending />
+      <PageLoading />
     ) : (
       <main className="mx-auto max-w-md p-6 pt-16">
         <ErrorMessage error={error} />
@@ -86,27 +86,5 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
     >
       {children}
     </AppShell>
-  );
-}
-
-function ShellPending() {
-  return (
-    <div className="flex min-h-svh" aria-busy="true">
-      <div className="hidden w-64 shrink-0 flex-col gap-3 border-r bg-sidebar p-4 md:flex">
-        <Skeleton className="h-4 w-32" />
-        <Skeleton className="mt-4 h-3 w-20" />
-        <Skeleton className="h-6 w-full" />
-      </div>
-      <div className="flex flex-1 flex-col">
-        <div className="flex h-12 items-center border-b px-4">
-          <Skeleton className="h-4 w-40" />
-        </div>
-        <div className="flex flex-col gap-3 p-4">
-          <Skeleton className="h-5 w-2/3" />
-          <Skeleton className="h-5 w-1/2" />
-          <Skeleton className="h-5 w-3/5" />
-        </div>
-      </div>
-    </div>
   );
 }

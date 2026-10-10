@@ -22,7 +22,7 @@ type ActionKind = "navigate" | "focus" | "soft" | "command";
 /**
  * The key that does an action, `key` as `KeyboardEvent.key` names it, after the keys of `sequence`
  * pressed within `SEQUENCE_MS` of each other (G then W). A letter or a named key is held with Shift
- * only when `shift` says so; a sign such as "?" is matched however the layout types it.
+ * only when `shift` says so, and with Ctrl or Cmd only when `mod` does (Cmd with Z); a sign such as "?" is matched however the layout types it.
  * `fromNoControl` keys (the arrows, Enter) act only where focus is on no control; a `local` key is
  * heard by its own element, so the page lists it and never presses it. `display` is the key as the
  * page shows it, `aria` as `aria-keyshortcuts` names it, which a sequence cannot be.
@@ -30,6 +30,7 @@ type ActionKind = "navigate" | "focus" | "soft" | "command";
 export interface ActionKey {
   key: string;
   shift?: boolean;
+  mod?: boolean;
   sequence?: string[];
   fromNoControl?: boolean;
   local?: boolean;
@@ -74,11 +75,26 @@ const NAMES: Record<string, string> = {
   Escape: "Esc",
 };
 
-/** A key as `ActionKey` holds it, shown as the page shows keys: T, ⇧T (Shift T), Esc, ↓. */
+/** The keys held with a key, as the page shows them and as `aria-keyshortcuts` names them. */
+function heldKeys({ shift, mod }: Pick<Partial<ActionKey>, "shift" | "mod">) {
+  const ctrl = mod
+    ? apple
+      ? { shown: "⌘", aria: "Meta+" }
+      : { shown: "Ctrl ", aria: "Control+" }
+    : undefined;
+  const sh = shift ? { shown: apple ? "⇧" : "Shift ", aria: "Shift+" } : undefined;
+  return {
+    shown: `${ctrl?.shown ?? ""}${sh?.shown ?? ""}`,
+    aria: `${ctrl?.aria ?? ""}${sh?.aria ?? ""}`,
+  };
+}
+
+/** A key as `ActionKey` holds it, shown as the page shows keys: T, ⇧T (Shift T), ⌘Z, Esc, ↓. */
 export function bind(key: string, options: Omit<Partial<ActionKey>, "key"> = {}): ActionKey {
   const name = NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key);
-  const shown = options.shift ? (apple ? `⇧${name}` : `Shift ${name}`) : name;
-  const aria = `${options.shift ? "Shift+" : ""}${key.length === 1 ? key.toUpperCase() : key}`;
+  const held = heldKeys(options);
+  const shown = `${held.shown}${name}`;
+  const aria = `${held.aria}${key.length === 1 ? key.toUpperCase() : key}`;
   return {
     key,
     ...options,
@@ -138,6 +154,8 @@ const everyAction = () => [...entries].flatMap((entry) => entry.current);
 export interface Chord {
   key: string;
   shift: boolean;
+  /** Held with Ctrl or Cmd. */
+  mod: boolean;
   noControl: boolean;
 }
 
@@ -153,9 +171,9 @@ const FENCED =
 const elementOf = (target: EventTarget | null) =>
   typeof Element !== "undefined" && target instanceof Element ? target : null;
 
-/** A press something else already took, held with a modifier, or composing text. */
+/** A press something else already took, held with Alt, or composing text. */
 const heldOrTaken = (event: PressedKey) =>
-  event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing;
+  event.defaultPrevented || event.altKey || event.isComposing;
 
 /**
  * No control: the page's body, its content, or a heading that takes focus to be read from (a
@@ -168,7 +186,7 @@ const noControl = (target: Element | null) =>
   (/^H[1-6]$/.test(target.tagName) && (target as HTMLElement).tabIndex === -1);
 
 /**
- * The key pressed, unless it is not the page's: one something before took, held with a modifier,
+ * The key pressed, unless it is not the page's: one something before took, held with Alt,
  * composing text, or pressed in a field, a dialog, or a menu. The menu key is Shift with F10.
  */
 export function chordOf(event: PressedKey): Chord | undefined {
@@ -179,6 +197,7 @@ export function chordOf(event: PressedKey): Chord | undefined {
   return {
     key: menu ? "F10" : event.key,
     shift: menu || event.shiftKey,
+    mod: event.ctrlKey || event.metaKey,
     noControl: noControl(target),
   };
 }
@@ -188,7 +207,7 @@ const sameKeys = (a: readonly string[], b: readonly string[]) =>
 
 /** Whether `key` is the one pressed, after the keys `typed` before it. */
 export function answers(key: ActionKey, chord: Chord, typed: readonly string[] = []) {
-  if (key.local || key.key !== chord.key) return false;
+  if (key.local || key.key !== chord.key || !!key.mod !== chord.mod) return false;
   const exact = /^[a-z]$/i.test(key.key) || key.key.length > 1;
   if (exact && !!key.shift !== chord.shift) return false;
   if (key.fromNoControl && !chord.noControl) return false;
@@ -261,6 +280,7 @@ export function resolve(
     (a) =>
       a.key?.sequence &&
       !chord.shift &&
+      !chord.mod &&
       sameKeys(a.key.sequence.slice(0, keys.length), keys) &&
       inForce(a, shown),
   );

@@ -2,6 +2,7 @@ import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
+import { Toaster } from "@/components/toaster";
 import { keys } from "@/lib/keys";
 import { commentList, commentVersions } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
@@ -16,6 +17,7 @@ import {
   PROJECT_ID,
   people,
   projectAdministrator,
+  sent,
   session,
 } from "@/testing/stories";
 import { CommentFeed } from "./comment-feed";
@@ -58,6 +60,7 @@ const meta = {
     (Story) => (
       <div className="max-w-3xl p-4">
         <Story />
+        <Toaster />
       </div>
     ),
   ],
@@ -289,25 +292,50 @@ export const Reader: Story = {
   },
 };
 
-/** Delete confirms in place with the registry's words, Cancel first. */
-export const DeleteConfirm: Story = {
-  name: "Delete confirm",
+/** The toast's region, where a delete says it is held. */
+const toasts = () => within(document.body).getByRole("region", { name: "Notifications" });
+
+const deleteMine = async (
+  canvasElement: HTMLElement,
+  userEvent: { click: (e: Element) => Promise<void> },
+) => {
+  await userEvent.click(
+    within(canvasElement).getByRole("button", { name: "Actions for the comment by Ada Approver" }),
+  );
+  await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }));
+};
+
+/**
+ * Delete at once, Gmail's Undo send: the comment shows as deleted, the toast says "Comment deleted"
+ * with Undo, and nothing is sent; Undo puts it back, still unsent.
+ */
+export const UndoAComment: Story = {
+  name: "Undo a comment's delete",
   args: { comments: [mine] },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(
-      within(canvasElement).getByRole("button", {
-        name: "Actions for the comment by Ada Approver",
-      }),
-    );
-    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }));
-    await expect(await canvas.findByText("Delete the comment.")).toBeVisible();
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Cancel" })).toHaveFocus());
-    await userEvent.keyboard("{Escape}");
+  beforeEach: () => {
+    sent.length = 0;
+    mockApi([
+      [
+        /POST .*\/comments\/.*\/delete$/,
+        (_request, body) => {
+          sent.push(body);
+          return json(200, gone);
+        },
+      ],
+    ]);
+  },
+  play: async ({ canvasElement, userEvent }) => {
+    await deleteMine(canvasElement, userEvent);
+    await waitFor(() => expect(row(canvasElement, "Ada Approver")).toHaveTextContent(/Deleted$/));
     await waitFor(() => expect(row(canvasElement, "Ada Approver")).toHaveFocus());
+    const toast = await within(toasts()).findByRole("dialog", { name: "Comment deleted" });
+    await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
+    await expect(await within(canvasElement).findByText("Sentinel my own comment.")).toBeVisible();
+    await expect(sent).toEqual([]);
   },
 };
 
-/** A refused delete says why under the confirm, which stays. */
+/** The toast dismissed sends the delete; a refusal shows at the row, and the comment comes back. */
 export const DeleteRefused: Story = {
   name: "Delete refused",
   args: { comments: [mine] },
@@ -317,21 +345,13 @@ export const DeleteRefused: Story = {
         /POST .*\/comments\/.*\/delete$/,
         () => json(404, failure("not_found", "That comment was not found.")),
       ],
-      [
-        /GET .*\/comments\?/,
-        () => json(200, { items: [gone], next_cursor: null, read_through: null }),
-      ],
     ]),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(
-      within(canvasElement).getByRole("button", {
-        name: "Actions for the comment by Ada Approver",
-      }),
-    );
-    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Delete" }));
-    await userEvent.click(await canvas.findByRole("button", { name: "Delete" }));
+    await deleteMine(canvasElement, userEvent);
+    const toast = await within(toasts()).findByRole("dialog", { name: "Comment deleted" });
+    await userEvent.click(toast.querySelector("[data-slot=toast-close]") as HTMLElement);
     await expect(await canvas.findByText("That comment was not found.")).toBeVisible();
-    await expect(canvas.getByText("Delete the comment.")).toBeVisible();
+    await expect(canvas.getByText("Sentinel my own comment.")).toBeVisible();
   },
 };
 

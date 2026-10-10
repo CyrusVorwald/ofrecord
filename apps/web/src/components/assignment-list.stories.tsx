@@ -15,7 +15,7 @@ import {
   projectsQuery,
   storyCase,
 } from "@/testing/stories";
-import { AssignmentList, AssignmentListSkeleton } from "./assignment-list";
+import { AssignmentList } from "./assignment-list";
 import { claimKeys } from "./case/claim-button";
 
 /** As the server orders them: by deadline, then the oldest. */
@@ -429,8 +429,6 @@ export const KeyboardFromThePage: Story = {
     await expect(rows[0]).toHaveFocus();
   },
 };
-
-export const Loading: StoryObj = { render: () => <AssignmentListSkeleton /> };
 
 /** The menu a right press or Shift with F10 opens on a row, its items' words and keys. */
 const menuItems = async () => {

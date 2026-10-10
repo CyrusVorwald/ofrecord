@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
+import { uuidv7 } from "../src/lib/ids.ts";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { type MailpitMessage, message, search } from "./support/mailpit.ts";
 import { sendWaitingNotices } from "./support/notices.ts";
-import { axe } from "./support/page.ts";
+import { axe, dismiss, toast } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
@@ -78,12 +79,12 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     await expect(page.getByRole("tab", { name: "History 2" })).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
-    // 4. The admin deletes their comment, confirmed in place; its place stays, with the reply.
+    // 4. The admin deletes their comment, at once with Undo; dismissed, the delete is sent, and its
+    // place stays, with the reply.
     await posted.getByRole("button", { name: "Actions for the comment by Avery Admin" }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
-    await expect(posted.getByText("Delete the comment.")).toBeVisible();
-    await posted.getByRole("button", { name: "Delete" }).click();
     await expect(posted).toHaveText(/Deleted$/);
+    await dismiss(toast(page, "Comment deleted"));
     await expect(rowBy(theirs, "Avery Admin")).toContainText("Deleted");
     await expect(rowBy(theirs, "Riley Requester")).toContainText(`Attached now ${run}`);
     await expect(theirs.getByRole("tab", { name: "History 1" })).toBeVisible();
@@ -95,7 +96,7 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
       .getByRole("button", { name: "Actions for the comment by Riley Requester" })
       .click();
     await page.getByRole("menuitem", { name: "Copy link" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Link copied" })).toHaveCount(1);
+    await expect(toast(page, "Link copied")).toBeVisible();
     const link = await page.evaluate(() => navigator.clipboard.readText());
     expect(link).toMatch(/\?tab=history#comment-/);
     const opened = await page.context().newPage();
@@ -107,11 +108,60 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
       .getByRole("button", { name: "Actions for the comment by Riley Requester" })
       .click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
-    await reply2.getByRole("button", { name: "Delete" }).click();
+    await dismiss(toast(page, "Comment deleted"));
     await expect(rowBy(theirs, "Riley Requester")).toContainText("Deleted by Avery Admin");
   } finally {
     await other.close();
     await cleanUp(admin.ctx, driven.casePath);
+  }
+});
+
+test("a deleted comment comes back with Undo, and is deleted once its toast has gone", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  test.setTimeout(60_000);
+  const run = marker();
+  const requester = await signedIn("requester");
+  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  try {
+    await api(requester.ctx).post("/api/v1/comments", {
+      id: uuidv7(),
+      case_id: driven.caseId,
+      body: `Sentinel kept ${run}`,
+    });
+    await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=history`);
+    const mine = rowBy(page, "Riley Requester");
+    const remove = async () => {
+      await mine
+        .getByRole("button", { name: "Actions for the comment by Riley Requester" })
+        .click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await expect(mine).toHaveText(/Deleted$/);
+    };
+
+    // Undo puts it back and nothing is sent, so a reload still shows it.
+    const sends: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/delete")) sends.push(r.url());
+    });
+    await remove();
+    await toast(page, "Comment deleted").getByRole("button", { name: "Undo" }).click();
+    await expect(mine).toContainText(`Sentinel kept ${run}`);
+    await page.reload();
+    await expect(mine).toContainText(`Sentinel kept ${run}`);
+    expect(sends).toEqual([]);
+
+    // Left alone, the toast closes after its five seconds and the delete is sent.
+    await remove();
+    const sent = page.waitForResponse((r) => r.url().endsWith("/delete"), { timeout: 15_000 });
+    await expect(toast(page, "Comment deleted")).toHaveCount(0, { timeout: 15_000 });
+    expect((await sent).status()).toBe(200);
+    await page.reload();
+    await expect(mine).toHaveText(/Deleted$/);
+  } finally {
+    await cleanUp((await person("admin")).ctx, driven.casePath);
   }
 });
 

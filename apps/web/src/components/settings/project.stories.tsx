@@ -30,7 +30,8 @@ import {
   template,
   withShell,
 } from "@/testing/stories";
-import { ProjectPage, ProjectSkeleton } from "./project";
+import { ProjectPage } from "./project";
+import { SettingsLoading } from "./settings-layout";
 
 const at = "2026-09-20T09:00:00.000Z";
 const grant = template({
@@ -706,4 +707,4 @@ export const Phone: Story = {
   },
 };
 
-export const Loading: StoryObj = { render: () => <ProjectSkeleton /> };
+export const Loading: StoryObj = { render: () => <SettingsLoading section="Projects" /> };

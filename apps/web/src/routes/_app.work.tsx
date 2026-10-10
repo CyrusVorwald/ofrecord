@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useQuery, useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { AssignmentListSkeleton } from "@/components/assignment-list";
 import { LoadError } from "@/components/error-message";
+import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { SnoozedList } from "@/components/work/snoozed-list";
 import { WorkView } from "@/components/work/work-view";
@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_app/work")({
   },
   pendingComponent: () => (
     <Page>
-      <AssignmentListSkeleton />
+      <PageLoading />
     </Page>
   ),
   errorComponent: ({ error }) => (

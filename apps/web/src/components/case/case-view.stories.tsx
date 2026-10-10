@@ -40,7 +40,7 @@ import {
   watchEngines,
 } from "@/testing/stories";
 import { CaseActions } from "./case-actions";
-import { CaseNotFound, CasePageSkeleton } from "./case-page-states";
+import { CaseNotFound } from "./case-page-states";
 import { CaseView } from "./case-view";
 import { DecideControl } from "./decide-control";
 
@@ -1788,13 +1788,6 @@ export const HistoryReadFailed: Story = {
     await expect(
       canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
     ).toBeVisible();
-  },
-};
-
-export const Loading: StoryObj = {
-  render: () => <CasePageSkeleton />,
-  play: async ({ canvasElement }) => {
-    await expect(canvasElement.querySelector("[aria-busy=true]")).not.toBeNull();
   },
 };
 

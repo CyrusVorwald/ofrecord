@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LoadError } from "@/components/error-message";
-import { OrganizationPage, OrganizationSkeleton } from "@/components/settings/organization";
-import { SettingsLayout } from "@/components/settings/settings-layout";
+import { OrganizationPage } from "@/components/settings/organization";
+import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
 import { administers } from "@/lib/session";
 import { organizationSettingsOptions } from "@/lib/tables";
 
@@ -11,11 +11,11 @@ export const Route = createFileRoute("/_app/settings/organization")({
     if (!administers(session)) return;
     await queryClient.ensureQueryData(organizationSettingsOptions);
   },
-  pendingComponent: OrganizationSkeleton,
   errorComponent: ({ error }) => (
     <SettingsLayout section="Organization">
       <LoadError what="The settings" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
+  pendingComponent: () => <SettingsLoading section="Organization" />,
   component: OrganizationPage,
 });

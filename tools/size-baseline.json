@@ -40,12 +40,12 @@
       "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
     },
     "@ofrecord/ui": {
-      "lines": 3428,
-      "reason": "Wave 2 A1: shadcn's context-menu, as shipped, for the row menus"
+      "lines": 3652,
+      "reason": "shadcn's toast on Base UI, as shipped, and the loading bar: undo in a toast and Linear's delayed loader (ADR 0012)"
     },
     "@ofrecord/web": {
-      "lines": 22474,
-      "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
+      "lines": 22670,
+      "reason": "undo in a toast: the toaster, held and undoable writes, Cmd with Z, view and snooze undo (ADR 0012)"
     },
     "tools": {
       "lines": 1085,

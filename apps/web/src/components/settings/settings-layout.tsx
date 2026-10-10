@@ -1,10 +1,10 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, Outlet, useMatchRoute } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
+import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { tabLink } from "@/components/tab-link";
 import { useOnline } from "@/lib/online";
@@ -71,16 +71,11 @@ export function SettingsArea() {
   );
 }
 
-/** A section's outline while its list is read, `rows` lines of it. */
-export function SettingsSkeleton({ section, rows }: { section: Section; rows: number }) {
+/** A section while it is read: its frame, and the loading bar once the read is slow. */
+export function SettingsLoading({ section }: { section: Section }) {
   return (
     <SettingsLayout section={section}>
-      <div aria-busy="true" className="flex flex-col gap-3">
-        <span className="sr-only">Loading the {section.toLowerCase()}</span>
-        {Array.from({ length: rows }, (_, n) => (
-          <Skeleton key={n} className="h-12 w-full" />
-        ))}
-      </div>
+      <PageLoading />
     </SettingsLayout>
   );
 }

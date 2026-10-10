@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ProjectPage, ProjectSkeleton } from "@/components/settings/project";
+import { ProjectPage } from "@/components/settings/project";
+import { SettingsLoading } from "@/components/settings/settings-layout";
 import { managesDefinitions, mayRun } from "@/lib/session";
 import { formList, objectList, policyList, processList, templateList } from "@/lib/tables";
 
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/_app/settings/projects/$slug")({
         queryClient.ensureQueryData(templateList(project.id)),
     ]);
   },
-  pendingComponent: ProjectSkeleton,
+  pendingComponent: () => <SettingsLoading section="Projects" />,
   component: function Page() {
     return <ProjectPage slug={Route.useParams().slug} />;
   },

@@ -7,10 +7,10 @@ import {
   BreadcrumbSeparator,
 } from "@ofrecord/ui/components/breadcrumb";
 import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import { NotHere } from "@/components/empty-states";
+import { PageLoading } from "@/components/page-loading";
 import { firstView } from "@/lib/case-list";
 import { managesProject, useSession } from "@/lib/session";
 import { type Project, useProject } from "@/lib/tables";
@@ -60,7 +60,7 @@ export function ProjectPage({
           ) : missing ? (
             <NotHere title={missing} />
           ) : (
-            <Skeleton aria-busy className="h-24 w-full" />
+            <PageLoading />
           )}
         </div>
       </div>

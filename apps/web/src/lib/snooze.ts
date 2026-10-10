@@ -1,9 +1,10 @@
 import type { AssignmentListItem } from "@ofrecord/schemas";
 import { keys } from "./keys";
-import { useWrite } from "./writes";
+import { useUndoableWrite } from "./writes";
 
 // Snoozing a row of My work (docs/client-architecture.md, My work): the reader's own, sent once on
-// a choice and shown when the server answers, as Linear's and Superhuman's snooze are.
+// a choice and shown when the server answers, then said in a toast with Undo, as Linear's and
+// Superhuman's snooze are.
 
 const HOUR = 3_600_000;
 
@@ -79,16 +80,37 @@ export const snoozedSentence = (
     ? `Snoozed Case ${row.case_number} until ${result.at_deadline ? "its deadline, " : ""}${formatSnoozeTime(result.snoozed_until, now)}.`
     : `Case ${row.case_number} is back in your work.`;
 
-/** Snoozes and unsnoozes the reader's rows, each read again from the server once it answers. */
-export function useSnooze() {
+/**
+ * Snoozes and unsnoozes the reader's `row`, read again from the server once it answers and said in
+ * a toast whose Undo does the other: unsnoozes, or snoozes again until the time it had.
+ */
+export function useSnooze(row: Pick<AssignmentListItem, "id" | "case_number" | "snoozed_until">) {
   const invalidates = [keys.lists("assignments")];
-  const snooze = useWrite("snooze-assignment", { invalidates, scope: "snooze" });
-  const unsnooze = useWrite("unsnooze-assignment", { invalidates, scope: "snooze" });
+  const assignment_id = row.id;
+  const snooze = useUndoableWrite("snooze-assignment", {
+    invalidates,
+    scope: "snooze",
+    undo: (_input, result) => ({
+      title: snoozedSentence(row, result),
+      revert: (send) => send("unsnooze-assignment", { assignment_id }),
+    }),
+  });
+  const unsnooze = useUndoableWrite("unsnooze-assignment", {
+    invalidates,
+    scope: "snooze",
+    undo: (_input, result) => {
+      const until = row.snoozed_until;
+      return {
+        title: snoozedSentence(row, result),
+        ...(until && new Date(until) > new Date()
+          ? { revert: (send) => send("snooze-assignment", { assignment_id, until }) }
+          : {}),
+      };
+    },
+  });
   return {
-    snooze: (row: Pick<AssignmentListItem, "id">, at: Date) =>
-      snooze.mutateAsync({ assignment_id: row.id, until: at.toISOString() }),
-    unsnooze: (row: Pick<AssignmentListItem, "id">) =>
-      unsnooze.mutateAsync({ assignment_id: row.id }),
+    snooze: (at: Date) => snooze.mutateAsync({ assignment_id, until: at.toISOString() }),
+    unsnooze: () => unsnooze.mutateAsync({ assignment_id }),
     pending: snooze.isPending || unsnooze.isPending,
     error: snooze.error ?? unsnooze.error,
   };

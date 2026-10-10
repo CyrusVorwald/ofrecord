@@ -18,7 +18,7 @@ import {
   withShell,
 } from "@/testing/stories";
 import { DelegationsPage } from "./delegations";
-import { SettingsSkeleton } from "./settings-layout";
+import { SettingsLoading } from "./settings-layout";
 
 type Delegation = Output<"list-delegations">["items"][number];
 const at = "2026-09-20T09:00:00.000Z";
@@ -310,5 +310,5 @@ export const Phone: Story = {
 };
 
 export const Loading: StoryObj = {
-  render: () => <SettingsSkeleton section="Delegations" rows={2} />,
+  render: () => <SettingsLoading section="Delegations" />,
 };

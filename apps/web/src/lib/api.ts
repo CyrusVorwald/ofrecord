@@ -59,6 +59,8 @@ export interface FetchOptions {
   idempotencyKey?: string;
   dryRun?: true;
   signal?: AbortSignal;
+  /** Sent even as the page unloads, as a held write is (`useHeldWrite`). */
+  keepalive?: true;
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -96,6 +98,7 @@ export async function apiFetch<N extends OperationName>(
       headers,
       ...(method === "GET" ? {} : { body: JSON.stringify(rest) }),
       ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.keepalive ? { keepalive: true } : {}),
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;

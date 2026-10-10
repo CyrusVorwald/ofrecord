@@ -13,6 +13,21 @@
   padding-bottom: max(--spacing(2), env(safe-area-inset-bottom));
 }
 
+/* The loading bar's light, a third of the bar wide, crossing it from just off its left end to just
+   off its right. */
+@theme {
+  --animate-loading-bar: loading-bar 1.2s ease-in-out infinite;
+
+  @keyframes loading-bar {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 300% 0;
+    }
+  }
+}
+
 /* The app reads at 14 px; a heading, a lead sentence, or a figure steps up from it by name. */
 @layer base {
   body {

@@ -7,15 +7,7 @@ import { claimAction, claimKeys, OwnerSlot, useClaim } from "@/components/case/c
 import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { ErrorMessage } from "@/components/error-message";
-import {
-  DueCell,
-  groupRuns,
-  ListGroup,
-  ListSkeleton,
-  RowAge,
-  rowLine,
-  UnreadMark,
-} from "@/components/list-rows";
+import { DueCell, groupRuns, ListGroup, RowAge, rowLine, UnreadMark } from "@/components/list-rows";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { Overdue } from "@/components/status";
@@ -27,7 +19,7 @@ import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
-import { snoozedSentence, useSnooze } from "@/lib/snooze";
+import { useSnooze } from "@/lib/snooze";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
 import { nextAfter, selectionOf, type WorkSearch } from "@/lib/work";
 import { SnoozeMenu, snoozeAction, snoozeKeys } from "./work/snooze-menu";
@@ -241,8 +233,7 @@ export function AssignmentList({
                   }}
                   snoozing={snoozing === row.id}
                   onSnoozing={(open) => setSnoozing(open ? row.id : undefined)}
-                  onSnoozed={(sentence) => {
-                    setAnnouncement(sentence);
+                  onSnoozed={() => {
                     const next = nextAfter(shown, row.id);
                     if (!next) return;
                     selection?.onMove(next.id);
@@ -275,10 +266,6 @@ function firstOfEachCase(rows: AssignmentListItem[]) {
     first.add(row.id);
   }
   return first;
-}
-
-export function AssignmentListSkeleton() {
-  return <ListSkeleton columns={["number", "title", "wide", "age"]} />;
 }
 
 /** My work's Comments, the cases nothing waits on the reader for, its rows in the list `item` gives them a place in. */
@@ -432,7 +419,7 @@ function AssignmentRow({
   onClaimed: (result: CaseDetail) => void;
   snoozing: boolean;
   onSnoozing: (open: boolean) => void;
-  onSnoozed: (sentence: string) => void;
+  onSnoozed: () => void;
 }) {
   const nameOf = useActorNames();
   const owner = rowOwner(row, useSession().actor.id);
@@ -442,11 +429,11 @@ function AssignmentRow({
   );
   const action = owner?.action;
   const online = useOnline();
-  const snooze = useSnooze();
+  const snooze = useSnooze(row);
   const sendSnooze = (at: Date) => {
     onSnoozing(false);
-    snooze.snooze(row, at).then(
-      (result) => onSnoozed(snoozedSentence(row, result)),
+    snooze.snooze(at).then(
+      onSnoozed,
       // Shown under the row.
       () => undefined,
     );

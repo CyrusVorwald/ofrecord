@@ -1,13 +1,19 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { json } from "@/testing/fixtures";
-import { administrator, session } from "@/testing/stories";
+import { administrator, projectAdministrator, session } from "@/testing/stories";
 import { keys } from "./keys";
 import { browserTimeZone, kindsFor, reportTimeZone, summaryLine, timeZones } from "./notifications";
 
 describe("notification settings", () => {
-  it("offers Check ceiling only to whoever administers something", () => {
+  it("offers Check ceiling only to whoever manages the whole organization, whom it is sent to", () => {
     expect(kindsFor(session())).toEqual(["mentioned", "replied"]);
+    expect(kindsFor(projectAdministrator())).toEqual(["mentioned", "replied"]);
+    const definitions = session(undefined, {
+      organization: ["org.definitions.manage", "org.members.manage"],
+      projects: {},
+    });
+    expect(kindsFor(definitions)).toEqual(["mentioned", "replied"]);
     expect(kindsFor(administrator())).toEqual(["mentioned", "replied", "checks_ceiling_raised"]);
   });
 

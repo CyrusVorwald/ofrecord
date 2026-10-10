@@ -96,3 +96,16 @@ export function watchPolicy(page: Page) {
 
 export const policyViolations = (page: Page) =>
   page.evaluate(() => window.__policyViolations ?? []);
+
+/** The toast that says `title`, in the one region toasts show in. */
+export const toast = (page: Page, title: string | RegExp) =>
+  page.getByRole("region", { name: "Notifications" }).getByRole("dialog", { name: title });
+
+/**
+ * Closes a toast at once, as its five seconds would: a held write is sent now. Its Dismiss is read
+ * only once the toast has focus or is hovered, so it is found by its slot.
+ */
+export const dismiss = async (shown: Locator) => {
+  await shown.hover();
+  await shown.locator("[data-slot=toast-close]").click();
+};

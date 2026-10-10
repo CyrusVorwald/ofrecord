@@ -1,7 +1,6 @@
 import { type ChecksCeiling, checksCeilings } from "@ofrecord/schemas/lists";
 import { operations } from "@ofrecord/schemas/operations";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { CommandButton } from "@/components/command-button";
@@ -45,18 +44,6 @@ export function OrganizationPage() {
         />
         {manages && <CeilingForm settings={settings} />}
       </Section>
-    </SettingsLayout>
-  );
-}
-
-/** The settings while they are read. */
-export function OrganizationSkeleton() {
-  return (
-    <SettingsLayout section="Organization">
-      <div aria-busy="true" className="flex flex-col gap-3">
-        <span className="sr-only">Loading the settings</span>
-        <Skeleton className="h-24 w-full" />
-      </div>
     </SettingsLayout>
   );
 }

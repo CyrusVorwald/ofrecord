@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
-import { openSidebar, phone } from "./support/page.ts";
+import { openSidebar, phone, toast } from "./support/page.ts";
 import { inboxRow } from "./support/work.ts";
 
 // Snoozing a row of My work against the running app: it leaves the list and its count, the Snoozed
@@ -47,10 +47,8 @@ test("snoozing takes the row and its count away until it is unsnoozed", async ({
   await expect(row).toHaveCount(0);
   await expect(page.getByText("Nothing is waiting on you")).toBeVisible();
   await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: `Snoozed Case ${atApproval.caseNumber} until tomorrow, 09:00.` }),
-  ).toBeAttached();
+    toast(page, `Snoozed Case ${atApproval.caseNumber} until tomorrow, 09:00.`),
+  ).toBeVisible();
   await openSidebar(page);
   await expect(sidebar(page)).not.toContainText("waiting");
   await page.keyboard.press("Escape");
@@ -97,10 +95,8 @@ test("a snooze past the deadline ends at the deadline, and the other row stays",
   await expect(budget).toHaveCount(0);
   await expect(legal).toBeVisible();
   await expect(
-    page
-      .getByRole("status")
-      .filter({ hasText: `Snoozed Case ${atReviews.caseNumber} until its deadline,` }),
-  ).toBeAttached();
+    toast(page, new RegExp(`^Snoozed Case ${atReviews.caseNumber} until its deadline,`)),
+  ).toBeVisible();
 
   // A time gone is refused by the server in plain words.
   const legalId = await page.evaluate(
@@ -118,4 +114,25 @@ test("a snooze past the deadline ends at the deadline, and the other row stays",
   });
   expect(refused.status()).toBe(400);
   expect((await refused.json()).error.message).toBe("Choose a time after now.");
+});
+
+test("a snooze's Undo brings the row back at once, and a reload keeps it", async ({
+  page,
+  atApproval,
+}) => {
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto("/work");
+  const row = inboxRow(page, atApproval.caseNumber);
+  await expect(row).toBeVisible();
+  const menu = await openSnooze(page, row);
+  await menu.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+  await expect(row).toHaveCount(0);
+  const unsnoozed = page.waitForResponse((r) => r.url().endsWith("/unsnooze"));
+  await toast(page, `Snoozed Case ${atApproval.caseNumber} until tomorrow, 09:00.`)
+    .getByRole("button", { name: "Undo" })
+    .click();
+  expect((await unsnoozed).status()).toBe(200);
+  await expect(row).toBeVisible();
+  await page.reload();
+  await expect(row).toBeVisible();
 });

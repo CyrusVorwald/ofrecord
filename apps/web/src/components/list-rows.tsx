@@ -1,4 +1,3 @@
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import type { ReactNode } from "react";
 import { Overdue } from "@/components/status";
@@ -126,34 +125,6 @@ export function DueCell({
       {shown && <span aria-hidden={sentence ? true : undefined}>{shown}</span>}
       {sentence && <span className="sr-only">{sentence}</span>}
     </span>
-  );
-}
-
-const skeletonColumns = {
-  number: "w-20",
-  title: "flex-1",
-  wide: "w-72 max-md:hidden",
-  age: "w-8",
-};
-
-/** A list as it loads: `rows` rows of the columns named. */
-export function ListSkeleton({
-  rows = 4,
-  columns,
-}: {
-  rows?: number;
-  columns: (keyof typeof skeletonColumns)[];
-}) {
-  return (
-    <ul aria-busy="true" className="flex flex-col divide-y border-b">
-      {Array.from({ length: rows }, (_, n) => n).map((n) => (
-        <li key={n} className="flex items-center gap-3 px-4 max-md:min-h-11 md:h-9">
-          {columns.map((column) => (
-            <Skeleton key={column} className={cn("h-4", skeletonColumns[column])} />
-          ))}
-        </li>
-      ))}
-    </ul>
   );
 }
 

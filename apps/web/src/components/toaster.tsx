@@ -1,0 +1,67 @@
+import { Button } from "@ofrecord/ui/components/button";
+import {
+  Toast,
+  ToastAction,
+  ToastClose,
+  ToastContent,
+  ToastPortal,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+  toast,
+  useToastManager,
+} from "@ofrecord/ui/components/toast";
+import { useMemo } from "react";
+import { type Action, bind, useActions } from "@/lib/actions";
+import { undoLatest, useMayUndo } from "@/lib/toasts";
+
+/** Ctrl or Cmd with Z presses the newest toast's Undo, as in Linear and Gmail. */
+const UNDO_KEY = bind("z", { mod: true });
+
+/**
+ * The app's one place for toasts (`say` in `src/lib/toasts.ts`), read politely by a screen reader:
+ * bottom left from 768 px, as Linear's, and on a phone across the bottom, above the decision's bar.
+ * F6 reaches it from the keyboard, and Ctrl or Cmd with Z presses the newest Undo.
+ */
+export function Toaster() {
+  const mayUndo = useMayUndo();
+  useActions(
+    useMemo<Action[]>(
+      () => [
+        {
+          id: "undo",
+          label: "Undo",
+          key: UNDO_KEY,
+          scope: "global",
+          kind: "soft",
+          enabled: mayUndo,
+          disabledReason: mayUndo ? undefined : "Nothing to undo.",
+          run: undoLatest,
+        },
+      ],
+      [mayUndo],
+    ),
+  );
+  return (
+    <ToastProvider toastManager={toast}>
+      <ToastPortal>
+        <ToastViewport className="max-md:bottom-20 md:right-auto md:left-4">
+          <Toasts />
+        </ToastViewport>
+      </ToastPortal>
+    </ToastProvider>
+  );
+}
+
+function Toasts() {
+  const { toasts } = useToastManager();
+  return toasts.map((item) => (
+    <Toast key={item.id} toast={item} className="rounded-lg motion-reduce:transition-none">
+      <ToastContent className="gap-2 py-2 pr-2 pl-4">
+        <ToastTitle className="min-w-0 flex-1" />
+        <ToastAction render={<Button variant="outline" size="sm" touch />} />
+        <ToastClose aria-label="Dismiss" render={<Button variant="ghost" size="icon-sm" touch />} />
+      </ToastContent>
+    </Toast>
+  ));
+}

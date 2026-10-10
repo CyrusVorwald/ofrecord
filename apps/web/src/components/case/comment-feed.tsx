@@ -1,5 +1,4 @@
 import type { HistoryEntryPublic } from "@ofrecord/schemas";
-import { operations } from "@ofrecord/schemas/operations";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryKey, useQuery } from "@tanstack/react-query";
@@ -10,7 +9,6 @@ import { ActorName } from "@/components/actor-name";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
@@ -19,7 +17,8 @@ import { firstNew, later, useMarkRead } from "@/lib/read-marker";
 import { mayRun, moderates, useSession } from "@/lib/session";
 import { type Comment, commentList, commentVersions, useActorNames } from "@/lib/tables";
 import { timeline } from "@/lib/timeline";
-import { useWrite } from "@/lib/writes";
+import { say } from "@/lib/toasts";
+import { useHeldWrite, useWrite } from "@/lib/writes";
 import { CommentBody } from "./comment-body";
 import {
   CommentComposer,
@@ -61,7 +60,7 @@ export function CommentFeed({
   place,
   history = noHistory,
   rationales,
-  comments,
+  comments: listed,
   readThrough,
   commentsError,
   more,
@@ -80,13 +79,18 @@ export function CommentFeed({
   readOnly?: boolean;
 }) {
   const mayComment = useMayComment(place.projectId) && !readOnly;
+  const { actor } = useSession();
+  const deletes = useDeleteComment(place);
+  // A delete held under its toast shows at once, as the server will show it.
+  const comments = listed.map((comment) =>
+    deletes.hiding(comment.id) ? deleted(comment, actor.id) : comment,
+  );
   useEffect(() => {
     if (mayComment) prefetchEditor();
   }, [mayComment]);
   const [replying, setReplying] = useState<string | null>(null);
   // The comment being changed in place, one at a time.
   const [editing, setEditing] = useState<string | null>(null);
-  const { actor } = useSession();
   /** ArrowUp in an empty field edits the reader's newest live comment among `here` (Slack). */
   const editLast = (here: Comment[]) => () => {
     const last = here.findLast(
@@ -96,8 +100,6 @@ export function CommentFeed({
     setEditing(last.id);
     return true;
   };
-  // Each copy is said, the same words again included.
-  const [copies, setCopies] = useState(0);
   const anchor = useCommentAnchor(comments, history);
   const items = timeline(history.entries, comments, !history.hasNextPage, anchor.revealed);
   const row = (comment: Comment, onReply?: () => void) => (
@@ -110,7 +112,8 @@ export function CommentFeed({
       editing={editing === comment.id}
       onEdit={() => setEditing(comment.id)}
       onEditEnd={() => setEditing(null)}
-      onCopied={() => setCopies((n) => n + 1)}
+      onDelete={() => deletes.hold({ comment_id: comment.id })}
+      deleteError={deletes.error(comment.id)}
       {...(onReply ? { onReply } : {})}
     />
   );
@@ -192,7 +195,6 @@ export function CommentFeed({
       )}
       <div role="status" className="sr-only">
         {comments.some((c) => c.saving) && <p>Saving</p>}
-        {copies > 0 && <p key={copies}>Link copied</p>}
       </div>
     </div>
   );
@@ -248,7 +250,8 @@ function CommentRow({
   onEdit,
   onEditEnd,
   onReply,
-  onCopied,
+  onDelete,
+  deleteError,
 }: {
   place: CommentPlace;
   comment: Comment;
@@ -258,7 +261,9 @@ function CommentRow({
   onEdit: () => void;
   onEditEnd: () => void;
   onReply?: () => void;
-  onCopied: () => void;
+  onDelete: () => void;
+  /** Why the server refused the delete the toast held. */
+  deleteError: Error | undefined;
 }) {
   const session = useSession();
   const nameOf = useActorNames();
@@ -273,11 +278,7 @@ function CommentRow({
     (own || moderates(session, projectId));
   const editable = live && own && mayComment && mayRun(session, "update-comment", projectId);
   const editedAt = comment.body === null ? null : comment.edited_at;
-  const [confirming, setConfirming] = useState(false);
   const [history, setHistory] = useState(false);
-  const remove = useWrite("delete-comment", {
-    invalidates: [commentList(place.subject).queryKey],
-  });
   const waiting = waitingLabel(comment, online);
   const name = nameOf(comment.author_actor_id) ?? "Unknown";
   const focusRow = () => focusShown(document.getElementById(rowId(comment.id)));
@@ -288,9 +289,10 @@ function CommentRow({
     if ("case_id" in place.subject) url.searchParams.set("tab", "history");
     url.hash = rowId(comment.id);
     setCopyProblem(undefined);
-    navigator.clipboard
-      .writeText(url.toString())
-      .then(onCopied, () => setCopyProblem("The link could not be copied."));
+    navigator.clipboard.writeText(url.toString()).then(
+      () => say("Link copied"),
+      () => setCopyProblem("The link could not be copied."),
+    );
   };
   const endEdit = () => {
     onEditEnd();
@@ -342,7 +344,11 @@ function CommentRow({
                 ? [
                     {
                       label: "Delete",
-                      run: () => setConfirming(true),
+                      run: () => {
+                        onDelete();
+                        // On the row once the menu and its control, which leave with the comment, are gone.
+                        requestAnimationFrame(focusRow);
+                      },
                       opens: true,
                       destructive: true,
                     },
@@ -365,33 +371,42 @@ function CommentRow({
         </CollapsibleContent>
       )}
       <FieldProblem id={`${rowId(comment.id)}-copy`} problem={copyProblem} alert />
-      {confirming && (
-        <InlineConfirm
-          text={operations["delete-comment"].confirmation}
-          action="Delete"
-          pending={remove.isPending}
-          error={remove.error}
-          onConfirm={() =>
-            remove.mutate(
-              { comment_id: comment.id },
-              {
-                onSuccess: () => {
-                  setConfirming(false);
-                  focusRow();
-                },
-              },
-            )
-          }
-          onCancel={() => {
-            setConfirming(false);
-            remove.reset();
-            focusRow();
-          }}
-        />
-      )}
+      {deleteError && <ErrorMessage error={deleteError} />}
     </Collapsible>
   );
 }
+
+/**
+ * Deleting a comment, Gmail's Undo send: the comment shows as deleted at once and the toast says
+ * "Comment deleted" with Undo; the delete is sent once the toast closes, and Undo sends nothing.
+ */
+function useDeleteComment(place: CommentPlace) {
+  const remove = useHeldWrite("delete-comment", {
+    invalidates: [commentList(place.subject).queryKey],
+    idOf: (input) => input.comment_id,
+    title: "Comment deleted",
+  });
+  return {
+    hold: remove.hold,
+    hiding: (id: string) => {
+      const state = remove.stateOf(id)?.state;
+      return state === "held" || state === "sending";
+    },
+    error: (id: string) => {
+      const held = remove.stateOf(id);
+      return held?.state === "failed" ? held.error : undefined;
+    },
+  };
+}
+
+/** A comment as the server shows it once `actorId` has deleted it. */
+const deleted = (comment: Comment, actorId: string): Comment => ({
+  ...comment,
+  body: null,
+  edited_at: null,
+  deleted_at: comment.deleted_at ?? new Date().toISOString(),
+  deleted_by_actor_id: comment.deleted_by_actor_id ?? actorId,
+});
 
 function waitingLabel(comment: Comment, online: boolean): string | null {
   if (!comment.pending && !comment.saving) return null;

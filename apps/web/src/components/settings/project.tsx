@@ -2,7 +2,6 @@ import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { Item, ItemActions, ItemContent } from "@ofrecord/ui/components/item";
 import { Separator } from "@ofrecord/ui/components/separator";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
@@ -46,19 +45,6 @@ export function ProjectPage({ slug }: { slug: string }) {
   ) : (
     <SettingsLayout section="Projects">
       <NotHere title="This project does not exist, or you cannot configure it" level={2} />
-    </SettingsLayout>
-  );
-}
-
-/** A project's page while its templates are read. */
-export function ProjectSkeleton() {
-  return (
-    <SettingsLayout section="Projects">
-      <div aria-busy="true" className="flex flex-col gap-6">
-        <span className="sr-only">Loading the project</span>
-        <Skeleton className="h-7 w-48" />
-        <Skeleton className="h-24 w-full" />
-      </div>
     </SettingsLayout>
   );
 }

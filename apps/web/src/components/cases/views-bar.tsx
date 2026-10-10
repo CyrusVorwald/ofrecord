@@ -1,5 +1,4 @@
 import type { ViewRow } from "@ofrecord/schemas";
-import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
@@ -16,10 +15,9 @@ import { useIsMobile } from "@ofrecord/ui/hooks/use-mobile";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { InlineConfirm } from "@/components/inline-confirm";
 import { tabLink } from "@/components/tab-link";
 import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
@@ -37,6 +35,7 @@ import { useFocusOn } from "@/lib/focus";
 import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
+import { say } from "@/lib/toasts";
 import { pendingRow, useViewWrites, viewList } from "@/lib/views";
 
 /** How many saved Views show as tabs; the rest, and the current one's neighbours, are under More views. */
@@ -66,8 +65,20 @@ export function ViewsBar({
   const queryClient = useQueryClient();
   const rows = useSuspenseQuery(viewList(projectId)).data.items;
   const offlineId = useId();
-  const writes = useViewWrites(projectId, session);
-  const [mode, setMode] = useState<"idle" | "naming" | "deleting">("idle");
+  // A delete's Undo, pressed while the list is still shown, opens the View made again.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  const writes = useViewWrites(projectId, session, (restored) => {
+    if (!shown.current) return;
+    go(openView(restored.id, searchOf(restored)), { replace: true });
+    settle(restored.id);
+  });
+  const [mode, setMode] = useState<"idle" | "naming">("idle");
   const focusOn = useFocusOn();
   const phone = useIsMobile();
 
@@ -152,8 +163,15 @@ export function ViewsBar({
           label: "Reset",
           keywords: ["view", "filter"],
           run: () => {
+            const before = search;
             open(current, { replace: true });
             settle(current.id);
+            // Linear's undo of a filter change: the list as it was, its changes unsaved.
+            say("Filters reset", {
+              undo: () => {
+                if (shown.current) go(before, { replace: true });
+              },
+            });
           },
         },
         ...(row?.may_change
@@ -272,13 +290,6 @@ export function ViewsBar({
                   Cancel
                 </Button>
               </form>
-            ) : mode === "deleting" && row && online ? (
-              <InlineConfirm
-                text={operations["delete-view"].confirmation}
-                action="Delete view"
-                onConfirm={() => remove(row)}
-                onCancel={() => setMode("idle")}
-              />
             ) : (
               <>
                 {actions.map((action) => (
@@ -298,7 +309,7 @@ export function ViewsBar({
                   <ViewMenu
                     view={row}
                     onShare={(is_shared) => update(row, { is_shared })}
-                    onDelete={() => setMode("deleting")}
+                    onDelete={() => remove(row)}
                     unsent={unsent}
                   />
                 )}

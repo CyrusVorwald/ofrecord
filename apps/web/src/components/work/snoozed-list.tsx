@@ -3,7 +3,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { caseTarget, projectName, workRowId } from "@/components/assignment-list";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
@@ -12,7 +12,7 @@ import { type Pages, ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { inGroup, useActions } from "@/lib/actions";
 import { usePendingIndicator } from "@/lib/pending";
-import { formatSnoozeTime, snoozedSentence, useSnooze } from "@/lib/snooze";
+import { formatSnoozeTime, useSnooze } from "@/lib/snooze";
 import { type Project, projectList } from "@/lib/tables";
 import { nextAfter } from "@/lib/work";
 import { snoozeKeys } from "./snooze-menu";
@@ -28,7 +28,6 @@ const unsnoozeId = (id: string) => `unsnooze-${id}`;
  */
 export function SnoozedList({ rows, more }: { rows: AssignmentListItem[]; more?: Pages }) {
   const projects = useSuspenseQuery(projectList).data.items;
-  const [announcement, setAnnouncement] = useState("");
   const { itemProps, focusFirstLoaded } = useListNavigation(
     rows.map((row) => row.id),
     undefined,
@@ -55,9 +54,6 @@ export function SnoozedList({ rows, more }: { rows: AssignmentListItem[]; more?:
   );
   return (
     <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
-      <p role="status" className="sr-only">
-        {announcement}
-      </p>
       {rows.length === 0 ? (
         <div className="flex flex-1 p-6">
           <NotHere
@@ -75,8 +71,7 @@ export function SnoozedList({ rows, more }: { rows: AssignmentListItem[]; more?:
                 row={row}
                 projects={projects}
                 item={itemProps(row.id)}
-                onBack={(sentence) => {
-                  setAnnouncement(sentence);
+                onBack={() => {
                   const next = nextAfter(rows, row.id);
                   if (next) document.getElementById(workRowId(next.id))?.focus();
                 }}
@@ -100,16 +95,13 @@ function SnoozedRow({
   row: AssignmentListItem;
   projects: Project[];
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
-  onBack: (sentence: string) => void;
+  onBack: () => void;
 }) {
-  const snooze = useSnooze();
+  const snooze = useSnooze(row);
   const spinner = usePendingIndicator(snooze.pending);
   const unsnooze = () => {
     if (snooze.pending) return;
-    snooze.unsnooze(row).then(
-      (result) => onBack(snoozedSentence(row, result)),
-      () => undefined,
-    );
+    snooze.unsnooze().then(onBack, () => undefined);
   };
   // Shift with H on the list's current row, as the help lists it.
   useActions([

@@ -1,11 +1,11 @@
 import { NONCE_HEADER } from "@ofrecord/schemas/http";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { ErrorMessage } from "./components/error-message";
+import { PageLoading } from "./components/page-loading";
 import { retryTransient } from "./lib/api";
 import { focusArrival } from "./lib/focus";
 import { isSignedOut, loadFoundSignedOut, setSessionEnded, signInHere } from "./lib/session";
@@ -40,12 +40,11 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
-    defaultPendingComponent: () => (
-      <div className="flex flex-col gap-3 p-4" aria-busy="true">
-        <Skeleton className="h-5 w-2/3" />
-        <Skeleton className="h-5 w-1/2" />
-      </div>
-    ),
+    // A read that answers within 300 ms shows nothing; a slower one shows the loading bar for at
+    // least 500 ms, so it never flashes (Linear).
+    defaultPendingMs: 300,
+    defaultPendingMinMs: 500,
+    defaultPendingComponent: PageLoading,
     defaultErrorComponent: ({ error }) => (
       <div className="p-4">
         <ErrorMessage error={error} />

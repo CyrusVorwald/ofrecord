@@ -24,8 +24,10 @@ import { initialsOf, type Owner, ownerLabel, requirementOwner } from "@/lib/owne
 import { usePendingIndicator } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 import { useActorNames } from "@/lib/tables";
+import { say } from "@/lib/toasts";
 
-// Taking a pool and giving it back (2): one unconfirmed press, since it changes only who is asked.
+// Taking a pool and giving it back (2): one unconfirmed press, since it changes only who is asked,
+// said in a toast whose Undo does the other, as Linear's assignee change is.
 
 /** The case page's Take or Release, which the palette puts focus on. */
 const CLAIM = "claim";
@@ -63,7 +65,11 @@ export function claimAction(
   };
 }
 
-/** Sends `claim-assignment` for one requirement: `take`, or `release` the reader's own claim. */
+/**
+ * Sends `claim-assignment` for one requirement: `take`, or `release` the reader's own claim. Once
+ * applied, a toast says "Taken" or "Released" with Undo, which sends the other; an undo that fails
+ * says why at the control, as any press of it does.
+ */
 export function useClaim(
   {
     projectId,
@@ -73,13 +79,15 @@ export function useClaim(
   onDone: (result: CaseDetail) => void,
 ) {
   const command = useCommand("claim-assignment", { projectId, caseId });
-  const send = async (release: boolean) => {
+  const send = async (release: boolean, undoable = true) => {
     if (command.isPending) return;
     const result = await command.send({
       requirement_id: requirementId,
       ...(release ? { release: true } : {}),
     });
-    if (result) onDone(result);
+    if (!result) return;
+    onDone(result);
+    if (undoable) say(release ? "Released" : "Taken", { undo: () => send(!release, false) });
   };
   return {
     take: () => void send(false),

@@ -1,10 +1,10 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntakeForm } from "@/components/case/intake-form";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
+import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { firstView } from "@/lib/case-list";
 import { processOptions, startableProcesses } from "@/lib/intake";
@@ -24,14 +24,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/new")({
   },
   pendingComponent: () => (
     <Page>
-      <div aria-busy="true" className="flex max-w-2xl flex-col gap-3">
-        <span className="sr-only">Loading the form</span>
-        <Skeleton className="mb-7 h-7 w-32" />
-        {[0, 1, 2, 3].map((n) => (
-          <Skeleton key={n} className="mb-4 h-8 w-full max-md:h-11" />
-        ))}
-        <Skeleton className="h-8 w-24 max-md:h-11 max-md:w-full" />
-      </div>
+      <PageLoading />
     </Page>
   ),
   component: NewCasePage,

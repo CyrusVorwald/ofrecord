@@ -7,13 +7,14 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useCallback } from "react";
-import { CaseList, CaseListSkeleton } from "@/components/cases/case-list";
+import { CaseList } from "@/components/cases/case-list";
 import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
 import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
+import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import {
   type CasesSearch,
@@ -50,7 +51,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/")({
   },
   pendingComponent: () => (
     <Page>
-      <CaseListSkeleton />
+      <PageLoading />
     </Page>
   ),
   errorComponent: ({ error }) => (
@@ -79,9 +80,7 @@ function CasesPage() {
   const view = viewFrom(search, useSuspenseQuery(viewList(project.id)).data.items);
   const { mayStart, mayEnable } = useStart();
   if (!data) {
-    return (
-      <Page>{error ? <LoadError what="The cases" error={error} /> : <CaseListSkeleton />}</Page>
-    );
+    return <Page>{error ? <LoadError what="The cases" error={error} /> : <PageLoading />}</Page>;
   }
   const rows = data.pages.flatMap((page) => page.items);
   const first = data.pages[0];

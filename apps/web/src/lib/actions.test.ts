@@ -27,7 +27,12 @@ const of = (id: string, key?: ActionKey, fields: Partial<Action> = {}): Action =
   run: vi.fn(),
   ...fields,
 });
-const chord = (key: string, shift = false): Chord => ({ key, shift, noControl: true });
+const chord = (key: string, shift = false, mod = false): Chord => ({
+  key,
+  shift,
+  mod,
+  noControl: true,
+});
 const always = () => true;
 
 afterEach(() => {
@@ -90,8 +95,19 @@ describe("an action's key", () => {
   it("answers from no control only when it says so, and never when another element hears it", () => {
     const enter = bind("Enter", { fromNoControl: true });
     expect(answers(enter, chord("Enter"))).toBe(true);
-    expect(answers(enter, { key: "Enter", shift: false, noControl: false })).toBe(false);
+    expect(answers(enter, { key: "Enter", shift: false, mod: false, noControl: false })).toBe(
+      false,
+    );
     expect(answers(bind("j", { local: true }), chord("j"))).toBe(false);
+  });
+
+  it("answers a key held with Ctrl or Cmd only when it says so, as Cmd with Z undoes", () => {
+    const undo = bind("z", { mod: true });
+    expect(undo.display).toMatch(/^(⌘Z|Ctrl Z)$/);
+    expect(undo.aria).toMatch(/^(Meta|Control)\+Z$/);
+    expect(answers(undo, chord("z", false, true))).toBe(true);
+    expect(answers(undo, chord("z"))).toBe(false);
+    expect(answers(bind("t"), chord("t", false, true))).toBe(false);
   });
 
   it("answers a sequence only after its keys, and the key alone only without them", () => {
@@ -115,6 +131,13 @@ describe("an action's key", () => {
     });
     const field = document.createElement("input");
     document.body.append(field);
+    expect(chordOf({ ...base, key: "z", metaKey: true, target: document.body })).toMatchObject({
+      key: "z",
+      mod: true,
+    });
+    expect(chordOf({ ...base, key: "z", altKey: true, target: document.body })).toBeUndefined();
+    // Cmd with Z in a field is the field's own undo.
+    expect(chordOf({ ...base, key: "z", metaKey: true, target: field })).toBeUndefined();
     expect(chordOf({ ...base, key: "?", target: field })).toBeUndefined();
     expect(chordOf({ ...base, key: "Escape", target: field })).toBeUndefined();
   });

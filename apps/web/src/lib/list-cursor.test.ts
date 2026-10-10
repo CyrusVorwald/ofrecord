@@ -145,7 +145,7 @@ describe("t and Shift with T", () => {
   const target = (rank: number, fields: Partial<Action> = {}): Action =>
     of("take", bind("t"), { element: () => document.body, kind: "command", rank, ...fields });
   const shown = (element: HTMLElement | null) => element !== null;
-  const t = { key: "t", shift: false, noControl: true };
+  const t = { key: "t", shift: false, mod: false, noControl: true };
 
   it("act on the shown target that answers the key, the list's row before the requirement", () => {
     const row = target(1);
@@ -154,7 +154,7 @@ describe("t and Shift with T", () => {
     expect(actionFor([row, pane], t, shown)).toBe(row);
     const hidden = target(1, { element: () => null });
     expect(actionFor([pane, hidden], t, shown)).toBe(pane);
-    const release = { key: "T", shift: true, noControl: true };
+    const release = { key: "T", shift: true, mod: false, noControl: true };
     expect(actionFor([row, pane], release, shown)).toBeUndefined();
     const mine = target(0, { id: "release", key: bind("T", { shift: true }) });
     expect(actionFor([row, mine], release, shown)).toBe(mine);
@@ -223,7 +223,7 @@ describe("h and Shift with H", () => {
     const shown = (e: HTMLElement | null) => e !== null;
     const snoozing = of("snooze", bind("h"), { scope: "row", element, rank: 1 });
     const taking = of("take", bind("t"), { scope: "row", element, rank: 1, kind: "command" });
-    const h = { key: "h", shift: false, noControl: true };
+    const h = { key: "h", shift: false, mod: false, noControl: true };
     expect(actionFor([snoozing, taking], h, shown)).toBe(snoozing);
     expect(actionFor([snoozing, taking], { ...h, key: "t" }, shown)).toBe(taking);
     expect(actionFor([snoozing, taking], { ...h, key: "H", shift: true }, shown)).toBeUndefined();
