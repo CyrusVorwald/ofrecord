@@ -305,18 +305,20 @@ const cells = {
   ask: "min-w-0 truncate text-muted-foreground max-md:order-6 max-md:flex-1 md:w-48 md:shrink-0 md:@max-2xl:hidden",
   fact: "w-28 shrink-0 truncate text-right text-muted-foreground tabular-nums max-md:hidden @max-3xl:hidden",
   due: "w-24 max-md:order-3 max-md:w-auto max-md:empty:hidden",
-  age: "w-8 text-right max-md:order-4 max-md:w-auto",
+  age: "w-8 text-right max-md:order-4 max-md:w-auto md:group-hover/row:opacity-0 md:group-focus-within/row:opacity-0 md:group-data-active/row:opacity-0",
+  /** From 768 px over the row's right end, taking none of its width; on a phone, after its link. */
+  action: "md:absolute md:inset-y-0 md:right-4 md:flex md:items-center",
 };
 
 /**
  * A row's action, from 768 px seen only on the row the keys are on, under the pointer, or holding
- * focus; on a phone, with no pointer or keys to say which, on every row. It stays in the page for a
- * screen reader and for Tab, which shows it.
+ * focus, over the row's age, which gives way to it; on a phone, with no pointer or keys to say
+ * which, on every row. It stays in the page for a screen reader and for Tab, which shows it.
  */
 const onTheRow =
-  "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-data-active:opacity-100 max-md:opacity-100";
+  "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 group-data-active/row:opacity-100 max-md:opacity-100";
 
-/** A row of My work, its columns in `cells`' places, then `action` beside its link. */
+/** A row of My work, its columns in `cells`' places, then `action` over its link's right end. */
 function WorkRow({
   id,
   link,
@@ -348,14 +350,18 @@ function WorkRow({
   return (
     <li
       data-active={link["data-active"]}
-      className={action ? "group flex items-center gap-2 pr-4" : undefined}
+      className={
+        action
+          ? "group/row relative max-md:flex max-md:items-center max-md:gap-2 max-md:pr-4"
+          : undefined
+      }
     >
       <Link
         {...link}
         id={id}
         className={cn(
           rowLine,
-          "@container min-w-0 flex-1 flex-wrap gap-y-0.5 max-md:gap-x-2 md:flex-nowrap",
+          "@container min-w-0 flex-1 flex-wrap gap-y-0.5 group-hover/row:bg-muted/50 max-md:gap-x-2 md:flex-nowrap",
         )}
       >
         <UnreadMark count={unread} className={cells.mark} />
@@ -378,7 +384,7 @@ function WorkRow({
         {/* On a phone, the end of the first line. */}
         <span aria-hidden className="order-4 basis-full md:hidden" />
       </Link>
-      {action}
+      {action && <div className={cells.action}>{action}</div>}
     </li>
   );
 }

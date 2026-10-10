@@ -146,8 +146,9 @@ const takesSeen = (canvas: {
 
 /**
  * From 768 px, Take is seen only on the row the keys are on, or under the pointer, or holding focus,
- * as Tab to it shows it; it stays in the page on every row for a screen reader. (The story's pointer
- * is simulated and moves no CSS hover, so the pointer's row is left to the end-to-end tests.)
+ * as Tab to it shows it, over the row's age, which gives way to it; it stays in the page on every
+ * row for a screen reader. (The story's pointer is simulated and moves no CSS hover, so the
+ * pointer's row is left to the end-to-end tests.)
  */
 export const TakeOnlyOnTheActiveRow: Story = {
   name: "Take only on the active row",
@@ -159,10 +160,47 @@ export const TakeOnlyOnTheActiveRow: Story = {
     await userEvent.keyboard("jj");
     (document.activeElement as HTMLElement | null)?.blur();
     await waitFor(() => expect(takesSeen(canvas)).toEqual([false, true]));
+    const ages = canvas.getAllByText(/^Waiting since/).map((text) => text.parentElement);
+    await waitFor(() =>
+      expect(ages.map((age) => getComputedStyle(age as HTMLElement).opacity)).toEqual(["1", "0"]),
+    );
     canvas.getAllByRole("link")[0]?.focus();
     await userEvent.tab();
     await expect(canvas.getAllByRole("button", { name: "Take" })[0]).toHaveFocus();
     await waitFor(() => expect(takesSeen(canvas)[0]).toBe(true));
+  },
+};
+
+/**
+ * Beside the case, in a list 32 rem wide, Take takes none of a row's width: a pool's title has the
+ * width of a title on a row with no Take, and shows in full.
+ */
+export const TitlesKeepTheirWidth: Story = {
+  name: "Titles keep their width",
+  globals: wide,
+  args: {
+    rows: [
+      assignmentRow(34, { claimable: true, case_title: "Sentinel toner, team" }),
+      assignmentRow(35, { case_title: "Sentinel toner, hall" }),
+      assignmentRow(36, { claimable: true, case_title: "Sentinel toner, desk" }),
+    ],
+  },
+  decorators: [
+    (Story) => (
+      <div className="w-lg">
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const title = (text: RegExp) => canvas.getByText(text);
+    const box = (text: RegExp) => title(text).parentElement?.getBoundingClientRect().width;
+    await expect(canvas.getAllByRole("button", { name: "Take" })).toHaveLength(2);
+    await expect(box(/team$/)).toBe(box(/hall$/));
+    await expect(box(/desk$/)).toBe(box(/hall$/));
+    for (const text of [/team$/, /desk$/]) {
+      await expect(title(text).scrollWidth).toBeLessThanOrEqual(title(text).clientWidth);
+    }
   },
 };
 
