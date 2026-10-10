@@ -6,6 +6,7 @@ import {
   formatDateTime,
   groupDigits,
   isPending,
+  isSatisfying,
   joinNames,
   preview,
   requesterSummary,
@@ -423,7 +424,7 @@ function whyNot(
   now: Date,
 ): string | undefined {
   const outcome =
-    requirement.outcomes.find((o) => o.effect !== "satisfies") ?? requirement.outcomes[0];
+    requirement.outcomes.find((o) => !isSatisfying(o.effect)) ?? requirement.outcomes[0];
   const tried = preview(
     state,
     {

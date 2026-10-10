@@ -145,6 +145,30 @@ export const findings = {
     level: "blocking",
     message: `Two ${parts} share the id ${id}.`,
   }),
+  /** A Requirement that takes an id a Condition's Requirements are given (2). */
+  reservedId: (requirement: string, id: string): Finding => ({
+    code: "duplicate-id",
+    level: "blocking",
+    message: `${requirement} takes the id ${id}, which conditions use.`,
+  }),
+  conditionMissing: (outcome: string, requirement: string, id: string): Finding => ({
+    code: "condition-missing",
+    level: "blocking",
+    message: `${outcome} on ${requirement} sets a condition but says nothing about it.`,
+    requirementIds: [id],
+  }),
+  nonHumanVerifier: (outcome: string, requirement: string, id: string): Finding => ({
+    code: "non-human-judgement",
+    level: "blocking",
+    message: `The condition ${outcome} sets on ${requirement} must be verified by a person.`,
+    requirementIds: [id],
+  }),
+  conditionUnused: (outcome: string, requirement: string, id: string): Finding => ({
+    code: "condition-unused",
+    level: "warning",
+    message: `${outcome} on ${requirement} carries a condition it never sets.`,
+    requirementIds: [id],
+  }),
   testTypeMismatch: (item: string, attribute: string, type: string, id?: string): Finding => ({
     code: "test-type-mismatch",
     level: "blocking",

@@ -168,7 +168,6 @@ decisions                     -- immutable except the supersession pointer
   requirement_name_snapshot, outcome, effect
   actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, office_party_id (2), channel
   rationale, evidence_ids, policy_version_ids, due_at_snapshot
-  condition_requirement_ids   -- 2: the Case Requirements of the Conditions it created; NOT NULL, default '{}', written on insert only
   reconfirms_decision_id      -- on a reconfirmation, the Decision it affirms
   check_run_ids               -- A: the Check runs behind a Decision made by a Check; NOT NULL, default '{}'
   asks                        -- A: jsonb array, NOT NULL, default '[]'; the asks of a Return, each with its id, what it is about, its sentence, its origin, and the run that suggested it

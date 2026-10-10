@@ -711,9 +711,16 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     case_requirement_id: loaded.requirementRowIds.get(r.id) ?? null,
   }));
 
-  // Decisions, with the deadline each met or missed.
+  // Decisions, with the deadline each met or missed and the Requirements of a Condition set (2).
+  const setBy = (id: string) =>
+    loaded.state.changes.flatMap((c) =>
+      c.kind === "added" && c.origin === "condition" && c.decisionId === id
+        ? [c.requirementId]
+        : [],
+    );
   const decisions = (await decisionsAsOf(tx, row.id, lastSequence)).map((d) => ({
     ...d,
+    ...(setBy(d.id).length ? { condition_requirement_ids: setBy(d.id) } : {}),
     deadline_met:
       d.due_at_snapshot == null
         ? null

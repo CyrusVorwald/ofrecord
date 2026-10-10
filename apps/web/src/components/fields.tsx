@@ -15,6 +15,25 @@ const describedBy = (id: string, description: ReactNode, problem: string | undef
   [description && `${id}-description`, problem && `${id}-error`].filter(Boolean).join(" ") ||
   undefined;
 
+/** What a text field takes besides its control's own props. */
+interface FieldProps {
+  id: string;
+  label: string;
+  problem: string | undefined;
+  /** Muted under the control. */
+  description?: ReactNode;
+  /** Announce the problem at once, where focus does not move to the field. */
+  alert?: boolean;
+}
+
+/** A field's description and problem, under its control, which they describe. */
+const Under = ({ id, description, problem, alert = false }: Omit<FieldProps, "label">) => (
+  <>
+    {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
+    <FieldProblem id={id} problem={problem} alert={alert} />
+  </>
+);
+
 /** A labelled input whose `description` and problem, as the server named it, show under it and describe it. */
 export function TextField({
   id,
@@ -22,15 +41,9 @@ export function TextField({
   hideLabel,
   problem,
   description,
+  alert = false,
   ...input
-}: {
-  id: string;
-  label: string;
-  hideLabel?: boolean;
-  problem: string | undefined;
-  /** Muted under the input. */
-  description?: ReactNode;
-} & ComponentProps<typeof Input>) {
+}: FieldProps & { hideLabel?: boolean } & ComponentProps<typeof Input>) {
   return (
     <Field data-invalid={problem ? true : undefined} className="md:flex-1">
       <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
@@ -45,16 +58,12 @@ export function TextField({
         aria-describedby={describedBy(id, description, problem)}
         data-touch
       />
-      {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
-      <FieldProblem id={id} problem={problem} />
+      <Under id={id} description={description} problem={problem} alert={alert} />
     </Field>
   );
 }
 
-/**
- * A labelled textarea, as `TextField` is an input: its `description` and problem show under it,
- * the problem announced at once with `alert`, where focus does not move to the field.
- */
+/** A labelled textarea, as `TextField` is an input. */
 export function TextareaField({
   id,
   label,
@@ -63,13 +72,7 @@ export function TextareaField({
   alert = false,
   className,
   ...textarea
-}: {
-  id: string;
-  label: string;
-  problem: string | undefined;
-  description?: ReactNode;
-  alert?: boolean;
-} & ComponentProps<typeof Textarea>) {
+}: FieldProps & ComponentProps<typeof Textarea>) {
   return (
     <Field data-invalid={problem ? true : undefined} className={className}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
@@ -80,8 +83,7 @@ export function TextareaField({
         aria-invalid={problem ? true : undefined}
         aria-describedby={describedBy(id, description, problem)}
       />
-      {description && <FieldDescription id={`${id}-description`}>{description}</FieldDescription>}
-      <FieldProblem id={id} problem={problem} alert={alert} />
+      <Under id={id} description={description} problem={problem} alert={alert} />
     </Field>
   );
 }

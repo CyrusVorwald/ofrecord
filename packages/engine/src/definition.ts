@@ -45,8 +45,12 @@ export interface Normalized {
   order: string[];
 }
 
+/** An Outcome that counts toward satisfaction: `satisfies`, or `satisfies_with_condition` (2). */
+export const isSatisfying = (effect: Outcome["effect"]): boolean =>
+  effect === "satisfies" || effect === "satisfies_with_condition";
+
 /** Every Outcome but a satisfying one needs a reason (docs/product-principles.md, 11). */
-export const needsRationale = (effect: Outcome["effect"]): boolean => effect !== "satisfies";
+export const needsRationale = (effect: Outcome["effect"]): boolean => !isSatisfying(effect);
 
 /** Return is part of the default only when the Requirement has something to return to. */
 function defaultOutcomes(kind: Requirement["kind"], canReturn: boolean): Outcome[] {

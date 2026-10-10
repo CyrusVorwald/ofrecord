@@ -140,6 +140,38 @@ describe("ProcessDefinition", () => {
     ).toBe(true);
   });
 
+  it("says in plain words what a condition needs (2)", () => {
+    const condition = {
+      text: "Name what the vendor must send.",
+      owner: { role: "Requester" },
+      requires: { evidence: { min: 1 } },
+      verifier: { role: "Legal" },
+      blocks: { milestone: "approved" },
+    };
+    const issues = (patch: Record<string, unknown>) =>
+      ProcessDefinition.safeParse(
+        withRequirement({
+          outcomes: [
+            {
+              name: "Approve",
+              effect: "satisfies_with_condition",
+              condition: { ...condition, ...patch },
+            },
+          ],
+        }),
+      ).error?.issues.map((i) => [i.path.slice(4).join("."), i.message]);
+    expect(issues({})).toBeUndefined();
+    expect(issues({ blocks: { closure: true } })).toBeUndefined();
+    expect(issues({ text: "", requires: { evidence: { min: 0 } } })).toEqual([
+      ["condition.text", "Enter a hint."],
+      ["condition.requires.evidence.min", "Too small: expected number to be >=1"],
+    ]);
+    expect(issues({ blocks: { milestone: "" } })).toEqual([
+      ["condition.blocks.milestone", "Choose a milestone."],
+    ]);
+    expect(issues({ blocks: { closure: false } })?.[0]?.[0]).toBe("condition.blocks");
+  });
+
   it("rejects a definition without an intake form", () => {
     const { intake: _intake, ...rest } = example;
     expect(ProcessDefinition.safeParse(rest).success).toBe(false);

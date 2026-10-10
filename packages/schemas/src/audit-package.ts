@@ -64,6 +64,8 @@ export const AuditDecision = DecisionRow.omit({ sentence: true, policy_versions:
     check_run_ids: z.array(z.string()).optional(),
     /** A Return's asks (A); absent when it carries none. */
     asks: z.array(StoredReturnAsk).optional(),
+    /** The Requirements of the Condition it created (2), the owner's first; absent when none. */
+    condition_requirement_ids: z.array(z.string()).optional(),
   })
   .strict();
 

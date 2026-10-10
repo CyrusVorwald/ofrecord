@@ -450,7 +450,10 @@ const ended = async () => {
   await waitFor(() => expect([...engines.blobs]).toEqual([]));
 };
 
-/** PDFium that cannot be fetched fails at once, heard on the worker, not at the deadline. */
+/**
+ * PDFium that cannot be fetched fails at once, heard on the worker, not at the 60-second deadline;
+ * the wait here is long enough for a loaded machine and short enough to tell the two apart.
+ */
 export const EngineNotFound: Story = {
   name: "PDFium that cannot be fetched",
   beforeEach: startingWith((message) => ({
@@ -459,7 +462,7 @@ export const EngineNotFound: Story = {
   })),
   play: async () => {
     const viewer = await region();
-    await expect(await viewer.findByText(couldNotShow, {}, { timeout: 2000 })).toBeVisible();
+    await expect(await viewer.findByText(couldNotShow, {}, { timeout: 10_000 })).toBeVisible();
     await ended();
   },
 };

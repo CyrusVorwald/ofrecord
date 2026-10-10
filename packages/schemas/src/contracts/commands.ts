@@ -104,7 +104,7 @@ export const decide = commandContract({
   permissions: ["project.assignments.complete"],
   confirmation: "{outcome} {difference} {overrides}",
   description:
-    "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them.",
+    "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them. An outcome that satisfies with a condition takes the condition's text (`condition_text`) and asks its owner to provide it.",
   errors: [
     "not-a-person",
     "not-permitted",
@@ -119,6 +119,8 @@ export const decide = commandContract({
     "unknown-outcome",
     "vetoed",
     "rationale-required",
+    "condition-required",
+    "condition-unexpected",
     "evidence-unknown",
     "evidence-replaced",
     "evidence-missing",
@@ -346,7 +348,7 @@ export const migrateCase = commandContract({
   permissions: ["project.route"],
   confirmation: "Moving {case} to version {version} of its process {difference}",
   description: "Applies a newer process version's difference to the case. Preview first.",
-  errors: ["not-permitted", "not-newer", "case-ended"],
+  errors: ["not-permitted", "not-newer", "condition-blocks-missing", "case-ended"],
 });
 
 export const commandContracts = [

@@ -136,9 +136,9 @@ Sentences:
 
 Engine: Conditions reuse the `added` change with `origin: "condition"` and a spec snapshot (`commands/requirements.ts:52-60`); `requirementSet` maps it to the third origin, which `analyzeMilestones` leaves out of the added rule (`requirements.ts:97-109,222-223`) and which blocks only what the Condition names; withdrawal falls out of supersession; `conditions[]`; `close-blocked` names the Condition. Findings: `condition-missing` (blocking) "{outcome} on {requirement} sets a condition but says nothing about it."; `unknown-reference` for `blocks`; `non-human-judgement` for the verifier. History: "Ana Ruiz chose Approve with conditions on Legal review: Provide the insurance certificate."
 
-Db: `decisions.condition_requirement_ids uuid[] NOT NULL DEFAULT '{}'`, written on insert only. Service: `decide` takes `condition_text`; persist writes the two `case_requirements`; the owner is asked; confirmation "Approve with conditions satisfies Legal review and asks Sam Lee for Provide the insurance certificate." Web: a required "Condition" field under that Outcome, the hint above it; the Case page lists Conditions. Audit package: section 4 names the Conditions created; CSV `condition_requirement_names`.
+Db: no column; the Decision's history entry holds the Requirements of its Condition, which the Audit package reads. Service: `decide` takes `condition_text`; persist writes the two `case_requirements`; the owner is asked, the notice carrying the hint; confirmation "Approve with conditions satisfies Legal review and sets the condition Provide the insurance certificate." Web: a "Condition" field under the reason for an Outcome that sets one, described by its hint; the Case page shows a Condition as its two Requirements, the owner's `whyRequired` saying what it blocks. Audit package: section 4 names the Conditions created; CSV `condition_requirement_names`.
 
-Tests: engine "a condition blocks the named milestone until verified"; "closure blocks close-case"; "a return on the deciding requirement withdraws its open conditions"; "override and migration withdraw them too"; "a definition taking a reserved id is refused"; a fixture per finding. Service: the decide-with-condition registry test; the scan for bare ids.
+Tests: engine "a condition blocks the named milestone until verified"; "closure blocks close-case"; "a return on the deciding requirement withdraws its open conditions"; "reopen and migration withdraw them too, and an override leaves a condition beside a veto standing"; "a definition taking a reserved id is refused"; a fixture per finding. Service: the decide-with-condition registry test; the scan for bare ids.
 
 ### C6. Delegation
 
@@ -212,7 +212,7 @@ Working loop: each package follows `CLAUDE.md`: a plan naming the spec sections 
 | C7 | A pool Assignment under `any` is taken and released by an eligible Member; one under `atLeast` is not | engine fixtures; registry test |
 | C8 | An ended Case reopens with a reason; a Case never reopened is unchanged; a fact changed while it was ended asks for reconfirmation; the Audit package shows it ended then reopened | engine fixtures; health and score tests; determinism over a reopened Case |
 | C9 | A Requirement that names a Form is not satisfied until the Form response is added | engine fixture |
-| C10 | A Decision with a Condition blocks its Milestone until the verifier acknowledges, and its open Conditions are withdrawn when it is superseded | engine fixtures; package section 4 names the Conditions created |
+| C10 | A Decision with a Condition blocks its Milestone until the verifier accepts, and its open Conditions are withdrawn when it is superseded | engine fixtures; package section 4 names the Conditions created |
 | C11 | A delegate decides for an absent approver; the Decision and history entry record both; separation of duties binds both | engine fixtures; registry test; RLS test for `delegations` |
 | C12 | A Party's page lists its Cases across the Projects the reader sees | list test with an invisible Project; EXPLAIN test |
 | C13 | One Audit package covers several Cases deterministically, readable by its requester and read-all holders | determinism over two Cases; policy test; UUID scan |
@@ -282,3 +282,5 @@ Each item with what brings it forward:
 - `casesNaming` as a union of its three parts, so `cases` is read by index, comes once a Party's Cases are slow.
 - The Party filter's list pages once an Organization holds hundreds of Parties.
 - The web adds a form response toward a Requirement once a template asks for one; until then the API adds it.
+- A deadline on a Condition ("before occupation") comes once a template times one; until then its owner is never told it is overdue and escalation cannot reach it.
+- Telling the owner when their Condition is withdrawn comes once an owner asks; today its Assignment is cancelled with no notice, as for any withdrawal.

@@ -139,8 +139,15 @@ function who(entry: HistorySentenceEntry, names: HistoryNames, reader?: string):
   return capitalize(`${actor}${behalf}`);
 }
 
-const withReason = (entry: HistorySentenceEntry): string =>
-  entry.reason?.trim() ? `: ${entry.reason.trim()}` : "";
+/**
+ * The text of the Condition a decision set (2), then the reason the entry gives: "Ana Ruiz chose
+ * Approve with conditions on Legal review: Provide the insurance certificate. Looks fine otherwise."
+ */
+const withReason = (entry: HistorySentenceEntry): string => {
+  const set = entry.detail.changes.find((c) => c.kind === "added" && c.origin === "condition");
+  const said = [set?.kind === "added" && set.spec?.name, entry.reason?.trim()].filter(Boolean);
+  return said.length ? `: ${said.map((x) => stop(x as string)).join(" ")}` : "";
+};
 
 const changedAttributes = (entry: HistorySentenceEntry, names: HistoryNames): string[] =>
   (entry.detail.changed_attributes ?? []).map((a) => nameOrId(names.attributes, a));

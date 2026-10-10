@@ -450,12 +450,18 @@ ${pairs([
   ["Reason", e(d.rationale ?? "None given")],
   ["Evidence cited", cited.length ? cited.join("<br>") : "None"],
   ["Policy versions cited", policies.length ? policies.join("<br>") : "None"],
-  ["Conditions created", "None"],
+  ["Conditions created", conditionsCreated(view, d)],
   ["Superseded", e(superseded)],
   ...decisionChecks(view, d),
 ])}
 </div>`;
 }
+
+/** The Condition a Decision created (2), by its text, the name of its owner's Requirement, which comes first. */
+const conditionsCreated = ({ c, index }: CaseView, d: AuditDecision): string => {
+  const provide = d.condition_requirement_ids?.[0];
+  return provide ? e(index.requirementName(c, provide) ?? "") : "None";
+};
 
 /** An ask's sentence, then where it came from: "Suggested by a check" or "Named by the reviewer". */
 const askLine = (a: { text: string; origin: string }) =>

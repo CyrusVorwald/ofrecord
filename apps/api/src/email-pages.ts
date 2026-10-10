@@ -128,6 +128,8 @@ export function signInPage(
 
 export interface Typed {
   rationale?: string;
+  /** The Condition's text typed with an Outcome that sets one (2). */
+  conditionText?: string;
   refusal?: { code: string; message: string };
   /** Why the file was not added. */
   uploadRefusal?: string;
@@ -282,12 +284,14 @@ function decisionForm(secret: string, view: LandingView, typed: Typed) {
   const first = view.outcomes.filter((o) => o.effect === "satisfies");
   const rest = view.outcomes.filter((o) => o.effect !== "satisfies");
   const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
+  // The field posts with every button, so it says the hint of each Outcome that sets a condition (2).
+  const hints = [...new Set(view.outcomes.flatMap((o) => o.conditionHint ?? []))];
   const button = (o: LandingView["outcomes"][number]) =>
     html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" || o.effect === "vetoes" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
   const reason = html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">Reason</label>
 <p id="reason-help" class="text-sm text-muted-foreground">${view.reasonHelp}</p>
 ${fieldProblem("reason-error", missing)}
-<textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
+<textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>${hints.length ? conditionField(hints.join(" "), typed) : ""}`;
   // Enter in a field submits the form by its first button, which, by the dialog method, posts nothing.
   return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
 <button type="submit" formmethod="dialog" hidden></button>
@@ -301,6 +305,22 @@ ${
 </form>`;
 }
 
+/** Whether a refusal is about the Condition's text, which is said at its field (2). */
+const atCondition = (code?: string) =>
+  code === "condition-required" || code === "condition-unexpected";
+
+/**
+ * The Condition's text for an Outcome that sets one (2): one line, the author's hint under the
+ * label, and a refusal of the text said between the two, as a missing reason is.
+ */
+function conditionField(hint: string, typed: Typed) {
+  const missing = atCondition(typed.refusal?.code) ? typed.refusal?.message : undefined;
+  return html`<div class="flex flex-col gap-2"><label for="condition" class="${ui.label}">Condition</label>
+<p id="condition-help" class="text-sm text-muted-foreground">${hint}</p>
+${fieldProblem("condition-error", missing)}
+<input id="condition" type="text" name="condition_text" maxlength="200" value="${typed.conditionText ?? ""}"${describedBy("condition-error", missing, "condition-help")} data-size="touch" class="${ui.input}"></div>`;
+}
+
 /** What the person can do here: the decision form, or why not. */
 function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: string) {
   if (signedInAs) return signedInAsSomeoneElse(signedInAs, view.recipient.name);
@@ -311,7 +331,9 @@ ${signInButton(view.signIn.href)}</div>`;
   const done = typed.done === "file" ? alert("success", "File added") : "";
   // A refusal of the asks shows above the form when the page has no group to show it at.
   const said = [
-    typed.refusal?.code === "rationale-required" ? undefined : typed.refusal?.message,
+    typed.refusal?.code === "rationale-required" || atCondition(typed.refusal?.code)
+      ? undefined
+      : typed.refusal?.message,
     view.asks ? undefined : typed.asks?.problem,
   ].filter(Boolean);
   const refused = said.length ? refusal("Not recorded", said.join(" ")) : "";

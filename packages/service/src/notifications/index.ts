@@ -349,6 +349,7 @@ async function assignmentDrop(
         ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
           ? { raised: requirement.changedBy.reason }
           : {}),
+        ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
         // A deadline from a fact names its day, which falls due at the midnight after it.
         ...(requirement.dueAt
           ? { dueAt: parseDay(requirement.dueOn) ?? new Date(requirement.dueAt) }

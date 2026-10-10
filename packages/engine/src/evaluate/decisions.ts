@@ -1,4 +1,4 @@
-import type { NormalizedRequirement } from "../definition.ts";
+import { isSatisfying, type NormalizedRequirement } from "../definition.ts";
 import type { CaseState, Change, Decision } from "../state.ts";
 import type { EvidenceAnalysis } from "./evidence.ts";
 
@@ -125,6 +125,15 @@ const inForce = (own: Decision[], reset: number, state: CaseState): Decision[] =
   return own.filter((d) => d.sequence >= reset && !overridden.has(d.id));
 };
 
+/**
+ * When a later reset on its Requirement superseded a Decision; undefined while none has. It reads
+ * a Condition's Decision, which no override sets aside (DECISIONS.md, C5).
+ */
+export function supersededAt(state: CaseState, d: Decision): Date | undefined {
+  const reset = lastReset(state, d.requirementId);
+  return d.sequence < reset ? state.changes.find((c) => c.sequence === reset)?.at : undefined;
+}
+
 /** Which Decisions count, which are superseded, which are affected by impact (docs/case-model.md, Impact). */
 export function analyzeDecisions(
   requirement: NormalizedRequirement,
@@ -152,7 +161,7 @@ export function analyzeDecisions(
   // A person holds one place, as the delegate or as the Actor acted for (docs/case-model.md, Authority).
   const people = new Set<string>();
   for (const d of counted) {
-    if (d.effect !== "satisfies") continue;
+    if (!isSatisfying(d.effect)) continue;
     const triggers = triggersFor(d, requirement, state, evidence);
     if (triggers.length > 0) affected.set(d.id, triggers);
     else if (counts(d.deciderId) && !people.has(d.actorId) && !people.has(d.deciderId)) {
@@ -176,7 +185,7 @@ export function analyzeDecisions(
 
 /** The counted Decisions that satisfy the Requirement and are not awaiting reconfirmation. */
 export const satisfyingDecisions = (a: DecisionAnalysis): Decision[] =>
-  a.counted.filter((d) => d.effect === "satisfies" && !a.affected.has(d.id));
+  a.counted.filter((d) => isSatisfying(d.effect) && !a.affected.has(d.id));
 
 /**
  * Deciders of the Decisions in force on the named Requirements, for separation of duties: the

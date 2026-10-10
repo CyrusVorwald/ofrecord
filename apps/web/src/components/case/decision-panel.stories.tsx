@@ -237,6 +237,96 @@ export const MissingReason: Story = {
   },
 };
 
+/** A case whose Budget review may be approved with either of two conditions (2). */
+const conditionOutcome = (name: string, conditionHint: string) =>
+  ({ name, effect: "satisfies_with_condition", rationaleRequired: false, conditionHint }) as const;
+const conditional = storyCase({
+  evaluation: {
+    requirements: detail.evaluation.requirements.map((r) =>
+      r.id === "budget"
+        ? {
+            ...r,
+            outcomes: [
+              ...r.outcomes.slice(0, 1),
+              conditionOutcome(
+                "Approve with conditions",
+                "Sentinel name what the vendor must send.",
+              ),
+              conditionOutcome(
+                "Approve until closed",
+                "Sentinel name what must come before closing.",
+              ),
+              ...r.outcomes.slice(1),
+            ],
+          }
+        : r,
+    ),
+    actions: [
+      {
+        command: "decide",
+        requirementId: "budget",
+        outcomes: [
+          "Approve",
+          "Approve with conditions",
+          "Approve until closed",
+          "Return",
+          "Reject",
+        ],
+        authority: "eligibility",
+      },
+    ],
+  },
+});
+
+/**
+ * An Outcome that sets a condition has the Condition field under the reason, described by the hint
+ * of the one intended; its text goes with such an Outcome alone, and a missing one comes back at
+ * the field, announced.
+ */
+export const WithCondition: Story = {
+  name: "With a condition",
+  args: { detail: conditional, requirement: requirementOf(conditional, "budget") },
+  beforeEach: () =>
+    commandApi(previews[1], (_request, body) =>
+      body.condition_text
+        ? json(200, commandResult(detail))
+        : json(
+            422,
+            failure("refused", "Sentinel a condition is needed.", {
+              refusal: { code: "condition-required", message: "Sentinel a condition is needed." },
+            }),
+          ),
+    )(),
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByRole("textbox", { name: "Condition" });
+    await expect(field).toHaveAccessibleDescription("Sentinel name what the vendor must send.");
+    const press = async (outcome: string) => {
+      const button = canvas.getByRole("button", { name: outcome });
+      button.focus();
+      await canvas.findByText(`Sentinel confirm ${outcome}.`);
+      await userEvent.click(button);
+    };
+    await press("Approve with conditions");
+    await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"));
+    await expect(canvas.getByRole("alert")).toHaveTextContent("Sentinel a condition is needed.");
+    await expect(canvas.getAllByText(/Sentinel a condition is needed\./)).toHaveLength(1);
+    await userEvent.type(field, "Provide the insurance certificate");
+    await expect(field).not.toHaveAttribute("aria-invalid", "true");
+    // The second Outcome's hint describes the field once it is intended, and its text goes with it.
+    await press("Approve until closed");
+    await expect(field).toHaveAccessibleDescription("Sentinel name what must come before closing.");
+    await waitFor(() => expect(posted).toHaveLength(2));
+    await expect(posted[1]).toMatchObject({
+      outcome: "Approve until closed",
+      condition_text: "Provide the insurance certificate",
+    });
+    // The text goes with those Outcomes alone.
+    await expect(asked.filter((b) => b.outcome === "Approve").every((b) => !b.condition_text)).toBe(
+      true,
+    );
+  },
+};
+
 /** Another refusal is shown at the panel, without a reference: there is nothing to report. */
 export const Refused: Story = {
   beforeEach: decideAnswers(() =>

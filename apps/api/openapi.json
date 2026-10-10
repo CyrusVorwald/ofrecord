@@ -2398,6 +2398,219 @@
         ],
         "type": "object"
       },
+      "ConditionEvaluation": {
+        "properties": {
+          "blocks": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "milestone": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "milestone"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "closure": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "closure"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirementId": {
+            "type": "string"
+          },
+          "sentence": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "met",
+              "withdrawn",
+              "ended"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "verifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "requirementId",
+          "owner",
+          "verifier",
+          "blocks",
+          "status",
+          "sentence"
+        ],
+        "type": "object"
+      },
+      "ConditionSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "milestone": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "milestone"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "closure": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "closure"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "members": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "members"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "requires": {
+            "additionalProperties": false,
+            "properties": {
+              "evidence": {
+                "additionalProperties": false,
+                "properties": {
+                  "min": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "min"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "text": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "verifier": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "members": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "members"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "text",
+          "owner",
+          "verifier",
+          "blocks"
+        ],
+        "type": "object"
+      },
       "ConflictError": {
         "properties": {
           "changes": {
@@ -2524,7 +2737,8 @@
               "satisfies",
               "returns",
               "rejects",
-              "vetoes"
+              "vetoes",
+              "satisfies_with_condition"
             ],
             "type": "string"
           },
@@ -3037,6 +3251,12 @@
           "blockers": {
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/ConditionEvaluation"
             },
             "type": "array"
           },
@@ -3843,15 +4063,56 @@
               "at": {
                 "type": "string"
               },
+              "blocks": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "milestone": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "milestone"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "closure": {
+                        "enum": [
+                          true
+                        ],
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "closure"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
               "by": {
                 "type": "string"
               },
               "byMigration": {
                 "type": "boolean"
               },
+              "decisionId": {
+                "type": "string"
+              },
               "kind": {
                 "enum": [
                   "added"
+                ],
+                "type": "string"
+              },
+              "origin": {
+                "enum": [
+                  "condition"
                 ],
                 "type": "string"
               },
@@ -5238,12 +5499,16 @@
       "Outcome": {
         "additionalProperties": false,
         "properties": {
+          "condition": {
+            "$ref": "#/components/schemas/ConditionSpec"
+          },
           "effect": {
             "enum": [
               "satisfies",
               "returns",
               "rejects",
-              "vetoes"
+              "vetoes",
+              "satisfies_with_condition"
             ],
             "type": "string"
           },
@@ -5873,6 +6138,9 @@
               "checks-unavailable",
               "claim-shared",
               "close-blocked",
+              "condition-blocks-missing",
+              "condition-required",
+              "condition-unexpected",
               "decision-superseded",
               "delegate-not-permitted",
               "document-archived",
@@ -6470,12 +6738,16 @@
           "outcomes": {
             "items": {
               "properties": {
+                "conditionHint": {
+                  "type": "string"
+                },
                 "effect": {
                   "enum": [
                     "satisfies",
                     "returns",
                     "rejects",
-                    "vetoes"
+                    "vetoes",
+                    "satisfies_with_condition"
                   ],
                   "type": "string"
                 },
@@ -18630,12 +18902,16 @@
                         "items": {
                           "additionalProperties": false,
                           "properties": {
+                            "condition": {
+                              "$ref": "#/components/schemas/ConditionSpec"
+                            },
                             "effect": {
                               "enum": [
                                 "satisfies",
                                 "returns",
                                 "rejects",
-                                "vetoes"
+                                "vetoes",
+                                "satisfies_with_condition"
                               ],
                               "type": "string"
                             },
@@ -19562,7 +19838,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/decide": {
       "post": {
-        "description": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them.",
+        "description": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them. An outcome that satisfies with a condition takes the condition's text (`condition_text`) and asks its owner to provide it.",
         "operationId": "decide",
         "parameters": [
           {
@@ -19641,6 +19917,11 @@
                     "maxItems": 100,
                     "minItems": 1,
                     "type": "array"
+                  },
+                  "condition_text": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
                   },
                   "evidence_ids": {
                     "items": {
@@ -19825,6 +20106,8 @@
           "unknown-outcome",
           "vetoed",
           "rationale-required",
+          "condition-required",
+          "condition-unexpected",
           "evidence-unknown",
           "evidence-replaced",
           "evidence-missing",
@@ -20555,6 +20838,7 @@
         "x-ofrecord-refusals": [
           "not-permitted",
           "not-newer",
+          "condition-blocks-missing",
           "case-ended",
           "project-archived"
         ],
@@ -24317,12 +24601,16 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "condition": {
+                                    "$ref": "#/components/schemas/ConditionSpec"
+                                  },
                                   "effect": {
                                     "enum": [
                                       "satisfies",
                                       "returns",
                                       "rejects",
-                                      "vetoes"
+                                      "vetoes",
+                                      "satisfies_with_condition"
                                     ],
                                     "type": "string"
                                   },
@@ -26584,12 +26872,16 @@
                               "items": {
                                 "additionalProperties": false,
                                 "properties": {
+                                  "condition": {
+                                    "$ref": "#/components/schemas/ConditionSpec"
+                                  },
                                   "effect": {
                                     "enum": [
                                       "satisfies",
                                       "returns",
                                       "rejects",
-                                      "vetoes"
+                                      "vetoes",
+                                      "satisfies_with_condition"
                                     ],
                                     "type": "string"
                                   },

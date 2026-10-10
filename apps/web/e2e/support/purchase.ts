@@ -1,4 +1,4 @@
-import type { CaseDetail } from "@ofrecord/schemas";
+import type { CaseDetail, Requirement } from "@ofrecord/schemas";
 import { type APIRequestContext, expect } from "@playwright/test";
 import type { Page } from "../../src/lib/collections.ts";
 import { api } from "./api.ts";
@@ -195,3 +195,37 @@ export async function driveToApproval(options: {
   expect(approval?.status, "Approval is open after both reviews").toBe("open");
   return driven;
 }
+
+/**
+ * Legal review approves with a condition the requester provides and Legal verifies (2), blocking
+ * the Approved milestone or, under the second Outcome, the end of the case.
+ */
+export const conditional = (r: Requirement): Requirement =>
+  r.id === "legal"
+    ? {
+        ...r,
+        outcomes: [
+          { name: "Approve", effect: "satisfies" },
+          {
+            name: "Approve with conditions",
+            effect: "satisfies_with_condition",
+            condition: {
+              text: "Name what the vendor must send before the order goes out.",
+              owner: { role: "Requester" },
+              verifier: { role: "Legal" },
+              blocks: { milestone: "approved" },
+            },
+          },
+          {
+            name: "Approve until closed",
+            effect: "satisfies_with_condition",
+            condition: {
+              text: "Name what must come before the case closes.",
+              owner: { role: "Requester" },
+              verifier: { role: "Legal" },
+              blocks: { closure: true },
+            },
+          },
+        ],
+      }
+    : r;

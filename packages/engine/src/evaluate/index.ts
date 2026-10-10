@@ -13,6 +13,8 @@ import {
   askSentence,
   barredSentences,
   blockers,
+  conditionEvaluations,
+  conditionWords,
   decisionRef,
   dueSentenceOf,
   headline,
@@ -81,7 +83,8 @@ export function render(
     const active = isActive(a) && !analysis.ended;
     const barred = active ? barredSentences(a, analysis, state, reader) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
-    const changedBy = a.removedBy ?? (a.addedBy && !a.addedBy.byMigration ? a.addedBy : undefined);
+    // A Condition's Requirements say who set them in `whyRequired`; they were not added by command.
+    const changedBy = a.removedBy ?? (a.origin === "added" ? a.addedBy : undefined);
     const waiting = active && isWorkable(a.status) ? waitingOn(a, state) : [];
     const acts = actions.filter(
       (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
@@ -93,6 +96,9 @@ export function render(
       name: o.name,
       effect: o.effect,
       rationaleRequired: needsRationale(o.effect),
+      ...(o.effect === "satisfies_with_condition" && o.condition
+        ? { conditionHint: o.condition.text }
+        : {}),
     }));
     return {
       id,
@@ -102,7 +108,9 @@ export function render(
       origin: a.origin,
       status: a.status,
       stageId: a.spec.stageId ?? null,
-      whyRequired: whyRequired(a, state, now, reader),
+      whyRequired: a.condition
+        ? conditionWords(a, analysis, state, reader).why
+        : whyRequired(a, state, now, reader),
       whyYouMayAct: whyYouMayAct(a, state, reader, mayAct, now, onBehalfOf),
       blockedBy: [
         ...a.blockedByRequirements,
@@ -196,8 +204,10 @@ export function render(
     };
   });
 
+  const conditions = conditionEvaluations(analysis, state, reader);
   return {
     requirements,
+    ...(conditions.length ? { conditions } : {}),
     stages,
     milestones,
     ...(analysis.ended

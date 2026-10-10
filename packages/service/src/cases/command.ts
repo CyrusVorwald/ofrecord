@@ -6,6 +6,7 @@ import {
   canonical,
   caseChanged,
   commandAuthority,
+  conditionRequirementsOf,
   consequence,
   decisionEvidenceIds,
   difference,
@@ -852,6 +853,7 @@ const decideInput = (
   evidenceIds: decisionEvidenceIds(state),
   ...(b.evidence_ids ? { shownEvidenceIds: b.evidence_ids } : {}),
   ...(b.on_behalf_of ? { onBehalfOf: b.on_behalf_of } : {}),
+  ...(b.condition_text ? { conditionText: b.condition_text } : {}),
 });
 
 /** What a decide puts in scope of its Checks when it submits: a satisfying Outcome on a submission Requirement. */
@@ -878,7 +880,21 @@ export const caseCommands = {
       if (ctx.dryRun) vars.overrides = await overridesConfirmed(ctx.tx, b.check_overrides);
       const input = decideInput(loaded.state, b);
       const asks = await asksForDecide(ctx, loaded, b, input);
-      return { input, ...(asks ? { asks } : {}), confirmationVars: vars };
+      // Who a Condition the decision sets asks, resolved as for a Requirement written inline (2).
+      const set = conditionRequirementsOf(
+        loaded.state,
+        b.requirement_id,
+        b.outcome,
+        b.condition_text,
+      );
+      const resolved = await resolveEligibility(
+        ctx.tx,
+        loaded.projectId,
+        set,
+        loaded.row.created_by_actor_id,
+      );
+      const state = withEligibility(loaded.state, resolved, false);
+      return { input, state, ...(asks ? { asks } : {}), confirmationVars: vars };
     },
     {
       // The Checks of a submit the engine would accept now are asked for before the lock.

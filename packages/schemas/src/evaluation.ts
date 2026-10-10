@@ -2,6 +2,7 @@ import { z } from "zod";
 import { authorities } from "./actors.ts";
 import { finalStates } from "./lists.ts";
 import {
+  ConditionSpec,
   enforcements,
   milestoneFinals,
   outcomeEffects,
@@ -109,6 +110,8 @@ export const RequirementEvaluation = z
         name: z.string(),
         effect: z.enum(outcomeEffects),
         rationaleRequired: z.boolean(),
+        /** For an Outcome that satisfies with a condition (2): the author's hint, which describes its field. */
+        conditionHint: z.string().optional(),
       }),
     ),
     /** The reason field's help: "Needed for Return and Reject." or "Optional." */
@@ -142,6 +145,25 @@ export const MilestoneEvaluation = z
   .meta({ id: "MilestoneEvaluation" });
 export type MilestoneEvaluation = z.infer<typeof MilestoneEvaluation>;
 
+/**
+ * A Condition on the Case (2; docs/case-model.md, Evaluation): the decider's text, the Requirement
+ * it was set on, whom it asks to provide and to verify as words, what it blocks, and where it
+ * stands, said as one sentence.
+ */
+export const ConditionEvaluation = z
+  .object({
+    id: z.string(),
+    text: z.string(),
+    requirementId: z.string(),
+    owner: z.string().nullable(),
+    verifier: z.string().nullable(),
+    blocks: ConditionSpec.shape.blocks,
+    status: z.enum(["open", "met", "withdrawn", "ended"]),
+    sentence: z.string(),
+  })
+  .meta({ id: "ConditionEvaluation" });
+export type ConditionEvaluation = z.infer<typeof ConditionEvaluation>;
+
 export const Action = z
   .object({
     command: z.string(),
@@ -162,6 +184,8 @@ export type Action = z.infer<typeof Action>;
 export const Evaluation = z
   .object({
     requirements: z.array(RequirementEvaluation),
+    /** The Conditions set on the Case (2), in the order set; absent when none. */
+    conditions: z.array(ConditionEvaluation).optional(),
     stages: z.array(StageEvaluation),
     milestones: z.array(MilestoneEvaluation),
     ended: z

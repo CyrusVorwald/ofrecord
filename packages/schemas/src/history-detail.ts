@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Difference } from "./difference.ts";
 import { finalStates } from "./lists.ts";
-import { Requirement } from "./process-definition.ts";
+import { ConditionSpec, Requirement } from "./process-definition.ts";
 
 /**
  * The `case_history.detail` column: what the engine recorded with a command and needs back when the
@@ -16,11 +16,18 @@ const base = {
 
 export const HistoryChange = z
   .discriminatedUnion("kind", [
+    /**
+     * With `origin` `condition` (2): a Requirement of the Condition the Decision `decisionId`
+     * created, and what the Condition blocks, as its Outcome said then.
+     */
     z.object({
       kind: z.literal("added"),
       requirementId: z.string(),
       spec: Requirement.optional(),
       byMigration: z.boolean().optional(),
+      origin: z.literal("condition").optional(),
+      decisionId: z.string().optional(),
+      blocks: ConditionSpec.shape.blocks.optional(),
       ...base,
     }),
     z.object({

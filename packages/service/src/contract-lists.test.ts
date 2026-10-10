@@ -63,8 +63,7 @@ const bindings: Record<string, () => void> = {
   finalStates: same(schemas.finalStates, stored.finalStates),
   historyCommands: same(schemas.historyCommands, stored.commands),
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
-  // Conditional approval comes with Conditions (2): the column allows it, no outcome names it yet.
-  outcomeEffects: within(schemas.outcomeEffects, stored.outcomeEffects),
+  outcomeEffects: same(schemas.outcomeEffects, stored.outcomeEffects),
   // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
   permissionNames: same(schemas.permissionNames, builtinRoles.Admin),
   renditionKinds: same(schemas.renditionKinds, stored.renditionKinds),

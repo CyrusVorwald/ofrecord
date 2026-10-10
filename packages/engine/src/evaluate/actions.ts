@@ -1,7 +1,9 @@
 import type { Action, Authority, Refusal } from "@ofrecord/schemas";
+import { isSatisfying } from "../definition.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
+import { conditionHolds, provideOf } from "./conditions.ts";
 import { delegatorsOf } from "./delegations.ts";
 import { actorName, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
@@ -107,7 +109,7 @@ export function decideRefusal(
 function placeHolder(a: RequirementAnalysis, ids: string[]): string | undefined {
   if ("any" in a.spec.satisfiedBy) return undefined;
   const placed = a.decisions.counted.flatMap((d) =>
-    d.effect === "satisfies" ? [d.actorId, d.deciderId] : [],
+    isSatisfying(d.effect) ? [d.actorId, d.deciderId] : [],
   );
   return ids.find((id) => placed.includes(id));
 }
@@ -361,7 +363,7 @@ export function actionsFor(
   if (has(permissions.route)) {
     // A Requirement written for this Case alone, named in the command.
     out.push({ command: "add-requirement", authority: "route" });
-    if (openAdditions(analysis).length === 0)
+    if (openAdditions(analysis).length === 0 && openClosureConditions(analysis).length === 0)
       out.push({ command: "close-case", authority: "route" });
     out.push({ command: "migrate-case", authority: "route" });
   }
@@ -372,4 +374,12 @@ export function actionsFor(
 export const openAdditions = (analysis: CaseAnalysis): RequirementAnalysis[] =>
   [...analysis.requirements.values()].filter(
     (a) => a.origin === "added" && isActive(a) && !isHeld(a.status),
+  );
+
+/** The text of each open Condition that blocks closure (2). */
+export const openClosureConditions = (analysis: CaseAnalysis): string[] =>
+  [...analysis.requirements.values()].flatMap((a) =>
+    a.condition && conditionHolds(a, (b) => "closure" in b)
+      ? [requirementName(analysis, provideOf(a.condition.id))]
+      : [],
   );

@@ -1,7 +1,8 @@
 /** Pure engine. No I/O. See docs/case-model.md and docs/process-definition.md. */
 
-import type { Refusal } from "@ofrecord/schemas";
+import type { Refusal, Requirement } from "@ofrecord/schemas";
 import { addEvidenceDenied } from "./commands/data.ts";
+import { conditionRequirements } from "./evaluate/conditions.ts";
 import {
   analyzeEvidence,
   type DocumentTarget,
@@ -37,7 +38,7 @@ export { commandAuthority } from "./commands/context.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { addCalendar, parseDay } from "./dates.ts";
-export { normalize } from "./definition.ts";
+export { isSatisfying, normalize } from "./definition.ts";
 export { definitionChanges } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
@@ -101,6 +102,22 @@ export {
 export { memberKey, verify } from "./verify.ts";
 export { raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
 export { requirementSpecOf };
+
+/**
+ * The Requirements a decision choosing `outcome` on `requirementId` with `text` would set as its
+ * Condition (2), none for an Outcome that sets none: the service resolves who they ask before the
+ * command runs, as it does for a Requirement written inline.
+ */
+export function conditionRequirementsOf(
+  state: CaseState,
+  requirementId: string,
+  outcome: string,
+  text: string | undefined,
+): Requirement[] {
+  const o = requirementSpecOf(state)(requirementId)?.outcomes.find((x) => x.name === outcome);
+  if (o?.effect !== "satisfies_with_condition" || !o.condition || !text?.trim()) return [];
+  return conditionRequirements(state, requirementId, o.condition, text);
+}
 
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */
 export function assignments(state: CaseState, now: Date): Assignment[] {

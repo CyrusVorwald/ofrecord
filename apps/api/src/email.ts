@@ -77,6 +77,7 @@ async function formFields(c: Context) {
   return {
     outcome: text(body.outcome)?.trim() ?? "",
     rationale: text(body.rationale) ?? "",
+    conditionText: text(body.condition_text) ?? "",
     evidenceIds: list(body.evidence_id),
     asks: list(body.asks),
     reasons: [...runIds].map((runId): GivenReason => {
@@ -115,6 +116,7 @@ const asksSent = (fields: DecisionFields) =>
 /** The decision the form posts, on the link's own Requirement. */
 function decideBody(link: ResolvedLink, fields: DecisionFields, overrides: unknown[]) {
   const rationale = fields.rationale.trim();
+  const condition = fields.conditionText.trim();
   const asks = asksSent(fields);
   return {
     project_id: link.projectId,
@@ -122,6 +124,7 @@ function decideBody(link: ResolvedLink, fields: DecisionFields, overrides: unkno
     requirement_id: link.requirementId,
     outcome: fields.outcome,
     ...(rationale ? { rationale } : {}),
+    ...(condition ? { condition_text: condition } : {}),
     ...(fields.evidenceIds.length ? { evidence_ids: fields.evidenceIds } : {}),
     ...(overrides.length ? { check_overrides: overrides } : {}),
     ...(asks.length ? { asks } : {}),
@@ -154,6 +157,7 @@ function refusedDecision(
     rest.length + asked.length < issues.length || code === "check-held" || code === "check-stale";
   return {
     rationale: fields.rationale,
+    conditionText: fields.conditionText,
     asks: { given: fields.asks, ...(asked.length ? { problem: asked.join(" ") } : {}) },
     ...(shown ? { refusal: { code, message: shown } } : {}),
     ...(held ? { checks: { given: fields.reasons, problems } } : {}),

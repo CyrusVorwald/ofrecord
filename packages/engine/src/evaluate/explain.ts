@@ -1,6 +1,7 @@
 import type {
   Action,
   Applicability,
+  ConditionEvaluation,
   DecisionRef,
   OutcomeEffect,
   RequirementEvaluation,
@@ -28,7 +29,8 @@ import {
 } from "../text.ts";
 import { askedOf } from "./actions.ts";
 import { factOf, literalsOf, settling, tableResult } from "./applicability.ts";
-import { satisfyingDecisions, type Trigger } from "./decisions.ts";
+import { type ConditionLink, isMet, provideOf, verifyOf } from "./conditions.ts";
+import { satisfyingDecisions, supersededAt, type Trigger } from "./decisions.ts";
 import { delegationSentence, delegatorsOf } from "./delegations.ts";
 import { evidenceLabel, the } from "./evidence.ts";
 import {
@@ -95,6 +97,39 @@ export function whyRequired(
     return a.spec.description ? `${added} ${a.spec.description}` : added;
   }
   return applicabilitySentence(a, when, state, under);
+}
+
+/**
+ * The words of a Requirement's Condition (2; docs/case-model.md, Evaluation): who set it on which
+ * Requirement, naming the Actor acted for, "Ana Ruiz set the condition Provide the insurance
+ * certificate on Legal review on 3 May 2026."; what it blocks, "It blocks the Approved milestone
+ * until it is met."; why it is withdrawn, after a name; and why the Requirement is required, the
+ * owner's with the hint and what it blocks.
+ */
+export function conditionWords(
+  a: RequirementAnalysis,
+  analysis: CaseAnalysis,
+  state: CaseState,
+  reader?: string,
+) {
+  const { id, decision, blocks } = a.condition as ConditionLink;
+  const by = capitalize(actorName(state.names.actors, decision.deciderId, reader));
+  const on = requirementName(analysis, decision.requirementId);
+  const set = `${by} set the condition ${requirementName(analysis, provideOf(id))} on ${on} on ${formatDate(decision.at)}.`;
+  const what =
+    "closure" in blocks
+      ? "the end of the case"
+      : theMilestone(milestoneName(analysis, blocks.milestone));
+  const at = supersededAt(state, decision);
+  const blocking = `It blocks ${what} until it is met.`;
+  return {
+    set,
+    blocks: blocking,
+    withdrawn: at
+      ? `was withdrawn on ${formatDate(at)}, when the decision that set it was superseded`
+      : `is withdrawn while ${on} does not apply`,
+    why: a.id === provideOf(id) ? `${set} ${a.spec.description} ${blocking}` : set,
+  };
 }
 
 /** Why a Requirement with `appliesWhen` applies or not: the rule, the facts that settle it, and what each table it reads gave. */
@@ -377,7 +412,8 @@ export function statusExplanation(
       parts.push(`${name} does not apply to this case.`);
       break;
     case "withdrawn":
-      parts.push(a.removedBy ? `${name} was removed.` : `${name} no longer applies.`);
+      if (a.condition) parts.push(`${name} ${conditionWords(a, analysis, state).withdrawn}.`);
+      else parts.push(a.removedBy ? `${name} was removed.` : `${name} no longer applies.`);
       break;
     case "ended":
       parts.push(`${name} ended with the case.`);
@@ -486,11 +522,12 @@ export function askSentence(
   if (!open.some((x) => x.command === "decide")) return null;
   switch (a.spec.kind) {
     case "submission":
-      return a.evidence.short.length
-        ? `Add ${joinNames(a.evidence.short)} to ${name}.`
-        : `Submit ${name}.`;
+      if (a.evidence.short.length) return `Add ${joinNames(a.evidence.short)} to ${name}.`;
+      return `${a.condition ? "Meet the condition" : "Submit"} ${name}.`;
     case "acknowledgement":
-      return `Acknowledge ${name}.`;
+      return a.condition
+        ? `Verify the condition ${requirementName(analysis, provideOf(a.condition.id))}.`
+        : `Acknowledge ${name}.`;
     default:
       return `Decide on ${name}.`;
   }
@@ -524,7 +561,15 @@ export function milestoneExplanation(id: string, analysis: CaseAnalysis): string
   const m = analysis.milestones.get(id) as { reached: boolean; blockedBy: string[] };
   const subject = capitalize(theMilestone(milestoneName(analysis, id)));
   if (m.reached) return `${subject} has been reached.`;
-  return `${subject} waits for ${joinNames(m.blockedBy.map((r) => requirementName(analysis, r)))}.`;
+  return `${subject} waits for ${joinNames(m.blockedBy.map((r) => waitedName(analysis, r)))}.`;
+}
+
+/** A Requirement a Milestone waits for, by name; the verifier's of a Condition is the Condition (2). */
+function waitedName(analysis: CaseAnalysis, id: string): string {
+  const c = analysis.requirements.get(id)?.condition;
+  return c && id === verifyOf(c.id)
+    ? `the condition ${requirementName(analysis, provideOf(c.id))}`
+    : requirementName(analysis, id);
 }
 
 /** A Stage with its status and the Requirements open in it. */
@@ -541,6 +586,45 @@ export function stageExplanation(stage: StageStanding, analysis: CaseAnalysis): 
   return open.length
     ? `${name} is active with ${joinNames(open.map((r) => requirementName(analysis, r)))} open.`
     : `${name} is active.`;
+}
+
+/**
+ * Each Condition on the Case (2; docs/case-model.md, Evaluation), in the order set: whom it asks,
+ * what it blocks, where it stands, and its sentence, who set it and then "It was met on 5 May
+ * 2026.", "It ended with the case.", why it is withdrawn, or what it blocks.
+ */
+export function conditionEvaluations(
+  analysis: CaseAnalysis,
+  state: CaseState,
+  reader?: string,
+): ConditionEvaluation[] {
+  return analysis.order.flatMap((id) => {
+    const provide = analysis.requirements.get(id) as RequirementAnalysis;
+    const link = provide.condition;
+    if (!link || id !== provideOf(link.id)) return [];
+    const verify = analysis.requirements.get(verifyOf(link.id)) as RequirementAnalysis;
+    const w = conditionWords(provide, analysis, state, reader);
+    const metAt = satisfyingDecisions(verify.decisions).at(-1)?.at ?? verify.waiver?.at;
+    const [status, where] = !provide.applies
+      ? (["withdrawn", `It ${w.withdrawn}.`] as const)
+      : isMet(verify)
+        ? (["met", `It was met on ${formatDate(metAt as Date)}.`] as const)
+        : analysis.ended
+          ? (["ended", "It ended with the case."] as const)
+          : (["open", w.blocks] as const);
+    return [
+      {
+        id: link.id,
+        text: provide.spec.name,
+        requirementId: link.decision.requirementId,
+        owner: whoIsAsked(provide, state, reader),
+        verifier: whoIsAsked(verify, state, reader),
+        blocks: link.blocks,
+        status,
+        sentence: `${w.set} ${where}`,
+      },
+    ];
+  });
 }
 
 /**
@@ -580,13 +664,21 @@ export function blockers(
     }
     for (const r of a.pendingReturns) explain(r.requirementId);
   };
+  /** A Condition stands as whichever of its Requirements is still to be worked (2). */
+  const standsAs = (a: RequirementAnalysis): RequirementAnalysis => {
+    const provide = a.condition && a.status === "blocked" && provideOf(a.condition.id);
+    if (provide) seen.add(provide);
+    return provide ? (analysis.requirements.get(provide) as RequirementAnalysis) : a;
+  };
   const explain = (id: string) => {
     const a = analysis.requirements.get(id);
     if (!a || seen.has(id)) return;
     seen.add(id);
-    const phrase = standing(a);
-    out.push(phrase ? `${a.spec.name} ${phrase}.` : `${capitalize(NO_ONE_ABLE)} ${a.spec.name}.`);
-    dependencies(a);
+    const s = standsAs(a);
+    const phrase = standing(s);
+    const name = waitedName(analysis, id);
+    out.push(phrase ? `${capitalize(name)} ${phrase}.` : `${capitalize(NO_ONE_ABLE)} ${name}.`);
+    dependencies(s);
   };
   for (const m of analysis.normalized.milestones.values()) {
     if (!m.final) continue;
@@ -599,16 +691,15 @@ export function blockers(
         : undefined;
     if (only && !seen.has(only.id)) {
       seen.add(only.id);
-      const veto = only.status === "vetoed" && only.decisions.veto;
-      const which = veto
-        ? `${vetoer(veto, state, reader)} vetoed`
-        : (standing(only) ?? NO_ONE_ABLE);
-      out.push(`${subject} waits for ${only.spec.name}, which ${which}.`);
-      dependencies(only);
+      const s = standsAs(only);
+      const veto = s.status === "vetoed" && s.decisions.veto;
+      const which = veto ? `${vetoer(veto, state, reader)} vetoed` : (standing(s) ?? NO_ONE_ABLE);
+      out.push(`${subject} waits for ${waitedName(analysis, only.id)}, which ${which}.`);
+      dependencies(s);
       continue;
     }
     out.push(
-      `${subject} waits for ${joinNames(status.blockedBy.map((r) => requirementName(analysis, r)))}.`,
+      `${subject} waits for ${joinNames(status.blockedBy.map((r) => waitedName(analysis, r)))}.`,
     );
     for (const r of status.blockedBy) explain(r);
   }

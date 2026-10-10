@@ -1,5 +1,6 @@
 /** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
 import type { Difference, Evaluation } from "@ofrecord/schemas";
+import { provideOf, verifyOf } from "./evaluate/conditions.ts";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
 import { isGone, isPending, isReopenable, isWorkable } from "./status.ts";
 import { canonical, capitalize, joinNames, theMilestone } from "./text.ts";
@@ -190,6 +191,21 @@ function decisionLead(
 }
 
 /**
+ * The Conditions a decision on `requirementId` set (2), "sets the condition Provide the insurance
+ * certificate", and their Requirements, which that already names; the headline says who is asked.
+ */
+function conditionsSet(before: Evaluation, after: Evaluation, requirementId?: string) {
+  const had = new Set((before.conditions ?? []).map((x) => x.id));
+  const set = (after.conditions ?? []).filter(
+    (x) => x.requirementId === requirementId && !had.has(x.id),
+  );
+  return {
+    asks: set.map((x) => `sets the condition ${x.text}`),
+    named: set.flatMap((x) => [provideOf(x.id), verifyOf(x.id)]),
+  };
+}
+
+/**
  * What a command does, as the rest of a sentence its confirmation opens with the act: "satisfies
  * Approval. Waiting on Rowan Reviewer for Legal review.", "ends Case 35 as approved.", "introduces
  * Legal review.", or "changes nothing else." A decision leads with what it does to its own
@@ -201,10 +217,16 @@ export function consequence(before: Evaluation, after: Evaluation, act: CommandA
   const decided = act.requirementId
     ? decisionLead(before, after, act.requirementId, act.outcome)
     : undefined;
-  const named = [...(act.requirementId ? [act.requirementId] : []), ...(decided?.named ?? [])];
+  const set = conditionsSet(before, after, act.requirementId);
+  const named = [
+    ...(act.requirementId ? [act.requirementId] : []),
+    ...(decided?.named ?? []),
+    ...set.named,
+  ];
   const clauses = [
     ...(c.caseReopened ? ["returns it to active"] : []),
     ...(decided ? [decided.lead] : []),
+    ...set.asks,
     ...requirementClauses(c, named, c.opened),
     ...reachedClause(c),
   ];

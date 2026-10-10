@@ -13,7 +13,13 @@ export const enforcements = ["mandatory", "standard", "strict"] as const;
 export type Enforcement = (typeof enforcements)[number];
 /** A Requirement that names no enforcement is standard. */
 export const defaultEnforcement: Enforcement = "standard";
-export const outcomeEffects = ["satisfies", "returns", "rejects", "vetoes"] as const;
+export const outcomeEffects = [
+  "satisfies",
+  "returns",
+  "rejects",
+  "vetoes",
+  "satisfies_with_condition",
+] as const;
 export type OutcomeEffect = (typeof outcomeEffects)[number];
 const impactEffects = ["reconfirm", "keep"] as const;
 export const comparisons = ["<", "<=", ">", ">="] as const;
@@ -122,11 +128,33 @@ const AssignmentPolicy = z.union(
   { error: "Choose a role." },
 );
 
+/**
+ * What a `satisfies_with_condition` Decision creates (docs/process-definition.md, Conditions): the
+ * author sets who provides and who verifies, and what it blocks; `text` is the hint shown before
+ * work starts, and the decider writes the Condition's own text.
+ */
+export const ConditionSpec = z
+  .strictObject({
+    text: z.string().min(1, "Enter a hint."),
+    owner: AssignmentPolicy,
+    requires: z
+      .strictObject({ evidence: z.strictObject({ min: z.int().min(1) }).optional() })
+      .optional(),
+    verifier: AssignmentPolicy,
+    blocks: z.union([
+      z.strictObject({ milestone: z.string().min(1, "Choose a milestone.") }),
+      z.strictObject({ closure: z.literal(true) }),
+    ]),
+  })
+  .meta({ id: "ConditionSpec" });
+export type ConditionSpec = z.infer<typeof ConditionSpec>;
+
 export const Outcome = z
   .strictObject({
     name: z.string().min(1),
     effect: z.enum(outcomeEffects),
     returns: z.array(z.string().min(1)).optional(),
+    condition: ConditionSpec.optional(),
   })
   .meta({ id: "Outcome" });
 export type Outcome = z.infer<typeof Outcome>;

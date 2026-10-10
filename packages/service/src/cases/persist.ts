@@ -292,7 +292,7 @@ async function upsertCaseRequirements(
     status: storedStatus(r.status),
     awaiting: r.status === "needs_reconfirmation",
     origin: r.origin,
-    spec: r.origin === "added" ? (catalog.changedSpec(r.id) ?? null) : null,
+    spec: r.origin === "definition" ? null : (catalog.changedSpec(r.id) ?? null),
     opened_at: result.state.openedAt[r.id] ?? null,
     due_at: r.dueAt ?? null,
   }));

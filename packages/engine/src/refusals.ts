@@ -1,5 +1,5 @@
 import type { Enforcement, Refusal, RequirementStatus } from "@ofrecord/schemas";
-import { count, formatDate, joinNames, lower } from "./text.ts";
+import { capitalize, count, formatDate, joinNames, lower, theMilestone } from "./text.ts";
 
 /** Every reason a command is refused, as a sentence a non-technical admin understands (docs/case-model.md, Commands). */
 export const refusals = {
@@ -89,6 +89,21 @@ export const refusals = {
   rationaleRequired: (outcome: string, requirement: string): Refusal => ({
     code: "rationale-required",
     message: `${outcome} on ${requirement} needs a reason.`,
+  }),
+  /** An Outcome that satisfies with a condition takes the Condition's text, as a reason is required (2). */
+  conditionRequired: (outcome: string, requirement: string): Refusal => ({
+    code: "condition-required",
+    message: `${outcome} on ${requirement} needs a condition.`,
+  }),
+  /** A Condition's text with an Outcome that sets none (2). */
+  conditionUnexpected: (outcome: string, requirement: string): Refusal => ({
+    code: "condition-unexpected",
+    message: `${outcome} on ${requirement} takes no condition.`,
+  }),
+  /** A migration would drop a Milestone an open Condition blocks (2). */
+  conditionBlocksMissing: (milestone: string, condition: string): Refusal => ({
+    code: "condition-blocks-missing",
+    message: `${capitalize(theMilestone(milestone))} is gone from the new version, and the condition ${condition} still blocks it.`,
   }),
   reasonRequired: (verb: string, requirement: string): Refusal => ({
     code: "reason-required",
@@ -196,9 +211,17 @@ export const refusals = {
     code: "reassign-not-allowed",
     message: `${actor} cannot reassign ${requirement}. Only someone who manages assignments can.`,
   }),
-  closeBlocked: (requirements: string[]): Refusal => ({
+  /** What still open holds `close-case`: Requirements added by command, and Conditions blocking closure, by their text (2). */
+  closeBlocked: (requirements: string[], conditions: string[] = []): Refusal => ({
     code: "close-blocked",
-    message: `${joinNames(requirements)} ${requirements.length === 1 ? "was" : "were"} added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
+    message: [
+      requirements.length &&
+        `${joinNames(requirements)} ${requirements.length === 1 ? "was" : "were"} added to this case and must be satisfied, waived, or withdrawn before the case can be closed.`,
+      conditions.length &&
+        `The ${conditions.length === 1 ? "condition" : "conditions"} ${joinNames(conditions)} must be met before the case can be closed.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
   }),
   unknownAttribute: (attribute: string): Refusal => ({
     code: "unknown-attribute",

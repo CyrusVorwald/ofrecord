@@ -2,6 +2,12 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **C5's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C5; [Process definition](docs/process-definition.md), Conditions; [Case model](docs/case-model.md), Evaluation).
+  - The verifier's Requirement is named as process-definition.md says because a Requirement needs a name, the decider writes the only one there is, and planning permission discharges a condition by its own wording; the two read apart in a list without a second field to fill.
+  - The author's hint describes the owner's Requirement, so the Assignment, the notice, and the emailed page show it beside what is asked before work starts (Principle 3).
+  - A Condition met before its Decision is superseded stays met, since what was verified was verified.
+  - Corrects C6's entry: an override supersedes only the veto, which sets no Condition, so it withdraws none.
+
 - **C6's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C6; [Case model](docs/case-model.md), Authority; [Client architecture](docs/client-architecture.md), Settings).
   - A person holds one place on a Requirement, as the delegate or as the Actor acted for, because `atLeast` and `all` ask for that many people, and a delegation that let one person fill two places would be a route to approving alone (Risk 4); SAP's substitutions and Workday's delegations hand over a person's work, never a second voice.
   - A delegation always ends, at most five years after it starts, so none outlives the absence it was made for and the sentence can say until when; five years covers a long leave or a secondment with room, and a longer one is a Role, not a delegation.

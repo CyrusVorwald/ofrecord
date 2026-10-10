@@ -16,36 +16,36 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 2697,
-      "reason": "The development flag writes the development half's calls for prompt work, 2697 lines (+29)"
+      "lines": 2714,
+      "reason": "C5: the emailed decision page's Condition field, posted with no script, with the hint of each Outcome that sets one, 2714 lines (+17)"
     },
     "@ofrecord/db": {
       "lines": 2567,
       "reason": "C6: the delegations table, its policies, grants, revoked-once guard, the delegate index, and migration 0045, 2567 lines (+47)"
     },
     "@ofrecord/engine": {
-      "lines": 6435,
-      "reason": "C6: delegations decided by now in the engine, decide and reconfirm on behalf, one place per person, no-delegation and already-decided, the delegation sentences, 6435 lines (+119)"
+      "lines": 6775,
+      "reason": "C5: Conditions, the satisfies_with_condition decision adding two condition-origin Requirements by the added change, the verifier apart from the owner with a Return, their withdrawal with their Decision or while its Requirement does not apply, the Milestones and close-case they block, the migration that would drop one refused, the conditions sentences, and condition-missing, condition-unused, and the reserved ids, 6775 lines (+340)"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5834,
-      "reason": "C6: delegate, revoke-delegation, list-delegations, on_behalf_of, the delegable kinds, two refusal codes, 5834 lines (+114)"
+      "lines": 5882,
+      "reason": "C5: ConditionSpec on an Outcome, satisfies_with_condition, conditions in the evaluation, condition_text on decide, the condition change fields, and three refusal codes, 5882 lines (+48)"
     },
     "@ofrecord/service": {
-      "lines": 19072,
-      "reason": "C6: the three delegation operations, delegations read at the Case with the delegate's standing, loadCase taking the clock, My work's delegated rows, 19072 lines (+219)"
+      "lines": 19114,
+      "reason": "C5: decide resolves who a Condition asks, persist writes its Requirements, its notice says who set it and the hint, and the Audit package names the Condition created, 19114 lines (+42)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 19296,
-      "reason": "C6: Settings under Your account with Delegations, Decide for and Reconfirm for, For a delegator on My work, one settings map, 19296 lines (+345)"
+      "lines": 19329,
+      "reason": "C5: the decision's Condition field, described by the hint of the Outcome intended and announced at the field, 19329 lines (+33)"
     },
     "tools": {
       "lines": 1085,

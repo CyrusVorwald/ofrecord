@@ -220,5 +220,52 @@
         "by": "01990000-0000-7000-8000-000000000001"
       }
     ]
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "requirementId": "legal-condition-1-provide",
+        "spec": {
+          "id": "legal-condition-1-provide",
+          "name": "Provide the insurance certificate",
+          "kind": "submission",
+          "description": "Name what the vendor must send before the order goes out.",
+          "satisfiedBy": { "any": true },
+          "assignment": { "role": "Requester" },
+          "enforcement": "mandatory"
+        },
+        "origin": "condition",
+        "decisionId": "01990000-0000-7000-8000-0000000000d8",
+        "blocks": { "milestone": "approved" },
+        "sequence": 14,
+        "at": "2026-09-05T10:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000002"
+      },
+      {
+        "kind": "added",
+        "requirementId": "legal-condition-1-verify",
+        "spec": {
+          "id": "legal-condition-1-verify",
+          "name": "Provide the insurance certificate (verification)",
+          "kind": "acknowledgement",
+          "dependsOn": ["legal-condition-1-provide"],
+          "distinctFrom": ["legal-condition-1-provide"],
+          "outcomes": [
+            { "name": "Accept", "effect": "satisfies" },
+            { "name": "Return", "effect": "returns", "returns": ["legal-condition-1-provide"] }
+          ],
+          "satisfiedBy": { "any": true },
+          "assignment": { "role": "Legal" },
+          "enforcement": "mandatory"
+        },
+        "origin": "condition",
+        "decisionId": "01990000-0000-7000-8000-0000000000d8",
+        "blocks": { "milestone": "approved" },
+        "sequence": 14,
+        "at": "2026-09-05T10:00:00.000Z",
+        "by": "01990000-0000-7000-8000-000000000002"
+      }
+    ]
   }
 ]

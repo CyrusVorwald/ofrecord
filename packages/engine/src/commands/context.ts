@@ -35,6 +35,8 @@ export type CommandInput =
       checks?: DecidingCheck[];
       /** The delegator the Actor decides for, who becomes the decider (2). */
       onBehalfOf?: string;
+      /** For an Outcome that satisfies with a condition, the Condition's text (2). */
+      conditionText?: string;
     }
   | { command: "reconfirm"; decisionId: string; reconfirmsDecisionId: string; onBehalfOf?: string }
   | ({ command: "add-evidence"; evidenceId: string } & Omit<EvidenceItem, "id" | "sequence" | "at">)

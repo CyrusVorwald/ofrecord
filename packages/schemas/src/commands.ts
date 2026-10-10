@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { documentName, rowId, written } from "./inputs.ts";
+import { documentName, named, rowId, written } from "./inputs.ts";
 import { ASKS_MAX, CHECK_REASON_MAX, COMMENT_MAX } from "./limits.ts";
 import { checkOverrideReasonKinds } from "./lists.ts";
 import { NewRequirement } from "./process-definition.ts";
@@ -55,6 +55,8 @@ export const Decide = z.object({
   check_overrides: checkOverrides,
   /** The delegator the caller decides for, under a delegation in force (2). */
   on_behalf_of: rowId.optional(),
+  /** For an Outcome that satisfies with a condition, the Condition's text (2). */
+  condition_text: named("condition").optional(),
   /** On a Return, what the requester must fix (A; docs/assisted-submission.md, Return asks). */
   asks: z
     .array(NewReturnAsk)

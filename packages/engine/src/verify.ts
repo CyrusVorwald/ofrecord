@@ -12,6 +12,7 @@ import {
   findCycle,
   graph,
   isRequirementNode,
+  isSatisfying,
   leaves,
   milestoneNode,
   type Node,
@@ -125,7 +126,7 @@ function requirementFindings(
       out.push(findings.nonHumanJudgement(r.name, r.kind, r.id));
     }
   }
-  if (!r.outcomes.some((o) => o.effect === "satisfies"))
+  if (!r.outcomes.some((o) => isSatisfying(o.effect)))
     out.push(findings.neverSatisfies(r.name, r.id));
   for (const o of r.outcomes) {
     if (o.effect !== "returns") continue;
@@ -142,7 +143,11 @@ function requirementFindings(
     }
     seen.add(key);
   }
-  out.push(...deadlineFindings(r, references), ...escalationFindings(r, references));
+  out.push(
+    ...deadlineFindings(r, references),
+    ...escalationFindings(r, references),
+    ...conditionFindings(r, n, references),
+  );
   if ((r.distinctFrom ?? []).includes(r.id)) out.push(findings.sodSelfReference(r.name, r.id));
   if (r.plannableBy?.length && !r.discretionary)
     out.push(findings.plannableNotDiscretionary(r.name, r.id));
@@ -231,14 +236,46 @@ function escalationFindings(r: NormalizedRequirement, references: References): F
     out.push(findings.escalationWithoutDeadline(r.name, r.id));
   if ("all" in r.satisfiedBy) out.push(findings.escalationUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.escalationToSame(r.name, r.id));
-  const known = new Set(references.members.map(memberKey));
-  const named = "role" in to ? [to.role] : to.members;
-  const exists = (x: string) =>
-    "role" in to ? references.roles.includes(x) : known.has(memberKey(x));
-  for (const x of named) if (!exists(x)) out.push(findings.unknownReference(r.name, x, r.id));
-  if (named.length === 0)
+  for (const x of unknownNamed(to, references))
+    out.push(findings.unknownReference(r.name, x, r.id));
+  if (("role" in to ? [to.role] : to.members).length === 0)
     out.push(findings.unsatisfiable(r.name, "its escalation asks no one", r.id));
   return out;
+}
+
+/**
+ * What each Outcome that sets a condition needs (2; docs/process-definition.md, Conditions): a
+ * `condition`, a Milestone it blocks that exists, an owner and a verifier who exist, and a verifier
+ * who is a person.
+ */
+function conditionFindings(
+  r: NormalizedRequirement,
+  n: Normalized,
+  references: References,
+): Finding[] {
+  return r.outcomes.flatMap((o) => {
+    if (o.effect !== "satisfies_with_condition")
+      return o.condition ? [findings.conditionUnused(o.name, r.name, r.id)] : [];
+    const c = o.condition;
+    if (!c) return [findings.conditionMissing(o.name, r.name, r.id)];
+    const miss = (name: string) => findings.unknownReference(r.name, name, r.id);
+    // Phase 3 policies, an agent's or an automation's, reach here only past the schema.
+    const person = "role" in c.verifier || "members" in c.verifier;
+    return [
+      ...("milestone" in c.blocks && !n.milestones.has(c.blocks.milestone)
+        ? [miss(c.blocks.milestone)]
+        : []),
+      ...[c.owner, c.verifier].flatMap((p) => unknownNamed(p, references).map(miss)),
+      ...(person ? [] : [findings.nonHumanVerifier(o.name, r.name, r.id)]),
+    ];
+  });
+}
+
+/** The Role or the Members an assignment policy names that do not exist. */
+function unknownNamed(policy: NormalizedRequirement["assignment"], references: References) {
+  if ("role" in policy) return references.roles.includes(policy.role) ? [] : [policy.role];
+  const known = new Set(references.members.map(memberKey));
+  return ("members" in policy ? policy.members : []).filter((m) => !known.has(memberKey(m)));
 }
 
 /** The other Requirements a separation-of-duties rule names, leaving out itself and unknown ids. */
@@ -365,10 +402,17 @@ const duplicateIdFindings = (lists: Record<string, { id: string }[]>): Finding[]
     ),
   );
 
+/** Each Requirement that takes an id a Condition's Requirements are given (2). */
+const reservedIdFindings = (requirements: Requirement[]): Finding[] =>
+  requirements
+    .filter((r) => /-condition-[1-9]\d*-(provide|verify)$/.test(r.id))
+    .map((r) => findings.reservedId(r.name, r.id));
+
 /** Verification on `check-process` and `save-process-version` (docs/process-definition.md). */
 export function verify(definition: ProcessDefinition, references: References): VerificationReport {
   const n = normalize(definition);
   return report([
+    ...reservedIdFindings(definition.requirements),
     ...duplicateIdFindings({
       requirements: definition.requirements,
       stages: definition.stages ?? [],
@@ -405,6 +449,7 @@ export function verifyRequirement(
     ...requirementFindings(r, n, references),
     ...(cycle?.includes(requirementNode(requirement.id)) ? [cycleFinding(cycle, n)] : []),
     ...checkFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
+    ...reservedIdFindings([requirement]),
     // The definition was verified when saved, so a Check id repeated now is on the added Requirement.
     ...duplicateIdFindings({ checks: checksOf(merged).map((c) => c.check) }),
   ]);

@@ -32,6 +32,8 @@ export interface AssignmentNotice extends Addressed {
      * failure's sentence its addition recorded.
      */
     raised?: string;
+    /** For a Requirement of a Condition (2), its `whyRequired`: who set it, and to the owner the hint. */
+    condition?: string;
     dueAt?: Date;
     overdue?: boolean;
   };
@@ -137,12 +139,13 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
   }
   if (c.requirement.raised && c.kind !== "resent")
     return [c.requirement.raised, ACKNOWLEDGE_FAILURE];
-  return noticeLead(c.kind, {
+  const lead = noticeLead(c.kind, {
     requirement: c.requirement.name,
     caseNumber: c.case.number,
     returned: c.returned,
     escalated: c.escalated,
   });
+  return c.requirement.condition ? [...lead, c.requirement.condition] : lead;
 }
 
 /** A notice's parts in reading order, each plain text. */
