@@ -36,7 +36,7 @@ import { useFocusOn } from "@/lib/focus";
 import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
 import { useSession } from "@/lib/session";
-import { pendingRow, useViewWrites, viewList } from "@/lib/views";
+import { pendingRow, useViewRows, useViewWrites, viewList } from "@/lib/views";
 
 /** How many saved Views show as tabs; the rest, and the current one's neighbours, are under More views. */
 const SAVED_TABS = 3;
@@ -63,7 +63,7 @@ export function ViewsBar({
   const session = useSession();
   const online = useOnline();
   const queryClient = useQueryClient();
-  const rows = useSuspenseQuery(viewList(projectId)).data.items;
+  const rows = useViewRows(useSuspenseQuery(viewList(projectId)).data.items, projectId);
   const offlineId = useId();
   const writes = useViewWrites(projectId, session);
   const [mode, setMode] = useState<"idle" | "naming" | "deleting">("idle");

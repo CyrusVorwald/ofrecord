@@ -72,6 +72,10 @@ export function CommentComposer({
   const write = useWrite<"create-comment", Comment>("create-comment", {
     invalidates: [queryKey],
     patch: { queryKey, items: (rows, input) => [...rows, pendingRow(place, input, actor.id)] },
+    store: {
+      model: "comment",
+      edit: (store, input) => store.insert(pendingRow(place, input, actor.id)),
+    },
   });
   const keep = (value: string) => {
     typed.current = value;

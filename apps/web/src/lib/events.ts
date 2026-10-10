@@ -1,6 +1,7 @@
 import type { EventMessage, EventType } from "@ofrecord/schemas";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { keys } from "./keys";
+import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
 import { auditPackage, packageList } from "./tables";
 
@@ -19,7 +20,12 @@ const byKind: Record<string, (project: Record<string, string>) => QueryKey[]> = 
   attribute: () => [keys.lists("objects"), keys.lists("attributes")],
 };
 
-/** The reads each event makes stale, by the case and Project the message names. */
+/**
+ * The reads each event makes stale, by the case and Project the message names. The client store
+ * keeps the rows it replicates current from the delta (src/lib/replica.ts): a Project's case lists,
+ * My work's assignments, the comments now, and the Views, so no event reads those again; it reads
+ * a list again itself where only the server can say a row joined it.
+ */
 const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "case.command_applied": caseChanged,
   "case.requirement_changed": caseChanged,
@@ -28,8 +34,9 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "case.milestone_lost": caseChanged,
   "case.ended": caseChanged,
   "case.reopened": caseChanged,
-  // A case's row changed outside a command: its title, which My work shows too, or a repair.
-  "case.updated": assignmentChanged,
+  // A case's row changed outside a command: its title, which the store gives My work's rows too,
+  // or a repair.
+  "case.updated": caseChanged,
   "assignment.created": assignmentChanged,
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
@@ -57,10 +64,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
-  // A view's events reach its owner, and the Project while it is or was shared.
-  "view.created": viewsOf,
-  "view.updated": viewsOf,
-  "view.deleted": viewsOf,
+  // A view's events reach its owner, and the Project while it is or was shared; the store holds the
+  // Views.
+  "view.created": () => [],
+  "view.updated": () => [],
+  "view.deleted": () => [],
   "definition.changed": (event) => byKind[String(event.payload.kind)]?.(ofProject(event)) ?? [],
   "audit_package.generated": packagesOf,
   "audit_package.failed": packagesOf,
@@ -89,39 +97,26 @@ function packagesOf(event: Event): QueryKey[] {
   const asked = auditPackage(event.project_id, event.subject_id).queryKey;
   return event.case_id ? [packageList(event.project_id, event.case_id).queryKey, asked] : [asked];
 }
-function viewsOf(event: Event): QueryKey[] {
-  return [keys.lists("views", ofProject(event))];
-}
 function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};
 }
+/** A change to the case: its own reads, and the counts its process's and its record's lists show. */
 function caseChanged(event: Event): QueryKey[] {
-  const lists = ["cases", "processes"].map((table) => keys.lists(table, ofProject(event)));
-  return [...ofCase(event), ...lists, keys.lists("record-cases")];
+  return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.lists("record-cases")];
 }
 /**
- * A comment on a case also changes the unread counts of the Project's case lists and My work; one
- * on a record changes the record's comments and their earlier bodies.
+ * A comment's row, and the unread counts of the case's row and My work's, reach the store; the
+ * cases followed with comments unread, and a comment's earlier bodies, are read again.
  */
 function commentChanged(event: Event): QueryKey[] {
   if (event.case_id)
-    return [
-      keys.case(event.case_id),
-      keys.lists("cases", ofProject(event)),
-      keys.lists("unread-cases"),
-      keys.lists("assignments"),
-    ];
+    return [keys.underCase(event.case_id, "comment-versions"), keys.lists("unread-cases")];
   const record = (event.payload as { record_id?: unknown }).record_id;
-  return typeof record === "string"
-    ? [
-        keys.lists("comments", { record_id: record }),
-        keys.lists("comment-versions", { record_id: record }),
-      ]
-    : [];
+  return typeof record === "string" ? [keys.lists("comment-versions", { record_id: record })] : [];
 }
-/** An assignment's change also reaches every list of Assignments and the sidebar's count. */
+/** An assignment's change also reaches the sidebar's count; the store holds My work's rows. */
 function assignmentChanged(event: Event): QueryKey[] {
-  return [...caseChanged(event), keys.lists("assignments")];
+  return [...caseChanged(event), keys.waitingCount()];
 }
 
 /** The reads a message makes stale; a heartbeat, or a type this tab does not know, makes none. */
@@ -162,6 +157,7 @@ export function subscribeToEvents(
   queryClient: QueryClient,
   onStatus: (status: StreamStatus) => void,
 ): () => void {
+  const { store, sync } = replicaOf(queryClient);
   let source: EventSource | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -210,15 +206,21 @@ export function subscribeToEvents(
       failures = 0;
       onStatus("open");
       if (cursor === undefined) readAgain();
+      // Whatever the store missed while the stream was closed is read as one delta.
+      sync.kick();
     };
     source.onmessage = (message) => {
       listen();
       if (message.lastEventId) cursor = message.lastEventId;
-      markStale(invalidationsFor(JSON.parse(message.data) as EventMessage));
+      const event = JSON.parse(message.data) as EventMessage;
+      if ("sync_id" in event) sync.notify(event.sync_id);
+      markStale(invalidationsFor(event));
     };
     source.addEventListener("reset", (message) => {
       listen();
       cursor = (message as MessageEvent).lastEventId || undefined;
+      sync.reset();
+      store.clear();
       readAgain();
     });
     // The browser reconnects by itself after a dropped connection, but not after a refused one.

@@ -471,6 +471,11 @@ function useSave(queryKey: QueryKey) {
       items: (rows, { comment_id, body }) =>
         rows.map((c) => (c.id === comment_id ? { ...c, body, saving: true as const } : c)),
     },
+    store: {
+      model: "comment",
+      edit: (store, { comment_id, body }) =>
+        store.update(comment_id, (c) => ({ ...c, body, saving: true as const })),
+    },
   });
 }
 

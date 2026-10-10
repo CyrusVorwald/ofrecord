@@ -24,6 +24,7 @@ const named: Record<string, string> = {
   "http://ns.adobe.com": "XMP metadata namespaces PDFium's WebAssembly reads in a file",
   "https://react.dev": "React's error links, written into its messages",
   "https://base-ui.com": "Base UI's error links, written into its messages",
+  "https://tanstack.com": "TanStack DB's error links, written into its messages",
   "https://emscripten.org": "a link in PDFium's loader's message for file URLs",
   "https://github.com": "a comment in PDFium's worker source, and cmdk's in its licence",
   "https://tailwindcss.com": "Tailwind's licence comment",

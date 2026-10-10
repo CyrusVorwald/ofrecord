@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { json } from "../testing/fixtures";
+import { failure, json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
+import { comment } from "../testing/stories";
 import { keys } from "./keys";
+import { hold, replicaOf } from "./replica";
+import { type Comment, commentList } from "./tables";
 import { useWrite } from "./writes";
 
 const read = {
@@ -100,6 +103,77 @@ describe("useWrite", () => {
     });
     expect(queryClient.isMutating()).toBe(0);
     expect(queryClient.getQueryData(cases)).toBe("read again");
+    stop();
+  });
+});
+
+describe("useWrite in the store", () => {
+  const posted = comment(2);
+  const scope = `case:${posted.case_id}`;
+  const listKey = commentList({ case_id: posted.case_id as string }).queryKey;
+  const writeComment = () =>
+    renderHook(
+      () =>
+        useWrite<"create-comment", Comment>("create-comment", {
+          invalidates: [listKey],
+          store: { model: "comment", edit: (store) => store.insert({ ...posted, pending: true }) },
+        }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+  const shown = () => replicaOf(queryClient).store.collections.comment.get(posted.id)?.data;
+  const input = { id: posted.id, case_id: posted.case_id as string, body: "x" };
+
+  it("shows a comment at once, and rolls it back when the server refuses it", async () => {
+    let refuse = () => {};
+    answers();
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => resolve(json(403, failure("not_permitted", "You may not comment here.")));
+        }),
+    );
+    const result = writeComment();
+    let writing: Promise<unknown> = Promise.resolve();
+    act(() => {
+      writing = result.current.mutateAsync(input).catch(() => null);
+    });
+    await vi.waitFor(() => expect(shown()).toMatchObject({ pending: true }));
+    refuse();
+    await act(async () => {
+      await writing;
+    });
+    await vi.waitFor(() => expect(shown()).toBeUndefined());
+  });
+
+  it("keeps the server's own comment once the store has it, without reading the list again", async () => {
+    hold(queryClient, listKey, "comment", [], "10", { scope });
+    answers(
+      json(201, posted, {}, "11"),
+      json(
+        200,
+        {
+          events: [],
+          rows: [{ model: "comment", id: posted.id, data: posted }],
+          tombstones: [],
+          sync_id: "11",
+          has_more: false,
+        },
+        {},
+        "11",
+      ),
+    );
+    const active = new QueryObserver(queryClient, {
+      queryKey: listKey,
+      queryFn: vi.fn(async () => ({ items: [], next_cursor: null, read_through: null })),
+      staleTime: Number.POSITIVE_INFINITY,
+    });
+    queryClient.setQueryData(listKey, { items: [], next_cursor: null, read_through: null });
+    const stop = active.subscribe(() => {});
+    const result = writeComment();
+    await act(() => result.current.mutateAsync(input));
+    await vi.waitFor(() => expect(shown()).toEqual(posted));
+    expect(fetch).toHaveBeenCalledTimes(2);
     stop();
   });
 });

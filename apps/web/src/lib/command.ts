@@ -5,6 +5,8 @@ import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { writeCaseDetail } from "./case";
 import { uuidv7 } from "./ids";
 import { filters, keys } from "./keys";
+import { replicaOf } from "./replica";
+import { ECHO_MS } from "./sync";
 
 // A command, never applied before the server confirms it (docs/client-architecture.md, write paths).
 
@@ -20,6 +22,9 @@ export type Result = Extract<Output<"decide">, { history_id: string | null }>;
 /** How long a request the server still holds is given before it is asked again, once. */
 export const IN_FLIGHT_RETRY_MS = 1000;
 
+/** An applied command's answer, and the change-feed position its change took. */
+type Answered = { result: Result; syncId: string | undefined };
+
 export function useCommand<N extends CommandName>(
   command: N,
   { projectId, caseId }: { projectId: string; caseId?: string },
@@ -32,12 +37,19 @@ export function useCommand<N extends CommandName>(
   const mutation = useMutation({
     // A command sent offline fails at once rather than waiting to replay (ADR 0003).
     networkMode: "always",
-    mutationFn: async (input: Input<N>): Promise<Result> => {
+    mutationFn: async (input: Input<N>): Promise<Answered> => {
       const { expected_version: _version, ...rest } = input as Record<string, unknown>;
       const body = JSON.stringify(rest);
       if (armed.current?.body !== body) armed.current = { key: uuidv7(), body };
       const { key } = armed.current;
-      const send = () => apiFetch(command, input, { idempotencyKey: key }) as Promise<Result>;
+      let syncId: string | undefined;
+      const send = async () => ({
+        result: (await apiFetch(command, input, {
+          idempotencyKey: key,
+          onSyncId: (id) => (syncId = id),
+        })) as Result,
+        syncId,
+      });
       try {
         return await send();
       } catch (error) {
@@ -46,16 +58,23 @@ export function useCommand<N extends CommandName>(
         return send();
       }
     },
-    onSuccess: async (result) => {
+    // Pending until the command's own change reaches the store, so the lists it holds change as
+    // the button stops saying "Sending"; past ECHO_MS, the answer is applied and the lists read.
+    onSuccess: async ({ result, syncId }) => {
       armed.current = null;
       const answered = result.case.id;
       queryClient.removeQueries({ queryKey: keys.casePreviews(answered) });
-      await writeCaseDetail(queryClient, result);
-      for (const list of ["cases", "processes"])
+      const echoed =
+        syncId !== undefined && (await replicaOf(queryClient).sync.settle(syncId, ECHO_MS));
+      await writeCaseDetail(queryClient, result, syncId);
+      const lists = echoed ? ["processes"] : ["cases", "processes"];
+      for (const list of lists)
         void queryClient.invalidateQueries({
           queryKey: keys.lists(list, { project_id: projectId }),
         });
-      void queryClient.invalidateQueries({ queryKey: keys.lists("assignments") });
+      void queryClient.invalidateQueries({
+        queryKey: echoed ? keys.waitingCount() : keys.lists("assignments"),
+      });
       await queryClient.invalidateQueries(filters.caseLists(answered));
     },
     onError: async (error) => {
@@ -76,7 +95,7 @@ export function useCommand<N extends CommandName>(
 
   return {
     /** Resolves to the answer, or to null when the command failed, whose reason is in `error`. */
-    send: (body: Body<N>, options: { expectedVersion?: number } = {}) =>
+    send: (body: Body<N>, options: { expectedVersion?: number } = {}): Promise<Result | null> =>
       mutation
         .mutateAsync({
           ...body,
@@ -86,6 +105,7 @@ export function useCommand<N extends CommandName>(
             ? {}
             : { expected_version: options.expectedVersion }),
         } as Input<N>)
+        .then(({ result }) => result)
         .catch(() => null),
     isPending: mutation.isPending,
     error: mutation.error,

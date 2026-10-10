@@ -5,6 +5,7 @@ import { apiFetch, type Input, type Output } from "./api";
 import { defineCollection } from "./collections";
 import { readInstant } from "./format";
 import { keys } from "./keys";
+import { scopeOf } from "./store";
 
 export type Project = Output<"list-projects">["items"][number];
 export const projectList = defineCollection("projects", "list-projects").listOptions({
@@ -37,8 +38,13 @@ export const grantList = defineCollection("role-grants", "list-role-grants").lis
 export const delegationList = defineCollection("delegations", "list-delegations").listOptions({
   limit: 200,
 });
-export const cases = defineCollection("cases", "list-cases");
-export const views = defineCollection("views", "list-views");
+/** The cases of a Project, replicated: the store keeps each row shown current (The client store). */
+export const cases = defineCollection("cases", "list-cases", { model: "case" });
+/** A Project's Views, read whole and replicated, so a View made elsewhere joins the list. */
+export const views = defineCollection("views", "list-views", {
+  model: "view",
+  scope: ({ project_id }) => `project:${project_id}`,
+});
 export const processes = defineCollection("processes", "list-processes");
 export const processList = (projectId: string) =>
   processes.listOptions({ project_id: projectId, limit: 200 });
@@ -123,17 +129,24 @@ export const recordOptions = (id: string, asOf?: string) =>
 export const recordCases = defineCollection("record-cases", "list-record-cases");
 /** Every value a record and its cases held, with when each held, page by page. */
 export const recordHistory = defineCollection("record-history", "get-record-history");
-const assignments = defineCollection("assignments", "list-assignments");
+const assignments = defineCollection("assignments", "list-assignments", { model: "assignment" });
 /** What comments are on: a case, under whose key its comments sit, or a record. */
 export type CommentSubject = { case_id: string } | { record_id: string };
 /** A subject's comments, replies included, in thread order, every page (200 each), now or as of an instant. */
 export const commentList = (subject: CommentSubject, asOf?: string) =>
-  defineCollection("comments", "list-comments").listOptions({
+  (asOf ? pastComments : comments).listOptions({
     ...subject,
     ...(asOf ? { as_of: asOf } : {}),
     replies: true,
     limit: 200,
   });
+/** The comments now, replicated, so one posted elsewhere joins its subject's list. */
+const comments = defineCollection("comments", "list-comments", {
+  model: "comment",
+  scope: (params) => scopeOf("comment", params),
+});
+/** The comments as they stood at an instant, which no change reaches. */
+const pastComments = defineCollection("comments", "list-comments");
 /**
  * A comment as read, as posted and not yet confirmed (`pending`), or with a new body not yet saved
  * (`saving`).

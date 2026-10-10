@@ -1,5 +1,4 @@
 import type { RequirementEvaluation } from "@ofrecord/schemas";
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { CaseActions } from "@/components/case/case-actions";
@@ -10,7 +9,7 @@ import { closedSearch, closeRequirement } from "@/components/case/requirement-de
 import { LoadError } from "@/components/error-message";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { ApiError } from "@/lib/api";
-import { caseOptions, validateCaseSearch } from "@/lib/case";
+import { caseOptions, useCaseDetail, validateCaseSearch } from "@/lib/case";
 import { processList, useProject } from "@/lib/tables";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
@@ -51,7 +50,7 @@ function CasePage() {
   const project = useProject();
   const { caseId } = Route.useParams();
   const search = Route.useSearch();
-  const { data: detail } = useSuspenseQuery(caseOptions(project.id, caseId));
+  const detail = useCaseDetail(project.id, caseId);
   const requirement = detail.evaluation.requirements.find((r) => r.id === search.requirement);
   return (
     <Page

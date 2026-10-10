@@ -10,8 +10,12 @@ import {
   PROJECT_ID as projectId,
 } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
+import { assignmentRow } from "../testing/stories";
 import { IN_FLIGHT_RETRY_MS, useCommand } from "./command";
 import { keys } from "./keys";
+import { hold, replicaOf } from "./replica";
+import { ECHO_MS } from "./sync";
+import { inbox } from "./tables";
 
 const approve = { requirement_id: "budget", outcome: "Approve" };
 
@@ -263,6 +267,84 @@ describe("useCommand", () => {
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toBe(before);
     respond(json(200, commandResult(caseDetail({ version: 4 }))));
     await settle(sending);
+    expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
+  });
+});
+
+describe("useCommand settles on its echo", () => {
+  const inboxRow = assignmentRow(1, { case_id: caseId });
+  /** My work as read at feed position 10, so the store holds its row and its cursor is 10. */
+  function holdMyWork() {
+    queryClient
+      .getQueryCache()
+      .build(queryClient, inbox as never)
+      .setData({
+        pages: [{ items: [inboxRow], next_cursor: null, total: 1 }],
+        pageParams: [undefined],
+      });
+    hold(queryClient, inbox.queryKey, "assignment", [{ id: inboxRow.id, data: inboxRow }], "10");
+  }
+  const decided = {
+    events: [],
+    rows: [{ model: "assignment", id: inboxRow.id, data: { ...inboxRow, status: "completed" } }],
+    tombstones: [],
+    sync_id: "12",
+    has_more: false,
+  };
+
+  it("stays pending until the store has its change, then leaves My work unread", async () => {
+    holdMyWork();
+    let echo: () => void = () => {};
+    answers(
+      json(200, commandResult(caseDetail({ version: 4 })), {}, "12"),
+      () => new Promise((resolve) => (echo = () => resolve(json(200, decided, {}, "12")))),
+    );
+    const result = command();
+    let answered = false;
+    const sending = start(result).then(() => {
+      answered = true;
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    // The delta after the store's cursor, asked for at once.
+    expect((fetch.mock.calls[1] as unknown as [string])[0]).toBe(
+      "/api/v1/sync/delta?after=10&limit=500",
+    );
+    await tick();
+    expect(answered).toBe(false);
+    expect(replicaOf(queryClient).store.get("assignment", inboxRow.id)?.data?.status).toBe("open");
+    echo();
+    await settle(sending);
+    expect(answered).toBe(true);
+    expect(replicaOf(queryClient).store.get("assignment", inboxRow.id)?.data?.status).toBe(
+      "completed",
+    );
+    // The store moved the row; My work is not read again.
+    expect(invalidated(inbox.queryKey)).toBe(false);
+    expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
+  });
+
+  it("applies the answer and reads the lists again when its change does not arrive in time", async () => {
+    vi.useFakeTimers();
+    holdMyWork();
+    answers(
+      json(200, commandResult(caseDetail({ version: 4 })), {}, "12"),
+      () => new Promise(() => {}),
+    );
+    const result = command();
+    let answered = false;
+    const sending = start(result).then(() => {
+      answered = true;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ECHO_MS - 1);
+    });
+    expect(answered).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      await sending;
+    });
+    expect(answered).toBe(true);
+    expect(invalidated(inbox.queryKey)).toBe(true);
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
   });
 });

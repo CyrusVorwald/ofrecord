@@ -1,4 +1,4 @@
-import type { ViewRow } from "@ofrecord/schemas";
+import type { CaseListItem, ViewRow } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   Command,
@@ -39,10 +39,11 @@ import {
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
+import { useStoredRows } from "@/lib/replica";
 import { apple } from "@/lib/send-keys";
 import { administers, mayDelegate, mayStartCase, useSession } from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
-import { viewList } from "@/lib/views";
+import { useViewRows, viewList } from "@/lib/views";
 
 /**
  * One place the palette goes or one thing it does, found by its label and keywords, with a quieter
@@ -169,7 +170,10 @@ export function CommandPalette({
     },
   }));
   // Read with the shell, so the Views are there when the palette opens.
-  const saved = useQuery({ ...viewList(project?.id ?? ""), enabled: !!project }).data?.items;
+  const saved = useViewRows(
+    useQuery({ ...viewList(project?.id ?? ""), enabled: !!project }).data?.items ?? noViews,
+    project?.id ?? "",
+  );
   // Each opening starts the list afresh, even one during the close's animation.
   const [opening, setOpening] = useState({ open: isOpen, count: 0 });
   if (opening.open !== isOpen)
@@ -207,6 +211,9 @@ export function CommandPalette({
   );
 }
 
+const none: CaseListItem[] = [];
+const noViews: ViewRow[] = [];
+
 /** The field and what it finds, from a fresh start each time the palette opens. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function PaletteList({
@@ -230,8 +237,9 @@ function PaletteList({
     const timer = setTimeout(() => setQ(typed), SEARCH_MS);
     return () => clearTimeout(timer);
   }, [typed]);
+  const search = listInput(project?.id ?? "", { q, limit: 10 });
   const found = useInfiniteQuery({
-    ...cases.infiniteListOptions(listInput(project?.id ?? "", { q, limit: 10 })),
+    ...cases.infiniteListOptions(search),
     enabled: !!project && q !== "",
   });
   const onWork = useMatch({ from: "/_app/work", shouldThrow: false }) !== undefined;
@@ -266,7 +274,9 @@ function PaletteList({
   // Pending covers a search waiting for a connection as well as one on its way.
   const searching = typed !== "" && (typed !== q || found.isPending);
   // Nothing found for an earlier search can be chosen for this one.
-  const rows = searching ? [] : (found.data?.pages[0]?.items ?? []);
+  const rows = useStoredRows("case", (!searching && found.data?.pages[0]?.items) || none, {
+    params: search,
+  }).rows;
   const failed = typed !== "" && !searching && found.error;
   const total = found.data?.pages[0]?.total ?? 0;
 

@@ -13,6 +13,8 @@ export const keys = {
   /** What one case's page reads but its previews: the case and its lists. */
   case: (id: string) => ["case", id] as const,
   caseDetail: (id: string) => ["case", id, "detail"] as const,
+  /** A table's lists under one case, whatever their parameters. */
+  underCase: (id: string, table: string) => ["case", id, table] as const,
   /** A case's dry runs, apart, so a comment or a record's change does not ask them again. */
   casePreviews: (id: string) => ["preview", id] as const,
   casePreview: (id: string, command: string, body: Params) =>

@@ -54,16 +54,13 @@ const projectCases = keys.lists("cases", { project_id: projectId });
 const everyAssignmentList = keys.lists("assignments");
 const projectProcesses = keys.lists("processes", { project_id: projectId });
 const everyRecordsCases = keys.lists("record-cases");
-const caseChanged = [theCase, previews, projectCases, projectProcesses, everyRecordsCases];
-const assignmentChanged = [...caseChanged, everyAssignmentList];
+// The case lists, My work's rows, the comments now, and the Views are the store's, which the delta
+// keeps current (src/lib/replica.ts), so no event reads them again.
+const caseChanged = [theCase, previews, projectProcesses, everyRecordsCases];
+const assignmentChanged = [...caseChanged, keys.waitingCount()];
 const packages = packageList(projectId, caseId).queryKey;
-// A comment also changes the unread counts the case list and My work show.
-const commentChanged = [
-  theCase,
-  projectCases,
-  keys.lists("unread-cases"),
-  keys.lists("assignments"),
-];
+// A comment also changes the cases followed with comments unread, and its earlier bodies.
+const commentChanged = [keys.underCase(caseId, "comment-versions"), keys.lists("unread-cases")];
 
 const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
 
@@ -83,7 +80,7 @@ const expected: Record<
   "case.milestone_lost": caseChanged,
   "case.ended": caseChanged,
   "case.reopened": caseChanged,
-  "case.updated": assignmentChanged,
+  "case.updated": caseChanged,
   "assignment.created": assignmentChanged,
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
@@ -106,9 +103,9 @@ const expected: Record<
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
-  "view.created": [keys.lists("views", { project_id: projectId })],
-  "view.updated": [keys.lists("views", { project_id: projectId })],
-  "view.deleted": [keys.lists("views", { project_id: projectId })],
+  "view.created": [],
+  "view.updated": [],
+  "view.deleted": [],
   "audit_package.generated": [packages, auditPackage(projectId, subject).queryKey],
   "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
@@ -216,41 +213,49 @@ describe("invalidationsFor", () => {
     },
   );
 
-  it("reaches a record's comments and their earlier bodies from a comment on it", () => {
+  it("reaches a record's comments' earlier bodies from a comment on it, and leaves its comments to the store", () => {
     const onRecord = { ...message("comment.updated", false), payload: { record_id: "record-1" } };
     const marked = invalidationsFor(onRecord);
     const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
-    expect(reaches(commentList({ record_id: "record-1" }).queryKey)).toBe(true);
     expect(reaches(commentVersions({ record_id: "record-1" }, "comment-1").queryKey)).toBe(true);
-    expect(reaches(commentList({ record_id: "record-2" }).queryKey)).toBe(false);
+    expect(reaches(commentList({ record_id: "record-1" }).queryKey)).toBe(false);
   });
 
-  /** Another reader's comment, or a record's change, leaves every open confirmation where it is. */
-  it.each([
-    ["comment.created", true],
-    ["record.updated", false],
-  ] as const)("%s reads the case and its lists again, not its previews", (type, scoped) => {
-    const marked = invalidationsFor(message(type, scoped));
+  it("leaves a case's page, its comments, and its previews to the store after a comment", () => {
+    const marked = invalidationsFor(message("comment.created"));
     const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
-    expect(reaches(keys.caseDetail(caseId))).toBe(true);
-    expect(reaches(keys.list("history", { case_id: caseId }, "pages"))).toBe(true);
+    expect(reaches(commentVersions({ case_id: caseId }, "comment-1").queryKey)).toBe(true);
+    expect(reaches(keys.caseDetail(caseId))).toBe(false);
+    expect(reaches(commentList({ case_id: caseId }).queryKey)).toBe(false);
     expect(reaches(keys.casePreview(caseId, "decide", { outcome: "Approve" }))).toBe(false);
-    // A change to the case itself asks them again.
-    const applied = invalidationsFor(message("case.command_applied"));
-    expect(
-      applied.some((key) => partialMatchKey(keys.casePreview(caseId, "decide", {}), key)),
-    ).toBe(true);
   });
+
+  /** A record's change leaves every open confirmation where it is. */
+  it.each([["record.updated", false]] as const)(
+    "%s reads the case and its lists again, not its previews",
+    (type, scoped) => {
+      const marked = invalidationsFor(message(type, scoped));
+      const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+      expect(reaches(keys.caseDetail(caseId))).toBe(true);
+      expect(reaches(keys.list("history", { case_id: caseId }, "pages"))).toBe(true);
+      expect(reaches(keys.casePreview(caseId, "decide", { outcome: "Approve" }))).toBe(false);
+      // A change to the case itself asks them again.
+      const applied = invalidationsFor(message("case.command_applied"));
+      expect(
+        applied.some((key) => partialMatchKey(keys.casePreview(caseId, "decide", {}), key)),
+      ).toBe(true);
+    },
+  );
 
   it("marks nothing for a case it does not name", () => {
     expect(invalidationsFor(message("comment.created", false))).toEqual([]);
   });
 
-  it("reaches My work's comments and the read marker's lists from a comment", () => {
+  it("reaches My work's comments from a comment, and leaves the case lists to the store", () => {
     const marked = invalidationsFor(message("comment.created"));
     const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
     expect(reaches(unreadCases.queryKey)).toBe(true);
-    expect(reaches(keys.list("cases", { project_id: projectId, limit: 50 }, "pages"))).toBe(true);
+    expect(reaches(keys.list("cases", { project_id: projectId, limit: 50 }, "pages"))).toBe(false);
   });
 
   it("marks nothing for a type this tab does not know", () => {
@@ -337,7 +342,6 @@ describe("subscribeToEvents", () => {
     expect(invalidate.mock.calls).toEqual([
       [{ queryKey: theCase }, { cancelRefetch: false }],
       [{ queryKey: previews }, { cancelRefetch: false }],
-      [{ queryKey: projectCases }, { cancelRefetch: false }],
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
       [{ queryKey: everyRecordsCases }, { cancelRefetch: false }],
     ]);

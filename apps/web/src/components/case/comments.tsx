@@ -1,7 +1,12 @@
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { type ComponentProps, lazy, Suspense } from "react";
-import { commentList } from "@/lib/tables";
+import { useStoredRows } from "@/lib/replica";
+import { scopeOf } from "@/lib/store";
+import { type Comment, commentList } from "@/lib/tables";
+
+const none: Comment[] = [];
+
 import type { CommentFeed as Feed } from "./comment-feed";
 
 // The feed's rows and markdown load with the feed, so a page that shows none carries neither.
@@ -18,13 +23,18 @@ export function Comments({
   asOf?: string | undefined;
 }) {
   const comments = useQuery(commentList(feed.place.subject, asOf));
+  // The comments now are the store's, so one posted or changed elsewhere shows at once.
+  const rows = useStoredRows("comment", comments.data?.items ?? none, {
+    scope: scopeOf("comment", feed.place.subject),
+    past: asOf !== undefined,
+  }).rows;
   const loading = <FeedLoading what={feed.history ? "history" : "comments"} />;
   if (!feed.history && !comments.data && !comments.error) return loading;
   return (
     <Suspense fallback={loading}>
       <CommentFeed
         {...feed}
-        comments={comments.data?.items ?? []}
+        comments={rows}
         readThrough={comments.data?.read_through}
         commentsError={comments.error}
       />

@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { AssignmentListSkeleton } from "@/components/assignment-list";
 import { LoadError } from "@/components/error-message";
 import { PageHeader } from "@/components/shell/page-header";
 import { WorkView } from "@/components/work/work-view";
 import { caseOptions } from "@/lib/case";
+import { useStoredRows } from "@/lib/replica";
 import { inbox, unreadCases } from "@/lib/tables";
 import { validateWorkSearch, type WorkSearch } from "@/lib/work";
 
@@ -43,8 +44,12 @@ export const Route = createFileRoute("/_app/work")({
 
 function WorkPage() {
   const work = useSuspenseInfiniteQuery(inbox);
-  const rows = work.data.pages.flatMap((page) => page.items);
-  const total = work.data.pages[0]?.total ?? rows.length;
+  // The store keeps each row current: a decided one leaves at once, wherever it was decided.
+  const { rows, hidden } = useStoredRows(
+    "assignment",
+    useMemo(() => work.data.pages.flatMap((page) => page.items), [work.data]),
+  );
+  const total = (work.data.pages[0]?.total ?? rows.length + hidden) - hidden;
   const unread = useInfiniteQuery(unreadCases);
   const unreadRows = unread.data?.pages.flatMap((page) => page.items) ?? [];
   return (

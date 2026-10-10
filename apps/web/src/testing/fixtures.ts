@@ -73,7 +73,13 @@ export function commandResult(
 }
 
 /** A JSON answer as the API sends it, with the envelope's `meta` beside the output. */
-export function json(status: number, body: unknown, headers: Record<string, string> = {}) {
+export function json(
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+  /** The change-feed position the answer reflects (ADR 0011). */
+  syncId = "1",
+) {
   const withMeta =
     status < 400
       ? {
@@ -83,6 +89,7 @@ export function json(status: number, body: unknown, headers: Record<string, stri
             organization_id: "o",
             channel: "web",
             request_id: "req-1",
+            sync_id: syncId,
           },
         }
       : body;

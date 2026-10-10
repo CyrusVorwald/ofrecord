@@ -31,6 +31,7 @@
     "@embedpdf/plugin-zoom": "catalog:",
     "@ofrecord/schemas": "workspace:*",
     "@ofrecord/ui": "workspace:*",
+    "@tanstack/react-db": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-router-ssr-query": "catalog:",
