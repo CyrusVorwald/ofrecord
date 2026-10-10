@@ -65,9 +65,9 @@ Milestones: Awarded (the five before award), Monitored (the reports and reviews)
 | 9-11 | Prior experience is none; New personnel or systems is yes; Federal monitoring is issues found | moderate | each its own reason, as 200.332(c)(1), (3), (4); a row tests one input, since a row's entries all must hold |
 | otherwise | | low | |
 
-**Single audit follow-up** (Object Audit year; intake Form Audit year). One Case per subrecipient fiscal year, naming the Party, Entity type, Fiscal year end, Federal expenditures, and Assistance listings; Audit accepted, FAC report id, Findings on our subaward, and Repeat finding are set later on the record by a person at Audit review.
+**Single audit follow-up** (Object Audit year; intake Form Audit year). One Case per subrecipient fiscal year, naming the Party, Entity type, Fiscal year end, Federal expenditures, and Assistance listings; Audit accepted, FAC report id, and FAC findings (whether the FAC lists findings on the listings we fund) are set later on the record by a person or by the single audit watch ([Public records plan](public-records-plan.md)); Findings on our subaward and Repeat finding are a person's judgement at Audit review. The Attribute slugs the watch reads are fixed by the template's constants: `party`, `entity_type`, `fiscal_year_end`, `federal_expenditures`, `assistance_listings`, `fac_report_id`, `audit_accepted`, `fac_findings`; on the Subaward, `party`, `period_of_performance_start`, `period_of_performance_end`, `assistance_listings`.
 
-**Audit required** (rule table, `first`, cites 2 CFR 200.501): for-profit, no (200.501(i)); Fiscal year end before 30 September 2025 and Federal expenditures at least 750,000, yes; Fiscal year end on or after 30 September 2025 and Federal expenditures at least 1,000,000, yes; otherwise no. The $1,000,000 threshold reaches fiscal years beginning on or after 1 October 2024 (2025 Compliance Supplement, Part 1, after the August 2024 COFFA memorandum; the Federal Register notice and M-24-11 speak only of awards issued; the research notes), so the first year ends under it are 30 September 2025, 31 December 2025, 31 March 2026, and 30 June 2026; the date row is exact for twelve-month years.
+**Audit required** (rule table, `first`, cites 2 CFR 200.501): for-profit, no (200.501(i)); Federal expenditures not set, yes (until the expenditures are known the clock runs, which is how a year the System started is chased); Fiscal year end before 30 September 2025 and Federal expenditures at least 750,000, yes; Fiscal year end on or after 30 September 2025 and Federal expenditures at least 1,000,000, yes; otherwise no. The $1,000,000 threshold reaches fiscal years beginning on or after 1 October 2024 (2025 Compliance Supplement, Part 1, after the August 2024 COFFA memorandum; the Federal Register notice and M-24-11 speak only of awards issued; the research notes), so the first year ends under it are 30 September 2025, 31 December 2025, 31 March 2026, and 30 June 2026; the date row is exact for twelve-month years.
 
 | Id | Name | Kind, who | Applies, depends | Cites | Deadline, other |
 |---|---|---|---|---|---|
@@ -95,7 +95,7 @@ The 200.512(a) clock: the audit is due 30 days after the auditee receives the au
 | A Subaward reading its subrecipient's latest Audit year (facts across Cases) | Yes | Latest audit, Repeat finding, and Open corrective action are copied by hand onto the Subaward; Audit review's hint says so |
 | A Case citing another Case's Decisions (OPEN_QUESTIONS 25) | Yes, Answered 3 | the management decision letter's Version is added as Evidence toward the Subaward's enforcement or desk review; Versions are shared across Cases |
 | Public records sources, the FAC and SAM.gov | Yes | the grants manager enters Audit accepted from fac.gov and adds the SAM.gov record as a document; `docs/public-records-plan.md` |
-| A Case started each fiscal year | Yes | started by hand from the Party's page, 8 to 12 a year; the public records plan asks whether its adapter may start one |
+| A Case started each fiscal year | Yes | started by hand from the Party's page until the public records plan's P3, where the System starts the next year when the fiscal year ends, behind a Project setting |
 | A Requirement that recurs per period | Yes | four quarterly Requirements authored with fact deadlines; an annual subaward is the common case |
 | A subaward amendment (200.332(b): unavailable information provided when obtained) | Yes | the record is edited and the change is on the timeline; the agreement is not re-approved |
 | A non-intake Form that sets facts, and the web's `set-fact` | Yes | the factors are intake fields saved to the Subaward; reassessment edits them on the record page, which records the change on the Case |
@@ -256,7 +256,7 @@ Each item with what brings it forward:
 - A Subaward reading its subrecipient's latest Audit year comes with facts across Cases, with the same question.
 - A deadline on a Condition comes with this template's first customer asking for the corrective action timetable to be told overdue.
 - A recurring Requirement per period comes with a template needing monthly reports or a multi-year subaward.
-- A Case started each fiscal year by hand comes to an end with the public records plan's adapter; Automations cover the rest.
+- A Case started each fiscal year by hand comes to an end with the public records plan's P3; Automations cover the rest.
 - A subaward amendment that re-runs the agreement and its approval comes with the first customer's modification.
 - Cited Decisions across Cases come when the first customer's binder asks for them (Answered 3).
 - The subrecipient's own submissions come with External Participants and the portal; a monitoring edge comes with the Organization tree.

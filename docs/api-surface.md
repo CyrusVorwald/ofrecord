@@ -217,6 +217,7 @@ Views are of Cases in Phase 1, under `/projects/{project_id}/views`. A View's de
 |---|---|---|
 | `whoami`, `list-members`, `list-actors`, `list-roles`, `list-projects`, `get-project`, `list-role-grants` | 1 | 1 |
 | `create-project`, `update-project`, `archive-project`, `restore-project`, `invite-member`, `remove-member`, `grant-role`, `revoke-role` | 2 | 1 |
+| `update-project-audit-watch` ([Public records plan](public-records-plan.md); `get-project` returns the watch) | 2 | 2 |
 | `get-organization-settings`, `update-organization-settings` | 1 / 2 | A |
 | `list-organizations`, `get-rollup`, `list-shares`, `create-share`, `revoke-share`, `invite-external-participant`, `send-participant-request` | 1 / 1 / 1 / 2 / 2 / 2 / 3 | 2 |
 

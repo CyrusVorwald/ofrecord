@@ -23,6 +23,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 | `organization_settings` | `organization_id` (unique), `checks_ceiling` (`off` \| `advise` \| `require` \| `decide`; no row, or a null `checks_ceiling`, means the shape's default), `profile_ceiling_seen` (the lower of the profile's ceiling and the adapter's that the Organization was last told of, recorded when it is created and then by its System Actor; no row, or null, counts as the current one) | org | A |
 | `organization_edges` | `parent_organization_id`, `child_organization_id`, `kind` (`ownership` \| `monitoring`), `accepted_at`, `revoked_at` | parent | 2 |
 | `projects` | `organization_id`, `name`, `slug`, `next_case_number`, `archived_at` | org | 1 |
+| `project_audit_watches` | `project_id` (unique), `process_id`, `starts_cases` (the System starts a subrecipient's next Audit year when its fiscal year ends; false) | project | 2 |
 | `actors` | `organization_id`, `kind` (`member` \| `external_participant` \| `agent` \| `automation` \| `api_token` \| `system`; `check` is A), `display_name`, `disabled_at` | org | 1 |
 | `members` | `actor_id`, `email`, `idp_issuer`, `idp_subject`, `status` (`invited` \| `active` \| `removed`) | org | 1 |
 | `external_participants` | `actor_id`, `email`, `party_record_id`, `display_name` | org | 2 |
