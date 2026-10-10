@@ -37,7 +37,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Microsoft Graph document source adapter; Drive and Box by demand.
 - Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`; per Process, what the product saved, from the history: time from open to Decision, deadlines met, and time to export an Audit package.
 - Offices and office authority, delegation, vetoes and override, Conditions, rule tables, claim, `reopen-case`.
-- Templates: sub-recipient monitoring under 2 CFR 200, subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
+- Templates: subrecipient monitoring under 2 CFR 200 ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md)), subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
 
 ## Phase 3: automation and AI
 

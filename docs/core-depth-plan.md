@@ -264,7 +264,7 @@ The owner answered on 2026-10-09; `DECISIONS.md` records the reasons.
    The re-evaluation records it with "Budget review is now due on 30 September 2026, not 31 August 2026."
 2. Must `reopen-case` name what it reopens? No.
    A Case ends only when a command makes a final Milestone reached, and work after a reopening uses the commands that exist.
-3. Which Phase 2 template comes first? Sub-recipient monitoring under 2 CFR 200.
+3. Which Phase 2 template comes first? Subrecipient monitoring under 2 CFR 200 ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md)).
    Subcontract and vendor approval and 8(a) compliance follow; offices come forward only if it needs a decision per office.
 
 ## Left
@@ -278,7 +278,7 @@ Each item with what brings it forward:
 - Relationships between Parties stay in Phase 3; today an Object with two `record_reference` Attributes holds one.
 - A second level of escalation comes once a template names two.
 - A time zone per Organization for fact deadlines comes once a customer's deadlines must fall at local midnight; `timestamp` facts once a deadline counts from an instant.
-- The rule-table editor comes once a shipped template carries a table.
+- The rule-table editor comes with the first customer that changes a row of a shipped template's table ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md), Left).
 - Packages across Projects come once a reader holds read-all in several Projects and asks for one.
 - Conditions on the emailed page beyond the text field come once an owner provides a Condition by email.
 - `casesNaming` as a union of its three parts, so `cases` is read by index, comes once a Party's Cases are slow.
