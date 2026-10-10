@@ -1,5 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 
+/** The order each list was last shown in, by where it was shown, for the life of the tab. */
+const orders = new Map<string, { list: string; ids: string[] }>();
+
 /**
  * Rows in the order they were shown, so a list that is read again under the reader does not move:
  * a row the server now puts elsewhere keeps its place, a new row goes before the next row already
@@ -7,7 +10,8 @@ import { useLayoutEffect, useRef } from "react";
  * that moved between two pages is, shows once. Grouped rows stay in their group, the groups in the
  * server's order. `list` names the list; another list (other filters, another order) takes the
  * server's order afresh, once its rows arrive: while `pending`, the rows are still the list shown
- * before, and keep its order.
+ * before, and keep its order. `memory` names the place the list is shown, a history entry: a list
+ * shown again there, as Back shows it, opens in the order it was left in.
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function useSteadyOrder<T extends { id: string }>(
@@ -16,9 +20,14 @@ export function useSteadyOrder<T extends { id: string }>(
   {
     groupOf,
     pending = false,
-  }: { groupOf?: ((row: T) => string) | undefined; pending?: boolean } = {},
+    memory,
+  }: {
+    groupOf?: ((row: T) => string) | undefined;
+    pending?: boolean;
+    memory?: string | undefined;
+  } = {},
 ): T[] {
-  const shown = useRef({ list, ids: [] as string[] });
+  const shown = useRef((memory && orders.get(memory)) || { list, ids: [] as string[] });
   const current = pending ? shown.current.list : list;
   const byId = new Map<string, T>();
   for (const row of rows) if (!byId.has(row.id)) byId.set(row.id, row);
@@ -45,6 +54,7 @@ export function useSteadyOrder<T extends { id: string }>(
   }
   useLayoutEffect(() => {
     shown.current = { list: current, ids: ordered.map((row) => row.id) };
+    if (memory) orders.set(memory, shown.current);
   });
   return ordered;
 }

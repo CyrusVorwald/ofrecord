@@ -77,4 +77,16 @@ describe("a list read again under the reader", () => {
     rerender({ list: rows("b", "c"), key: "two", pending: false });
     expect(ids(result.current)).toEqual(["b", "c"]);
   });
+
+  it("opens in the order it was left in when shown again in the same place", () => {
+    const hook = ({ list, memory }: { list: Row[]; memory: string }) =>
+      useSteadyOrder(list, "cases", { memory });
+    const first = renderHook(hook, { list: rows("a", "b", "c"), memory: "cases@1" });
+    first.rerender({ list: rows("c", "a", "b"), memory: "cases@1" });
+    first.unmount();
+    const back = renderHook(hook, { list: rows("c", "a", "b"), memory: "cases@1" });
+    expect(ids(back.result.current)).toEqual(["a", "b", "c"]);
+    const elsewhere = renderHook(hook, { list: rows("c", "a", "b"), memory: "cases@2" });
+    expect(ids(elsewhere.result.current)).toEqual(["c", "a", "b"]);
+  });
 });

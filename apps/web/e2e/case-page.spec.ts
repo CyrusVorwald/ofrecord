@@ -210,6 +210,26 @@ test("an assignment can be completed with the keyboard alone", async ({
   await expect(page.getByRole("link", { name: /^Approval/ })).toBeFocused();
 });
 
+test("j moves through the requirements from the page as it loads", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Keyboard use is judged on the desktop.");
+  await page.goto(casePage(atApproval.caseId));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const rows = page.locator('a[id^="requirement-"]');
+  await page.keyboard.press("j");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(rows.nth(1)).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(page.getByRole("link", { name: /^Approval/ })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/requirement=approval/);
+});
+
 test("passes an accessibility scan with a requirement open", async ({ page, atApproval }) => {
   await page.goto(casePage(atApproval.caseId, "approval"));
   await confirmed(page, "Approve");

@@ -38,6 +38,8 @@ export function ProjectsPage() {
   const { itemProps } = useListNavigation(
     [...open, ...archived].map((p) => p.slug),
     undefined,
+    false,
+    { primary: true },
   );
   const list = (projects: Project[], label: string) => (
     <ul aria-label={label} className="-mx-3 flex flex-col">
@@ -46,7 +48,7 @@ export function ProjectsPage() {
           <Item
             render={<Link to="/settings/projects/$slug" params={{ slug: p.slug }} />}
             {...itemProps(p.slug)}
-            className="flex-nowrap max-md:min-h-11"
+            className="flex-nowrap data-[active]:bg-muted max-md:min-h-11"
           >
             <span className="min-w-0 truncate font-medium">{p.name}</span>
             <span className="min-w-0 truncate text-muted-foreground max-md:hidden">{p.slug}</span>

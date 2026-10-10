@@ -334,6 +334,34 @@ test("the list and the inbox work with the keyboard alone", async ({
   await expect(page.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
 });
 
+test("j and Enter open a case from the page as it loads, and Back returns to its row", async ({
+  page,
+  person,
+  atApproval,
+  origin,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "Keyboard use is judged on the desktop.");
+  await driveToReviews({
+    requester: (await person("requester")).ctx,
+    marker: `${atApproval.run}b`,
+    baseURL: origin,
+  });
+  await page.goto(`${list}?q=${atApproval.run}`);
+  const rows = page.getByRole("list", { name: "Cases" }).getByRole("link");
+  await expect(rows).toHaveCount(2);
+  // No Tab first: the list takes j from the page.
+  await page.keyboard.press("j");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("j");
+  await expect(rows.nth(1)).toBeFocused();
+  const second = (await rows.nth(1).getAttribute("href")) as string;
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`${second}$`));
+  await page.goBack();
+  await expect(page.locator(`a[href="${second}"]`)).toBeFocused();
+  await expect(page.locator(`a[href="${second}"]`)).toHaveAttribute("data-active", "");
+});
+
 test("the list and the inbox pass an accessibility scan", async ({ page, atApproval }) => {
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto(`${list}?q=${atApproval.run}`);

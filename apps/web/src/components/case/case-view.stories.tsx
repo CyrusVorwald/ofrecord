@@ -658,6 +658,21 @@ export const Keyboard: Story = {
   },
 };
 
+/** From the case's name, where the page lands, j and the arrows move through the requirements. */
+export const JFromTheHeading: Story = {
+  name: "J from the heading",
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }).focus();
+    await userEvent.keyboard("j");
+    const rows = [...document.querySelectorAll<HTMLElement>('a[id^="requirement-"]')];
+    await expect(rows[0]).toHaveFocus();
+    await expect(rows[0]).toHaveAttribute("data-active");
+    await userEvent.keyboard("j");
+    await expect(rows[1]).toHaveFocus();
+  },
+};
+
 export const LinkToARequirementThatIsNotOnTheCase: Story = {
   name: "Link to a requirement that is not on the case",
   parameters: { url: "/?requirement=nothing" },
@@ -1482,6 +1497,23 @@ export const MovingBetweenItems: Story = {
     await region("Second quote");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(canvas.getByRole("link", { name: "Second quote" })).toHaveFocus());
+  },
+};
+
+/** With a document open, j goes to the next document, not to the requirements behind it. */
+export const DocumentKeepsJ: Story = {
+  name: "Document keeps J",
+  parameters: { url: `/?requirement=budget&file=${quote.id}` },
+  args: { detail: threeFiles },
+  globals: wide,
+  beforeEach: withFiles,
+  play: async ({ canvasElement, userEvent }) => {
+    const first = within(await region("Laptop quote"));
+    first.getByRole("heading", { name: "Laptop quote" }).focus();
+    await userEvent.keyboard("j");
+    const next = within(await region("Second quote"));
+    await expect(next.getByRole("heading", { name: "Second quote" })).toHaveFocus();
+    await expect(canvasElement.querySelector("a[data-active]")).toBeNull();
   },
 };
 

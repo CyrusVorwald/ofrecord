@@ -68,6 +68,8 @@ export function MembersPage() {
     listed.map((m) => m.id),
     // Enter goes to the row's first control.
     (id) => document.getElementById(rowId(id))?.querySelector("button")?.focus(),
+    false,
+    { primary: true },
   );
 
   return (
@@ -167,7 +169,12 @@ function MemberRow({
     onDone();
   };
   return (
-    <Item render={<li />} id={rowId(member.id)} {...item} className="gap-1 hover:bg-muted/50">
+    <Item
+      render={<li />}
+      id={rowId(member.id)}
+      {...item}
+      className="gap-1 hover:bg-muted/50 data-[active]:bg-muted"
+    >
       <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 md:basis-0 md:flex-1">
         <span className="font-medium">
           {member.display_name}

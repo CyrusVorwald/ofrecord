@@ -43,6 +43,7 @@ export function RecordList({
     rows.map((r) => r.id),
     (id) => void open(id),
     query.isFetchingNextPage,
+    { primary: true },
   );
   usePaletteGroups(
     useMemo(

@@ -1,32 +1,98 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { recalledCursor, rememberCursor, usePrimaryList } from "@/lib/list-cursor";
+
+export type Step = "next" | "previous" | "first" | "last";
+
+export interface ListNavigationOptions {
+  /** The page's primary list: j and k, and from no control the arrows and Enter, move through it from anywhere on the page, and Back returns to the row it left. */
+  primary?: boolean;
+  /** Called with the row each key moves the cursor to. */
+  onMove?: ((id: string) => void) | undefined;
+}
 
 /**
  * Keyboard movement through a list (product principle 6), as a roving tabindex: the list is one
  * tab stop, arrow keys or j and k move between its items, Home and End go to either end, and Enter
  * opens the item in focus, by `onOpen` or, without it, as the item opens itself (a link). Only the
  * item's own keys count, not those of a control inside it. Items are known by id, so the one in
- * focus stays so when rows above it come or go. Each item spreads `itemProps(id)`.
- * `focusFirstLoaded()`, called as more items are asked for, moves focus to the first item the page
- * brings, wherever it lands; once `loading` has begun and ends without one, the request lapses.
+ * focus stays so when rows above it come or go, and when it goes the row after it takes its place,
+ * else the one before. Each item spreads `itemProps(id)`, which marks the cursor's row
+ * `data-active` once the list is in use. `step` and `openActive` move and open from outside the
+ * list; the first step only puts focus on the cursor's row. `focusFirstLoaded()`, called as more
+ * items are asked for, moves focus to the first item the page brings, wherever it lands; once
+ * `loading` has begun and ends without one, the request lapses.
  */
-export function useListNavigation(ids: string[], onOpen?: (id: string) => void, loading = false) {
+export function useListNavigation(
+  ids: string[],
+  onOpen?: (id: string) => void,
+  loading = false,
+  { primary = false, onMove }: ListNavigationOptions = {},
+) {
   const [active, setActive] = useState<string | undefined>(undefined);
+  const [engaged, setEngaged] = useState(false);
   const items = useRef(new Map<string, HTMLElement>());
-  const current = active !== undefined && ids.includes(active) ? active : ids[0];
+  const before = useRef(ids);
+  const current = cursorIn(ids, active, before.current);
+  useLayoutEffect(() => {
+    before.current = ids;
+    if (current !== active && active !== undefined) setActive(current);
+  });
+  const entry = useHistoryEntry();
 
-  const focus = (id: string) => {
+  const focus = (id: string, options?: FocusOptions) => {
     setActive(id);
-    items.current.get(id)?.focus();
+    setEngaged(true);
+    const element = items.current.get(id);
+    element?.focus(options);
+    if (!options?.preventScroll) element?.scrollIntoView?.({ block: "nearest" });
   };
+  const move = (id: string) => {
+    focus(id);
+    onMove?.(id);
+  };
+  const remember = (id: string) => {
+    const key = primary && entry();
+    if (key) rememberCursor(key, { id, index: ids.indexOf(id) });
+  };
+  useRecall(primary ? entry : undefined, ids, (id) => {
+    setActive(id);
+    setEngaged(true);
+    if (landed()) focus(id, { preventScroll: true });
+  });
+
   const asked = useRef<{ before: Set<string>; began: boolean } | null>(null);
   useEffect(() => {
     const request = asked.current;
     if (!request) return;
     const next = ids.find((id) => !request.before.has(id));
-    if (next !== undefined) focus(next);
+    if (next !== undefined) move(next);
     request.began ||= loading;
     if (next !== undefined || (request.began && !loading)) asked.current = null;
   });
+
+  const step = (to: Step) => {
+    if (current === undefined) return;
+    const stay = !engaged && (to === "next" || to === "previous");
+    const next = stay ? current : ids[stepTo(to, ids.indexOf(current), ids.length)];
+    if (next !== undefined) move(next);
+  };
+  const openActive = () => {
+    if (current === undefined) return;
+    if (!engaged) return step("first");
+    setEngaged(true);
+    if (onOpen) onOpen(current);
+    else items.current.get(current)?.click();
+  };
+  usePrimaryList(
+    primary
+      ? {
+          step,
+          openActive,
+          visible: () => shown(current === undefined ? undefined : items.current.get(current)),
+        }
+      : undefined,
+  );
 
   const itemProps = (id: string) => ({
     ref: (element: HTMLElement | null) => {
@@ -34,7 +100,12 @@ export function useListNavigation(ids: string[], onOpen?: (id: string) => void, 
       else items.current.delete(id);
     },
     tabIndex: id === current ? 0 : -1,
-    onFocus: () => setActive(id),
+    "data-active": engaged && id === current ? "" : undefined,
+    onFocus: () => {
+      setActive(id);
+      setEngaged(true);
+      remember(id);
+    },
     onKeyDown: (event: KeyboardEvent) => {
       if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey)
         return;
@@ -43,7 +114,7 @@ export function useListNavigation(ids: string[], onOpen?: (id: string) => void, 
         // At either end the key still belongs to the list, so the page does not scroll.
         event.preventDefault();
         const next = ids[target];
-        if (next !== undefined) focus(next);
+        if (next !== undefined) move(next);
       } else if (event.key === "Enter" && onOpen) {
         event.preventDefault();
         onOpen(id);
@@ -56,8 +127,32 @@ export function useListNavigation(ids: string[], onOpen?: (id: string) => void, 
     focusFirstLoaded: () => {
       asked.current = { before: new Set(ids), began: false };
     },
+    step,
+    openActive,
+    active: current,
   };
 }
+
+/**
+ * The cursor's row among `ids`: `active` while it is there; when it has gone, the row that followed
+ * it in `before` and is still here, else the one that preceded it, else the first.
+ */
+function cursorIn(ids: string[], active: string | undefined, before: string[]) {
+  if (active === undefined || ids.includes(active)) return active ?? ids[0];
+  const at = before.indexOf(active);
+  const present = (id: string) => ids.includes(id);
+  if (at === -1) return ids[0];
+  return before.slice(at + 1).find(present) ?? before.slice(0, at).findLast(present) ?? ids[0];
+}
+
+/** The index a step goes to from `index` of `length`, held within the list. */
+const stepTo = (to: Step, index: number, length: number) =>
+  ({
+    next: Math.min(index + 1, length - 1),
+    previous: Math.max(index - 1, 0),
+    first: 0,
+    last: length - 1,
+  })[to];
 
 /** Where `key` moves focus from the item at `index` of `length`, beyond either end included. */
 const targetOf = (key: string, index: number, length: number): number | undefined =>
@@ -69,3 +164,41 @@ const targetOf = (key: string, index: number, length: number): number | undefine
     Home: 0,
     End: length - 1,
   })[key];
+
+const shown = (element: HTMLElement | undefined) =>
+  !!element?.checkVisibility?.({ visibilityProperty: true }) && !element.closest("[inert]");
+
+/** Focus is nowhere in particular: on the page's body or its content, where a page lands. */
+const landed = () => {
+  const at = document.activeElement;
+  return !at || at === document.body || at.id === "main";
+};
+
+/** The history entry the page is shown under, read when asked; none outside a router. */
+function useHistoryEntry() {
+  const router = useRouter({ warn: false });
+  return () => router?.history.location.state.__TSR_key;
+}
+
+/**
+ * Once the list has rows, puts the cursor where it was when the reader left this history entry:
+ * on the same row if it is still there, else on the row now at its place. Again a frame later, for
+ * a page whose arrival moved focus after the rows were drawn.
+ */
+function useRecall(
+  entry: (() => string | undefined) | undefined,
+  ids: string[],
+  recall: (id: string) => void,
+) {
+  const pending = useRef(entry !== undefined);
+  useLayoutEffect(() => {
+    if (!(pending.current && entry && ids.length)) return;
+    pending.current = false;
+    const key = entry();
+    const at = key ? recalledCursor(key) : undefined;
+    const id = at && (ids.includes(at.id) ? at.id : ids[Math.min(at.index, ids.length - 1)]);
+    if (id === undefined) return;
+    recall(id);
+    requestAnimationFrame(() => recall(id));
+  });
+}

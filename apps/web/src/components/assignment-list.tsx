@@ -2,7 +2,7 @@ import type { AssignmentListItem, UnreadCaseRow } from "@ofrecord/schemas";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo } from "react";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { usePaletteGroups } from "@/components/shell/command-palette";
@@ -36,7 +36,8 @@ export function AssignmentList({
   comments?: { rows: UnreadCaseRow[]; total: number; more?: Pages };
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
-  const shown = useSteadyOrder(rows, "inbox", { groupOf: overdueFirst });
+  const entry = useLocation({ select: (location) => location.state.__TSR_key });
+  const shown = useSteadyOrder(rows, "inbox", { groupOf: overdueFirst, memory: `inbox@${entry}` });
   const target = (row: AssignmentListItem) =>
     caseTarget(projects, row, { requirement: row.requirement_id });
   const navigate = useNavigate();
@@ -44,6 +45,7 @@ export function AssignmentList({
     [...shown.map((row) => row.id), ...(comments?.rows.map((row) => row.case_id) ?? [])],
     undefined,
     more?.isFetchingNextPage || comments?.more?.isFetchingNextPage,
+    { primary: true },
   );
   usePaletteGroups(
     useMemo(

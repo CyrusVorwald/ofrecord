@@ -100,6 +100,22 @@ test("Ctrl or Cmd with K pressed as the app loads opens the palette", async ({
   await expect(page.getByRole("combobox", { name: "Go to" })).toBeFocused();
 });
 
+test("j in the open palette types into it, and leaves the list behind it alone", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(`/projects/purchasing/cases?q=${atApproval.run}`);
+  await expect(page.getByRole("list", { name: "Cases" }).getByRole("link")).toHaveCount(1);
+  const field = await openPalette(page);
+  await field.press("j");
+  await field.press("k");
+  await expect(field).toHaveValue("jk");
+  await expect(field).toBeFocused();
+  await expect(
+    page.getByRole("list", { name: "Cases", includeHidden: true }).locator("[data-active]"),
+  ).toHaveCount(0);
+});
+
 test("the open palette passes an accessibility scan", async ({ page, atApproval }) => {
   await page.goto(casePage(atApproval.caseId));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);

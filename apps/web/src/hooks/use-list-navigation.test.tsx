@@ -107,4 +107,57 @@ describe("moving through a list by keyboard", () => {
     rerender({ ids: ["a", "b"], loading: false });
     expect(b.focus).toHaveBeenCalledOnce();
   });
+
+  it("gives the cursor to the row after one that goes, else the one before", () => {
+    const { press, stop, rerender } = list(["a", "b", "c"]);
+    press("a", "j");
+    expect(stop()).toBe("b");
+    rerender({ ids: ["a", "c"] });
+    expect(stop()).toBe("c");
+    rerender({ ids: ["a"] });
+    expect(stop()).toBe("a");
+  });
+
+  it("puts the first step on the cursor's row, and moves from the second", () => {
+    const onMove = vi.fn();
+    const { result } = renderHook(
+      ({ ids }: { ids: string[] }) => useListNavigation(ids, undefined, false, { onMove }),
+      { ids: ["a", "b", "c"] },
+    );
+    act(() => result.current.step("next"));
+    expect(result.current.active).toBe("a");
+    expect(onMove).toHaveBeenLastCalledWith("a");
+    act(() => result.current.step("next"));
+    expect(result.current.active).toBe("b");
+    act(() => result.current.step("last"));
+    act(() => result.current.step("next"));
+    expect(result.current.active).toBe("c");
+    act(() => result.current.step("first"));
+    expect(onMove).toHaveBeenLastCalledWith("a");
+  });
+
+  it("marks the cursor's row only once the list is in use", () => {
+    const { result } = list(["a", "b"]);
+    expect(result.current.itemProps("a")["data-active"]).toBeUndefined();
+    act(() => result.current.itemProps("b").onFocus());
+    expect(result.current.itemProps("b")["data-active"]).toBe("");
+    expect(result.current.itemProps("a")["data-active"]).toBeUndefined();
+  });
+
+  it("opens the cursor's row once the list is in use, as the row opens itself without onOpen", () => {
+    const { result, onOpen } = list(["a", "b"]);
+    act(() => result.current.openActive());
+    expect(onOpen).not.toHaveBeenCalled();
+    act(() => result.current.step("next"));
+    act(() => result.current.openActive());
+    expect(onOpen).toHaveBeenCalledWith("b");
+
+    const link = renderHook(() => useListNavigation(["a"]), undefined);
+    const a = document.createElement("a");
+    a.click = vi.fn();
+    link.result.current.itemProps("a").ref(a);
+    act(() => link.result.current.step("next"));
+    act(() => link.result.current.openActive());
+    expect(a.click).toHaveBeenCalledOnce();
+  });
 });

@@ -1,6 +1,7 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import type { caseGroups } from "@ofrecord/schemas/lists";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
+import { useLocation } from "@tanstack/react-router";
 import { Fragment } from "react";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
@@ -40,14 +41,17 @@ export function CaseList({
   more?: Pages | undefined;
 }) {
   const groupOf = groupKeys[group];
+  const entry = useLocation({ select: (location) => location.state.__TSR_key });
   const shown = useSteadyOrder(rows, list, {
     groupOf: group === "none" ? undefined : groupOf,
     pending,
+    memory: `cases@${entry}`,
   });
   const { itemProps, focusFirstLoaded } = useListNavigation(
     shown.map((row) => row.id),
     undefined,
     more?.isFetchingNextPage,
+    { primary: true },
   );
   const showProcess = group !== "process" && new Set(rows.map((row) => row.process_id)).size > 1;
   const sections: { key: string; rows: CaseListItem[] }[] = [];
