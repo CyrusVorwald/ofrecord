@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AddEvidence, AddRequirement, commandBodies, Decide } from "./commands.ts";
+import { delegate } from "./contracts/assignments.ts";
 import {
   closeCase,
   decide as decideContract,
@@ -239,5 +240,22 @@ describe("a command's body", () => {
       "Only a person can submit past a check.",
       "Only a person can do this.",
     ]);
+  });
+
+  it("says what each field wants in its own words, absent or of the wrong type", () => {
+    const bodies = { ...commandBodies, delegate: delegate.input };
+    const said = Object.entries(bodies).flatMap(([command, body]) =>
+      [
+        {},
+        ...Object.keys(body.shape).flatMap((key) => [5, "x", true, [5]].map((v) => ({ [key]: v }))),
+      ]
+        .flatMap((tried) => body.safeParse(tried).error?.issues ?? [])
+        .map((i) => `${command} ${i.path.join(".")}: ${i.message}`),
+    );
+    expect(said.filter((s) => /Invalid|expected|Enter a value/.test(s))).toEqual([]);
+    expect(said).toContain("override-veto reason: Enter a reason.");
+    expect(said).toContain("reopen-case reason: Enter a reason.");
+    expect(said).toContain("delegate starts_at: Enter a date and time.");
+    expect(said).toContain("delegate requirement_kinds.0: Choose review, approval, or submission.");
   });
 });

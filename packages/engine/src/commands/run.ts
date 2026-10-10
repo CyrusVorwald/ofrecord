@@ -11,6 +11,7 @@ import type {
   Refusal,
   RequirementStatus,
 } from "@ofrecord/schemas";
+import { sameInstant } from "../dates.ts";
 import { difference } from "../difference.ts";
 import { render } from "../evaluate/index.ts";
 import { analyze, type CaseAnalysis, type RequirementAnalysis } from "../evaluate/requirements.ts";
@@ -101,7 +102,6 @@ interface Timer {
 }
 
 type Deadline = Pick<RequirementAnalysis, "dueAt" | "dueOn">;
-const sameInstant = (x?: Date, y?: Date) => x?.getTime() === y?.getTime();
 const deadlineDetail = (d: Deadline | undefined) => ({
   due_at: d?.dueAt?.toISOString() ?? null,
   ...(d?.dueOn ? { due_on: d.dueOn } : {}),
@@ -240,11 +240,10 @@ const finalReached = (analysis: CaseAnalysis) =>
     (m) => m.final && analysis.milestones.get(m.id)?.reached,
   );
 
-/** A final Milestone reached and nothing open, blocked, or awaiting reconfirmation; an ended Case is settled. */
+/** A final Milestone reached and nothing open, blocked, or awaiting reconfirmation. */
 const settled = (analysis: CaseAnalysis): boolean =>
-  analysis.ended !== undefined ||
-  (finalReached(analysis).length > 0 &&
-    ![...analysis.requirements.values()].some((r) => isWorkable(r.status)));
+  finalReached(analysis).length > 0 &&
+  ![...analysis.requirements.values()].some((r) => isWorkable(r.status));
 
 /**
  * The end of a Case, recorded by the command that caused it: an explicit close, a rejection, a
@@ -287,7 +286,7 @@ const asEnded = (change: Change & { kind: "ended" }): Ended => ({
 /** The evaluation, for `reader` when given, and the desired Assignments of a state. */
 const projectionSet = (analysis: CaseAnalysis, state: CaseState, now: Date, reader?: string) => ({
   evaluation: render(analysis, state, now, undefined, reader),
-  assignments: assignments(analysis, state),
+  assignments: assignments(analysis),
 });
 
 /** The before-and-after columns of a history row. */
@@ -419,7 +418,7 @@ interface StartInput {
   policies: PolicyVersion[];
   eligibility: Record<string, string[]>;
   plannable: Record<string, string[]>;
-  escalationEligibility?: Record<string, string[]>;
+  escalationEligibility: Record<string, string[]>;
   names: Names;
 }
 
@@ -459,7 +458,8 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     policies: input.policies,
     eligibility: input.eligibility,
     plannable: input.plannable,
-    ...(input.escalationEligibility ? { escalationEligibility: input.escalationEligibility } : {}),
+    escalationEligibility: input.escalationEligibility,
+    delegations: [],
     names: input.names,
     lastSequence: 1,
   };

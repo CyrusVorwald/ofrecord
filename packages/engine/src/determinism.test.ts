@@ -28,6 +28,7 @@ function play(definition: ProcessDefinition, facts: Record<string, number>, comm
       policies: base.policies,
       eligibility: base.eligibility,
       plannable: base.plannable,
+      escalationEligibility: base.escalationEligibility,
       names: base.names,
     },
     actors.ana,

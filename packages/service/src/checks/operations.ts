@@ -29,7 +29,7 @@ import { getCheckAccuracy, provingChecks } from "./accuracy.ts";
 import { candidates, planSuggestions, refuseUnasked, reopenedBy } from "./asks.ts";
 import { checksCeilingInForce } from "./ceiling.ts";
 import { planRuns } from "./inputs.ts";
-import { type Asking, ask, inForce, type NewRun } from "./run.ts";
+import { type Asking, ask, type NewRun, settingInForce } from "./run.ts";
 import { sampleRate } from "./sample.ts";
 import type { Planned } from "./sources.ts";
 import {
@@ -73,7 +73,7 @@ export async function newestRun(
     sql`SELECT id FROM check_runs
          WHERE project_id = ${planned.projectId} AND check_id = ${planned.check.id}
            AND process_version_id = ${planned.processVersionId} AND input_hash = ${planned.inputHash}
-           AND setting_in_force = ${inForce(planned, ceiling)}
+           AND setting_in_force = ${settingInForce(planned, ceiling)}
            AND ((case_id IS NULL AND created_by_actor_id = ${actorId}) OR case_id = ${planned.caseId}::uuid)
            ${description && !planned.decided ? sql`AND adapter = ${description.adapter} AND model_version = ${description.model.version} AND result IN ('clear', 'concern', 'unsure')` : sql``}
          ORDER BY id DESC LIMIT 1`,

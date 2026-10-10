@@ -129,14 +129,12 @@ const through = (channel: string): string => channels[channel] ?? ` through ${ch
 const requirement = (names: HistoryNames, id: string | null): string =>
   id === null ? "a requirement" : nameOrId(names.requirements, id);
 
-/** Who acted, opening the sentence: "Sam Lee", "Lee Park on behalf of Sam Lee", or "You". */
-function who(entry: HistorySentenceEntry, names: HistoryNames, reader?: string): string {
-  const actor = actorName(names.actors, entry.actor_id, reader);
-  const behalf =
-    entry.on_behalf_of_actor_id && entry.on_behalf_of_actor_id !== entry.actor_id
-      ? ` on behalf of ${actorName(names.actors, entry.on_behalf_of_actor_id, reader)}`
-      : "";
-  return capitalize(`${actor}${behalf}`);
+/** Whom the Actor acted for, after the act: " for Sam Lee", " for you"; empty for themselves. */
+function forWhom(entry: HistorySentenceEntry, names: HistoryNames, reader?: string): string {
+  const behalf = entry.on_behalf_of_actor_id;
+  return behalf && behalf !== entry.actor_id
+    ? ` for ${actorName(names.actors, behalf, reader)}`
+    : "";
 }
 
 /**
@@ -144,8 +142,10 @@ function who(entry: HistorySentenceEntry, names: HistoryNames, reader?: string):
  * Approve with conditions on Legal review: Provide the insurance certificate. Looks fine otherwise."
  */
 const withReason = (entry: HistorySentenceEntry): string => {
-  const set = entry.detail.changes.find((c) => c.kind === "added" && c.origin === "condition");
-  const said = [set?.kind === "added" && set.spec?.name, entry.reason?.trim()].filter(Boolean);
+  const [set] = entry.detail.changes.flatMap((c) =>
+    c.kind === "added" && c.origin === "condition" ? [c.spec?.name] : [],
+  );
+  const said = [set, entry.reason?.trim()].filter(Boolean);
   return said.length ? `: ${said.map((x) => stop(x as string)).join(" ")}` : "";
 };
 
@@ -221,7 +221,8 @@ function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: stri
       : "The requirements were rechecked after a change to the record";
   }
   const act = acts[entry.command](entry, names, reader);
-  return `${who(entry, names, reader)} ${act}${through(entry.channel)}${withReason(entry)}`;
+  const who = capitalize(actorName(names.actors, entry.actor_id, reader));
+  return `${who} ${act}${forWhom(entry, names, reader)}${through(entry.channel)}${withReason(entry)}`;
 }
 
 const ended: Record<FinalState, string> = {

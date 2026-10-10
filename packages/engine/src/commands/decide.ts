@@ -1,4 +1,4 @@
-import type { Refusal } from "@ofrecord/schemas";
+import type { ConditionSpec, Refusal, Requirement } from "@ofrecord/schemas";
 import { checkDecidedSentence } from "../check-sentences.ts";
 import { isSatisfying, needsRationale } from "../definition.ts";
 import { checkOutcome, decideRefusal, decisionAuthority } from "../evaluate/actions.ts";
@@ -6,9 +6,9 @@ import { conditionRequirements } from "../evaluate/conditions.ts";
 import { currentOf } from "../evaluate/decisions.ts";
 import { actorName, requirementName, waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
-import type { RequirementAnalysis } from "../evaluate/requirements.ts";
+import { type RequirementAnalysis, requirementSpecOf } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
-import type { Change, Decision } from "../state.ts";
+import type { CaseState, Change, Decision } from "../state.ts";
 import { isDecidable } from "../status.ts";
 import {
   type Context,
@@ -22,7 +22,7 @@ import {
 
 /** The Policy versions in force today for what the Requirement cites; every Decision records them. */
 const citedVersionIds = (ctx: Context, a: RequirementAnalysis): string[] =>
-  policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).inForce.map((p) => p.versionId);
+  policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).versions.map((p) => p.versionId);
 
 /** Why a Requirement takes no Decision now, whoever asks; `decide` and `reconfirm` both start here. */
 function gate(ctx: Context, a: RequirementAnalysis, verb: string): Refusal | null {
@@ -71,20 +71,38 @@ function conditionChanges(
   decision: Decision,
   outcome: RequirementAnalysis["spec"]["outcomes"][number],
 ): Change[] {
-  if (outcome.effect !== "satisfies_with_condition" || !outcome.condition) return [];
-  const { blocks } = outcome.condition;
-  const text = (ctx.input.conditionText as string).trim();
-  return conditionRequirements(ctx.state, decision.requirementId, outcome.condition, text).map(
-    (spec) => ({
-      kind: "added",
-      requirementId: spec.id,
-      spec,
-      origin: "condition",
-      decisionId: decision.id,
-      blocks,
-      ...stamp(ctx),
-    }),
-  );
+  const blocks = outcome.condition?.blocks as ConditionSpec["blocks"];
+  const { state, input } = ctx;
+  return conditionRequirementsOf(
+    state,
+    decision.requirementId,
+    outcome.name,
+    input.conditionText,
+  ).map((spec) => ({
+    kind: "added",
+    requirementId: spec.id,
+    spec,
+    origin: "condition",
+    decisionId: decision.id,
+    blocks,
+    ...stamp(ctx),
+  }));
+}
+
+/**
+ * The Requirements a decision choosing `outcome` on `requirementId` with `text` would set as its
+ * Condition (2), none for an Outcome that sets none: the service resolves who they ask before the
+ * command runs, as it does for a Requirement written inline.
+ */
+export function conditionRequirementsOf(
+  state: CaseState,
+  requirementId: string,
+  outcome: string,
+  text: string | undefined,
+): Requirement[] {
+  const o = requirementSpecOf(state)(requirementId)?.outcomes.find((x) => x.name === outcome);
+  if (o?.effect !== "satisfies_with_condition" || !o.condition || !text?.trim()) return [];
+  return conditionRequirements(state, requirementId, o.condition, text.trim());
 }
 
 export const decide: Handler<Input<"decide">> = {

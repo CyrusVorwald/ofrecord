@@ -195,7 +195,6 @@ describe("how the engine writes", () => {
       findings.duplicateId("requirements", "r"),
       findings.reservedId(r.name, "r-condition-1-provide"),
       findings.conditionMissing(name.outcome, r.name, "r"),
-      findings.nonHumanVerifier(name.outcome, r.name, "r"),
       findings.conditionUnused(name.outcome, r.name, "r"),
       findings.testTypeMismatch(r.name, name.attribute, "text", "r"),
       findings.ruleOverlap(name.other, 1, 2, false),
@@ -241,9 +240,9 @@ describe("how the engine writes", () => {
       findings.checkReads(onR, `${name.field}, quote, and the reviewer's reason`),
     ];
     // unknown-reference has a second form, for a stage's Completes at, check-expects-unknown one
-    // for too few choices, duplicate-id one for a reserved id, and non-human-judgement one for a
-    // condition's verifier; one factory writes rule-overlap and rule-conflict.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 3);
+    // for too few choices, and duplicate-id one for a reserved id; one factory writes rule-overlap
+    // and rule-conflict.
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 2);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
       rendered.map((f) => [
@@ -277,7 +276,6 @@ describe("how the engine writes", () => {
       ["duplicate-id", "blocking", [], [], []],
       ["duplicate-id", "blocking", [], [], []],
       ["condition-missing", "blocking", ["r"], [], []],
-      ["non-human-judgement", "blocking", ["r"], [], []],
       ["condition-unused", "warning", ["r"], [], []],
       ["test-type-mismatch", "blocking", ["r"], [], []],
       ["rule-overlap", "blocking", [], [], []],
@@ -696,8 +694,7 @@ describe("how the engine writes", () => {
       refusals.notVetoed(r),
       refusals.claimShared(r),
       refusals.alreadyAssigned(r, [name.actor]),
-      refusals.notOnlyAsked(name.actor, r),
-      refusals.notClaimed(r),
+      refusals.notClaimed(name.actor, r),
       refusals.alreadyPresent(r),
       refusals.requirementUnnamed(),
       refusals.notDiscretionary("vendor-record-review"),
@@ -707,8 +704,8 @@ describe("how the engine writes", () => {
       refusals.reassignNoOne(r),
       refusals.reassignAll(r),
       refusals.reassignNotAllowed(name.actor, r),
-      refusals.closeBlocked([r]),
-      refusals.closeBlocked([r, name.other]),
+      refusals.closeBlocked([r], []),
+      refusals.closeBlocked([r, name.other], []),
       refusals.closeBlocked([], [name.other]),
       refusals.closeBlocked([r], [name.other, name.field]),
       refusals.unknownAttribute(name.attribute),
@@ -728,9 +725,8 @@ describe("how the engine writes", () => {
       refusals.checkHeld(2),
       refusals.checkStale(),
     ];
-    // not-eligible has a second sentence, for the Check Actor where no check may decide, and
-    // not-claimed one for whoever is not the only person asked.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 2);
+    // not-eligible has a second sentence, for the Check Actor where no check may decide.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 1);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -807,11 +803,7 @@ describe("how the engine writes", () => {
       ["not-vetoed", `${r} has no veto to override.`],
       ["claim-shared", `${r} cannot be taken because it needs more than one person's decision.`],
       ["already-assigned", `${r} is already waiting on ${name.actor}.`],
-      [
-        "not-claimed",
-        `${name.actor} is not the only person asked on ${r}, so there is nothing to release.`,
-      ],
-      ["not-claimed", `You did not take ${r}, so there is nothing to release.`],
+      ["not-claimed", `${name.actor} did not take ${r}, so there is nothing to release.`],
       ["already-present", `${r} is already on this case.`],
       ["requirement-unnamed", "Name the requirement to add."],
       [
@@ -2108,7 +2100,7 @@ describe("how the engine writes", () => {
       `Overriding the veto on Legal review ${consequence(single, before, { caseName: "Case 4", requirementId: "legal" })}`,
       evaluate(
         caseWith({
-          reassignments: [{ ...reassignment(2, "legal", ["lee"]), claimed: true }],
+          reassignments: [{ ...reassignment(2, "legal", ["lee"]), byClaim: true }],
           lastSequence: 2,
         }),
         at(4),
@@ -2239,14 +2231,14 @@ describe("how the engine writes", () => {
     expect(sentences).toEqual([
       `${name.actor} delegated reviews to you until 9 May 2026.`,
       `Lee Park holds no delegation from ${name.actor} for Budget review.`,
-      `Lee Park on behalf of ${name.actor} chose Approve on 1 May 2026.`,
+      `Lee Park chose Approve for ${name.actor} on 1 May 2026.`,
       `${name.actor} delegated reviews and approvals to Lee Park until 9 May 2026.`,
       "You delegated reviews and approvals to Lee Park until 9 May 2026.",
       `${name.actor}'s reviews and approvals were delegated to Lee Park by Kim Chen until 9 May 2026.`,
       `${name.actor} delegated reviews and approvals to Lee Park from 3 May 2026 until 9 May 2026.`,
       `${name.actor}'s delegation of reviews and approvals to you ended on 9 May 2026.`,
       "Your delegation of reviews and approvals to Lee Park was revoked on 5 May 2026.",
-      `Lee Park on behalf of ${name.actor} chose ${name.outcome} on ${name.requirement}.`,
+      `Lee Park chose ${name.outcome} on ${name.requirement} for ${name.actor}.`,
     ]);
     expectWritten(sentences, [...sampleNames, "Budget review", "Lee Park", "Kim Chen", "Approve"]);
   });
@@ -2412,7 +2404,7 @@ describe("how the engine writes", () => {
       `${name.field} is withdrawn while Legal review does not apply.`,
       `${setThis} It ended with the case.`,
       "The Reviewed milestone has been reached.",
-      `The Approved milestone waits for the condition ${name.field}.`,
+      `The Approved milestone waits for the condition ${name.field}, which is waiting on Sam Lee.`,
       `The Approved milestone waits for the condition ${name.field}, which is waiting on Sam Lee.`,
       `${name.outcome} satisfies Legal review, sets the condition ${name.field}, opens Approval, and reaches the Reviewed milestone. Waiting on Kim Chen for Approval and on Sam Lee for ${name.field}.`,
       `${name.actor} chose ${name.outcome} on ${name.requirement} by email: ${name.field}. Looks fine otherwise.`,

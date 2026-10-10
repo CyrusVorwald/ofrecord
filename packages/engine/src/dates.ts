@@ -7,6 +7,9 @@
 
 export const DAY_MS = 86_400_000;
 
+/** Whether two instants, either perhaps absent, are the same. */
+export const sameInstant = (x?: Date, y?: Date): boolean => x?.getTime() === y?.getTime();
+
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** The day a `date` fact holds, at midnight UTC; undefined for anything that is not a real day. */

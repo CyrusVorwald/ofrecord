@@ -34,34 +34,43 @@ export const delegationStands = (instant: Date): SQL => {
 export const uuid = (id: string): SQL => sql`${id}::uuid`;
 
 /**
- * Whether open Assignment `a` of Case `c` waits on the Actor: it names them, or its pool asks them by the rule
- * eligibility uses and does not bar them (separation of duties, or already decided). One predicate
- * for `list-assignments` with `mine`, `list-cases` by assignee, `list-unread-cases` unassigned, and
- * the delegator a delegate decides for, so the inbox, the Case list, and the unread list agree.
+ * Whether open Assignment `a` (or the one aliased `as`) of Case `c` waits on the Actor: it names
+ * them, or its pool asks them by the rule eligibility uses and does not bar them (separation of
+ * duties, or already decided). One predicate for `list-assignments` with `mine`, `list-cases` by
+ * assignee, `list-unread-cases` unassigned, and the delegator a delegate decides for, so the inbox,
+ * the Case list, and the unread list agree.
  */
-export const waitingOn = (actor: SQL): SQL =>
-  sql`(a.assignee_actor_id = ${actor} OR (a.assignee_actor_id IS NULL AND a.status = 'open'
-        AND NOT (${actor} = ANY(a.barred_actor_ids))
-        AND ${poolAsks(actor, sql`a.assignee_role`, sql`a.project_id`, sql`c.created_by_actor_id`)}))`;
+export const waitingOn = (actor: SQL, as = sql.raw("a")): SQL =>
+  sql`(${as}.assignee_actor_id = ${actor} OR (${as}.assignee_actor_id IS NULL AND ${as}.status = 'open'
+        AND NOT (${actor} = ANY(${as}.barred_actor_ids))
+        AND ${poolAsks(actor, sql`${as}.assignee_role`, sql`${as}.project_id`, sql`c.created_by_actor_id`)}))`;
 
 /**
- * The delegator open Assignment `a` of Case `c`, Requirement `cr`, waits on, whose delegation to
- * the Actor is in force at `now` for its kind (2), the first by id when several; else null. The
- * SQL twin of the engine's `delegatorsOf`, which the two change together with.
+ * The delegator open Assignment `a` (or `as`) of Case `c`, Requirement `cr`, waits on, whose
+ * delegation to the Actor is in force at `now` for its kind (2), the first by id when several; else
+ * null. The SQL twin of the engine's `delegatorsOf`, which the two change together with.
  */
-export const delegatorOf = (actorId: string, now: Date): SQL =>
+export const delegatorOf = (actorId: string, now: Date, as = sql.raw("a")): SQL =>
   sql`(SELECT d.from_actor_id FROM delegations d
-        WHERE d.to_actor_id = ${uuid(actorId)} AND d.project_id = a.project_id AND cr.kind = ANY(d.requirement_kinds)
+        WHERE d.to_actor_id = ${uuid(actorId)} AND d.project_id = ${as}.project_id AND cr.kind = ANY(d.requirement_kinds)
           AND d.starts_at <= ${now} AND ${delegationStands(now)}
-          AND NOT (${uuid(actorId)} = ANY(a.barred_actor_ids)) AND ${waitingOn(sql`d.from_actor_id`)}
+          AND NOT (${uuid(actorId)} = ANY(${as}.barred_actor_ids)) AND ${waitingOn(sql`d.from_actor_id`, as)}
         ORDER BY d.from_actor_id LIMIT 1)`;
 
 /**
- * Whether open Assignment `a` of Case `c`, Requirement `cr`, is in the Actor's My work: it waits on
- * them, or on a delegator whose delegation to them is in force (2).
+ * Whether open Assignment `a` of Case `c`, Requirement `cr`, is in the Actor's My work, which shows
+ * one row per Requirement (docs/client-architecture.md, My work): it waits on them, or on a
+ * delegator whose delegation to them is in force (2) while no other open Assignment of the
+ * Requirement waits on them and none earlier waits on a delegator of theirs.
  */
-export const inMyWork = (actorId: string, now: Date): SQL =>
-  sql`(${waitingOn(uuid(actorId))} OR ${delegatorOf(actorId, now)} IS NOT NULL)`;
+export const inMyWork = (actorId: string, now: Date): SQL => {
+  const me = uuid(actorId);
+  const o = sql.raw("o");
+  return sql`(${waitingOn(me)} OR (${delegatorOf(actorId, now)} IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM assignments o WHERE o.case_requirement_id = a.case_requirement_id
+      AND o.status = 'open' AND o.id <> a.id
+      AND (${waitingOn(me, o)} OR (o.id < a.id AND ${delegatorOf(actorId, now, o)} IS NOT NULL)))))`;
+};
 
 /**
  * The active Members with enabled Actors who can read a Case, as a table `r` of `actor_id` and

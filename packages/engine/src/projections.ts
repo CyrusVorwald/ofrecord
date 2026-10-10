@@ -4,10 +4,8 @@ import type {
   EventType,
   RequirementStatus,
 } from "@ofrecord/schemas";
-import { ownAskedOf } from "./evaluate/actions.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./evaluate/requirements.ts";
 import { reachedMilestones } from "./milestones.ts";
-import type { CaseState } from "./state.ts";
 import { isActive, isGone, isPending } from "./status.ts";
 import { byCodeUnit } from "./text.ts";
 
@@ -33,62 +31,46 @@ const key = (a: Assignment) =>
   `${a.requirementId}:${a.assigneeActorId ?? "*"}:${a.assigneeRole ?? ""}`;
 
 /**
- * The Assignments a Requirement's escalation in force adds, when it adds anyone: a pool for a Role,
- * or one each for the Actors it names, barred Actors left out.
+ * The Assignments that ask for Requirement `a` under `policy`: a pool for a Role, else one each for
+ * `actorIds`, leaving out those in `barred`. The engine leaves barred Actors out of named
+ * Assignments; a pool names them so an inbox never shows one what deciding would refuse
+ * (docs/product-principles.md, 3).
  */
-function escalatedAssignments(a: RequirementAnalysis, barred: Set<string>): Assignment[] {
-  const to = a.spec.escalation?.to;
-  if (!a.escalated?.actorIds.length || !to) return [];
-  const due = a.dueAt ? { dueAt: a.dueAt } : {};
-  if ("role" in to)
-    return [
-      {
-        requirementId: a.id,
-        assigneeActorId: null,
-        assigneeRole: to.role,
-        ...(barred.size > 0 ? { barredActorIds: [...barred].sort(byCodeUnit) } : {}),
-        ...due,
-        via: "escalated",
-      },
-    ];
-  return a.escalated.actorIds
-    .filter((id) => !barred.has(id))
-    .map((id) => ({ requirementId: a.id, assigneeActorId: id, ...due, via: "escalated" }));
+function asking(
+  a: RequirementAnalysis,
+  policy: RequirementAnalysis["spec"]["assignment"] | undefined,
+  actorIds: string[],
+  barred: Set<string>,
+  via?: "escalated",
+): Assignment[] {
+  const rest = { ...(a.dueAt ? { dueAt: a.dueAt } : {}), ...(via ? { via } : {}) };
+  if (!policy || !("role" in policy))
+    return actorIds
+      .filter((id) => !barred.has(id))
+      .map((id) => ({ requirementId: a.id, assigneeActorId: id, ...rest }));
+  const named = barred.size > 0 ? { barredActorIds: [...barred].sort(byCodeUnit) } : {};
+  return [
+    { requirementId: a.id, assigneeActorId: null, assigneeRole: policy.role, ...named, ...rest },
+  ];
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-export function assignments(analysis: CaseAnalysis, state: CaseState): Assignment[] {
+/**
+ * The Assignments of each pending Requirement: those its policy or a reassignment naming Actors
+ * asks, then those its escalation in force adds, whose pool leaves out whom the rest ask.
+ */
+export function assignments(analysis: CaseAnalysis): Assignment[] {
   if (analysis.ended) return [];
-  const out: Assignment[] = [];
-  for (const id of analysis.order) {
-    const a = analysis.requirements.get(id);
-    if (!a || !isActive(a) || !isPending(a.status)) continue;
-    // A reassignment naming Actors names them; one naming none returns the Requirement to its policy.
-    const named = "members" in a.spec.assignment || Boolean(a.reassignment?.actorIds);
-    // The engine leaves barred Actors out of named Assignments; a pool names them so an inbox
-    // never shows one what deciding would refuse (docs/product-principles.md, 3).
-    const barred = new Set([...a.barred.keys(), ...a.decisions.deciders]);
-    if (!named) {
-      out.push({
-        requirementId: id,
-        assigneeActorId: null,
-        ...("role" in a.spec.assignment ? { assigneeRole: a.spec.assignment.role } : {}),
-        ...(barred.size > 0 ? { barredActorIds: [...barred].sort(byCodeUnit) } : {}),
-        ...(a.dueAt ? { dueAt: a.dueAt } : {}),
-      });
-    } else {
-      for (const actorId of ownAskedOf(a, state)) {
-        if (barred.has(actorId)) continue;
-        out.push({
-          requirementId: id,
-          assigneeActorId: actorId,
-          ...(a.dueAt ? { dueAt: a.dueAt } : {}),
-        });
-      }
-    }
-    out.push(...escalatedAssignments(a, barred));
-  }
-  return out;
+  return analysis.order.flatMap((id) => {
+    const a = analysis.requirements.get(id) as RequirementAnalysis;
+    if (!isActive(a) || !isPending(a.status)) return [];
+    const added = a.escalated?.actorIds ?? [];
+    const own = a.asked.filter((x) => !added.includes(x));
+    const barred = new Set([...a.barred.keys(), ...a.decisions.placed]);
+    const asked = asking(a, a.reassignment?.actorIds ? undefined : a.spec.assignment, own, barred);
+    if (!added.length) return asked;
+    const others = new Set([...barred, ...own]);
+    return [...asked, ...asking(a, a.spec.escalation?.to, added, others, "escalated")];
+  });
 }
 
 export type ClosedReason = Exclude<(typeof assignmentStatuses)[number], "open">;

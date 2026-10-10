@@ -1,6 +1,6 @@
+import type { Refusal } from "@ofrecord/schemas";
 import {
   claimRefusal,
-  eligibleOf,
   mayPlan,
   overrideRefusal,
   permissions,
@@ -18,6 +18,8 @@ import { isReopenable } from "../status.ts";
 import { byCodeUnit } from "../text.ts";
 import { verifyRequirement } from "../verify.ts";
 import {
+  type Applied,
+  type Context,
   countedDecisionIds,
   type Handler,
   type Input,
@@ -78,126 +80,113 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
   },
 };
 
+type Reasoned = Input<
+  "remove-requirement" | "waive-requirement" | "reopen-requirement" | "override-veto"
+>;
+
+/**
+ * The check of a command on one Requirement that takes a reason: the Requirement is on the Case,
+ * `refused` finds nothing against it, and a reason is given, which completes "A reason is required
+ * to" with `verb`.
+ */
+function reasonedCheck(
+  ctx: Context<Reasoned>,
+  refused: (a: RequirementAnalysis) => Refusal | null,
+  verb: string,
+): Refusal | null {
+  const a = requirementOf(ctx, ctx.input.requirementId);
+  if (isRefusal(a)) return a;
+  return (
+    refused(a) ?? (ctx.input.reason.trim() ? null : refusals.reasonRequired(verb, a.spec.name))
+  );
+}
+
+/** What such a command records: its change on the Requirement, with its reason, and `rest`. */
+function reasonedApply(
+  ctx: Context<Reasoned>,
+  change: { kind: "removed" | "waived" | "reopened" } | { kind: "overridden"; decisionId: string },
+  rest: Omit<Applied, "state" | "changes">,
+): Applied {
+  const { requirementId, reason } = ctx.input;
+  const recorded = { ...change, requirementId, reason, ...stamp(ctx) } as Change;
+  return {
+    state: withChanges(ctx.state, [recorded]),
+    requirementId,
+    changes: [recorded],
+    reason,
+    ...rest,
+  };
+}
+
+const analysisOf = (ctx: Context<Reasoned>) =>
+  ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
+
 export const removeRequirement: Handler<Input<"remove-requirement">> = {
-  check(ctx) {
-    const a = requirementOf(ctx, ctx.input.requirementId);
-    if (isRefusal(a)) return a;
-    const refused = removeRefusal(a, ctx.analysis);
-    if (refused) return refused;
-    if (!ctx.input.reason.trim()) return refusals.reasonRequired("remove", a.spec.name);
-    return null;
-  },
+  check: (ctx) => reasonedCheck(ctx, (a) => removeRefusal(a, ctx.analysis), "remove"),
   apply(ctx) {
-    const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
-    const change: Change = {
-      kind: "removed",
-      requirementId: ctx.input.requirementId,
-      reason: ctx.input.reason,
-      ...stamp(ctx),
-    };
-    return {
-      state: withChanges(ctx.state, [change]),
-      authority: "route",
-      requirementId: ctx.input.requirementId,
-      changes: [change],
-      supersededDecisionIds: countedDecisionIds(a, ctx.state),
-      reason: ctx.input.reason,
-      enforcement: a.spec.enforcement,
-    };
+    const a = analysisOf(ctx);
+    return reasonedApply(
+      ctx,
+      { kind: "removed" },
+      {
+        authority: "route",
+        supersededDecisionIds: countedDecisionIds(a, ctx.state),
+        enforcement: a.spec.enforcement,
+      },
+    );
   },
 };
 
 export const waiveRequirement: Handler<Input<"waive-requirement">> = {
-  check(ctx) {
-    const a = requirementOf(ctx, ctx.input.requirementId);
-    if (isRefusal(a)) return a;
-    const refused = waiveRefusal(a, ctx.analysis);
-    if (refused) return refused;
-    if (!ctx.input.reason.trim()) return refusals.reasonRequired("waive", a.spec.name);
-    return null;
-  },
-  apply(ctx) {
-    const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
-    const change: Change = {
-      kind: "waived",
-      requirementId: ctx.input.requirementId,
-      reason: ctx.input.reason,
-      ...stamp(ctx),
-    };
-    return {
-      state: withChanges(ctx.state, [change]),
-      authority: "waive",
-      requirementId: ctx.input.requirementId,
-      changes: [change],
-      reason: ctx.input.reason,
-      enforcement: a.spec.enforcement,
-    };
-  },
+  check: (ctx) => reasonedCheck(ctx, (a) => waiveRefusal(a, ctx.analysis), "waive"),
+  apply: (ctx) =>
+    reasonedApply(
+      ctx,
+      { kind: "waived" },
+      { authority: "waive", enforcement: analysisOf(ctx).spec.enforcement },
+    ),
 };
 
 export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
-  check(ctx) {
-    const a = requirementOf(ctx, ctx.input.requirementId);
-    if (isRefusal(a)) return a;
-    if (!isReopenable(a.status)) {
-      return refusals.notOpen(a.spec.name, "reopened", statusPhrase[a.status]);
-    }
-    if (!ctx.input.reason.trim()) return refusals.reasonRequired("reopen", a.spec.name);
-    return null;
-  },
+  check: (ctx) =>
+    reasonedCheck(
+      ctx,
+      (a) =>
+        isReopenable(a.status)
+          ? null
+          : refusals.notOpen(a.spec.name, "reopened", statusPhrase[a.status]),
+      "reopen",
+    ),
   apply(ctx) {
-    const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
-    const change: Change = {
-      kind: "reopened",
-      requirementId: ctx.input.requirementId,
-      reason: ctx.input.reason,
-      ...stamp(ctx),
-    };
-    return {
-      state: {
-        ...withChanges(ctx.state, [change]),
-        openedAt: { ...ctx.state.openedAt, [ctx.input.requirementId]: ctx.now },
+    const applied = reasonedApply(
+      ctx,
+      { kind: "reopened" },
+      {
+        authority: "route",
+        supersededDecisionIds: countedDecisionIds(analysisOf(ctx), ctx.state),
       },
-      authority: "route",
-      requirementId: ctx.input.requirementId,
-      changes: [change],
-      supersededDecisionIds: countedDecisionIds(a, ctx.state),
-      reason: ctx.input.reason,
-    };
+    );
+    const openedAt = { ...ctx.state.openedAt, [ctx.input.requirementId]: ctx.now };
+    return { ...applied, state: { ...applied.state, openedAt } };
   },
 };
 
 /** `override-veto` (2): supersedes the veto in force, with a reason (docs/case-model.md, Commands). */
 export const overrideVeto: Handler<Input<"override-veto">> = {
-  check(ctx) {
-    const a = requirementOf(ctx, ctx.input.requirementId);
-    if (isRefusal(a)) return a;
-    return (
-      overrideRefusal(a, ctx.actor, ctx.state) ??
-      (ctx.input.reason.trim()
-        ? null
-        : refusals.reasonRequired("override the veto on", a.spec.name))
-    );
-  },
+  check: (ctx) =>
+    reasonedCheck(ctx, (a) => overrideRefusal(a, ctx.actor, ctx.state), "override the veto on"),
   apply(ctx) {
-    const a = ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
+    const a = analysisOf(ctx);
     const veto = a.decisions.veto?.id as string;
-    const change: Change = {
-      kind: "overridden",
-      requirementId: a.id,
-      decisionId: veto,
-      reason: ctx.input.reason,
-      ...stamp(ctx),
-    };
-    return {
-      state: withChanges(ctx.state, [change]),
-      authority: "override",
-      requirementId: a.id,
-      changes: [change],
-      supersededDecisionIds: [veto],
-      reason: ctx.input.reason,
-      enforcement: a.spec.enforcement,
-    };
+    return reasonedApply(
+      ctx,
+      { kind: "overridden", decisionId: veto },
+      {
+        authority: "override",
+        supersededDecisionIds: [veto],
+        enforcement: a.spec.enforcement,
+      },
+    );
   },
 };
 
@@ -216,7 +205,7 @@ export const reassign: Handler<Input<"reassign">> = {
     }
     for (const id of ctx.input.actorIds ?? []) {
       const name = actorName(ctx.state.names.actors, id);
-      if (!eligibleOf(a, ctx.state).includes(id)) {
+      if (!a.eligible.includes(id)) {
         return refusals.reassignNotEligible(name, a.spec.name);
       }
       const other = a.barred.get(id);
@@ -235,8 +224,8 @@ export const reassign: Handler<Input<"reassign">> = {
     const asked = (ids: string[] | null) => ids && [...ids].sort(byCodeUnit).join(" ");
     const changed = asked(actorIds) !== asked(a.reassignment?.actorIds ?? null);
     // A claim rests on being in the pool, whatever the Requirement lets assignees do.
-    const claimed = "claim" in input;
-    const entry = { requirementId: a.id, actorIds, claimed, sequence: ctx.sequence, at: ctx.now };
+    const byClaim = "claim" in input;
+    const entry = { requirementId: a.id, actorIds, byClaim, sequence: ctx.sequence, at: ctx.now };
     return {
       state: changed
         ? {
@@ -245,7 +234,7 @@ export const reassign: Handler<Input<"reassign">> = {
             lastSequence: ctx.sequence,
           }
         : ctx.state,
-      authority: claimed ? "eligibility" : reassignAuthority(ctx.actor),
+      authority: byClaim ? "eligibility" : reassignAuthority(ctx.actor),
       requirementId: a.id,
       reassignment: { actorIds },
       changed,

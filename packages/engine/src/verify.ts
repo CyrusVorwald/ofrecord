@@ -1,5 +1,6 @@
 import type {
   Finding,
+  Literal,
   ProcessDefinition,
   Requirement,
   RuleTable,
@@ -35,7 +36,7 @@ import {
   tableNames,
 } from "./text.ts";
 import { checkFindings } from "./verify-checks.ts";
-import { literalMatchesType, satisfiable, tableRuleFindings } from "./verify-rules.ts";
+import { attributeOf, literalMatchesType, satisfiable, tableRuleFindings } from "./verify-rules.ts";
 
 /**
  * How a member email is matched: without regard to case. `verify` checks named members this way and
@@ -157,6 +158,10 @@ function requirementFindings(
   return out;
 }
 
+/** `test-type-mismatch` for the first literal of the wrong type, as `item` compares `what`. */
+const mismatch = (wrong: Literal[], item: string, what: string, id?: string): Finding[] =>
+  wrong.slice(0, 1).map((l) => findings.testTypeMismatch(item, what, literalType(l), id));
+
 /**
  * What a requirement's applicability names: Attributes and tables that exist, literals of each
  * Attribute's type, and of a type its table gives.
@@ -168,17 +173,13 @@ function applicabilityFindings(r: NormalizedRequirement, references: References)
       if (!table) return [findings.unknownReference(r.name, x.table, r.id)];
       const gives = [...table.rules.map((rule) => rule.result), table.output.otherwise ?? null];
       const types = gives.filter((l) => l !== null).map(literalType);
-      const literal = literalsOf(x.is).find((l) => l !== null && !types.includes(literalType(l)));
-      return literal === undefined
-        ? []
-        : [findings.testTypeMismatch(r.name, table.name, literalType(literal), r.id)];
+      const wrong = literalsOf(x.is).filter((l) => l !== null && !types.includes(literalType(l)));
+      return mismatch(wrong, r.name, table.name, r.id);
     }
-    const attribute = references.attributes.find((a) => a.slug === x.attribute);
+    const attribute = attributeOf(references, x.attribute);
     if (!attribute) return [findings.unknownReference(r.name, x.attribute, r.id)];
-    const literal = literalsOf(x.is).find((l) => !literalMatchesType(l, attribute.type));
-    return literal === undefined
-      ? []
-      : [findings.testTypeMismatch(r.name, attribute.name, literalType(literal), r.id)];
+    const wrong = literalsOf(x.is).filter((l) => !literalMatchesType(l, attribute.type));
+    return mismatch(wrong, r.name, attribute.name, r.id);
   });
 }
 
@@ -193,13 +194,11 @@ function tableFindings(t: RuleTable, references: References): Finding[] {
       policies.includes(p) ? [] : [findings.unknownReference(t.name, p)],
     ),
     ...t.inputs.flatMap((input, j) => {
-      const attribute = references.attributes.find((a) => a.slug === input.attribute);
+      const attribute = attributeOf(references, input.attribute);
       if (!attribute) return [findings.unknownReference(t.name, input.attribute)];
       const cells = [input.values ?? [], ...t.rules.map((rule) => rule.when[j] as UnaryTests)];
-      const literal = cells.flatMap(literalsOf).find((l) => !literalMatchesType(l, attribute.type));
-      return literal === undefined
-        ? []
-        : [findings.testTypeMismatch(t.name, attribute.name, literalType(literal))];
+      const wrong = cells.flatMap(literalsOf).filter((l) => !literalMatchesType(l, attribute.type));
+      return mismatch(wrong, t.name, attribute.name);
     }),
   ];
 }
@@ -209,7 +208,7 @@ function deadlineFindings(r: NormalizedRequirement, references: References): Fin
   const from = r.deadlineFrom;
   if (!from) return [];
   const out: Finding[] = [];
-  const attribute = references.attributes.find((a) => a.slug === from.fact);
+  const attribute = attributeOf(references, from.fact);
   if (!attribute) out.push(findings.unknownReference(r.name, from.fact, r.id));
   else if (attribute.type !== "date" || attribute.multiValue)
     out.push(
@@ -245,8 +244,7 @@ function escalationFindings(r: NormalizedRequirement, references: References): F
 
 /**
  * What each Outcome that sets a condition needs (2; docs/process-definition.md, Conditions): a
- * `condition`, a Milestone it blocks that exists, an owner and a verifier who exist, and a verifier
- * who is a person.
+ * `condition`, a Milestone it blocks that exists, and an owner and a verifier who exist.
  */
 function conditionFindings(
   r: NormalizedRequirement,
@@ -259,14 +257,11 @@ function conditionFindings(
     const c = o.condition;
     if (!c) return [findings.conditionMissing(o.name, r.name, r.id)];
     const miss = (name: string) => findings.unknownReference(r.name, name, r.id);
-    // Phase 3 policies, an agent's or an automation's, reach here only past the schema.
-    const person = "role" in c.verifier || "members" in c.verifier;
     return [
       ...("milestone" in c.blocks && !n.milestones.has(c.blocks.milestone)
         ? [miss(c.blocks.milestone)]
         : []),
       ...[c.owner, c.verifier].flatMap((p) => unknownNamed(p, references).map(miss)),
-      ...(person ? [] : [findings.nonHumanVerifier(o.name, r.name, r.id)]),
     ];
   });
 }
@@ -275,7 +270,7 @@ function conditionFindings(
 function unknownNamed(policy: NormalizedRequirement["assignment"], references: References) {
   if ("role" in policy) return references.roles.includes(policy.role) ? [] : [policy.role];
   const known = new Set(references.members.map(memberKey));
-  return ("members" in policy ? policy.members : []).filter((m) => !known.has(memberKey(m)));
+  return policy.members.filter((m) => !known.has(memberKey(m)));
 }
 
 /** The other Requirements a separation-of-duties rule names, leaving out itself and unknown ids. */

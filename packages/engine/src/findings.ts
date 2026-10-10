@@ -157,12 +157,6 @@ export const findings = {
     message: `${outcome} on ${requirement} sets a condition but says nothing about it.`,
     requirementIds: [id],
   }),
-  nonHumanVerifier: (outcome: string, requirement: string, id: string): Finding => ({
-    code: "non-human-judgement",
-    level: "blocking",
-    message: `The condition ${outcome} sets on ${requirement} must be verified by a person.`,
-    requirementIds: [id],
-  }),
   conditionUnused: (outcome: string, requirement: string, id: string): Finding => ({
     code: "condition-unused",
     level: "warning",

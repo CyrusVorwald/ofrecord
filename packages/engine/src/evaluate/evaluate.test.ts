@@ -328,7 +328,7 @@ describe("evaluate", () => {
       ],
     });
     expect(req(done, "budget")?.explanation).toBe(
-      "Lee Park on behalf of Sam Lee chose Approve on 1 May 2026.",
+      "Lee Park chose Approve for Sam Lee on 1 May 2026.",
     );
   });
 
@@ -1444,7 +1444,7 @@ describe("evaluate", () => {
     const at2025 = new Date("2025-01-01T00:00:00Z");
     const s = caseWith();
     const ids = (state: CaseState, when: Date) =>
-      policiesInForce(state, ["procurement-policy"], when).inForce.map((p) => p.versionId);
+      policiesInForce(state, ["procurement-policy"], when).versions.map((p) => p.versionId);
     expect(ids(s, at2025)).toEqual(["pp-v2"]);
     const v1Only = { ...s, policies: s.policies.filter((p) => p.versionId !== "pp-v2") };
     expect(policiesInForce(v1Only, ["procurement-policy"], at2025).missing).toEqual([

@@ -24,16 +24,16 @@
       "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/engine": {
-      "lines": 6789,
-      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
+      "lines": 6728,
+      "reason": "Review of the core depth slice: who may decide is computed once, and the merges the engine read named, 6728 lines (-61)"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 6134,
-      "reason": "T1: the unknown-object refusal that enable-template answers, 6134 lines (+1)"
+      "lines": 6165,
+      "reason": "Review of the core depth slice: every contract field carries its own refusal message, so no default zod message reaches a reader, 6165 lines (+31)"
     },
     "@ofrecord/service": {
       "lines": 19987,

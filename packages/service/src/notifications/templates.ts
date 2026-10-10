@@ -1,4 +1,4 @@
-import { formatDate, noticeLead } from "@ofrecord/engine";
+import { noticeLead } from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import { linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
@@ -34,7 +34,8 @@ export interface AssignmentNotice extends Addressed {
     raised?: string;
     /** For a Requirement of a Condition (2), its `whyRequired`: who set it, and to the owner the hint. */
     condition?: string;
-    dueAt?: Date;
+    /** Its deadline as the Case page says it (`dueSentence`). */
+    due?: string;
     overdue?: boolean;
   };
   link: { url: string; expiresAt: Date };
@@ -293,14 +294,11 @@ function noticeParts(c: NoticeContent): NoticeParts {
     const subject = k ? caseSubject(k) : `OfRecord could not ${c.failure.what}`;
     return { subject, lead: leadOf(c), heading, facts: [], footer };
   }
-  const { name, dueAt, overdue } = c.requirement;
+  const { name, due, overdue } = c.requirement;
   return {
     subject: caseSubject(c.case),
     lead: leadOf(c),
-    due: dueAt && {
-      sentence: `${overdue ? "It was due" : "It is due"} on ${formatDate(dueAt)}.`,
-      overdue: overdue === true,
-    },
+    due: due ? { sentence: due, overdue: overdue === true } : undefined,
     heading,
     facts: c.case.facts,
     action: {

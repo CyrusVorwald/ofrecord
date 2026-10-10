@@ -1,4 +1,5 @@
 import type { Refusal } from "@ofrecord/schemas";
+import { sameInstant } from "../dates.ts";
 import { addEvidenceRefusal } from "../evaluate/actions.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { analyze } from "../evaluate/requirements.ts";
@@ -109,7 +110,7 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       return (
         before.applies !== a.applies ||
         before.decisions.affected.size !== a.decisions.affected.size ||
-        before.dueAt?.getTime() !== a.dueAt?.getTime()
+        !sameInstant(before.dueAt, a.dueAt)
       );
     });
     return {

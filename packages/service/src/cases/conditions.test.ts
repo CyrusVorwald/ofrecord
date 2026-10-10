@@ -177,6 +177,27 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     expect(verified.evaluation.conditions?.[0]?.status).toBe("met");
   });
 
+  it("an owner who submitted may not hand on its verification as an assignee", async () => {
+    const c = await withCondition();
+    await h.grantRole("reviewer", "Requester");
+    const lee = await h.addMember("lee", "Lee Legal", "Legal");
+    await h.decide("reviewer", c.id, provide, "Submit");
+    const handOn = {
+      project_id: projectId,
+      case_id: c.id,
+      requirement_id: verify,
+      assignee_actor_ids: [lee.actor.id],
+    };
+    await expect(h.run("reassign", "reviewer", handOn)).rejects.toSatisfy(
+      refusedWith("reassign-not-allowed"),
+    );
+    const actions = (
+      await h.run<CaseDetail>("get-case", "reviewer", { project_id: projectId, case_id: c.id })
+    ).evaluation.actions;
+    expect(actions.some((a) => a.command === "reassign" && a.requirementId === verify)).toBe(false);
+    await h.revokeGrants("reviewer", { role: "Requester" });
+  });
+
   it("closure blocks close-case", async () => {
     const c = await withCondition("Approve until closed");
     await expect(

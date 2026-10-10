@@ -8,8 +8,8 @@ export function policiesInForce(
   state: CaseState,
   slugs: string[],
   at: Date,
-): { inForce: PolicyVersion[]; missing: string[] } {
-  const inForce: PolicyVersion[] = [];
+): { versions: PolicyVersion[]; missing: string[] } {
+  const versions: PolicyVersion[] = [];
   const missing: string[] = [];
   for (const slug of slugs) {
     const candidates = state.policies
@@ -25,8 +25,8 @@ export function policiesInForce(
           b.versionNumber - a.versionNumber,
       );
     const version = candidates[0];
-    if (version) inForce.push(version);
+    if (version) versions.push(version);
     else missing.push(state.policies.find((p) => p.slug === slug)?.name ?? slug);
   }
-  return { inForce, missing };
+  return { versions, missing };
 }
