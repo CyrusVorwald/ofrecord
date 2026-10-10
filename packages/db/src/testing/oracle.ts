@@ -81,6 +81,13 @@ export function expectedVisible(
       case "comment_versions":
         return ownedNullable(r, () => caseOrRecord(r));
       case "events":
+        // A package's event with no Case only where the package is read (C7b).
+        return ownedNullable(r, () =>
+          value(r, "case_id") == null
+            ? !String(value(r, "type")).startsWith("audit_package.") ||
+              named("audit_packages", "id", value(r, "subject_id"))
+            : ownCase(r),
+        );
       case "notifications":
         return ownedNullable(r, () => value(r, "case_id") == null || ownCase(r));
       case "documents":
@@ -102,6 +109,11 @@ export function expectedVisible(
         return value(r, "case_id") != null ? owned(r, ownCase(r)) : inProject(r) && created(r);
       case "magic_links":
         return owned(r, named("assignments", "id", value(r, "assignment_id")));
+      // A package by its requester too; one of several names no Case, so no own Case (C7b).
+      case "audit_packages":
+        return owned(r, ownCase(r) || created(r));
+      case "audit_package_cases":
+        return inProject(r) && named("audit_packages", "id", value(r, "audit_package_id"));
       default:
         return byClass(r);
     }

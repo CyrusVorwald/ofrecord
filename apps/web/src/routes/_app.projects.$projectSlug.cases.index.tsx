@@ -8,6 +8,7 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import { type ReactNode, useCallback } from "react";
 import { CaseList, CaseListSkeleton } from "@/components/cases/case-list";
+import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
 import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
 import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
@@ -19,6 +20,7 @@ import {
   emptyTitle,
   listInput,
   openView,
+  packageFilter,
   validateCasesSearch,
   viewFrom,
   withoutFilters,
@@ -83,6 +85,7 @@ function CasesPage() {
   }
   const rows = data.pages.flatMap((page) => page.items);
   const first = data.pages[0];
+  const filter = packageFilter(search);
   const empty = () => {
     const why = emptyTitle(search, view, project.name);
     if (why.kind === "none") {
@@ -138,6 +141,15 @@ function CasesPage() {
         aria-busy={isPlaceholderData || undefined}
         className="flex flex-col transition-opacity aria-busy:opacity-60 md:min-h-0 md:flex-1 md:overflow-y-auto"
       >
+        {rows.length > 0 && filter && (
+          <div className="border-b px-4 py-2">
+            <CasesAuditPackage
+              key={JSON.stringify(filter)}
+              projectId={project.id}
+              filter={filter}
+            />
+          </div>
+        )}
         {rows.length > 0 ? (
           <CaseList
             rows={rows}

@@ -27,6 +27,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "evidence",
     "policy_versions",
     "case_history",
+    "audit_package_cases",
     "comment_versions",
     "audit_events",
     "events",
@@ -396,6 +397,7 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
       const set = admin().updater("audit_packages", id);
       expect(await set("as_of = now()")).toBe(DENIED);
       expect(await set("case_id = case_id")).toBe(DENIED);
+      expect(await set("case_filter = NULL")).toBe(DENIED);
       expect(await set("formats = '{pdf}'")).toBe(DENIED);
       expect(await admin().state("DELETE FROM audit_packages WHERE id = $1", [id])).toBe(DENIED);
     });

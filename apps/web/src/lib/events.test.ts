@@ -6,6 +6,7 @@ import { keys } from "./keys";
 import { sessionOptions } from "./session";
 import {
   attributeList,
+  auditPackage,
   commentList,
   commentVersions,
   formList,
@@ -88,8 +89,8 @@ const expected: Record<
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
-  "audit_package.generated": [packages],
-  "audit_package.failed": [packages],
+  "audit_package.generated": [packages, auditPackage(projectId, subject).queryKey],
+  "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
   "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
 };
@@ -139,6 +140,16 @@ describe("invalidationsFor", () => {
       expect(reaches(keys.caseDetail(caseId))).toBe(false);
       expect(reaches(keys.casePreviews(caseId))).toBe(false);
       expect(reaches(keys.list("history", { case_id: caseId }, "pages"))).toBe(false);
+    },
+  );
+
+  it.each(["audit_package.generated", "audit_package.failed"] as const)(
+    "%s of a package of several cases reads that package again",
+    (type) => {
+      const marked = invalidationsFor(message(type, false));
+      const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
+      expect(reaches(auditPackage(projectId, subject).queryKey)).toBe(true);
+      expect(reaches(packages)).toBe(false);
     },
   );
 

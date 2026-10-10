@@ -1,0 +1,97 @@
+import { formatInstant } from "@ofrecord/engine";
+import type { AuditFilterTerm } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/audit";
+import { caseListFilter } from "@ofrecord/schemas/contracts/cases";
+import { sql } from "drizzle-orm";
+import type { z } from "zod";
+import { caseListJoins, caseListWhere, stateNames } from "../cases/reads.ts";
+import { invalid, notFound } from "../errors.ts";
+import { actorNames } from "../members.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
+import type { OperationContext } from "../registry/definition.ts";
+import { one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
+
+type Filter = z.infer<typeof caseListFilter>;
+type Value = string | boolean | Date;
+export type PackageCase = { id: string; number: number; started_at: Date };
+
+/**
+ * How the case list names a term's value, read under the requester's session: a Process, a
+ * person, or a Record by name, a Party filter's Record after its Object ("Vendor: Vendor 12"), an
+ * instant as the timeline prints one, anything else as it is.
+ */
+const termText: Partial<
+  Record<keyof Filter, (ctx: OperationContext, value: Value) => Promise<string>>
+> = {
+  process_id: async (ctx, id) =>
+    (await one<{ name: string }>(ctx.tx, sql`SELECT name FROM processes WHERE id = ${id}`))?.name ??
+    "A process",
+  assignee_actor_id: async (ctx, id) =>
+    (await actorNames(ctx.tx, [String(id)]))[String(id)] ?? "Someone",
+  record_id: (ctx, id) => recordName(ctx, String(id)),
+  party_record_id: async (ctx, id) => {
+    const object = await one<{ name: string }>(
+      ctx.tx,
+      sql`SELECT o.name FROM records r JOIN objects o ON o.id = r.object_id WHERE r.id = ${id}`,
+    );
+    return `${object?.name ?? "Record"}: ${await recordName(ctx, String(id))}`;
+  },
+  final_state: async (_, state) => stateNames[state as keyof typeof stateNames],
+  overdue: async (_, overdue) => (overdue ? "Yes" : "No"),
+  started_from: async (_, at) => formatInstant(at as Date),
+  started_until: async (_, at) => formatInstant(at as Date),
+};
+
+async function recordName(ctx: OperationContext, recordId: string): Promise<string> {
+  const names = await recordDisplayNames(ctx.tx, [{ record_id: recordId, number: 0 }], null);
+  return names.text(recordId) ?? "A record";
+}
+
+/** Each term the filter gives, in the order `list-cases` names its fields, `me` as the requester. */
+async function filterTerms(ctx: OperationContext, filter: Filter): Promise<AuditFilterTerm[]> {
+  const terms: AuditFilterTerm[] = [];
+  for (const field of Object.keys(caseListFilter.shape) as (keyof Filter)[]) {
+    const given = filter[field];
+    if (given === undefined) continue;
+    const value = field === "assignee_actor_id" && given === "me" ? ctx.actor.id : given;
+    const text = (await termText[field]?.(ctx, value)) ?? String(value);
+    terms.push({ field, value: value instanceof Date ? value.toISOString() : value, text });
+  }
+  return terms;
+}
+
+/**
+ * The Cases a package of several names (docs/audit-package.md, Inputs), read under the requester's
+ * session, so a Case they cannot read is not found; in id order, the order the package reads and
+ * prints them in. A filter is resolved now, and its terms recorded with what they name.
+ */
+export async function packageCases(
+  ctx: OperationContext,
+  input: z.infer<typeof contracts.generateCasesAuditPackage.input>,
+): Promise<{ cases: PackageCase[]; terms: AuditFilterTerm[] | null }> {
+  const columns = sql`c.id, c.number, c.started_at`;
+  if (input.filter === undefined) {
+    if (input.case_ids === undefined) throw invalid("Name the cases or a filter.");
+    const ids = [...new Set(input.case_ids)];
+    const cases = await rows<PackageCase>(
+      ctx.tx,
+      sql`SELECT ${columns} FROM cases c WHERE c.project_id = ${input.project_id} AND c.id = ANY(${uuidArray(ids)}) ORDER BY c.id`,
+    );
+    if (cases.length < ids.length) throw notFound("That case was not found.");
+    return { cases, terms: null };
+  }
+  if (input.case_ids !== undefined) throw invalid("Name the cases or a filter, not both.");
+  const cases = await rows<PackageCase>(
+    ctx.tx,
+    sql`SELECT ${columns} FROM cases c ${caseListJoins(input.filter)}
+         WHERE ${caseListWhere(ctx, input.project_id, input.filter)}
+         ORDER BY c.id LIMIT ${contracts.MAX_PACKAGE_CASES + 1}`,
+  );
+  if (cases.length === 0) throw invalid("No cases match this filter.");
+  if (cases.length > contracts.MAX_PACKAGE_CASES)
+    throw invalid(
+      `A package covers at most ${contracts.MAX_PACKAGE_CASES} cases. Narrow the filter.`,
+    );
+  return { cases, terms: await filterTerms(ctx, input.filter) };
+}

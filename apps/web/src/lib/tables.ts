@@ -161,6 +161,14 @@ export const packageList = (projectId: string, caseId: string) =>
     "pages",
   );
 
+/** One audit package of several cases, which no case lists, read where it was asked for. */
+export const auditPackage = (projectId: string, id: string) =>
+  queryOptions({
+    queryKey: keys.lists("audit-package", { audit_package_id: id }),
+    queryFn: ({ signal }) =>
+      apiFetch("get-audit-package", { project_id: projectId, audit_package_id: id }, { signal }),
+  });
+
 /** Each Check's figures on a process's cases, read at now, under the processes (A). */
 export const checkAccuracy = (projectId: string, processId: string) =>
   queryOptions({

@@ -20,8 +20,8 @@
       "reason": "The development flag writes the development half's calls for prompt work, 2697 lines (+29)"
     },
     "@ofrecord/db": {
-      "lines": 2483,
-      "reason": "C7a: the stored reference record id and its index over current attribute values (+6)"
+      "lines": 2520,
+      "reason": "C7b: audit_package_cases, audit_packages.case_filter, the requester's read of a package, a package's events read where it is, and its migration, 2520 lines (+37)"
     },
     "@ofrecord/engine": {
       "lines": 5637,
@@ -32,20 +32,20 @@
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5535,
-      "reason": "C1: deadlineFrom and escalation with their bounds, dueOn, the deadlines a history entry records, 5535 lines (+33)"
+      "lines": 5576,
+      "reason": "C7b: generate-cases-audit-package, the bundle's filter of several cases and its terms, caseListFilter, 5576 lines (+41)"
     },
     "@ofrecord/service": {
-      "lines": 18554,
-      "reason": "C1: the deadline job's two kinds read from the evaluation, escalation eligibility resolved with the rest, the reconcile keyed by Role, pool notices by Role, live reads on the Requirement's deadline, health from recorded deadlines, 18554 lines (+42)"
+      "lines": 18837,
+      "reason": "C7b: a package over several cases: the request and its filter's terms, each case read in its own transaction, the merged bundle, the combined cover, index, and per-case sections, 18837 lines (+283)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18738,
-      "reason": "C1: the requirement card's Due and Escalate to field groups and the pickers extracted with them, 18738 lines (+141)"
+      "lines": 18821,
+      "reason": "C7b: Audit package for these cases on the case list and a record's cases, 18821 lines (+83)"
     },
     "tools": {
       "lines": 1085,

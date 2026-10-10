@@ -216,11 +216,13 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     ),
   },
   /**
-   * Read as the nullable-Project class, a Case's events as its Case; the worker reads events across
-   * Organizations.
+   * Read as the nullable-Project class, a Case's events as its Case, and an Audit package's with no
+   * Case only where the package is read (C7b); the worker reads events across Organizations.
    */
   events: {
-    select: read(`${ownedNullable(`case_id IS NULL OR ${OWN}`)} OR ${WORKER}`),
+    select: read(
+      `${ownedNullable(`(case_id IS NULL AND (type NOT LIKE 'audit\\_package.%' OR subject_id IN (SELECT id FROM audit_packages))) OR ${OWN}`)} OR ${WORKER}`,
+    ),
   },
   /**
    * A comment is deleted by its author, or by whoever manages its Project (Slack's and Linear's
@@ -303,6 +305,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `(case_id IS NOT NULL AND (${READ_ALL}) AND (${PROJECTS})) OR ((${OWN}) AND (${PROJECTS})) OR (case_id IS NULL AND ${CREATED} AND (${PROJECTS}))`,
     ),
     insert: write(`${CREATED} AND (${PROJECTS})`),
+  },
+  /**
+   * A package is read with its Case, and by its requester whatever Cases they read; one of several
+   * Cases, which has none, only by its requester and holders of read_all (C7b).
+   */
+  audit_packages: { select: read(`${owned(OWN)} OR (${CREATED} AND (${PROJECTS}))`) },
+  /** The Cases a package of several names, read as the package is. */
+  audit_package_cases: {
+    select: read(`audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})`),
   },
   /** A response is read by its submitter, with the Evidence that cites it, and as a Case's intake. */
   form_responses: {
@@ -440,6 +451,7 @@ export const ownerScopes: Partial<
   magic_links: [["assignment_id", "assignments", "assignment"]],
   pending_uploads: [["document_id", "documents", "document"]],
   audit_packages: [["case_id", "cases", "case"]],
+  audit_package_cases: [["case_id", "cases", "case"]],
   check_runs: [
     ["case_id", "cases", "case"],
     ["process_id", "processes", "process"],

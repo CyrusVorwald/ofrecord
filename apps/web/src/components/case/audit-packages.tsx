@@ -116,7 +116,7 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
   );
 }
 
-const announcement = (row: AuditPackageRow) =>
+export const announcement = (row: AuditPackageRow) =>
   row.status === "queued"
     ? "Generating the audit package."
     : row.status === "ready"
@@ -133,7 +133,14 @@ const packageLink =
       signal ? { signal } : {},
     );
 
-function PackageRow({ row }: { row: AuditPackageRow }) {
+/** One package: generating, ready with its download and hash, or failed with the server's reason. */
+export function PackageRow({
+  row,
+  queuedNote = "You can leave this page. The package will be here when it is ready.",
+}: {
+  row: AuditPackageRow;
+  queuedNote?: string;
+}) {
   const download = useDownload();
   const asOf = formatInstant(row.as_of);
   return (
@@ -161,11 +168,7 @@ function PackageRow({ row }: { row: AuditPackageRow }) {
           />
         )}
       </div>
-      {row.status === "queued" && (
-        <p className="text-xs text-muted-foreground">
-          You can leave this page. The package will be here when it is ready.
-        </p>
-      )}
+      {row.status === "queued" && <p className="text-xs text-muted-foreground">{queuedNote}</p>}
       {row.status === "failed" && <p className="text-pretty">{row.failure_reason}</p>}
       {row.package_hash && (
         <dl className="flex flex-col text-xs text-muted-foreground sm:flex-row sm:gap-3">

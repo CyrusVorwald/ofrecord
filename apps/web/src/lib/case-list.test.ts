@@ -6,6 +6,7 @@ import {
   emptyTitle,
   listInput,
   openView,
+  packageFilter,
   sameList,
   searchOf,
   type View,
@@ -238,5 +239,19 @@ describe("the list's read", () => {
     expect(q("case study")).toBe("case study");
     expect(q("Case 4 laptops")).toBe("Case 4 laptops");
     expect(q("#4b")).toBe("#4b");
+  });
+});
+
+describe("a package of the list's cases", () => {
+  it("takes the filters and the search in force, and nothing while none is", () => {
+    expect(
+      packageFilter(
+        validateCasesSearch({ view: "active", final_state: "active", q: "#4", sort: "created" }),
+      ),
+    ).toEqual({ final_state: "active", q: "4" });
+    expect(packageFilter(validateCasesSearch({ party_record_id: party }))).toEqual({
+      party_record_id: party,
+    });
+    expect(packageFilter(validateCasesSearch({ view: "all", group: "process" }))).toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-07",
-  "reason": "The baseline lists each suppression site, its file and the line it suppresses, instead of a count, so a swap fails (the apps/api and tools read, decided question 3). The api's fix pass took four away: the registry route, registerOperations, the sign-in callback, and the emailed decision route.",
+  "date": "2026-10-10",
+  "reason": "C7b: the case list's filter moved into caseListWhere, under the limit, so list-cases' handler needs no suppression.",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -45,7 +45,6 @@
     "packages/service/src/audit-package/zip.ts: export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Date }): Uint8Array {",
     "packages/service/src/cases/load-state.ts: const evidence: EvidenceItem[] = evidenceRows.map((e) => {",
     "packages/service/src/cases/projections.ts: async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promise<Reconciled> {",
-    "packages/service/src/cases/reads.ts: async handler(ctx, input) {",
     "packages/service/src/cases/start-case.ts: async function resolveRecord(",
     "packages/service/src/email/landing.ts: evidence: evidence.map((e) => {",
     "packages/service/src/email/landing.ts: return readAs(deps, link, \"email-landing\", async (ctx) => {",

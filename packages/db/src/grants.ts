@@ -139,6 +139,7 @@ export const tableGrants = {
     delete: false,
     freeze: [],
   },
+  audit_package_cases: { policy: "project", update: [], delete: false },
   /** `deleted_at` and `deleted_by_actor_id` once, together, by trigger: a comment is deleted and never edited. */
   comments: {
     policy: "nullable_project",

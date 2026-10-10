@@ -676,6 +676,12 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.audit_package.generate"],
   },
+  "generate-cases-audit-package": {
+    method: "POST",
+    path: "/projects/{project_id}/audit-packages",
+    pathFields: ["project_id"],
+    permissions: ["project.audit_package.generate"],
+  },
   "get-audit-package": {
     method: "GET",
     path: "/projects/{project_id}/audit-packages/{audit_package_id}",

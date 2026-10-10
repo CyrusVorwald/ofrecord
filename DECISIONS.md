@@ -2,6 +2,14 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **C7b's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C7b; [Audit package](docs/audit-package.md), Inputs, PDF sections, JSON; [API surface](docs/api-surface.md), Audit and reporting).
+  - The Project path is its own operation, `generate-cases-audit-package`. A registry entry is one route, one OpenAPI operation, and one MCP tool, and operation ids are unique, so the second path is a second entry; both record the request through one function.
+  - A package covers at most 100 Cases, and a filter that matches none or more is refused, so one request cannot hold the worker for a Project's whole history. Packages across more wait with packages across Projects.
+  - Only a package of several writes `audit_package_cases`, so earlier packages need no backfill.
+  - A filter's terms are recorded with their names, since an auditor documents a sample's criteria in words; a Stage, Requirement, or Milestone id prints as it is, since a filter need not name a Process.
+  - The page header names the Project and how many Cases, since Chromium prints one header for every page.
+  - The web shows a package of several where it was asked for, since no case lists it; a list of a Project's packages waits until people ask for one.
+
 - **C1's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C1; [Process definition](docs/process-definition.md), Deadlines).
   - A deadline from a fact exists once its Requirement has opened, as one from `deadlineHours` does, so the two kinds start alike and a fact change before then moves nothing and records nothing.
   - A passed deadline from a fact names its day, "It was due on 30 September 2026, 6 months after Audit accepted.", and one from the opening its distance, "It was due 2 days ago.", since the fact's day is one the reader knows and the opening's instant is not; both are the engine's sentences.

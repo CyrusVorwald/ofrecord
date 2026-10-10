@@ -308,12 +308,13 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
 
   it("keeps a Project-only reader out of the other Project's events", async () => {
     const [mine, other] = fx.B.projects;
+    const packageEvent = fx.B.limited.packages.adminsEvent;
     const seen = await visibleIds("events", reader);
-    expect(seen).toEqual([mine.eventId, fx.B.orgEventId].sort());
+    expect(seen).toEqual([mine.eventId, fx.B.orgEventId, packageEvent].sort());
     expect(seen).not.toContain(other.eventId);
     // The Admin, whose grant is Organization-wide, sees both Projects' events.
     expect(await visibleIds("events", fx.B.admin)).toEqual(
-      [mine.eventId, other.eventId, fx.B.orgEventId].sort(),
+      [mine.eventId, other.eventId, fx.B.orgEventId, packageEvent].sort(),
     );
   });
 
@@ -473,7 +474,16 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
 
   it("shows a Project-only reader its Project's Audit packages and their Files only", async () => {
     const [mine, other] = fx.B.projects;
-    expect(await visibleIds("audit_packages", reader)).toEqual([mine.auditPackageId]);
+    const { packages } = fx.B.limited;
+    expect(await visibleIds("audit_packages", reader)).toEqual(
+      [
+        mine.auditPackageId,
+        mine.severalPackageId,
+        packages.several,
+        packages.admins,
+        packages.adminsOfStarted,
+      ].sort(),
+    );
     const files = await visibleIds("files", reader);
     // Created by the Admin and named by no Version or Rendition: visible through the package alone.
     expect(files).toContain(mine.auditPackageFileId);
@@ -528,7 +538,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     });
 
     it("shows each row the fixture shares between cases to exactly the sessions it belongs to", async () => {
-      const { session, started, asked, shared, decided, other: kit, checkRuns } = lee();
+      const { session, started, asked, shared, decided, other: kit, checkRuns, packages } = lee();
       const sessions = { lee: session, kit: kit.session, admin: fx.B.admin, reader };
       type Reader = keyof typeof sessions;
       const rows: [TableName, string, Reader[], string][] = [
@@ -575,6 +585,36 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
         ],
         ["check_runs", checkRuns.loose, ["lee"], "the requester's run on no case"],
         ["check_runs", checkRuns.adminLoose, ["admin"], "the Admin's run on no case"],
+        [
+          "audit_packages",
+          packages.several,
+          ["lee", "admin", "reader"],
+          "the requester's package of several cases",
+        ],
+        [
+          "audit_package_cases",
+          packages.severalCase,
+          ["lee", "admin", "reader"],
+          "a case the requester's package names",
+        ],
+        [
+          "audit_packages",
+          packages.admins,
+          ["admin", "reader"],
+          "the Admin's package of several cases, one of them the requester's",
+        ],
+        [
+          "events",
+          packages.adminsEvent,
+          ["admin", "reader"],
+          "the Admin's package-of-several event",
+        ],
+        [
+          "audit_packages",
+          packages.adminsOfStarted,
+          ["lee", "admin", "reader"],
+          "the Admin's package of the requester's case",
+        ],
       ];
       for (const [table, id, readers, what] of rows) {
         const seenBy: Reader[] = [];

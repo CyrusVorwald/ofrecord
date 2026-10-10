@@ -294,6 +294,11 @@ export const caseFilters = {
   started_until: optionalInstant,
 };
 
+const caseQuery = z.string().min(1).max(MAX_SLUG_LENGTH);
+
+/** What the case list shows: a View's filters and the search, as `list-cases` takes them. */
+export const caseListFilter = z.strictObject({ ...caseFilters, q: caseQuery.optional() });
+
 export const listCases = contract({
   name: "list-cases",
   group: "cases",
@@ -306,7 +311,7 @@ export const listCases = contract({
     ...caseFilters,
     /** The Cases running under one Process version; not a View's filter. */
     process_version_id: rowId.optional(),
-    q: z.string().min(1).max(MAX_SLUG_LENGTH).optional(),
+    q: caseQuery.optional(),
     sort: z.enum(caseSorts).default("created"),
     direction: z.enum(sortDirections).default("asc"),
     group: z.enum(caseGroups).default("none"),

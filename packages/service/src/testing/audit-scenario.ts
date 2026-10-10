@@ -371,7 +371,8 @@ export const uuidsIn = (text: string): string[] =>
 /**
  * Ids in the bundle with nothing in the same bundle to name them (docs/audit-package.md, Never in
  * a package: an id without a name beside it). An id is resolved when some object in the bundle has
- * it as its `id`, or a Requirement at the instant has it as its `case_requirement_id`.
+ * it as its `id`, a Requirement at the instant has it as its `case_requirement_id`, or a filter's
+ * term gives it with a `text` other than itself.
  */
 export function unresolvedIds(bundle: AuditBundle): string[] {
   const defined = new Set<string>();
@@ -397,6 +398,8 @@ export function unresolvedIds(bundle: AuditBundle): string[] {
     for (const r of c.requirements_as_of)
       if (r.case_requirement_id) defined.add(r.case_requirement_id);
   }
+  for (const t of bundle.filter.list_cases ?? [])
+    if (typeof t.value === "string" && t.text !== t.value) defined.add(t.value);
   return [...used].filter((id) => !defined.has(id)).sort(byCodeUnit);
 }
 

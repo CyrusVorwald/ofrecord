@@ -1,11 +1,13 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
+import { keys } from "@/lib/keys";
 import { recordCases } from "@/lib/tables";
 import {
   CASE_ID,
   caseQueries,
   caseRow,
+  generator,
   grants,
   openRequirement,
   PROJECT_ID,
@@ -95,22 +97,34 @@ export const OneProject: Story = {
   },
 };
 
+const severalProjects = () =>
+  answer(
+    [
+      caseRow(7, {
+        project_id: grants.id,
+        process_id: "0190a000-0000-7000-8000-0000000000b9",
+        process_name: "Sentinel grant",
+      }),
+      caseRow(4, { project_id: PROJECT_ID }),
+    ],
+    [listed(grants, 1), listed(purchasing(), 1)],
+  );
+
+/** A reader who may generate a package in one of the projects asks for one of its cases there. */
+export const AuditPackage: Story = {
+  name: "Audit package for these cases",
+  parameters: { queries: [...severalProjects(), [keys.session(), generator()]] },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getAllByRole("button", { name: "Audit package for these cases" }),
+    ).toHaveLength(1);
+  },
+};
+
 /** Cases of several projects, each project under its name and count, each case opening in its own. */
 export const SeveralProjects: Story = {
   name: "Several projects",
-  parameters: {
-    queries: answer(
-      [
-        caseRow(7, {
-          project_id: grants.id,
-          process_id: "0190a000-0000-7000-8000-0000000000b9",
-          process_name: "Sentinel grant",
-        }),
-        caseRow(4, { project_id: PROJECT_ID }),
-      ],
-      [listed(grants, 1), listed(purchasing(), 1)],
-    ),
-  },
+  parameters: { queries: severalProjects() },
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { name: "Sentinel grants 1" })).toBeVisible();
     await expect(canvas.getByRole("heading", { name: "Purchasing 1" })).toBeVisible();
