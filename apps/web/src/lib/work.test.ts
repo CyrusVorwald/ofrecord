@@ -20,6 +20,13 @@ describe("My work's search", () => {
     });
   });
 
+  it("reads the snoozed view alone, with nothing chosen", () => {
+    expect(validateWorkSearch({ view: "snoozed", case: "c1", requirement: "approval" })).toEqual({
+      view: "snoozed",
+    });
+    expect(validateWorkSearch({ view: "later" })).toEqual({});
+  });
+
   it("chooses a row by its case and requirement", () => {
     const row = { case_id: "c1", requirement_id: "approval" };
     expect(selectionOf(row)).toEqual({ case: "c1", requirement: "approval" });

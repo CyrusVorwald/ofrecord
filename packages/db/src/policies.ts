@@ -85,6 +85,8 @@ const ownedNullable = (ownership: string) =>
 const CASE_OR_RECORD = `${OWN} OR record_id IN (SELECT id FROM records)`;
 const OWNER = `owner_actor_id = ${ACTOR}`;
 const OWN_KEY = `actor_id = ${ACTOR} AND (${HOME})`;
+/** The session is its Organization's System Actor, as a job is, in its home Organization. */
+const SYSTEM_ACTOR = `${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (${HOME})`;
 /** The Actor's own row in a visible Project. */
 const OWN_IN_PROJECT = `actor_id = ${ACTOR} AND (${PROJECTS}) AND (${HOME})`;
 /**
@@ -255,9 +257,16 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    * Actor, reads it to drop a notice already read.
    */
   case_reads: {
-    select: read(
-      `(${OWN_KEY}) OR (${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (${HOME}))`,
-    ),
+    select: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
+    insert: write(OWN_IN_PROJECT),
+    update: both(OWN_IN_PROJECT),
+  },
+  /**
+   * A snooze is its Member's alone, as a read marker is; the job that resurfaces it, which runs as
+   * its Organization's System Actor, reads it to find whether it still stands.
+   */
+  assignment_snoozes: {
+    select: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
   },
@@ -456,6 +465,7 @@ export const ownerScopes: Partial<
   ],
   comment_versions: [["comment_id", "comments", "comment"]],
   case_reads: [["case_id", "cases", "case"]],
+  assignment_snoozes: [["assignment_id", "assignments", "assignment"]],
   notifications: [
     ["assignment_id", "assignments", "assignment"],
     ["case_id", "cases", "case"],

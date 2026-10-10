@@ -313,6 +313,17 @@ async function seedLimitedMember(
       } as SeedRow);
     return { started: await run(started.own.caseId), loose: await run(null) };
   });
+  // Their snooze of the Assignment that names them, which only they and the System Actor read.
+  await seeding(client, rows, session(lee.actorId), (s) =>
+    s.insert("assignment_snoozes", {
+      id: uuidv7(),
+      case_id: byAdmin.asked.caseId,
+      assignment_id: byAdmin.asked.assignmentId,
+      actor_id: lee.actorId,
+      snoozed_until_at: new Date(Date.now() + 3_600_000),
+      ...asLee.base,
+    }),
+  );
   const other = await seeding(client, rows, session(kit.actorId), (s) =>
     seedCase(s, ctx, actor(kit.actorId), { number: 6 }),
   );
@@ -1215,6 +1226,14 @@ async function seedProject(
     actor_id: adminActorId,
     assignment_id: assignmentId,
     expires_at: new Date(Date.now() + 3_600_000),
+    ...base,
+  });
+  await s.insert("assignment_snoozes", {
+    id: uuidv7(),
+    case_id: caseId,
+    assignment_id: assignmentId,
+    actor_id: adminActorId,
+    snoozed_until_at: new Date(Date.now() + 3_600_000),
     ...base,
   });
   const notificationId = await s.insert("notifications", {

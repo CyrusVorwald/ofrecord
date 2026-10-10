@@ -80,6 +80,7 @@ const expected: Record<
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
   "assignment.overdue": assignmentChanged,
+  "assignment.snoozed": [everyAssignmentList],
   "document_version.ready": [],
   "document_version.failed": [],
   "document_version.stale": [theCase, previews],

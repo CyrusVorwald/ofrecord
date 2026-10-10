@@ -808,6 +808,65 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       // The send job, as the System Actor, reads it to drop a notice already read.
       expect(await as(fx.B.system).ids("case_reads")).toContain(theirs);
     });
+
+    it("keeps a snooze its Member's own, on an assignment they read, and shows it to the System Actor", async () => {
+      const { session, actorId, projectId, asked, other: kit } = lee();
+      const snooze = (assignmentId: string, caseId: string, actor = actorId) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        case_id: caseId,
+        assignment_id: assignmentId,
+        actor_id: actor,
+        snoozed_until_at: new Date(Date.now() + 60_000),
+        created_by_actor_id: actorId,
+      });
+      const mine = await as(session).rows<{ id: string }>(
+        "SELECT id FROM assignment_snoozes WHERE assignment_id = $1",
+        [asked.assignmentId],
+      );
+      expect(mine).toHaveLength(1);
+      // Only its time and its clearing change, and nothing is deleted, even of their own.
+      const own = [mine[0]?.id];
+      const state = (statement: string) => as(session).state(statement, own);
+      expect(
+        await state(
+          "UPDATE assignment_snoozes SET snoozed_until_at = now() + interval '1 day', cleared_at = now() WHERE id = $1",
+        ),
+      ).toBeNull();
+      expect(await state("UPDATE assignment_snoozes SET actor_id = actor_id WHERE id = $1")).toBe(
+        "42501",
+      );
+      expect(await state("DELETE FROM assignment_snoozes WHERE id = $1")).toBe("42501");
+      // Another Member's snooze is neither read nor changed, and none is made in their name.
+      const theirs = fx.rows.find(
+        (r) =>
+          r.table === "assignment_snoozes" &&
+          r.organizationId === fx.B.id &&
+          r.values.actor_id !== actorId,
+      )?.id as string;
+      expect(theirs).toBeDefined();
+      expect(await as(session).ids("assignment_snoozes")).not.toContain(theirs);
+      const touch = "UPDATE assignment_snoozes SET cleared_at = now() WHERE id = $1";
+      expect((await as(session).query(touch, [theirs])).rowCount).toBe(0);
+      expect(
+        await as(session).insert(
+          "assignment_snoozes",
+          snooze(asked.assignmentId, asked.caseId, kit.session.actorId),
+        ),
+      ).toBe("42501");
+      // An assignment they cannot read takes no snooze of theirs.
+      expect(
+        await as(session).insert(
+          "assignment_snoozes",
+          snooze(fx.B.projects[0]?.assignmentId as string, fx.B.projects[0]?.caseId as string),
+        ),
+      ).toBe("23503");
+      // The job that resurfaces it, as the System Actor, reads it to find whether it still stands.
+      expect(await as(fx.B.system).ids("assignment_snoozes")).toEqual(
+        expect.arrayContaining([theirs, own[0]]),
+      );
+    });
   });
 
   describe("pending uploads", () => {

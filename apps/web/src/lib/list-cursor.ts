@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 
-/** What a key pressed on the page does: to its primary list, or to what it may take (2). */
-export type PageKey = "next" | "previous" | "open" | "take" | "release";
+/** What a key on a row does: take or release it (2), or snooze or unsnooze it. */
+export type RowKey = "take" | "release" | "snooze" | "unsnooze";
+/** What a key pressed on the page does: to its primary list, or to the row it is on. */
+export type PageKey = "next" | "previous" | "open" | RowKey;
 
 /** The page's one list that keys pressed outside any list move through. */
 export interface PrimaryList {
@@ -18,9 +20,9 @@ type PressedKey = Pick<
 /** Where keys belong to something else: a field, a dialog, a menu, a list box, or what is inert. */
 const FENCED =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"], [inert]';
-const ANYWHERE: Record<string, PageKey> = { j: "next", k: "previous", t: "take" };
-/** The one key held with Shift the page takes: T, which gives back what the reader took. */
-const SHIFTED: Record<string, PageKey> = { T: "release" };
+const ANYWHERE: Record<string, PageKey> = { j: "next", k: "previous", t: "take", h: "snooze" };
+/** The keys held with Shift the page takes: T, which gives back what the reader took, and H, which unsnoozes. */
+const SHIFTED: Record<string, PageKey> = { T: "release", H: "unsnooze" };
 const FROM_NO_CONTROL: Record<string, PageKey> = {
   ArrowDown: "next",
   ArrowUp: "previous",
@@ -46,10 +48,10 @@ const noControl = (target: Element | null) =>
 
 /**
  * What a key pressed on the page asks, if anything: j and k move its primary list, t takes and
- * Shift with T releases (2), each from anywhere but a field, a dialog, or a menu; the arrows and
- * Enter move and open only from no control, where they would otherwise do nothing. A key something
- * before took, one held with a modifier or with Shift but T, or one composing text is left alone,
- * as are "/" and Escape.
+ * Shift with T releases (2), h snoozes and Shift with H unsnoozes, each from anywhere but a field,
+ * a dialog, or a menu; the arrows and Enter move and open only from no control, where they would
+ * otherwise do nothing. A key something before took, one held with a modifier or with Shift but T
+ * and H, or one composing text is left alone, as are "/" and Escape.
  */
 export function pageKey(event: PressedKey): PageKey | undefined {
   if (heldOrTaken(event)) return undefined;
@@ -60,23 +62,22 @@ export function pageKey(event: PressedKey): PageKey | undefined {
 }
 
 /**
- * What t and Shift with T act on (2): a control's `take` or `release`, while `element`, its
- * control, is shown. The list's current row outranks the requirement open beside it, the same
- * one, so the cursor follows the row the reader is on; elsewhere the open requirement answers.
+ * What t and Shift with T (2), and h and Shift with H, act on: a control's `take`, `release`,
+ * `snooze`, or `unsnooze`, while `element`, its control, is shown. The list's current row outranks
+ * the requirement open beside it, the same one, so the cursor follows the row the reader is on;
+ * elsewhere the open requirement answers.
  */
-export interface ClaimTarget {
+export type ClaimTarget = Partial<Record<RowKey, (() => void) | undefined>> & {
   element: () => HTMLElement | null;
-  take?: (() => void) | undefined;
-  release?: (() => void) | undefined;
   rank: number;
-}
+};
 
 const claimTargets = new Set<{ current: ClaimTarget | undefined }>();
 
 /** The shown target that answers `key`, of the highest rank, the latest of equals. */
 export function claimTargetFor(
   targets: Iterable<ClaimTarget>,
-  key: "take" | "release",
+  key: RowKey,
   shown: (element: HTMLElement | null) => boolean,
 ): ClaimTarget | undefined {
   let found: ClaimTarget | undefined;
@@ -91,7 +92,7 @@ export function claimTargetFor(
 export const onScreen = (element: HTMLElement | null | undefined) =>
   !!element?.checkVisibility?.({ visibilityProperty: true }) && !element.closest("[inert]");
 
-/** Makes `target` what t and Shift with T act on while the caller is shown, unless undefined. */
+/** Makes `target` what t, h, and Shift with either act on while the caller is shown, unless undefined. */
 export function useClaimKeys(target: ClaimTarget | undefined) {
   const latest = useRef(target);
   useEffect(() => {
@@ -107,8 +108,8 @@ export function useClaimKeys(target: ClaimTarget | undefined) {
   }, [on]);
 }
 
-/** Takes or releases by the key, when a target answers it; whether one did. */
-function claimByKey(key: "take" | "release") {
+/** Acts on the row by the key, when a target answers it; whether one did. */
+function claimByKey(key: RowKey) {
   const found = claimTargetFor(
     [...claimTargets].flatMap((held) => (held.current ? [held.current] : [])),
     key,
@@ -118,6 +119,9 @@ function claimByKey(key: "take" | "release") {
   return found !== undefined;
 }
 
+const ROW_KEYS: Record<RowKey, true> = { take: true, release: true, snooze: true, unsnooze: true };
+const isRowKey = (key: PageKey | undefined): key is RowKey => key !== undefined && key in ROW_KEYS;
+
 let primary: PrimaryList | undefined;
 
 // Once, as the palette's shortcut is: after React's own handlers, so a row or the document viewer
@@ -125,8 +129,8 @@ let primary: PrimaryList | undefined;
 if (typeof document !== "undefined") {
   document.addEventListener("keydown", (event) => {
     const key = pageKey(event);
-    if (key === "take" || key === "release") {
-      // A key held down takes once.
+    if (isRowKey(key)) {
+      // A key held down acts once.
       if (!event.repeat && claimByKey(key)) event.preventDefault();
       return;
     }

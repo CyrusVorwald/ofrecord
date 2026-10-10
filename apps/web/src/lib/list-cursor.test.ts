@@ -174,6 +174,35 @@ describe("t and Shift with T", () => {
   });
 });
 
+describe("h and Shift with H", () => {
+  it("snooze with h and unsnooze with Shift and H from anywhere but a field, a dialog, or a menu", () => {
+    expect(press("h", document.body)).toBe("snooze");
+    expect(press("h", inside('<a href="/">Case 12</a>', "a"))).toBe("snooze");
+    expect(press("H", document.body, { shiftKey: true })).toBe("unsnooze");
+    for (const [html, selector] of [
+      ["<input>", "input"],
+      ['<div role="dialog"><button>Close</button></div>', "button"],
+      ['<div role="menu"><div role="menuitem">Tomorrow</div></div>', '[role="menuitem"]'],
+    ] as const) {
+      expect(press("h", inside(html, selector)), html).toBeUndefined();
+      expect(press("H", inside(html, selector), { shiftKey: true }), html).toBeUndefined();
+    }
+    // Caps Lock gives H without Shift; only Shift with H unsnoozes.
+    expect(press("H", document.body)).toBeUndefined();
+    expect(press("h", document.body, { metaKey: true })).toBeUndefined();
+  });
+
+  it("act on the row that answers them, and leave t to the row that takes", () => {
+    const element = () => document.body;
+    const snoozing = { element, snooze: vi.fn(), rank: 1 };
+    const taking = { element, take: vi.fn(), rank: 0 };
+    const shown = (e: HTMLElement | null) => e !== null;
+    expect(claimTargetFor([snoozing, taking], "snooze", shown)).toBe(snoozing);
+    expect(claimTargetFor([snoozing, taking], "take", shown)).toBe(taking);
+    expect(claimTargetFor([snoozing, taking], "unsnooze", shown)).toBeUndefined();
+  });
+});
+
 describe("the page's primary list", () => {
   const list = (visible = true): PrimaryList => ({
     step: vi.fn(),

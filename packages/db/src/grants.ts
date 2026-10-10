@@ -152,6 +152,15 @@ export const tableGrants = {
   comment_versions: { policy: "nullable_project", update: [], delete: false, freeze: [] },
   /** `read_through`, forward only by trigger: how far a Member has read a Case's comments. */
   case_reads: { policy: "home", update: ["read_through"], delete: false },
+  /**
+   * `snoozed_until_at` and `cleared_at`: a Member snoozes an Assignment of their My work again or
+   * unsnoozes it (docs/data-model.md, Collaboration).
+   */
+  assignment_snoozes: {
+    policy: "home",
+    update: ["snoozed_until_at", "cleared_at"],
+    delete: false,
+  },
   views: {
     policy: "views",
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],

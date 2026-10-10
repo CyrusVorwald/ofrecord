@@ -2,16 +2,19 @@ import type { AssignmentListItem } from "@ofrecord/schemas";
 
 /**
  * My work's search: the row chosen to show beside the list from 1280 px, by its case and the
- * requirement its assignment is on. Both or neither.
+ * requirement its assignment is on, both or neither; or `view`, the snoozed rows, where nothing is
+ * chosen.
  */
 export interface WorkSearch {
   case?: string;
   requirement?: string;
+  view?: "snoozed";
 }
 
-/** Reads My work's search: a case and a requirement, both named, else nothing chosen. */
+/** Reads My work's search: the snoozed view, or a case and a requirement, both named, else nothing. */
 export function validateWorkSearch(search: Record<string, unknown>): WorkSearch {
-  const { case: caseId, requirement } = search;
+  const { case: caseId, requirement, view } = search;
+  if (view === "snoozed") return { view };
   return typeof caseId === "string" &&
     caseId !== "" &&
     typeof requirement === "string" &&
@@ -23,7 +26,7 @@ export function validateWorkSearch(search: Record<string, unknown>): WorkSearch 
 type Selectable = Pick<AssignmentListItem, "case_id" | "requirement_id">;
 
 /** The search that chooses `row`. */
-export const selectionOf = (row: Selectable): Required<WorkSearch> => ({
+export const selectionOf = (row: Selectable): { case: string; requirement: string } => ({
   case: row.case_id,
   requirement: row.requirement_id,
 });

@@ -775,6 +775,7 @@ export function assignmentRow(
     claimable: false,
     claimed_by: null,
     on_behalf_of: null,
+    snoozed_until: null,
     ...fields,
   };
 }

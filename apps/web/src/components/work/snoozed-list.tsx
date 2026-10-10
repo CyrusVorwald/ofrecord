@@ -1,0 +1,176 @@
+import type { AssignmentListItem } from "@ofrecord/schemas";
+import { Button } from "@ofrecord/ui/components/button";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { caseTarget, projectName, workRowId } from "@/components/assignment-list";
+import { NotHere } from "@/components/empty-states";
+import { ErrorMessage } from "@/components/error-message";
+import { ListGroup, rowLine } from "@/components/list-rows";
+import { usePaletteGroups } from "@/components/shell/command-palette";
+import { type Pages, ShowMore } from "@/components/show-more";
+import { useListNavigation } from "@/hooks/use-list-navigation";
+import { useClaimKeys } from "@/lib/list-cursor";
+import { usePendingIndicator } from "@/lib/pending";
+import { formatSnoozeTime, snoozedSentence, useSnooze } from "@/lib/snooze";
+import { type Project, projectList } from "@/lib/tables";
+import { nextAfter } from "@/lib/work";
+import { snoozeAriaKeys, snoozeKeys } from "./snooze-menu";
+
+/** The id of the Unsnooze control on a snoozed row. */
+const unsnoozeId = (id: string) => `unsnooze-${id}`;
+
+/**
+ * My work's Snoozed view: the reader's snoozed assignments, by deadline, each with its case, what
+ * it asks, and when it comes back by the reader's clock, and Unsnooze, which Shift with H presses
+ * on the current row. A row leaves once the server answers, the reader is told it is back, and
+ * focus moves to the next row. j and k, or the arrows, move through the rows; Enter opens a case.
+ */
+export function SnoozedList({ rows, more }: { rows: AssignmentListItem[]; more?: Pages }) {
+  const projects = useSuspenseQuery(projectList).data.items;
+  const [announcement, setAnnouncement] = useState("");
+  const { itemProps, focusFirstLoaded } = useListNavigation(
+    rows.map((row) => row.id),
+    undefined,
+    more?.isFetchingNextPage,
+    { primary: true },
+  );
+  usePaletteGroups(
+    useMemo(
+      () => [
+        {
+          value: "Snoozed",
+          items: rows.map((row) => ({
+            value: `unsnooze:${row.id}`,
+            label: `Unsnooze Case ${row.case_number}`,
+            detail: row.case_title,
+            shortcut: snoozeKeys.unsnooze,
+            keywords: ["snoozed", "back", row.requirement_name],
+            run: () => document.getElementById(unsnoozeId(row.id))?.click(),
+          })),
+        },
+      ],
+      [rows],
+    ),
+  );
+  return (
+    <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
+      {rows.length === 0 ? (
+        <div className="flex flex-1 p-6">
+          <NotHere
+            title="Nothing is snoozed"
+            description="Press H on a row of My work to hide it until later. It comes back sooner if it is overdue."
+            level={2}
+          />
+        </div>
+      ) : (
+        <section aria-label="Snoozed">
+          <ListGroup name="Snoozed" titled={false}>
+            {rows.map((row) => (
+              <SnoozedRow
+                key={row.id}
+                row={row}
+                projects={projects}
+                item={itemProps(row.id)}
+                onBack={(sentence) => {
+                  setAnnouncement(sentence);
+                  const next = nextAfter(rows, row.id);
+                  if (next) document.getElementById(workRowId(next.id))?.focus();
+                }}
+              />
+            ))}
+          </ListGroup>
+          <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** A snoozed row: its case, what it asks, when it comes back, and Unsnooze after it. */
+function SnoozedRow({
+  row,
+  projects,
+  item,
+  onBack,
+}: {
+  row: AssignmentListItem;
+  projects: Project[];
+  item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+  onBack: (sentence: string) => void;
+}) {
+  const snooze = useSnooze();
+  const spinner = usePendingIndicator(snooze.pending);
+  const unsnooze = () => {
+    if (snooze.pending) return;
+    snooze.unsnooze(row).then(
+      (result) => onBack(snoozedSentence(row, result)),
+      () => undefined,
+    );
+  };
+  useClaimKeys(
+    item["data-active"] !== undefined
+      ? { element: () => document.getElementById(unsnoozeId(row.id)), unsnooze, rank: 1 }
+      : undefined,
+  );
+  const project = projectName(projects, row);
+  const until = row.snoozed_until;
+  return (
+    <li
+      data-active={item["data-active"]}
+      className="group/row relative flex flex-wrap items-center"
+    >
+      <Link
+        {...caseTarget(projects, row, { requirement: row.requirement_id })}
+        {...item}
+        id={workRowId(row.id)}
+        className={cn(
+          rowLine,
+          "min-w-0 flex-1 flex-wrap gap-y-0.5 group-hover/row:bg-muted/50 max-md:gap-x-2 md:flex-nowrap",
+        )}
+      >
+        <span className="w-20 shrink-0 text-muted-foreground tabular-nums max-md:w-auto">
+          Case {row.case_number}
+        </span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="min-w-0 truncate font-medium">{row.case_title}</span>
+          {project && <span className="shrink-0 text-muted-foreground">{project}</span>}
+        </span>
+        <span className="min-w-0 truncate text-muted-foreground max-md:basis-full md:w-48 md:shrink-0">
+          {row.ask ?? row.requirement_name}
+        </span>
+        {until && (
+          <time
+            dateTime={until}
+            className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+          >
+            Until {formatSnoozeTime(until)}
+          </time>
+        )}
+      </Link>
+      <div className="flex shrink-0 items-center pr-3 max-md:pl-1">
+        <Button
+          id={unsnoozeId(row.id)}
+          variant="ghost"
+          size="xs"
+          touch
+          tabIndex={item.tabIndex}
+          aria-keyshortcuts={snoozeAriaKeys.unsnooze}
+          aria-busy={snooze.pending || undefined}
+          onClick={unsnooze}
+        >
+          {spinner ? "Sending" : "Unsnooze"}
+        </Button>
+      </div>
+      {snooze.error && (
+        <div className="basis-full px-4 pb-2">
+          <ErrorMessage error={snooze.error} />
+        </div>
+      )}
+    </li>
+  );
+}

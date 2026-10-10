@@ -112,6 +112,42 @@ export const caseReads = pgTable(
   },
 );
 
+/**
+ * A Member's snooze of an open Assignment of their My work (docs/data-model.md, Collaboration):
+ * one row per Assignment and Actor, its own alone, hidden from My work until `snoozed_until_at`
+ * unless it falls overdue first. A reopen or a Return opens a new Assignment, which no snooze names,
+ * so it shows at once. Snoozing again moves `snoozed_until_at` and clears `cleared_at`; Unsnooze
+ * sets `cleared_at`. Those are the only columns that change.
+ */
+export const assignmentSnoozes = pgTable(
+  "assignment_snoozes",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    assignmentId: uuid("assignment_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    snoozedUntilAt: timestamptz("snoozed_until_at").notNull(),
+    /** When the Member unsnoozed it; null while the snooze stands. */
+    clearedAt: timestamptz("cleared_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("assignment_snoozes", t);
+    return [
+      ...c.scoped(),
+      // My work reads the caller's snooze of each row by this key.
+      c.unique(t.assignmentId, t.actorId),
+      c.ref(t.assignmentId, (): Scoped => assignments),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.actor(t.actorId),
+    ];
+  },
+);
+
 export const views = pgTable(
   "views",
   {

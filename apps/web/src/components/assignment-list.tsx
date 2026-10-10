@@ -25,8 +25,10 @@ import { focusShown } from "@/lib/focus";
 import { useClaimKeys } from "@/lib/list-cursor";
 import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
+import { snoozedSentence, useSnooze } from "@/lib/snooze";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
-import { selectionOf, type WorkSearch } from "@/lib/work";
+import { nextAfter, selectionOf, type WorkSearch } from "@/lib/work";
+import { SnoozeMenu, snoozeKeys } from "./work/snooze-menu";
 
 type Deadline = "overdue" | "soon" | "later";
 const deadlineNames: Record<Deadline, string> = {
@@ -50,6 +52,8 @@ export function useInboxOrder(rows: AssignmentListItem[]) {
 export const workRowId = (id: string) => `work-${id}`;
 /** The id of the owner control on an assignment's row. */
 const ownerSlotId = (id: string) => `owner-${id}`;
+/** The id of the snooze control on an assignment's row. */
+const snoozeSlotId = (id: string) => `snooze-${id}`;
 
 /**
  * From 1280 px, the row chosen to show beside the list: a row's link chooses it in place of the
@@ -89,6 +93,8 @@ export function AssignmentList({
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
   const [announcement, setAnnouncement] = useState("");
+  // The row whose snooze menu is open, by h, the palette, or its control.
+  const [snoozing, setSnoozing] = useState<string | undefined>(undefined);
   const target = (row: AssignmentListItem): RowTarget =>
     selection
       ? { to: ".", search: selectionOf(row), replace: true, resetScroll: false }
@@ -128,6 +134,25 @@ export function AssignmentList({
                 focusShown(document.getElementById(REQUIREMENT_HEADING));
               },
             })),
+            ...shown.flatMap((row) =>
+              row.overdue
+                ? []
+                : [
+                    {
+                      value: `snooze:${row.id}`,
+                      label: `Snooze Case ${row.case_number}`,
+                      detail: row.case_title,
+                      shortcut: snoozeKeys.snooze,
+                      keywords: ["later", "hide", "remind", row.requirement_name],
+                      // The row's snooze menu, opened on its row.
+                      run: () => {
+                        moveTo.current?.(row.id);
+                        document.getElementById(workRowId(row.id))?.focus();
+                        setSnoozing(row.id);
+                      },
+                    },
+                  ],
+            ),
             ...shown.flatMap((row) => {
               const action = rowOwner(row, reader)?.action;
               if (!action) return [];
@@ -176,6 +201,15 @@ export function AssignmentList({
                   onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     focusFirstLoaded();
+                  }}
+                  snoozing={snoozing === row.id}
+                  onSnoozing={(open) => setSnoozing(open ? row.id : undefined)}
+                  onSnoozed={(sentence) => {
+                    setAnnouncement(sentence);
+                    const next = nextAfter(shown, row.id);
+                    if (!next) return;
+                    selection?.onMove(next.id);
+                    document.getElementById(workRowId(next.id))?.focus();
                   }}
                 />
               ))}
@@ -282,9 +316,9 @@ type CaseRow = { project_id: string; case_id: string };
 const projectOf = (projects: Project[], row: CaseRow) =>
   projects.find((p) => p.id === row.project_id);
 /** The row's Project by name, when the reader sees several. */
-const projectName = (projects: Project[], row: CaseRow) =>
+export const projectName = (projects: Project[], row: CaseRow) =>
   projects.length > 1 ? projectOf(projects, row)?.name : undefined;
-const caseTarget = (projects: Project[], row: CaseRow, search: CaseSearch): WorkTarget => ({
+export const caseTarget = (projects: Project[], row: CaseRow, search: CaseSearch): WorkTarget => ({
   to: "/projects/$projectSlug/cases/$caseId",
   params: { projectSlug: projectOf(projects, row)?.slug ?? "", caseId: row.case_id },
   search,
@@ -305,7 +339,18 @@ const cells = {
   fact: "w-28 shrink-0 truncate text-right text-muted-foreground tabular-nums max-md:hidden @max-3xl:hidden",
   due: "w-24 max-md:order-3 max-md:w-auto max-md:empty:hidden",
   age: "w-8 text-right max-md:order-4 max-md:w-auto",
+  /** From 768 px, the age hides where the row's trailing control shows over it. */
+  agesGiveWay:
+    "md:*:group-hover/row:invisible md:*:group-focus-within/row:invisible md:*:group-data-active/row:invisible",
 };
+
+/**
+ * The row's trailing control: from 768 px over the age at the row's right end (its 1 rem padding),
+ * seen only while the row is current, hovered, or holds focus; on a phone, a 44 px column after the
+ * link, always seen, as there is no pointer or key to say which row.
+ */
+const trailingControl =
+  "flex shrink-0 items-center justify-center max-md:size-11 md:absolute md:inset-y-0 md:right-4 md:opacity-0 md:group-hover/row:opacity-100 md:group-focus-within/row:opacity-100 md:group-data-active/row:opacity-100 md:has-aria-expanded:opacity-100";
 
 /**
  * The owner's control: from 768 px over the owner's room, after the mark's column and the row's
@@ -317,7 +362,9 @@ const ownerControl =
 
 /**
  * An assignment's row: its columns, and before its number whose it is (2), with the menu that takes
- * or releases it; t and Shift with T do the same while it is the list's current row.
+ * or releases it; t and Shift with T do the same while it is the list's current row. At its end,
+ * the snooze control, whose menu h opens on the current row; once the server answers, the row
+ * leaves the list and `onSnoozed` hears what to tell the reader.
  */
 function AssignmentRow({
   row,
@@ -325,12 +372,18 @@ function AssignmentRow({
   unread,
   project,
   onClaimed,
+  snoozing,
+  onSnoozing,
+  onSnoozed,
 }: {
   row: AssignmentListItem;
   link: RowLink;
   unread: number;
   project: string | undefined;
   onClaimed: (result: CaseDetail) => void;
+  snoozing: boolean;
+  onSnoozing: (open: boolean) => void;
+  onSnoozed: (sentence: string) => void;
 }) {
   const nameOf = useActorNames();
   const owner = rowOwner(row, useSession().actor.id);
@@ -339,8 +392,9 @@ function AssignmentRow({
     onClaimed,
   );
   const action = owner?.action;
+  const current = link["data-active"] !== undefined;
   useClaimKeys(
-    action && link["data-active"] !== undefined
+    action && current
       ? {
           element: () => document.getElementById(ownerSlotId(row.id)),
           [action]: claim[action],
@@ -348,6 +402,24 @@ function AssignmentRow({
         }
       : undefined,
   );
+  const snooze = useSnooze();
+  useClaimKeys(
+    current
+      ? {
+          element: () => document.getElementById(snoozeSlotId(row.id)),
+          snooze: () => onSnoozing(true),
+          rank: 1,
+        }
+      : undefined,
+  );
+  const sendSnooze = (at: Date) => {
+    onSnoozing(false);
+    snooze.snooze(row, at).then(
+      (result) => onSnoozed(snoozedSentence(row, result)),
+      // Shown under the row.
+      () => undefined,
+    );
+  };
   const fact = row.facts[0];
   return (
     <WorkRow
@@ -386,7 +458,21 @@ function AssignmentRow({
           />
         )
       }
-      problem={claim.error && <ErrorMessage error={claim.error} />}
+      trailing={
+        <SnoozeMenu
+          id={snoozeSlotId(row.id)}
+          open={snoozing}
+          onOpenChange={onSnoozing}
+          overdue={row.overdue}
+          pending={snooze.pending}
+          tabIndex={link.tabIndex}
+          onSnooze={sendSnooze}
+        />
+      }
+      problem={
+        (claim.error && <ErrorMessage error={claim.error} />) ||
+        (snooze.error && <ErrorMessage error={snooze.error} />)
+      }
     />
   );
 }
@@ -410,6 +496,7 @@ function WorkRow({
   due,
   age,
   owner,
+  trailing,
   problem,
 }: {
   id: string;
@@ -425,6 +512,8 @@ function WorkRow({
   due: ReactNode;
   age: ReactNode;
   owner?: ReactNode;
+  /** A control over the row's right end from 768 px, where the age gives way to it while the row is current, hovered, or holds focus; after the row on a phone. */
+  trailing?: ReactNode;
   problem?: ReactNode;
 }) {
   return (
@@ -457,7 +546,7 @@ function WorkRow({
         <span className={cells.ask}>{ask}</span>
         <span className={cells.fact}>{fact}</span>
         {due}
-        {age}
+        <span className={cn("contents", trailing && cells.agesGiveWay)}>{age}</span>
         {/* On a phone, the end of the first line. */}
         <span aria-hidden className="order-4 basis-full md:hidden" />
       </Link>
@@ -466,6 +555,7 @@ function WorkRow({
       ) : (
         <span aria-hidden className={cn(ownerControl, "md:hidden")} />
       )}
+      {trailing && <div className={trailingControl}>{trailing}</div>}
       {problem && <div className="basis-full px-4 pb-2">{problem}</div>}
     </li>
   );

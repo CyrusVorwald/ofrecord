@@ -26,6 +26,7 @@ import {
 } from "./bootstrap.ts";
 import { commandOperations } from "./cases/command.ts";
 import { caseReadOperations } from "./cases/reads.ts";
+import { snoozeOperations } from "./cases/snooze.ts";
 import { startCase } from "./cases/start-case.ts";
 import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
@@ -86,6 +87,7 @@ export const operations = [
   startCase,
   ...commandOperations,
   ...caseReadOperations,
+  ...snoozeOperations,
   ...delegationOperations,
   ...formOperations,
   ...policyOperations,

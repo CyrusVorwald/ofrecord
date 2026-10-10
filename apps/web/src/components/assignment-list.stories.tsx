@@ -160,8 +160,11 @@ export const OwnerSlotStates: Story = {
     await expect(theirs?.getByRole("img", { name: "Taken by Rowan Reviewer" })).toHaveTextContent(
       "RR",
     );
-    await expect(theirs?.queryByRole("button")).toBeNull();
-    await expect(direct?.queryByRole("button")).toBeNull();
+    // Beside the snooze control, which every row has.
+    const others = (row: typeof theirs) =>
+      row?.queryAllByRole("button").filter((b) => b.getAttribute("aria-label") !== "Snooze");
+    await expect(others(theirs)).toEqual([]);
+    await expect(others(direct)).toEqual([]);
     await expect(direct?.queryByRole("img")).toBeNull();
     // One column: the controls at one place, and the numbers and titles at one place after them.
     const left = (element: Element | null | undefined) => element?.getBoundingClientRect().left;

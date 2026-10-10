@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RequirementEvaluation } from "../evaluation.ts";
-import { idOf, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
+import { idOf, instant, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
 import { delegableKinds, delegationStandings } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -9,6 +9,13 @@ import { AssignmentRow, CaseRow, EvidenceItem } from "./cases.ts";
 
 /** The orders `list-assignments` offers: by creation, or by deadline with those without one last. */
 export const assignmentSorts = ["created", "due"] as const;
+
+/**
+ * Which of the caller's snoozed assignments `list-assignments` lists: none of them, only them, or
+ * both. A snoozed assignment is one the caller snoozed until a time still to come and that is not
+ * overdue; one that falls overdue is listed as any other (principle 2).
+ */
+export const snoozedFilters = ["exclude", "only", "include"] as const;
 
 /**
  * An Assignment as a list of them shows it, so a person can choose what to open first: what the
@@ -35,6 +42,8 @@ export const AssignmentListItem = AssignmentRow.extend({
    * delegation in force (2); null on the caller's own.
    */
   on_behalf_of: z.string().nullable(),
+  /** Until when the caller snoozed it, while that hides it from their My work; else null. */
+  snoozed_until: z.string().nullable(),
 }).meta({ id: "AssignmentListItem" });
 export type AssignmentListItem = z.infer<typeof AssignmentListItem>;
 
@@ -51,6 +60,8 @@ export const listAssignments = contract({
     case_id: rowId.optional(),
     overdue: queryBoolean,
     sort: z.enum(assignmentSorts).default("created"),
+    /** The caller's snoozed assignments: left out of `mine` unless named, else included. */
+    snoozed: z.enum(snoozedFilters).optional(),
     ...pageInput,
     // Each case on a page is read whole to say what it asks, so a page is at most 25.
     limit: limitUpTo(25),
@@ -58,7 +69,55 @@ export const listAssignments = contract({
   output: countedPage(AssignmentListItem),
   permissions: [],
   description:
-    "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+    "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, who took it, and until when the caller snoozed it. Mine leaves out the assignments the caller snoozed until a time still to come, unless `snoozed` asks for them, and lists one again the moment it is overdue. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+});
+
+/** A snooze as the caller set it (docs/api-surface.md, Assignments and Decisions). */
+export const AssignmentSnooze = z
+  .object({
+    assignment_id: z.string(),
+    /** Until when it is hidden from the caller's My work; null once unsnoozed. */
+    snoozed_until: z.string().nullable(),
+    /** The time asked was past the deadline, so it shows again at the deadline instead. */
+    at_deadline: z.boolean(),
+  })
+  .meta({ id: "AssignmentSnooze" });
+export type AssignmentSnooze = z.infer<typeof AssignmentSnooze>;
+
+/**
+ * A snooze is the caller's own and changes no case: like Linear's and Superhuman's, it hides one
+ * row of their My work until a time. Nothing is silently overdue (principle 2), so it never hides
+ * an assignment past its deadline.
+ */
+export const snoozeAssignment = contract({
+  name: "snooze-assignment",
+  group: "assignments",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/assignments/{assignment_id}/snooze",
+  input: z.object({ assignment_id: rowId, until: instant }),
+  output: AssignmentSnooze,
+  permissions: ["project.read"],
+  // A snooze is the caller's own and changes no record.
+  archived: "allowed",
+  description:
+    "Hides an open assignment waiting on the caller from their own list until a time to come; snoozing it again moves the time. A time past the assignment's deadline is moved to the deadline, and one that is overdue cannot be snoozed: it shows again the moment it is overdue. No one else's list changes.",
+});
+
+export const unsnoozeAssignment = contract({
+  name: "unsnooze-assignment",
+  group: "assignments",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/assignments/{assignment_id}/unsnooze",
+  input: z.object({ assignment_id: rowId }),
+  output: AssignmentSnooze,
+  permissions: ["project.read"],
+  archived: "allowed",
+  description:
+    "Shows a snoozed assignment in the caller's own list again now. One not snoozed is left as it is.",
 });
 
 export const getAssignment = contract({
@@ -180,6 +239,8 @@ export const revokeDelegation = contract({
 export const assignmentContracts = [
   listAssignments,
   getAssignment,
+  snoozeAssignment,
+  unsnoozeAssignment,
   listDelegations,
   delegate,
   revokeDelegation,

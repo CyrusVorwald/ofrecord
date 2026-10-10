@@ -88,6 +88,8 @@ const schemasOwned: Record<string, string> = {
   addressParts:
     "An address's parts in the order it is written, which the service and the web read; a value stores them as JSON.",
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",
+  snoozedFilters:
+    "Which snoozed rows list-assignments keeps; a filter of the read, which nothing stores.",
   authorities:
     "Written by the engine and read back as history; the column is free text the engine alone fills.",
   caseGroups: "How list-cases groups its rows; a View stores it as JSON under its own schema.",
