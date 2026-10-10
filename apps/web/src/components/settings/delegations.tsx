@@ -122,7 +122,7 @@ function DelegationItem({
           <CommandButton
             variant="ghost"
             size="xs"
-            aria-label={`Revoke ${whose} delegation`}
+            aria-label={`Revoke ${whose} delegation to ${nameOf(delegation.to_actor_id) ?? "Unknown"}`}
             aria-describedby={offline}
             pending={revoke.isPending}
             onClick={() =>

@@ -224,4 +224,22 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
       "Lee Legal released Legal review through the API.",
     ]);
   });
+
+  it("list-assignments by deadline keeps a row's place when it is taken", async () => {
+    const first = await h.submittedPurchase({ vendor: "Kept first" });
+    const second = await h.submittedPurchase({ vendor: "Kept second" });
+    const order = async () =>
+      (
+        await h.run<{ items: AssignmentListItem[] }>("list-assignments", lee, {
+          mine: true,
+          sort: "due",
+        })
+      ).items
+        .filter((a) => a.requirement_id === "legal" && [first.id, second.id].includes(a.case_id))
+        .map((a) => a.case_id);
+    expect(await order()).toEqual([first.id, second.id]);
+    const input = { project_id: projectId, case_id: first.id, requirement_id: "legal" };
+    await h.run("claim-assignment", lee, input);
+    expect(await order()).toEqual([first.id, second.id]);
+  });
 });

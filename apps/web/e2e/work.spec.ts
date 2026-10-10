@@ -277,5 +277,15 @@ test("t takes the active row and the slot shows you", async ({ page, atApproval 
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
     page.keyboard.press("Shift+T"),
   ]);
-  await expect(row.getByRole("button", { name: "Anyone with the Approver role" })).toBeVisible();
+  const pool = row.getByRole("button", { name: "Anyone with the Approver role" });
+  await expect(pool).toBeVisible();
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+
+  // Taken from the owner's menu, the row keeps its place and focus stays on its owner control.
+  await pool.click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/claim-assignment")),
+    page.getByRole("menuitem", { name: /^Take/ }).click(),
+  ]);
+  await expect(mine).toBeFocused();
 });

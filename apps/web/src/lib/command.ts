@@ -88,6 +88,7 @@ export function useCommand<N extends CommandName>(
         } as Input<N>)
         .catch(() => null),
     isPending: mutation.isPending,
+    isSuccess: mutation.isSuccess,
     error: mutation.error,
     /** The body last sent, which `error` answers. */
     sent: mutation.variables,

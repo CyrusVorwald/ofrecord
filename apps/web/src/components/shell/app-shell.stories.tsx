@@ -139,7 +139,7 @@ export const SeveralProjects: Story = {
   },
 };
 
-/** Offline the footer says so, and signing out, which needs the connection, is held with the reason. */
+/** Offline the main region says so, and signing out, which needs the connection, is held with the reason. */
 export const Offline: Story = {
   args: { connection: "offline" },
   play: async ({ canvas, userEvent }) => {
@@ -171,6 +171,19 @@ export const Offline: Story = {
     }
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
+  },
+};
+
+/** On a phone, where the sidebar is a sheet, the main region says it once with the sheet closed. */
+export const OfflineOnAPhone: Story = {
+  name: "Offline, phone",
+  globals: { viewport: { value: "phone" } },
+  args: { connection: "offline" },
+  play: async ({ canvas }) => {
+    const said = await canvas.findAllByText("You are offline. What you see is what was loaded.");
+    await expect(said).toHaveLength(1);
+    await expect(said[0]).toBeVisible();
+    await expect(document.getElementById("main")?.contains(said[0] as Node)).toBe(true);
   },
 };
 

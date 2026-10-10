@@ -22,6 +22,20 @@ export function validateWorkSearch(search: Record<string, unknown>): WorkSearch 
 
 type Selectable = Pick<AssignmentListItem, "case_id" | "requirement_id">;
 
+/**
+ * My work's rows, one for each requirement and known by its address, the case and the requirement:
+ * the reader's own when they are asked themselves, else a delegator's (2), since a person holds one
+ * place on a requirement. A take or a release replaces the assignment and leaves the row.
+ */
+export function byRequirement(rows: AssignmentListItem[]): AssignmentListItem[] {
+  const kept = new Map<string, AssignmentListItem>();
+  for (const row of rows) {
+    const id = `${row.case_id}/${row.requirement_id}`;
+    if (!row.on_behalf_of || !kept.has(id)) kept.set(id, { ...row, id });
+  }
+  return [...kept.values()];
+}
+
 /** The search that chooses `row`. */
 export const selectionOf = (row: Selectable): Required<WorkSearch> => ({
   case: row.case_id,

@@ -170,6 +170,30 @@ export const PaneTakeAndDelegation: Story = {
   },
 };
 
+/**
+ * The reader asked on the approval themselves and also a delegate on it sees one row, their own,
+ * and one row is current (2); a delegator's row shows only where the reader is not asked.
+ */
+export const OneRowEachRequirement: Story = {
+  name: "One row each requirement",
+  parameters: { url: choose(first) },
+  args: {
+    rows: [
+      { ...first, id: "0190a000-0000-7000-8000-0000000a0099", on_behalf_of: people.sam.id },
+      first,
+      assignmentRow(33, { on_behalf_of: people.sam.id }),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const [own, theirs, ...rest] = links(canvas);
+    await expect(rest).toEqual([]);
+    await expect(own).toHaveAttribute("aria-current", "page");
+    await expect(own).not.toHaveTextContent("For Sam Lee");
+    await expect(theirs).toHaveTextContent("For Sam Lee");
+    await expect(theirs).not.toHaveAttribute("aria-current");
+  },
+};
+
 /** j from the page chooses the first row, and again the next, focus on the row. */
 export const JMovesTheSelection: Story = {
   name: "j moves the selection",

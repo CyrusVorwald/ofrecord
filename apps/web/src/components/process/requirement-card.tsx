@@ -352,9 +352,9 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
       <Select id={fieldId(id, "due")} label="Due" value={due} onChange={choose} problem={undefined}>
         <NativeSelectOption value="">No deadline</NativeSelectOption>
         <NativeSelectOption value="hours">Hours after it opens</NativeSelectOption>
-        <NativeSelectOption value="fact" disabled={due !== "fact" && dates.length === 0}>
-          After a date
-        </NativeSelectOption>
+        {(due === "fact" || dates.length > 0) && (
+          <NativeSelectOption value="fact">After a date</NativeSelectOption>
+        )}
       </Select>
       {due === "hours" && (
         <TextField

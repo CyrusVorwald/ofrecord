@@ -72,8 +72,8 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       expect(answer.status()).toBe(200);
       await expect(row.getByRole("button", { name: "Taken by you" })).toBeVisible();
       await expect(row.getByRole("button", { name: "Anyone with the Legal role" })).toHaveCount(0);
-      // Focus moves to the row that now asks her.
-      await expect(row.getByRole("link")).toBeFocused();
+      // The row keeps its place, and focus stays on its owner control.
+      await expect(row.getByRole("button", { name: "Taken by you" })).toBeFocused();
     });
 
     await test.step("on the case page she releases it, and it is the pool's again", async () => {
@@ -106,8 +106,20 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       await page.getByRole("menuitem", { name: "Override veto" }).click();
       const form = page.getByRole("group", { name: "Override veto" });
       const reason = `Covered by the master agreement ${run}`;
-      await form.getByRole("textbox", { name: "Reason" }).fill(reason);
+      const sent: string[] = [];
+      page.on("request", (r) => {
+        if (r.url().includes("/override-veto")) sent.push(r.url());
+      });
+      // A press with no reason asks for the dry run alone, whose problem lands at the field and
+      // clears as the reason is written.
+      const field = form.getByRole("textbox", { name: "Reason" });
       const button = form.getByRole("button", { name: "Override veto" });
+      await button.click();
+      await expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(sent.length).toBeGreaterThan(0);
+      expect(sent.every((url) => url.includes("dry_run=true"))).toBe(true);
+      await field.fill(reason);
+      await expect(field).not.toHaveAttribute("aria-invalid", "true");
       await button.hover();
       await expect(button).toHaveAccessibleDescription(
         `Overriding the veto on Legal review returns Legal review to open. Waiting on Rowan Reviewer for Budget review and on Rowan Reviewer and Ada Approver for Legal review. Reason: ${reason}.`,
@@ -115,6 +127,9 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       await button.click();
       await expect(form).toHaveCount(0);
       await expect(legal.getByText("Open", { exact: true })).toBeVisible();
+      // Sent once, and once applied nothing asks for its dry run again.
+      expect(sent.filter((url) => !url.includes("dry_run")).length).toBe(1);
+      expect(sent.at(-1)).not.toContain("dry_run");
       const detail = await api(admin.ctx).get<CaseDetail>(driven.casePath);
       expect(detail.evaluation.requirements.find((r) => r.id === "legal")?.status).toBe("open");
       const entries = await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(

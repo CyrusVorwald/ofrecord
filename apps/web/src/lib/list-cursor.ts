@@ -165,12 +165,4 @@ export function usePrimaryList(list: PrimaryList | undefined) {
 }
 
 /** Where the cursor was, by history entry, for the life of the tab. */
-const cursors = new Map<string, { id: string; index: number }>();
-
-export function rememberCursor(entry: string, at: { id: string; index: number }) {
-  cursors.set(entry, at);
-}
-
-export function recalledCursor(entry: string): { id: string; index: number } | undefined {
-  return cursors.get(entry);
-}
+export const cursors = new Map<string, { id: string; index: number }>();

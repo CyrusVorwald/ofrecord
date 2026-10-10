@@ -412,24 +412,56 @@ export const ConflictEndsTheOffer: Story = {
   },
 };
 
-/** A reason the engine will not take comes back at the field, marked invalid, with the text kept. */
+/**
+ * A blank reason (tier 4) is never sent: the press asks for the dry run, whose 400 comes back at
+ * the field, marked invalid, said once, with the text kept; editing the reason clears it.
+ */
 export const ReasonProblem: Story = {
   name: "Reason problem",
   ...waiving,
-  beforeEach: api(() =>
-    refusal("reason-required", "Sentinel a reason is required to waive Budget review."),
+  beforeEach: api(undefined, () =>
+    json(
+      400,
+      failure("invalid", "1 field needs changes.", {
+        issues: [{ path: ["reason"], message: "Sentinel enter a reason." }],
+      }),
+    ),
   ),
   play: async ({ canvas, userEvent }) => {
     const reason = canvas.getByRole("textbox", { name: "Reason" });
     await userEvent.type(reason, "  ");
     await userEvent.click(canvas.getByRole("button", { name: "Waive" }));
     await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
+    await expect(reason).toHaveAccessibleDescription("Sentinel enter a reason.");
+    await expect(reason).toHaveValue("  ");
+    await expect(canvas.getAllByRole("alert")).toHaveLength(1);
+    await expect(posted).toEqual([]);
+    await userEvent.type(reason, "Covered");
+    await expect(reason).not.toHaveAttribute("aria-invalid", "true");
+  },
+};
+
+/** A refusal of the command sent once its confirmation showed lands at the field and clears on edit. */
+export const ReasonRefused: Story = {
+  name: "Reason refused",
+  ...waiving,
+  beforeEach: api(() =>
+    refusal("reason-required", "Sentinel a reason is required to waive Budget review."),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const reason = canvas.getByRole("textbox", { name: "Reason" });
+    await userEvent.type(reason, "Covered");
+    const waive = canvas.getByRole("button", { name: "Waive" });
+    await userEvent.click(waive);
+    await expect(await canvas.findByText("Sentinel confirm Covered.")).toBeVisible();
+    await userEvent.click(waive);
+    await waitFor(() => expect(reason).toHaveAttribute("aria-invalid", "true"));
     await expect(reason).toHaveAccessibleDescription(
       "Sentinel a reason is required to waive Budget review.",
     );
-    await expect(reason).toHaveValue("  ");
-    // Said once, at the field.
     await expect(canvas.getAllByRole("alert")).toHaveLength(1);
+    await userEvent.type(reason, " again");
+    await expect(reason).not.toHaveAttribute("aria-invalid", "true");
   },
 };
 
