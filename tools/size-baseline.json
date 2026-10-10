@@ -32,12 +32,12 @@
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 6133,
-      "reason": "Merge of main into wave 2: main's T2 record field on the intake form and its screens review, with My work's rows known by their address through byRequirement and the assignment kept for snooze"
+      "lines": 6134,
+      "reason": "T1: the unknown-object refusal that enable-template answers, 6134 lines (+1)"
     },
     "@ofrecord/service": {
-      "lines": 19968,
-      "reason": "Merge of main into wave 2: main's T2 record field on the intake form and its screens review, with My work's rows known by their address through byRequirement and the assignment kept for snooze"
+      "lines": 19987,
+      "reason": "T1: a template's seed reference names its Object by slug, resolved at install, 19987 lines (+19)"
     },
     "@ofrecord/ui": {
       "lines": 3652,

@@ -247,7 +247,7 @@ export const enableTemplate = contract({
   permissions: ["project.definitions.manage", "org.definitions.manage"],
   confirmation:
     "Install the {template} template: its process, forms, policies, roles, and document types.",
-  errors: ["blocking-findings", "project-archived"],
+  errors: ["blocking-findings", "project-archived", "unknown-object"],
   description:
     "Installs a template's process, forms, policies, roles, object, and document types in a project.",
 });
