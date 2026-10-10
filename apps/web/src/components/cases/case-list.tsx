@@ -1,10 +1,19 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import type { caseGroups } from "@ofrecord/schemas/lists";
-import { useLocation } from "@tanstack/react-router";
+import {
+  type UseNavigateResult,
+  useLocation,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
+import { focusDecision } from "@/components/case/decision-panel";
+import { requirementSearch } from "@/components/case/requirement-detail";
 import { groupRuns, ListGroup, ListSkeleton } from "@/components/list-rows";
+import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
+import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import { CaseRow } from "./case-row";
 
@@ -15,6 +24,46 @@ const groupKeys = {
   process: (row: CaseListItem) => row.process_id,
   final_state: (row: CaseListItem) => row.final_state ?? "active",
 };
+
+/**
+ * What a case's row menu offers: open it, decide on each requirement waiting on the reader, which
+ * opens it with focus on the decision, and copy its link.
+ */
+function caseActions(
+  row: CaseListItem,
+  href: string,
+  projectSlug: string,
+  navigate: UseNavigateResult<string>,
+): Action[] {
+  return [
+    {
+      id: "open",
+      label: "Open",
+      scope: "row",
+      kind: "navigate",
+      run: () => document.querySelector<HTMLElement>(`a[href="${href}"]`)?.click(),
+    },
+    ...row.summary.open_requirements
+      .filter((r) => r.waiting_on_you)
+      .map(
+        (r): Action => ({
+          id: `decide:${r.id}`,
+          label: `Decide on ${r.name}`,
+          scope: "row",
+          kind: "focus",
+          run: async () => {
+            await navigate({
+              to: "/projects/$projectSlug/cases/$caseId",
+              params: { projectSlug, caseId: row.id },
+              search: requirementSearch(r.id)({}),
+            });
+            focusDecision();
+          },
+        }),
+      ),
+    copyLinkAction(href),
+  ];
+}
 
 /**
  * A Project's cases, one row each, grouped as the server grouped them under a heading with the
@@ -53,6 +102,13 @@ export function CaseList({
     { primary: true },
   );
   const showProcess = group !== "process" && new Set(rows.map((row) => row.process_id)).size > 1;
+  const router = useRouter();
+  const navigate = useNavigate();
+  const hrefOf = (row: CaseListItem) =>
+    router.buildLocation({
+      to: "/projects/$projectSlug/cases/$caseId",
+      params: { projectSlug, caseId: row.id },
+    }).href;
 
   return (
     <>
@@ -66,14 +122,19 @@ export function CaseList({
             count={totals?.total ?? section.rows.length}
           >
             {section.rows.map((row) => (
-              <li key={row.id}>
+              <RowMenu
+                key={row.id}
+                label={`Case ${row.number}`}
+                actions={caseActions(row, hrefOf(row), projectSlug, navigate)}
+                render={<li />}
+              >
                 <CaseRow
                   row={row}
                   projectSlug={projectSlug}
                   showProcess={showProcess}
                   {...itemProps(row.id)}
                 />
-              </li>
+              </RowMenu>
             ))}
           </ListGroup>
         );

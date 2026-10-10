@@ -6,9 +6,9 @@ import { AddButton } from "@/components/card-stack";
 import { ErrorMessage } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { rowLink } from "@/components/list-rows";
-import { usePaletteGroups } from "@/components/shell/command-palette";
 import { ShowMore } from "@/components/show-more";
 import { useListNavigation } from "@/hooks/use-list-navigation";
+import { inGroup, useActions } from "@/lib/actions";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { type DataObject, type Project, recordName, records } from "@/lib/tables";
 import { RecordForm } from "./record-form";
@@ -45,16 +45,13 @@ export function RecordList({
     query.isFetchingNextPage,
     { primary: true },
   );
-  usePaletteGroups(
+  useActions(
     useMemo(
       () =>
         mayCreate
-          ? [
-              {
-                value: object.plural_name,
-                items: [{ value: NEW, label: "New record", run: () => setCreating(true) }],
-              },
-            ]
+          ? inGroup(object.plural_name, [
+              { id: NEW, label: "New record", kind: "focus", run: () => setCreating(true) },
+            ])
           : [],
       [mayCreate, object.plural_name],
     ),

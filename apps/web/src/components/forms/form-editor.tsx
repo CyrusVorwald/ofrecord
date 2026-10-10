@@ -109,7 +109,7 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
           {message}
         </p>
       ))}
-      adds={[{ value: "add-field", label: "Add field", run: add }]}
+      adds={[{ id: "add-field", label: "Add field", run: add }]}
       cards={schema.fields.map((f) => ({
         id: f.slug,
         label: f.label || UNNAMED,

@@ -5,9 +5,9 @@ import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
-import { type PaletteItem, usePaletteGroups } from "@/components/shell/command-palette";
 import { type Crumb, PageHeader, PageHeading } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
+import { type Action, inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { clearDraft, hasDraft, type Kind, type Kinds, loadDraft, storeDraft } from "@/lib/drafts";
 import { focusShown, useFocusOn } from "@/lib/focus";
@@ -91,7 +91,7 @@ interface EditorProps<K extends Kind> {
   see: (number: number, props: Parameters<LinkRender>[0]) => ReactNode;
   /** What the save's problem shows in place of its message. */
   failure?: ReactNode;
-  adds: PaletteItem[];
+  adds: Pick<Action, "id" | "label" | "run">[];
   cards: { id: string; label: string; open: () => void }[];
   head?: ReactNode;
   stack: ReactNode;
@@ -217,19 +217,27 @@ function Editor<K extends Kind>({
   const stale =
     save.error instanceof ApiError && save.error.refusal?.code === `${draft.kind}-changed`;
   const discard = {
-    value: "discard",
+    id: "discard",
     label: "Discard changes",
     run: () => {
       setDiscarding(true);
       focusOn("discard-cancel");
     },
   };
-  usePaletteGroups([
-    { value: "Edit", items: draft.changed ? [...adds, discard] : adds },
-    {
-      value: "Go to",
-      items: cards.map((c) => ({ value: `go-${c.id}`, label: `Go to ${c.label}`, run: c.open })),
-    },
+  useActions([
+    ...inGroup(
+      "Edit",
+      (draft.changed ? [...adds, discard] : adds).map((a) => ({ ...a, kind: "focus" })),
+    ),
+    ...inGroup(
+      "Go to",
+      cards.map((c) => ({
+        id: `go-${c.id}`,
+        label: `Go to ${c.label}`,
+        kind: "focus",
+        run: c.open,
+      })),
+    ),
   ]);
   return (
     <>
@@ -362,25 +370,20 @@ export function useEditEntry({
   // The palette keeps its groups past a render; the open it runs is the latest.
   const opening = useRef(open);
   opening.current = open;
-  usePaletteGroups(
+  useActions(
     useMemo(
       () =>
         editable
-          ? [
+          ? inGroup(group, [
               {
-                value: group,
-                items: [
-                  {
-                    value: label.toLowerCase().replaceAll(" ", "-"),
-                    label,
-                    run: async () => {
-                      await opening.current();
-                      focusShown(document.getElementById("editor-heading"));
-                    },
-                  },
-                ],
+                id: label.toLowerCase().replaceAll(" ", "-"),
+                label,
+                run: async () => {
+                  await opening.current();
+                  focusShown(document.getElementById("editor-heading"));
+                },
               },
-            ]
+            ])
           : [],
       [editable, group, label],
     ),

@@ -1,22 +1,27 @@
 import { requirementStatuses } from "@ofrecord/schemas/evaluation";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { requirementStatusLabels } from "@/lib/format";
-import { requirement, storyCase } from "@/testing/stories";
+import { caseQueries, requirement, storyCase } from "@/testing/stories";
 import { RequirementList } from "./requirement-list";
 
-const evaluation = storyCase().evaluation;
+const detail = storyCase();
+const { evaluation } = detail;
 
 const meta = {
   title: "Case/Requirements",
   component: RequirementList,
+  parameters: { queries: caseQueries() },
   args: {
-    evaluation: {
-      ...evaluation,
-      requirements: requirementStatuses.map((status) =>
-        requirement({ id: status, name: `Requirement ${status}`, status }),
-      ),
-      waitingOnYou: [],
+    detail: {
+      ...detail,
+      evaluation: {
+        ...evaluation,
+        requirements: requirementStatuses.map((status) =>
+          requirement({ id: status, name: `Requirement ${status}`, status }),
+        ),
+        waitingOnYou: [],
+      },
     },
   },
 } satisfies Meta<typeof RequirementList>;
@@ -40,7 +45,7 @@ export const EveryStatus: Story = {
 /** What waits on the reader carries the one accent; an overdue row says so. */
 export const WaitingOnYouAndOverdue: Story = {
   name: "Waiting on you, overdue",
-  args: { evaluation },
+  args: { detail },
   play: async ({ canvas }) => {
     const row = canvas.getByRole("link", { name: /^Budget review/ });
     await expect(row).toHaveTextContent("Waiting on you");
@@ -83,5 +88,30 @@ export const KeyboardFromThePage: Story = {
     await expect(document.body).toHaveFocus();
     await userEvent.keyboard("k");
     await expect(rows[0]).toHaveFocus();
+  },
+};
+
+/**
+ * A requirement's menu, by Shift with F10 on the current row: open it, decide on it, which opens it
+ * with focus on the decision, and copy its link.
+ */
+export const ContextMenuOnARow: Story = {
+  name: "Context menu on a row",
+  args: { detail },
+  play: async ({ canvas, userEvent }) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("jj");
+    await expect(canvas.getByRole("link", { name: /^Budget review/ })).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    const menu = within(await screen.findByRole("menu"));
+    await waitFor(() =>
+      expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "Open",
+        "Decide on Budget review",
+        "Copy link",
+      ]),
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   },
 };

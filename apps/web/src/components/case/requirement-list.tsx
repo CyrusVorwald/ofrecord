@@ -1,10 +1,17 @@
-import type { Evaluation, RequirementEvaluation } from "@ofrecord/schemas";
+import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { MouseEvent } from "react";
+import { ErrorMessage } from "@/components/error-message";
+import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { Overdue, RequirementStatusBadge, WaitingOnYou } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
-import { rowTurn, takeTurn } from "./decide-control";
+import type { Action } from "@/lib/actions";
+import { useOnline } from "@/lib/online";
+import { requirementOwner } from "@/lib/owner";
+import { useSession } from "@/lib/session";
+import { claimAction, useClaim } from "./claim-button";
+import { rowTurn } from "./decide-control";
 import { openRequirement, requirementRowId, requirementSearch } from "./requirement-detail";
 
 /** A plain click, which the page handles itself, unlike one that opens a tab or a window. */
@@ -16,11 +23,12 @@ const plainClick = (event: MouseEvent) =>
 /**
  * The case's requirements; arrow keys move through them, and Enter opens one into the panel with
  * focus on its name. A click on one the reader decides on opens it with focus on their turn, as the
- * palette and the header do.
+ * palette and the header do. A right press, or Shift with F10 on the current row, opens its menu:
+ * open it, take or release it, decide on it, or copy its link.
  */
-export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
+export function RequirementList({ detail }: { detail: CaseDetail }) {
   const navigate = useNavigate();
-  const { requirements, waitingOnYou } = evaluation;
+  const { requirements, waitingOnYou } = detail.evaluation;
   const { itemProps } = useListNavigation(
     requirements.map((r) => r.id),
     (id) => void openRequirement(navigate, id),
@@ -30,21 +38,68 @@ export function RequirementList({ evaluation }: { evaluation: Evaluation }) {
   return (
     <ul className="-mx-3 flex flex-col divide-y">
       {requirements.map((requirement) => (
-        <li key={requirement.id}>
-          <RequirementRow
-            requirement={requirement}
-            mine={waitingOnYou.includes(requirement.id)}
-            onClick={(event: MouseEvent) => {
-              const turn = rowTurn(evaluation, requirement);
-              if (!turn || !plainClick(event)) return;
-              event.preventDefault();
-              void takeTurn(navigate, turn);
-            }}
-            {...itemProps(requirement.id)}
-          />
-        </li>
+        <RequirementItem
+          key={requirement.id}
+          detail={detail}
+          requirement={requirement}
+          mine={waitingOnYou.includes(requirement.id)}
+          {...itemProps(requirement.id)}
+        />
       ))}
     </ul>
+  );
+}
+
+type ItemProps = ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+
+/** A requirement's row in its menu, which takes and releases on one press as t does (2). */
+function RequirementItem({
+  detail,
+  requirement,
+  mine,
+  ...item
+}: { detail: CaseDetail; requirement: RequirementEvaluation; mine: boolean } & ItemProps) {
+  const navigate = useNavigate();
+  const router = useRouter();
+  const online = useOnline();
+  const { evaluation } = detail;
+  const claim = useClaim(
+    { projectId: detail.case.project_id, caseId: detail.case.id, requirementId: requirement.id },
+    () => {},
+  );
+  const owner = requirementOwner(detail, requirement, useSession().actor.id)?.action;
+  const turn = rowTurn(evaluation, requirement, navigate);
+  const rowId = requirementRowId(requirement.id);
+  const actions: Action[] = [
+    {
+      id: "open",
+      label: "Open",
+      scope: "row",
+      kind: "navigate",
+      run: () => openRequirement(navigate, requirement.id),
+    },
+    ...(turn ? [{ ...turn, scope: "row" as const }] : []),
+    ...(owner
+      ? [claimAction(owner, claim, "row", () => document.getElementById(rowId), online)]
+      : []),
+    copyLinkAction(
+      router.buildLocation({ to: ".", search: requirementSearch(requirement.id) }).href,
+    ),
+  ];
+  return (
+    <RowMenu label={requirement.name} actions={actions} render={<li />}>
+      <RequirementRow
+        requirement={requirement}
+        mine={mine}
+        onClick={(event: MouseEvent) => {
+          if (!turn || !plainClick(event)) return;
+          event.preventDefault();
+          void turn.run();
+        }}
+        {...item}
+      />
+      {claim.error && <ErrorMessage error={claim.error} />}
+    </RowMenu>
   );
 }
 
@@ -56,7 +111,7 @@ function RequirementRow({
   requirement: RequirementEvaluation;
   mine: boolean;
   onClick: (event: MouseEvent) => void;
-} & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>) {
+} & ItemProps) {
   const quiet = requirement.status === "not_applicable" || requirement.status === "withdrawn";
   return (
     <Link

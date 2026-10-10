@@ -1,4 +1,4 @@
-import type { ViewRow } from "@ofrecord/schemas";
+import type { CaseListItem, ViewRow } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   Command,
@@ -11,23 +11,27 @@ import {
   CommandList,
 } from "@ofrecord/ui/components/command";
 import { DialogClose } from "@ofrecord/ui/components/dialog";
-import { Kbd } from "@ofrecord/ui/components/kbd";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type NavigateOptions, useMatch, useMatchRoute, useNavigate } from "@tanstack/react-router";
-import { CheckIcon, CompassIcon } from "lucide-react";
 import {
-  createContext,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+  ArrowRightIcon,
+  CheckIcon,
+  ClockIcon,
+  CompassIcon,
+  FileTextIcon,
+  ListIcon,
+  type LucideIcon,
+  PlusIcon,
+  UserIcon,
+} from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { caseMarks } from "@/components/cases/case-row";
+import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { KeyHint } from "@/components/key-hint";
+import { type Action, bind, GO_KEYS, registered } from "@/lib/actions";
 import {
   builtInViews,
   firstView,
@@ -39,57 +43,90 @@ import {
 } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
+import { openState } from "@/lib/open-state";
 import { apple } from "@/lib/send-keys";
-import { administers, mayDelegate, mayStartCase, useSession } from "@/lib/session";
+import { administers, mayDelegate, mayStartCase, type Session, useSession } from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
-/**
- * One place the palette goes or one thing it does, found by its label and keywords, with a quieter
- * detail and any marks beside it, and the key that does it on the page, `shortcut`; `current` marks
- * the choice in force. `run` puts focus where the reader lands; the palette never sends a command.
- */
-export interface PaletteItem {
-  value: string;
-  label: string;
-  detail?: string | undefined;
-  marks?: ReactNode;
-  shortcut?: string | undefined;
-  current?: boolean;
-  keywords?: string[];
-  run: () => unknown;
-}
+/** An action as the palette lists it, `value` its key within its group. */
+type PaletteItem = Action & { value: string };
 
 /**
- * Items under a heading, which also names the group. `unfiltered` items were found elsewhere, and
- * `status` says, beside the heading, that more are on their way.
+ * Items under a heading, which also names the group, with the heading's icon when it has one.
+ * `unfiltered` items were found elsewhere, and `status` says, beside the heading, that more are
+ * on their way.
  */
-export interface PaletteGroup {
+interface PaletteGroup {
   value: string;
   items: PaletteItem[];
+  icon?: LucideIcon | undefined;
   unfiltered?: boolean;
   status?: string | undefined;
 }
 
-interface Registry {
-  register: (rank: number, groups: readonly PaletteGroup[]) => () => void;
-}
-const RegistryContext = createContext<Registry | null>(null);
+const item = (action: Action): PaletteItem => ({ ...action, value: action.id });
 
-// Whether the palette is open, kept outside React so Ctrl or Cmd with K is heard from the moment
-// the shell's code loads, before its data has and the palette has mounted.
-let open = false;
-const listeners = new Set<() => void>();
-function setOpen(next: boolean) {
-  open = next;
-  for (const listener of listeners) listener();
+/** The grouped actions each registration offers, its groups in their order, the innermost first. */
+const registeredGroups = (): PaletteGroup[] =>
+  registered().flatMap((actions) => {
+    const groups = new Map<string, PaletteItem[]>();
+    for (const action of actions) {
+      if (!action.group) continue;
+      groups.set(action.group, [...(groups.get(action.group) ?? []), item(action)]);
+    }
+    return [...groups].map(([value, items]) => ({ value, items }));
+  });
+
+// What the reader chose last, for the life of the tab: nothing is persisted (DECISIONS.md, offline
+// reads). A case found by a search keeps its own item; any other is offered again only while the
+// page offers it.
+const RECENTS = 5;
+type Recent = { group: string; item: PaletteItem; found: boolean };
+let recents: Recent[] = [];
+const recentKey = (group: string, value: string) => `${group}\u0000${value}`;
+
+function remember(group: string, chosen: PaletteItem, found: boolean) {
+  const key = recentKey(group, chosen.value);
+  recents = [
+    { group, item: chosen, found },
+    ...recents.filter((r) => recentKey(r.group, r.item.value) !== key),
+  ].slice(0, RECENTS);
 }
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+
+/** Forgets what was chosen, as a new tab would. */
+export const forgetRecents = () => {
+  recents = [];
 };
 
-const shortcut = apple ? "⌘K" : "Ctrl K";
+/** The recent choices still offered, each as offered now, under Recent; and the keys they take. */
+function recentGroup(offered: PaletteGroup[]): { group?: PaletteGroup; taken: Set<string> } {
+  const taken = new Set<string>();
+  const items = recents.flatMap((recent) => {
+    const key = recentKey(recent.group, recent.item.value);
+    const now = offered
+      .find((g) => g.value === recent.group)
+      ?.items.find((i) => i.value === recent.item.value);
+    const shown = now ?? (recent.found ? recent.item : undefined);
+    if (!shown || shown.enabled === false) return [];
+    taken.add(key);
+    return [{ ...shown, value: `recent:${key}` }];
+  });
+  return items.length ? { group: { value: "Recent", icon: ClockIcon, items }, taken } : { taken };
+}
+
+/** Whether the palette is shown, for its button, which a page outside it leaves out. */
+const PaletteContext = createContext(false);
+
+const palette = openState();
+const setOpen = palette.setOpen;
+
+/** Ctrl or Cmd with K, heard by the palette's own listener; shown in the shortcut help. */
+export const PALETTE_KEY = bind("k", {
+  local: true,
+  display: apple ? "⌘K" : "Ctrl K",
+  aria: apple ? "Meta+K" : "Control+K",
+});
 
 if (typeof document !== "undefined") {
   document.addEventListener("keydown", (event) => {
@@ -97,33 +134,20 @@ if (typeof document !== "undefined") {
     // By the key's place, so a layout without a Latin K has one; a key held down acts once.
     if (!mod || event.altKey || event.shiftKey || event.code !== "KeyK") return;
     event.preventDefault();
-    if (!event.repeat) setOpen(!open);
+    if (!event.repeat) setOpen(!palette.isOpen());
   });
-}
-
-let ranks = 0;
-
-/**
- * Offers `groups` in the palette while the screen that calls this is shown; each new array is
- * registered again.
- */
-export function usePaletteGroups(groups: readonly PaletteGroup[]) {
-  const registry = useContext(RegistryContext);
-  // Rendering runs from the outside in, so an inner component takes a later rank.
-  const [rank] = useState(() => ++ranks);
-  useEffect(() => registry?.register(rank, groups), [registry, rank, groups]);
 }
 
 /** Opens the palette: in the page header, so a phone reaches it without a keyboard. */
 export function PaletteButton({ className }: { className?: string }) {
-  if (!useContext(RegistryContext)) return null;
+  if (!useContext(PaletteContext)) return null;
   return (
-    <Tip label="Go to" shortcut={shortcut}>
+    <Tip label="Go to" shortcut={PALETTE_KEY.display}>
       <Button
         variant="ghost"
         size="icon"
         aria-label="Go to"
-        aria-keyshortcuts={apple ? "Meta+K" : "Control+K"}
+        aria-keyshortcuts={PALETTE_KEY.aria}
         onClick={() => setOpen(true)}
         className={cn("max-md:size-11", className)}
       >
@@ -151,23 +175,7 @@ export function CommandPalette({
   project: Project | undefined;
   children: ReactNode;
 }) {
-  const isOpen = useSyncExternalStore(
-    subscribe,
-    () => open,
-    () => false,
-  );
-  const [registered, setRegistered] = useState(new Map<number, readonly PaletteGroup[]>());
-  const [registry] = useState<Registry>(() => ({
-    register: (rank, groups) => {
-      setRegistered((before) => new Map(before).set(rank, groups));
-      return () =>
-        setRegistered((before) => {
-          const after = new Map(before);
-          after.delete(rank);
-          return after;
-        });
-    },
-  }));
+  const isOpen = palette.useOpen();
   // Read with the shell, so the Views are there when the palette opens.
   const saved = useQuery({ ...viewList(project?.id ?? ""), enabled: !!project }).data?.items;
   // Each opening starts the list afresh, even one during the close's animation.
@@ -178,7 +186,7 @@ export function CommandPalette({
   useEffect(() => () => setOpen(false), []);
 
   return (
-    <RegistryContext.Provider value={registry}>
+    <PaletteContext.Provider value={true}>
       {children}
       <CommandDialog
         title="Go to"
@@ -193,210 +201,224 @@ export function CommandPalette({
       >
         <PaletteList
           key={opening.count}
-          registered={[...registered].sort(([a], [b]) => b - a).flatMap(([, groups]) => groups)}
           saved={saved ?? []}
           projects={projects}
           project={project}
-          onChoose={(item) => {
-            chosen.current = item;
+          onChoose={(group, choice, found) => {
+            remember(group, choice, found);
+            chosen.current = choice;
             setOpen(false);
           }}
         />
       </CommandDialog>
-    </RegistryContext.Provider>
+    </PaletteContext.Provider>
   );
 }
 
-/** The field and what it finds, from a fresh start each time the palette opens. */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-function PaletteList({
-  registered,
-  saved,
-  projects,
-  project,
-  onChoose,
-}: {
-  registered: PaletteGroup[];
-  saved: ViewRow[];
-  projects: Project[];
-  project: Project | undefined;
-  onChoose: (item: PaletteItem) => void;
-}) {
-  const navigate = useNavigate();
-  const [query, setQuery] = useState("");
-  const typed = query.trim();
-  const [q, setQ] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(typed), SEARCH_MS);
-    return () => clearTimeout(timer);
-  }, [typed]);
-  const found = useInfiniteQuery({
-    ...cases.infiniteListOptions(listInput(project?.id ?? "", { q, limit: 10 })),
-    enabled: !!project && q !== "",
-  });
-  const onWork = useMatch({ from: "/_app/work", shouldThrow: false }) !== undefined;
-  const list = useMatch({ from: "/_app/projects/$projectSlug/cases/", shouldThrow: false });
+/** Where the palette opened, which it leaves out of what it offers. */
+function usePlace() {
   const matchRoute = useMatchRoute();
-  const onNew = !!matchRoute({ to: "/projects/$projectSlug/cases/new" });
-  const onSettings = !!matchRoute({ to: "/settings", fuzzy: true });
-  const onProjects = !!matchRoute({ to: "/settings/projects" });
-  const onDelegations = !!matchRoute({ to: "/settings/delegations" });
-  const session = useSession();
-  const online = useOnline();
-  // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
-  const [fixed] = useState(() => ({
-    registered,
-    saved,
-    onWork,
-    list,
-    onNew,
-    onSettings,
-    onProjects,
-    onDelegations,
-  }));
+  return {
+    onWork: useMatch({ from: "/_app/work", shouldThrow: false }) !== undefined,
+    list: useMatch({ from: "/_app/projects/$projectSlug/cases/", shouldThrow: false }),
+    onNew: !!matchRoute({ to: "/projects/$projectSlug/cases/new" }),
+    onSettings: !!matchRoute({ to: "/settings", fuzzy: true }),
+    onProjects: !!matchRoute({ to: "/settings/projects" }),
+    onDelegations: !!matchRoute({ to: "/settings/delegations" }),
+  };
+}
+type Place = ReturnType<typeof usePlace>;
 
-  const go = (to: NavigateOptions) => () => navigate(to);
-  const listShown = (p: Project) => fixed.list?.params.projectSlug === p.slug;
-  const current =
-    project && listShown(project) && fixed.list && viewFrom(fixed.list.search, fixed.saved);
+/** A palette item that goes somewhere, anywhere in the app. */
+const goes = (id: string, label: string, run: () => unknown, more: Partial<Action> = {}) =>
+  item({ id, label, scope: "global", kind: "navigate", run, ...more });
+
+/** The settings pages the reader may go to, but the one shown. */
+function settingsItems(session: Session, place: Place, go: (to: NavigateOptions) => () => unknown) {
+  const pages = [
+    {
+      id: "settings",
+      label: "Settings",
+      keywords: ["members", "invite", "roles"],
+      to: "/settings/members",
+      offered: administers(session) && !place.onSettings,
+    },
+    {
+      id: "settings-delegations",
+      label: "Delegations",
+      keywords: ["settings", "delegate", "away", "leave", "on behalf"],
+      to: "/settings/delegations",
+      offered: mayDelegate(session) && !place.onDelegations,
+    },
+    {
+      id: "settings-projects",
+      label: "Projects",
+      keywords: ["settings", "new project", "create", "templates", "archive"],
+      to: "/settings/projects",
+      offered: administers(session) && !place.onProjects,
+    },
+  ] as const;
+  return pages
+    .filter((page) => page.offered)
+    .map((page) =>
+      goes(page.id, page.label, go({ to: page.to }), { keywords: [...page.keywords] }),
+    );
+}
+
+/**
+ * What the palette offers anywhere: New case, My work, each Project's cases, the settings, the
+ * Views of the Project shown, the current one marked, and Sign out, disabled offline with why.
+ */
+function builtInGroups({
+  project,
+  projects,
+  saved,
+  place,
+  session,
+  online,
+  go,
+}: {
+  project: Project | undefined;
+  projects: Project[];
+  saved: ViewRow[];
+  place: Place;
+  session: Session;
+  online: boolean;
+  go: (to: NavigateOptions) => () => unknown;
+}): PaletteGroup[] {
+  const listShown = (p: Project) => place.list?.params.projectSlug === p.slug;
+  const current = project && listShown(project) && place.list && viewFrom(place.list.search, saved);
   const views = [
     ...builtInViews,
-    ...fixed.saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row) })),
+    ...saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row) })),
   ];
-  // Pending covers a search waiting for a connection as well as one on its way.
-  const searching = typed !== "" && (typed !== q || found.isPending);
-  // Nothing found for an earlier search can be chosen for this one.
-  const rows = searching ? [] : (found.data?.pages[0]?.items ?? []);
-  const failed = typed !== "" && !searching && found.error;
-  const total = found.data?.pages[0]?.total ?? 0;
-
-  const groups: PaletteGroup[] = [
-    ...fixed.registered,
-    ...(project && !fixed.onNew && mayStartCase(session, project)
+  const create =
+    project && !place.onNew && mayStartCase(session, project)
       ? [
-          {
-            value: "Create",
-            items: [
-              {
-                value: "new-case",
-                label: "New case",
-                detail: project.name,
-                keywords: ["new", "start", "create"],
-                // The form, where the case is started; the palette sends no command.
-                run: go({
-                  to: "/projects/$projectSlug/cases/new",
-                  params: { projectSlug: project.slug },
-                }),
-              },
-            ],
-          },
+          goes(
+            "new-case",
+            "New case",
+            // The form, where the case is started; the palette sends no command.
+            go({ to: "/projects/$projectSlug/cases/new", params: { projectSlug: project.slug } }),
+            { detail: project.name, keywords: ["new", "start", "create"] },
+          ),
         ]
-      : []),
+      : [];
+  return [
+    ...(create.length ? [{ value: "Create", icon: PlusIcon, items: create }] : []),
     {
       value: "Go to",
+      icon: ArrowRightIcon,
       items: [
-        ...(fixed.onWork ? [] : [{ value: "work", label: "My work", run: go({ to: "/work" }) }]),
+        ...(place.onWork
+          ? []
+          : [goes("work", "My work", go({ to: "/work" }), { hint: GO_KEYS.work })]),
         ...projects
           .filter((p) => !listShown(p))
-          .map((p) => ({
-            value: `project:${p.id}`,
-            label: `Cases in ${p.name}`,
-            run: go({
-              to: "/projects/$projectSlug/cases",
-              params: { projectSlug: p.slug },
-              search: firstView,
-            }),
-          })),
-        ...(administers(session) && !fixed.onSettings
-          ? [
-              {
-                value: "settings",
-                label: "Settings",
-                keywords: ["members", "invite", "roles"],
-                run: go({ to: "/settings/members" }),
-              },
-            ]
-          : []),
-        ...(mayDelegate(session) && !fixed.onDelegations
-          ? [
-              {
-                value: "settings-delegations",
-                label: "Delegations",
-                keywords: ["settings", "delegate", "away", "leave", "on behalf"],
-                run: go({ to: "/settings/delegations" }),
-              },
-            ]
-          : []),
-        ...(administers(session) && !fixed.onProjects
-          ? [
-              {
-                value: "settings-projects",
-                label: "Projects",
-                keywords: ["settings", "new project", "create", "templates", "archive"],
-                run: go({ to: "/settings/projects" }),
-              },
-            ]
-          : []),
+          .map((p) =>
+            goes(
+              `project:${p.id}`,
+              `Cases in ${p.name}`,
+              go({
+                to: "/projects/$projectSlug/cases",
+                params: { projectSlug: p.slug },
+                search: firstView,
+              }),
+              p.id === project?.id ? { hint: GO_KEYS.cases } : {},
+            ),
+          ),
+        ...settingsItems(session, place, go),
       ],
     },
     ...(project
       ? [
           {
             value: `Views in ${project.name}`,
-            items: views.map((view) => ({
-              value: `view:${view.id}`,
-              label: view.name,
-              current: current ? current.id === view.id : false,
-              keywords: ["view"],
-              run: go({
-                to: "/projects/$projectSlug/cases",
-                params: { projectSlug: project.slug },
-                search: openView(view.id, view.search),
-              }),
-            })),
+            icon: ListIcon,
+            items: views.map((view) =>
+              goes(
+                `view:${view.id}`,
+                view.name,
+                go({
+                  to: "/projects/$projectSlug/cases",
+                  params: { projectSlug: project.slug },
+                  search: openView(view.id, view.search),
+                }),
+                { current: current ? current.id === view.id : false, keywords: ["view"] },
+              ),
+            ),
           },
         ]
       : []),
-    // Signing out needs a connection (UserMenu).
-    ...(online
-      ? [
-          {
-            value: "Account",
-            items: [
-              {
-                value: "sign-out",
-                label: "Sign out",
-                run: () =>
-                  document.querySelector<HTMLFormElement>("form#sign-out")?.requestSubmit(),
-              },
-            ],
-          },
-        ]
-      : []),
-    ...(project && typed !== "" && (rows.length > 0 || searching)
-      ? [
-          {
-            value: "Matching cases",
-            unfiltered: true,
-            status: searching
-              ? found.isPaused
-                ? "Waiting for a connection"
-                : "Searching"
-              : undefined,
-            items: rows.map((row) => ({
-              value: `case:${row.id}`,
-              label: `Case ${row.number}`,
-              detail: row.title,
-              marks: caseMarks(row, false),
-              run: go({
-                to: "/projects/$projectSlug/cases/$caseId",
-                params: { projectSlug: project.slug, caseId: row.id },
-              }),
-            })),
-          },
-        ]
-      : []),
+    {
+      value: "Account",
+      icon: UserIcon,
+      items: [
+        // Signing out needs a connection (UserMenu).
+        item({
+          id: "sign-out",
+          label: "Sign out",
+          scope: "global",
+          kind: "soft",
+          enabled: online,
+          disabledReason: online ? undefined : OFFLINE_REASON,
+          run: () => document.querySelector<HTMLFormElement>("form#sign-out")?.requestSubmit(),
+        }),
+      ],
+    },
   ];
+}
+
+/** The field and what it finds, from a fresh start each time the palette opens. */
+function PaletteList({
+  saved,
+  projects,
+  project,
+  onChoose,
+}: {
+  saved: ViewRow[];
+  projects: Project[];
+  project: Project | undefined;
+  onChoose: (group: string, item: PaletteItem, found: boolean) => void;
+}) {
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const typed = query.trim();
+  const found = useFound(project, typed);
+  const place = usePlace();
+  const session = useSession();
+  const online = useOnline();
+  // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
+  const [fixed] = useState(() => ({ registered: registeredGroups(), saved, place }));
+  const go = (to: NavigateOptions) => () => navigate(to);
+  const offered = [
+    ...fixed.registered,
+    ...builtInGroups({
+      project,
+      projects,
+      saved: fixed.saved,
+      place: fixed.place,
+      session,
+      online,
+      go,
+    }),
+  ];
+  const recent = typed === "" ? recentGroup(offered) : { taken: new Set<string>() };
+  const groups: PaletteGroup[] = [
+    ...(recent.group ? [recent.group] : []),
+    ...offered
+      .map((g) => ({
+        ...g,
+        items: g.items.filter((i) => !recent.taken.has(recentKey(g.value, i.value))),
+      }))
+      .filter((g) => g.items.length > 0),
+    ...(project && found.group ? [found.group] : []),
+  ];
+  const choose = (group: PaletteGroup, chosen: PaletteItem) => {
+    const was = recentAt(chosen.value);
+    if (was) onChoose(was.group, was.item, was.found);
+    else onChoose(group.value, chosen, !!group.unfiltered);
+  };
 
   return (
     <Command items={groups} value={query} onValueChange={setQuery}>
@@ -415,46 +437,134 @@ function PaletteList({
             status={group.status}
           >
             <CommandCollection>
-              {(item: PaletteItem) => (
-                <CommandItem
-                  key={item.value}
-                  value={item}
-                  aria-current={item.current || undefined}
-                  onClick={() => onChoose(item)}
-                  className="max-md:min-h-11"
-                >
-                  <span className="shrink-0">{item.label}</span>
-                  {item.detail && (
-                    <span className="min-w-0 truncate text-muted-foreground">{item.detail}</span>
-                  )}
-                  {item.marks && (
-                    <span className="flex shrink-0 items-baseline gap-1 text-xs text-muted-foreground">
-                      {item.marks}
-                    </span>
-                  )}
-                  {item.shortcut && (
-                    <Kbd aria-hidden className="ml-auto max-md:hidden">
-                      {item.shortcut}
-                    </Kbd>
-                  )}
-                  {item.current && <CheckIcon aria-hidden className="ml-auto" />}
-                </CommandItem>
+              {(choice: PaletteItem) => (
+                <PaletteRow
+                  key={choice.value}
+                  choice={choice}
+                  icon={choice.icon ?? group.icon}
+                  onChoose={() => choose(group, choice)}
+                />
               )}
             </CommandCollection>
           </CommandGroup>
         )}
       </CommandList>
-      <CommandEmpty>{searching || failed ? "" : "Nothing matches."}</CommandEmpty>
-      {failed && (
+      <CommandEmpty>{found.searching || found.failed ? "" : "Nothing matches."}</CommandEmpty>
+      {found.failed && (
         <div className="border-t p-3">
-          <ErrorMessage error={failed} />
+          <ErrorMessage error={found.failed} />
         </div>
       )}
       <p role="status" className="sr-only">
-        {typed !== "" && !searching && found.data
-          ? `${total} ${total === 1 ? "case matches" : "cases match"}`
-          : ""}
+        {found.count}
       </p>
     </Command>
   );
+}
+
+/** A recent choice by its value under Recent. */
+const recentAt = (value: string) =>
+  recents.find((r) => `recent:${recentKey(r.group, r.item.value)}` === value);
+
+/**
+ * One item: its icon, its label, a quieter detail or why it is disabled, any marks, and from 768 px
+ * the key that does it on the page, or a check on the choice in force.
+ */
+function PaletteRow({
+  choice,
+  icon: Icon,
+  onChoose,
+}: {
+  choice: PaletteItem;
+  icon: LucideIcon | undefined;
+  onChoose: () => void;
+}) {
+  const disabled = choice.enabled === false;
+  const detail = disabled ? choice.disabledReason : choice.detail;
+  const hint = choice.key ?? choice.hint;
+  return (
+    <CommandItem
+      value={choice}
+      disabled={disabled}
+      aria-current={choice.current || undefined}
+      onClick={onChoose}
+      className={cn("max-md:min-h-11", disabled && "data-disabled:opacity-100")}
+    >
+      {Icon && <Icon aria-hidden className="text-muted-foreground" />}
+      <span className={cn("shrink-0", disabled && "text-muted-foreground")}>{choice.label}</span>
+      {detail && <span className="min-w-0 truncate text-muted-foreground">{detail}</span>}
+      {choice.marks && (
+        <span className="flex shrink-0 items-baseline gap-1 text-xs text-muted-foreground">
+          {choice.marks}
+        </span>
+      )}
+      {hint && <KeyHint bound={hint} className="ml-auto max-md:hidden" />}
+      {choice.current && <CheckIcon aria-hidden className="ml-auto" />}
+    </CommandItem>
+  );
+}
+
+/** What the group says while the next search is read, offline or not. */
+const waiting = (searching: boolean, paused: boolean) =>
+  searching ? (paused ? "Waiting for a connection" : "Searching") : undefined;
+
+/** How many cases the search found, said once it has. */
+const matches = (total: number) => `${total} ${total === 1 ? "case matches" : "cases match"}`;
+
+/** The cases found, under "Matching cases", each with the marks its list row shows. */
+const matching = (
+  project: Project,
+  rows: CaseListItem[],
+  navigate: ReturnType<typeof useNavigate>,
+  status: string | undefined,
+): PaletteGroup => ({
+  value: "Matching cases",
+  icon: FileTextIcon,
+  unfiltered: true,
+  status,
+  items: rows.map((row) =>
+    goes(
+      `case:${row.id}`,
+      `Case ${row.number}`,
+      () =>
+        navigate({
+          to: "/projects/$projectSlug/cases/$caseId",
+          params: { projectSlug: project.slug, caseId: row.id },
+        }),
+      { detail: row.title, marks: caseMarks(row, false) },
+    ),
+  ),
+});
+
+/**
+ * The cases of the Project the case list's own search finds for `typed` (`list-cases` with `q`,
+ * sent a moment after the last key), under "Matching cases", last; while the next search is read,
+ * the group says so in place of the cases found for the last one, which cannot be chosen.
+ */
+function useFound(project: Project | undefined, typed: string) {
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(typed), SEARCH_MS);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const navigate = useNavigate();
+  const found = useInfiniteQuery({
+    ...cases.infiniteListOptions(listInput(project?.id ?? "", { q, limit: 10 })),
+    enabled: !!project && q !== "",
+  });
+  // Pending covers a search waiting for a connection as well as one on its way.
+  const searching = typed !== "" && (typed !== q || found.isPending);
+  // Nothing found for an earlier search can be chosen for this one.
+  const rows = searching ? [] : (found.data?.pages[0]?.items ?? []);
+  const failed = typed !== "" && !searching ? found.error : null;
+  const answered = typed !== "" && !searching && found.data;
+  const shown = project && typed !== "" && (rows.length > 0 || searching);
+  return {
+    group: shown
+      ? matching(project, rows, navigate, waiting(searching, found.isPaused))
+      : undefined,
+    searching,
+    failed,
+    count: answered ? matches(found.data?.pages[0]?.total ?? 0) : "",
+  };
 }

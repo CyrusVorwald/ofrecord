@@ -23,7 +23,8 @@ import {
 } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { SessionNotice } from "@/components/shell/app-shell";
-import { PaletteButton, usePaletteGroups } from "@/components/shell/command-palette";
+import { PaletteButton } from "@/components/shell/command-palette";
+import { bind, ESCAPE_RANK, inGroup, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import {
   canOpen,
@@ -234,47 +235,64 @@ function ItemFile({
     heading.current?.focus();
   }, []);
 
-  usePaletteGroups(
-    useMemo(() => {
-      return [
-        {
-          value: item.document_name,
-          items: [
-            { value: "close", label: "Close document", keywords: ["escape"], run: onClose },
-            ...siblingsOf(previous, next)
-              .toReversed()
-              .flatMap(({ label, to }) =>
-                to
-                  ? [{ value: label, label, detail: to.document_name, run: () => onShow(to) }]
-                  : [],
-              ),
-            {
-              value: "download",
-              label: "Download",
-              detail: item.file_text ?? undefined,
-              run: () => download.mutate(versionLink(item.document_version_id)),
-            },
-            ...(pdf && item.has_text
-              ? [
-                  showing === "pages"
-                    ? { value: "text", label: "Show text", run: () => setView("text") }
-                    : { value: "pages", label: "Show pages", run: () => setView("pages") },
-                ]
-              : []),
-            ...(showing === "pages"
-              ? [
-                  {
-                    value: "search",
-                    label: "Search in the document",
-                    keywords: ["find"],
-                    run: () => viewer.current?.find(),
-                  },
-                ]
-              : []),
-          ],
-        },
-      ];
-    }, [item, next, previous, pdf, showing, onShow, onClose, download.mutate]),
+  useActions(
+    useMemo(
+      () =>
+        inGroup(item.document_name, [
+          // Escape closes it from anywhere on the page, before a requirement open beside it.
+          {
+            id: "close",
+            label: "Close document",
+            keywords: ["escape"],
+            key: bind("Escape"),
+            rank: ESCAPE_RANK.document,
+            kind: "focus",
+            run: onClose,
+          },
+          ...siblingsOf(previous, next)
+            .toReversed()
+            .flatMap(({ label, to, shortcut }) =>
+              to
+                ? [
+                    {
+                      id: label,
+                      label,
+                      detail: to.document_name,
+                      key: bind(shortcut.toLowerCase(), { local: true }),
+                      run: () => onShow(to),
+                    },
+                  ]
+                : [],
+            ),
+          {
+            id: "download",
+            label: "Download",
+            detail: item.file_text ?? undefined,
+            kind: "soft",
+            run: () => download.mutate(versionLink(item.document_version_id)),
+          },
+          ...(pdf && item.has_text
+            ? [
+                showing === "pages"
+                  ? { id: "text", label: "Show text", run: () => setView("text") }
+                  : { id: "pages", label: "Show pages", run: () => setView("pages") },
+              ]
+            : []),
+          ...(showing === "pages"
+            ? [
+                {
+                  id: "search",
+                  label: "Search in the document",
+                  keywords: ["find"],
+                  key: bind("/", { local: true }),
+                  kind: "focus" as const,
+                  run: () => viewer.current?.find(),
+                },
+              ]
+            : []),
+        ]),
+      [item, next, previous, pdf, showing, onShow, onClose, download.mutate],
+    ),
   );
 
   // The viewer's keys, while its pages show and nothing is being typed.
@@ -368,6 +386,7 @@ function ItemFile({
             to="."
             search={({ file: _file, ...prev }) => prev}
             aria-label="Close"
+            aria-keyshortcuts="Escape"
             className={buttonVariants({
               variant: "ghost",
               size: "icon-sm",

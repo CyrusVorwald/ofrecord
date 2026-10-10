@@ -1,0 +1,185 @@
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@ofrecord/ui/components/dialog";
+import { useNavigate } from "@tanstack/react-router";
+import { KeyboardIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { KeyHint } from "@/components/key-hint";
+import {
+  type Action,
+  type ActionKey,
+  type ActionScope,
+  bind,
+  GO_KEYS,
+  keyParts,
+  registered,
+  useActions,
+} from "@/lib/actions";
+import { firstView } from "@/lib/case-list";
+import { focusShown } from "@/lib/focus";
+import { openState } from "@/lib/open-state";
+import type { Project } from "@/lib/tables";
+import { PALETTE_KEY } from "./command-palette";
+
+const help = openState();
+const setOpen = help.setOpen;
+
+const headings: Record<ActionScope, string> = {
+  global: "Anywhere",
+  page: "On this page",
+  row: "On the current row",
+  requirement: "On the open requirement",
+};
+
+/** One line of the help: what a key does, and every key that does it. */
+interface HelpLine {
+  label: string;
+  keys: ActionKey[];
+}
+
+/**
+ * Every key the page and the app answer now, under where it applies, each action once with all
+ * its keys, in the order they were registered, the innermost first.
+ */
+function helpSections(actions: Action[]): { heading: string; lines: HelpLine[] }[] {
+  const sections = new Map<ActionScope, Map<string, HelpLine>>(
+    (Object.keys(headings) as ActionScope[]).map((scope) => [scope, new Map()]),
+  );
+  for (const action of actions) {
+    const { key } = action;
+    const lines = sections.get(action.scope);
+    if (!(key && lines)) continue;
+    const line = lines.get(action.label) ?? { label: action.label, keys: [] };
+    const shown = keyParts(key).join(" ");
+    if (!line.keys.some((k) => keyParts(k).join(" ") === shown)) line.keys.push(key);
+    lines.set(action.label, line);
+  }
+  return [...sections]
+    .filter(([, lines]) => lines.size > 0)
+    .map(([scope, lines]) => ({ heading: headings[scope], lines: [...lines.values()] }));
+}
+
+/** Escape, which every menu and dialog hears for itself. */
+const closeLayer: Action = {
+  id: "close-layer",
+  label: "Close a menu or a dialog",
+  key: bind("Escape", { local: true }),
+  scope: "global",
+  kind: "focus",
+  run: () => {},
+};
+
+/**
+ * The keys of the whole app, registered by the shell: ? for this help, G then W for My work, G then
+ * C for the cases of the Project shown, and Ctrl or Cmd with K, which the palette hears itself.
+ * Renders the help.
+ */
+export function GlobalKeys({ project }: { project: Project | undefined }) {
+  const navigate = useNavigate();
+  useActions(
+    useMemo(() => {
+      // Focus a page left on its body goes to its content.
+      const arrive = () => {
+        if (document.activeElement === document.body) focusShown(null);
+      };
+      return [
+        {
+          id: "help",
+          label: "Keyboard shortcuts",
+          group: "Help",
+          icon: KeyboardIcon,
+          keywords: ["keys", "shortcuts", "help"],
+          key: bind("?"),
+          scope: "global",
+          kind: "focus",
+          run: () => setOpen(true),
+        },
+        {
+          id: "palette",
+          label: "Search or go to",
+          key: PALETTE_KEY,
+          scope: "global",
+          kind: "focus",
+          run: () => {},
+        },
+        {
+          id: "go-work",
+          label: "Go to My work",
+          key: GO_KEYS.work,
+          scope: "global",
+          kind: "navigate",
+          run: () => navigate({ to: "/work" }).then(arrive),
+        },
+        ...(project
+          ? [
+              {
+                id: "go-cases",
+                label: `Go to cases in ${project.name}`,
+                key: GO_KEYS.cases,
+                scope: "global" as const,
+                kind: "navigate" as const,
+                run: () =>
+                  navigate({
+                    to: "/projects/$projectSlug/cases",
+                    params: { projectSlug: project.slug },
+                    search: firstView,
+                  }).then(arrive),
+              },
+            ]
+          : []),
+        closeLayer,
+      ];
+    }, [project, navigate]),
+  );
+  return <ShortcutHelp />;
+}
+
+/**
+ * The keys, in a dialog `?` opens from anywhere but a field, a dialog, or a menu (Linear's and
+ * Gmail's); what it lists is read as it opens. Escape closes it and returns focus to where it was.
+ */
+function ShortcutHelp() {
+  const isOpen = help.useOpen();
+  useEffect(() => () => setOpen(false), []);
+  return (
+    <Dialog open={isOpen} onOpenChange={setOpen}>
+      {/* It scrolls whole where the keys overflow, its close control the stop that scrolls it. */}
+      <DialogContent className="flex max-h-160 flex-col gap-4 overflow-y-auto sm:max-w-lg max-md:max-h-dvh">
+        <DialogHeader>
+          <DialogTitle>Keyboard shortcuts</DialogTitle>
+        </DialogHeader>
+        {isOpen && <HelpBody />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HelpBody() {
+  const [sections] = useState(() => helpSections(registered().flat()));
+  return (
+    <div className="flex flex-col gap-5">
+      {sections.map((section) => (
+        <section key={section.heading} aria-labelledby={`keys-${section.heading}`}>
+          <h3
+            id={`keys-${section.heading}`}
+            className="pb-1 text-xs font-medium text-muted-foreground"
+          >
+            {section.heading}
+          </h3>
+          <ul className="flex flex-col divide-y">
+            {section.lines.map((line) => (
+              <li key={line.label} className="flex items-center gap-3 py-1.5 text-sm">
+                <span className="min-w-0 flex-1">{line.label}</span>
+                {line.keys.map((key, index) => (
+                  <span key={keyParts(key).join(" ")} className="flex items-center gap-1.5">
+                    {index > 0 && <span className="text-xs text-muted-foreground">or</span>}
+                    <KeyHint bound={key} />
+                    <span className="sr-only">{key.aria ?? keyParts(key).join(" then ")}</span>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

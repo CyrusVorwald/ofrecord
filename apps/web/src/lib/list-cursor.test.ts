@@ -1,18 +1,30 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/testing/render-hook";
-import {
-  type ClaimTarget,
-  claimTargetFor,
-  type PrimaryList,
-  pageKey,
-  recalledCursor,
-  rememberCursor,
-  useClaimKeys,
-  usePrimaryList,
-} from "./list-cursor";
+import { type Action, type ActionKey, actionFor, bind, chordOf, useActions } from "./actions";
+import { type PrimaryList, recalledCursor, rememberCursor, usePrimaryList } from "./list-cursor";
 
-const press = (key: string, target: EventTarget | null, mods: Partial<KeyboardEvent> = {}) =>
-  pageKey({
+// The page's keys as the registry answers them: a primary list's, and take and release (2).
+const of = (id: string, key: ActionKey, fields: Partial<Action> = {}): Action => ({
+  id,
+  label: id,
+  key,
+  scope: "page",
+  kind: "focus",
+  run: vi.fn(),
+  ...fields,
+});
+const pageKeys = [
+  of("next", bind("j")),
+  of("previous", bind("k")),
+  of("next", bind("ArrowDown", { fromNoControl: true })),
+  of("previous", bind("ArrowUp", { fromNoControl: true })),
+  of("open", bind("Enter", { fromNoControl: true })),
+  of("take", bind("t"), { kind: "command" }),
+  of("release", bind("T", { shift: true }), { kind: "command" }),
+];
+
+const press = (key: string, target: EventTarget | null, mods: Partial<KeyboardEvent> = {}) => {
+  const chord = chordOf({
     key,
     target,
     defaultPrevented: false,
@@ -23,6 +35,8 @@ const press = (key: string, target: EventTarget | null, mods: Partial<KeyboardEv
     isComposing: false,
     ...mods,
   });
+  return chord && actionFor(pageKeys, chord, () => true)?.id;
+};
 
 const inside = (html: string, selector: string) => {
   const host = document.createElement("div");
@@ -125,27 +139,35 @@ describe("t and Shift with T", () => {
     expect(press("Enter", document.body)).toBe("open");
   });
 
-  const target = (rank: number, fields: Partial<ClaimTarget> = {}): ClaimTarget => ({
-    element: () => document.body,
-    take: vi.fn(),
-    rank,
-    ...fields,
-  });
+  const target = (rank: number, fields: Partial<Action> = {}): Action =>
+    of("take", bind("t"), { element: () => document.body, kind: "command", rank, ...fields });
   const shown = (element: HTMLElement | null) => element !== null;
+  const t = { key: "t", shift: false, noControl: true };
 
   it("act on the shown target that answers the key, the list's row before the requirement", () => {
     const row = target(1);
     const pane = target(0);
-    expect(claimTargetFor([pane, row], "take", shown)).toBe(row);
-    expect(claimTargetFor([row, pane], "take", shown)).toBe(row);
+    expect(actionFor([pane, row], t, shown)).toBe(row);
+    expect(actionFor([row, pane], t, shown)).toBe(row);
     const hidden = target(1, { element: () => null });
-    expect(claimTargetFor([pane, hidden], "take", shown)).toBe(pane);
-    expect(claimTargetFor([row, pane], "release", shown)).toBeUndefined();
-    const mine = target(0, { take: undefined, release: vi.fn() });
-    expect(claimTargetFor([row, mine], "release", shown)).toBe(mine);
+    expect(actionFor([pane, hidden], t, shown)).toBe(pane);
+    const release = { key: "T", shift: true, noControl: true };
+    expect(actionFor([row, pane], release, shown)).toBeUndefined();
+    const mine = target(0, { id: "release", key: bind("T", { shift: true }) });
+    expect(actionFor([row, mine], release, shown)).toBe(mine);
     // Of equals, the latest.
     const later = target(1);
-    expect(claimTargetFor([row, later], "take", shown)).toBe(later);
+    expect(actionFor([row, later], t, shown)).toBe(later);
+    // Disabled, as offline, it answers nothing.
+    expect(actionFor([target(1, { enabled: false })], t, shown)).toBeUndefined();
+  });
+
+  it("act on a row's control only while the row is the list's current row", () => {
+    const button = inside("<li><button>Take</button></li>", "button");
+    const take = target(1, { scope: "row", element: () => button });
+    expect(actionFor([take], t, shown)).toBeUndefined();
+    button.parentElement?.setAttribute("data-active", "");
+    expect(actionFor([take], t, shown)).toBe(take);
   });
 
   it("take the key from the page while a target is shown, and leave it once gone", () => {
@@ -155,7 +177,7 @@ describe("t and Shift with T", () => {
     document.body.append(button);
     const take = vi.fn();
     const hook = renderHook(
-      () => useClaimKeys({ element: () => button, take, rank: 0 }),
+      () => useActions([target(0, { element: () => button, run: take })]),
       undefined,
     );
     const keydown = (init: KeyboardEventInit) => {
@@ -175,10 +197,13 @@ describe("t and Shift with T", () => {
 });
 
 describe("the page's primary list", () => {
+  const row = document.createElement("a");
+  // The test's document lays nothing out.
+  row.checkVisibility = () => true;
   const list = (visible = true): PrimaryList => ({
     step: vi.fn(),
     openActive: vi.fn(),
-    visible: () => visible,
+    element: () => (visible ? row : null),
   });
   const keydown = (key: string, target: EventTarget = document.body) => {
     const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });

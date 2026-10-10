@@ -1,0 +1,120 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useRouterState } from "@tanstack/react-router";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { type Action, bind, useActions } from "@/lib/actions";
+import type { Project } from "@/lib/tables";
+import { PROJECT_ID } from "@/testing/stories";
+import { GlobalKeys } from "./shortcut-help";
+
+const purchasing: Project = {
+  id: PROJECT_ID,
+  name: "Purchasing",
+  slug: "purchasing",
+  archived_at: null,
+  created_at: "2026-09-01T09:00:00.000Z",
+  updated_at: "2026-09-01T09:00:00.000Z",
+};
+
+const on = (id: string, label: string, key: Action["key"], scope: Action["scope"]): Action => ({
+  id,
+  label,
+  key,
+  scope,
+  kind: "focus",
+  run: () => {},
+});
+
+/** A page's keys, as a list, a row, and an open requirement register them; and the address. */
+function Page() {
+  useActions([
+    on("next", "Next row", bind("j"), "page"),
+    on("down", "Next row", bind("ArrowDown", { fromNoControl: true }), "page"),
+    on("take", "Take", bind("t"), "row"),
+    on("close", "Close the requirement", bind("Escape"), "requirement"),
+  ]);
+  const href = useRouterState({ select: (state) => state.location.href });
+  return (
+    <main id="main" tabIndex={-1} className="flex flex-col gap-4 p-6">
+      <button type="button">Somewhere on the page</button>
+      <input aria-label="A field" className="border" />
+      <output aria-label="Address">{href}</output>
+    </main>
+  );
+}
+
+const meta = {
+  title: "Shell/Shortcut help",
+  component: GlobalKeys,
+  parameters: { layout: "fullscreen" },
+  args: { project: purchasing },
+  render: (args) => (
+    <>
+      <GlobalKeys {...args} />
+      <Page />
+    </>
+  ),
+} satisfies Meta<typeof GlobalKeys>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const help = () => screen.queryByRole("dialog", { name: "Keyboard shortcuts" });
+
+/**
+ * ? opens the help from anywhere but a field: every key the page and the app answer now, under
+ * where each applies, an action once with all its keys. Escape closes it and focus goes back.
+ */
+export const ShortcutHelp: Story = {
+  name: "Shortcut help",
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("textbox", { name: "A field" }));
+    await userEvent.keyboard("?");
+    await expect(help()).toBeNull();
+
+    const button = canvas.getByRole("button", { name: "Somewhere on the page" });
+    button.focus();
+    await userEvent.keyboard("?");
+    const dialog = within(
+      (await screen.findByRole("dialog", { name: "Keyboard shortcuts" })) as HTMLElement,
+    );
+    const headings = dialog.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    await expect(headings).toEqual([
+      "Anywhere",
+      "On this page",
+      "On the current row",
+      "On the open requirement",
+    ]);
+    const line = (label: string) =>
+      dialog
+        .getAllByText(label, { exact: true })
+        .map((text) => text.closest("li"))
+        .find(Boolean) as HTMLElement;
+    await expect(line("Keyboard shortcuts")).toHaveTextContent("?");
+    await expect(line("Go to My work")).toHaveTextContent("Gthen W");
+    await expect(line("Go to cases in Purchasing")).toHaveTextContent("Gthen C");
+    await expect(line("Close a menu or a dialog")).toHaveTextContent("Esc");
+    await expect(line("Next row")).toHaveTextContent("Jor↓");
+    await expect(line("Take")).toHaveTextContent("T");
+    await expect(line("Close the requirement")).toHaveTextContent("Esc");
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(help()).toBeNull());
+    await expect(button).toHaveFocus();
+  },
+};
+
+/** G then W goes to My work, and G then C to the Project's cases, from anywhere but a field. */
+export const GoToKeys: Story = {
+  name: "Go to keys",
+  play: async ({ canvas, userEvent }) => {
+    const address = canvas.getByRole("status", { name: "Address" });
+    canvas.getByRole("button", { name: "Somewhere on the page" }).focus();
+    await userEvent.keyboard("gw");
+    await waitFor(() => expect(address).toHaveTextContent("/work"));
+    await userEvent.keyboard("gc");
+    await waitFor(() => expect(address).toHaveTextContent("/projects/purchasing/cases"));
+    await userEvent.click(canvas.getByRole("textbox", { name: "A field" }));
+    await userEvent.keyboard("gw");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(address).toHaveTextContent("/projects/purchasing/cases");
+  },
+};

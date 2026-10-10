@@ -174,13 +174,13 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
         </div>
       }
       adds={[
-        { value: "add-requirement", label: "Add requirement", run: () => add(null) },
+        { id: "add-requirement", label: "Add requirement", run: () => add(null) },
         ...(definition.milestones.length > 0
-          ? [{ value: "add-stage", label: "Add stage", run: () => addOne("stages") }]
+          ? [{ id: "add-stage", label: "Add stage", run: () => addOne("stages") }]
           : []),
-        { value: "add-milestone", label: "Add milestone", run: () => addOne("milestones") },
+        { id: "add-milestone", label: "Add milestone", run: () => addOne("milestones") },
         {
-          value: "report",
+          id: "report",
           label: "Verification report",
           run: () => focusShown(document.getElementById("report-heading")),
         },

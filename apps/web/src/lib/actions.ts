@@ -1,0 +1,289 @@
+import type { LucideIcon } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { apple } from "@/lib/send-keys";
+
+// One model for what the reader can do, as Linear's contextual actions are: a screen registers its
+// actions once, and the command palette, the keys, the row menus, and the shortcut help read them
+// from here. A command is never sent from here but by take and release: an action that would
+// decide puts focus on its control (product principle 4).
+
+/**
+ * Where an action applies: anywhere in the app, to the page shown, to the list's current row, or to
+ * the requirement open on the page.
+ */
+export type ActionScope = "global" | "page" | "row" | "requirement";
+
+/**
+ * What an action does: goes somewhere, puts focus on a control, makes a soft write, or sends a
+ * command (only take and release do, on one press).
+ */
+type ActionKind = "navigate" | "focus" | "soft" | "command";
+
+/**
+ * The key that does an action, `key` as `KeyboardEvent.key` names it, after the keys of `sequence`
+ * pressed within `SEQUENCE_MS` of each other (G then W). A letter or a named key is held with Shift
+ * only when `shift` says so; a sign such as "?" is matched however the layout types it.
+ * `fromNoControl` keys (the arrows, Enter) act only where focus is on no control; a `local` key is
+ * heard by its own element, so the page lists it and never presses it. `display` is the key as the
+ * page shows it, `aria` as `aria-keyshortcuts` names it, which a sequence cannot be.
+ */
+export interface ActionKey {
+  key: string;
+  shift?: boolean;
+  sequence?: string[];
+  fromNoControl?: boolean;
+  local?: boolean;
+  display: string;
+  aria?: string;
+}
+
+/**
+ * One thing the reader can do. `group` is its heading in the palette, which lists only grouped
+ * actions; `detail`, `marks`, `icon`, and `current` are how the palette shows it. `rank` decides
+ * between actions that answer the same key, the highest first and the latest of equals; `element`
+ * is its control, which must be shown for its key to act, and for a row's action, the row, which
+ * must be the list's current row. A disabled action says why in `disabledReason`. `opens` keeps
+ * focus in the form it opens as a menu closes; a `destructive` one comes last in a menu.
+ */
+export interface Action {
+  id: string;
+  label: string;
+  group?: string | undefined;
+  detail?: string | undefined;
+  marks?: ReactNode;
+  icon?: LucideIcon | undefined;
+  current?: boolean | undefined;
+  keywords?: string[] | undefined;
+  key?: ActionKey | undefined;
+  /** A key that does the same from the page, shown beside it in the palette; never pressed from here. */
+  hint?: ActionKey | undefined;
+  scope: ActionScope;
+  rank?: number | undefined;
+  element?: (() => HTMLElement | null) | undefined;
+  enabled?: boolean | undefined;
+  disabledReason?: string | undefined;
+  destructive?: boolean | undefined;
+  opens?: boolean | undefined;
+  kind: ActionKind;
+  run: () => unknown;
+}
+
+const NAMES: Record<string, string> = {
+  ArrowDown: "↓",
+  ArrowUp: "↑",
+  Escape: "Esc",
+};
+
+/** A key as `ActionKey` holds it, shown as the page shows keys: T, ⇧T (Shift T), Esc, ↓. */
+export function bind(key: string, options: Omit<Partial<ActionKey>, "key"> = {}): ActionKey {
+  const name = NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key);
+  const shown = options.shift ? (apple ? `⇧${name}` : `Shift ${name}`) : name;
+  const aria = `${options.shift ? "Shift+" : ""}${key.length === 1 ? key.toUpperCase() : key}`;
+  return {
+    key,
+    ...options,
+    display: options.display ?? shown,
+    ...(options.sequence ? {} : { aria: options.aria ?? aria }),
+  };
+}
+
+/** G then W goes to My work, and G then C to the cases of the Project shown, as in Linear. */
+export const GO_KEYS = {
+  work: bind("w", { sequence: ["g"] }),
+  cases: bind("c", { sequence: ["g"] }),
+};
+
+/** The keys pressed in turn: the sequence's, then the key's own. */
+export const keyParts = (key: ActionKey) => [
+  ...(key.sequence ?? []).map((k) => k.toUpperCase()),
+  key.display,
+];
+
+/** Actions under `group` in the palette, of the page and going somewhere unless they say. */
+export const inGroup = (
+  group: string,
+  items: (Omit<Action, "group" | "scope" | "kind"> & Partial<Pick<Action, "scope" | "kind">>)[],
+): Action[] => items.map((item) => ({ scope: "page", kind: "navigate", ...item, group }));
+
+// The registry: each caller's latest actions, in the order the callers first rendered.
+type Entry = { order: number; current: readonly Action[] };
+const entries = new Set<Entry>();
+let orders = 0;
+
+/** Offers `actions` while the caller is shown; each render's are the ones in force. */
+export function useActions(actions: readonly Action[]) {
+  // Rendering runs from the outside in, so an inner component takes a later order.
+  const [entry] = useState<Entry>(() => ({ order: ++orders, current: actions }));
+  useEffect(() => {
+    entry.current = actions;
+  });
+  useEffect(() => {
+    entries.add(entry);
+    return () => {
+      entries.delete(entry);
+    };
+  }, [entry]);
+}
+
+/** Every action registered, each caller's together, the innermost caller's first. */
+export const registered = (): Action[][] =>
+  [...entries].sort((a, b) => b.order - a.order).map((entry) => [...entry.current]);
+
+/** Every action registered, in the order they were registered. */
+const everyAction = () => [...entries].flatMap((entry) => entry.current);
+
+// Keys.
+
+/** A key pressed on the page, as the registry matches it. */
+export interface Chord {
+  key: string;
+  shift: boolean;
+  noControl: boolean;
+}
+
+type PressedKey = Pick<
+  KeyboardEvent,
+  "key" | "defaultPrevented" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "isComposing"
+> & { target: EventTarget | null };
+
+/** Where keys belong to something else: a field, a dialog, a menu, a list box, or what is inert. */
+const FENCED =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"], [inert]';
+
+const elementOf = (target: EventTarget | null) =>
+  typeof Element !== "undefined" && target instanceof Element ? target : null;
+
+/** A press something else already took, held with a modifier, or composing text. */
+const heldOrTaken = (event: PressedKey) =>
+  event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing;
+
+/**
+ * No control: the page's body, its content, or a heading that takes focus to be read from (a
+ * requirement's name), where the arrows would only scroll and Enter does nothing.
+ */
+const noControl = (target: Element | null) =>
+  !target ||
+  target === document.body ||
+  target.id === "main" ||
+  (/^H[1-6]$/.test(target.tagName) && (target as HTMLElement).tabIndex === -1);
+
+/**
+ * The key pressed, unless it is not the page's: one something before took, held with a modifier,
+ * composing text, or pressed in a field, a dialog, or a menu. The menu key is Shift with F10.
+ */
+export function chordOf(event: PressedKey): Chord | undefined {
+  if (heldOrTaken(event)) return undefined;
+  const target = elementOf(event.target);
+  if (target?.closest(FENCED)) return undefined;
+  const menu = event.key === "ContextMenu";
+  return {
+    key: menu ? "F10" : event.key,
+    shift: menu || event.shiftKey,
+    noControl: noControl(target),
+  };
+}
+
+const sameKeys = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((key, index) => key === b[index]);
+
+/** Whether `key` is the one pressed, after the keys `typed` before it. */
+export function answers(key: ActionKey, chord: Chord, typed: readonly string[] = []) {
+  if (key.local || key.key !== chord.key) return false;
+  const exact = /^[a-z]$/i.test(key.key) || key.key.length > 1;
+  if (exact && !!key.shift !== chord.shift) return false;
+  if (key.fromNoControl && !chord.noControl) return false;
+  return sameKeys(key.sequence ?? [], typed);
+}
+
+/** Shown on the page: laid out, and not under what covers it. */
+const onScreen = (element: HTMLElement | null | undefined) =>
+  !!element?.checkVisibility?.({ visibilityProperty: true }) && !element.closest("[inert]");
+
+/** Whether `element` is the list's current row, in it, or holds it. */
+const current = (element: HTMLElement | null) =>
+  !!(element?.closest("[data-active]") || element?.querySelector("[data-active]"));
+
+/** Whether an action may act now: enabled, its control shown, and a row's on the current row. */
+function inForce(action: Action, shown: (element: HTMLElement | null) => boolean) {
+  if (action.enabled === false) return false;
+  if (!action.element) return true;
+  const element = action.element();
+  if (action.scope === "row" && !current(element)) return false;
+  return shown(element);
+}
+
+/** The action in force that answers the key, of the highest rank, the latest of equals. */
+export function actionFor(
+  actions: Iterable<Action>,
+  chord: Chord,
+  shown: (element: HTMLElement | null) => boolean,
+  typed: readonly string[] = [],
+): Action | undefined {
+  let found: Action | undefined;
+  for (const action of actions) {
+    if (!action.key || !answers(action.key, chord, typed) || !inForce(action, shown)) continue;
+    if (!found || (action.rank ?? 0) >= (found.rank ?? 0)) found = action;
+  }
+  return found;
+}
+
+/** How long the next key of a sequence is waited for, as Linear waits for G's. */
+export const SEQUENCE_MS = 1200;
+
+/** The keys of a sequence pressed so far, and when the last was. */
+export interface Pending {
+  keys: string[];
+  at: number;
+}
+
+/**
+ * What a key does at `now` after the sequence `pending`: the action it completes, else the action
+ * it has on its own, else the start of a sequence, which is waited on; a sequence past its window
+ * is forgotten.
+ */
+export function resolve(
+  actions: readonly Action[],
+  chord: Chord,
+  pending: Pending | undefined,
+  now: number,
+  shown: (element: HTMLElement | null) => boolean,
+): { action?: Action; pending?: Pending } {
+  const typed = pending && now - pending.at <= SEQUENCE_MS ? pending.keys : [];
+  const completed = typed.length ? actionFor(actions, chord, shown, typed) : undefined;
+  const action = completed ?? actionFor(actions, chord, shown);
+  if (action) return { action };
+  const keys = [...typed, chord.key];
+  const starts = actions.some(
+    (a) =>
+      a.key?.sequence &&
+      !chord.shift &&
+      sameKeys(a.key.sequence.slice(0, keys.length), keys) &&
+      inForce(a, shown),
+  );
+  return starts ? { pending: { keys, at: now } } : {};
+}
+
+/**
+ * The layers Escape closes, the topmost first: a menu and a dialog close themselves; then the
+ * document open, the row chosen beside My work's list, and the requirement open.
+ */
+export const ESCAPE_RANK = { document: 3, selection: 2, requirement: 1 } as const;
+
+let pending: Pending | undefined;
+
+// Once, after React's own handlers, so a row or the document viewer that took the key has already
+// prevented it.
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", (event) => {
+    const chord = chordOf(event);
+    if (!chord) return;
+    const next = resolve(everyAction(), chord, pending, event.timeStamp, onScreen);
+    pending = next.pending;
+    if (pending) return event.preventDefault();
+    const { action } = next;
+    // A command's key held down sends once.
+    if (!action || (event.repeat && action.kind === "command")) return;
+    event.preventDefault();
+    void action.run();
+  });
+}

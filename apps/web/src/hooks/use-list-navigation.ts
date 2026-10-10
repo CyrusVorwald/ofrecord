@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { onScreen, recalledCursor, rememberCursor, usePrimaryList } from "@/lib/list-cursor";
+import { recalledCursor, rememberCursor, usePrimaryList } from "@/lib/list-cursor";
 
 export type Step = "next" | "previous" | "first" | "last";
 
@@ -98,7 +98,7 @@ export function useListNavigation(
       ? {
           step,
           openActive,
-          visible: () => onScreen(current === undefined ? undefined : items.current.get(current)),
+          element: () => (current === undefined ? null : (items.current.get(current) ?? null)),
         }
       : undefined,
   );

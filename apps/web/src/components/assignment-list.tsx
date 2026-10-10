@@ -1,9 +1,10 @@
 import type { AssignmentListItem, CaseDetail, UnreadCaseRow } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { claimKeys, OwnerSlot, useClaim } from "@/components/case/claim-button";
+import { claimAction, claimKeys, OwnerSlot, useClaim } from "@/components/case/claim-button";
+import { focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { ErrorMessage } from "@/components/error-message";
 import {
@@ -15,14 +16,15 @@ import {
   rowLine,
   UnreadMark,
 } from "@/components/list-rows";
-import { usePaletteGroups } from "@/components/shell/command-palette";
+import { copyLinkAction, RowMenu } from "@/components/row-menu";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { Overdue } from "@/components/status";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
+import { type Action, inGroup, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
-import { useClaimKeys } from "@/lib/list-cursor";
+import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
@@ -106,53 +108,83 @@ export function AssignmentList({
     more?.isFetchingNextPage || comments?.more?.isFetchingNextPage,
     { primary: true, onMove: selection?.onMove, at: selection?.selected },
   );
-  usePaletteGroups(
+  const openCase = async (row: AssignmentListItem) => {
+    await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
+    focusShown(document.getElementById(REQUIREMENT_HEADING));
+  };
+  useActions(
     useMemo(
-      () => [
-        {
-          value: "Waiting on you",
-          items: [
-            ...shown.map((row) => ({
-              value: row.id,
-              label: row.case_title,
-              detail: row.requirement_name,
-              marks: row.overdue ? <Overdue /> : undefined,
-              keywords: [
-                row.ask ?? "",
-                `Case ${row.case_number}`,
-                ...row.facts.map((fact) => fact.text),
-                ...(row.unread_comments > 0 ? ["unread"] : []),
-              ],
-              run: async () => {
-                await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
-                focusShown(document.getElementById(REQUIREMENT_HEADING));
-              },
-            })),
-            ...shown.flatMap((row) => {
-              const action = rowOwner(row, reader)?.action;
-              if (!action) return [];
-              return [
-                {
-                  value: `${action}:${row.id}`,
-                  label: `${action === "take" ? "Take" : "Release"} Case ${row.case_number}`,
-                  detail: row.case_title,
-                  shortcut: claimKeys[action],
-                  keywords: ["claim", "mine", "owner", row.requirement_name],
-                  // The row's owner control, its menu one key away; the palette sends nothing.
-                  run: () => {
-                    moveTo.current?.(row.id);
-                    document.getElementById(workRowId(row.id))?.focus();
-                    focusShown(document.getElementById(ownerSlotId(row.id)));
-                  },
+      () =>
+        inGroup("Waiting on you", [
+          ...shown.map((row) => ({
+            id: row.id,
+            label: row.case_title,
+            detail: row.requirement_name,
+            marks: row.overdue ? <Overdue /> : undefined,
+            keywords: [
+              row.ask ?? "",
+              `Case ${row.case_number}`,
+              ...row.facts.map((fact) => fact.text),
+              ...(row.unread_comments > 0 ? ["unread"] : []),
+            ],
+            run: () => openCase(row),
+          })),
+          ...shown.flatMap((row) => {
+            const action = rowOwner(row, reader)?.action;
+            if (!action) return [];
+            return [
+              {
+                id: `${action}:${row.id}`,
+                label: `${action === "take" ? "Take" : "Release"} Case ${row.case_number}`,
+                detail: row.case_title,
+                hint: claimKeys[action],
+                keywords: ["claim", "mine", "owner", row.requirement_name],
+                kind: "focus" as const,
+                // The row's owner control, its menu one key away; the palette sends nothing.
+                run: () => {
+                  moveTo.current?.(row.id);
+                  document.getElementById(workRowId(row.id))?.focus();
+                  focusShown(document.getElementById(ownerSlotId(row.id)));
                 },
-              ];
-            }),
-          ],
-        },
-      ],
+              },
+            ];
+          }),
+        ]),
       [shown, projects, navigate, reader],
     ),
   );
+  const router = useRouter();
+  /** What a row's menu offers: open it, its case, its decision, and its link. */
+  const rowActions = (row: AssignmentListItem): Action[] => [
+    {
+      id: "open",
+      label: "Open",
+      scope: "row",
+      kind: "navigate",
+      run: () => document.getElementById(workRowId(row.id))?.click(),
+    },
+    ...(selection
+      ? [
+          {
+            id: "open-case",
+            label: "Open in the case page",
+            scope: "row" as const,
+            kind: "navigate" as const,
+            run: () => openCase(row),
+          },
+        ]
+      : []),
+    {
+      id: "decide",
+      label: `Decide on ${row.requirement_name}`,
+      scope: "row",
+      kind: "focus",
+      run: () => (selection ? selection.onOpen(row.id) : openCase(row).then(focusDecision)),
+    },
+    copyLinkAction(
+      router.buildLocation(caseTarget(projects, row, { requirement: row.requirement_id })).href,
+    ),
+  ];
   const groups = groupRuns(shown, deadlineOf);
   const unreadOn = firstOfEachCase(shown);
 
@@ -170,6 +202,7 @@ export function AssignmentList({
                 <AssignmentRow
                   key={row.id}
                   row={row}
+                  actions={rowActions(row)}
                   link={{ ...target(row), ...itemProps(row.id) }}
                   unread={unreadOn.has(row.id) ? row.unread_comments : 0}
                   project={projectName(projects, row)}
@@ -229,23 +262,23 @@ function UnreadCases({
   const nameOf = useActorNames();
   const target = (row: UnreadCaseRow) => caseTarget(projects, row, { tab: "history" });
   const navigate = useNavigate();
-  usePaletteGroups(
+  useActions(
     useMemo(
-      () => [
-        {
-          value: "Comments",
-          items: rows.map((row) => ({
-            value: `comments:${row.case_id}`,
+      () =>
+        inGroup(
+          "Comments",
+          rows.map((row) => ({
+            id: `comments:${row.case_id}`,
             label: `Comments on Case ${row.number}`,
             detail: row.title,
             keywords: ["unread", "comment", row.title],
             run: () => navigate(target(row)),
           })),
-        },
-      ],
+        ),
       [rows, projects, navigate],
     ),
   );
+  const router = useRouter();
   if (rows.length === 0) return null;
   return (
     <>
@@ -254,6 +287,16 @@ function UnreadCases({
           <WorkRow
             key={row.case_id}
             id={workRowId(row.case_id)}
+            actions={[
+              {
+                id: "open",
+                label: "Open",
+                scope: "row",
+                kind: "navigate",
+                run: () => document.getElementById(workRowId(row.case_id))?.click(),
+              },
+              copyLinkAction(router.buildLocation(target(row)).href),
+            ]}
             link={{ ...target(row), ...item(row.case_id) }}
             unread={row.unread}
             number={row.number}
@@ -321,12 +364,14 @@ const ownerControl =
  */
 function AssignmentRow({
   row,
+  actions,
   link,
   unread,
   project,
   onClaimed,
 }: {
   row: AssignmentListItem;
+  actions: Action[];
   link: RowLink;
   unread: number;
   project: string | undefined;
@@ -339,19 +384,26 @@ function AssignmentRow({
     onClaimed,
   );
   const action = owner?.action;
-  useClaimKeys(
-    action && link["data-active"] !== undefined
-      ? {
-          element: () => document.getElementById(ownerSlotId(row.id)),
-          [action]: claim[action],
-          rank: 1,
-        }
-      : undefined,
-  );
+  const online = useOnline();
   const fact = row.facts[0];
   return (
     <WorkRow
       id={workRowId(row.id)}
+      actions={
+        action
+          ? [
+              ...actions.slice(0, -1),
+              claimAction(
+                action,
+                claim,
+                "row",
+                () => document.getElementById(ownerSlotId(row.id)),
+                online,
+              ),
+              ...actions.slice(-1),
+            ]
+          : actions
+      }
       link={link}
       unread={unread}
       number={row.case_number}
@@ -399,6 +451,7 @@ type RowLink = RowTarget & ReturnType<ReturnType<typeof useListNavigation>["item
  */
 function WorkRow({
   id,
+  actions,
   link,
   unread,
   number,
@@ -413,6 +466,7 @@ function WorkRow({
   problem,
 }: {
   id: string;
+  actions: Action[];
   link: RowLink;
   unread: number;
   number: number;
@@ -428,9 +482,15 @@ function WorkRow({
   problem?: ReactNode;
 }) {
   return (
-    <li
-      data-active={link["data-active"]}
-      className="group/row relative max-md:flex max-md:flex-wrap max-md:items-center"
+    <RowMenu
+      label={`Case ${number}`}
+      actions={actions}
+      render={
+        <li
+          data-active={link["data-active"]}
+          className="group/row relative max-md:flex max-md:flex-wrap max-md:items-center"
+        />
+      }
     >
       <Link
         {...link}
@@ -467,6 +527,6 @@ function WorkRow({
         <span aria-hidden className={cn(ownerControl, "md:hidden")} />
       )}
       {problem && <div className="basis-full px-4 pb-2">{problem}</div>}
-    </li>
+    </RowMenu>
   );
 }

@@ -40,12 +40,12 @@
       "reason": "Merge of main into wave 1: Wave 1's unread count and due soon on each assignment, and the merge's inMyWork, one predicate for My work and list-unread-cases unassigned under delegation (+18)"
     },
     "@ofrecord/ui": {
-      "lines": 3202,
-      "reason": "Merge of main into wave 1: Wave 1's indigo brand, tinted neutrals and the brand badge and button recipes (+18)"
+      "lines": 3428,
+      "reason": "Wave 2 A1: shadcn's context-menu, as shipped, for the row menus"
     },
     "@ofrecord/web": {
-      "lines": 20319,
-      "reason": "Merge of main into wave 1: main's C3 claim, C5 Condition field, C6 delegations and C7b package of several cases (19329) plus Wave 1's decide control, glyph statuses, page-level cursor, dense rows, and My work's split view, with the merge's Take turn in the palette, Take and For on the dense rows, the pane's cache subscription to its own query, and delegations as a primary list, 20319 lines (+990)"
+      "lines": 21423,
+      "reason": "Wave 2 A1: one action registry behind the keys, the palette, row context menus, and the shortcut help (G then W sequences, the Escape ladder, recents, disabled reasons)"
     },
     "tools": {
       "lines": 1085,

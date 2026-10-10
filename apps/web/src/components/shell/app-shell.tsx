@@ -44,6 +44,7 @@ import { focusShown } from "@/lib/focus";
 import { type Session, seesSettings, useSessionEnded } from "@/lib/session";
 import { objectList, type Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
+import { GlobalKeys } from "./shortcut-help";
 
 /** How current the screen is: live, reconnecting, offline, or shown after the session ended. */
 export type Connection = "live" | "reconnecting" | "offline" | "signed-out";
@@ -85,6 +86,7 @@ export function AppShell({
       onOpenChange={(next) => (file ? setOpenBeside(next) : setOpen(next))}
     >
       <CommandPalette projects={projects} project={project}>
+        <GlobalKeys project={project} />
         {/* Outside the sidebar, so a press that closes the phone's sheet still has its form; a
             sign-out from here or the palette clears the editor's drafts. */}
         <form

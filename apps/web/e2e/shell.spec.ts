@@ -206,7 +206,11 @@ test("offline, Sign out is held with its reason and the drafts stay", async ({
     if (phone(page)) await page.keyboard.press("Escape");
     const field = await openPalette(page);
     await field.fill("sign");
-    await expect(page.getByRole("option", { name: "Sign out" })).toHaveCount(0);
+    // Listed with why, and Enter on it signs nothing out.
+    const item = page.getByRole("option", { name: /^Sign out/ });
+    await expect(item).toHaveAttribute("aria-disabled", "true");
+    await expect(item).toContainText("You are offline. Changes need a connection.");
+    await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");
     await page.context().setOffline(false);
     expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe("{}");

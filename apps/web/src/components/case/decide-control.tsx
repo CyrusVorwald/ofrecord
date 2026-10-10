@@ -1,21 +1,12 @@
 import type { CaseDetail, Evaluation, RequirementEvaluation } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
+import type { Action, ActionKey } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { focusAddFile } from "./add-file";
 import { claimKeys, focusClaim } from "./claim-button";
 import { focusDecision } from "./decision-panel";
 import { openRequirement } from "./requirement-detail";
-
-/** A way the reader turns to a requirement: to take or release it, decide on it, or add a file to it. */
-interface Turn {
-  kind: "claim" | "decide" | "add-file";
-  requirement: RequirementEvaluation;
-  label: string;
-  keywords: string[];
-  /** The key that does it once the requirement is open. */
-  shortcut?: string;
-}
 
 /**
  * The decision the reader may make on requirement `id`, while it waits on them or on a delegator
@@ -30,61 +21,87 @@ const decideAction = ({ waitingOnYou, actions }: Evaluation, id: string) =>
       (waitingOnYou.includes(id) || a.onBehalfOf !== undefined),
   );
 
+const focusFor = { claim: focusClaim, decide: focusDecision, "add-file": focusAddFile };
+
+/**
+ * A way the reader turns to requirement `r`: to take or release it, decide on it, or add a file to
+ * it. It opens the requirement with focus on the control and never takes, decides, or adds; a key
+ * it shows is the one that does it once the requirement is open.
+ */
+const turn = (
+  navigate: UseNavigateResult<string>,
+  r: RequirementEvaluation,
+  kind: keyof typeof focusFor,
+  label: string,
+  keywords: string[],
+  key?: ActionKey,
+): Action => ({
+  id: `${kind}:${r.id}`,
+  label,
+  keywords,
+  hint: key,
+  scope: "page",
+  kind: "focus",
+  run: async () => {
+    await openRequirement(navigate, r.id);
+    focusFor[kind]();
+  },
+});
+
 /**
  * The reader's Take or Release of requirement `r` (2), which the palette offers before its other
  * turns. Deciding never needs it: a pool's member decides without taking it first.
  */
-export function claimTurns({ actions }: Evaluation, r: RequirementEvaluation): Turn[] {
+export function claimTurns(
+  { actions }: Evaluation,
+  r: RequirementEvaluation,
+  navigate: UseNavigateResult<string>,
+): Action[] {
   const claim = actions.find((a) => a.command === "claim-assignment" && a.requirementId === r.id);
   if (!claim) return [];
+  const action = claim.release ? "release" : "take";
   const label = `${claim.release ? "Release" : "Take"} ${r.name}`;
-  const shortcut = claimKeys[claim.release ? "release" : "take"];
-  return [{ kind: "claim", requirement: r, label, keywords: ["claim", "mine"], shortcut }];
+  return [turn(navigate, r, "claim", label, ["claim", "mine"], claimKeys[action])];
 }
 
 /**
  * The reader's turns to requirement `r`, as the palette and the page offer them: adding a file
  * comes before deciding while its documents are missing.
  */
-export function turnsTo(evaluation: Evaluation, r: RequirementEvaluation): Turn[] {
+export function turnsTo(
+  evaluation: Evaluation,
+  r: RequirementEvaluation,
+  navigate: UseNavigateResult<string>,
+): Action[] {
   const decide = decideAction(evaluation, r.id);
-  const turns: Turn[] = [];
-  if (decide) {
-    turns.push({
-      kind: "decide",
-      requirement: r,
-      label: `Decide on ${r.name}`,
-      keywords: decide.outcomes ?? [],
-    });
-  }
+  const turns: Action[] = [];
+  if (decide) turns.push(turn(navigate, r, "decide", `Decide on ${r.name}`, decide.outcomes ?? []));
   if (evaluation.actions.some((a) => a.command === "add-evidence" && a.requirementId === r.id)) {
-    turns.push({
-      kind: "add-file",
-      requirement: r,
-      label: `Add a file to ${r.name}`,
-      keywords: ["attach", "upload", "document", "file", "evidence"],
-    });
+    turns.push(
+      turn(navigate, r, "add-file", `Add a file to ${r.name}`, [
+        "attach",
+        "upload",
+        "document",
+        "file",
+        "evidence",
+      ]),
+    );
   }
   return r.evidence.missing.length ? turns.reverse() : turns;
 }
 
 /** The turn the case leads with: the first requirement the reader decides on, by its first turn. */
-function decideTarget(evaluation: Evaluation): Turn | undefined {
+function decideTarget(evaluation: Evaluation, navigate: UseNavigateResult<string>) {
   const r = evaluation.requirements.find((req) => decideAction(evaluation, req.id));
-  return r && turnsTo(evaluation, r)[0];
+  return r && turnsTo(evaluation, r, navigate)[0];
 }
 
 /** The turn a requirement's row opens to, when the reader decides on it. */
-export const rowTurn = (evaluation: Evaluation, r: RequirementEvaluation) =>
-  decideAction(evaluation, r.id) ? turnsTo(evaluation, r)[0] : undefined;
-
-const focusFor = { claim: focusClaim, decide: focusDecision, "add-file": focusAddFile };
-
-/** Opens the turn's requirement with focus on its control; it never takes, decides, or adds. */
-export async function takeTurn(navigate: UseNavigateResult<string>, turn: Turn) {
-  await openRequirement(navigate, turn.requirement.id);
-  focusFor[turn.kind]();
-}
+export const rowTurn = (
+  evaluation: Evaluation,
+  r: RequirementEvaluation,
+  navigate: UseNavigateResult<string>,
+) => (decideAction(evaluation, r.id) ? turnsTo(evaluation, r, navigate)[0] : undefined);
 
 /**
  * The case's lead turn as one control, while the case waits on the reader to decide and no
@@ -95,17 +112,17 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
   const navigate = useNavigate();
   const search: CaseSearch = useSearch({ strict: false });
   const { evaluation } = detail;
-  const turn = decideTarget(evaluation);
+  const lead = decideTarget(evaluation, navigate);
   const open = !search.tab && evaluation.requirements.some((r) => r.id === search.requirement);
-  if (!turn || open || (bar && search.file)) return null;
+  if (!lead || open || (bar && search.file)) return null;
   const button = (
     <Button
       variant="brand"
       touch
       className={bar ? "w-full" : "max-md:hidden"}
-      onClick={() => void takeTurn(navigate, turn)}
+      onClick={() => void lead.run()}
     >
-      {turn.label}
+      {lead.label}
     </Button>
   );
   return bar ? (

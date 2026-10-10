@@ -16,13 +16,12 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useId } from "react";
 import { CommandButton, OFFLINE_REASON, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
+import { type Action, bind, useActions } from "@/lib/actions";
 import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
-import { useClaimKeys } from "@/lib/list-cursor";
 import { useOnline } from "@/lib/online";
 import { initialsOf, type Owner, ownerLabel, requirementOwner } from "@/lib/owner";
 import { usePendingIndicator } from "@/lib/pending";
-import { apple } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { useActorNames } from "@/lib/tables";
 
@@ -33,10 +32,36 @@ const CLAIM = "claim";
 
 export const focusClaim = () => focusShown(document.getElementById(CLAIM));
 
-/** The keys that take and release, as the palette and the menus show them. */
-export const claimKeys = { take: "T", release: apple ? "⇧T" : "Shift T" } as const;
-const ariaKeys = { take: "T", release: "Shift+T" } as const;
+/** The keys that take and release, from anywhere but a field, a dialog, or a menu. */
+export const claimKeys = { take: bind("t"), release: bind("T", { shift: true }) } as const;
 const verbs = { take: "Take", release: "Release" } as const;
+
+/**
+ * Taking or releasing as an action (2): sent on one press, of the list's current row before the
+ * requirement open beside it, the same one, so the key follows the row the reader is on. Offline or
+ * sending, it says why it waits.
+ */
+export function claimAction(
+  action: "take" | "release",
+  claim: ReturnType<typeof useClaim>,
+  scope: "row" | "requirement",
+  element: () => HTMLElement | null,
+  online: boolean,
+): Action {
+  const reason = online ? (claim.pending ? "Sending" : undefined) : OFFLINE_REASON;
+  return {
+    id: action,
+    label: verbs[action],
+    key: claimKeys[action],
+    scope,
+    rank: scope === "row" ? 1 : 0,
+    kind: "command",
+    element,
+    enabled: reason === undefined,
+    disabledReason: reason,
+    run: claim[action],
+  };
+}
 
 /** Sends `claim-assignment` for one requirement: `take`, or `release` the reader's own claim. */
 export function useClaim(
@@ -127,7 +152,7 @@ export function OwnerSlot({
     );
   return (
     <DropdownMenu>
-      <Tip label={label} shortcut={claimKeys[action]}>
+      <Tip label={label} shortcut={claimKeys[action].display}>
         <DropdownMenuTrigger
           render={
             <Button
@@ -137,7 +162,7 @@ export function OwnerSlot({
               touch
               tabIndex={tabIndex}
               aria-label={label}
-              aria-keyshortcuts={ariaKeys[action]}
+              aria-keyshortcuts={claimKeys[action].aria}
               aria-busy={claim.pending || undefined}
               className="rounded-full"
             />
@@ -155,7 +180,7 @@ export function OwnerSlot({
             className="max-md:min-h-11"
           >
             {claim.pending ? "Sending" : verbs[action]}
-            <DropdownMenuShortcut>{claimKeys[action]}</DropdownMenuShortcut>
+            <DropdownMenuShortcut>{claimKeys[action].display}</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         {!online && (
@@ -192,10 +217,10 @@ export function OwnershipLine({
     onDone,
   );
   const action = owner?.action;
-  useClaimKeys(
+  useActions(
     action
-      ? { element: () => document.getElementById(CLAIM), [action]: claim[action], rank: 0 }
-      : undefined,
+      ? [claimAction(action, claim, "requirement", () => document.getElementById(CLAIM), online)]
+      : [],
   );
   if (!owner) return null;
   return (
@@ -212,7 +237,7 @@ export function OwnershipLine({
               size="xs"
               touch
               pending={claim.pending}
-              aria-keyshortcuts={ariaKeys[action]}
+              aria-keyshortcuts={claimKeys[action].aria}
               aria-describedby={online ? undefined : offline}
               onClick={claim[action]}
               className="-mx-1 text-foreground"
@@ -220,7 +245,7 @@ export function OwnershipLine({
               {verbs[action]}
             </CommandButton>
             <Kbd aria-hidden className="max-md:hidden">
-              {claimKeys[action]}
+              {claimKeys[action].display}
             </Kbd>
           </>
         )}

@@ -24,7 +24,7 @@ import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
-import { usePaletteGroups } from "@/components/shell/command-palette";
+import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { underscoreSlug } from "@/lib/form-draft";
 import { attributeTypeLabels } from "@/lib/format";
@@ -128,16 +128,13 @@ export function AttributeList({
   const order = active.filter(changes).map((a) => a.id);
   const stack = useCardStack(order, useFocusOn());
   const { open } = stack;
-  usePaletteGroups(
+  useActions(
     useMemo(
       () =>
         editable
-          ? [
-              {
-                value: "Attributes",
-                items: [{ value: ADD, label: "Add attribute", run: () => open(NEW) }],
-              },
-            ]
+          ? inGroup("Attributes", [
+              { id: ADD, label: "Add attribute", kind: "focus", run: () => open(NEW) },
+            ])
           : [],
       [editable, open],
     ),

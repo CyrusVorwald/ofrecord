@@ -1,6 +1,7 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
+import { Tip } from "@ofrecord/ui/components/tip";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
@@ -10,6 +11,7 @@ import { Announcement } from "@/components/announcement";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
+import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import { type Act, type CaseSearch, submitting } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
@@ -41,6 +43,19 @@ export async function openRequirement(
   await navigate({ to: ".", replace, search: requirementSearch(id) });
   focusShown(heading());
 }
+
+const CLOSE_KEY = bind("Escape");
+
+/** Closing the requirement open on the case page, the last layer Escape closes. */
+const closeAction = (close: () => void): Action => ({
+  id: "close-requirement",
+  label: "Close the requirement",
+  key: CLOSE_KEY,
+  rank: ESCAPE_RANK.requirement,
+  scope: "requirement",
+  kind: "focus",
+  run: close,
+});
 
 /** The case's address with no requirement open, nor a form on one. */
 export const closedSearch = ({ requirement: _requirement, act: _act, ...prev }: CaseSearch) => prev;
@@ -137,6 +152,8 @@ export function RequirementDetail({
   };
   const close = closeRequirement(navigate, requirement.id);
   const onKeyDown = onEscape(onClose, close);
+  // On the case page, Escape closes it from anywhere on the page, after a document open over it.
+  useActions(onClose ? [] : [closeAction(close)]);
 
   return (
     <section
@@ -321,19 +338,22 @@ function RequirementHeading({
       </div>
       {menu && <RequirementMenu detail={detail} requirement={requirement} />}
       {closable && (
-        <Link
-          to="."
-          search={closedSearch}
-          onClick={close}
-          aria-label="Close"
-          className={buttonVariants({
-            variant: "ghost",
-            size: "icon-sm",
-            className: "-mr-2 max-xl:hidden",
-          })}
-        >
-          <XIcon aria-hidden />
-        </Link>
+        <Tip label="Close" shortcut={CLOSE_KEY.display}>
+          <Link
+            to="."
+            search={closedSearch}
+            onClick={close}
+            aria-label="Close"
+            aria-keyshortcuts={CLOSE_KEY.aria}
+            className={buttonVariants({
+              variant: "ghost",
+              size: "icon-sm",
+              className: "-mr-2 max-xl:hidden",
+            })}
+          >
+            <XIcon aria-hidden />
+          </Link>
+        </Tip>
       )}
     </div>
   );

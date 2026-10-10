@@ -13,6 +13,7 @@ import {
 import { NotHere } from "@/components/empty-states";
 import type { Pages } from "@/components/show-more";
 import { useWide } from "@/hooks/use-wide";
+import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { caseOptions } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { projectList } from "@/lib/tables";
@@ -87,6 +88,26 @@ export function WorkView({
     ]);
     void goTo(following);
   };
+  // Escape lets the row chosen go, once focus has left its pane, and leaves focus on the row.
+  useActions(
+    wide && search.case
+      ? [
+          {
+            id: "clear-choice",
+            label: "Let the row chosen go",
+            key: bind("Escape"),
+            rank: ESCAPE_RANK.selection,
+            scope: "page",
+            kind: "focus",
+            run: async () => {
+              const row = selected;
+              await choose(undefined);
+              focusShown(row ? document.getElementById(workRowId(row.id)) : null);
+            },
+          },
+        ]
+      : [],
+  );
   const split = shown.length > 0 || search.case !== undefined;
   const slugOf = (row: AssignmentListItem) =>
     projects.find((p) => p.id === row.project_id)?.slug ?? "";

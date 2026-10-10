@@ -4,6 +4,8 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
+import { OFFLINE_REASON } from "@/components/command-button";
+import { type Action, inGroup, useActions } from "@/lib/actions";
 import { keys } from "@/lib/keys";
 import { apple } from "@/lib/send-keys";
 import type { Project } from "@/lib/tables";
@@ -17,11 +19,13 @@ import {
   never,
   offline,
   openRequirement,
+  optionWords,
   PROJECT_ID,
+  paletteOptions,
   session,
   viewRow,
 } from "@/testing/stories";
-import { CommandPalette, type PaletteGroup, usePaletteGroups } from "./command-palette";
+import { CommandPalette } from "./command-palette";
 import { PageHeader } from "./page-header";
 
 // cmdk's tests (test/*.test.ts) as stories of the palette, which is cmdk's component on Base UI:
@@ -37,19 +41,21 @@ const purchasing: Project = {
 };
 
 /** What the story's screen offers, changed by a test as a screen's data changes; and what ran. */
-let offered: PaletteGroup[] = [];
+let offered: Action[] = [];
 const listeners = new Set<() => void>();
 const ran: string[] = [];
-function show(groups: PaletteGroup[]) {
-  offered = groups;
+function show(actions: Action[]) {
+  offered = actions;
   for (const listener of listeners) listener();
 }
 function offer(...groups: [heading: string, labels: string[]][]) {
   show(
-    groups.map(([value, labels]) => ({
-      value,
-      items: labels.map((label) => ({ value: label, label, run: () => ran.push(label) })),
-    })),
+    groups.flatMap(([heading, labels]) =>
+      inGroup(
+        heading,
+        labels.map((label) => ({ id: label, label, run: () => ran.push(label) })),
+      ),
+    ),
   );
 }
 const subscribe = (listener: () => void) => {
@@ -61,7 +67,7 @@ let client: QueryClient | undefined;
 /** A page with a header, whose screen registers what `offer` says, and the address. */
 function Page() {
   client = useQueryClient();
-  usePaletteGroups(useSyncExternalStore(subscribe, () => offered));
+  useActions(useSyncExternalStore(subscribe, () => offered));
   const href = useRouterState({ select: (state) => state.location.href });
   return (
     <div className="flex w-full flex-col">
@@ -122,11 +128,11 @@ type Story = StoryObj<typeof meta>;
 
 const palette = () => within(screen.getByRole("dialog", { name: "Go to" }));
 const field = () => screen.getByRole("combobox", { name: "Go to" });
-const options = () => screen.queryAllByRole("option").map((o) => o.textContent);
+const options = paletteOptions;
 /** The option the field's active descendant names: the one Enter presses. */
 const highlighted = () => {
   const id = field().getAttribute("aria-activedescendant");
-  return id ? document.getElementById(id)?.textContent : undefined;
+  return id ? optionWords(document.getElementById(id)) : undefined;
 };
 const opened = async (userEvent: { click: (element: Element) => Promise<void> }) => {
   await userEvent.click(await screen.findByRole("button", { name: "Go to" }));
@@ -256,10 +262,11 @@ export const Keys: Story = {
     await expect(ran).toEqual(["Open Laptop quote"]);
 
     // An item chosen as the palette opens again, while it is still closing, still runs.
+    // Open Laptop quote leads it now, under Recent.
     await opened(userEvent);
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard(modK);
-    await waitFor(() => expect(ran).toEqual(["Open Laptop quote", "Open Budget review"]));
+    await waitFor(() => expect(ran).toEqual(["Open Laptop quote", "Open Laptop quote"]));
     await userEvent.keyboard("{Escape}");
     await closed();
     ran.length = 1;
@@ -295,10 +302,11 @@ export const HeldWhileOpen: Story = {
     await expect(ran).toEqual(["Open Legal review"]);
 
     await opened(userEvent);
+    // Open Legal review leads under Recent, as the reader chose it.
     await expect(options().slice(0, 3)).toEqual([
+      "Open Legal review",
       "Open Approval",
       "Open Budget review",
-      "Open Legal review",
     ]);
   },
 };
@@ -411,13 +419,15 @@ export const SearchFailed: Story = {
 
 /**
  * Offline a search waits for the connection and says so, never that nothing matches, and signing
- * out, which needs the connection, is not offered.
+ * out, which needs the connection, is shown disabled with why.
  */
 export const Offline: Story = {
   beforeEach: offline,
   play: async ({ userEvent }) => {
     await opened(userEvent);
-    await expect(screen.queryByRole("option", { name: "Sign out" })).toBeNull();
+    const signOut = screen.getByRole("option", { name: /^Sign out/ });
+    await expect(signOut).toHaveAttribute("aria-disabled", "true");
+    await expect(signOut).toHaveTextContent(OFFLINE_REASON);
     await userEvent.keyboard("12");
     const group = await palette().findByRole("group", { name: "Matching cases" });
     await waitFor(() => expect(group).toHaveTextContent("Waiting for a connection"));
@@ -430,22 +440,19 @@ export const Offline: Story = {
 export const FocusAfterAnItem: Story = {
   name: "Focus after an item runs",
   play: async ({ userEvent }) => {
-    show([
-      {
-        value: "Case 12",
-        items: [
-          {
-            value: "blur",
-            label: "Leave focus nowhere",
-            // As a page that goes away with the control focus went back to.
-            run: async () => {
-              await new Promise((resolve) => setTimeout(resolve, 100));
-              (document.activeElement as HTMLElement | null)?.blur();
-            },
+    show(
+      inGroup("Case 12", [
+        {
+          id: "blur",
+          label: "Leave focus nowhere",
+          // As a page that goes away with the control focus went back to.
+          run: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            (document.activeElement as HTMLElement | null)?.blur();
           },
-        ],
-      },
-    ]);
+        },
+      ]),
+    );
     await opened(userEvent);
     await userEvent.keyboard("{Enter}");
     await closed();
@@ -558,5 +565,70 @@ export const Phone: Story = {
     await expect(cancel.getBoundingClientRect().height).toBe(44);
     await userEvent.click(cancel);
     await closed();
+  },
+};
+
+/**
+ * What the reader chose last leads the palette under Recent while nothing is typed, newest first,
+ * five at most, each once, and as the page offers it now; typing finds it in its own group again.
+ */
+export const Recents: Story = {
+  play: async ({ userEvent }) => {
+    for (const label of ["Open Legal review", "Open Budget review"]) {
+      await opened(userEvent);
+      await userEvent.click(palette().getByRole("option", { name: label }));
+      await closed();
+    }
+    await opened(userEvent);
+    await waitFor(() => expect(palette().getByRole("group", { name: "Recent" })).toBeVisible());
+    await expect(options().slice(0, 3)).toEqual([
+      "Open Budget review",
+      "Open Legal review",
+      "Open Laptop quote",
+    ]);
+    await expect(
+      within(palette().getByRole("group", { name: "Case 12" })).getAllByRole("option"),
+    ).toHaveLength(1);
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await expect(ran).toEqual(["Open Legal review", "Open Budget review", "Open Budget review"]);
+
+    // An item the page no longer offers is not offered again.
+    offer(["Case 12", ["Open Laptop quote"]]);
+    await opened(userEvent);
+    await expect(palette().queryByRole("group", { name: "Recent" })).toBeNull();
+    await userEvent.keyboard("legal");
+    await expect(options()).not.toContain("Open Legal review");
+  },
+};
+
+/**
+ * An action the page cannot take now is listed, disabled, with why in place of its detail; Enter
+ * on it runs nothing.
+ */
+export const DisabledWithReason: Story = {
+  name: "Disabled with reason",
+  beforeEach: () => {
+    show([
+      ...inGroup("This view", [
+        {
+          id: "save",
+          label: "Save changes",
+          enabled: false,
+          disabledReason: "Sentinel saving needs a connection.",
+          run: () => ran.push("Save changes"),
+        },
+      ]),
+    ]);
+  },
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    const save = palette().getByRole("option", { name: /^Save changes/ });
+    await expect(save).toHaveAttribute("aria-disabled", "true");
+    await expect(save).toHaveTextContent("Sentinel saving needs a connection.");
+    await userEvent.keyboard("{Enter}");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await expect(screen.getByRole("dialog", { name: "Go to" })).toBeVisible();
+    await expect(ran).toEqual([]);
   },
 };

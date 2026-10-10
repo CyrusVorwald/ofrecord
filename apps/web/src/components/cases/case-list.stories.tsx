@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
 import { caseQueries, caseRow, GRANT_ID, openRequirement } from "@/testing/stories";
 import { CaseList, CaseListSkeleton } from "./case-list";
@@ -335,3 +335,36 @@ export const KeyboardFromThePage: Story = {
 };
 
 export const Loading: StoryObj = { render: () => <CaseListSkeleton /> };
+
+/**
+ * A case's menu, by a right press or by the menu key on the current row: open it, decide on what
+ * waits on the reader, which goes to its decision, and copy its link, which puts the case's
+ * address on the clipboard.
+ */
+export const ContextMenuOnARow: Story = {
+  name: "Context menu on a row",
+  globals: wide,
+  args: oneRow({
+    summary: summary([{ ...approval, waiting_on_you: true }, legal]),
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const copied = spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const row = canvas.getByRole("link");
+    row.focus();
+    await userEvent.keyboard("{ContextMenu}");
+    const menu = within(await screen.findByRole("menu"));
+    await waitFor(() =>
+      expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+        "Open",
+        "Decide on Sentinel approval",
+        "Copy link",
+      ]),
+    );
+    await userEvent.click(menu.getByRole("menuitem", { name: "Copy link" }));
+    await expect(copied).toHaveBeenCalledWith(
+      `${window.location.origin}/projects/purchasing/cases/${caseRow(1234).id}`,
+    );
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await expect(row).toHaveFocus();
+  },
+};

@@ -15,9 +15,9 @@ import { ActorName } from "@/components/actor-name";
 import { Announcement } from "@/components/announcement";
 import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
-import { type PaletteGroup, usePaletteGroups } from "@/components/shell/command-palette";
 import { CaseStateBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
+import { type Action, inGroup, useActions } from "@/lib/actions";
 import { type CaseSearch, openAct, submitting } from "@/lib/case";
 import { focusComposer, useMayComment } from "@/lib/comments";
 import { canOpen } from "@/lib/files";
@@ -29,7 +29,7 @@ import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CASE_HEADING, CaseCommand } from "./case-command";
-import { claimTurns, DecideControl, takeTurn, turnsTo } from "./decide-control";
+import { claimTurns, DecideControl, turnsTo } from "./decide-control";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
 import { offeredActs } from "./requirement-actions";
@@ -68,14 +68,14 @@ const actKeywords = {
  * are missing. Each goes to its control and never sends. The audit package is offered when there
  * is a section to go to.
  */
-function paletteGroups(
+function caseActions(
   detail: CaseDetail,
   search: CaseSearch,
   navigate: UseNavigateResult<string>,
   offer: boolean,
   newer: VersionRef | undefined,
   mayComment: boolean,
-): PaletteGroup[] {
+): Action[] {
   const { requirements } = detail.evaluation;
   const tab = search.tab ?? "requirements";
   const tabs = [
@@ -83,92 +83,88 @@ function paletteGroups(
     { value: "evidence", label: "Show evidence" },
     { value: "history", label: "Show history" },
   ] as const;
+  const onHistory = (then: () => void) => async () => {
+    await showTab(navigate, "history");
+    then();
+  };
   return [
-    {
-      value: `Case ${detail.case.number}`,
-      items: [
-        ...requirements.flatMap((r) => [
-          ...[...claimTurns(detail.evaluation, r), ...turnsTo(detail.evaluation, r)].map(
-            (turn) => ({
-              value: `${turn.kind}:${r.id}`,
-              label: turn.label,
-              keywords: turn.keywords,
-              shortcut: turn.shortcut,
-              run: () => takeTurn(navigate, turn),
-            }),
-          ),
-          ...offeredActs(detail, r.id).map((item) => ({
-            value: `${item.act}:${r.id}`,
-            label: `${"phrase" in item ? item.phrase : item.label} ${r.name}`,
-            keywords: actKeywords[item.act],
-            run: () => openAct(navigate, item.act, r.id),
-          })),
-        ]),
-        ...offeredCaseActs(detail, newer).map((item) => ({
-          value: `act:${item.act}`,
-          label: item.label,
+    ...inGroup(`Case ${detail.case.number}`, [
+      ...requirements.flatMap((r) => [
+        ...claimTurns(detail.evaluation, r, navigate),
+        ...turnsTo(detail.evaluation, r, navigate),
+        ...offeredActs(detail, r.id).map((item) => ({
+          id: `${item.act}:${r.id}`,
+          label: `${"phrase" in item ? item.phrase : item.label} ${r.name}`,
           keywords: actKeywords[item.act],
-          run: () => openAct(navigate, item.act),
+          kind: "focus" as const,
+          run: () => openAct(navigate, item.act, r.id),
         })),
-        ...tabs
-          .filter((t) => t.value !== tab)
-          .map((t) => ({
-            value: `tab:${t.value}`,
-            label: t.label,
-            keywords: ["tab"],
-            run: async () => {
-              await showTab(navigate, t.value);
-              focusShown(document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
+      ]),
+      ...offeredCaseActs(detail, newer).map((item) => ({
+        id: `act:${item.act}`,
+        label: item.label,
+        keywords: actKeywords[item.act],
+        kind: "focus" as const,
+        run: () => openAct(navigate, item.act),
+      })),
+      ...tabs
+        .filter((t) => t.value !== tab)
+        .map((t) => ({
+          id: `tab:${t.value}`,
+          label: t.label,
+          keywords: ["tab"],
+          run: async () => {
+            await showTab(navigate, t.value);
+            focusShown(document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
+          },
+        })),
+      ...(offer
+        ? [
+            {
+              id: "audit-package",
+              label: "Audit package",
+              keywords: ["audit", "generate", "report", "pdf", "hash", "export", "zip", "history"],
+              run: onHistory(focusAuditPackage),
             },
-          })),
-        {
-          value: "audit-package",
-          label: "Audit package",
-          keywords: ["audit", "generate", "report", "pdf", "hash", "export", "zip", "history"],
-          run: async () => {
-            await showTab(navigate, "history");
-            focusAuditPackage();
-          },
-        },
-        {
-          value: "comment",
-          label: "Comment",
-          keywords: ["comment", "note", "discuss", "message", "reply"],
-          run: async () => {
-            await showTab(navigate, "history");
-            focusComposer();
-          },
-        },
-      ].filter(
-        (item) =>
-          (offer || item.value !== "audit-package") && (mayComment || item.value !== "comment"),
-      ),
-    },
-    {
-      value: "Requirements",
-      items: requirements
+          ]
+        : []),
+      ...(mayComment
+        ? [
+            {
+              id: "comment",
+              label: "Comment",
+              keywords: ["comment", "note", "discuss", "message", "reply"],
+              kind: "focus" as const,
+              run: onHistory(focusComposer),
+            },
+          ]
+        : []),
+    ]),
+    ...inGroup(
+      "Requirements",
+      requirements
         .filter((r) => !(tab === "requirements" && r.id === search.requirement))
         .map((r) => ({
-          value: `requirement:${r.id}`,
+          id: `requirement:${r.id}`,
           label: `Open ${r.name}`,
           keywords: ["requirement"],
           run: () => openRequirement(navigate, r.id),
         })),
-    },
-    {
-      value: "Documents",
-      items: detail.evidence
+    ),
+    ...inGroup(
+      "Documents",
+      detail.evidence
         .filter(canOpen)
         .filter((item) => item.id !== search.file)
         .map((item) => ({
-          value: `file:${item.id}`,
+          id: `file:${item.id}`,
           label: `Open ${item.document_name}`,
           detail: item.file_text ?? undefined,
           keywords: ["document", "file", "evidence"],
           run: () =>
             navigate({ to: ".", search: (prev: CaseSearch) => ({ ...prev, file: item.id }) }),
         })),
-    },
+    ),
   ];
 }
 
@@ -192,9 +188,9 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
     mayRun(useSession(), "generate-audit-package", detail.case.project_id) || !!read.data?.items[0];
   const newer = useNewerVersion(detail);
   const mayComment = useMayComment(detail.case.project_id);
-  usePaletteGroups(
+  useActions(
     useMemo(
-      () => paletteGroups(detail, search, navigate, offer, newer, mayComment),
+      () => caseActions(detail, search, navigate, offer, newer, mayComment),
       [detail, search, navigate, offer, newer, mayComment],
     ),
   );
@@ -282,7 +278,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
             <TabsContent value="requirements" className={panel}>
               <h2 className="sr-only">Requirements</h2>
               <div className="flex flex-col gap-4">
-                <RequirementList evaluation={evaluation} />
+                <RequirementList detail={detail} />
                 {search.act === "add" && (
                   <AddRequirement key={detail.case.id} detail={detail} onDone={setAnnouncement} />
                 )}

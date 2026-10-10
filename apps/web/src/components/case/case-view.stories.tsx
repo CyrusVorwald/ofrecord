@@ -25,6 +25,7 @@ import {
   openPalette,
   PROJECT_ID,
   pack,
+  paletteOptions,
   people,
   posted,
   preview,
@@ -374,7 +375,7 @@ export const FromThePalette: Story = {
   decorators: [inPalette],
   beforeEach: () => withFiles(),
   play: async ({ userEvent }) => {
-    const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+    const options = paletteOptions;
     const field = () => screen.getByRole("combobox", { name: "Go to" });
     await openPalette(userEvent);
     await screen.findByRole("combobox", { name: "Go to" });

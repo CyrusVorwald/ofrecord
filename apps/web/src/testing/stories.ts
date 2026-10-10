@@ -1508,6 +1508,17 @@ export const openPalette = async (userEvent: { keyboard: (text: string) => Promi
   await waitFor(() => expect(screen.getByRole("combobox", { name: "Go to" })).toHaveFocus());
 };
 
+/** An option's words, less the key it shows beside them, which a screen reader does not hear. */
+export const optionWords = (option: Element | null | undefined) => {
+  if (!option) return undefined;
+  const copy = option.cloneNode(true) as Element;
+  for (const key of copy.querySelectorAll('[data-slot="kbd-group"]')) key.remove();
+  return copy.textContent;
+};
+
+/** The command palette's options, by their words. */
+export const paletteOptions = () => screen.queryAllByRole("option").map(optionWords);
+
 /** The story inside the command palette, in the page's main region, where the palette returns focus. */
 export const inPalette: Decorator = (Story) =>
   createElement(CommandPalette, {

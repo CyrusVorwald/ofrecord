@@ -1,0 +1,215 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderHook } from "@/testing/render-hook";
+import {
+  type Action,
+  type ActionKey,
+  actionFor,
+  answers,
+  bind,
+  type Chord,
+  chordOf,
+  ESCAPE_RANK,
+  GO_KEYS,
+  inGroup,
+  keyParts,
+  registered,
+  resolve,
+  SEQUENCE_MS,
+  useActions,
+} from "./actions";
+
+const of = (id: string, key?: ActionKey, fields: Partial<Action> = {}): Action => ({
+  id,
+  label: id,
+  key,
+  scope: "page",
+  kind: "navigate",
+  run: vi.fn(),
+  ...fields,
+});
+const chord = (key: string, shift = false): Chord => ({ key, shift, noControl: true });
+const always = () => true;
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+describe("the registry", () => {
+  it("lists each caller's actions together, the innermost first, and forgets a caller once gone", () => {
+    const outer = renderHook(() => useActions([of("outer")]), undefined);
+    const inner = renderHook(() => useActions([of("inner-1"), of("inner-2")]), undefined);
+    expect(registered().map((actions) => actions.map((a) => a.id))).toEqual([
+      ["inner-1", "inner-2"],
+      ["outer"],
+    ]);
+    inner.unmount();
+    expect(registered().map((actions) => actions.map((a) => a.id))).toEqual([["outer"]]);
+    outer.unmount();
+    expect(registered()).toEqual([]);
+  });
+
+  it("keeps the latest actions a caller offers", () => {
+    const hook = renderHook(({ id }: { id: string }) => useActions([of(id)]), { id: "first" });
+    hook.rerender({ id: "second" });
+    expect(registered()[0]?.map((a) => a.id)).toEqual(["second"]);
+    hook.unmount();
+  });
+
+  it("puts actions under a palette heading, of the page and going somewhere unless they say", () => {
+    const [plain, focus] = inGroup("Case 12", [
+      { id: "a", label: "A", run: () => {} },
+      { id: "b", label: "B", kind: "focus", run: () => {} },
+    ]);
+    expect(plain).toMatchObject({ group: "Case 12", scope: "page", kind: "navigate" });
+    expect(focus?.kind).toBe("focus");
+  });
+});
+
+describe("an action's key", () => {
+  it("is shown as the page shows keys, and named for aria-keyshortcuts but in a sequence", () => {
+    expect(bind("t")).toMatchObject({ display: "T", aria: "T" });
+    expect(bind("T", { shift: true }).aria).toBe("Shift+T");
+    expect(bind("T", { shift: true }).display).toMatch(/^(⇧T|Shift T)$/);
+    expect(bind("Escape")).toMatchObject({ display: "Esc", aria: "Escape" });
+    expect(bind("ArrowDown").display).toBe("↓");
+    expect(GO_KEYS.work.aria).toBeUndefined();
+    expect(keyParts(GO_KEYS.work)).toEqual(["G", "W"]);
+  });
+
+  it("answers a letter or a named key with Shift exactly, and a sign however it is typed", () => {
+    expect(answers(bind("t"), chord("t"))).toBe(true);
+    expect(answers(bind("t"), chord("T", true))).toBe(false);
+    expect(answers(bind("T", { shift: true }), chord("T"))).toBe(false);
+    expect(answers(bind("T", { shift: true }), chord("T", true))).toBe(true);
+    expect(answers(bind("ArrowDown"), chord("ArrowDown", true))).toBe(false);
+    expect(answers(bind("?"), chord("?", true))).toBe(true);
+    expect(answers(bind("?"), chord("?"))).toBe(true);
+    expect(answers(bind("/"), chord("?", true))).toBe(false);
+  });
+
+  it("answers from no control only when it says so, and never when another element hears it", () => {
+    const enter = bind("Enter", { fromNoControl: true });
+    expect(answers(enter, chord("Enter"))).toBe(true);
+    expect(answers(enter, { key: "Enter", shift: false, noControl: false })).toBe(false);
+    expect(answers(bind("j", { local: true }), chord("j"))).toBe(false);
+  });
+
+  it("answers a sequence only after its keys, and the key alone only without them", () => {
+    expect(answers(GO_KEYS.work, chord("w"))).toBe(false);
+    expect(answers(GO_KEYS.work, chord("w"), ["g"])).toBe(true);
+    expect(answers(bind("w"), chord("w"), ["g"])).toBe(false);
+  });
+
+  it("reads the menu key as Shift with F10, and nothing in a field, a dialog, or a menu", () => {
+    const base = {
+      defaultPrevented: false,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      isComposing: false,
+    };
+    expect(chordOf({ ...base, key: "ContextMenu", target: document.body })).toMatchObject({
+      key: "F10",
+      shift: true,
+    });
+    const field = document.createElement("input");
+    document.body.append(field);
+    expect(chordOf({ ...base, key: "?", target: field })).toBeUndefined();
+    expect(chordOf({ ...base, key: "Escape", target: field })).toBeUndefined();
+  });
+});
+
+describe("which action a key does", () => {
+  it("is the highest rank in force, the latest of equals", () => {
+    const low = of("low", bind("t"));
+    const high = of("high", bind("t"), { rank: 2 });
+    const later = of("later", bind("t"), { rank: 2 });
+    expect(actionFor([low, high], chord("t"), always)).toBe(high);
+    expect(actionFor([high, low], chord("t"), always)).toBe(high);
+    expect(actionFor([high, later], chord("t"), always)).toBe(later);
+  });
+
+  it("passes over one disabled or whose control is not shown", () => {
+    const disabled = of("disabled", bind("t"), { rank: 2, enabled: false, disabledReason: "Why" });
+    const hidden = of("hidden", bind("t"), { rank: 1, element: () => null });
+    const shown = of("shown", bind("t"));
+    const visible = (element: HTMLElement | null) => element !== null;
+    expect(actionFor([disabled, hidden, shown], chord("t"), visible)).toBe(shown);
+    expect(actionFor([disabled], chord("t"), visible)).toBeUndefined();
+  });
+
+  it("closes the topmost layer with Escape: the document, then the choice, then the requirement", () => {
+    const requirement = of("requirement", bind("Escape"), { rank: ESCAPE_RANK.requirement });
+    const selection = of("selection", bind("Escape"), { rank: ESCAPE_RANK.selection });
+    const document_ = of("document", bind("Escape"), { rank: ESCAPE_RANK.document });
+    const pressed = chord("Escape");
+    expect(actionFor([requirement, selection, document_], pressed, always)).toBe(document_);
+    expect(actionFor([document_, selection, requirement], pressed, always)).toBe(document_);
+    expect(actionFor([requirement, selection], pressed, always)).toBe(selection);
+    expect(actionFor([requirement], pressed, always)).toBe(requirement);
+  });
+});
+
+describe("a sequence", () => {
+  const work = of("work", GO_KEYS.work);
+  const cases = of("cases", GO_KEYS.cases);
+  const actions = [work, cases, of("take", bind("t"))];
+
+  it("waits after its first key, and runs on its last within the window", () => {
+    const first = resolve(actions, chord("g"), undefined, 1000, always);
+    expect(first).toEqual({ pending: { keys: ["g"], at: 1000 } });
+    expect(resolve(actions, chord("w"), first.pending, 1000 + SEQUENCE_MS, always)).toEqual({
+      action: work,
+    });
+    expect(resolve(actions, chord("c"), first.pending, 1500, always)).toEqual({ action: cases });
+  });
+
+  it("is forgotten past its window, and a key that ends none does what it does alone", () => {
+    const { pending } = resolve(actions, chord("g"), undefined, 0, always);
+    expect(resolve(actions, chord("w"), pending, SEQUENCE_MS + 1, always)).toEqual({});
+    expect(resolve(actions, chord("t"), pending, 10, always).action?.id).toBe("take");
+    expect(resolve(actions, chord("x"), pending, 10, always)).toEqual({});
+  });
+
+  it("does not start with Shift held, nor where nothing it starts is in force", () => {
+    expect(resolve(actions, chord("g", true), undefined, 0, always)).toEqual({});
+    const hidden = [of("work", GO_KEYS.work, { enabled: false })];
+    expect(resolve(hidden, chord("g"), undefined, 0, always)).toEqual({});
+  });
+
+  it("runs from the page's keys, G then W", () => {
+    const go = vi.fn();
+    const hook = renderHook(() => useActions([of("work", GO_KEYS.work, { run: go })]), undefined);
+    const keydown = (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      return event;
+    };
+    expect(keydown("g").defaultPrevented).toBe(true);
+    expect(go).not.toHaveBeenCalled();
+    expect(keydown("w").defaultPrevented).toBe(true);
+    expect(go).toHaveBeenCalledOnce();
+    // W alone goes nowhere.
+    expect(keydown("w").defaultPrevented).toBe(false);
+    hook.unmount();
+  });
+
+  it("opens the shortcut help with ? from the page", () => {
+    const help = vi.fn();
+    const hook = renderHook(
+      () => useActions([of("help", bind("?"), { scope: "global", run: help })]),
+      undefined,
+    );
+    const event = new KeyboardEvent("keydown", {
+      key: "?",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(help).toHaveBeenCalledOnce();
+    hook.unmount();
+  });
+});

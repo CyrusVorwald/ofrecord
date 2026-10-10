@@ -1,6 +1,6 @@
 {
   "date": "2026-10-10",
-  "reason": "C7b: the case list's filter moved into caseListWhere, under the limit, so list-cases' handler needs no suppression.",
+  "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -14,7 +14,6 @@
     "apps/web/src/components/cases/views-bar.tsx: export function ViewsBar({",
     "apps/web/src/components/process/editor.tsx: export function EditProcess({ project, slug }: { project: Project; slug: string }) {",
     "apps/web/src/components/process/part-card.tsx: export function PartCard<S extends Part>({",
-    "apps/web/src/components/shell/command-palette.tsx: function PaletteList({",
     "apps/web/src/hooks/use-steady-order.ts: export function useSteadyOrder<T extends { id: string }>(",
     "apps/web/src/lib/api.ts: export async function apiFetch<N extends OperationName>(",
     "packages/adapters/local/src/folder-source.ts: async function locate(id: string | undefined, forFile: boolean) {",

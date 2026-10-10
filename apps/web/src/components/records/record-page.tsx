@@ -7,9 +7,9 @@ import { Comments } from "@/components/case/comments";
 import { Facts } from "@/components/facts";
 import { useMayChange, useObjectCrumbs } from "@/components/objects/object-page";
 import { Section } from "@/components/section";
-import { usePaletteGroups } from "@/components/shell/command-palette";
 import { PageHeader } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
+import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
 import {
@@ -44,11 +44,11 @@ export function RecordPage({
   const [editing, setEditing] = useState(false);
   const { name } = recordName(record, object.name);
   const edit = () => setEditing(true);
-  usePaletteGroups(
+  useActions(
     useMemo(
       () =>
         editable && !editing
-          ? [{ value: "Record", items: [{ value: EDIT, label: "Edit record", run: edit }] }]
+          ? inGroup("Record", [{ id: EDIT, label: "Edit record", kind: "focus", run: edit }])
           : [],
       [editable, editing],
     ),

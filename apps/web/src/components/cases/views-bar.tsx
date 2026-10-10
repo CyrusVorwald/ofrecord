@@ -17,10 +17,11 @@ import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, UsersIcon } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
+import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { InlineConfirm } from "@/components/inline-confirm";
-import { usePaletteGroups } from "@/components/shell/command-palette";
 import { tabLink } from "@/components/tab-link";
+import { inGroup, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import {
   builtInViews,
@@ -147,7 +148,7 @@ export function ViewsBar({
   const actions = changed
     ? [
         {
-          value: "reset",
+          id: "reset",
           label: "Reset",
           keywords: ["view", "filter"],
           run: () => {
@@ -158,7 +159,7 @@ export function ViewsBar({
         ...(row?.may_change
           ? [
               {
-                value: "save",
+                id: "save",
                 label: "Save changes",
                 keywords: ["view"],
                 run: () => {
@@ -169,7 +170,7 @@ export function ViewsBar({
             ]
           : []),
         {
-          value: "save-new",
+          id: "save-new",
           label: "Save as new view",
           run: () => {
             clear();
@@ -178,9 +179,17 @@ export function ViewsBar({
         },
       ]
     : [];
-  const sendable = (action: { value: string }) => online || action.value === "reset";
-  // Registered again on each render, since what it runs changes with it.
-  usePaletteGroups(actions.length ? [{ value: "This view", items: actions.filter(sendable) }] : []);
+  const sendable = (action: { id: string }) => online || action.id === "reset";
+  // Saving needs a connection; offline the palette says so. Registered again on each render, since
+  // what it runs changes with it.
+  useActions(
+    inGroup(
+      "This view",
+      actions.map((action) =>
+        sendable(action) ? action : { ...action, enabled: false, disabledReason: OFFLINE_REASON },
+      ),
+    ),
+  );
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: viewList(projectId).queryKey });
     clear();
@@ -274,12 +283,12 @@ export function ViewsBar({
               <>
                 {actions.map((action) => (
                   <Button
-                    key={action.value}
+                    key={action.id}
                     variant="ghost"
                     size="sm"
                     onClick={action.run}
                     touch
-                    className={action.value === "reset" ? "text-muted-foreground" : undefined}
+                    className={action.id === "reset" ? "text-muted-foreground" : undefined}
                     {...(sendable(action) ? {} : unsent)}
                   >
                     {action.label}

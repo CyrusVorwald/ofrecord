@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { useState } from "react";
 import { configure } from "storybook/test";
+import { forgetRecents } from "../src/components/shell/command-palette";
 import { retryTransient } from "../src/lib/api";
 
 // The first answer a story checks loads its contract to parse it, which can take a second.
@@ -43,6 +44,8 @@ const withApp: Decorator = (Story, { parameters }) => {
 
 const preview: Preview = {
   decorators: [withApp, withTheme],
+  // The palette's recent choices last as long as the tab; each story is a new one.
+  beforeEach: forgetRecents,
   globalTypes: {
     theme: {
       description: "Colour theme",

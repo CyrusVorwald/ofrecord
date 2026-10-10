@@ -40,7 +40,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ListFilterIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { selectOptions } from "@/components/fields";
-import { usePaletteGroups } from "@/components/shell/command-palette";
+import { bind, inGroup, useActions } from "@/lib/actions";
 import {
   type CasesSearch,
   filterKeys,
@@ -160,7 +160,7 @@ export function FilterBar({
     go(withoutFilters(search));
     focusFilter();
   };
-  usePaletteGroups(
+  useActions(
     useMemo(() => {
       const [processes, states] = options;
       const choose = (
@@ -169,52 +169,46 @@ export function FilterBar({
         patch: Partial<CasesSearch>,
         words: string[],
       ) => ({
-        value: label,
+        id: label,
         label,
         current,
         keywords: words,
+        kind: "soft" as const,
         run: () => go({ ...search, ...patch }),
       });
       const order = orderOf(search);
-      return [
-        {
-          value: "Filter and display",
-          items: [
-            ...[...(states?.items ?? []), ...(processes?.items ?? [])].map((o) =>
-              choose(
-                `${filterNames[o.key]}: ${o.label}`,
-                o.patch[o.key] === search[o.key],
-                o.patch,
-                ["filter"],
-              ),
-            ),
-            ...(hasFilters(search)
-              ? [
-                  {
-                    value: "clear",
-                    label: "Clear filters",
-                    keywords: ["filter"],
-                    run: () => go(withoutFilters(search)),
-                  },
-                ]
-              : []),
-            ...orders.map((o) =>
-              choose(`Order: ${o.words}`, o === order, { sort: o.sort, direction: o.direction }, [
-                "sort",
-                "display",
-              ]),
-            ),
-            ...caseGroups.map((group) =>
-              choose(
-                group === "none" ? groupNames.none : `Group ${groupNames[group].toLowerCase()}`,
-                (search.group ?? "none") === group,
-                { group },
-                ["grouping", "display"],
-              ),
-            ),
-          ],
-        },
-      ];
+      return inGroup("Filter and display", [
+        ...[...(states?.items ?? []), ...(processes?.items ?? [])].map((o) =>
+          choose(`${filterNames[o.key]}: ${o.label}`, o.patch[o.key] === search[o.key], o.patch, [
+            "filter",
+          ]),
+        ),
+        ...(hasFilters(search)
+          ? [
+              {
+                id: "clear",
+                label: "Clear filters",
+                keywords: ["filter"],
+                kind: "soft" as const,
+                run: () => go(withoutFilters(search)),
+              },
+            ]
+          : []),
+        ...orders.map((o) =>
+          choose(`Order: ${o.words}`, o === order, { sort: o.sort, direction: o.direction }, [
+            "sort",
+            "display",
+          ]),
+        ),
+        ...caseGroups.map((group) =>
+          choose(
+            group === "none" ? groupNames.none : `Group ${groupNames[group].toLowerCase()}`,
+            (search.group ?? "none") === group,
+            { group },
+            ["grouping", "display"],
+          ),
+        ),
+      ]);
     }, [options, search, go]),
   );
 
@@ -347,9 +341,11 @@ function Chip({ label, clear, onClear }: { label: string; clear?: string; onClea
   );
 }
 
+const SEARCH_KEY = bind("/");
+
 /**
  * The search, bound to `q` a moment after the last key; "/" focuses it from anywhere but a field,
- * and Escape clears it. On a phone it sits behind an icon until it holds a search.
+ * a dialog, or a menu, and Escape clears it. On a phone it sits behind an icon until it holds a search.
  */
 function SearchField({
   value,
@@ -384,19 +380,16 @@ function SearchField({
     setOpen(true);
     requestAnimationFrame(() => input.current?.focus());
   };
-  useEffect(() => {
-    const focusOnSlash = (event: KeyboardEvent) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      // Not while a field has the key, nor from inside a dialog, which keeps focus to itself.
-      const elsewhere =
-        target?.isContentEditable || target?.closest('input, textarea, select, [role="dialog"]');
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || elsewhere) return;
-      event.preventDefault();
-      reach();
-    };
-    document.addEventListener("keydown", focusOnSlash);
-    return () => document.removeEventListener("keydown", focusOnSlash);
-  }, []);
+  useActions([
+    {
+      id: "search",
+      label: "Search cases",
+      key: SEARCH_KEY,
+      scope: "page",
+      kind: "focus",
+      run: reach,
+    },
+  ]);
   const shown = open || text !== "";
   return (
     <>
@@ -421,6 +414,7 @@ function SearchField({
           ref={input}
           role="searchbox"
           aria-label="Search cases"
+          aria-keyshortcuts={SEARCH_KEY.aria}
           placeholder="Search cases"
           maxLength={MAX_SLUG_LENGTH}
           value={text}

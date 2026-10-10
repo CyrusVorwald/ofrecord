@@ -255,7 +255,7 @@ export const TakeFromThePalette: Story = {
     await waitFor(() =>
       expect(options().filter((o) => /^(Take|Release)/.test(o ?? ""))).toEqual([
         "Take Case 34Sentinel case title 34T",
-        `Release Case 35Sentinel case title 35${claimKeys.release}`,
+        `Release Case 35Sentinel case title 35${claimKeys.release.display}`,
       ]),
     );
     await userEvent.click(screen.getByRole("option", { name: /^Take Case 34/ }));
@@ -428,3 +428,50 @@ export const KeyboardFromThePage: Story = {
 };
 
 export const Loading: StoryObj = { render: () => <AssignmentListSkeleton /> };
+
+/** The menu a right press or Shift with F10 opens on a row, its items' words and keys. */
+const menuItems = async () => {
+  const menu = await screen.findByRole("menu");
+  return within(menu)
+    .getAllByRole("menuitem")
+    .map((item) => item.textContent);
+};
+
+/**
+ * A row's menu, by Shift with F10 on the current row or a right press on any: open it, its
+ * decision, take or release it with its key, and copy its link. Take sends on its choice, as t
+ * does; Escape closes the menu and leaves the row in focus.
+ */
+export const ContextMenuOnARow: Story = {
+  name: "Context menu on a row",
+  globals: wide,
+  args: { rows: owners.slice(0, 2) },
+  beforeEach: answered,
+  play: async ({ canvas, userEvent }) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("j");
+    const [first, second] = canvas.getAllByRole("link") as HTMLElement[];
+    await expect(first).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await waitFor(async () =>
+      expect(await menuItems()).toEqual([
+        "Open",
+        "Decide on Sentinel approval 34",
+        "TakeT",
+        "Copy link",
+      ]),
+    );
+    await expect(within(screen.getByRole("menu")).getByText("Case 34")).toBeVisible();
+    await userEvent.click(screen.getByRole("menuitem", { name: /^Take/ }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(posted[0]).not.toHaveProperty("release");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+    await userEvent.pointer({ keys: "[MouseRight]", target: second as HTMLElement });
+    await waitFor(async () =>
+      expect(await menuItems()).toContain(`Release${claimKeys.release.display}`),
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  },
+};
