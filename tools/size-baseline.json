@@ -16,40 +16,40 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3066,
-      "reason": "Merge of main into wave 1: main's C5 email Condition field (2714) plus Wave 1's demo seed, pnpm dev:demo writing about thirty purchase requests through the service as each person, 3066 lines (+352)"
+      "lines": 3108,
+      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/db": {
-      "lines": 2647,
-      "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
+      "lines": 2663,
+      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/engine": {
-      "lines": 6775,
-      "reason": "C5: Conditions, the satisfies_with_condition decision adding two condition-origin Requirements by the added change, the verifier apart from the owner with a Return, their withdrawal with their Decision or while its Requirement does not apply, the Milestones and close-case they block, the migration that would drop one refused, the conditions sentences, and condition-missing, condition-unused, and the reserved ids, 6775 lines (+340)"
+      "lines": 6789,
+      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 6042,
-      "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
+      "lines": 6126,
+      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/service": {
-      "lines": 19636,
-      "reason": "Merge of w2-notify into wave 2: snooze and the daily summary with notification settings (B1, B2) over the action registry and compact decision (A1, A2), snooze's keys, palette items, and row menu item ported onto the registry, and Check ceiling shown to administrators alone"
+      "lines": 19955,
+      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/ui": {
       "lines": 3652,
       "reason": "shadcn's toast on Base UI, as shipped, and the loading bar: undo in a toast and Linear's delayed loader (ADR 0012)"
     },
     "@ofrecord/web": {
-      "lines": 22670,
-      "reason": "undo in a toast: the toaster, held and undoable writes, Cmd with Z, view and snooze undo (ADR 0012)"
+      "lines": 23680,
+      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "tools": {
-      "lines": 1085,
-      "reason": "assisted submission A2: the model port in adapter-contracts"
+      "lines": 1086,
+      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

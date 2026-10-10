@@ -38,6 +38,11 @@ export interface ServiceDeps {
   defaults: ServiceDefaults;
   /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
   publicUrl: string;
+  /**
+   * Told how many events each committed transaction of an operation or a job wrote; the tests'
+   * emit-coverage check listens (registry-coverage.test.ts), and nothing else does.
+   */
+  observeEvents?: (subject: { kind: "operation" | "job"; name: string }, written: number) => void;
 }
 
 /** What a caller (the API, a job, a test) supplies for one operation. */

@@ -24,7 +24,7 @@ import type {
 } from "../registry/definition.ts";
 import { exactlyOne, rows, type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
-import { recordCovered } from "./coverage.ts";
+import { EMITTED, recordCovered } from "./coverage.ts";
 import { fakePorts } from "./ports.ts";
 
 export type Person = "admin" | "requester" | "reviewer" | "approver";
@@ -168,7 +168,7 @@ export interface Harness {
     person: Person | CallerContext,
     input: unknown,
     extra?: Partial<CallerContext>,
-  ): Promise<{ status: number; body: T; replayed: boolean }>;
+  ): Promise<{ status: number; body: T; replayed: boolean; syncId: number }>;
   /**
    * Has each person hear of mentions, replies, and a raised ceiling at once rather than in the
    * daily summary, everyone when none is named, for a test about those notices' own sends.
@@ -298,6 +298,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       ...options.defaults,
     },
     publicUrl,
+    // The emit-coverage check (registry-coverage.test.ts) reads which operations and jobs wrote one.
+    observeEvents: (subject, written) => {
+      if (written > 0) recordCovered(`${EMITTED}${subject.kind}:${subject.name}`);
+    },
   };
   const service = createService(deps);
   const slug = `org-${randomBytes(3).toString("hex")}`;

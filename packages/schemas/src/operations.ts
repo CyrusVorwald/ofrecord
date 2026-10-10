@@ -782,6 +782,12 @@ export const operations = {
     pathFields: ["project_id", "process_id"],
     permissions: ["project.read"],
   },
+  "get-sync-delta": {
+    method: "GET",
+    path: "/sync/delta",
+    pathFields: [],
+    permissions: [],
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

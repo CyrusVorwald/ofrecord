@@ -1,9 +1,15 @@
+import type { SyncModel } from "@ofrecord/schemas";
 import type { OperationName } from "@ofrecord/schemas/operations";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
 import { keys } from "./keys";
+import { hold } from "./replica";
+import type { DataOf } from "./store";
+import { laterOrSame } from "./sync";
 
-// One table's rows as the UI reads them, the facade Phase 3 backs with replicated collections (docs/client-architecture.md).
+// One table's rows as the UI reads them (docs/client-architecture.md). A table the change feed
+// replicates names its model, so each read also fills the client store, which keeps its rows
+// current between reads (The client store).
 
 export interface Page<T> {
   items: T[];
@@ -14,11 +20,42 @@ type RowOf<L extends OperationName> = Output<L> extends Page<infer R> ? R : neve
 /** A list's parameters: its input less the cursor, which the collection moves. */
 type ListParams<L extends OperationName> = Omit<Input<L>, "cursor">;
 
-export function defineCollection<L extends OperationName>(table: string, list: L) {
-  const page = (params: ListParams<L>, cursor: string | undefined, signal: AbortSignal) =>
-    apiFetch(list, { ...params, cursor } as Input<L>, { signal }) as Promise<
-      Output<L> & Page<RowOf<L>>
-    >;
+/** A replicated table: its model, and for a list read whole, the scope its rows join it by. */
+interface Replicated<L extends OperationName> {
+  model: SyncModel;
+  scope?: (params: ListParams<L>) => string | null;
+}
+
+const earlier = (a: string | undefined, b: string) =>
+  a === undefined || laterOrSame(a, b) ? b : a;
+
+export function defineCollection<L extends OperationName>(
+  table: string,
+  list: L,
+  replicated?: Replicated<L>,
+) {
+  const page = (
+    params: ListParams<L>,
+    cursor: string | undefined,
+    signal: AbortSignal,
+    onSyncId?: (syncId: string) => void,
+  ) =>
+    apiFetch(list, { ...params, cursor } as Input<L>, {
+      signal,
+      ...(onSyncId ? { onSyncId } : {}),
+    }) as Promise<Output<L> & Page<RowOf<L>>>;
+  const rowsOf = (items: RowOf<L>[]) =>
+    (items as { id: string }[]).map((data) => ({ id: data.id, data: data as DataOf<SyncModel> }));
+  const meta = (params: ListParams<L>) =>
+    replicated && {
+      meta: {
+        stored: {
+          model: replicated.model,
+          params,
+          scope: replicated.scope?.(params) ?? null,
+        },
+      },
+    };
   return {
     /**
      * Every page, read in turn into one, with what else the first page says; for the small lists
@@ -27,26 +64,47 @@ export function defineCollection<L extends OperationName>(table: string, list: L
     listOptions: (params: ListParams<L>) =>
       queryOptions({
         queryKey: keys.list(table, params, "all"),
-        queryFn: async ({ signal }): Promise<Output<L> & Page<RowOf<L>>> => {
+        queryFn: async ({ signal, client, queryKey }): Promise<Output<L> & Page<RowOf<L>>> => {
           const items: RowOf<L>[] = [];
           let first: Output<L> | undefined;
           let cursor: string | undefined;
+          // The whole list is as current as its earliest page.
+          let at: string | undefined;
           do {
-            const next = await page(params, cursor, signal);
+            const next = await page(params, cursor, signal, (id) => {
+              at = earlier(at, id);
+            });
             first ??= next;
             items.push(...next.items);
             cursor = next.next_cursor ?? undefined;
           } while (cursor);
+          if (replicated)
+            hold(client, queryKey, replicated.model, rowsOf(items), at, {
+              scope: replicated.scope?.(params) ?? null,
+            });
           return { ...(first as Output<L>), items, next_cursor: null };
         },
+        ...meta(params),
       }),
     /** Page by page, each read when the reader reaches it; a counted list says its total on each. */
     infiniteListOptions: (params: ListParams<L>) =>
       infiniteQueryOptions({
         queryKey: keys.list(table, params, "pages"),
-        queryFn: ({ pageParam, signal }) => page(params, pageParam, signal),
+        queryFn: async ({ pageParam, signal, client, queryKey }) => {
+          let at: string | undefined;
+          const next = await page(params, pageParam, signal, (id) => {
+            at = id;
+          });
+          // The first page starts the list afresh; a later one adds to it.
+          if (replicated)
+            hold(client, queryKey, replicated.model, rowsOf(next.items), at, {
+              replace: pageParam === undefined,
+            });
+          return next;
+        },
         initialPageParam: undefined as string | undefined,
         getNextPageParam: (last: Page<RowOf<L>>) => last.next_cursor ?? undefined,
+        ...meta(params),
       }),
   };
 }

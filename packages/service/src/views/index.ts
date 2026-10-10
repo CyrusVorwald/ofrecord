@@ -12,12 +12,13 @@ import { idTaken, invalid, notFound, notPermitted, ServiceError } from "../error
 import { idKey, pagedRowsBy, textKey } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, uuidArray } from "../sql.ts";
 
 /**
  * Views (docs/api-surface.md, Collaboration; docs/data-model.md, views): a saved `list-cases`
  * query in a Project, private to its owner or shared with the Project. A View is a preference, a
- * soft write with no history and no events. As Linear and GitHub keep saved views, anyone who can
+ * soft write with no history; its events are read by its owner alone unless it is or was shared
+ * (ADR 0011), so a private View reveals nothing to the Project. As Linear and GitHub keep saved views, anyone who can
  * read the Project keeps private Views; sharing one, or changing or deleting a shared one, takes
  * `project.write` for its owner, and anyone who manages the Project's definitions may change or
  * delete a shared View, so a removed Member's shared Views can still be managed. Row-level
@@ -54,6 +55,17 @@ async function loadView(ctx: OperationContext, projectId: string, viewId: string
   );
   if (!row) throw notFound("That view was not found.");
   return parsed(ctx, row);
+}
+
+/** Case Views by id as `get-view` answers them, those the caller cannot read left out (ADR 0011). */
+export async function viewsByIds(ctx: OperationContext, ids: readonly string[]) {
+  const found = await rows<StoredView>(
+    ctx.tx,
+    sql`SELECT ${columns} FROM views
+         WHERE id = ANY(${uuidArray([...ids])}) AND target = 'cases' AND ${ctx.permissions.projectFilter("project.read")}
+         ORDER BY id`,
+  );
+  return found.map((row) => parsed(ctx, row));
 }
 
 const held = (ctx: OperationContext, projectId: string, permission: string) =>
@@ -127,6 +139,26 @@ async function requireProcess(ctx: OperationContext, projectId: string, processI
   if (!process) throw notFound("That process was not found.");
 }
 
+/**
+ * A View's change (ADR 0011). Row-level security reads its events by `owner_actor_id` and `shared`,
+ * which is true while it is shared and on the change that made it private, so the Project learns a
+ * shared View left it; a deleted View has no row to read the rule from, hence the payload.
+ */
+function viewEvent(
+  ctx: OperationContext,
+  type: "view.created" | "view.updated" | "view.deleted",
+  view: { id: string; project_id: string; owner_actor_id: string; shared: boolean },
+): void {
+  ctx.emit([
+    {
+      type,
+      subjectId: view.id,
+      projectId: view.project_id,
+      payload: { view_id: view.id, owner_actor_id: view.owner_actor_id, shared: view.shared },
+    },
+  ]);
+}
+
 const listViews = implement(contracts.listViews, {
   scope: "project",
   async handler(ctx, input) {
@@ -169,6 +201,12 @@ const createView = implement(contracts.createView, {
           ON CONFLICT DO NOTHING RETURNING id`,
     );
     if (inserted.length === 0) throw idTaken();
+    viewEvent(ctx, "view.created", {
+      id,
+      project_id: input.project_id,
+      owner_actor_id: ctx.actor.id,
+      shared: input.is_shared,
+    });
     return loadView(ctx, input.project_id, id);
   },
 });
@@ -186,7 +224,7 @@ const updateView = implement(contracts.updateView, {
     const definition = input.definition ?? view.definition;
     requireProcessFor(definition, processId);
     await requireProcess(ctx, input.project_id, processId);
-    // A View carries no events, so a stale copy is refused rather than merged (DECISIONS.md).
+    // A View is one person's intent, so a stale copy is refused rather than merged (DECISIONS.md).
     // A change that changes nothing writes nothing, so other open copies stay current.
     const expected = input.expected_updated_at ?? null;
     const current = sql`(${expected}::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = ${expected}::timestamptz)`;
@@ -204,6 +242,12 @@ const updateView = implement(contracts.updateView, {
     ) {
       throw new ServiceError("conflict", "This view changed since you opened it.");
     }
+    if (updated) {
+      viewEvent(ctx, "view.updated", {
+        ...view,
+        shared: view.is_shared || (input.is_shared ?? view.is_shared),
+      });
+    }
     return loadView(ctx, input.project_id, view.id);
   },
 });
@@ -214,6 +258,7 @@ const deleteView = implement(contracts.deleteView, {
     const view = await changeableView(ctx, input.project_id, input.view_id, (v) => v.is_shared);
     const gone = await one(ctx.tx, sql`DELETE FROM views WHERE id = ${view.id} RETURNING id`);
     if (!gone) throw notFound("That view was not found.");
+    viewEvent(ctx, "view.deleted", { ...view, shared: view.is_shared });
     return { id: view.id, deleted: true as const };
   },
 });

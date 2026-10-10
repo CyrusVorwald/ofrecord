@@ -1,0 +1,349 @@
+import type { SyncModel, SyncRow } from "@ofrecord/schemas";
+import { eq, inArray, or, useLiveQuery } from "@tanstack/react-db";
+import {
+  hashKey,
+  type Query,
+  type QueryClient,
+  type QueryKey,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useMemo } from "react";
+import { apiFetch } from "./api";
+import { keys } from "./keys";
+import { type Change, createStore, type DataOf, type Held, type Model, type Store } from "./store";
+import { createSync, type Sync } from "./sync";
+
+// The client store wired to the app (docs/client-architecture.md, The client store): one store and
+// one cursor per query client, the reads that fill it, the lists it keeps current, and the lists
+// only the server can say a row has joined.
+
+type Params = Record<string, unknown>;
+
+/** What a read the store mirrors says about itself, in its query's `meta`. */
+interface Stored {
+  model: Model;
+  /** The list's input, by which the store judges whether a row it holds still belongs. */
+  params?: Params;
+  /** A whole list, which a row of its scope that the delta names joins. */
+  scope?: string | null;
+}
+
+const storedOf = (query: Pick<Query, "meta">): Stored | undefined =>
+  (query.meta as { stored?: Stored } | undefined)?.stored;
+
+export interface Replica {
+  store: Store;
+  sync: Sync;
+}
+
+const replicas = new WeakMap<QueryClient, Replica>();
+
+/** The store and cursor of a query client, made with it. */
+export function replicaOf(queryClient: QueryClient): Replica {
+  let replica = replicas.get(queryClient);
+  if (!replica) {
+    replica = createReplica(queryClient);
+    replicas.set(queryClient, replica);
+  }
+  return replica;
+}
+
+function createReplica(queryClient: QueryClient): Replica {
+  const store = createStore();
+  const sync = createSync({
+    delta: (after) => apiFetch("get-sync-delta", { after, limit: 500 }),
+    apply: (delta) => {
+      const { changes, entrants } = store.apply(delta);
+      readMembership(queryClient, changes, entrants);
+    },
+    recheck: () => recheck(queryClient),
+    reset: () => {
+      store.clear();
+      void queryClient.invalidateQueries({ predicate: (q) => storedOf(q) !== undefined });
+    },
+  });
+  // A read that leaves the cache lets go of its rows.
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === "removed") store.release(event.query.queryHash);
+  });
+  return { store, sync };
+}
+
+/** Rows a read answered, held under the read's cache entry, at the position it was read. */
+export function hold<M extends Model>(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  model: M,
+  rows: { id: string; data: DataOf<M> }[],
+  at: string | undefined,
+  options: { replace?: boolean; scope?: string | null } = {},
+) {
+  if (at === undefined) return;
+  const { store, sync } = replicaOf(queryClient);
+  store.put(hashKey(queryKey), model, rows, at, options);
+  sync.observe(at);
+}
+
+/** The rows of a list's cached answer, whole or page by page. */
+const rowsOf = (data: unknown): { id: string }[] => {
+  const value = data as { items?: { id: string }[]; pages?: { items: { id: string }[] }[] };
+  return value.pages ? value.pages.flatMap((page) => page.items) : (value.items ?? []);
+};
+
+// Which of a list's filters the client can judge from a case's row; for any other, only the server
+// can say whether a changed row still belongs.
+const judged = new Set([
+  "project_id",
+  "process_id",
+  "process_version_id",
+  "record_id",
+  "final_state",
+  "q",
+]);
+const paging = new Set(["sort", "direction", "group", "limit", "cursor"]);
+const unjudged = (params: Params) =>
+  Object.entries(params).some(([k, v]) => v !== undefined && !judged.has(k) && !paging.has(k));
+
+/** Whether a case's row meets the filters the client can judge, as `list-cases` would. */
+export function caseMeets(params: Params, row: DataOf<"case">): boolean {
+  const same = (field: "project_id" | "process_id" | "process_version_id" | "record_id") =>
+    params[field] === undefined || params[field] === row[field];
+  if (
+    !(same("project_id") && same("process_id") && same("process_version_id") && same("record_id"))
+  )
+    return false;
+  if (params.final_state !== undefined && params.final_state !== (row.final_state ?? "active"))
+    return false;
+  const q = params.q;
+  if (typeof q !== "string") return true;
+  return /^\d{1,9}$/.test(q)
+    ? row.number === Number(q)
+    : row.title.toLowerCase().includes(q.toLowerCase());
+}
+
+/**
+ * Whether an assignment's row meets a list's snooze filter, as `list-assignments` would: by default
+ * My work leaves a snoozed row out and other lists keep it.
+ */
+function snoozeMeets(params: Params, row: DataOf<"assignment">): boolean {
+  const filter = params.snoozed ?? (params.mine ? "exclude" : "include");
+  if (filter === "exclude") return row.snoozed_until === null;
+  return filter === "only" ? row.snoozed_until !== null : true;
+}
+
+/** Whether a row the store holds still shows in a list: one closed or filtered out leaves it. */
+export function keeps(model: Model, params: Params, row: unknown): boolean {
+  if (model === "assignment") {
+    const assignment = row as DataOf<"assignment">;
+    return assignment.status === "open" && snoozeMeets(params, assignment);
+  }
+  if (model === "case") return caseMeets(params, row as DataOf<"case">);
+  return true;
+}
+
+const groupOf = (params: Params, row: DataOf<"case">) =>
+  params.group === "process"
+    ? row.process_id
+    : params.group === "final_state"
+      ? (row.final_state ?? "active")
+      : "";
+
+/** What says whose an assignment is; a change to it may move it into or out of My work. */
+const whose = (row: DataOf<"assignment">) =>
+  [
+    row.assignee_actor_id,
+    row.assignee_role,
+    row.claimable,
+    row.claimed_by,
+    row.on_behalf_of,
+  ].join();
+
+/** An open assignment that may be the reader's to act on; the server's predicate decides. */
+const maybeMine = (row: DataOf<"assignment">, me: string | undefined) =>
+  row.status === "open" &&
+  (row.assignee_actor_id === me ||
+    row.claimable ||
+    row.claimed_by === me ||
+    row.on_behalf_of !== null);
+
+function caseNeedsRead(
+  params: Params,
+  before: DataOf<"case"> | undefined,
+  after: DataOf<"case">,
+  shown: boolean,
+) {
+  if (!caseMeets(params, after)) return false;
+  if (!shown) return true;
+  if (unjudged(params)) return true;
+  return before !== undefined && groupOf(params, before) !== groupOf(params, after);
+}
+
+/**
+ * Whether a list must be read again for a row the delta changed, since only the server can place
+ * it: a row that may have joined the list, or one shown whose change the client cannot judge. A
+ * row shown that the client can judge changes in place, and one that left is hidden, unread.
+ */
+export function needsRead(
+  model: Model,
+  params: Params,
+  change: { before: unknown; after: unknown },
+  shown: boolean,
+  me?: string,
+): boolean {
+  if (change.after === null) return false;
+  if (model === "case")
+    return caseNeedsRead(
+      params,
+      change.before as DataOf<"case"> | undefined,
+      change.after as DataOf<"case">,
+      shown,
+    );
+  if (model !== "assignment") return false;
+  const after = change.after as DataOf<"assignment">;
+  const before = change.before as DataOf<"assignment"> | undefined;
+  if (!shown) return maybeMine(after, me);
+  return after.status === "open" && before !== undefined && whose(before) !== whose(after);
+}
+
+const membershipModels = new Set<Model>(["case", "assignment"]);
+
+/** Reads again each list a change may have joined or moved within, as the server orders it. */
+function readMembership(queryClient: QueryClient, changes: Change[], entrants: SyncRow[]) {
+  const me = queryClient.getQueryData<{ actor: { id: string } }>(keys.session())?.actor.id;
+  const changed = [
+    ...changes,
+    ...entrants.map((row) => ({
+      model: row.model,
+      id: row.id,
+      before: undefined,
+      after: row.data,
+    })),
+  ];
+  if (!changed.some((c) => membershipModels.has(c.model))) return;
+  for (const query of queryClient.getQueryCache().getAll()) {
+    const stored = storedOf(query);
+    if (!stored || !membershipModels.has(stored.model) || query.state.data === undefined) continue;
+    const shown = new Map(rowsOf(query.state.data).map((row) => [row.id, row]));
+    const read = changed.some(
+      (c) =>
+        c.model === stored.model &&
+        needsRead(
+          stored.model,
+          stored.params ?? {},
+          { before: c.before ?? shown.get(c.id), after: c.after },
+          shown.has(c.id),
+          me,
+        ),
+    );
+    if (read)
+      void queryClient.invalidateQueries(
+        { queryKey: query.queryKey, exact: true },
+        { cancelRefetch: false },
+      );
+  }
+}
+
+/**
+ * Who may read what changed: every read the store mirrors is made again, those on screen now and
+ * the rest when next shown, and a row no read answers again leaves the store (ADR 0011). A read on
+ * its way that nothing shows yet, as a route's loader makes, is marked stale rather than dropped,
+ * since dropping it would cancel it and fail the page waiting for it; it is read again once shown.
+ */
+function recheck(queryClient: QueryClient) {
+  for (const query of queryClient.getQueryCache().getAll()) {
+    if (!storedOf(query)) continue;
+    const exact = { queryKey: query.queryKey, exact: true };
+    if (query.isActive()) void queryClient.invalidateQueries(exact, { cancelRefetch: false });
+    else if (query.state.fetchStatus === "fetching")
+      void queryClient.invalidateQueries({ ...exact, refetchType: "none" });
+    else queryClient.removeQueries(exact);
+  }
+}
+
+/**
+ * A list's rows as the store holds them now: each row shown takes the store's newer content, a row
+ * gone, or changed since it was read so that it no longer meets the list, leaves it (`hidden` counts
+ * those), and in a whole list the rows of its scope the store gained since follow, in `order`.
+ */
+export function overlay<T extends { id: string }>(
+  model: Model,
+  rows: readonly T[],
+  held: readonly Held[],
+  options: { params?: Params; scope?: string | null; order?: (a: T, b: T) => number } = {},
+): { rows: T[]; hidden: number } {
+  const params = options.params ?? {};
+  const byId = new Map(held.map((row) => [row.id, row]));
+  const out: T[] = [];
+  let hidden = 0;
+  for (const row of rows) {
+    const found = byId.get(row.id);
+    // The server placed the row as read; the client judges only a row changed since.
+    const data = (found ? found.data : row) as T | null;
+    if (data && (data === row || keeps(model, params, data))) out.push(data);
+    else hidden++;
+  }
+  if (options.scope) {
+    const shown = new Set(rows.map((row) => row.id));
+    const joined = held
+      .filter((row) => !shown.has(row.id) && row.scope === options.scope && row.data)
+      .map((row) => row.data as unknown as T)
+      .sort((a, b) => byCreation(a, b));
+    out.push(...joined);
+  }
+  if (options.order) out.sort(options.order);
+  return { rows: out, hidden };
+}
+
+const byCreation = (a: unknown, b: unknown) => {
+  const at = (row: unknown) => String((row as { created_at?: string }).created_at ?? "");
+  return at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0;
+};
+
+/** The rows the store holds of a model by id, and of a scope, kept current as it changes. */
+function useHeld(model: Model, ids: string[], scope: string | null | undefined): Held[] {
+  const { store } = replicaOf(useQueryClient());
+  const collection = store.collections[model];
+  const { data } = useLiveQuery({
+    query: (q) =>
+      q
+        .from({ row: collection })
+        .where(({ row }) =>
+          scope ? or(inArray(row.id, ids), eq(row.scope, scope)) : inArray(row.id, ids),
+        ),
+  });
+  return (data ?? []) as Held[];
+}
+
+/**
+ * A list read through the store: its rows as `overlay` makes them, from the read's own rows, which
+ * still say which rows the list holds and in what order.
+ */
+export function useStoredRows<T extends { id: string }>(
+  model: SyncModel,
+  rows: readonly T[],
+  options: {
+    params?: Params;
+    scope?: string | null;
+    order?: (a: T, b: T) => number;
+    /** A read as of an instant, which no change reaches: its rows as read. */
+    past?: boolean;
+  } = {},
+): { rows: T[]; hidden: number } {
+  const { params, scope, order, past } = options;
+  const held = useHeld(model, past ? [] : rows.map((row) => row.id), past ? null : scope);
+  return useMemo(
+    () =>
+      overlay(model, rows, past ? [] : held, {
+        ...(params ? { params } : {}),
+        ...(scope ? { scope } : {}),
+        ...(order ? { order } : {}),
+      }),
+    [model, rows, held, params, scope, order, past],
+  );
+}
+
+/** One row the store holds, kept current, or undefined while it holds none. */
+export function useStoredRow<M extends Model>(model: M, id: string): DataOf<M> | null | undefined {
+  const held = useHeld(model, [id], null);
+  return held[0]?.data as DataOf<M> | null | undefined;
+}

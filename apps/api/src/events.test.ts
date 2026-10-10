@@ -10,6 +10,11 @@ const HEARTBEAT_MS = 300;
 type Streamed = {
   type: string;
   id?: string;
+  sync_id?: string;
+  /** The frame's SSE id: the stream's cursor (ADR 0011). */
+  sse_id?: string;
+  /** The frame's SSE event name, when it has one. */
+  event?: string;
   project_id?: string | null;
   case_id?: string | null;
 };
@@ -36,8 +41,14 @@ function frames(response: Response) {
         buffer = parts.pop() ?? "";
         for (const frame of parts) {
           const id = /^id: (.*)$/m.exec(frame)?.[1];
+          const event = /^event: (.*)$/m.exec(frame)?.[1];
           const data = /^data: (.*)$/m.exec(frame)?.[1];
-          if (data) received.push({ ...(JSON.parse(data) as Streamed), ...(id ? { id } : {}) });
+          if (data)
+            received.push({
+              ...(JSON.parse(data) as Streamed),
+              ...(id ? { sse_id: id } : {}),
+              ...(event ? { event } : {}),
+            });
         }
       }
     } finally {
@@ -103,6 +114,10 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     const applied = events.find((e) => e.type === "case.command_applied");
     expect(applied, JSON.stringify(events)).toBeTruthy();
     expect(applied?.id).toMatch(/^[0-9a-f-]{36}$/);
+    // The SSE id is the event's place in the change feed; a heartbeat carries the cursor too.
+    expect(applied?.sse_id).toMatch(/^\d+$/);
+    expect(applied?.sse_id).toBe(applied?.sync_id);
+    for (const e of events.filter((x) => x.type === "heartbeat")) expect(e.sse_id).toMatch(/^\d+$/);
     expect(heartbeats).toBeGreaterThanOrEqual(2);
     await issued;
     await stream.close();
@@ -277,6 +292,113 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     const seen = await stream.until((e) => e.id === ids.at(-1));
     expect(seen.filter((e) => e.type !== "heartbeat").map((e) => e.id)).toEqual(ids);
     await stream.close();
+  });
+});
+
+/** The cursor a stream's heartbeat carries once it has started. */
+async function cursorOf(t: TestApp, person: "admin" | "reviewer") {
+  const stream = frames(
+    await t.app.request("/api/v1/events/stream", {
+      headers: { cookie: await t.cookieFor(person) },
+    }),
+  );
+  const [heartbeat] = await stream.until((e) => e.type === "heartbeat");
+  await stream.close();
+  return heartbeat?.sse_id as string;
+}
+
+describe.skipIf(!hasDatabase())("a stream that resumes (ADR 0011)", () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp({
+      streamTiming: { heartbeatMs: HEARTBEAT_MS, pollEveryTicks: 1000, resumeEvents: 40 },
+    });
+    await t.harness.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it("replays from Last-Event-ID what it missed while closed, in order, then goes on", async () => {
+    const cursor = await cursorOf(t, "admin");
+    const started = await t.harness.startPurchase({ amount: "10", vendor: "While away" });
+    const stream = frames(
+      await t.app.request("/api/v1/events/stream", {
+        headers: { cookie: await t.cookieFor("admin"), "last-event-id": cursor },
+      }),
+    );
+    const seen = await stream.until((e) => e.type === "case.command_applied");
+    expect(seen.filter((e) => e.event === "reset")).toEqual([]);
+    expect(seen.find((e) => e.type === "case.command_applied")?.case_id).toBe(started.case.id);
+    const ids = seen.filter((e) => e.type !== "heartbeat").map((e) => Number(e.sse_id));
+    expect(ids.every((id) => id > Number(cursor))).toBe(true);
+    expect([...ids].sort((a, b) => a - b)).toEqual(ids);
+    await stream.close();
+  });
+
+  it("resumes from ?after= for a client that opens a new stream, as the Member reads it", async () => {
+    const { harness } = t;
+    const cursor = await cursorOf(t, "reviewer");
+    await harness.revokeGrants("reviewer");
+    try {
+      await harness.startPurchase({ amount: "10", vendor: "Unseen" });
+      const stream = frames(
+        await t.app.request(`/api/v1/events/stream?after=${cursor}`, {
+          headers: { cookie: await t.cookieFor("reviewer") },
+        }),
+      );
+      // Nothing the reviewer may no longer read is replayed, and the heartbeat's cursor is past it.
+      const seen = await stream.until((e) => e.type === "heartbeat");
+      expect(seen.filter((e) => e.case_id || e.event === "reset")).toEqual([]);
+      expect(Number(seen.at(-1)?.sse_id)).toBeGreaterThan(Number(cursor));
+      await stream.close();
+    } finally {
+      await harness.grantRole("reviewer", "Contributor", harness.organization.projectId);
+    }
+  });
+
+  it("sends a reset past the bound, for an id it cannot read, and for a cursor too old", async () => {
+    const { harness } = t;
+    const resetFor = async (headers: Record<string, string>, path = "/api/v1/events/stream") => {
+      const stream = frames(
+        await t.app.request(path, { headers: { cookie: await t.cookieFor("admin"), ...headers } }),
+      );
+      const [first] = await stream.until(() => true);
+      await stream.close();
+      return first;
+    };
+    // An id an older client kept, which is not a sequence.
+    const old = await resetFor({ "last-event-id": uuidv7() });
+    expect(old?.event).toBe("reset");
+    expect(old?.type).toBe("reset");
+    expect(old?.sse_id).toMatch(/^\d+$/);
+    // More events than the bound after the cursor.
+    const cursor = await cursorOf(t, "admin");
+    const ids = Array.from({ length: 41 }, () => uuidv7());
+    await harness.sql("admin", async (tx) => {
+      for (const id of ids)
+        await tx.execute(
+          sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, created_by_actor_id)
+              VALUES (${id}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', ${harness.people.admin.id})`,
+        );
+    });
+    expect((await resetFor({}, `/api/v1/events/stream?after=${cursor}`))?.event).toBe("reset");
+    // Within the bound, but its first event is more than a day old by the server's clock.
+    const recent = await cursorOf(t, "admin");
+    await harness.startPurchase({ amount: "10", vendor: "Today" });
+    expect((await resetFor({ "last-event-id": recent }))?.event).toBeUndefined();
+    const stale = await cursorOf(t, "admin");
+    const dayAgo = new Date(harness.clock.now().getTime() - 25 * 60 * 60 * 1000);
+    await harness.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO events (id, organization_id, project_id, type, subject_id, payload, occurred_at, created_by_actor_id)
+            VALUES (${uuidv7()}, ${harness.organization.organizationId}, NULL, 'record.updated', ${randomUUID()}, '{}', ${dayAgo}, ${harness.people.admin.id})`,
+      ),
+    );
+    expect((await resetFor({ "last-event-id": stale }))?.event).toBe("reset");
+    // A cursor ahead of the feed.
+    const ahead = String(Number(await cursorOf(t, "admin")) + 1000);
+    expect((await resetFor({ "last-event-id": ahead }))?.event).toBe("reset");
   });
 });
 

@@ -6,7 +6,7 @@ import {
   useSuspenseQuery,
 } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useMemo } from "react";
 import { CaseList } from "@/components/cases/case-list";
 import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
 import { FilterBar, focusFilter } from "@/components/cases/filter-bar";
@@ -27,9 +27,10 @@ import {
   withoutFilters,
 } from "@/lib/case-list";
 import { startableProcesses } from "@/lib/intake";
+import { useStoredRows } from "@/lib/replica";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { cases, processList, useProject } from "@/lib/tables";
-import { viewList } from "@/lib/views";
+import { useViewRows, viewList } from "@/lib/views";
 
 /**
  * A Project's cases as the address says: which View, which search and filters, what order and
@@ -77,12 +78,22 @@ function CasesPage() {
     placeholderData: keepPreviousData,
   });
   const { data, error, isPlaceholderData } = query;
-  const view = viewFrom(search, useSuspenseQuery(viewList(project.id)).data.items);
+  const view = viewFrom(
+    search,
+    useViewRows(useSuspenseQuery(viewList(project.id)).data.items, project.id),
+  );
   const { mayStart, mayEnable } = useStart();
+  // The store keeps each row shown current; the read says which rows the list holds, in order. The
+  // previous list, shown while a changed one is read, is judged by nothing it does not say itself.
+  const stored = useStoredRows(
+    "case",
+    useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]),
+    query.isPlaceholderData ? {} : { params: input },
+  );
   if (!data) {
     return <Page>{error ? <LoadError what="The cases" error={error} /> : <PageLoading />}</Page>;
   }
-  const rows = data.pages.flatMap((page) => page.items);
+  const { rows, hidden } = stored;
   const first = data.pages[0];
   const filter = packageFilter(search);
   const empty = () => {
@@ -131,7 +142,11 @@ function CasesPage() {
     );
   };
   return (
-    <Page total={isPlaceholderData ? undefined : (first?.total ?? undefined)}>
+    <Page
+      total={
+        isPlaceholderData || typeof first?.total !== "number" ? undefined : first.total - hidden
+      }
+    >
       <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:block md:border-b-0 md:p-0">
         <ViewsBar projectId={project.id} search={search} go={go} />
         <FilterBar projectId={project.id} search={search} go={go} />

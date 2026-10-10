@@ -5,6 +5,7 @@ import { Toaster } from "@/components/toaster";
 import { json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { keys } from "./keys";
+import { hold, replicaOf } from "./replica";
 import { UNDO_MS, undoLatest } from "./toasts";
 import { useHeldWrite, useUndoableWrite } from "./writes";
 
@@ -162,6 +163,63 @@ describe("a held write", () => {
     act(() => result.current.hold({ comment_id: COMMENT }));
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
     await vi.waitFor(() => expect(result.current.stateOf(COMMENT)?.state).toBe("failed"));
+    unmount();
+  });
+});
+
+describe("a held write in the store", () => {
+  const live = {
+    ...deletedComment,
+    body: "Looks right.",
+    deleted_at: null,
+    deleted_by_actor_id: null,
+  };
+  const heldInStore = () =>
+    renderHook(
+      () =>
+        useHeldWrite("delete-comment", {
+          invalidates: [comments],
+          idOf: (input) => input.comment_id,
+          title: "Comment deleted",
+          store: {
+            model: "comment",
+            edit: (store, { comment_id }) =>
+              store.update(comment_id, (c) => ({ ...c, ...deletedComment, id: c.id })),
+          },
+        }),
+      undefined,
+      wrap,
+    );
+  const stored = () => replicaOf(queryClient).store.collections.comment.get(COMMENT)?.data;
+  beforeEach(() => {
+    hold(queryClient, comments, "comment", [{ id: COMMENT, data: live }], "10", {
+      scope: "case:c",
+    });
+  });
+
+  it("hides the comment in the store at once, and Undo puts it back unsent", async () => {
+    const { result, unmount } = heldInStore();
+    act(() => result.current.hold({ comment_id: COMMENT }));
+    expect(stored()).toMatchObject({ body: null });
+    act(() => undoLatest());
+    await vi.waitFor(() => expect(stored()).toMatchObject({ body: "Looks right." }));
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS * 2));
+    expect(fetch).not.toHaveBeenCalled();
+    unmount();
+  });
+
+  it("puts the comment back in the store when the server refuses the send", async () => {
+    fetch.mockImplementationOnce(async () =>
+      json(403, {
+        error: { code: "not_permitted", message: "You may not delete it.", request_id: null },
+      }),
+    );
+    const { result, unmount } = heldInStore();
+    act(() => result.current.hold({ comment_id: COMMENT }));
+    expect(stored()).toMatchObject({ body: null });
+    await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
+    await vi.waitFor(() => expect(result.current.stateOf(COMMENT)?.state).toBe("failed"));
+    await vi.waitFor(() => expect(stored()).toMatchObject({ body: "Looks right." }));
     unmount();
   });
 });

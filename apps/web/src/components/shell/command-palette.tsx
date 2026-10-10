@@ -44,6 +44,7 @@ import {
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
+import { useStoredRows } from "@/lib/replica";
 import { apple } from "@/lib/send-keys";
 import {
   administers,
@@ -54,7 +55,7 @@ import {
   useSession,
 } from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
-import { viewList } from "@/lib/views";
+import { useViewRows, viewList } from "@/lib/views";
 
 /** An action as the palette lists it, `value` its key within its group. */
 type PaletteItem = Action & { value: string };
@@ -184,7 +185,10 @@ export function CommandPalette({
 }) {
   const isOpen = palette.useOpen();
   // Read with the shell, so the Views are there when the palette opens.
-  const saved = useQuery({ ...viewList(project?.id ?? ""), enabled: !!project }).data?.items;
+  const saved = useViewRows(
+    useQuery({ ...viewList(project?.id ?? ""), enabled: !!project }).data?.items ?? noViews,
+    project?.id ?? "",
+  );
   // Each opening starts the list afresh, even one during the close's animation.
   const [opening, setOpening] = useState({ open: isOpen, count: 0 });
   if (opening.open !== isOpen)
@@ -551,6 +555,9 @@ const matching = (
   ),
 });
 
+const none: CaseListItem[] = [];
+const noViews: ViewRow[] = [];
+
 /**
  * The cases of the Project the case list's own search finds for `typed` (`list-cases` with `q`,
  * sent a moment after the last key), under "Matching cases", last; while the next search is read,
@@ -563,14 +570,17 @@ function useFound(project: Project | undefined, typed: string) {
     return () => clearTimeout(timer);
   }, [typed]);
   const navigate = useNavigate();
+  const search = listInput(project?.id ?? "", { q, limit: 10 });
   const found = useInfiniteQuery({
-    ...cases.infiniteListOptions(listInput(project?.id ?? "", { q, limit: 10 })),
+    ...cases.infiniteListOptions(search),
     enabled: !!project && q !== "",
   });
   // Pending covers a search waiting for a connection as well as one on its way.
   const searching = typed !== "" && (typed !== q || found.isPending);
-  // Nothing found for an earlier search can be chosen for this one.
-  const rows = searching ? [] : (found.data?.pages[0]?.items ?? []);
+  // Nothing found for an earlier search can be chosen for this one; the store keeps each current.
+  const rows = useStoredRows("case", (!searching && found.data?.pages[0]?.items) || none, {
+    params: search,
+  }).rows;
   const failed = typed !== "" && !searching ? found.error : null;
   const answered = typed !== "" && !searching && found.data;
   const shown = project && typed !== "" && (rows.length > 0 || searching);

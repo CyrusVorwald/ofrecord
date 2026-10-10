@@ -81,7 +81,8 @@ export function CommentFeed({
   const mayComment = useMayComment(place.projectId) && !readOnly;
   const { actor } = useSession();
   const deletes = useDeleteComment(place);
-  // A delete held under its toast shows at once, as the server will show it.
+  // A delete held under its toast shows at once, as the server will show it, also where the store
+  // does not hold the comment.
   const comments = listed.map((comment) =>
     deletes.hiding(comment.id) ? deleted(comment, actor.id) : comment,
   );
@@ -377,14 +378,21 @@ function CommentRow({
 }
 
 /**
- * Deleting a comment, Gmail's Undo send: the comment shows as deleted at once and the toast says
- * "Comment deleted" with Undo; the delete is sent once the toast closes, and Undo sends nothing.
+ * Deleting a comment, Gmail's Undo send: the comment shows as deleted at once, in the store and so
+ * wherever it shows, and the toast says "Comment deleted" with Undo; the delete is sent once the
+ * toast closes, and Undo sends nothing and puts the comment back.
  */
 function useDeleteComment(place: CommentPlace) {
+  const { actor } = useSession();
   const remove = useHeldWrite("delete-comment", {
     invalidates: [commentList(place.subject).queryKey],
     idOf: (input) => input.comment_id,
     title: "Comment deleted",
+    store: {
+      model: "comment",
+      edit: (store, { comment_id }) =>
+        store.update(comment_id, (c) => deleted(c as Comment, actor.id)),
+    },
   });
   return {
     hold: remove.hold,
@@ -485,6 +493,11 @@ function useSave(queryKey: QueryKey) {
       queryKey,
       items: (rows, { comment_id, body }) =>
         rows.map((c) => (c.id === comment_id ? { ...c, body, saving: true as const } : c)),
+    },
+    store: {
+      model: "comment",
+      edit: (store, { comment_id, body }) =>
+        store.update(comment_id, (c) => ({ ...c, body, saving: true as const })),
     },
   });
 }

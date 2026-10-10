@@ -1,6 +1,7 @@
 import type { EventMessage, EventType } from "@ofrecord/schemas";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { keys } from "./keys";
+import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
 import { auditPackage, packageList } from "./tables";
 
@@ -19,7 +20,12 @@ const byKind: Record<string, (project: Record<string, string>) => QueryKey[]> = 
   attribute: () => [keys.lists("objects"), keys.lists("attributes")],
 };
 
-/** The reads each event makes stale, by the case and Project the message names. */
+/**
+ * The reads each event makes stale, by the case and Project the message names. The client store
+ * keeps the rows it replicates current from the delta (src/lib/replica.ts): a Project's case lists,
+ * My work's assignments, the comments now, and the Views, so no event reads those again; it reads
+ * a list again itself where only the server can say a row joined it.
+ */
 const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "case.command_applied": caseChanged,
   "case.requirement_changed": caseChanged,
@@ -28,17 +34,26 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "case.milestone_lost": caseChanged,
   "case.ended": caseChanged,
   "case.reopened": caseChanged,
+  // A case's row changed outside a command: its title, which the store gives My work's rows too,
+  // or a repair.
+  "case.updated": caseChanged,
   "assignment.created": assignmentChanged,
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
   "assignment.overdue": assignmentChanged,
-  // A snooze is one member's and changes no case: only the lists of assignments and their counts.
-  "assignment.snoozed": () => [keys.lists("assignments")],
+  // A snooze is one member's and changes no case: the store moves the row between My work and
+  // the snoozed list, and only the counts are read again.
+  "assignment.snoozed": () => [keys.waitingCount(), keys.snoozedCount()],
   // A version is read fresh whenever it is used, so its own events make nothing stale.
   "document_version.ready": () => [],
   "document_version.failed": () => [],
   "document_version.stale": ofCase,
   "evidence.added": ofCase,
+  // No list reads documents; a document's name shows on the evidence of every case that cites it.
+  "document.created": () => [],
+  "document.updated": () => [keys.everyCase()],
+  "document.archived": () => [keys.everyCase()],
+  "record.created": () => [keys.lists("records")],
   // A Record's values are the facts and title of every case of it, and the event names none; its
   // own reads, every list of records, which may show it, and every record's cases, since a value
   // names a Party, read it again, but no case's previews.
@@ -52,6 +67,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "comment.created": commentChanged,
   "comment.updated": commentChanged,
   "comment.deleted": commentChanged,
+  // A view's events reach its owner, and the Project while it is or was shared; the store holds the
+  // Views.
+  "view.created": () => [],
+  "view.updated": () => [],
+  "view.deleted": () => [],
   "definition.changed": (event) => byKind[String(event.payload.kind)]?.(ofProject(event)) ?? [],
   "audit_package.generated": packagesOf,
   "audit_package.failed": packagesOf,
@@ -83,40 +103,40 @@ function packagesOf(event: Event): QueryKey[] {
 function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};
 }
+/** A change to the case: its own reads, and the counts its process's and its record's lists show. */
 function caseChanged(event: Event): QueryKey[] {
-  const lists = ["cases", "processes"].map((table) => keys.lists(table, ofProject(event)));
-  return [...ofCase(event), ...lists, keys.lists("record-cases")];
+  return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.lists("record-cases")];
 }
 /**
- * A comment on a case also changes the unread counts of the Project's case lists and My work; one
- * on a record changes the record's comments and their earlier bodies.
+ * A comment's row, and the unread counts of the case's row and My work's, reach the store; the
+ * cases followed with comments unread, and a comment's earlier bodies, are read again.
  */
 function commentChanged(event: Event): QueryKey[] {
   if (event.case_id)
-    return [
-      keys.case(event.case_id),
-      keys.lists("cases", ofProject(event)),
-      keys.lists("unread-cases"),
-      keys.lists("assignments"),
-    ];
+    return [keys.underCase(event.case_id, "comment-versions"), keys.lists("unread-cases")];
   const record = (event.payload as { record_id?: unknown }).record_id;
-  return typeof record === "string"
-    ? [
-        keys.lists("comments", { record_id: record }),
-        keys.lists("comment-versions", { record_id: record }),
-      ]
-    : [];
+  return typeof record === "string" ? [keys.lists("comment-versions", { record_id: record })] : [];
 }
-/** An assignment's change also reaches every list of Assignments and the sidebar's count. */
+/** An assignment's change also reaches the sidebar's count; the store holds My work's rows. */
 function assignmentChanged(event: Event): QueryKey[] {
-  return [...caseChanged(event), keys.lists("assignments")];
+  return [...caseChanged(event), keys.waitingCount()];
 }
 
 /** The reads a message makes stale; a heartbeat, or a type this tab does not know, makes none. */
 export function invalidationsFor(message: EventMessage): QueryKey[] {
-  if (message.type === "heartbeat") return [];
+  if (message.type === "heartbeat" || message.type === "reset") return [];
   return (stale as Partial<typeof stale>)[message.type]?.(message) ?? [];
 }
+
+const STREAM = "/api/v1/events/stream";
+
+/**
+ * Where a stream opens: after the cursor the last one reached, so the server replays what this tab
+ * missed (ADR 0011), or at the newest event when it has none yet. A browser that reconnects by
+ * itself sends the cursor as `Last-Event-ID` instead.
+ */
+export const streamUrl = (cursor: string | undefined): string =>
+  cursor ? `${STREAM}?after=${encodeURIComponent(cursor)}` : STREAM;
 
 /** Events arrive in bursts; their reads are marked stale together this long after the first. */
 export const FLUSH_MS = 100;
@@ -129,18 +149,24 @@ const RETRY_MS = [1_000, 5_000, 15_000, 30_000];
 
 /**
  * Opens the stream and keeps it open: a stream the browser gave up on, or that fell silent, is
- * opened again after a pause that grows, and the session is read again in case it ended. Each
- * time it opens, every read made before then is read again, since an event between that read and
- * the connect was never sent. Returns its closer.
+ * opened again after a pause that grows, and the session is read again in case it ended. Every
+ * message and heartbeat carries the stream's cursor as its id, and a stream opened again resumes
+ * after it, so nothing is read again; only the first open, which has no cursor, reads again every
+ * read made before it, since an event between that read and the connect was never sent. A
+ * `reset`, which the server sends when it cannot resume, reads everything again too. Returns its
+ * closer.
  */
 export function subscribeToEvents(
   queryClient: QueryClient,
   onStatus: (status: StreamStatus) => void,
 ): () => void {
+  const { store, sync } = replicaOf(queryClient);
   let source: EventSource | undefined;
   let silence: ReturnType<typeof setTimeout> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
+  // The id of the last message or heartbeat: where the next stream resumes.
+  let cursor: string | undefined;
   const due = new Map<string, QueryKey>();
   let flush: ReturnType<typeof setTimeout> | undefined;
   // One invalidation per read per burst, and none cancels a refetch already running.
@@ -166,22 +192,40 @@ export function subscribeToEvents(
     clearTimeout(silence);
     silence = setTimeout(reopen, SILENCE_MS);
   };
+  // Every read made before now is read again: on the first open, and on a reset.
+  const readAgain = () => {
+    const before = Date.now();
+    void queryClient.invalidateQueries(
+      { predicate: (query) => query.state.dataUpdatedAt <= before },
+      { cancelRefetch: false },
+    );
+  };
   function open() {
-    source = new EventSource("/api/v1/events/stream");
+    source = new EventSource(streamUrl(cursor));
     listen();
+    // With a cursor the server resumes after it: this tab's own `?after=`, or the browser's
+    // `Last-Event-ID` when it reconnects by itself.
     source.onopen = () => {
       failures = 0;
       onStatus("open");
-      const opened = Date.now();
-      void queryClient.invalidateQueries(
-        { predicate: (query) => query.state.dataUpdatedAt <= opened },
-        { cancelRefetch: false },
-      );
+      if (cursor === undefined) readAgain();
+      // Whatever the store missed while the stream was closed is read as one delta.
+      sync.kick();
     };
     source.onmessage = (message) => {
       listen();
-      markStale(invalidationsFor(JSON.parse(message.data) as EventMessage));
+      if (message.lastEventId) cursor = message.lastEventId;
+      const event = JSON.parse(message.data) as EventMessage;
+      if ("sync_id" in event) sync.notify(event.sync_id);
+      markStale(invalidationsFor(event));
     };
+    source.addEventListener("reset", (message) => {
+      listen();
+      cursor = (message as MessageEvent).lastEventId || undefined;
+      sync.reset();
+      store.clear();
+      readAgain();
+    });
     // The browser reconnects by itself after a dropped connection, but not after a refused one.
     source.onerror = () => {
       if (source?.readyState === EventSource.CLOSED) reopen();

@@ -2,9 +2,9 @@ import type { Db } from "@ofrecord/db";
 import type { EventMessage, EventType } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { asActor, systemActorOf } from "./permissions.ts";
+import { asActor, asSystem, systemActorOf } from "./permissions.ts";
 import type { OperationContext } from "./registry/definition.ts";
-import { type BoundSession, one, rows, withSession } from "./session/index.ts";
+import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 
 /**
  * The delivery outbox (docs/api-surface.md, Events): rows written in the same transaction as the
@@ -23,6 +23,11 @@ export interface OutboundEvent {
   payload: Record<string, unknown>;
   /** Its `occurred_at` when the change records an instant of its own, such as a command's entry. */
   at?: Date;
+  /**
+   * Written as the Organization's System Actor, for a change the caller caused to a row they may
+   * not read, such as a case in another Project that a Record's change retitled.
+   */
+  system?: true;
 }
 
 /**
@@ -60,7 +65,7 @@ export type EventNotification = z.infer<typeof EventNotification>;
  */
 export interface StoredEvent {
   sequence: number;
-  message: Exclude<EventMessage, { type: "heartbeat" }>;
+  message: Exclude<EventMessage, { type: "heartbeat" | "reset" }>;
 }
 
 /** The newest event of an Organization: one read of its `(organization_id, sequence)` index. */
@@ -87,26 +92,92 @@ export async function newestEventSequence(db: Db, session: BoundSession): Promis
 }
 
 /**
+ * Whether a stream may resume after `after` (ADR 0011): the cursor is not ahead of the
+ * Organization's feed, at most `events` events follow it, and the first of them is no older than
+ * `since`. Counted as the System Actor, a number and nothing else, as `newestEventSequence` reads;
+ * past the bound a client reads everything again, which costs less than the replay.
+ */
+export async function resumable(
+  db: Db,
+  session: BoundSession,
+  input: { after: number; events: number; since: Date },
+): Promise<boolean> {
+  const { organizationId } = session;
+  return withSession(db, { organizationId }, async (tx) => {
+    const found = await asSystem(tx, { organizationId }, async (inner) => {
+      const newest = await one<{ sequence: string }>(inner, newestEventQuery(organizationId));
+      const following = await one<{ n: number; oldest: Date | null }>(
+        inner,
+        sql`SELECT count(*)::int AS n, min(occurred_at) AS oldest FROM (
+              SELECT occurred_at FROM events WHERE organization_id = ${organizationId} AND sequence > ${input.after}
+               ORDER BY sequence LIMIT ${input.events + 1}) e`,
+      );
+      return { newest: newest ? Number(newest.sequence) : 0, following };
+    });
+    const { n, oldest } = found.following ?? { n: 0, oldest: null };
+    return (
+      input.after <= found.newest &&
+      n <= input.events &&
+      (oldest === null || oldest.getTime() >= input.since.getTime())
+    );
+  });
+}
+
+/**
+ * The newest event sequence of the Organization, read inside a transaction already open as anyone:
+ * the sync id a response answers when its operation wrote no event (ADR 0011). Bound to the System
+ * Actor for the one read, as `newestEventSequence` is, so it is the Organization's newest, not the
+ * caller's; 0 before the first event.
+ */
+export async function newestSequenceIn(tx: Tx, organizationId: string): Promise<number> {
+  const found = await asSystem(tx, { organizationId }, (inner) =>
+    one<{ sequence: string }>(inner, newestEventQuery(organizationId)),
+  );
+  return found ? Number(found.sequence) : 0;
+}
+
+/** The columns of an event as the stream and the delta send it, its sequence beside them. */
+const eventColumns = sql`id, sequence, type, subject_id, project_id, case_id, occurred_at, payload`;
+
+type EventRow = Omit<StoredEvent["message"], "occurred_at" | "sync_id"> & {
+  sequence: string;
+  occurred_at: Date;
+};
+
+/** A stored event row as it is sent, with its sequence as `sync_id`. */
+const storedEvent = ({ sequence, occurred_at, ...e }: EventRow): StoredEvent => ({
+  sequence: Number(sequence),
+  message: { ...e, sync_id: sequence, occurred_at: occurred_at.toISOString() },
+});
+
+/** The events after `after` the transaction's Actor can read, oldest first, at most `limit`. */
+export const readEventsAfter = async (
+  tx: Tx,
+  organizationId: string,
+  after: number | null,
+  limit: number,
+): Promise<StoredEvent[]> =>
+  (
+    await rows<EventRow>(
+      tx,
+      sql`SELECT ${eventColumns} FROM events
+           WHERE organization_id = ${organizationId} AND sequence > ${after ?? 0}
+           ORDER BY sequence LIMIT ${limit}`,
+    )
+  ).map(storedEvent);
+
+/**
  * The events after sequence `after` the session can see, oldest first, at most `limit`. Read as
  * the session's Actor, never as the worker, so row-level security scopes them by Project as it
  * scopes their rows.
  */
-export async function eventsAfter(
+export function eventsAfter(
   db: Db,
   session: BoundSession,
   after: number | null,
   limit = 500,
 ): Promise<StoredEvent[]> {
-  const found = await withSession(db, session, (tx) =>
-    rows<Omit<StoredEvent["message"], "occurred_at"> & { sequence: string; occurred_at: Date }>(
-      tx,
-      sql`SELECT id, sequence, type, subject_id, project_id, case_id, occurred_at, payload FROM events
-           WHERE organization_id = ${session.organizationId} AND sequence > ${after ?? 0}
-           ORDER BY sequence LIMIT ${limit}`,
-    ),
+  return withSession(db, session, (tx) =>
+    readEventsAfter(tx, session.organizationId, after, limit),
   );
-  return found.map(({ sequence, occurred_at, ...e }) => ({
-    sequence: Number(sequence),
-    message: { ...e, occurred_at: occurred_at.toISOString() },
-  }));
 }

@@ -10,6 +10,7 @@ export const eventTypes = [
   "case.milestone_lost",
   "case.ended",
   "case.reopened",
+  "case.updated",
   "assignment.created",
   "assignment.reassigned",
   "assignment.closed",
@@ -19,10 +20,17 @@ export const eventTypes = [
   "document_version.failed",
   "document_version.stale",
   "evidence.added",
+  "document.created",
+  "document.updated",
+  "document.archived",
+  "record.created",
   "record.updated",
   "comment.created",
   "comment.updated",
   "comment.deleted",
+  "view.created",
+  "view.updated",
+  "view.deleted",
   "definition.changed",
   "audit_package.generated",
   "audit_package.failed",
@@ -37,11 +45,13 @@ export type EventType = (typeof eventTypes)[number];
 
 /**
  * One message on the stream: the `events` row it announces, with no event name, or a heartbeat,
- * which names nothing. `project_id` is null for an Organization-level subject.
+ * which names nothing and carries the stream's cursor as its id. `project_id` is null for an Organization-level subject; `sync_id` is the
+ * row's place in the change feed (ADR 0011), which the stream also sends as the message's id.
  */
 export type EventMessage =
   | {
       id: string;
+      sync_id: string;
       type: EventType;
       subject_id: string;
       project_id: string | null;
@@ -49,4 +59,9 @@ export type EventMessage =
       occurred_at: string;
       payload: Record<string, unknown>;
     }
-  | { type: "heartbeat"; occurred_at: string };
+  | { type: "heartbeat"; occurred_at: string }
+  /**
+   * Sent under the event name `reset` when a stream cannot resume from the cursor it was given
+   * (ADR 0011): the client reads everything again, and the stream goes on from the newest event.
+   */
+  | { type: "reset"; occurred_at: string };

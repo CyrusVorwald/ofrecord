@@ -1,12 +1,13 @@
 import type { ViewRow } from "@ofrecord/schemas";
 import type { Input, Output } from "./api";
+import { useStoredRows } from "./replica";
 import type { Session } from "./session";
 import { views } from "./tables";
-import { type Undo, useUndoableWrite } from "./writes";
+import { type StoreEdits, type Undo, useUndoableWrite } from "./writes";
 
-// Saving a View is a soft write: the list of Views changes at once and is read again once the
-// server answers, so a refused write disappears with the read (docs/client-architecture.md). A
-// change or a delete, once applied, is said in a toast with Undo, as Linear's are.
+// Saving a View is a soft write: the list of Views and the store change at once, the store's change
+// rolled back if the server refuses it (docs/client-architecture.md). A change or a delete, once
+// applied, is said in a toast with Undo, as Linear's are.
 
 export const viewList = (projectId: string) =>
   views.listOptions({ project_id: projectId, limit: 200 });
@@ -21,6 +22,7 @@ function useViewWrite<N extends Write>(
   name: N,
   projectId: string,
   patch: (rows: ViewRow[], input: Input<N>) => ViewRow[],
+  edit: (store: StoreEdits<"view">, input: Input<N>) => void,
   undo: (
     input: Input<N>,
     output: Output<N>,
@@ -32,15 +34,26 @@ function useViewWrite<N extends Write>(
     invalidates: [queryKey],
     scope: `views:${projectId}`,
     patch: { queryKey, items: patch },
-    undo: (input, output, rows) => {
+    store: {
+      model: "view",
+      edit: edit as (store: StoreEdits<"comment" | "view">, input: Input<N>) => void,
+    },
+    // What the View was before the write: the store's row where it held one, else the list's.
+    undo: (input, output, { before, rows }) => {
       const { view_id } = input as { view_id?: string };
+      const stored = view_id === undefined ? undefined : before.get(view_id);
       return undo(
         input,
         output,
-        rows?.find((row) => row.id === view_id),
+        (stored as ViewRow | null | undefined) ?? rows?.find((row) => row.id === view_id),
       );
     },
   });
+}
+
+/** A Project's Views as the store holds them now, by name, as `list-views` orders them. */
+export function useViewRows(rows: ViewRow[], projectId: string): ViewRow[] {
+  return useStoredRows("view", rows, { scope: `project:${projectId}`, order: byName }).rows;
 }
 
 /** What `create-view` takes to make `row` again, under its own id. */
@@ -104,32 +117,35 @@ export function pendingRow(
   };
 }
 
+/** An update's change to a View's row. */
+const updated = (row: ViewRow, input: Input<"update-view">): ViewRow => ({
+  ...row,
+  ...(input.definition ? { definition: input.definition } : {}),
+  ...(input.process_id !== undefined ? { process_id: input.process_id } : {}),
+  ...(input.is_shared !== undefined ? { is_shared: input.is_shared } : {}),
+});
+
 /**
- * The View writes; a delete's Undo makes the View again under its id and `onRestored` opens it,
- * and a change's puts back what it changed.
+ * The View writes, each applied in the cache and the store as it is sent. A delete's Undo makes the
+ * View again under its id, which reaches the store before `onRestored` opens it, and a change's
+ * puts back what it changed, from the row the store held before it.
  */
 export function useViewWrites(
   projectId: string,
   session: Session,
   onRestored: (row: ViewRow) => void = () => {},
 ) {
-  const create = useViewWrite("create-view", projectId, (rows, input) =>
-    [...rows, pendingRow(input, projectId, session)].sort(byName),
+  const create = useViewWrite(
+    "create-view",
+    projectId,
+    (rows, input) => [...rows, pendingRow(input, projectId, session)].sort(byName),
+    (store, input) => store.insert(pendingRow(input, projectId, session)),
   );
   const update = useViewWrite(
     "update-view",
     projectId,
-    (rows, input) =>
-      rows.map((row) =>
-        row.id === input.view_id
-          ? {
-              ...row,
-              ...(input.definition ? { definition: input.definition } : {}),
-              ...(input.process_id !== undefined ? { process_id: input.process_id } : {}),
-              ...(input.is_shared !== undefined ? { is_shared: input.is_shared } : {}),
-            }
-          : row,
-      ),
+    (rows, input) => rows.map((row) => (row.id === input.view_id ? updated(row, input) : row)),
+    (store, input) => store.update(input.view_id, (row) => updated(row, input)),
     (input, output, before) =>
       before && {
         title: changedTitle(input),
@@ -140,6 +156,7 @@ export function useViewWrites(
     "delete-view",
     projectId,
     (rows, input) => rows.filter((row) => row.id !== input.view_id),
+    (store, input) => store.remove(input.view_id),
     (_input, _output, before) =>
       before && {
         title: "View deleted",

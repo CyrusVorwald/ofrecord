@@ -39,7 +39,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, orgOrProject, uuidArray } from "../sql.ts";
-import { recordDisplayNames, retitleCases } from "./display-name.ts";
+import { caseUpdated, recordDisplayNames, retitleCases } from "./display-name.ts";
 import {
   type AttributeDef,
   type AttributeTypeName,
@@ -536,15 +536,23 @@ const listRecords = implement(contracts.listRecords, {
   },
 });
 
+/**
+ * Records by id with their values, now or as of an instant, those the caller cannot read left out:
+ * `get-records-by-ids`, and the delta's rows (ADR 0011).
+ */
+export async function recordsByIds(ctx: OperationContext, ids: readonly string[], asOf?: Date) {
+  const items = await rows<RecordColumns>(
+    ctx.tx,
+    sql`SELECT ${recordColumns} FROM records WHERE id = ANY(${uuidArray([...ids])}) AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
+       AND ${madeBy(asOf)} ORDER BY id`,
+  );
+  return withValues(ctx, items, asOf ?? null);
+}
+
 const getRecordsByIds = implement(contracts.getRecordsByIds, {
   scope: "handler",
   async handler(ctx, input) {
-    const items = await rows<RecordColumns>(
-      ctx.tx,
-      sql`SELECT ${recordColumns} FROM records WHERE id = ANY(${uuidArray(input.ids)}) AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-         AND ${madeBy(input.as_of)} ORDER BY id`,
-    );
-    return { items: await withValues(ctx, items, input.as_of ?? null) };
+    return { items: await recordsByIds(ctx, input.ids, input.as_of) };
   },
 });
 
@@ -643,6 +651,15 @@ const createRecord = implement(contracts.createRecord, {
       attributes,
       values,
     );
+    ctx.emit([
+      {
+        type: "record.created",
+        subjectId: id,
+        projectId,
+        payload: { record_id: id, object_id: object.id },
+        at: now,
+      },
+    ]);
     const [row] = await withValues(ctx, [await loadRecord(ctx, id)], null);
     return row as z.input<typeof RecordRow>;
   },
@@ -660,7 +677,9 @@ async function afterRecordChange(
   previous: Record<string, Fact>,
 ): Promise<void> {
   await asSystem(ctx.tx, ctx.session, async (tx, system) => {
-    await retitleCases(tx, recordId, sql`record_id = ${recordId}`);
+    // Its cases may lie in Projects the caller cannot read, so their events are the System's.
+    const retitled = await retitleCases(tx, recordId, sql`record_id = ${recordId}`);
+    ctx.emit(caseUpdated(retitled, ["title"], { system: true }));
     const open = await rows<{ id: string }>(
       tx,
       sql`SELECT id FROM cases WHERE record_id = ${recordId} AND final_state IS NULL ORDER BY id`,

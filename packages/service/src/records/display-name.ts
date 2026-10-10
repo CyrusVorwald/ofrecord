@@ -1,5 +1,6 @@
 import { byCodeUnit } from "@ofrecord/engine";
 import { type SQL, sql } from "drizzle-orm";
+import type { OutboundEvent } from "../events.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 
@@ -75,14 +76,37 @@ export async function recordDisplayNames(
 /**
  * Titles the cases `where` names, each of one Record, by its display name now, writing only those
  * whose title moved: after its values change, and when a repair finds an archived Attribute no
- * longer titles it.
+ * longer titles it. Answers the cases it retitled, for their `case.updated` events.
  */
-export async function retitleCases(tx: Tx, recordId: string, where: SQL): Promise<void> {
+export async function retitleCases(
+  tx: Tx,
+  recordId: string,
+  where: SQL,
+): Promise<{ id: string; project_id: string }[]> {
   const text = (await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null)).text(
     recordId,
   );
   const title = sql`COALESCE(${text}, 'Case ' || number)`;
-  await tx.execute(
-    sql`UPDATE cases SET title = ${title} WHERE ${where} AND title IS DISTINCT FROM ${title}`,
+  return rows<{ id: string; project_id: string }>(
+    tx,
+    sql`UPDATE cases SET title = ${title} WHERE ${where} AND title IS DISTINCT FROM ${title} RETURNING id, project_id`,
   );
 }
+
+/**
+ * `case.updated` for each case whose stored row changed outside a command (ADR 0011): its title,
+ * or a repair of its requirements or its end, as `changed` names them.
+ */
+export const caseUpdated = (
+  cases: readonly { id: string; project_id: string }[],
+  changed: readonly ("title" | "requirements" | "final_state")[],
+  options: { system?: true } = {},
+): OutboundEvent[] =>
+  cases.map((c) => ({
+    type: "case.updated",
+    subjectId: c.id,
+    projectId: c.project_id,
+    caseId: c.id,
+    payload: { case_id: c.id, changed },
+    ...options,
+  }));

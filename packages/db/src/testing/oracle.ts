@@ -83,12 +83,16 @@ export function expectedVisible(
       case "comment_versions":
         return ownedNullable(r, () => caseOrRecord(r));
       case "events":
-        // A package's event with no Case only where the package is read (C7b).
-        return ownedNullable(r, () =>
-          value(r, "case_id") == null
-            ? !String(value(r, "type")).startsWith("audit_package.") ||
-              named("audit_packages", "id", value(r, "subject_id"))
-            : ownCase(r),
+        // An event about a row with a reader rule of its own only with that row (ADR 0011); a
+        // package's event with no Case only where the package is read (C7b).
+        return (
+          eventSubject(r) &&
+          ownedNullable(r, () =>
+            value(r, "case_id") == null
+              ? !String(value(r, "type")).startsWith("audit_package.") ||
+                named("audit_packages", "id", value(r, "subject_id"))
+              : ownCase(r),
+          )
         );
       case "notifications":
         return ownedNullable(r, () => value(r, "case_id") == null || ownCase(r));
@@ -119,6 +123,25 @@ export function expectedVisible(
       default:
         return byClass(r);
     }
+  }
+
+  /**
+   * Whether an event's subject is read: its writer and the System Actor read every one; a
+   * Document's, Record's, or Comment's with that row; a View's by its owner unless shared; and a
+   * snooze's by the Member it names alone.
+   */
+  function eventSubject(r: SeededRow): boolean {
+    if (created(r) || me === systemActorId) return true;
+    const type = String(value(r, "type"));
+    const payload = (r.values.payload ?? {}) as Record<string, unknown>;
+    const subject = value(r, "subject_id");
+    const kind = type.split(".")[0];
+    if (type === "assignment.snoozed") return payload.actor_id === me;
+    if (kind === "document") return named("documents", "id", subject);
+    if (kind === "record") return named("records", "id", subject);
+    if (kind === "comment") return named("comments", "id", subject);
+    if (kind === "view") return payload.shared === true || payload.owner_actor_id === me;
+    return true;
   }
 
   function byClass(r: SeededRow): boolean {

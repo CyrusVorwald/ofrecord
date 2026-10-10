@@ -10,8 +10,12 @@ import {
   PROJECT_ID as projectId,
 } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
+import { assignmentRow } from "../testing/stories";
 import { IN_FLIGHT_RETRY_MS, useCommand } from "./command";
 import { keys } from "./keys";
+import { hold, replicaOf } from "./replica";
+import { ECHO_MS } from "./sync";
+import { inbox } from "./tables";
 
 const approve = { requirement_id: "budget", outcome: "Approve" };
 
@@ -179,7 +183,7 @@ describe("useCommand", () => {
     const result = command();
     const sending = start(result);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(IN_FLIGHT_RETRY_MS);
+      await vi.advanceTimersByTimeAsync(IN_FLIGHT_RETRY_MS + 1);
       await sending;
       await vi.advanceTimersByTimeAsync(1);
     });
@@ -202,7 +206,7 @@ describe("useCommand", () => {
     for (const expected of ["in_flight", "unreadable", null]) {
       const sending = start(result);
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(IN_FLIGHT_RETRY_MS);
+        await vi.advanceTimersByTimeAsync(IN_FLIGHT_RETRY_MS + 1);
         await sending;
         await vi.advanceTimersByTimeAsync(1);
       });
@@ -212,16 +216,20 @@ describe("useCommand", () => {
     expect(new Set([0, 1, 2, 3].map(keyOf)).size).toBe(1);
   });
 
-  it("writes the case on success, drops its previews, and stays pending until its lists are read", async () => {
+  it("writes the case on success, drops its previews, and ends pending without waiting for its lists", async () => {
     const detail = caseDetail({ version: 4 });
     answers(json(200, commandResult(detail)));
-    let listRead: () => void = () => {};
+    const historyKey = keys.list("history", { project_id: projectId, case_id: caseId }, "pages");
+    let historyReads = 0;
     const history = new QueryObserver(queryClient, {
-      queryKey: keys.list("history", { project_id: projectId, case_id: caseId }, "pages"),
-      queryFn: () => new Promise((resolve) => (listRead = () => resolve({ items: [] }))),
+      queryKey: historyKey,
+      queryFn: () => {
+        historyReads++;
+        // The first read answers; the one after the command never does.
+        return historyReads === 1 ? Promise.resolve({ items: [] }) : new Promise(() => {});
+      },
     });
     const stopHistory = history.subscribe(() => {});
-    listRead();
     await vi.waitFor(() => expect(history.getCurrentResult().isSuccess).toBe(true));
     const previewKey = keys.casePreview(caseId, "decide", { outcome: "Approve" });
     const previewRead = vi.fn(() => new Promise(() => {}));
@@ -233,19 +241,12 @@ describe("useCommand", () => {
     }).subscribe(() => {});
 
     const result = command();
-    let answered = false;
-    const sending = start(result).then(() => {
-      answered = true;
-    });
-    await vi.waitFor(() =>
-      expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(detail),
-    );
-    await tick();
+    await send(result);
+    expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(detail);
     expect(queryClient.getQueryData(previewKey)).toBeUndefined();
-    expect(answered).toBe(false);
-    listRead();
-    await settle(sending);
-    expect(answered).toBe(true);
+    expect(result.current.isPending).toBe(false);
+    // Its lists are read again, and pending ended while that read is still out.
+    expect(historyReads).toBe(2);
     expect(previewRead).not.toHaveBeenCalled();
     stopHistory();
     stopPreview();
@@ -264,6 +265,84 @@ describe("useCommand", () => {
     respond(json(200, commandResult(caseDetail({ version: 4 }))));
     await settle(sending);
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
+  });
+});
+
+describe("useCommand settles on its echo", () => {
+  const inboxRow = assignmentRow(1, { case_id: caseId });
+  /** My work as read at feed position 10, so the store holds its row and its cursor is 10. */
+  function holdMyWork() {
+    queryClient
+      .getQueryCache()
+      .build(queryClient, inbox as never)
+      .setData({
+        pages: [{ items: [inboxRow], next_cursor: null, total: 1 }],
+        pageParams: [undefined],
+      });
+    hold(queryClient, inbox.queryKey, "assignment", [{ id: inboxRow.id, data: inboxRow }], "10");
+  }
+  const decided = {
+    events: [],
+    rows: [{ model: "assignment", id: inboxRow.id, data: { ...inboxRow, status: "completed" } }],
+    tombstones: [],
+    sync_id: "12",
+    has_more: false,
+  };
+
+  it("settles at once on its confirmed answer, and the delta says what the row became", async () => {
+    holdMyWork();
+    let echo: () => void = () => {};
+    answers(
+      json(200, commandResult(caseDetail({ version: 4 })), {}, "12"),
+      () => new Promise((resolve) => (echo = () => resolve(json(200, decided, {}, "12")))),
+    );
+    const result = command();
+    await send(result);
+    // Answered before the delta: the case and the decided row, which the answer no longer holds
+    // open, are in the store at the answer's position.
+    expect(result.current.isPending).toBe(false);
+    expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
+    expect(replicaOf(queryClient).store.get("case_detail", caseId)?.at).toBe("12");
+    expect(replicaOf(queryClient).store.get("assignment", inboxRow.id)).toMatchObject({
+      at: "12",
+      data: null,
+    });
+    // The delta after the store's cursor, asked for at once.
+    expect((fetch.mock.calls[1] as unknown as [string])[0]).toBe(
+      "/api/v1/sync/delta?after=10&limit=500",
+    );
+    await act(async () => {
+      echo();
+      await tick();
+    });
+    expect(replicaOf(queryClient).store.get("assignment", inboxRow.id)?.data?.status).toBe(
+      "completed",
+    );
+    // The store moved the row; My work is not read again.
+    expect(invalidated(inbox.queryKey)).toBe(false);
+  });
+
+  it("reads the lists only the server can judge again when its change does not arrive in time", async () => {
+    vi.useFakeTimers();
+    holdMyWork();
+    answers(
+      json(200, commandResult(caseDetail({ version: 4 })), {}, "12"),
+      () => new Promise(() => {}),
+    );
+    const result = command();
+    const sending = start(result);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      await sending;
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(result.current.isPending).toBe(false);
+    expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
+    expect(invalidated(inbox.queryKey)).toBe(false);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ECHO_MS);
+    });
+    expect(invalidated(inbox.queryKey)).toBe(true);
   });
 });
 

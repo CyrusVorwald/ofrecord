@@ -23,8 +23,10 @@ import { focusComposer, useMayComment } from "@/lib/comments";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
 import { formatDate, stageStatusLabels } from "@/lib/format";
+import { useStoredRows } from "@/lib/replica";
 import { mayRun, useSession } from "@/lib/session";
-import { commentList, objectList, packageList, processList } from "@/lib/tables";
+import { scopeOf } from "@/lib/store";
+import { type Comment, commentList, objectList, packageList, processList } from "@/lib/tables";
 import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
@@ -180,6 +182,8 @@ function caseActions(
 /** How many facts the case's heading shows; the rest are in the rail's details. */
 export const HEADING_FACTS = 4;
 /** A tab's panel takes focus from its tab, so it shows the ring every control does. */
+const noComments: Comment[] = [];
+
 const panel = "rounded-md focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
@@ -206,10 +210,11 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
   useActions(
     useMemo(() => leadKey(detail.evaluation, search, navigate), [detail, search, navigate]),
   );
-  const comments = useQuery({
-    ...commentList({ case_id: detail.case.id }),
-    select: (page) => page.items.filter((c) => c.deleted_at === null).length,
-  }).data;
+  const commentRows = useQuery(commentList({ case_id: detail.case.id })).data?.items;
+  const stored = useStoredRows("comment", commentRows ?? noComments, {
+    scope: scopeOf("comment", { case_id: detail.case.id }),
+  }).rows;
+  const comments = commentRows && stored.filter((c) => c.deleted_at === null).length;
   // What the last of the case's forms changed, said once it is applied.
   const [announcement, setAnnouncement] = useState<string[]>([]);
   const { evaluation } = detail;

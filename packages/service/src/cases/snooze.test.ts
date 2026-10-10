@@ -38,8 +38,9 @@ describe.skipIf(!hasDatabase())("snoozes", () => {
   const later = (ms: number) => new Date(h.clock.now().getTime() + ms).toISOString();
   const snooze = (id: string, until: string) =>
     h.run<AssignmentSnooze>("snooze-assignment", "reviewer", { assignment_id: id, until });
-  const snoozeEvents = (id: string) =>
-    h.sql("admin", (tx) =>
+  /** The snooze's events as `person` reads them: the reviewer's own, which no one else reads. */
+  const snoozeEvents = (id: string, person: "reviewer" | "admin" = "reviewer") =>
+    h.sql(person, (tx) =>
       rows<{ type: string }>(
         tx,
         sql`SELECT type FROM events WHERE subject_id = ${id} AND type = 'assignment.snoozed'`,
@@ -76,6 +77,7 @@ describe.skipIf(!hasDatabase())("snoozes", () => {
     );
     expect((await ofCase("admin")).items.find((r) => r.id === row.id)?.snoozed_until).toBeNull();
     expect(await snoozeEvents(row.id)).toHaveLength(1);
+    expect(await snoozeEvents(row.id, "admin")).toEqual([]);
     expect((await resurfaceJobs(row.id)).map((j) => j.run_at.toISOString())).toEqual([until]);
   });
 

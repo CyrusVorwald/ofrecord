@@ -1,12 +1,13 @@
 import { useInfiniteQuery, useQuery, useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { LoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { SnoozedList } from "@/components/work/snoozed-list";
 import { WorkView } from "@/components/work/work-view";
 import { caseOptions } from "@/lib/case";
+import { useStoredRows } from "@/lib/replica";
 import { inbox, snoozedCount, snoozedList, unreadCases } from "@/lib/tables";
 import { validateWorkSearch, type WorkSearch } from "@/lib/work";
 
@@ -51,8 +52,13 @@ function WorkPage() {
 
 function WaitingPage() {
   const work = useSuspenseInfiniteQuery(inbox);
-  const rows = work.data.pages.flatMap((page) => page.items);
-  const total = work.data.pages[0]?.total ?? rows.length;
+  // The store keeps each row current: a decided or snoozed one leaves at once, wherever it was.
+  const { rows, hidden } = useStoredRows(
+    "assignment",
+    useMemo(() => work.data.pages.flatMap((page) => page.items), [work.data]),
+    { params: waiting },
+  );
+  const total = (work.data.pages[0]?.total ?? rows.length + hidden) - hidden;
   const unread = useInfiniteQuery(unreadCases);
   const unreadRows = unread.data?.pages.flatMap((page) => page.items) ?? [];
   return (
@@ -70,11 +76,21 @@ function WaitingPage() {
   );
 }
 
+/** The lists' filters, by which the store judges whether a row it holds still belongs. */
+const waiting = { mine: true };
+const snoozedOnly = { mine: true, snoozed: "only" };
+
 function SnoozedPage() {
   const snoozed = useSuspenseInfiniteQuery(snoozedList);
+  // A row unsnoozed, decided, or back in My work leaves at once.
+  const { rows } = useStoredRows(
+    "assignment",
+    useMemo(() => snoozed.data.pages.flatMap((page) => page.items), [snoozed.data]),
+    { params: snoozedOnly },
+  );
   return (
     <Page snoozed>
-      <SnoozedList rows={snoozed.data.pages.flatMap((page) => page.items)} more={snoozed} />
+      <SnoozedList rows={rows} more={snoozed} />
     </Page>
   );
 }

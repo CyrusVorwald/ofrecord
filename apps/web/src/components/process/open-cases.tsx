@@ -1,7 +1,7 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import type { VersionRef } from "@/components/case/case-actions";
 import { MigrateForm } from "@/components/case/case-command";
@@ -10,6 +10,7 @@ import { Pending } from "@/components/error-message";
 import { ShowMore } from "@/components/show-more";
 import type { Result } from "@/lib/command";
 import { focusShown, useFocusOn } from "@/lib/focus";
+import { useStoredRows } from "@/lib/replica";
 import { cases, type ProcessVersion, type Project } from "@/lib/tables";
 
 const HEADING = "open-cases-heading";
@@ -29,23 +30,27 @@ export function OpenCases({
   current: VersionRef;
 }) {
   const [shown] = useState(version.open_cases > 0);
-  const query = useInfiniteQuery({
-    ...cases.infiniteListOptions({
-      project_id: project.id,
-      process_id: processId,
-      process_version_id: version.id,
-      final_state: "active",
-      limit: 50,
-    }),
-    enabled: shown,
-  });
+  const params = {
+    project_id: project.id,
+    process_id: processId,
+    process_version_id: version.id,
+    final_state: "active",
+    limit: 50,
+  } as const;
+  const query = useInfiniteQuery({ ...cases.infiniteListOptions(params), enabled: shown });
   const { data, error, hasNextPage } = query;
   const [open, setOpen] = useState<string | null>(null);
   // Cases moved while this page shows, left out before the list is read again.
   const [moved, setMoved] = useState<string[]>([]);
   const [announcement, setAnnouncement] = useState({ count: 0, lines: [] as string[] });
   const focusOn = useFocusOn();
-  const rows = data?.pages.flatMap((page) => page.items).filter((r) => !moved.includes(r.id));
+  // The store keeps each row current, and hides one moved to another version wherever it moved.
+  const held = useStoredRows(
+    "case",
+    useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]),
+    { params },
+  ).rows;
+  const rows = data && held.filter((r) => !moved.includes(r.id));
 
   // A case moved elsewhere while its form is open takes the form with it.
   useEffect(() => {

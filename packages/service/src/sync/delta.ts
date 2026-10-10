@@ -1,0 +1,126 @@
+import type { EventMessage, SyncModel, SyncRow } from "@ofrecord/schemas";
+import * as contracts from "@ofrecord/schemas/contracts/sync";
+import { sql } from "drizzle-orm";
+import { assignmentsByIds, casesByIds } from "../cases/reads.ts";
+import { commentsNow } from "../comments/reads.ts";
+import { documentsByIds } from "../documents/operations.ts";
+import { invalid } from "../errors.ts";
+import { newestSequenceIn, readEventsAfter } from "../events.ts";
+import { recordsByIds } from "../records/index.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
+import { viewsByIds } from "../views/index.ts";
+
+/**
+ * The delta (ADR 0011; docs/api-surface.md, Sync): the change feed after a sync id as the caller
+ * reads it, and the rows its events name as they stand now, read as the caller in the one
+ * transaction, so row-level security decides both. Events name rows and carry no content; a named
+ * row the caller cannot read, or that is gone, answers a tombstone and never its content.
+ */
+
+type Event = Exclude<EventMessage, { type: "heartbeat" | "reset" }>;
+type Named = [SyncModel, string];
+
+const ids = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
+/** The Case an event is about, whose list row changes with it. */
+const ofCase = (e: Event): Named[] => (e.case_id ? [["case", e.case_id]] : []);
+
+/**
+ * The rows each kind of event names. A case's own events, its Evidence's and Checks', and a
+ * comment's name the case, whose list row summarizes them; an Assignment's names its rows, by its
+ * subject or, for a reassignment or an overdue deadline, whose subject is the Requirement, by
+ * `assignment_ids`. Definitions and administration name no row a delta answers: a client reads
+ * those again whole.
+ */
+const naming: Record<string, (e: Event) => Named[]> = {
+  case: ofCase,
+  evidence: ofCase,
+  check_run: ofCase,
+  document_version: (e) => [
+    ...ofCase(e),
+    ...(typeof e.payload.document_id === "string"
+      ? [["document", e.payload.document_id] as Named]
+      : []),
+  ],
+  assignment: (e) => {
+    const named = ids(e.payload.assignment_ids);
+    return [
+      ...(named.length ? named : [e.subject_id]).map((id): Named => ["assignment", id]),
+      ...ofCase(e),
+    ];
+  },
+  comment: (e) => [["comment", e.subject_id], ...ofCase(e)],
+  record: (e) => [["record", e.subject_id]],
+  document: (e) => [["document", e.subject_id]],
+  view: (e) => [["view", e.subject_id]],
+};
+
+/** Every row the events name, each once, by model. */
+function namedRows(events: readonly Event[]): Map<SyncModel, Set<string>> {
+  const out = new Map<SyncModel, Set<string>>();
+  for (const e of events) {
+    for (const [model, id] of naming[e.type.split(".")[0] ?? ""]?.(e) ?? []) {
+      out.set(model, (out.get(model) ?? new Set()).add(id));
+    }
+  }
+  return out;
+}
+
+const readable = (ctx: OperationContext) =>
+  sql`(project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})`;
+
+/** Each model's rows by id, read as the caller in the shape its own read answers. */
+const readers: Record<
+  SyncModel,
+  (ctx: OperationContext, ids: string[]) => Promise<{ id: string }[]>
+> = {
+  case: casesByIds,
+  assignment: assignmentsByIds,
+  comment: (ctx, list) => commentsNow(ctx.tx, list, readable(ctx)),
+  record: (ctx, list) => recordsByIds(ctx, list),
+  document: documentsByIds,
+  view: viewsByIds,
+};
+
+/** The named rows the caller reads now, and a tombstone for each one they do not. */
+async function rowsNamed(ctx: OperationContext, named: Map<SyncModel, Set<string>>) {
+  const rows: SyncRow[] = [];
+  const tombstones: { model: SyncModel; id: string }[] = [];
+  for (const [model, wanted] of named) {
+    const found = await readers[model](ctx, [...wanted]);
+    const seen = new Set<string>();
+    for (const data of found) {
+      seen.add(data.id);
+      rows.push({ model, id: data.id, data } as SyncRow);
+    }
+    for (const id of wanted) if (!seen.has(id)) tombstones.push({ model, id });
+  }
+  return { rows, tombstones };
+}
+
+const getSyncDelta = implement(contracts.getSyncDelta, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const after = Number(input.after);
+    // Read first: every event at or below the Organization's newest has committed, so once the
+    // page below holds every visible event after `after`, the caller has read up to it.
+    const newest = await newestSequenceIn(ctx.tx, ctx.session.organizationId);
+    if (after > newest) {
+      throw invalid("That sync id is ahead of the change feed. Read everything again.");
+    }
+    const found = await readEventsAfter(ctx.tx, ctx.session.organizationId, after, input.limit + 1);
+    const page = found.slice(0, input.limit);
+    const hasMore = found.length > input.limit;
+    const last = page.at(-1)?.sequence ?? after;
+    const events = page.map((e) => e.message);
+    return {
+      events,
+      ...(await rowsNamed(ctx, namedRows(events))),
+      sync_id: String(hasMore ? last : Math.max(newest, last)),
+      has_more: hasMore,
+    };
+  },
+});
+
+export const syncOperations = [getSyncDelta];

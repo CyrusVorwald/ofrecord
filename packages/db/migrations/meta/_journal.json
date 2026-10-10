@@ -337,6 +337,13 @@
       "when": 1791653948386,
       "tag": "0047_notification_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1791662645585,
+      "tag": "0048_events_replication_log",
+      "breakpoints": true
     }
   ]
 }

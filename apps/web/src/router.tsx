@@ -28,6 +28,9 @@ export function getRouter() {
       queries: {
         staleTime: 60_000,
         refetchOnWindowFocus: false,
+        // The event stream resumes from its cursor and the store reads what it missed, so coming
+        // back online reads nothing else again (ADR 0011).
+        refetchOnReconnect: false,
         retry: retryTransient,
       },
     },

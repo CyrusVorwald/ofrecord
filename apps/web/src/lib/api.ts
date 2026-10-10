@@ -61,6 +61,11 @@ export interface FetchOptions {
   signal?: AbortSignal;
   /** Sent even as the page unloads, as a held write is (`useHeldWrite`). */
   keepalive?: true;
+  /**
+   * Told the change-feed position the answer reflects, its `meta.sync_id` (ADR 0011), which the
+   * client store reads a row at and a write settles on.
+   */
+  onSyncId?: (syncId: string) => void;
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -127,7 +132,9 @@ export async function apiFetch<N extends OperationName>(
           },
     );
   }
-  const { meta: _meta, ...output } = body;
+  const { meta, ...output } = body;
+  const syncId = (meta as { sync_id?: unknown } | undefined)?.sync_id;
+  if (typeof syncId === "string") options.onSyncId?.(syncId);
   // The server parses every answer; development and tests check it again, and no contract ships.
   if (import.meta.env.DEV) {
     const { contracts } = await import("@ofrecord/schemas");

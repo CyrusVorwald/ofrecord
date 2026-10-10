@@ -11,6 +11,7 @@ import { formContracts } from "./forms.ts";
 import { organizationContracts } from "./organization.ts";
 import { policyContracts } from "./policies.ts";
 import { processContracts } from "./processes.ts";
+import { syncContracts } from "./sync.ts";
 
 export * from "./assignments.ts";
 export * from "./audit.ts";
@@ -25,6 +26,7 @@ export * from "./forms.ts";
 export * from "./organization.ts";
 export * from "./policies.ts";
 export * from "./processes.ts";
+export * from "./sync.ts";
 
 /**
  * Every Phase 1 operation's public contract, in registry order: the single source the service
@@ -44,4 +46,5 @@ export const contracts = [
   ...collaborationContracts,
   ...auditContracts,
   ...checkContracts,
+  ...syncContracts,
 ] as const;

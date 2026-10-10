@@ -40,15 +40,22 @@ export function snoozedFilter(
 
 type Target = { id: string; project_id: string; case_id: string; due_at: Date | null };
 
-/** The event that reads the Member's lists again: their own, since no one else's changes. */
-const announce = (ctx: OperationContext, row: Pick<Target, "id" | "project_id" | "case_id">) =>
+/**
+ * The event that reads the Member's lists again: their own, since no one else's changes. Its
+ * payload names the Member, the only one who reads it (ADR 0011), as the snooze row is theirs alone.
+ */
+const announce = (
+  ctx: OperationContext,
+  row: Pick<Target, "id" | "project_id" | "case_id">,
+  actorId: string,
+) =>
   ctx.emit([
     {
       type: "assignment.snoozed",
       subjectId: row.id,
       projectId: row.project_id,
       caseId: row.case_id,
-      payload: { assignment_id: row.id },
+      payload: { assignment_id: row.id, actor_id: actorId },
     },
   ]);
 
@@ -71,7 +78,7 @@ export const resurfaceSnooze = defineJobKind({
            WHERE s.assignment_id = ${id} AND s.actor_id = ${actorId} AND s.cleared_at IS NULL
              AND s.snoozed_until_at = ${until}::timestamptz AND a.status = 'open'`,
     );
-    if (found) announce(ctx, found);
+    if (found) announce(ctx, found, actorId);
   },
 });
 
@@ -112,7 +119,7 @@ const snoozeAssignment = implement(contracts.snoozeAssignment, {
       { assignment_id: row.id, actor_id: me, until: at.toISOString() },
       { runAt: at },
     );
-    announce(ctx, row);
+    announce(ctx, row, me);
     return { assignment_id: row.id, snoozed_until: at.toISOString(), at_deadline: atDeadline };
   },
 });
@@ -131,7 +138,7 @@ const unsnoozeAssignment = implement(contracts.unsnoozeAssignment, {
            WHERE assignment_id = ${row.id} AND actor_id = ${ctx.actor.id}
              AND cleared_at IS NULL AND snoozed_until_at > ${ctx.now}`,
     );
-    if (cleared.rowCount) announce(ctx, row);
+    if (cleared.rowCount) announce(ctx, row, ctx.actor.id);
     return { assignment_id: row.id, snoozed_until: null, at_deadline: false };
   },
 });

@@ -81,14 +81,19 @@ export const snoozedSentence = (
     : `Case ${row.case_number} is back in your work.`;
 
 /**
- * Snoozes and unsnoozes the reader's `row`, read again from the server once it answers and said in
- * a toast whose Undo does the other: unsnoozes, or snoozes again until the time it had.
+ * Snoozes and unsnoozes the reader's `row`, said in a toast whose Undo does the other: unsnoozes, or
+ * snoozes again until the time it had. The store moves the row between My work and the snoozed
+ * list once the write's own change reaches it (ADR 0011); only the counts are read again, and the
+ * lists too when the change does not arrive in time.
  */
 export function useSnooze(row: Pick<AssignmentListItem, "id" | "case_number" | "snoozed_until">) {
-  const invalidates = [keys.lists("assignments")];
+  const reads = {
+    invalidates: [keys.waitingCount(), keys.snoozedCount()],
+    unechoed: [keys.lists("assignments")],
+  };
   const assignment_id = row.id;
   const snooze = useUndoableWrite("snooze-assignment", {
-    invalidates,
+    ...reads,
     scope: "snooze",
     undo: (_input, result) => ({
       title: snoozedSentence(row, result),
@@ -96,7 +101,7 @@ export function useSnooze(row: Pick<AssignmentListItem, "id" | "case_number" | "
     }),
   });
   const unsnooze = useUndoableWrite("unsnooze-assignment", {
-    invalidates,
+    ...reads,
     scope: "snooze",
     undo: (_input, result) => {
       const until = row.snoozed_until;

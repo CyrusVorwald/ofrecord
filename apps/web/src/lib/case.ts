@@ -1,27 +1,51 @@
 import type { CaseCommandName, CaseDetail } from "@ofrecord/schemas";
-import { type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useSuspenseQuery } from "@tanstack/react-query";
 import type { UseNavigateResult } from "@tanstack/react-router";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { focusShown } from "./focus";
 import { keys } from "./keys";
+import { hold, replicaOf, useStoredRow } from "./replica";
 
+/** The case page's one read, held in the store under the case (The client store). */
 export const caseOptions = (projectId: string, caseId: string) =>
   queryOptions({
     queryKey: keys.caseDetail(caseId),
-    queryFn: ({ signal }) =>
-      apiFetch("get-case", { project_id: projectId, case_id: caseId }, { signal }),
+    queryFn: async ({ signal, client, queryKey }) => {
+      let at: string | undefined;
+      const detail = await apiFetch(
+        "get-case",
+        { project_id: projectId, case_id: caseId },
+        { signal, onSyncId: (id) => (at = id) },
+      );
+      hold(client, queryKey, "case_detail", [{ id: caseId, data: detail }], at);
+      return detail;
+    },
+    meta: { stored: { model: "case_detail" } },
   });
+
+/**
+ * A case as the store holds it now, else as its read answered: the read loads it and says when it
+ * failed, and the store has whatever reached it since, a command's answer among them.
+ */
+export function useCaseDetail(projectId: string, caseId: string): CaseDetail {
+  const read = useSuspenseQuery(caseOptions(projectId, caseId)).data;
+  const held = useStoredRow("case_detail", caseId);
+  return held && held.case.version >= read.case.version ? held : read;
+}
 
 /**
  * Puts a case the server answered in its cache entry, whole, as `get-case` reads it: a read in
  * flight is cancelled first so it cannot land after, and an answer older than the cached case is
  * dropped.
  */
-export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDetail) {
+export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDetail, at?: string) {
   const queryKey = keys.caseDetail(detail.case.id);
   await queryClient.cancelQueries({ queryKey, exact: true });
   const cached = queryClient.getQueryData<CaseDetail>(queryKey);
   if (cached && cached.case.version > detail.case.version) return;
+  // The store takes it at the answer's position, or, without one, as current as what it holds.
+  const held = replicaOf(queryClient).store.get("case_detail", detail.case.id);
+  const position = at ?? held?.at;
   const { title, process_name, facts, evaluation, assignments, evidence, decisions } = detail;
   queryClient.setQueryData<CaseDetail>(queryKey, {
     case: detail.case,
@@ -40,6 +64,9 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     return_asks_setting: detail.return_asks_setting,
     returned_asks: detail.returned_asks,
   });
+  const written = queryClient.getQueryData<CaseDetail>(queryKey);
+  if (written && position !== undefined)
+    hold(queryClient, queryKey, "case_detail", [{ id: detail.case.id, data: written }], position);
 }
 
 /** The requirements the reader is asked to submit to, beside whose files a result is theirs to read. */

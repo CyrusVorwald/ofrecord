@@ -20,6 +20,8 @@ test("G then W goes to My work, G then C to the cases, and ? lists the keys", as
   await page.keyboard.press("c");
   await expect(page).toHaveURL(/\/projects\/purchasing\/cases\?/);
   await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();
+  // The list's own keys are offered once it has loaded, not while its frame shows the loader.
+  await expect(page.getByRole("progressbar", { name: "Loading the page" })).toHaveCount(0);
 
   await page.keyboard.press("?");
   const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });

@@ -236,6 +236,8 @@ test("Open case from the pane, then Back, returns to the row chosen", async ({
   await expect(page).toHaveURL(
     `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
   );
+  // Back once the case page shows: until then My work stays on screen, as a slow page leaves it.
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
   await page.goBack();
   await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
   await expect(row).toBeFocused();

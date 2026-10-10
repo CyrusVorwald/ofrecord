@@ -324,6 +324,20 @@ async function seedLimitedMember(
       ...asLee.base,
     }),
   );
+  // The event that resurfaces it, written by the System Actor's job: read by them alone, never by
+  // a holder of read_all who reads the case (ADR 0011).
+  await seeding(client, rows, org.system, (s) =>
+    s.insert("events", {
+      id: uuidv7(),
+      organization_id: org.id,
+      project_id: project.id,
+      type: "assignment.snoozed",
+      subject_id: byAdmin.asked.assignmentId,
+      case_id: byAdmin.asked.caseId,
+      payload: { assignment_id: byAdmin.asked.assignmentId, actor_id: lee.actorId },
+      created_by_actor_id: org.systemActorId,
+    }),
+  );
   // How they hear of replies, theirs alone, as the administrator's choice is the administrator's.
   await seeding(client, rows, session(lee.actorId), (s) =>
     s.insert("notification_preferences", {

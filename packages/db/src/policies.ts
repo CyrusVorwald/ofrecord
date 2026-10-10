@@ -101,6 +101,21 @@ const COMMENT_DELETER = `author_actor_id = ${ACTOR} OR ${permitted("project.mana
 const DELEGATOR = `(from_actor_id = ${ACTOR} OR ${permitted("project.assignments.manage")}) AND (${PROJECTS})`;
 /** Making one: the same two, but a manager never names themselves delegate. */
 const DELEGATION_MAKER = `(from_actor_id = ${ACTOR} OR (${permitted("project.assignments.manage")} AND to_actor_id <> ${ACTOR})) AND (${PROJECTS})`;
+/**
+ * An event's subject read as its own row is read, for the kinds whose rows have a reader rule; its
+ * writer reads it whatever its subject, so the outbox's insert can return its sequence, and so does
+ * the Organization's System Actor, whose read of the newest sequence must see every event.
+ */
+const EVENT_SUBJECT = [
+  CREATED,
+  `${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id()))`,
+  "(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type <> 'assignment.snoozed')",
+  "(type LIKE 'document.%' AND subject_id IN (SELECT id FROM documents))",
+  "(type LIKE 'record.%' AND subject_id IN (SELECT id FROM records))",
+  "(type LIKE 'comment.%' AND subject_id IN (SELECT id FROM comments))",
+  `(type LIKE 'view.%' AND ((payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}))`,
+  `(type = 'assignment.snoozed' AND (payload->>'actor_id')::uuid = ${ACTOR})`,
+].join(" OR ");
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 
@@ -223,11 +238,21 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * Read as the nullable-Project class, a Case's events as its Case, and an Audit package's with no
-   * Case only where the package is read (C7b); the worker reads events across Organizations.
+   * Case only where the package is read (C7b); the worker reads events across Organizations. An
+   * event about a row with a reader rule of its own is read with that row (ADR 0011): a Document,
+   * Record, or Comment only where it is read, and a View's only by its owner unless it is or was
+   * shared, which its payload says, since a deleted View has no row left to read; a snooze's only by
+   * the Member whose snooze it is, whom its payload names, as the snooze row itself is read; the
+   * event's writer reads it too.
    */
   events: {
     select: read(
-      `${ownedNullable(`(case_id IS NULL AND (type NOT LIKE 'audit\\_package.%' OR subject_id IN (SELECT id FROM audit_packages))) OR ${OWN}`)} OR ${WORKER}`,
+      [
+        `(${EVENT_SUBJECT}) AND (project_id IS NULL AND ${ORGANIZATIONS})`,
+        `(${EVENT_SUBJECT}) AND (${READ_ALL}) AND (${PROJECTS})`,
+        `(${EVENT_SUBJECT}) AND ((case_id IS NULL AND (type NOT LIKE 'audit\\_package.%' OR subject_id IN (SELECT id FROM audit_packages))) OR ${OWN}) AND (${PROJECTS})`,
+        WORKER,
+      ].join(" OR "),
     ),
   },
   /**

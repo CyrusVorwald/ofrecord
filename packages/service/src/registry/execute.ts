@@ -12,6 +12,7 @@ import {
   plainParse,
   ServiceError,
 } from "../errors.ts";
+import { newestEventSequence, newestSequenceIn } from "../events.ts";
 import { readProject, refuseIfArchived } from "../projects.ts";
 import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
@@ -26,6 +27,11 @@ interface Executed {
   body: unknown;
   /** The stored answer of an earlier request with the same key. */
   replayed: boolean;
+  /**
+   * The response's `meta.sync_id` (ADR 0011): the last event sequence the operation wrote, or the
+   * Organization's newest when it wrote none; a replay answers the first request's.
+   */
+  syncId: number;
 }
 
 interface Executor extends ServiceDeps {
@@ -77,12 +83,15 @@ export async function execute(
     });
     if (typeof claimed !== "string") {
       if (claimed.status >= 400) throw fromStored(claimed.body);
-      return { status: claimed.status, body: claimed.body, replayed: true };
+      const syncId =
+        claimed.syncId ?? (await newestEventSequence(executor.db, caller.session)) ?? 0;
+      return { status: claimed.status, body: claimed.body, replayed: true, syncId };
     }
     claim = claimed;
   }
   // A preview creates nothing, so it answers 200 whatever the command's own status.
   const status = caller.dryRun ? 200 : (op.status ?? 200);
+  let syncId = 0;
   try {
     const prepared = await op.prepare?.(executor, caller, input);
     const body = await runAs(
@@ -103,17 +112,20 @@ export async function execute(
           });
         }
         const result = await op.handler(ctx, input, prepared);
-        const body = op.output.parse(serialize(result));
-        // The answer is stored in the transaction of its effect: both commit, or neither does.
-        // A request that outlived its claim gives way to the retry that took the claim over.
-        if (claim !== undefined && !(await completeKey(ctx.tx, claim, { status, body }))) {
-          throw inFlight();
-        }
-        return body;
+        return op.output.parse(serialize(result));
       },
       now,
+      // After the events are written, in their transaction, so the stored answer carries their
+      // sync id: both commit, or neither does. A request that outlived its claim gives way to the
+      // retry that took the claim over, and its events roll back with it.
+      async (ctx, body, lastSequence) => {
+        syncId = lastSequence ?? (await newestSequenceIn(ctx.tx, ctx.session.organizationId));
+        if (claim !== undefined && !(await completeKey(ctx.tx, claim, { status, body, syncId }))) {
+          throw inFlight();
+        }
+      },
     );
-    return { status, body, replayed: false };
+    return { status, body, replayed: false, syncId };
   } catch (error) {
     if (claim !== undefined) {
       // An answer that would differ on a retry (a port that is away) is not stored. Cleanup never
@@ -166,6 +178,7 @@ export function runAs<T>(
   operation: string,
   fn: (ctx: OperationContext) => Promise<T>,
   now: Date = deps.clock.now(),
+  settle?: (ctx: OperationContext, result: T, lastSequence: number | null) => Promise<void>,
 ): Promise<T> {
   return runInContext(
     deps,
@@ -174,6 +187,7 @@ export function runAs<T>(
       auditSubject: { kind: "operation", detail: { operation } },
       asRequest: true,
       now,
+      ...(settle ? { settle } : {}),
     },
     fn,
   );

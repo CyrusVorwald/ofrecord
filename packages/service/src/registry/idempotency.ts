@@ -16,7 +16,8 @@ import { jsonb } from "../sql.ts";
 const KEY_TTL_MS = 24 * 60 * 60 * 1000;
 const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
 
-type Stored = { status: number; body: unknown };
+/** A stored answer: a success carries the sync id its meta answered (ADR 0011), a refusal none. */
+type Stored = { status: number; body: unknown; syncId?: number | null };
 
 export const requestHash = (operation: string, input: unknown): string =>
   sha256Hex(canonical([operation, input]));
@@ -27,6 +28,7 @@ type Row = {
   request_hash: string;
   status: number | null;
   response: unknown;
+  sync_id: string | null;
   started_at: Date;
 };
 
@@ -54,7 +56,7 @@ export async function claimKey(
     if (claimed) return claimed.id;
     const existing = await one<Row>(
       tx,
-      sql`SELECT id, state, request_hash, status, response, started_at FROM idempotency_keys
+      sql`SELECT id, state, request_hash, status, response, sync_id, started_at FROM idempotency_keys
            WHERE organization_id = ${session.organizationId} AND actor_id = ${session.actorId} AND key = ${input.key}`,
     );
     if (!existing) throw inFlight();
@@ -65,7 +67,11 @@ export async function claimKey(
       );
     }
     if (existing.state === "completed")
-      return { status: existing.status as number, body: existing.response };
+      return {
+        status: existing.status as number,
+        body: existing.response,
+        syncId: existing.sync_id === null ? null : Number(existing.sync_id),
+      };
     const age = input.now.getTime() - existing.started_at.getTime();
     if (age < IN_FLIGHT_TAKEOVER_MS) throw inFlight();
     // Abandoned by an interrupted request, whose effect never committed: this retry takes it over.
@@ -81,7 +87,7 @@ export async function claimKey(
 /** Stores the answer under the claim. False when the claim is gone: a retry took it over. */
 export async function completeKey(tx: Tx, claim: string, stored: Stored): Promise<boolean> {
   const updated = await tx.execute(
-    sql`UPDATE idempotency_keys SET state = 'completed', status = ${stored.status}, response = ${jsonb(stored.body)}
+    sql`UPDATE idempotency_keys SET state = 'completed', status = ${stored.status}, response = ${jsonb(stored.body)}, sync_id = ${stored.syncId ?? null}
          WHERE id = ${claim} AND state = 'in_flight'`,
   );
   return updated.rowCount === 1;

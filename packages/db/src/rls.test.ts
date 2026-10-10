@@ -809,6 +809,21 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await as(fx.B.system).ids("case_reads")).toContain(theirs);
     });
 
+    it("shows a snooze's event to its Member and the System Actor alone, not to a reader of the case", async () => {
+      const event = fx.rows.find(
+        (r) =>
+          r.table === "events" &&
+          r.organizationId === fx.B.id &&
+          r.values.type === "assignment.snoozed",
+      )?.id as string;
+      expect(event).toBeDefined();
+      expect(await visibleIds("events", lee().session)).toContain(event);
+      expect(await visibleIds("events", fx.B.system)).toContain(event);
+      // The Admin reads every case of B, the snoozed one too, but not whose snooze it is.
+      expect(await visibleIds("cases", fx.B.admin)).toContain(lee().asked.caseId);
+      expect(await visibleIds("events", fx.B.admin)).not.toContain(event);
+    });
+
     it("keeps a snooze its Member's own, on an assignment they read, and shows it to the System Actor", async () => {
       const { session, actorId, projectId, asked, other: kit } = lee();
       const snooze = (assignmentId: string, caseId: string, actor = actorId) => ({

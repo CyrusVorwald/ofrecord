@@ -19,7 +19,7 @@ import {
   replaceableDrops,
 } from "../notifications/index.ts";
 import { activeGrants } from "../permissions.ts";
-import { retitleCases } from "../records/display-name.ts";
+import { caseUpdated, retitleCases } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
@@ -268,8 +268,15 @@ export function assignmentEvents(
           reason: a.reason,
         }),
       ),
+    // Its subject is the Requirement's row; `assignment_ids` names the rows that closed and opened,
+    // so the delta can read each (ADR 0011).
     ...[...reassigned].map((id) =>
-      event("assignment.reassigned", input.rowIdOf(id) ?? input.caseId, { requirement_id: id }),
+      event("assignment.reassigned", input.rowIdOf(id) ?? input.caseId, {
+        requirement_id: id,
+        assignment_ids: [...done.closed, ...done.opened]
+          .filter((a) => a.requirementId === id)
+          .map((a) => a.id),
+      }),
     ),
   ];
 }
@@ -374,7 +381,7 @@ export async function repairProjections(
   const { tx } = ctx;
   const loaded = await loadCase({ tx, now: scope.now }, { caseId, forUpdate: true });
   // The stored title is a projection too: an Attribute archived since no longer titles the case.
-  await retitleCases(tx, loaded.row.record_id, sql`id = ${caseId}`);
+  const retitled = await retitleCases(tx, loaded.row.record_id, sql`id = ${caseId}`);
   const rowsAt = { ...scope, now: await repairInstant(tx, caseId, scope.now) };
   const { report, reconcile, evaluation } = await reportFor(tx, loaded, rowsAt.now);
   const statuses = report.requirement_statuses.filter((r) => r.row_id);
@@ -436,6 +443,20 @@ export async function repairProjections(
       ),
   });
   ctx.emit(assignmentEvents(report.assignments, reconcile).map((e) => ({ ...e, at: scope.now })));
+  // What the repair changed on the case's own row, so a client reads it again (ADR 0011).
+  const changed = [
+    ...(retitled.length ? (["title"] as const) : []),
+    ...(statuses.length ? (["requirements"] as const) : []),
+    ...(report.case.final_state ? (["final_state"] as const) : []),
+  ];
+  if (changed.length) {
+    ctx.emit(
+      caseUpdated([{ id: loaded.row.id, project_id: loaded.row.project_id }], changed).map((e) => ({
+        ...e,
+        at: scope.now,
+      })),
+    );
+  }
   return report;
 }
 
