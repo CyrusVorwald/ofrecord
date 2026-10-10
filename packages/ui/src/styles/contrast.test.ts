@@ -91,12 +91,14 @@ const pairs: Pair[] = [
   ...onTheirOwn,
   { on: "foreground", under: "card", min: TEXT },
   ...["background", "card"].map((under) => ({ on: "muted-foreground", under, min: TEXT })),
-  ...["destructive", "success", "warning"].flatMap((c) =>
+  ...["destructive", "success", "warning", "brand"].flatMap((c) =>
     ["background", "card"].map((under) => ({ on: c, under, min: TEXT })),
   ),
-  // shadcn's destructive badge sets the colour as text on its own tint; success and warning follow it.
-  // A selected row is muted, and its badges keep their tint over it.
-  ...["destructive", "success", "warning"].flatMap((c) =>
+  // The count of what waits on the reader stands in the brand on the sidebar.
+  { on: "brand", under: "sidebar", min: TEXT },
+  // shadcn's destructive badge sets the colour as text on its own tint; success, warning, and the
+  // brand follow it. A selected row is muted, and its badges keep their tint over it.
+  ...["destructive", "success", "warning", "brand"].flatMap((c) =>
     ["background", "card", "muted"].map((tint) => ({ on: c, under: c, min: TEXT, tint })),
   ),
   // A field's and an outlined button's edge at rest (`--input`), and focused (`--ring`).

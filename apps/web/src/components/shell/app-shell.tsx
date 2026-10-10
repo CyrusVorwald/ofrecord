@@ -26,7 +26,15 @@ import {
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
-import { ChevronsUpDownIcon, XIcon } from "lucide-react";
+import {
+  ChevronsUpDownIcon,
+  FileTextIcon,
+  InboxIcon,
+  ListIcon,
+  type LucideIcon,
+  SettingsIcon,
+  XIcon,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
@@ -72,6 +80,7 @@ export function AppShell({
   if (!file && openBeside) setOpenBeside(false);
   return (
     <SidebarProvider
+      className="md:h-svh"
       open={file ? openBeside : open}
       onOpenChange={(next) => (file ? setOpenBeside(next) : setOpen(next))}
     >
@@ -91,7 +100,7 @@ export function AppShell({
         >
           Skip to main content
         </a>
-        <Sidebar>
+        <Sidebar variant="inset">
           <SidebarHeader>
             <header className="flex items-center gap-2">
               <p className="min-w-0 flex-1 truncate px-2 pt-1 text-sm font-medium">
@@ -104,7 +113,9 @@ export function AppShell({
             <nav aria-label="Main">
               <MyWork waiting={waiting} />
               {project && <ProjectNav projects={projects} project={project} />}
-              {administers(session) && <NavItem to="/settings" label="Settings" />}
+              {administers(session) && (
+                <NavItem to="/settings" label="Settings" icon={SettingsIcon} />
+              )}
             </nav>
           </SidebarContent>
           <SidebarFooter>
@@ -115,7 +126,7 @@ export function AppShell({
         <SidebarInset
           id="main"
           tabIndex={-1}
-          className="outline-none md:h-svh md:min-h-0 md:overflow-hidden"
+          className="outline-none md:min-h-0 md:overflow-hidden md:border"
         >
           <SessionNotice />
           {children}
@@ -144,9 +155,9 @@ function CloseSheet() {
 /** What waits on the reader, with its count; quiet when nothing does. */
 function MyWork({ waiting }: { waiting: number | undefined }) {
   return (
-    <NavItem to="/work" label="My work">
+    <NavItem to="/work" label="My work" icon={InboxIcon}>
       {waiting !== undefined && waiting > 0 && (
-        <SidebarMenuBadge className="max-md:top-3!">
+        <SidebarMenuBadge className="text-brand max-md:top-3!">
           {waiting}
           <span className="sr-only"> waiting</span>
         </SidebarMenuBadge>
@@ -159,10 +170,12 @@ function MyWork({ waiting }: { waiting: number | undefined }) {
 function NavItem({
   to,
   label,
+  icon: Icon,
   children,
 }: {
   to: "/work" | "/settings";
   label: string;
+  icon: LucideIcon;
   children?: ReactNode;
 }) {
   const matchRoute = useMatchRoute();
@@ -187,6 +200,7 @@ function NavItem({
             onClick={() => setOpenMobile(false)}
             className="max-md:h-11"
           >
+            <Icon aria-hidden />
             {label}
           </SidebarMenuButton>
           {children}
@@ -226,6 +240,7 @@ function ProjectNav({ projects, project }: { projects: Project[]; project: Proje
             onClick={() => setOpenMobile(false)}
             className="max-md:h-11"
           >
+            <ListIcon aria-hidden />
             Cases
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -240,6 +255,7 @@ function ProjectNav({ projects, project }: { projects: Project[]; project: Proje
                 onClick={() => setOpenMobile(false)}
                 className="max-md:h-11"
               >
+                <FileTextIcon aria-hidden />
                 {o.plural_name}
               </SidebarMenuButton>
             </SidebarMenuItem>

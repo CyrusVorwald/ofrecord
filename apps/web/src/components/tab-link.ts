@@ -8,4 +8,4 @@ export const textLink =
 
 /** A list row drawn as a link: the cases, the assignments, the records. */
 export const rowLink =
-  "px-4 py-2.5 outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";
+  "px-4 py-2 outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset";

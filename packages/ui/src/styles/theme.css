@@ -23,6 +23,8 @@
   --color-success: var(--success);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning: var(--warning);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand: var(--brand);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
@@ -48,22 +50,27 @@
 }
 
 :root {
+  /* Neutrals lean toward the brand's hue, 268, at a chroma too small to read as a colour; white
+     cannot lean, so the page and its panels stay paper. */
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: oklch(0.2 0.014 268);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.2 0.014 268);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.545 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.2 0.014 268);
+  --primary: oklch(0.24 0.016 268);
+  --primary-foreground: oklch(0.985 0.003 268);
+  --secondary: oklch(0.97 0.004 268);
+  --secondary-foreground: oklch(0.24 0.016 268);
+  --muted: oklch(0.97 0.004 268);
+  --muted-foreground: oklch(0.53 0.014 268);
+  --accent: oklch(0.955 0.007 268);
+  --accent-foreground: oklch(0.24 0.016 268);
+  /* The one accent, indigo: what waits on the reader. shadcn's --accent above is the neutral hover fill. */
+  --brand: oklch(0.51 0.2 268);
+  --brand-foreground: oklch(0.985 0.003 268);
   --destructive: oklch(0.53 0.21 27.325);
-  --overlay: oklch(0 0 0 / 10%);
+  --overlay: oklch(0.2 0.02 268 / 12%);
   /* A PDF page is paper in both modes, so these are defined once, here; highlights are multiplied
      onto it, so its text stays dark. */
   --pdf-page: oklch(1 0 0);
@@ -72,54 +79,58 @@
   --pdf-search-match-active: oklch(0.82 0.15 65);
   --pdf-search-match-outline: oklch(0.45 0.13 50);
   --success: oklch(0.495 0.13 150);
-  --success-foreground: oklch(0.985 0 0);
+  --success-foreground: oklch(0.985 0.003 268);
   --warning: oklch(0.52 0.12 60);
-  --warning-foreground: oklch(0.985 0 0);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.66 0 0);
-  --ring: oklch(0.556 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.65 0 0);
+  --warning-foreground: oklch(0.985 0.003 268);
+  --border: oklch(0.92 0.006 268);
+  --input: oklch(0.66 0.012 268);
+  --ring: oklch(0.56 0.16 268);
+  --radius: 0.5rem;
+  /* The frame around the page: a tinted surface, so the page reads as a raised panel. */
+  --sidebar: oklch(0.97 0.006 268);
+  --sidebar-foreground: oklch(0.2 0.014 268);
+  --sidebar-primary: oklch(0.24 0.016 268);
+  --sidebar-primary-foreground: oklch(0.985 0.003 268);
+  --sidebar-accent: oklch(0.935 0.01 268);
+  --sidebar-accent-foreground: oklch(0.2 0.014 268);
+  --sidebar-border: oklch(0.91 0.008 268);
+  --sidebar-ring: oklch(0.56 0.16 268);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: oklch(0.17 0.008 268);
+  --foreground: oklch(0.96 0.004 268);
+  --card: oklch(0.205 0.009 268);
+  --card-foreground: oklch(0.96 0.004 268);
+  --popover: oklch(0.215 0.01 268);
+  --popover-foreground: oklch(0.96 0.004 268);
+  --primary: oklch(0.93 0.006 268);
+  --primary-foreground: oklch(0.2 0.012 268);
+  --secondary: oklch(0.26 0.01 268);
+  --secondary-foreground: oklch(0.96 0.004 268);
+  --muted: oklch(0.255 0.01 268);
+  --muted-foreground: oklch(0.71 0.012 268);
+  --accent: oklch(0.27 0.011 268);
+  --accent-foreground: oklch(0.96 0.004 268);
+  --brand: oklch(0.72 0.15 268);
+  --brand-foreground: oklch(0.17 0.02 268);
   --destructive: oklch(0.704 0.191 22.216);
+  --overlay: oklch(0 0 0 / 40%);
   --success: oklch(0.725 0.15 150);
-  --success-foreground: oklch(0.145 0 0);
+  --success-foreground: oklch(0.17 0.008 268);
   --warning: oklch(0.8 0.15 75);
-  --warning-foreground: oklch(0.145 0 0);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 40%);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --warning-foreground: oklch(0.17 0.008 268);
+  --border: oklch(0.27 0.01 268);
+  --input: oklch(0.52 0.014 268);
+  --ring: oklch(0.68 0.14 268);
+  --sidebar: oklch(0.145 0.007 268);
+  --sidebar-foreground: oklch(0.93 0.005 268);
+  --sidebar-primary: oklch(0.72 0.15 268);
+  --sidebar-primary-foreground: oklch(0.17 0.02 268);
+  --sidebar-accent: oklch(0.23 0.01 268);
+  --sidebar-accent-foreground: oklch(0.96 0.004 268);
+  --sidebar-border: oklch(0.24 0.01 268);
+  --sidebar-ring: oklch(0.68 0.14 268);
 }
 
 @layer base {

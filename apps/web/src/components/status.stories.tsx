@@ -8,9 +8,12 @@ const meta = { title: "Status" } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Each colour means one thing; a quiet status is plain muted text, never a badge. */
+/**
+ * Each colour means one thing. A status is a glyph beside its name in plain text, never a badge;
+ * only what waits on the reader stands out, in the brand.
+ */
 const tone = (label: HTMLElement) =>
-  label.dataset.slot === "badge" ? label.dataset.variant : "quiet";
+  label.dataset.slot === "badge" ? `badge ${label.dataset.variant}` : label.dataset.tone;
 
 /** Every requirement status, by its label and its one tone. */
 export const RequirementStatuses: Story = {
@@ -32,13 +35,13 @@ export const RequirementStatuses: Story = {
     await expect(shown).toEqual([
       ["Not applicable", "quiet"],
       ["Blocked", "quiet"],
-      ["Open", "secondary"],
+      ["Open", "neutral"],
       ["Satisfied", "success"],
-      ["Waived", "secondary"],
+      ["Waived", "neutral"],
       ["Vetoed", "destructive"],
       ["Needs reconfirmation", "warning"],
       ["No longer applies", "quiet"],
-      ["Ended", "secondary"],
+      ["Ended", "neutral"],
     ]);
   },
 };
@@ -67,12 +70,12 @@ export const CaseStates: Story = {
       return [label.textContent, tone(label)];
     });
     await expect(shown).toEqual([
-      ["Active", "secondary"],
+      ["Active", "neutral"],
       ["Approved", "success"],
-      ["Closed", "secondary"],
+      ["Closed", "neutral"],
       ["Rejected", "destructive"],
       ["Overdue", "warning"],
-      ["Waiting on you", "default"],
+      ["Waiting on you", "badge brand"],
     ]);
   },
 };

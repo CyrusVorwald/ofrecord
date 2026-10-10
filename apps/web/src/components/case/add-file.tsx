@@ -222,7 +222,7 @@ export function AddFile({
         <CommandButton
           id={CHOOSE_FILE}
           type={file ? "submit" : "button"}
-          variant={leads ? "default" : "outline"}
+          variant={leads ? "brand" : "outline"}
           pending={flow.adding}
           disabled={uploading}
           aria-describedby={

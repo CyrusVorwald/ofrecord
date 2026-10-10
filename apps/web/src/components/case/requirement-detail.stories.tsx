@@ -236,7 +236,7 @@ export const WhileDocumentsAreMissing: Story = {
     await expect(canvas.getByText(missing)).toBeVisible();
     await expect(canvas.queryByText("Still needed")).toBeNull();
     const add = canvas.getByRole("button", { name: "Choose file" });
-    await expect(add).toHaveAttribute("data-variant", "default");
+    await expect(add).toHaveAttribute("data-variant", "brand");
     const submit = canvas.getByRole("button", { name: "Submit" });
     await expect(submit).toHaveAttribute("data-variant", "outline");
     const facts = canvas.getByText("Sentinel the case's facts.");
@@ -259,7 +259,7 @@ export const OnceNothingIsMissing: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("button", { name: "Submit" })).toHaveAttribute(
       "data-variant",
-      "default",
+      "brand",
     );
     await expect(canvas.getByRole("button", { name: "Choose file" })).toHaveAttribute(
       "data-variant",

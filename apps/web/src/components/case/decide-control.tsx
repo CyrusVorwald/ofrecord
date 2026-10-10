@@ -76,6 +76,7 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
   if (!turn || open || (bar && search.file)) return null;
   const button = (
     <Button
+      variant="brand"
       touch
       className={bar ? "w-full" : "max-md:hidden"}
       onClick={() => void takeTurn(navigate, turn)}

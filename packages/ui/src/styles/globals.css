@@ -12,3 +12,10 @@
 @utility pb-safe {
   padding-bottom: max(--spacing(2), env(safe-area-inset-bottom));
 }
+
+/* The app reads at 14 px; a heading, a lead sentence, or a figure steps up from it by name. */
+@layer base {
+  body {
+    @apply text-sm antialiased;
+  }
+}

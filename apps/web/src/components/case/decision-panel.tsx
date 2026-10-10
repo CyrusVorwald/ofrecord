@@ -144,7 +144,7 @@ export function DecisionPanel({
     <CommandButton
       key={o.name}
       variant={
-        o === primary && !fileLeads ? "default" : o.effect === "rejects" ? "destructive" : "outline"
+        o === primary && !fileLeads ? "brand" : o.effect === "rejects" ? "destructive" : "outline"
       }
       pending={chosen === o.name && command.isPending}
       disabled={command.isPending}

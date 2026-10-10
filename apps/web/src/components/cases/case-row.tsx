@@ -43,7 +43,7 @@ export function CaseRow({
           <span
             role="img"
             aria-label="Unread comments"
-            className="absolute top-1/2 -left-3 size-2 -translate-y-1/2 rounded-full bg-primary"
+            className="absolute top-1/2 -left-3 size-2 -translate-y-1/2 rounded-full bg-brand"
           />
         )}
         Case {row.number}

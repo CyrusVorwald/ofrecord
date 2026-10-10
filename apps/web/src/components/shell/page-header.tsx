@@ -183,7 +183,7 @@ export const PageHeading = ({ id, children }: { id: string | undefined; children
   <h1
     id={id}
     tabIndex={-1}
-    className="min-w-0 text-xl font-semibold tracking-tight break-words outline-none"
+    className="min-w-0 text-lg font-semibold tracking-tight break-words outline-none"
   >
     {children}
   </h1>

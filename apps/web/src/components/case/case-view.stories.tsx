@@ -695,7 +695,7 @@ export const EndedAsApproved: Story = {
   args: { detail: ended("approved", "Sentinel this case ended as approved.") },
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText("Sentinel this case ended as approved.")).toHaveLength(1);
-    await expect(canvas.getAllByText("Approved", { selector: "[data-slot=badge]" })).toHaveLength(
+    await expect(canvas.getAllByText("Approved", { selector: "[data-tone=success]" })).toHaveLength(
       2,
     );
     await expect(canvas.queryByRole("heading", { name: "Where it stands" })).toBeNull();

@@ -89,13 +89,13 @@ export const packageFooterHtml = (packageHash: string): string =>
 const STYLE = `
 :root {
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.545 0 0);
-  --border: oklch(0.922 0 0);
-  --primary: oklch(0.205 0 0);
+  --foreground: oklch(0.2 0.014 268);
+  --muted: oklch(0.97 0.004 268);
+  --muted-foreground: oklch(0.53 0.014 268);
+  --border: oklch(0.92 0.006 268);
+  --primary: oklch(0.24 0.016 268);
   --destructive: oklch(0.53 0.21 27.325);
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --font-sans: ${FONT};
 }
 * { box-sizing: border-box; }

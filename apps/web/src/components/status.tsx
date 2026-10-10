@@ -1,47 +1,99 @@
 import type { FinalState, RequirementStatus } from "@ofrecord/schemas";
 import { Badge } from "@ofrecord/ui/components/badge";
+import { cn } from "@ofrecord/ui/lib/utils";
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleDotIcon,
+  CircleIcon,
+  CircleSlashIcon,
+  CircleXIcon,
+  ClockAlertIcon,
+  type LucideIcon,
+  MinusIcon,
+} from "lucide-react";
 import { caseStateLabels, requirementStatusLabels } from "@/lib/format";
 
-// Each colour means one thing: amber overdue or to reconfirm, red vetoed or rejected, green done.
+// Each colour means one thing: amber overdue or to reconfirm, red vetoed or rejected, green done,
+// neutral open or ended, quiet what does not apply, and the brand what waits on the reader.
 
-type Tone = "secondary" | "success" | "warning" | "destructive" | "quiet";
+type Tone = "neutral" | "success" | "warning" | "destructive" | "quiet";
 
-const requirementTones: Record<RequirementStatus, Tone> = {
-  open: "secondary",
-  waived: "secondary",
-  ended: "secondary",
-  satisfied: "success",
-  needs_reconfirmation: "warning",
-  vetoed: "destructive",
-  blocked: "quiet",
-  not_applicable: "quiet",
-  withdrawn: "quiet",
+/** A status's glyph and the one colour it is drawn in; its name beside it is plain text. */
+interface Mark {
+  tone: Tone;
+  glyph: LucideIcon;
+  /** A neutral mark that is settled rather than in progress is drawn muted. */
+  settled?: boolean;
+}
+
+const requirementMarks: Record<RequirementStatus, Mark> = {
+  open: { tone: "neutral", glyph: CircleDotIcon },
+  waived: { tone: "neutral", glyph: CircleIcon, settled: true },
+  ended: { tone: "neutral", glyph: CircleIcon, settled: true },
+  satisfied: { tone: "success", glyph: CircleCheckIcon },
+  needs_reconfirmation: { tone: "warning", glyph: CircleAlertIcon },
+  vetoed: { tone: "destructive", glyph: CircleXIcon },
+  blocked: { tone: "quiet", glyph: CircleSlashIcon },
+  not_applicable: { tone: "quiet", glyph: MinusIcon },
+  withdrawn: { tone: "quiet", glyph: MinusIcon },
 };
 
-const caseTones: Record<FinalState | "active", Tone> = {
-  active: "secondary",
-  closed: "secondary",
-  approved: "success",
-  rejected: "destructive",
+const caseMarks: Record<FinalState | "active", Mark> = {
+  active: { tone: "neutral", glyph: CircleDotIcon },
+  closed: { tone: "neutral", glyph: CircleIcon, settled: true },
+  approved: { tone: "success", glyph: CircleCheckIcon },
+  rejected: { tone: "destructive", glyph: CircleXIcon },
 };
 
-function Status({ tone, label }: { tone: Tone; label: string }) {
-  return tone === "quiet" ? (
-    <span className="text-xs whitespace-nowrap text-muted-foreground">{label}</span>
-  ) : (
-    <Badge variant={tone}>{label}</Badge>
+const glyphColours: Record<Tone, string> = {
+  neutral: "text-foreground",
+  success: "text-success",
+  warning: "text-warning",
+  destructive: "text-destructive",
+  quiet: "text-muted-foreground",
+};
+
+function Status({ mark, label }: { mark: Mark; label: string }) {
+  const Glyph = mark.glyph;
+  const muted = mark.tone === "quiet" || mark.settled;
+  return (
+    <span
+      data-tone={mark.tone}
+      className={cn(
+        "inline-flex items-baseline gap-1.5 whitespace-nowrap",
+        muted && "text-muted-foreground",
+      )}
+    >
+      <Glyph
+        aria-hidden
+        className={cn(
+          "size-3.5 shrink-0 self-center",
+          muted ? "text-muted-foreground" : glyphColours[mark.tone],
+        )}
+      />
+      {label}
+    </span>
   );
 }
 
 export const RequirementStatusBadge = ({ status }: { status: RequirementStatus }) => (
-  <Status tone={requirementTones[status]} label={requirementStatusLabels[status]} />
+  <Status mark={requirementMarks[status]} label={requirementStatusLabels[status]} />
 );
 
 export const CaseStateBadge = ({ state }: { state: FinalState | null }) => (
-  <Status tone={caseTones[state ?? "active"]} label={caseStateLabels[state ?? "active"]} />
+  <Status mark={caseMarks[state ?? "active"]} label={caseStateLabels[state ?? "active"]} />
 );
 
-export const Overdue = () => <Badge variant="warning">Overdue</Badge>;
+export const Overdue = () => (
+  <span
+    data-tone="warning"
+    className="inline-flex items-baseline gap-1 font-medium whitespace-nowrap text-warning"
+  >
+    <ClockAlertIcon aria-hidden className="size-3.5 shrink-0 self-center" />
+    Overdue
+  </span>
+);
 
 /** The one accent: what is waiting on the reader. */
-export const WaitingOnYou = () => <Badge>Waiting on you</Badge>;
+export const WaitingOnYou = () => <Badge variant="brand">Waiting on you</Badge>;
