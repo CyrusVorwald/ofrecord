@@ -244,6 +244,39 @@ describe("an undoable write", () => {
     unmount();
   });
 
+  it("says Undone with what it undid once the undo is done, as Linear does", async () => {
+    const { result, unmount } = snooze();
+    await act(() =>
+      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
+    );
+    await act(async () => {
+      undoLatest();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Undone"));
+    expect(document.body.textContent).toContain("Snoozed Case 7 until tomorrow, 09:00.");
+    unmount();
+  });
+
+  it("says nothing more when the undo is refused but why", async () => {
+    const { result, unmount } = snooze();
+    await act(() =>
+      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
+    );
+    fetch.mockImplementationOnce(async () =>
+      json(403, {
+        error: { code: "not_permitted", message: "You may not unsnooze it.", request_id: null },
+      }),
+    );
+    await act(async () => {
+      undoLatest();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await vi.waitFor(() => expect(document.body.textContent).toContain("You may not unsnooze it."));
+    expect(document.body.textContent).not.toContain("Undone");
+    unmount();
+  });
+
   it("is undone by Ctrl or Cmd with Z from the page, and only while its toast is open", async () => {
     const { result, unmount } = snooze();
     expect(pressUndoKey().defaultPrevented).toBe(false);

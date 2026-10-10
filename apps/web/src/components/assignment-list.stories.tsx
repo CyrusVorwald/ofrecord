@@ -10,6 +10,7 @@ import {
   inPalette,
   never,
   openPalette,
+  paletteOptions,
   people,
   posted,
   projectsQuery,
@@ -243,8 +244,9 @@ export const TakeWithT: Story = {
 };
 
 /**
- * The palette offers "Take Case 34" and "Release Case 35" with their keys; each puts focus on the
- * row's owner control, where the menu or the key sends, and sends nothing itself.
+ * The palette leads with the current row's actions under its case, as Linear's Cmd-K leads with
+ * the focused issue's: Take with its key among them, which sends as t does. No row's Take is listed
+ * while no row is current.
  */
 export const TakeFromThePalette: Story = {
   name: "Take from the palette",
@@ -254,18 +256,20 @@ export const TakeFromThePalette: Story = {
   beforeEach: answered,
   play: async ({ canvas, userEvent }) => {
     await openPalette(userEvent);
-    const options = () => screen.getAllByRole("option").map((o) => o.textContent);
-    await waitFor(() =>
-      expect(options().filter((o) => /^(Take|Release)/.test(o ?? ""))).toEqual([
-        "Take Case 34Sentinel case title 34T",
-        `Release Case 35Sentinel case title 35${claimKeys.release.display}`,
-      ]),
-    );
-    await userEvent.click(screen.getByRole("option", { name: /^Take Case 34/ }));
-    await waitFor(() => expect(canvas.getByRole("button", { name: pool })).toHaveFocus());
+    await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(0));
+    await expect(paletteOptions().filter((o) => /^(Take|Release)/.test(o ?? ""))).toEqual([]);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.keyboard("j");
     await expect(canvas.getAllByRole("link")[0]).toHaveAttribute("data-active");
+    await openPalette(userEvent);
+    const first = (await screen.findAllByRole("group"))[0] as HTMLElement;
+    await expect(first).toHaveAccessibleName("Case 34");
+    const take = within(first).getByRole("option", { name: /^Take/ });
+    await expect(take).toHaveTextContent(claimKeys.take.display);
+    await expect(paletteOptions().filter((o) => /^Take/.test(o ?? ""))).toEqual(["Take"]);
     await expect(posted).toEqual([]);
-    await userEvent.keyboard("t");
+    await userEvent.click(take);
     await waitFor(() => expect(posted).toHaveLength(1));
   },
 };

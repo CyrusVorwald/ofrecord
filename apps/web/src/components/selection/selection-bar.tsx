@@ -5,19 +5,21 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Kbd } from "@ofrecord/ui/components/kbd";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { XIcon } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import type { Action } from "@/lib/actions";
 
-/** A choice a bar action's menu offers, as Snooze offers its times. */
+/** A choice a bar action's menu offers, as Snooze offers its times; `separated` after a line. */
 interface BarChoice {
   id: string;
   label: string;
   hint?: string;
+  separated?: boolean;
   run: () => void;
 }
 
@@ -28,15 +30,15 @@ export type BarAction = Action & { choices?: { label: string; items: BarChoice[]
 export const barAction = (
   action: Pick<BarAction, "id" | "label" | "run"> & Partial<BarAction>,
 ): BarAction => ({
-  scope: "page",
+  scope: "selection",
   kind: "soft",
   rank: 2,
   group: "Selected rows",
   ...action,
 });
 
-/** The bar's id, so an action's key can put focus on its control. */
-const barControlId = (id: string) => `selection-${id}`;
+/** The id of an action's control in the bar, which its key puts focus on and a form opens beside. */
+export const barControlId = (id: string) => `selection-${id}`;
 
 /**
  * The rows selected and what may be done to all of them, held at the bottom centre of the screen
@@ -60,7 +62,16 @@ export function SelectionBar({
   onClear: () => void;
 }) {
   const id = useId();
-  if (count === 0) return null;
+  // While the bar is held, the toasts sit above it, so neither covers the other (`Toaster`).
+  const shown = count > 0;
+  useEffect(() => {
+    if (!shown) return;
+    document.documentElement.dataset.rowsSelected = "";
+    return () => {
+      delete document.documentElement.dataset.rowsSelected;
+    };
+  }, [shown]);
+  if (!shown) return null;
   return (
     <>
       {/* Room at the list's end, so the bar never covers its last rows. */}
@@ -198,7 +209,8 @@ function ChoiceAction({
       <DropdownMenuContent side="top" align="center" className="min-w-56">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{action.choices?.label}</DropdownMenuLabel>
-          {action.choices?.items.map((choice) => (
+          {action.choices?.items.map((choice) => [
+            choice.separated && <DropdownMenuSeparator key={`${choice.id}-line`} />,
             <DropdownMenuItem key={choice.id} onClick={choice.run} className="max-md:min-h-11">
               {choice.label}
               {choice.hint && (
@@ -206,8 +218,8 @@ function ChoiceAction({
                   {choice.hint}
                 </span>
               )}
-            </DropdownMenuItem>
-          ))}
+            </DropdownMenuItem>,
+          ])}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

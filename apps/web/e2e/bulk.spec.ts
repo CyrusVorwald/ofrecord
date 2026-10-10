@@ -91,6 +91,36 @@ test("three rows selected with x are snoozed together, and Undo brings them back
   for (const row of rows) await expect(row).toBeVisible();
 });
 
+test("rows taken stay selected, as Linear's do, so Release can follow on the same rows", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  const { cases } = await threeAtApproval({ person, signedIn, origin });
+  await onlyWorkOn(
+    page,
+    cases.map((c) => c.caseId),
+  );
+  await page.goto("/work");
+  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
+  for (const row of rows) await expect(row).toBeVisible();
+  await select(page, rows);
+  await bar(page).getByRole("button", { name: /^Take/ }).click();
+  await expect(toast(page, "Took 3 cases.")).toBeVisible();
+  // Each row's assignment is new once taken; the selection holds the rows by what waits.
+  await expect(page.getByRole("button", { name: "Taken by you" })).toHaveCount(3);
+  await expect(bar(page)).toContainText("3 selected");
+  for (const row of rows) await expect(checkboxOf(row)).toBeChecked();
+  await bar(page)
+    .getByRole("button", { name: /^Release/ })
+    .click();
+  await expect(toast(page, "Released 3 cases.")).toBeVisible();
+  await expect(bar(page)).toContainText("3 selected");
+  await bar(page).getByRole("button", { name: "Clear the selection" }).click();
+  await expect(bar(page)).toHaveCount(0);
+});
+
 test("Decide on 3 shows each confirmation, approves each case, and all three leave My work", async ({
   page,
   person,

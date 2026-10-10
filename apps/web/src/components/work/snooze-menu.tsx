@@ -12,13 +12,13 @@ import { Popover, PopoverContent } from "@ofrecord/ui/components/popover";
 import { Spinner } from "@ofrecord/ui/components/spinner";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { AlarmClockIcon } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useId, useRef, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { TextField } from "@/components/fields";
 import { type Action, bind } from "@/lib/actions";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
-import { firstPickable, formatSnoozeTime, pickedDay, snoozePresets } from "@/lib/snooze";
+import { dayOf, firstPickable, formatSnoozeTime, pickedTime, snoozePresets } from "@/lib/snooze";
 
 /** The keys that snooze and unsnooze: h on My work's current row, Shift with H on a snoozed one. */
 export const snoozeKeys = { snooze: bind("h"), unsnooze: bind("H", { shift: true }) } as const;
@@ -39,9 +39,9 @@ export const snoozeAction = (element: () => HTMLElement | null, open: () => void
 });
 
 /**
- * A row's snooze control: a 24 px clock (44 px on a phone) whose menu offers later today,
- * tomorrow, and next week, each with the time it ends by the reader's clock, and Pick a date,
- * which opens a date field beside it; a choice sends at once. h opens it on the list's current row
+ * A row's snooze control: a 24 px clock (44 px on a phone) whose menu offers in an hour, later
+ * today, tomorrow, and next week, each with the time it ends by the reader's clock, and Pick a
+ * date, which opens a day and a time beside it; a choice sends at once. h opens it on the list's current row
  * (`open`). An overdue row says why it cannot be snoozed instead (principle 2).
  */
 export function SnoozeMenu({
@@ -130,31 +130,55 @@ export function SnoozeMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Popover open={picking} onOpenChange={setPicking}>
-        <PopoverContent anchor={anchor} align="end" aria-label="Pick a date" className="w-64">
-          <PickDay
-            min={firstPickable(now)}
-            onPick={(at) => {
-              setPicking(false);
-              onSnooze(at);
-            }}
-          />
-        </PopoverContent>
-      </Popover>
+      <PickWhen
+        anchor={anchor}
+        open={picking}
+        onOpenChange={setPicking}
+        onPick={(at) => {
+          setPicking(false);
+          onSnooze(at);
+        }}
+      />
     </>
   );
 }
 
-/** A day to snooze until, from tomorrow, ending at 9:00 that day by the reader's clock. */
-function PickDay({ min, onPick }: { min: string; onPick: (at: Date) => void }) {
+/**
+ * Pick a date: a day and a time to snooze until, typed or chosen, beside `anchor` (a row's clock,
+ * or the bar's Snooze for the rows selected), as Linear's
+ * Remind me takes a time typed. It starts on tomorrow at 09:00 by the reader's clock; a time gone
+ * is refused in the field, and nothing is sent.
+ */
+export function PickWhen({
+  anchor,
+  open,
+  onOpenChange,
+  onPick,
+}: {
+  anchor: RefObject<HTMLElement | null> | (() => HTMLElement | null);
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (at: Date) => void;
+}) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverContent anchor={anchor} align="end" aria-label="Pick a date" className="w-64">
+        {open && <PickForm onPick={onPick} />}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function PickForm({ onPick }: { onPick: (at: Date) => void }) {
   const id = useId();
+  const [now] = useState(() => new Date());
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const value = String(new FormData(event.currentTarget).get("day") ?? "");
-    const at = value >= min ? pickedDay(value) : undefined;
-    if (at) onPick(at);
-    else setProblem("Choose a day from tomorrow.");
+    const form = new FormData(event.currentTarget);
+    const at = pickedTime(String(form.get("day") ?? ""), String(form.get("time") ?? ""));
+    if (at && at.getTime() > Date.now()) onPick(at);
+    else setProblem("Choose a time still to come.");
   };
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-3">
@@ -163,11 +187,19 @@ function PickDay({ min, onPick }: { min: string; onPick: (at: Date) => void }) {
         name="day"
         label="Snooze until"
         type="date"
-        min={min}
-        defaultValue={min}
-        description="It comes back at 09:00 that day."
+        min={dayOf(now)}
+        defaultValue={firstPickable(now)}
         problem={problem}
         autoFocus
+      />
+      <TextField
+        id={`${id}-time`}
+        name="time"
+        label="At"
+        type="time"
+        defaultValue="09:00"
+        description="By your clock."
+        problem={undefined}
       />
       <Button type="submit" size="sm" touch className="self-start">
         Snooze

@@ -17,6 +17,11 @@ export interface ListNavigationOptions {
    * test, only the rows it passes.
    */
   selectable?: boolean | ((id: string) => boolean);
+  /**
+   * What the selection holds a row by, where its id may change while it stays the same row, as an
+   * assignment's does once taken; by its id when not given.
+   */
+  selectionKey?: ((id: string) => string) | undefined;
 }
 
 /** The rows selected beside the cursor, and the ways to change them. */
@@ -48,18 +53,24 @@ export function useListNavigation(
   ids: string[],
   onOpen?: (id: string) => void,
   loading = false,
-  { primary = false, onMove, at, selectable: canSelect = false }: ListNavigationOptions = {},
+  {
+    primary = false,
+    onMove,
+    at,
+    selectable: canSelect = false,
+    selectionKey: keyOf = (id) => id,
+  }: ListNavigationOptions = {},
 ) {
   const selectable = canSelect !== false;
-  // The rows that may be selected, in the order shown.
+  // The rows that may be selected, in the order shown, by what the selection holds them by.
   const selectableIds = typeof canSelect === "function" ? ids.filter(canSelect) : ids;
+  const order = selectableIds.map(keyOf);
   const [active, setActive] = useState<string | undefined>(undefined);
   const [chosen, setPicked] = useState<Picked>(nonePicked);
-  // The rows that left the list leave the selection, as the cursor leaves a row that went.
-  const picked = prune(chosen, selectableIds);
-  useLayoutEffect(() => {
-    if (picked !== chosen) setPicked(picked);
-  });
+  // The rows not in the list are not selected, as the cursor leaves a row that went; a row gone a
+  // moment, as a taken row is between its old assignment and its new one, is selected again.
+  const picked = prune(chosen, order);
+  const pickedIds = new Set(selectableIds.filter((id) => picked.ids.has(keyOf(id))));
   const [engaged, setEngaged] = useState(false);
   const items = useRef(new Map<string, HTMLElement>());
   const before = useRef(ids);
@@ -117,26 +128,26 @@ export function useListNavigation(
   const extendTo = (next: string | undefined) => {
     if (current === undefined) return;
     const to = next ?? current;
-    setPicked(extend(picked, selectableIds, current, to));
+    setPicked(extend(picked, order, keyOf(current), keyOf(to)));
     move(to);
   };
   const selection: RowSelection = {
-    ids: picked.ids,
+    ids: pickedIds,
     toggle: (id, range = false) =>
       setPicked(
         range && current !== undefined
-          ? extend(picked, selectableIds, current, id)
+          ? extend(picked, order, keyOf(current), keyOf(id))
           : selectableIds.includes(id)
-            ? toggle(picked, id)
+            ? toggle(picked, keyOf(id))
             : picked,
       ),
     // From the anchor, else the cursor's row, to the row it moves to, as Linear's Shift with ↓.
     extend: (to) => {
       if (current !== undefined) extendTo(ids[stepTo(to, ids.indexOf(current), ids.length)]);
     },
-    all: () => setPicked(pickAll(selectableIds)),
+    all: () => setPicked(pickAll(order)),
     clear: () => setPicked(nonePicked),
-    only: (kept) => setPicked(pickOnly(kept)),
+    only: (kept) => setPicked(pickOnly([...kept].map(keyOf))),
   };
   const openActive = () => {
     if (current === undefined) return;
@@ -158,7 +169,7 @@ export function useListNavigation(
                   extend: selection.extend,
                   all: selection.all,
                   clear: selection.clear,
-                  count: picked.ids.size,
+                  count: pickedIds.size,
                 },
               }
             : {}),

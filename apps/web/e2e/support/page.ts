@@ -102,7 +102,7 @@ export const toast = (page: Page, title: string | RegExp) =>
   page.getByRole("region", { name: "Notifications" }).getByRole("dialog", { name: title });
 
 /**
- * Closes a toast at once, as its five seconds would: a held write is sent now. Its Dismiss is read
+ * Closes a toast at once, as its eight seconds would: a held write is sent now. Its Dismiss is read
  * only once the toast has focus or is hovered, so it is found by its slot.
  */
 export const dismiss = async (shown: Locator) => {

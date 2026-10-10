@@ -1,5 +1,6 @@
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { axe, openPalette, phone } from "./support/page.ts";
+import { inboxRow } from "./support/work.ts";
 
 // The command palette against the running app: opened with Ctrl or Cmd with K on a desktop and
 // by the page header's control on a phone, it finds a case by its title, goes where its items say,
@@ -54,13 +55,23 @@ test("leaves out the page already shown and marks the view in force", async ({
   await expect(
     page.getByRole("option", { name: new RegExp(`^Northwind ${atApproval.run}`) }),
   ).toBeVisible();
-  // The approval is a pool the approver may take: its item puts focus on the row's owner control.
-  const take = page.getByRole("option", {
-    name: new RegExp(`^Take Case ${atApproval.caseNumber} `),
-  });
-  await expect(take).toContainText(atApproval.run);
-  await take.click();
-  await expect(page.getByRole("button", { name: "Anyone with the Approver role" })).toBeFocused();
+  // No row is current, so no row's Take is offered (Linear lists the focused issue's alone).
+  await expect(page.getByRole("option", { name: /^Take/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("combobox", { name: "Go to" })).toHaveCount(0);
+  if (!phone(page)) {
+    // With a row current, its actions lead under its case, Take among them, sent as t sends it.
+    await page.keyboard.press("j");
+    await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+    await openPalette(page);
+    const row = page.getByRole("group").first();
+    await expect(row).toHaveAccessibleName(`Case ${atApproval.caseNumber}`);
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes("/claim-assignment")),
+      row.getByRole("option", { name: /^Take/ }).click(),
+    ]);
+    await expect(page.getByRole("button", { name: "Taken by you" })).toBeVisible();
+  }
 
   await page.goto("/projects/purchasing/cases?view=active&final_state=active");
   await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();

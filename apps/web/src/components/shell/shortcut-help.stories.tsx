@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRouterState } from "@tanstack/react-router";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { type Action, bind, useActions } from "@/lib/actions";
+import { apple } from "@/lib/send-keys";
 import type { Project } from "@/lib/tables";
 import { PROJECT_ID } from "@/testing/stories";
 import { GlobalKeys } from "./shortcut-help";
@@ -116,5 +117,32 @@ export const GoToKeys: Story = {
     await userEvent.keyboard("gw");
     await new Promise((resolve) => setTimeout(resolve, 200));
     await expect(address).toHaveTextContent("/projects/purchasing/cases");
+  },
+};
+
+/**
+ * Ctrl or Cmd with "/" opens the help too, as Linear's does, with focus in its search field; what is
+ * typed keeps the lines whose words or keys hold it, and says so when none do.
+ */
+export const SearchShortcuts: Story = {
+  name: "Search shortcuts",
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Somewhere on the page" }).focus();
+    await userEvent.keyboard(apple ? "{Meta>}/{/Meta}" : "{Control>}/{/Control}");
+    const dialog = within(
+      (await screen.findByRole("dialog", { name: "Keyboard shortcuts" })) as HTMLElement,
+    );
+    const field = dialog.getByRole("searchbox", { name: "Search shortcuts" });
+    await waitFor(() => expect(field).toHaveFocus());
+    const labels = () =>
+      dialog.queryAllByRole("listitem").map((item) => item.firstElementChild?.textContent);
+    await expect(labels()).toContain("Take");
+    await userEvent.type(field, "row");
+    await waitFor(() => expect(labels()).toEqual(["Next row"]));
+    await userEvent.clear(field);
+    await userEvent.type(field, "zzz");
+    await expect(await dialog.findByText("No shortcuts match.")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(help()).toBeNull());
   },
 };

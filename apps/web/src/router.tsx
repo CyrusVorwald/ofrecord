@@ -1,5 +1,5 @@
 import { NONCE_HEADER } from "@ofrecord/schemas/http";
-import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryCache, type QueryClient } from "@tanstack/react-query";
 import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { createIsomorphicFn } from "@tanstack/react-start";
@@ -7,7 +7,9 @@ import { getRequestHeader } from "@tanstack/react-start/server";
 import { ErrorMessage } from "./components/error-message";
 import { PageLoading } from "./components/page-loading";
 import { retryTransient } from "./lib/api";
+import { noteArrival } from "./lib/back";
 import { focusArrival } from "./lib/focus";
+import { LoaderQueryClient } from "./lib/query-client";
 import { isSignedOut, loadFoundSignedOut, setSessionEnded, signInHere } from "./lib/session";
 import { routeTree } from "./routeTree.gen";
 
@@ -21,7 +23,7 @@ export function getRouter() {
   const signedOut = (error: unknown) => {
     if (isSignedOut(error)) setSessionEnded(true);
   };
-  const queryClient: QueryClient = new QueryClient({
+  const queryClient: QueryClient = new LoaderQueryClient({
     queryCache: new QueryCache({ onError: signedOut, onSuccess: () => setSessionEnded(false) }),
     mutationCache: new MutationCache({ onError: signedOut }),
     defaultOptions: {
@@ -43,9 +45,10 @@ export function getRouter() {
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
-    // A read that answers within 300 ms shows nothing; a slower one shows the loading bar for at
-    // least 500 ms, so it never flashes (Linear).
-    defaultPendingMs: 300,
+    // A read that answers within a second shows nothing, and the page left stays; a slower one shows
+    // the loading bar for at least 500 ms, so it never flashes (Linear; the parity audit measured
+    // most slow reads at about 870 ms, which a shorter wait made the bar flash on).
+    defaultPendingMs: 1000,
     defaultPendingMinMs: 500,
     defaultPendingComponent: PageLoading,
     defaultErrorComponent: ({ error }) => (
@@ -60,6 +63,7 @@ export function getRouter() {
   // Only a page's load sends the browser to sign in; from the second page on, focus never falls to
   // the page's body.
   router.subscribe("onResolved", ({ fromLocation, toLocation }) => {
+    noteArrival(fromLocation, toLocation);
     if (loadFoundSignedOut(router.state.matches)) window.location.assign(signInHere(queryClient));
     else if (fromLocation) focusArrival(fromLocation.pathname !== toLocation.pathname);
   });

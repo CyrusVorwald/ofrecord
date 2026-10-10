@@ -1,6 +1,6 @@
 import type { RequirementEvaluation } from "@ofrecord/schemas";
-import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { createFileRoute, Link, notFound, useNavigate, useRouter } from "@tanstack/react-router";
+import { type ReactNode, useMemo } from "react";
 import { CaseActions } from "@/components/case/case-actions";
 import { CaseNotFound } from "@/components/case/case-page-states";
 import { CaseView } from "@/components/case/case-view";
@@ -9,8 +9,11 @@ import { closedSearch, closeRequirement } from "@/components/case/requirement-de
 import { LoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
+import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
+import { stepsToList } from "@/lib/back";
 import { caseOptions, useCaseDetail, validateCaseSearch } from "@/lib/case";
+import { firstView } from "@/lib/case-list";
 import { processList, useProject } from "@/lib/tables";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
@@ -53,6 +56,7 @@ function CasePage() {
   const search = Route.useSearch();
   const detail = useCaseDetail(project.id, caseId);
   const requirement = detail.evaluation.requirements.find((r) => r.id === search.requirement);
+  useBackKey(project.slug);
   return (
     <Page
       number={detail.case.number}
@@ -66,6 +70,39 @@ function CasePage() {
     >
       <CaseView detail={detail} />
     </Page>
+  );
+}
+
+/**
+ * Escape, once nothing is open over the case, goes back to the list it was opened from, to the
+ * history entry the list was in, so its cursor is on the case's row again; opened by its address,
+ * to the Project's cases (Linear's "Back: Esc").
+ */
+function useBackKey(projectSlug: string) {
+  const router = useRouter();
+  useActions(
+    useMemo<Action[]>(
+      () => [
+        {
+          id: "back",
+          label: "Back to the list",
+          key: bind("Escape"),
+          rank: ESCAPE_RANK.back,
+          scope: "page",
+          kind: "navigate",
+          run: () => {
+            const steps = stepsToList(router.history.location.state);
+            if (steps !== undefined) return router.history.go(steps);
+            return router.navigate({
+              to: "/projects/$projectSlug/cases",
+              params: { projectSlug },
+              search: firstView,
+            });
+          },
+        },
+      ],
+      [router, projectSlug],
+    ),
   );
 }
 

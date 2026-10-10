@@ -282,13 +282,15 @@ export interface Undo {
 
 /**
  * Sends `revert` as an undo: a refusal is said where the Undo was pressed, the toast, as Linear
- * says one, since the control that made the change may be gone.
+ * says one, since the control that made the change may be gone, and answers `false`.
  */
 const runUndo = (revert: () => unknown) => async () => {
   try {
     await revert();
+    return true;
   } catch (error) {
     say(error instanceof Error ? error.message : "The change could not be undone.");
+    return false;
   }
 };
 
@@ -352,7 +354,7 @@ if (typeof window !== "undefined") {
 }
 
 /**
- * A soft write held for the toast's five seconds before it is sent (`hold`). What it changes shows
+ * A soft write held for the toast's eight seconds before it is sent (`hold`). What it changes shows
  * at once: in the store, by `store`, in one transaction that Undo rolls back and the send settles
  * once the store has the server's own change, or rolls back when refused; and by the caller from
  * `stateOf`. Undo drops it unsent; the toast closing any other way sends it, and the page unloading

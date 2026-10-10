@@ -8,10 +8,10 @@ import { apple } from "@/lib/send-keys";
 // decide puts focus on its control (product principle 4).
 
 /**
- * Where an action applies: anywhere in the app, to the page shown, to the list's current row, or to
- * the requirement open on the page.
+ * Where an action applies: anywhere in the app, to the page shown, to the list's current row, to
+ * the rows selected, or to the requirement open on the page.
  */
-export type ActionScope = "global" | "page" | "row" | "requirement";
+export type ActionScope = "global" | "page" | "row" | "selection" | "requirement";
 
 /**
  * What an action does: goes somewhere, puts focus on a control, makes a soft write, or sends a
@@ -226,6 +226,30 @@ const current = (element: HTMLElement | null) =>
 export const ofCurrentRow = (action: Action) =>
   action.scope !== "row" || !action.element || current(action.element());
 
+/**
+ * How near the reader each scope is, which orders the palette's groups: the rows selected, then the
+ * current row, then the requirement open, then the page and the app, as Linear's Cmd-K leads with
+ * the focused issue's actions.
+ */
+const NEARNESS: Record<ActionScope, number> = {
+  selection: 3,
+  row: 2,
+  requirement: 1,
+  page: 0,
+  global: 0,
+};
+
+/** Groups of actions, the nearest the reader first (`NEARNESS`), each kept in its order otherwise. */
+export function nearestFirst<T extends { items: readonly Pick<Action, "scope">[] }>(
+  groups: readonly T[],
+): T[] {
+  const near = (group: T) => Math.max(0, ...group.items.map((item) => NEARNESS[item.scope]));
+  return groups
+    .map((group, index) => ({ group, index, near: near(group) }))
+    .sort((a, b) => b.near - a.near || a.index - b.index)
+    .map(({ group }) => group);
+}
+
 /** Whether an action may act now: enabled, its control shown, and a row's on the current row. */
 function inForce(action: Action, shown: (element: HTMLElement | null) => boolean) {
   if (action.enabled === false) return false;
@@ -289,9 +313,17 @@ export function resolve(
 
 /**
  * The layers Escape closes, the topmost first: a menu and a dialog close themselves; then the
- * document open, the rows selected, the row chosen beside My work's list, and the requirement open.
+ * document open, the rows selected, the row chosen beside My work's list, and the requirement open;
+ * last, on a case with nothing open over it, back to the list it was opened from, as Linear's
+ * "Back: Esc".
  */
-export const ESCAPE_RANK = { document: 4, selected: 3, chosen: 2, requirement: 1 } as const;
+export const ESCAPE_RANK = {
+  document: 5,
+  selected: 4,
+  chosen: 3,
+  requirement: 2,
+  back: 1,
+} as const;
 
 let pending: Pending | undefined;
 

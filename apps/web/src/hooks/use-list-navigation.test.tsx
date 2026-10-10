@@ -205,6 +205,25 @@ describe("selecting rows beside the cursor", () => {
     expect(picked()).toEqual([]);
   });
 
+  it("holds a row by its key, through a new id and a moment out of the list", () => {
+    // An assignment's id is new once taken; the row is the same work item.
+    const key = (id: string) => id.replace(/-new$/, "");
+    const hook = renderHook(
+      ({ ids }: Props) =>
+        useListNavigation(ids, undefined, false, { selectable: true, selectionKey: key }),
+      { ids: ["a", "b", "c"] } as Props,
+    );
+    const picked = () => [...hook.result.current.selection.ids].sort();
+    act(() => hook.result.current.selection.toggle("a"));
+    act(() => hook.result.current.selection.toggle("b"));
+    hook.rerender({ ids: ["c"] });
+    expect(picked()).toEqual([]);
+    hook.rerender({ ids: ["a-new", "b-new", "c"] });
+    expect(picked()).toEqual(["a-new", "b-new"]);
+    act(() => hook.result.current.selection.only(["b-new"]));
+    expect(picked()).toEqual(["b-new"]);
+  });
+
   it("selects only the rows its test passes", () => {
     const { result, picked } = selectable(
       ["a", "b", "comments-c"],

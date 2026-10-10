@@ -1,7 +1,8 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@ofrecord/ui/components/dialog";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@ofrecord/ui/components/input-group";
 import { useNavigate } from "@tanstack/react-router";
-import { KeyboardIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { KeyboardIcon, SearchIcon } from "lucide-react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { KeyHint } from "@/components/key-hint";
 import {
   type Action,
@@ -17,6 +18,7 @@ import {
 import { firstView } from "@/lib/case-list";
 import { focusShown } from "@/lib/focus";
 import { openState } from "@/lib/open-state";
+import { apple } from "@/lib/send-keys";
 import type { Project } from "@/lib/tables";
 import { PALETTE_KEY } from "./command-palette";
 
@@ -27,6 +29,7 @@ const headings: Record<ActionScope, string> = {
   global: "Anywhere",
   page: "On this page",
   row: "On the current row",
+  selection: "On the rows selected",
   requirement: "On the open requirement",
 };
 
@@ -57,6 +60,32 @@ function helpSections(actions: Action[]): { heading: string; lines: HelpLine[] }
     .filter(([, lines]) => lines.size > 0)
     .map(([scope, lines]) => ({ heading: headings[scope], lines: [...lines.values()] }));
 }
+
+/**
+ * The lines of `sections` whose words or keys hold `typed`, however written; the sections left
+ * with none are left out.
+ */
+export function matchingLines(
+  sections: { heading: string; lines: HelpLine[] }[],
+  typed: string,
+): { heading: string; lines: HelpLine[] }[] {
+  const words = typed.trim().toLowerCase();
+  if (!words) return sections;
+  const matches = (line: HelpLine) =>
+    [line.label, ...line.keys.map((key) => keyParts(key).join(" "))].some((text) =>
+      text.toLowerCase().includes(words),
+    );
+  return sections
+    .map((section) => ({ ...section, lines: section.lines.filter(matches) }))
+    .filter((section) => section.lines.length > 0);
+}
+
+/** Ctrl or Cmd with "/", Linear's key for its shortcuts, beside "?". */
+const HELP_MOD_KEY = bind("/", {
+  mod: true,
+  display: apple ? "⌘/" : "Ctrl /",
+  aria: apple ? "Meta+/" : "Control+/",
+});
 
 /** Escape, which every menu and dialog hears for itself. */
 const closeLayer: Action = {
@@ -89,6 +118,14 @@ export function GlobalKeys({ project }: { project: Project | undefined }) {
           icon: KeyboardIcon,
           keywords: ["keys", "shortcuts", "help"],
           key: bind("?"),
+          scope: "global",
+          kind: "focus",
+          run: () => setOpen(true),
+        },
+        {
+          id: "help-mod",
+          label: "Keyboard shortcuts",
+          key: HELP_MOD_KEY,
           scope: "global",
           kind: "focus",
           run: () => setOpen(true),
@@ -134,30 +171,56 @@ export function GlobalKeys({ project }: { project: Project | undefined }) {
 }
 
 /**
- * The keys, in a dialog `?` opens from anywhere but a field, a dialog, or a menu (Linear's and
- * Gmail's); what it lists is read as it opens. Escape closes it and returns focus to where it was.
+ * The keys, in a dialog `?` or Ctrl or Cmd with "/" opens from anywhere but a field, a dialog, or a
+ * menu (Linear's and Gmail's); what it lists is read as it opens. Its search field takes focus and
+ * keeps the lines whose words or keys hold what is typed, as Linear's "Search shortcuts" does.
+ * Escape closes it and returns focus to where it was.
  */
 function ShortcutHelp() {
   const isOpen = help.useOpen();
+  const field = useRef<HTMLInputElement>(null);
   useEffect(() => () => setOpen(false), []);
   return (
     <Dialog open={isOpen} onOpenChange={setOpen}>
       {/* It scrolls whole where the keys overflow, its close control the stop that scrolls it. */}
-      <DialogContent className="flex max-h-160 flex-col gap-4 overflow-y-auto sm:max-w-lg max-md:max-h-dvh">
+      <DialogContent
+        initialFocus={field}
+        className="flex max-h-160 flex-col gap-4 overflow-y-auto sm:max-w-lg max-md:max-h-dvh"
+      >
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
         </DialogHeader>
-        {isOpen && <HelpBody />}
+        {isOpen && <HelpBody field={field} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function HelpBody() {
+function HelpBody({ field }: { field: RefObject<HTMLInputElement | null> }) {
   const [sections] = useState(() => helpSections(registered().flat()));
+  const [typed, setTyped] = useState("");
+  const shown = matchingLines(sections, typed);
   return (
     <div className="flex flex-col gap-5">
-      {sections.map((section) => (
+      <InputGroup className="max-md:h-11">
+        <InputGroupAddon>
+          <SearchIcon aria-hidden />
+        </InputGroupAddon>
+        <InputGroupInput
+          ref={field}
+          type="search"
+          aria-label="Search shortcuts"
+          placeholder="Search shortcuts"
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+      </InputGroup>
+      {shown.length === 0 && (
+        <p role="status" className="text-sm text-muted-foreground">
+          No shortcuts match.
+        </p>
+      )}
+      {shown.map((section) => (
         <section key={section.heading} aria-labelledby={`keys-${section.heading}`}>
           <h3
             id={`keys-${section.heading}`}

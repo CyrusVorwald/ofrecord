@@ -4,6 +4,7 @@ import {
   ToastAction,
   ToastClose,
   ToastContent,
+  ToastDescription,
   ToastPortal,
   ToastProvider,
   ToastTitle,
@@ -20,8 +21,10 @@ const UNDO_KEY = bind("z", { mod: true });
 
 /**
  * The app's one place for toasts (`say` in `src/lib/toasts.ts`), read politely by a screen reader:
- * bottom left from 768 px, as Linear's, and on a phone across the bottom, above the decision's bar.
- * F6 reaches it from the keyboard, and Ctrl or Cmd with Z presses the newest Undo.
+ * bottom right from 768 px, as Linear's, and on a phone across the bottom, above the decision's
+ * bar, and above the bar of rows selected while it is held. Several stack, the newest in front, and spread out while the pointer is over them or focus
+ * is in them, so each one's words and Undo can be read. F6 reaches it from the keyboard, and Ctrl
+ * or Cmd with Z presses the newest Undo.
  */
 export function Toaster() {
   const mayUndo = useMayUndo();
@@ -45,7 +48,7 @@ export function Toaster() {
   return (
     <ToastProvider toastManager={toast}>
       <ToastPortal>
-        <ToastViewport className="max-md:bottom-20 md:right-auto md:left-4">
+        <ToastViewport className="max-md:bottom-20 in-data-rows-selected:bottom-20 max-md:in-data-rows-selected:bottom-48">
           <Toasts />
         </ToastViewport>
       </ToastPortal>
@@ -58,7 +61,10 @@ function Toasts() {
   return toasts.map((item) => (
     <Toast key={item.id} toast={item} className="rounded-lg motion-reduce:transition-none">
       <ToastContent className="gap-2 py-2 pr-2 pl-4">
-        <ToastTitle className="min-w-0 flex-1" />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <ToastTitle />
+          <ToastDescription />
+        </div>
         <ToastAction render={<Button variant="outline" size="sm" touch />} />
         <ToastClose aria-label="Dismiss" render={<Button variant="ghost" size="icon-sm" touch />} />
       </ToastContent>

@@ -51,10 +51,26 @@ export const WithUndo: Story = {
     await waitFor(() =>
       expect(within(region()).queryByRole("dialog", { name: "Comment deleted" })).toBeNull(),
     );
+    // Its own toast says it was undone, and what, as Linear's "Undo …" toast does.
+    const undone = await within(region()).findByRole("dialog", { name: "Undone" });
+    await expect(undone).toHaveTextContent("Comment deleted");
   },
 };
 
-/** Several at once stack, the newest in front. */
+/** From 768 px the toasts sit at the bottom right of the screen, as Linear's do. */
+export const BottomRight: Story = {
+  name: "Bottom right",
+  globals: { viewport: { value: "wide" } },
+  render: () => <Saying lines={[{ title: "Link copied" }]} />,
+  play: async () => {
+    const toast = await within(region()).findByRole("dialog", { name: "Link copied" });
+    const box = toast.getBoundingClientRect();
+    await expect(window.innerWidth - box.right).toBeLessThanOrEqual(32);
+    await expect(window.innerHeight - box.bottom).toBeLessThanOrEqual(32);
+  },
+};
+
+/** Several at once stack, the newest in front, and spread out under the pointer. */
 export const Stacked: Story = {
   render: () => (
     <Saying
@@ -65,7 +81,37 @@ export const Stacked: Story = {
       ]}
     />
   ),
-  play: async () => {
+  play: async ({ userEvent }) => {
     await waitFor(() => expect(within(region()).getAllByRole("dialog")).toHaveLength(3));
+    // The pointer over the stack spreads it out, so each one's words and Undo can be read.
+    const [oldest] = within(region()).getAllByRole("dialog");
+    await userEvent.hover(oldest as HTMLElement);
+    await waitFor(() =>
+      expect(
+        within(region())
+          .getAllByRole("dialog")
+          .every((toast) => toast.hasAttribute("data-expanded")),
+      ).toBe(true),
+    );
+  },
+};
+
+/** While rows are selected, the toasts sit above the selection bar, so neither covers the other. */
+export const AboveTheSelectionBar: Story = {
+  name: "Above the selection bar",
+  globals: { viewport: { value: "wide" } },
+  beforeEach: () => {
+    document.documentElement.dataset.rowsSelected = "";
+    return () => {
+      delete document.documentElement.dataset.rowsSelected;
+    };
+  },
+  render: () => <Saying lines={[{ title: "Took 2 cases.", undo: () => {} }]} />,
+  play: async () => {
+    const toast = await within(region()).findByRole("dialog", { name: "Took 2 cases." });
+    // The bar stands 58 px from the bottom from 768 px.
+    await waitFor(() =>
+      expect(window.innerHeight - toast.getBoundingClientRect().bottom).toBeGreaterThan(58),
+    );
   },
 };

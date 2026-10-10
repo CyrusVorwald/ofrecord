@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  dayOf,
   firstPickable,
   formatSnoozeTime,
-  pickedDay,
+  pickedTime,
   snoozedSentence,
   snoozePresets,
 } from "./snooze";
@@ -11,10 +12,11 @@ import {
 const local = (y: number, m: number, d: number, h = 0, min = 0) => new Date(y, m - 1, d, h, min);
 
 describe("the snooze menu's times", () => {
-  it("offers three hours on, tomorrow at 9:00, and the coming Monday at 9:00", () => {
+  it("offers an hour and three hours on, tomorrow at 9:00, and the coming Monday at 9:00", () => {
     // Saturday 10 October 2026, 12:40:30.
     const now = new Date(local(2026, 10, 10, 12, 40).getTime() + 30_000);
     expect(snoozePresets(now).map((p) => [p.label, p.at])).toEqual([
+      ["In an hour", local(2026, 10, 10, 13, 40)],
       ["Later today", local(2026, 10, 10, 15, 40)],
       ["Tomorrow", local(2026, 10, 11, 9)],
       ["Next week", local(2026, 10, 12, 9)],
@@ -29,11 +31,14 @@ describe("the snooze menu's times", () => {
     expect(week(local(2026, 10, 30, 9))).toEqual(local(2026, 11, 2, 9));
   });
 
-  it("reads a picked day as 9:00 on it, and nothing for a day the calendar lacks", () => {
-    expect(pickedDay("2026-10-14")).toEqual(local(2026, 10, 14, 9));
-    expect(pickedDay("2026-02-30")).toBeUndefined();
-    expect(pickedDay("")).toBeUndefined();
+  it("reads a picked day at the time typed, 9:00 with none, and nothing the calendar lacks", () => {
+    expect(pickedTime("2026-10-14")).toEqual(local(2026, 10, 14, 9));
+    expect(pickedTime("2026-10-14", "15:30")).toEqual(local(2026, 10, 14, 15, 30));
+    expect(pickedTime("2026-10-14", "24:00")).toBeUndefined();
+    expect(pickedTime("2026-02-30", "09:00")).toBeUndefined();
+    expect(pickedTime("")).toBeUndefined();
     expect(firstPickable(local(2026, 10, 31, 23))).toBe("2026-11-01");
+    expect(dayOf(local(2026, 1, 5, 23))).toBe("2026-01-05");
   });
 
   it("says when a snooze ends by the reader's own day", () => {

@@ -2,8 +2,8 @@ import type { AssignmentListItem, CaseDetail, UnreadCaseRow } from "@ofrecord/sc
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { claimAction, claimKeys, OwnerSlot, useClaim } from "@/components/case/claim-button";
+import { type ReactNode, useMemo, useState } from "react";
+import { claimAction, OwnerSlot, useClaim } from "@/components/case/claim-button";
 import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { ErrorMessage } from "@/components/error-message";
@@ -22,8 +22,8 @@ import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
 import { useSnooze } from "@/lib/snooze";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
-import { nextAfter, selectionOf, type WorkSearch } from "@/lib/work";
-import { SnoozeMenu, snoozeAction, snoozeKeys } from "./work/snooze-menu";
+import { nextAfter, selectionOf, type WorkSearch, workItemOf } from "@/lib/work";
+import { SnoozeMenu, snoozeAction } from "./work/snooze-menu";
 import { WorkSelection } from "./work/work-selection";
 
 type Deadline = "overdue" | "soon" | "later";
@@ -96,14 +96,11 @@ export function AssignmentList({
       ? { to: ".", search: selectionOf(row), replace: true, resetScroll: false }
       : caseTarget(projects, row, { requirement: row.requirement_id });
   const navigate = useNavigate();
-  const reader = useSession().actor.id;
-  // Read when an item runs, so the palette's items are not made again each time the list is drawn.
-  const moveTo = useRef(selection?.onMove);
-  useEffect(() => {
-    moveTo.current = selection?.onMove;
-  });
   // Only the assignments may be selected, to act on together; a case under Comments may not.
   const assignments = useMemo(() => new Set(shown.map((row) => row.id)), [shown]);
+  // The selection holds a row by its work item, which a take or a release keeps; the assignment's
+  // id is new once taken.
+  const items = useMemo(() => new Map(shown.map((row) => [row.id, workItemOf(row)])), [shown]);
   const {
     itemProps,
     focusFirstLoaded,
@@ -117,6 +114,7 @@ export function AssignmentList({
       onMove: selection?.onMove,
       at: selection?.selected,
       selectable: (id) => assignments.has(id),
+      selectionKey: (id) => items.get(id) ?? id,
     },
   );
   const openCase = async (row: AssignmentListItem) => {
@@ -126,8 +124,9 @@ export function AssignmentList({
   useActions(
     useMemo(
       () =>
-        inGroup("Waiting on you", [
-          ...shown.map((row) => ({
+        inGroup(
+          "Waiting on you",
+          shown.map((row) => ({
             id: row.id,
             label: row.case_title,
             detail: row.requirement_name,
@@ -140,48 +139,8 @@ export function AssignmentList({
             ],
             run: () => openCase(row),
           })),
-          ...shown.flatMap((row) =>
-            row.overdue
-              ? []
-              : [
-                  {
-                    id: `snooze:${row.id}`,
-                    label: `Snooze Case ${row.case_number}`,
-                    detail: row.case_title,
-                    hint: snoozeKeys.snooze,
-                    keywords: ["later", "hide", "remind", row.requirement_name],
-                    kind: "focus" as const,
-                    // The row's snooze menu, opened on its row.
-                    run: () => {
-                      moveTo.current?.(row.id);
-                      document.getElementById(workRowId(row.id))?.focus();
-                      setSnoozing(row.id);
-                    },
-                  },
-                ],
-          ),
-          ...shown.flatMap((row) => {
-            const action = rowOwner(row, reader)?.action;
-            if (!action) return [];
-            return [
-              {
-                id: `${action}:${row.id}`,
-                label: `${action === "take" ? "Take" : "Release"} Case ${row.case_number}`,
-                detail: row.case_title,
-                hint: claimKeys[action],
-                keywords: ["claim", "mine", "owner", row.requirement_name],
-                kind: "focus" as const,
-                // The row's owner control, its menu one key away; the palette sends nothing.
-                run: () => {
-                  moveTo.current?.(row.id);
-                  document.getElementById(workRowId(row.id))?.focus();
-                  focusShown(document.getElementById(ownerSlotId(row.id)));
-                },
-              },
-            ];
-          }),
-        ]),
-      [shown, projects, navigate, reader],
+        ),
+      [shown, projects, navigate],
     ),
   );
   const router = useRouter();

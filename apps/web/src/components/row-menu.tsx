@@ -44,7 +44,8 @@ export const copyLinkAction = (href: string): Action => ({
 
 /**
  * A list's row, `render`, with its `actions` in a menu a right press opens, as Linear's rows have:
- * each with its key, a disabled one with its reason, and a destructive one last. Shift with F10 or
+ * each with its key, a disabled one with its reason, and a destructive one last. While the row is
+ * the list's current row, the palette lists them first, under `label`. Shift with F10 or
  * the menu key opens it on the list's current row, and the row's keyed actions act while it is
  * current. An item that goes somewhere or puts focus on a control keeps the focus it sets; any
  * other returns focus to the row's link.
@@ -62,10 +63,15 @@ export function RowMenu({
 }) {
   const row = useRef<HTMLDivElement | null>(null);
   const chosen = useRef<Action | null>(null);
+  // Every item, under the row's name, so the palette leads with the current row's (Linear's Cmd-K).
   useActions(
     useMemo(
       () => [
-        ...actions.filter((action) => action.key),
+        ...actions.map((action) => ({
+          ...action,
+          group: action.group ?? label,
+          element: action.element ?? (() => row.current),
+        })),
         {
           id: "row-menu",
           label: "Open the row's menu",
@@ -76,7 +82,7 @@ export function RowMenu({
           run: () => openMenu(row.current),
         },
       ],
-      [actions],
+      [actions, label],
     ),
   );
   const ordered = [

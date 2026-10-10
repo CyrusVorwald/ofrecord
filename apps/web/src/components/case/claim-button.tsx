@@ -79,15 +79,17 @@ export function useClaim(
   onDone: (result: CaseDetail) => void,
 ) {
   const command = useCommand("claim-assignment", { projectId, caseId });
-  const send = async (release: boolean, undoable = true) => {
-    if (command.isPending) return;
+  // Whether it was applied, so an undo that was not says nothing more.
+  const send = async (release: boolean, undoable = true): Promise<boolean> => {
+    if (command.isPending) return false;
     const result = await command.send({
       requirement_id: requirementId,
       ...(release ? { release: true } : {}),
     });
-    if (!result) return;
+    if (!result) return false;
     onDone(result);
     if (undoable) say(release ? "Released" : "Taken", { undo: () => send(!release, false) });
+    return true;
   };
   return {
     take: () => void send(false),

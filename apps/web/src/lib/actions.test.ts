@@ -12,6 +12,7 @@ import {
   GO_KEYS,
   inGroup,
   keyParts,
+  nearestFirst,
   registered,
   resolve,
   SEQUENCE_MS,
@@ -162,7 +163,8 @@ describe("which action a key does", () => {
     expect(actionFor([disabled], chord("t"), visible)).toBeUndefined();
   });
 
-  it("closes the topmost layer with Escape: the document, the rows selected, the choice, the requirement", () => {
+  it("closes the topmost layer with Escape: the document, the rows selected, the choice, the requirement, then back", () => {
+    const back = of("back", bind("Escape"), { rank: ESCAPE_RANK.back });
     const requirement = of("requirement", bind("Escape"), { rank: ESCAPE_RANK.requirement });
     const selection = of("selection", bind("Escape"), { rank: ESCAPE_RANK.chosen });
     const selected = of("selected", bind("Escape"), { rank: ESCAPE_RANK.selected });
@@ -175,6 +177,10 @@ describe("which action a key does", () => {
     expect(actionFor([requirement, selected, selection], pressed, always)).toBe(selected);
     expect(actionFor([requirement, selection], pressed, always)).toBe(selection);
     expect(actionFor([requirement], pressed, always)).toBe(requirement);
+    // Back is the last rung, wherever it was registered.
+    expect(actionFor([requirement, back], pressed, always)).toBe(requirement);
+    expect(actionFor([back, selected], pressed, always)).toBe(selected);
+    expect(actionFor([back], pressed, always)).toBe(back);
   });
 });
 
@@ -238,5 +244,31 @@ describe("a sequence", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(help).toHaveBeenCalledOnce();
     hook.unmount();
+  });
+});
+
+describe("nearestFirst", () => {
+  const group = (value: string, ...scopes: Action["scope"][]) => ({
+    value,
+    items: scopes.map((scope) => ({ scope })),
+  });
+
+  it("leads with the rows selected, then the current row, then the requirement open, then the page", () => {
+    const groups = [
+      group("Filter and display", "page"),
+      group("Go to", "global"),
+      group("Approval", "requirement"),
+      group("Case 12", "row", "row"),
+      group("Selected rows", "selection"),
+      group("Views", "page"),
+    ];
+    expect(nearestFirst(groups).map((g) => g.value)).toEqual([
+      "Selected rows",
+      "Case 12",
+      "Approval",
+      "Filter and display",
+      "Go to",
+      "Views",
+    ]);
   });
 });

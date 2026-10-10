@@ -14,40 +14,54 @@ const addDays = (day: Date, days: number) =>
   new Date(day.getFullYear(), day.getMonth(), day.getDate() + days);
 
 export interface SnoozePreset {
-  id: "later" | "tomorrow" | "week";
+  id: "hour" | "later" | "tomorrow" | "week";
   label: string;
   at: Date;
 }
 
+/** `hours` on from `now`, to the minute. */
+const hoursOn = (now: Date, hours: number) => {
+  const at = new Date(now.getTime() + hours * HOUR);
+  at.setSeconds(0, 0);
+  return at;
+};
+
 /**
- * The times the snooze menu offers from `now`, in the reader's own time zone: later today, three
- * hours on to the minute; tomorrow at 9:00; and next week, the coming Monday at 9:00.
+ * The times the snooze menu offers from `now`, in the reader's own time zone, as Linear's Remind me
+ * does: in an hour and later today, an hour and three hours on to the minute; tomorrow at 9:00; and
+ * next week, the coming Monday at 9:00.
  */
 export function snoozePresets(now: Date): SnoozePreset[] {
-  const later = new Date(now.getTime() + 3 * HOUR);
-  later.setSeconds(0, 0);
   const toMonday = (8 - now.getDay()) % 7 || 7;
   return [
-    { id: "later", label: "Later today", at: later },
+    { id: "hour", label: "In an hour", at: hoursOn(now, 1) },
+    { id: "later", label: "Later today", at: hoursOn(now, 3) },
     { id: "tomorrow", label: "Tomorrow", at: nineOn(addDays(now, 1)) },
     { id: "week", label: "Next week", at: nineOn(addDays(now, toMonday)) },
   ];
 }
 
-/** A day picked, `YYYY-MM-DD`, at 9:00 in the reader's own time zone; undefined for no day. */
-export function pickedDay(value: string): Date | undefined {
-  const [y, m, d] = value.split("-").map(Number);
-  if (!y || !m || !d) return undefined;
-  const day = new Date(y, m - 1, d, 9);
-  return day.getDate() === d ? day : undefined;
+/**
+ * A day picked, `YYYY-MM-DD`, at a time typed, `HH:MM` (9:00 when none), in the reader's own time
+ * zone; undefined for a day the calendar lacks or a time the clock does.
+ */
+export function pickedTime(day: string, time = ""): Date | undefined {
+  const [y, m, d] = day.split("-").map(Number);
+  const [hour, minute] = (time || "09:00").split(":").map(Number);
+  if (!y || !m || !d || hour === undefined || minute === undefined) return undefined;
+  if (!(hour >= 0 && hour < 24 && minute >= 0 && minute < 60)) return undefined;
+  const at = new Date(y, m - 1, d, hour, minute);
+  return at.getDate() === d ? at : undefined;
 }
 
-/** The first day a picker offers: tomorrow, `YYYY-MM-DD`, in the reader's own time zone. */
-export function firstPickable(now: Date): string {
-  const day = addDays(now, 1);
+/** `date`'s day, `YYYY-MM-DD`, as a date field holds it, in the reader's own time zone. */
+export function dayOf(date: Date): string {
   const two = (n: number) => String(n).padStart(2, "0");
-  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
+
+/** The day a picker starts on: tomorrow, as a date field holds it. */
+export const firstPickable = (now: Date) => dayOf(addDays(now, 1));
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dayAndTime = new Intl.DateTimeFormat("en-GB", {

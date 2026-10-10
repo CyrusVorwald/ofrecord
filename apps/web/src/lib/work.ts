@@ -27,6 +27,14 @@ export function validateWorkSearch(search: Record<string, unknown>): WorkSearch 
 
 type Selectable = Pick<AssignmentListItem, "case_id" | "requirement_id">;
 
+/**
+ * A row of My work by what waits on the reader: its case, its requirement, and whose it is (2).
+ * An assignment's id changes as a pool's row is taken, so the cursor and the selection hold this.
+ */
+export const workItemOf = (
+  row: Pick<AssignmentListItem, "case_id" | "requirement_id" | "on_behalf_of">,
+) => `${row.case_id}:${row.requirement_id}:${row.on_behalf_of ?? ""}`;
+
 /** The search that chooses `row`. */
 export const selectionOf = (
   row: Selectable,

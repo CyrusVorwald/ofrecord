@@ -153,7 +153,7 @@ test("a deleted comment comes back with Undo, and is deleted once its toast has 
     await expect(mine).toContainText(`Sentinel kept ${run}`);
     expect(sends).toEqual([]);
 
-    // Left alone, the toast closes after its five seconds and the delete is sent.
+    // Left alone, the toast closes after its eight seconds and the delete is sent.
     await remove();
     const sent = page.waitForResponse((r) => r.url().endsWith("/delete"), { timeout: 15_000 });
     await expect(toast(page, "Comment deleted")).toHaveCount(0, { timeout: 15_000 });

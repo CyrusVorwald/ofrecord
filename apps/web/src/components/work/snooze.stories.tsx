@@ -73,7 +73,7 @@ const wide = { viewport: { value: "wide" } };
 const phone = { viewport: { value: "phone" } };
 
 /**
- * h opens the current row's menu: later today, tomorrow, and next week, each with when it ends by
+ * h opens the current row's menu: in an hour, later today, tomorrow, and next week, each with when it ends by
  * the reader's clock, and Pick a date. A choice sends at once, and once the server answers the
  * reader hears until when.
  */
@@ -92,8 +92,8 @@ export const SnoozeWithH: Story = {
     const items = menu.getAllByRole("menuitem").map((item) => item.textContent);
     await expect(
       items.map((text) => text?.replace(/(\d{2}:\d{2}|\w{3} \d+ \w{3}, \d{2}:\d{2})$/, "")),
-    ).toEqual(["Later today", "Tomorrow", "Next week", "Pick a date"]);
-    await expect(items[1]).toMatch(/^Tomorrow09:00$/);
+    ).toEqual(["In an hour", "Later today", "Tomorrow", "Next week", "Pick a date"]);
+    await expect(items[2]).toMatch(/^Tomorrow09:00$/);
     await userEvent.click(menu.getByRole("menuitem", { name: /^Tomorrow/ }));
     await waitFor(() => expect(sent).toHaveLength(1));
     await expect(sent[0]?.action).toBe("snooze");
@@ -163,7 +163,7 @@ export const OnTheCurrentRow: Story = {
   },
 };
 
-/** Pick a date opens a field beside the menu; its day ends at 9:00 by the reader's clock. */
+/** Pick a date opens a day and a time beside the menu, tomorrow at 09:00 at first; a time typed is taken. */
 export const PickADate: Story = {
   name: "Pick a date",
   globals: wide,
@@ -176,18 +176,21 @@ export const PickADate: Story = {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Pick a date" }));
     const field = await screen.findByLabelText("Snooze until");
     await waitFor(() => expect(field).toHaveFocus());
-    await expect(screen.getByText("It comes back at 09:00 that day.")).toBeVisible();
+    const time = screen.getByLabelText("At");
+    await expect(time).toHaveValue("09:00");
     await userEvent.clear(field);
     await userEvent.type(field, "2099-03-04");
+    await userEvent.clear(time);
+    await userEvent.type(time, "15:30");
     await userEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Snooze" }),
     );
     await waitFor(() => expect(sent).toHaveLength(1));
-    await expect(sent[0]?.body.until).toBe(new Date(2099, 2, 4, 9).toISOString());
+    await expect(sent[0]?.body.until).toBe(new Date(2099, 2, 4, 15, 30).toISOString());
   },
 };
 
-/** A day before tomorrow is refused in the field, and nothing is sent. */
+/** A time gone is refused in the field, and nothing is sent. */
 export const PickADayGone: Story = {
   name: "Pick a day gone",
   globals: wide,
@@ -204,7 +207,7 @@ export const PickADayGone: Story = {
     await userEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Snooze" }),
     );
-    await expect(await screen.findByText("Choose a day from tomorrow.")).toBeVisible();
+    await expect(await screen.findByText("Choose a time still to come.")).toBeVisible();
     await expect(sent).toEqual([]);
   },
 };
@@ -290,22 +293,29 @@ export const Refused: Story = {
   },
 };
 
-/** The palette offers "Snooze Case 33" with its key, and opens that row's menu. */
+/**
+ * The palette offers Snooze with its key for the current row alone, under its case, first; it opens
+ * that row's menu.
+ */
 export const SnoozeFromThePalette: Story = {
   name: "Snooze from the palette",
   globals: wide,
   decorators: [inPalette],
   play: async ({ canvas, userEvent }) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("j");
+    await expect(canvas.getAllByRole("link")[1]).toHaveAttribute("data-active");
     await openPalette(userEvent);
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByRole("option")
-          .map((o) => o.textContent)
-          .filter((o) => o?.startsWith("Snooze")),
-      ).toEqual(["Snooze Case 32Sentinel case title 32H", "Snooze Case 33Sentinel case title 33H"]),
-    );
-    await userEvent.click(screen.getByRole("option", { name: /^Snooze Case 33/ }));
+    const first = (await screen.findAllByRole("group"))[0] as HTMLElement;
+    await expect(first).toHaveAccessibleName("Case 33");
+    await expect(
+      screen
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+        .filter((o) => o?.startsWith("Snooze")),
+    ).toEqual(["SnoozeH"]);
+    await userEvent.click(within(first).getByRole("option", { name: /^Snooze/ }));
     const menu = await screen.findByRole("menu");
     await waitFor(() => expect(menu).toBeVisible());
     await expect(canvas.getAllByRole("link")[1]).toHaveAttribute("data-active");

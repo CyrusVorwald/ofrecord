@@ -16,3 +16,4 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 | [0010](0010-refusal-reason.md) | A provider's refusal is stored under its own reason |
 | [0011](0011-events-are-the-replication-log.md) | The events table is the replication log |
 | [0012](0012-undo-in-a-toast.md) | Undo for soft writes is a toast, and a delete is held until it closes |
+| [0013](0013-undo-toast-timing-and-place.md) | An undo toast stays eight seconds at the bottom right, and an undo says it was done |

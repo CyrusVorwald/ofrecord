@@ -31,7 +31,7 @@ import { caseMarks } from "@/components/cases/case-row";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
-import { type Action, bind, GO_KEYS, registered } from "@/lib/actions";
+import { type Action, bind, GO_KEYS, nearestFirst, ofCurrentRow, registered } from "@/lib/actions";
 import {
   builtInViews,
   firstView,
@@ -75,16 +75,22 @@ interface PaletteGroup {
 
 const item = (action: Action): PaletteItem => ({ ...action, value: action.id });
 
-/** The grouped actions each registration offers, its groups in their order, the innermost first. */
+/**
+ * The grouped actions each registration offers, its groups in their order, the innermost first;
+ * of a row's, the current row's alone. The rows selected lead, then the current row, then the
+ * requirement open, then the page's (`nearestFirst`).
+ */
 const registeredGroups = (): PaletteGroup[] =>
-  registered().flatMap((actions) => {
-    const groups = new Map<string, PaletteItem[]>();
-    for (const action of actions) {
-      if (!action.group) continue;
-      groups.set(action.group, [...(groups.get(action.group) ?? []), item(action)]);
-    }
-    return [...groups].map(([value, items]) => ({ value, items }));
-  });
+  nearestFirst(
+    registered().flatMap((actions) => {
+      const groups = new Map<string, PaletteItem[]>();
+      for (const action of actions) {
+        if (!action.group || !ofCurrentRow(action)) continue;
+        groups.set(action.group, [...(groups.get(action.group) ?? []), item(action)]);
+      }
+      return [...groups].map(([value, items]) => ({ value, items }));
+    }),
+  );
 
 // What the reader chose last, for the life of the tab: nothing is persisted (DECISIONS.md, offline
 // reads). A case found by a search keeps its own item; any other is offered again only while the
