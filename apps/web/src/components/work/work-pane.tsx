@@ -1,17 +1,26 @@
 import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { hashKey, type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { lazy, type ReactNode, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { HEADING_FACTS } from "@/components/case/case-view";
+import { DecisionContext } from "@/components/case/decision-context";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
 import { LoadError } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { textLink } from "@/components/tab-link";
-import { CaseAddress, caseOptions } from "@/lib/case";
+import { caseOptions } from "@/lib/case";
+import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
+import type { WorkSearch } from "@/lib/work";
+
+// Loaded when a document first opens in the pane, as on the case page.
+const DocumentViewer = lazy(() =>
+  import("@/components/case/document-viewer").then((m) => ({ default: m.DocumentViewer })),
+);
 
 /** What the pane is asked to show of the row chosen. */
 export interface PaneRow {
@@ -23,8 +32,9 @@ export interface PaneRow {
 
 /**
  * Beside My work's list from 1280 px, the row chosen: its case's number, process, and title, the
- * headline, the heading's facts, a link to the case, then its requirement with the decision, as
- * the case page shows it. Read when chosen, each case afresh; while it is read, its outline. A row
+ * heading's facts, a link to the case, then its requirement with the decision, as the case page
+ * shows it, whom the case waits on and its latest comments above the decision. A document of its
+ * evidence opens in the pane in the summary's place, with the decision held under it. Read when chosen, each case afresh; while it is read, its outline. A row
  * gone from the list says so, with `onNext` to go on. `focusTurn` puts focus on the decision, or on
  * the requirement's name when there is none, once it shows, then calls `onFocused`.
  */
@@ -145,7 +155,11 @@ function useCachedState<T>(queryKey: QueryKey) {
   );
 }
 
-/** The case as `detail` has it, its outline while there is none; its decision once `live`. */
+/**
+ * The case as `detail` has it, its outline while there is none; its decision once `live`. A
+ * document open (`file` in the address) takes the summary's place, the requirement kept under it
+ * with its name and decision alone, so what was typed stays; Escape there closes the document.
+ */
 function PaneBody({
   chosen,
   notice,
@@ -157,8 +171,14 @@ function PaneBody({
   live,
 }: CaseProps & { detail: CaseDetail | undefined; live: boolean }) {
   const { row, projectSlug } = chosen;
+  const navigate = useNavigate();
   const requirement = detail?.evaluation.requirements.find((r) => r.id === row.requirement_id);
   const shown = live && detail !== undefined;
+  const fileId = useSearch({ strict: false, select: (search: WorkSearch) => search.file });
+  const found = detail?.evidence.find((item) => item.id === fileId);
+  const file = found && canOpen(found) ? found : undefined;
+  const closeFile = () =>
+    void navigate({ to: ".", search: ({ file: _file, ...prev }: WorkSearch) => prev });
   useEffect(() => {
     if (!focusTurn || !shown) return;
     onFocused();
@@ -169,64 +189,91 @@ function PaneBody({
   return (
     <section
       aria-label={`Case ${row.case_number}`}
-      className="flex max-w-2xl flex-col gap-6 px-6 py-6"
+      className={cn("flex flex-col", file ? "min-h-0 flex-1" : "max-w-2xl gap-6 px-6 py-6")}
     >
-      {notice}
-      <div className="flex flex-col gap-1">
-        <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
-          <p className="flex min-w-0 gap-2">
-            <span className="tabular-nums">Case {row.case_number}</span>
-            {detail && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="truncate">{detail.process_name}</span>
-              </>
-            )}
-          </p>
-          <Link
-            to="/projects/$projectSlug/cases/$caseId"
-            params={{ projectSlug, caseId: row.case_id }}
-            search={{ requirement: row.requirement_id }}
-            className={`${textLink} shrink-0 text-foreground`}
-          >
-            Open case
-          </Link>
-        </div>
-        <p className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">
-          {detail?.title ?? row.case_title}
-        </p>
-      </div>
-      {detail ? (
-        <>
-          {detail.evaluation.headline && (
-            <p className="text-base text-pretty">{detail.evaluation.headline}</p>
-          )}
+      {file && detail && (
+        <Suspense fallback={null}>
+          <DocumentViewer detail={detail} item={file} />
+        </Suspense>
+      )}
+      <div className={cn("flex flex-col gap-6", file && "hidden")}>
+        {notice}
+        <PaneHeading chosen={chosen} detail={detail} />
+        {detail ? (
           <Facts
             facts={detail.facts
               .slice(0, HEADING_FACTS)
               .map((fact): [string, string] => [fact.label, fact.text])}
           />
-          {live && requirement && (
-            <div className="border-t pt-6">
-              <CaseAddress.Provider
-                value={{ projectSlug, caseId: row.case_id, requirement: requirement.id }}
-              >
-                <RequirementDetail
-                  key={requirement.id}
-                  detail={detail}
-                  requirement={requirement}
-                  menu={false}
-                  onDecided={onDecided}
-                  onClose={onClose}
-                />
-              </CaseAddress.Provider>
-            </div>
-          )}
-        </>
-      ) : (
-        <PaneSkeleton />
+        ) : (
+          <PaneSkeleton />
+        )}
+      </div>
+      {detail && live && requirement && (
+        <div
+          className={
+            file ? "max-h-1/2 shrink-0 overflow-y-auto border-t px-6 py-4" : "border-t pt-6"
+          }
+        >
+          <RequirementDetail
+            key={requirement.id}
+            detail={detail}
+            requirement={requirement}
+            menu={false}
+            decisionOnly={!!file}
+            context={
+              <DecisionContext
+                detail={detail}
+                requirementId={requirement.id}
+                history={(label) => (
+                  <Link
+                    to="/projects/$projectSlug/cases/$caseId"
+                    params={{ projectSlug, caseId: row.case_id }}
+                    search={{ tab: "history" }}
+                    className={textLink}
+                  >
+                    {label}
+                  </Link>
+                )}
+              />
+            }
+            onDecided={onDecided}
+            onClose={file ? closeFile : onClose}
+          />
+        </div>
       )}
     </section>
+  );
+}
+
+/** The case's number, process, and title, with the way to its page. */
+function PaneHeading({ chosen, detail }: { chosen: PaneRow; detail: CaseDetail | undefined }) {
+  const { row, projectSlug } = chosen;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
+        <p className="flex min-w-0 gap-2">
+          <span className="tabular-nums">Case {row.case_number}</span>
+          {detail && (
+            <>
+              <span aria-hidden>·</span>
+              <span className="truncate">{detail.process_name}</span>
+            </>
+          )}
+        </p>
+        <Link
+          to="/projects/$projectSlug/cases/$caseId"
+          params={{ projectSlug, caseId: row.case_id }}
+          search={{ requirement: row.requirement_id }}
+          className={`${textLink} shrink-0 text-foreground`}
+        >
+          Open case
+        </Link>
+      </div>
+      <p className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">
+        {detail?.title ?? row.case_title}
+      </p>
+    </div>
   );
 }
 

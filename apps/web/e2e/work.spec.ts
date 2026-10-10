@@ -277,3 +277,45 @@ test("t takes the active row and the slot shows you", async ({ page, atApproval 
   ]);
   await expect(row.getByRole("button", { name: "Anyone with the Approver role" })).toBeVisible();
 });
+
+test("a file opened in the pane shows beside the decision, and Escape goes back", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "The list and its pane are side by side from 1280 px.",
+  );
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto(`/work?case=${atApproval.caseId}&requirement=approval`);
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  const name = `Quote ${atApproval.run}`;
+  const file = pane.getByRole("link", { name, exact: true });
+  await file.click();
+  // It opens in the pane, on My work, the row still chosen.
+  await expect(page).toHaveURL(
+    new RegExp(`/work\\?case=${atApproval.caseId}&requirement=approval&file=`),
+  );
+  const viewer = page.getByRole("region", { name });
+  await expect(viewer.getByRole("heading", { name })).toBeFocused();
+  await expect(inboxRow(page, atApproval.caseNumber)).toHaveAttribute("aria-current", "page");
+  const approve = pane.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeInViewport();
+  await expect(approve).toHaveAccessibleDescription(/\S/);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
+  await expect(file).toBeFocused();
+  // The summary is back.
+  await expect(pane.getByRole("link", { name: "Open case" })).toBeVisible();
+});
+
+test("d on the current row puts focus on its decision", async ({ page, atApproval }) => {
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto("/work");
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeVisible();
+  await page.keyboard.press("j");
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+  await page.keyboard.press("d");
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeFocused();
+});

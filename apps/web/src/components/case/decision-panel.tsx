@@ -1,11 +1,13 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { ActorName } from "@/components/actor-name";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField, TextField } from "@/components/fields";
+import { type Action, bind, useActions } from "@/lib/actions";
 import { ApiError } from "@/lib/api";
 import { awaitsConfirmation, casePreviewOptions, previewFor } from "@/lib/case";
 import { type Body, useCommand } from "@/lib/command";
@@ -20,20 +22,71 @@ import { Unattended } from "./route-command";
 type Outcome = RequirementEvaluation["outcomes"][number];
 
 export const DECISION = "decision";
+/** The decision's satisfying Outcome, which D and the turns to decide put focus on. */
+const PRIMARY = "decision-primary";
 /** Outcomes in the destructive colour, as status.tsx gives vetoed and rejected. */
 const negative = new Set<string>(["rejects", "vetoes"]);
 
-/** Puts focus on the decision's first control, for a reader who turns to decide. */
-export const focusDecision = () =>
-  focusShown(document.getElementById(DECISION)?.querySelector<HTMLElement>("button, textarea"));
+/** D puts focus on the decision's primary Outcome, as Linear's keys go to a control. */
+export const DECIDE_KEY = bind("d");
 
 /**
- * One decision, laid out as the emailed page: the satisfying Outcome alone, with the server's
- * confirmation under it, then the reason and the other Outcomes, so a person who types a reason
- * has Return and Reject under their hand. Another Outcome's confirmation is asked for when its
+ * Puts focus on the decision's primary Outcome, else its first control, for a reader who turns to
+ * decide.
+ */
+export const focusDecision = () => {
+  const decision = document.getElementById(DECISION);
+  focusShown(
+    document.getElementById(PRIMARY) ?? decision?.querySelector<HTMLElement>("button, textarea"),
+  );
+};
+
+/** The Outcomes in the order the row shows them: the satisfying one, Return, then the negative. */
+const inRow = (primary: Outcome | undefined, rest: Outcome[]) => [
+  ...(primary ? [primary] : []),
+  ...rest.filter((o) => !negative.has(o.effect)),
+  ...rest.filter((o) => negative.has(o.effect)),
+];
+
+/** The decision's keys: D goes to it, and 1, 2, and 3 to its Outcomes, heard inside it. */
+const decisionKeys = (count: number, outcomeAt: (index: number) => void): Action[] => [
+  {
+    id: "decision",
+    label: "Go to the decision",
+    key: DECIDE_KEY,
+    scope: "requirement",
+    kind: "focus",
+    element: () => document.getElementById(DECISION),
+    run: focusDecision,
+  },
+  ...Array.from({ length: Math.min(count, 9) }, (_, index) => ({
+    id: `outcome:${index + 1}`,
+    label: "Go to an outcome by its number",
+    key: bind(String(index + 1), { local: true }),
+    scope: "requirement" as const,
+    kind: "focus" as const,
+    run: () => outcomeAt(index),
+  })),
+];
+
+/** The Outcome a digit names, pressed on a control of the decision that is not a field. */
+function digitOf(event: KeyboardEvent) {
+  const { target } = event;
+  if (event.altKey || event.ctrlKey || event.metaKey || !(target instanceof HTMLElement)) return;
+  if (target.isContentEditable || target.matches("input, textarea, select")) return;
+  return /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : undefined;
+}
+
+/**
+ * One decision, laid out as GitHub's review box and Linear's status change are: the reason, and
+ * the condition where an Outcome sets one, inline above one row of Outcomes, the satisfying one
+ * first, then Return, then the negative ones; on a phone the row stacks, full width. The intended
+ * Outcome's confirmation shows under the row. Another Outcome's confirmation is asked for when its
  * button gains focus or the pointer rests on it, with the reason as typed then, and so is the
  * satisfying Outcome's while it carries reasons to submit past a held Check; a confirmation shows
- * only for exactly the body its press sends.
+ * only for exactly the body its press sends. A reason or condition the server finds missing takes
+ * focus with its message. D puts focus on the satisfying Outcome; 1, 2, and 3 on the Outcomes in
+ * turn, and Enter on one sends it as a press does.
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function DecisionPanel({
@@ -53,8 +106,8 @@ export function DecisionPanel({
 }) {
   const id = useId();
   const online = useOnline();
-  const { case: row, evaluation } = detail;
-  const command = useCommand("decide", { projectId: row.project_id, caseId: row.id });
+  const { case: theCase, evaluation } = detail;
+  const command = useCommand("decide", { projectId: theCase.project_id, caseId: theCase.id });
   const [reason, setReason] = useState("");
   const [condition, setCondition] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
@@ -68,6 +121,9 @@ export function DecisionPanel({
   const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
   const primary = outcomes.find((o) => o.effect === "satisfies");
   const rest = outcomes.filter((o) => o !== primary);
+  const buttons = useRef<HTMLDivElement>(null);
+  const outcomeAt = (index: number) => buttons.current?.querySelectorAll("button")[index]?.focus();
+  useActions(decisionKeys(outcomes.length, outcomeAt));
   // The Outcomes that set a condition (2): their text goes with them alone, and the field reads the
   // hint of the one intended.
   const conditional = outcomes.filter((o) => o.conditionHint !== undefined);
@@ -76,8 +132,8 @@ export function DecisionPanel({
   const held = useHeldSubmit(command.error, { satisfying: primary?.name });
   const confirms = (outcome?: string) => confirmsByShowing(requirement.kind, held, outcome);
   const asks = useReturnAsks({
-    projectId: row.project_id,
-    caseId: row.id,
+    projectId: theCase.project_id,
+    caseId: theCase.id,
     requirementId: requirement.id,
     returning: rest.filter((o) => o.effect === "returns").map((o) => o.name),
     intended: intent?.outcome,
@@ -100,8 +156,8 @@ export function DecisionPanel({
   const asked = (outcome: string) => body(outcome, outcome === primary?.name ? "" : reason);
   const previewOf = (b: Body<"decide"> | null | undefined) =>
     casePreviewOptions("decide", {
-      project_id: row.project_id,
-      case_id: row.id,
+      project_id: theCase.project_id,
+      case_id: theCase.id,
       ...(b ?? { requirement_id: requirement.id, outcome: "" }),
     });
   // Asked for at once, but on intent while it carries reasons.
@@ -142,7 +198,7 @@ export function DecisionPanel({
     const ask = () => setIntent(asked(outcome));
     if (confirms(outcome) && awaitsConfirmation(askedFor(outcome), ask)) return;
     setChosen(outcome);
-    const result = await command.send(body(outcome, reason), { expectedVersion: row.version });
+    const result = await command.send(body(outcome, reason), { expectedVersion: theCase.version });
     setChosen(null);
     if (!result) return;
     setReason("");
@@ -159,12 +215,26 @@ export function DecisionPanel({
     help: `${id}-reason-description`,
     offline: `${id}-offline`,
   };
+  // A reason or condition the server found missing takes focus, its message under it.
+  useEffect(() => {
+    if (missingReason) focusShown(document.getElementById(ids.reason));
+  }, [missingReason, ids.reason]);
+  useEffect(() => {
+    if (missingCondition) focusShown(document.getElementById(ids.condition));
+  }, [missingCondition, ids.condition]);
+
+  // The other Outcome intended, whose confirmation takes the line under the row; a refusal at a
+  // field is said there, once.
+  const other =
+    confirms() && intent && intent.outcome !== primary?.name && !missingReason && !missingCondition
+      ? intent.outcome
+      : undefined;
+  const intend = (o: Outcome) => () => setIntent(asked(o.name));
   const button = (o: Outcome) => (
     <CommandButton
       key={o.name}
-      variant={
-        o === primary && !fileLeads ? "brand" : negative.has(o.effect) ? "destructive" : "outline"
-      }
+      id={o === primary ? PRIMARY : undefined}
+      variant={variantOf(o, o === primary && !fileLeads)}
       pending={chosen === o.name && command.isPending}
       disabled={command.isPending}
       aria-describedby={
@@ -177,26 +247,16 @@ export function DecisionPanel({
           .join(" ") || undefined
       }
       onClick={() => void choose(o.name)}
-      onFocus={() => (o !== primary || held.overriding) && setIntent(asked(o.name))}
-      onPointerEnter={() => (o !== primary || held.overriding) && setIntent(asked(o.name))}
+      onFocus={intend(o)}
+      onPointerEnter={intend(o)}
       touch
-      className="h-9 w-full"
+      className={cn(
+        "h-9 max-md:w-full md:min-w-24",
+        negative.has(o.effect) && "border-destructive/40 bg-transparent dark:bg-transparent",
+      )}
     >
       {o.name}
     </CommandButton>
-  );
-  const primaryBlock = primary && (
-    <div className="flex flex-col gap-2">
-      {button(primary)}
-      {/* A decision's confirmation keeps its line while it is read, so the buttons do not move. */}
-      <div
-        id={ids.confirm}
-        className={`flex flex-col gap-2 text-sm text-pretty text-muted-foreground ${confirms(primary.name) ? "min-h-5" : "empty:hidden"}`}
-      >
-        {primaryLine}
-        <Unattended sentences={askedFor(primary.name)?.data?.difference.unattended} />
-      </div>
-    </div>
   );
   const reasonField = (
     <TextareaField
@@ -209,7 +269,7 @@ export function DecisionPanel({
         setReason(event.target.value);
         if (missingReason) command.reset();
       }}
-      rows={3}
+      rows={2}
       alert
     />
   );
@@ -230,7 +290,17 @@ export function DecisionPanel({
   );
 
   return (
-    <div id={DECISION} className="flex flex-col gap-3">
+    // biome-ignore lint/a11y/noStaticElementInteractions: 1, 2, and 3 are heard from the decision's own buttons, which take focus.
+    <div
+      id={DECISION}
+      className="flex flex-col gap-3"
+      onKeyDown={(event) => {
+        const index = digitOf(event);
+        if (index === undefined || !buttons.current?.querySelectorAll("button")[index]) return;
+        event.preventDefault();
+        outcomeAt(index);
+      }}
+    >
       {onBehalfOf && (
         <p className="text-sm font-medium">
           Decide for <ActorName id={onBehalfOf} />
@@ -260,41 +330,40 @@ export function DecisionPanel({
       <p role="status" className="sr-only">
         {command.isPending ? "Sending" : ""}
       </p>
-      {rest.length ? (
-        <>
-          {primaryBlock}
-          <div className="mt-3 flex flex-col gap-3 border-t pt-6">
-            {reasonField}
-            {conditionField}
-            <ReturnAsks asks={asks} error={command.error} />
-            <div className="mt-1 flex flex-col gap-2">{rest.map(button)}</div>
-            {confirms() && (
-              <div
-                id={ids.confirmOther}
-                className="flex min-h-5 flex-col gap-2 text-sm text-pretty text-muted-foreground"
-              >
-                {/* A refusal at the field is said there, once. */}
-                {!missingReason &&
-                  !missingCondition &&
-                  intent &&
-                  intent.outcome !== primary?.name && (
-                    <>
-                      {confirmation(intent.outcome)}
-                      <Unattended
-                        sentences={askedFor(intent.outcome)?.data?.difference.unattended}
-                      />
-                    </>
-                  )}
-              </div>
+      {reasonField}
+      {conditionField}
+      {rest.length > 0 && <ReturnAsks asks={asks} error={command.error} />}
+      <div ref={buttons} className="flex flex-col gap-2 md:flex-row md:flex-wrap">
+        {inRow(primary, rest).map(button)}
+      </div>
+      {/* The intended Outcome's confirmation keeps its line while it is read, so nothing moves. */}
+      <div
+        className={cn(
+          "flex flex-col gap-2 text-sm text-pretty text-muted-foreground",
+          primary && confirms(primary.name) ? "min-h-5" : "empty:hidden",
+        )}
+      >
+        {primary && (
+          <div id={ids.confirm} className={cn("flex flex-col gap-2", other && "sr-only")}>
+            {primaryLine}
+            <Unattended sentences={askedFor(primary.name)?.data?.difference.unattended} />
+          </div>
+        )}
+        {confirms() && (
+          <div id={ids.confirmOther} className="flex flex-col gap-2 empty:hidden">
+            {other && (
+              <>
+                {confirmation(other)}
+                <Unattended sentences={askedFor(other)?.data?.difference.unattended} />
+              </>
             )}
           </div>
-        </>
-      ) : (
-        <>
-          {reasonField}
-          {primaryBlock}
-        </>
-      )}
+        )}
+      </div>
     </div>
   );
 }
+
+/** The satisfying Outcome leads in the brand colour; a negative one is destructive, in outline. */
+const variantOf = (o: Outcome, leads: boolean) =>
+  leads ? "brand" : negative.has(o.effect) ? "destructive" : "outline";

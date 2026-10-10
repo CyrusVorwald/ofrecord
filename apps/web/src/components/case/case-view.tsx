@@ -29,7 +29,8 @@ import { AddRequirement } from "./add-requirement";
 import { AuditPackages, focusAuditPackage } from "./audit-packages";
 import { offeredCaseActs, useNewerVersion, type VersionRef } from "./case-actions";
 import { CASE_HEADING, CaseCommand } from "./case-command";
-import { claimTurns, DecideControl, turnsTo } from "./decide-control";
+import { claimTurns, DecideControl, leadKey, turnsTo } from "./decide-control";
+import { DecisionContext } from "./decision-context";
 import { EvidenceList } from "./evidence-list";
 import { HistoryList } from "./history-list";
 import { offeredActs } from "./requirement-actions";
@@ -48,6 +49,14 @@ const showTab = (navigate: UseNavigateResult<string>, value: string) =>
     search: ({ tab: _tab, act: _act, ...prev }: CaseSearch): CaseSearch =>
       value === "evidence" || value === "history" ? { ...prev, tab: value } : prev,
   });
+
+/** The case's History, from a requirement open, over any document or form. */
+const historySearch = ({
+  requirement: _requirement,
+  file: _file,
+  act: _act,
+  ...prev
+}: CaseSearch): CaseSearch => ({ ...prev, tab: "history" });
 
 /** The words a reader may type for a route command. */
 const actKeywords = {
@@ -194,6 +203,9 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
       [detail, search, navigate, offer, newer, mayComment],
     ),
   );
+  useActions(
+    useMemo(() => leadKey(detail.evaluation, search, navigate), [detail, search, navigate]),
+  );
   const comments = useQuery({
     ...commentList({ case_id: detail.case.id }),
     select: (page) => page.items.filter((c) => c.deleted_at === null).length,
@@ -333,6 +345,18 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
                 <div className="xl:hidden">
                   <Facts facts={facts} />
                 </div>
+              }
+              context={
+                <DecisionContext
+                  detail={detail}
+                  requirementId={selected.id}
+                  headlineClassName="xl:hidden"
+                  history={(label) => (
+                    <Link to="." search={historySearch} className={textLink}>
+                      {label}
+                    </Link>
+                  )}
+                />
               }
             />
           </>

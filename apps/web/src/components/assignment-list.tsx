@@ -4,7 +4,7 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { claimAction, claimKeys, OwnerSlot, useClaim } from "@/components/case/claim-button";
-import { focusDecision } from "@/components/case/decision-panel";
+import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { ErrorMessage } from "@/components/error-message";
 import {
@@ -177,8 +177,11 @@ export function AssignmentList({
     {
       id: "decide",
       label: `Decide on ${row.requirement_name}`,
+      key: DECIDE_KEY,
       scope: "row",
+      rank: 1,
       kind: "focus",
+      element: () => document.getElementById(workRowId(row.id)),
       run: () => (selection ? selection.onOpen(row.id) : openCase(row).then(focusDecision)),
     },
     copyLinkAction(

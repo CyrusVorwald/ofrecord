@@ -2,28 +2,33 @@ import type { AssignmentListItem } from "@ofrecord/schemas";
 
 /**
  * My work's search: the row chosen to show beside the list from 1280 px, by its case and the
- * requirement its assignment is on. Both or neither.
+ * requirement its assignment is on, both or neither, and the evidence item whose document is open
+ * in its pane.
  */
 export interface WorkSearch {
   case?: string;
   requirement?: string;
+  file?: string;
 }
 
-/** Reads My work's search: a case and a requirement, both named, else nothing chosen. */
+const named = (value: unknown): value is string => typeof value === "string" && value !== "";
+
+/**
+ * Reads My work's search: a case and a requirement, both named, else nothing chosen; and a
+ * document open only beside a row chosen.
+ */
 export function validateWorkSearch(search: Record<string, unknown>): WorkSearch {
-  const { case: caseId, requirement } = search;
-  return typeof caseId === "string" &&
-    caseId !== "" &&
-    typeof requirement === "string" &&
-    requirement
-    ? { case: caseId, requirement }
-    : {};
+  const { case: caseId, requirement, file } = search;
+  if (!named(caseId) || !named(requirement)) return {};
+  return { case: caseId, requirement, ...(named(file) ? { file } : {}) };
 }
 
 type Selectable = Pick<AssignmentListItem, "case_id" | "requirement_id">;
 
 /** The search that chooses `row`. */
-export const selectionOf = (row: Selectable): Required<WorkSearch> => ({
+export const selectionOf = (
+  row: Selectable,
+): Required<Pick<WorkSearch, "case" | "requirement">> => ({
   case: row.case_id,
   requirement: row.requirement_id,
 });

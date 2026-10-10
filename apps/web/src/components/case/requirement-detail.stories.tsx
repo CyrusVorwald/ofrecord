@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
-import { CaseAddress, caseOptions } from "@/lib/case";
+import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
@@ -460,30 +460,13 @@ export const CheckLeftIt = noted("Check left it", "Sentinel a check left it to a
 /** An item picked for a spot check tells the person why they are asked. */
 export const SpotCheck = noted("Spot check", "Sentinel picked for a spot check.");
 
-/**
- * Beside My work's list: no close control and no actions menu, and every link leads to the case's
- * page, none to My work's own address.
- */
+/** Beside My work's list: no close control and no actions menu, whose forms are the case page's. */
 export const InMyWork: Story = {
   name: "In My work",
   args: { menu: false, onClose: () => {}, onDecided: () => {} },
-  decorators: [
-    (Story) => (
-      <CaseAddress.Provider
-        value={{ projectSlug: "purchasing", caseId: CASE_ID, requirement: "budget" }}
-      >
-        <Story />
-      </CaseAddress.Provider>
-    ),
-  ],
   play: async ({ canvas }) => {
     await expect(canvas.getByRole("heading", { level: 2, name: "Budget review" })).toBeVisible();
     await expect(canvas.queryByRole("link", { name: "Close" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: /actions/i })).toBeNull();
-    const links = canvas.getAllByRole("link");
-    await expect(links.length).toBeGreaterThan(0);
-    for (const link of links) {
-      await expect(link.getAttribute("href")?.startsWith("/?")).toBe(false);
-    }
   },
 };

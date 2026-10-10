@@ -10,6 +10,7 @@ import {
   bind,
   GO_KEYS,
   keyParts,
+  ofCurrentRow,
   registered,
   useActions,
 } from "@/lib/actions";
@@ -46,7 +47,7 @@ function helpSections(actions: Action[]): { heading: string; lines: HelpLine[] }
   for (const action of actions) {
     const { key } = action;
     const lines = sections.get(action.scope);
-    if (!(key && lines)) continue;
+    if (!(key && lines && ofCurrentRow(action))) continue;
     const line = lines.get(action.label) ?? { label: action.label, keys: [] };
     const shown = keyParts(key).join(" ");
     if (!line.keys.some((k) => keyParts(k).join(" ") === shown)) line.keys.push(key);

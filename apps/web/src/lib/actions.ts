@@ -203,6 +203,10 @@ const onScreen = (element: HTMLElement | null | undefined) =>
 const current = (element: HTMLElement | null) =>
   !!(element?.closest("[data-active]") || element?.querySelector("[data-active]"));
 
+/** Whether an action is not a row's, or is the current row's: the help lists that row's alone. */
+export const ofCurrentRow = (action: Action) =>
+  action.scope !== "row" || !action.element || current(action.element());
+
 /** Whether an action may act now: enabled, its control shown, and a row's on the current row. */
 function inForce(action: Action, shown: (element: HTMLElement | null) => boolean) {
   if (action.enabled === false) return false;

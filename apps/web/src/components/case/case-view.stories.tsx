@@ -177,6 +177,35 @@ export const DecisionInHeader: Story = {
   },
 };
 
+/**
+ * D does what the header's button does, with no requirement open: it opens the requirement with
+ * focus on Approve; with it open, D goes back to Approve from anywhere but a field. It sends none.
+ */
+export const DKeyOnTheCasePage: Story = {
+  name: "D key on the case page",
+  globals: wide,
+  decorators: [withHeader],
+  beforeEach: commandApi(previews[1]),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("button", { name: "Decide on Budget review" })).toHaveAttribute(
+      "aria-keyshortcuts",
+      "D",
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("d");
+    const approve = await canvas.findByRole("button", { name: "Approve" });
+    await waitFor(() => expect(approve).toHaveFocus());
+    canvas.getByRole("heading", { level: 2, name: "Budget review" }).focus();
+    await userEvent.keyboard("d");
+    await expect(approve).toHaveFocus();
+    // In the reason, d is typed.
+    await userEvent.click(canvas.getByRole("textbox", { name: "Reason" }));
+    await userEvent.keyboard("d");
+    await expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue("d");
+    await expect(posted).toEqual([]);
+  },
+};
+
 /** Nothing waits on the reader, so neither the header nor a phone offers a decision. */
 export const NoDecisionWhenNotWaiting: Story = {
   name: "No decision when not waiting",

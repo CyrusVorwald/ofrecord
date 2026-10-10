@@ -1,11 +1,12 @@
 import type { CaseDetail, Evaluation, RequirementEvaluation } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
+import { Tip } from "@ofrecord/ui/components/tip";
 import { type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
 import type { Action, ActionKey } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { focusAddFile } from "./add-file";
 import { claimKeys, focusClaim } from "./claim-button";
-import { focusDecision } from "./decision-panel";
+import { DECIDE_KEY, focusDecision } from "./decision-panel";
 import { openRequirement } from "./requirement-detail";
 
 /**
@@ -103,6 +104,24 @@ export const rowTurn = (
   navigate: UseNavigateResult<string>,
 ) => (decideAction(evaluation, r.id) ? turnsTo(evaluation, r, navigate)[0] : undefined);
 
+/** Whether the case page shows a requirement open, over which its lead turn is not offered. */
+const requirementOpen = ({ requirements }: Evaluation, search: CaseSearch) =>
+  !search.tab && requirements.some((r) => r.id === search.requirement);
+
+/**
+ * D on the case page with no requirement open: the case's lead turn, as its header's button does,
+ * which opens the requirement with focus on the decision; with one open, its decision hears D.
+ */
+export function leadKey(
+  evaluation: Evaluation,
+  search: CaseSearch,
+  navigate: UseNavigateResult<string>,
+): Action[] {
+  const lead = decideTarget(evaluation, navigate);
+  if (!lead || requirementOpen(evaluation, search)) return [];
+  return [{ ...lead, id: "lead-turn", key: DECIDE_KEY, hint: undefined }];
+}
+
 /**
  * The case's lead turn as one control, while the case waits on the reader to decide and no
  * requirement is open: in the page's header from 768 px, and on a phone as a bar held at the
@@ -113,14 +132,14 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
   const search: CaseSearch = useSearch({ strict: false });
   const { evaluation } = detail;
   const lead = decideTarget(evaluation, navigate);
-  const open = !search.tab && evaluation.requirements.some((r) => r.id === search.requirement);
-  if (!lead || open || (bar && search.file)) return null;
+  if (!lead || requirementOpen(evaluation, search) || (bar && search.file)) return null;
   const button = (
     <Button
       variant="brand"
       touch
       className={bar ? "w-full" : "max-md:hidden"}
       onClick={() => void lead.run()}
+      aria-keyshortcuts={DECIDE_KEY.aria}
     >
       {lead.label}
     </Button>
@@ -130,6 +149,8 @@ export function DecideControl({ detail, bar = false }: { detail: CaseDetail; bar
       {button}
     </div>
   ) : (
-    button
+    <Tip label={lead.label} shortcut={DECIDE_KEY.display}>
+      {button}
+    </Tip>
   );
 }

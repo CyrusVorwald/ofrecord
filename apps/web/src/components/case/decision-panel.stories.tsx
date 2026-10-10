@@ -116,8 +116,13 @@ export const AnotherOutcomeConfirmed: Story = {
     // A reason changed since is not the one confirmed, so the line clears.
     await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), " Again.");
     await expect(canvas.queryByText("Sentinel confirm Reject.")).toBeNull();
+    // Tab goes to Approve, the first in the row, and 2 to Return.
     await userEvent.tab();
+    await userEvent.keyboard("2");
+    await expect(canvas.getByRole("button", { name: "Return" })).toHaveFocus();
     await expect(await canvas.findByText("Sentinel confirm Return.")).toBeVisible();
+    // Approve's stays its description, out of sight while Return's takes the line.
+    await expect(canvas.getByText("Sentinel confirm Approve.").closest(".sr-only")).not.toBeNull();
   },
 };
 

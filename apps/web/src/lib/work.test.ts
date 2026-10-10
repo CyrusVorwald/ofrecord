@@ -20,6 +20,19 @@ describe("My work's search", () => {
     });
   });
 
+  it("reads a document open only beside a row chosen", () => {
+    expect(validateWorkSearch({ case: "c1", requirement: "approval", file: "e1" })).toEqual({
+      case: "c1",
+      requirement: "approval",
+      file: "e1",
+    });
+    expect(validateWorkSearch({ case: "c1", requirement: "approval", file: "" })).toEqual({
+      case: "c1",
+      requirement: "approval",
+    });
+    expect(validateWorkSearch({ file: "e1" })).toEqual({});
+  });
+
   it("chooses a row by its case and requirement", () => {
     const row = { case_id: "c1", requirement_id: "approval" };
     expect(selectionOf(row)).toEqual({ case: "c1", requirement: "approval" });

@@ -1,7 +1,6 @@
 import type { CaseCommandName, CaseDetail } from "@ofrecord/schemas";
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { UseNavigateResult } from "@tanstack/react-router";
-import { createContext } from "react";
 import { ApiError, apiFetch, type Input, type Output } from "./api";
 import { focusShown } from "./focus";
 import { keys } from "./keys";
@@ -42,17 +41,6 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     returned_asks: detail.returned_asks,
   });
 }
-
-/**
- * The case page a case's parts link to when shown away from it, as My work shows a requirement
- * beside its list: its Project's slug, the case, and the requirement shown. Outside, none, and a
- * link stays on the page it is on.
- */
-export const CaseAddress = createContext<{
-  projectSlug: string;
-  caseId: string;
-  requirement?: string;
-} | null>(null);
 
 /** The requirements the reader is asked to submit to, beside whose files a result is theirs to read. */
 export const submitting = ({ evaluation }: CaseDetail) =>

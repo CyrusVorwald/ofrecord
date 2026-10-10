@@ -1,18 +1,23 @@
-import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
+import type { AssignmentListItem, CaseDetail, EvidenceItem } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
+import { commentList } from "@/lib/tables";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   assignmentRow,
   caseQueries,
+  comment,
+  documentVersion,
   mockApi,
   never,
   people,
   previews,
   projectsQuery,
+  quotePdf,
   storyCase,
+  textRendition,
 } from "@/testing/stories";
 import { WorkView } from "./work-view";
 
@@ -112,7 +117,9 @@ export const Selected: Story = {
     await expect(links(canvas)[1]).not.toHaveAttribute("aria-current");
     const shown = within(await pane(canvas, 32));
     await expect(shown.getByText("Sentinel case title 32")).toBeVisible();
-    await expect(shown.getByText("Sentinel waiting on you for Approval 32.")).toBeVisible();
+    // Only the approval waits, which its explanation says, so the headline is not said again.
+    await expect(await shown.findByText("Sentinel Approval 32 explanation.")).toBeVisible();
+    await expect(shown.queryByText("Sentinel waiting on you for Approval 32.")).toBeNull();
     await expect(shown.getByText("30,000.00 USD")).toBeVisible();
     await expect(await shown.findByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
     await expect(shown.getByRole("link", { name: "Open case" })).toHaveAttribute(
@@ -185,7 +192,7 @@ export const JMovesTheSelection: Story = {
   },
 };
 
-/** Enter on the row chosen puts focus on the decision's first control. */
+/** Enter on the row chosen puts focus on the decision's primary outcome. */
 export const EnterGoesToTheDecision: Story = {
   name: "Enter goes to the decision",
   play: async ({ canvas, userEvent }) => {
@@ -293,15 +300,111 @@ export const PaneError: Story = {
   },
 };
 
-/** A document opens on the case's page, beside the requirement, not on My work. */
-export const FileLinkOpensTheCase: Story = {
-  name: "File link opens the case",
+/** D on the current row puts focus on its decision's primary outcome, as Enter does. */
+export const DKeyFocusesTheDecision: Story = {
+  name: "D key focuses the decision",
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.keyboard("j");
+    await pane(canvas, 32);
+    await userEvent.keyboard("d");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Approve" })).toHaveFocus());
+    // 2 and 3 go to the other outcomes, and send nothing.
+    await userEvent.keyboard("3");
+    await expect(canvas.getByRole("button", { name: "Reject" })).toHaveFocus();
+  },
+};
+
+const [quote] = storyCase().evidence as [EvidenceItem];
+
+/**
+ * From 1280 px a file in the pane opens there, in the summary's place, with the decision held
+ * under it; Escape goes back to the summary, with focus on the file's name.
+ */
+export const EvidenceInThePane: Story = {
+  name: "Evidence in the pane",
   parameters: { url: choose(first) },
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [/GET .*\/renditions\/text/, () => textRendition("Sentinel text of the file.")],
+      [/GET .*\/document-versions\//, () => documentVersion(quote, "/storage/quote")],
+      [/GET \/storage\//, () => quotePdf()],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    const shown = within(await pane(canvas, 32));
+    const file = await shown.findByRole("link", { name: "Laptop quote" });
+    await expect(file.getAttribute("href")).toMatch(/^\/\?case=.*&file=/);
+    await userEvent.click(file);
+    const viewer = await screen.findByRole("region", { name: "Laptop quote" });
+    await expect(within(viewer).getByRole("heading", { name: "Laptop quote" })).toHaveFocus();
+    // The summary gives the document its place; the decision stays in view under it.
+    await expect(shown.getByText("Sentinel case title 32")).not.toBeVisible();
+    const approve = shown.getByRole("button", { name: "Approve" });
+    await expect(approve).toBeVisible();
+    await expect(approve.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    await expect(shown.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Laptop quote" })).toBeNull());
+    await expect(shown.getByText("Sentinel case title 32")).toBeVisible();
+    await waitFor(() => expect(shown.getByRole("link", { name: "Laptop quote" })).toHaveFocus());
+    // The row stays chosen.
+    await expect(links(canvas)[0]).toHaveAttribute("aria-current", "page");
+  },
+};
+
+/** The case of row 32 while its budget review waits on Rowan Reviewer beside the approval. */
+const alongside = (() => {
+  const detail = paneCase(32);
+  return {
+    ...detail,
+    evaluation: {
+      ...detail.evaluation,
+      requirements: detail.evaluation.requirements.map((r) =>
+        r.id === "budget" ? { ...r, status: "open" as const, waitingOn: [people.rowan.id] } : r,
+      ),
+    },
+  };
+})();
+
+/**
+ * Whom the case waits on, as the engine says it, while it waits on someone else too, and its two
+ * newest comments stand above the decision, and how many more there are leads to
+ * History on the case's page.
+ */
+export const LatestComments: Story = {
+  name: "Latest comments",
+  parameters: {
+    url: choose(first),
+    queries: [
+      projectsQuery(),
+      ...caseQueries(),
+      ...caseSeeds.slice(1),
+      [keys.caseDetail(first.case_id), alongside],
+      [
+        commentList({ case_id: first.case_id }).queryKey,
+        {
+          items: [1, 2, 3, 4].map((n) => comment(n, { case_id: first.case_id })),
+          next_cursor: null,
+        },
+      ],
+    ],
+  },
   play: async ({ canvas }) => {
-    const file = await within(await pane(canvas, 32)).findByRole("link", { name: "Laptop quote" });
-    const href = file.getAttribute("href") ?? "";
-    await expect(href.startsWith(`/projects/purchasing/cases/${first.case_id}?`)).toBe(true);
-    await expect(href).toContain("requirement=approval");
-    await expect(href).toMatch(/file=/);
+    const shown = within(await pane(canvas, 32));
+    await expect(await shown.findByText("Sentinel waiting on you for Approval 32.")).toBeVisible();
+    const latest = within(await shown.findByRole("region", { name: "Latest comments" }));
+    await expect(await latest.findByText("Sentinel comment 4.")).toBeVisible();
+    await expect(latest.getByText("Sentinel comment 3.")).toBeVisible();
+    await expect(latest.queryByText("Sentinel comment 2.")).toBeNull();
+    await expect(latest.getByRole("link", { name: "2 more in History" })).toHaveAttribute(
+      "href",
+      `/projects/purchasing/cases/${first.case_id}?tab=history`,
+    );
+    // Above the decision.
+    const approve = shown.getByRole("button", { name: "Approve" });
+    await expect(
+      latest.getByText("Sentinel comment 4.").compareDocumentPosition(approve) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   },
 };

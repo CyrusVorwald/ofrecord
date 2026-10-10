@@ -2,6 +2,7 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { buttonVariants } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Tip } from "@ofrecord/ui/components/tip";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
@@ -72,8 +73,10 @@ export function closeRequirement(navigate: UseNavigateResult<string>, id: string
 
 /**
  * One requirement in the emailed page's order: where it stands and why the reader may act, the
- * deadline, the evidence a decision cites, adding a file, `facts`, whose it is with Take or Release
- * (2), the decision.
+ * deadline, the evidence a decision cites, adding a file, `facts`, `context` (whom the case waits
+ * on and its latest comments), whose it is with Take or Release (2), the decision. With
+ * `decisionOnly`, as under a document open in My work's pane, it shows its name and the decision
+ * alone, the rest kept, hidden, with what was typed in it.
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
  * Shown away from the case page, as My work shows it: `onDecided` hears a decision in place of
@@ -84,14 +87,20 @@ export function RequirementDetail({
   detail,
   requirement,
   facts,
+  context,
   act,
   onDecided,
   onClose,
   menu = true,
+  decisionOnly = false,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   facts?: ReactNode;
+  /** Whom the case waits on and its latest comments, above whose it is and the decision. */
+  context?: ReactNode;
+  /** Its name and decision alone, the rest hidden. */
+  decisionOnly?: boolean;
   /** The route command's form open on the requirement. */
   act?: Act | undefined;
   onDecided?: ((result: CaseDetail) => void) | undefined;
@@ -151,6 +160,7 @@ export function RequirementDetail({
     );
   };
   const close = closeRequirement(navigate, requirement.id);
+  const hide = decisionOnly ? "hidden" : undefined;
   const onKeyDown = onEscape(onClose, close);
   // On the case page, Escape closes it from anywhere on the page, after a document open over it.
   useActions(onClose ? [] : [closeAction(close)]);
@@ -159,7 +169,7 @@ export function RequirementDetail({
     <section
       aria-labelledby={REQUIREMENT_HEADING}
       onKeyDown={onKeyDown}
-      className="flex flex-col gap-6"
+      className={cn("flex flex-col", decisionOnly ? "gap-4" : "gap-6")}
     >
       <div className="flex flex-col gap-2">
         <RequirementHeading
@@ -169,70 +179,59 @@ export function RequirementDetail({
           close={close}
           closable={!onClose}
         />
-        <p className="text-pretty">{requirement.explanation}</p>
-        <CheckedFor detail={detail} requirementId={requirement.id} />
-        <CheckNote note={detail.requirement_check_notes[requirement.id]} />
-        <ReturnedAsks detail={detail} requirementId={requirement.id} />
-        {requirement.whyYouMayAct && (
-          <p className="text-sm text-pretty text-muted-foreground">{requirement.whyYouMayAct}</p>
-        )}
-        {requirement.whyRequired && (
-          <p className="text-sm text-pretty text-muted-foreground">{requirement.whyRequired}</p>
-        )}
-        {requirement.dueSentence && (
-          <p className="flex flex-wrap items-center gap-2 text-sm">
-            {requirement.dueSentence}
-            {requirement.overdue && <Overdue />}
-          </p>
-        )}
+        <Where detail={detail} requirement={requirement} className={hide} />
         <Announcement lines={announcement} />
       </div>
 
-      <RequirementCommand
-        key={act}
-        detail={detail}
-        requirement={requirement}
-        act={act}
-        onDone={announce}
-      />
-
-      {[...cited, ...own].length > 0 && (
-        <Section title="Evidence" level={3}>
-          <EvidenceList
-            items={cited}
-            requirements={evaluation.requirements}
-            within={requirement.id}
-            fresh={added?.version === detail.case.version ? added.id : undefined}
-            advice={detail.check_advice}
-            checks={own}
-            submitting={submitting(detail)}
-          />
-          {superseded.map((sentence) => (
-            <p key={sentence} className="text-sm text-pretty text-muted-foreground">
-              {sentence}
-            </p>
-          ))}
-        </Section>
-      )}
-
-      {addingFile && (
-        <AddFile
+      <div className={cn("flex flex-col gap-6 empty:hidden", hide)}>
+        <RequirementCommand
+          key={act}
           detail={detail}
           requirement={requirement}
-          leads={fileLeads}
-          onAdded={(result) => {
-            // The row the answer recorded, shown and announced as the page shows it.
-            const item = result.evidence.find((e) => e.history_id === result.history_id);
-            setAdded(item ? { id: item.id, version: result.case.version } : null);
-            const lines = item?.document_name ? [item.document_name, "Just added"] : [];
-            announce(result, lines, item && `[data-file-link="${item.id}"]`);
-          }}
+          act={act}
+          onDone={announce}
         />
-      )}
 
-      {facts}
+        {[...cited, ...own].length > 0 && (
+          <Section title="Evidence" level={3}>
+            <EvidenceList
+              items={cited}
+              requirements={evaluation.requirements}
+              within={requirement.id}
+              fresh={added?.version === detail.case.version ? added.id : undefined}
+              advice={detail.check_advice}
+              checks={own}
+              submitting={submitting(detail)}
+            />
+            {superseded.map((sentence) => (
+              <p key={sentence} className="text-sm text-pretty text-muted-foreground">
+                {sentence}
+              </p>
+            ))}
+          </Section>
+        )}
 
-      <OwnershipLine detail={detail} requirement={requirement} onDone={announce} />
+        {addingFile && (
+          <AddFile
+            detail={detail}
+            requirement={requirement}
+            leads={fileLeads}
+            onAdded={(result) => {
+              // The row the answer recorded, shown and announced as the page shows it.
+              const item = result.evidence.find((e) => e.history_id === result.history_id);
+              setAdded(item ? { id: item.id, version: result.case.version } : null);
+              const lines = item?.document_name ? [item.document_name, "Just added"] : [];
+              announce(result, lines, item && `[data-file-link="${item.id}"]`);
+            }}
+          />
+        )}
+
+        {facts}
+
+        {context}
+
+        <OwnershipLine detail={detail} requirement={requirement} onDone={announce} />
+      </div>
 
       <Decision
         detail={detail}
@@ -244,36 +243,70 @@ export function RequirementDetail({
         onDecided={onDecided ?? announce}
       />
 
-      {(deciding || requirement.waitingOn.length > 0) &&
-        (requirement.eligible.length > 0 || requirement.barred.length > 0) && (
-          <WhoMayDecide requirement={requirement} />
-        )}
+      <div className={cn("flex flex-col gap-6 empty:hidden", hide)}>
+        {(deciding || requirement.waitingOn.length > 0) &&
+          (requirement.eligible.length > 0 || requirement.barred.length > 0) && (
+            <WhoMayDecide requirement={requirement} />
+          )}
 
-      {decisions.length > 0 && (
-        <Section title="Decisions" level={3}>
-          <ul className="flex flex-col divide-y">
-            {decisions.map((decision) => (
-              <DecisionRecord
-                key={decision.id}
-                decision={decision}
-                triggers={requirement.needsReconfirmation
-                  .filter((n) => n.decision.id === decision.id)
-                  .map((n) => n.trigger)}
-              >
-                {reconfirmable.has(decision.id) && (
-                  <ReconfirmButton
-                    detail={detail}
-                    decisionId={decision.id}
-                    onBehalfOf={reconfirmable.get(decision.id)}
-                    onDone={announce}
-                  />
-                )}
-              </DecisionRecord>
-            ))}
-          </ul>
-        </Section>
-      )}
+        {decisions.length > 0 && (
+          <Section title="Decisions" level={3}>
+            <ul className="flex flex-col divide-y">
+              {decisions.map((decision) => (
+                <DecisionRecord
+                  key={decision.id}
+                  decision={decision}
+                  triggers={requirement.needsReconfirmation
+                    .filter((n) => n.decision.id === decision.id)
+                    .map((n) => n.trigger)}
+                >
+                  {reconfirmable.has(decision.id) && (
+                    <ReconfirmButton
+                      detail={detail}
+                      decisionId={decision.id}
+                      onBehalfOf={reconfirmable.get(decision.id)}
+                      onDone={announce}
+                    />
+                  )}
+                </DecisionRecord>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </div>
     </section>
+  );
+}
+
+/** Where the requirement stands, why the reader may act, and its deadline, under its name. */
+function Where({
+  detail,
+  requirement,
+  className,
+}: {
+  detail: CaseDetail;
+  requirement: RequirementEvaluation;
+  className: string | undefined;
+}) {
+  return (
+    <div className={cn("flex flex-col gap-2", className)}>
+      <p className="text-pretty">{requirement.explanation}</p>
+      <CheckedFor detail={detail} requirementId={requirement.id} />
+      <CheckNote note={detail.requirement_check_notes[requirement.id]} />
+      <ReturnedAsks detail={detail} requirementId={requirement.id} />
+      {requirement.whyYouMayAct && (
+        <p className="text-sm text-pretty text-muted-foreground">{requirement.whyYouMayAct}</p>
+      )}
+      {requirement.whyRequired && (
+        <p className="text-sm text-pretty text-muted-foreground">{requirement.whyRequired}</p>
+      )}
+      {requirement.dueSentence && (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          {requirement.dueSentence}
+          {requirement.overdue && <Overdue />}
+        </p>
+      )}
+    </div>
   );
 }
 

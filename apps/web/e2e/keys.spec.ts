@@ -49,7 +49,7 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Open",
     ...(phone(page) ? [] : ["Open in the case page"]),
-    "Decide on Approval",
+    /^Decide on Approval/,
     /^Take/,
     "Copy link",
   ]);

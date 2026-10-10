@@ -109,6 +109,50 @@ test("a missing reason is refused at the field and the text is kept", async ({
   expect(entries.filter((e) => e.requirement_id === "approval")).toEqual([]);
 });
 
+test("Return without a reason is refused at the reason, which takes focus", async ({
+  page,
+  atApproval,
+}) => {
+  await page.goto(casePage(atApproval.caseId, "approval"));
+  await confirmed(page, "Approve");
+  const back = page.getByRole("button", { name: "Return", exact: true });
+  await back.focus();
+  await expect(back).toHaveAccessibleDescription(/needs a reason\./);
+  const answered = decideAnswer(page);
+  await back.click();
+  expect((await answered).status()).toBe(422);
+  const reason = page.getByRole("textbox", { name: "Reason" });
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveAttribute("aria-invalid", "true");
+  await expect(reason).toHaveAccessibleDescription(/needs a reason\./);
+  const entries = await history(atApproval.approver.ctx, atApproval);
+  expect(entries.filter((e) => e.requirement_id === "approval")).toEqual([]);
+});
+
+test("d goes to the decision's Approve, and 3 to Reject, sending nothing", async ({
+  page,
+  atApproval,
+}) => {
+  const decided: string[] = [];
+  page.on("request", (r) => {
+    if (/\/decide$/.test(new URL(r.url()).pathname) && !r.url().includes("dry_run")) {
+      decided.push(r.url());
+    }
+  });
+  await page.goto(casePage(atApproval.caseId));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.keyboard.press("d");
+  await expect(page).toHaveURL(/requirement=approval/);
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeFocused();
+  await page.keyboard.press("3");
+  await expect(page.getByRole("button", { name: "Reject", exact: true })).toBeFocused();
+  await page.locator("#requirement-heading").focus();
+  await page.keyboard.press("d");
+  await expect(approve).toBeFocused();
+  expect(decided).toEqual([]);
+});
+
 test("a concurrent decision says what changed and asks again", async ({ page, atReviews }) => {
   // The page hears nothing from the event stream, so it still shows the case as it was.
   await page.route(/\/events\/stream/, (route) => route.abort());

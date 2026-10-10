@@ -44,8 +44,8 @@
       "reason": "Wave 2 A1: shadcn's context-menu, as shipped, for the row menus"
     },
     "@ofrecord/web": {
-      "lines": 21423,
-      "reason": "Wave 2 A1: one action registry behind the keys, the palette, row context menus, and the shortcut help (G then W sequences, the Escape ladder, recents, disabled reasons)"
+      "lines": 21640,
+      "reason": "Wave 2 A2: a compact decision, outcomes in one row with the reason inline, D and 1 to 3 to the outcomes, the case's latest comments and waiting line above it, and evidence opened in My work's pane"
     },
     "tools": {
       "lines": 1085,
