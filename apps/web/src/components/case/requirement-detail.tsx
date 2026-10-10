@@ -6,6 +6,7 @@ import { Link, type UseNavigateResult, useNavigate } from "@tanstack/react-route
 import { XIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { ActorName } from "@/components/actor-name";
+import { Announcement } from "@/components/announcement";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
@@ -58,18 +59,27 @@ export function closeRequirement(navigate: UseNavigateResult<string>, id: string
  * deadline, the evidence a decision cites, adding a file, `facts`, then the decision.
  * From 1280 px, beside the list, it has a close control; Escape closes it and returns to its row.
  * The case's intake form response is not listed, since its answers are the case's facts.
+ * Shown away from the case page, as My work shows it: `onDecided` hears a decision in place of
+ * announcing it and moving focus to the name; `onClose` takes Escape, with no close control; and
+ * without `menu`, the requirement's actions menu, and so its forms, are left to the case page.
  */
 export function RequirementDetail({
   detail,
   requirement,
   facts,
   act,
+  onDecided,
+  onClose,
+  menu = true,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   facts?: ReactNode;
   /** The route command's form open on the requirement. */
   act?: Act | undefined;
+  onDecided?: ((result: CaseDetail) => void) | undefined;
+  onClose?: (() => void) | undefined;
+  menu?: boolean;
 }) {
   const navigate = useNavigate();
   const reader = useSession().actor.id;
@@ -121,12 +131,7 @@ export function RequirementDetail({
     );
   };
   const close = closeRequirement(navigate, requirement.id);
-  const onKeyDown = (event: KeyboardEvent) => {
-    const { target } = event;
-    if (!(target instanceof HTMLElement) || event.key !== "Escape") return;
-    if (target.isContentEditable || target.matches("input, textarea")) return;
-    close(event);
-  };
+  const onKeyDown = onEscape(onClose, close);
 
   return (
     <section
@@ -135,32 +140,13 @@ export function RequirementDetail({
       className="flex flex-col gap-6"
     >
       <div className="flex flex-col gap-2">
-        <div className="flex items-start gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <h2
-              id={REQUIREMENT_HEADING}
-              tabIndex={-1}
-              className="text-lg font-semibold tracking-tight outline-none"
-            >
-              {requirement.name}
-            </h2>
-            <RequirementStatusBadge status={requirement.status} />
-          </div>
-          <RequirementMenu detail={detail} requirement={requirement} />
-          <Link
-            to="."
-            search={closedSearch}
-            onClick={close}
-            aria-label="Close"
-            className={buttonVariants({
-              variant: "ghost",
-              size: "icon-sm",
-              className: "-mr-2 max-xl:hidden",
-            })}
-          >
-            <XIcon aria-hidden />
-          </Link>
-        </div>
+        <RequirementHeading
+          detail={detail}
+          requirement={requirement}
+          menu={menu}
+          close={close}
+          closable={!onClose}
+        />
         <p className="text-pretty">{requirement.explanation}</p>
         <CheckedFor detail={detail} requirementId={requirement.id} />
         <CheckNote note={detail.requirement_check_notes[requirement.id]} />
@@ -177,11 +163,7 @@ export function RequirementDetail({
             {requirement.overdue && <Overdue />}
           </p>
         )}
-        <div role="status" className="sr-only">
-          {announcement.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
+        <Announcement lines={announcement} />
       </div>
 
       <RequirementCommand
@@ -228,18 +210,14 @@ export function RequirementDetail({
 
       {facts}
 
-      {barredReader ? (
-        <p className="text-pretty">{barredReader.reason}</p>
-      ) : (
-        deciding && (
-          <DecisionPanel
-            detail={detail}
-            requirement={requirement}
-            fileLeads={fileLeads}
-            onDecided={announce}
-          />
-        )
-      )}
+      <Decision
+        detail={detail}
+        requirement={requirement}
+        barred={barredReader?.reason}
+        deciding={deciding}
+        fileLeads={fileLeads}
+        onDecided={onDecided ?? announce}
+      />
 
       {(deciding || requirement.waitingOn.length > 0) &&
         (requirement.eligible.length > 0 || requirement.barred.length > 0) && (
@@ -266,6 +244,84 @@ export function RequirementDetail({
         </Section>
       )}
     </section>
+  );
+}
+
+/** The decision the reader may make, or the engine's reason they may not in its place. */
+function Decision({
+  barred,
+  deciding,
+  ...panel
+}: {
+  detail: CaseDetail;
+  requirement: RequirementEvaluation;
+  barred: string | undefined;
+  deciding: boolean;
+  fileLeads: boolean;
+  onDecided: (result: CaseDetail) => void;
+}) {
+  if (barred) return <p className="text-pretty">{barred}</p>;
+  return deciding ? <DecisionPanel {...panel} /> : null;
+}
+
+/** A keydown handler that hears Escape pressed outside a field: by `onClose` if given, else `close`. */
+const onEscape =
+  (onClose: (() => void) | undefined, close: (event: KeyboardEvent) => void) =>
+  (event: KeyboardEvent) => {
+    const { target } = event;
+    if (!(target instanceof HTMLElement) || event.key !== "Escape") return;
+    if (target.isContentEditable || target.matches("input, textarea")) return;
+    if (!onClose) return close(event);
+    event.preventDefault();
+    onClose();
+  };
+
+/**
+ * The requirement's name and status, its actions `menu`, and from 1280 px, when `closable`, its
+ * close control.
+ */
+function RequirementHeading({
+  detail,
+  requirement,
+  menu,
+  close,
+  closable,
+}: {
+  detail: CaseDetail;
+  requirement: RequirementEvaluation;
+  menu: boolean;
+  close: (event?: { preventDefault: () => void }) => void;
+  closable: boolean;
+}) {
+  return (
+    <div className="flex items-start gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <h2
+          id={REQUIREMENT_HEADING}
+          tabIndex={-1}
+          className="text-lg font-semibold tracking-tight outline-none"
+        >
+          {requirement.name}
+        </h2>
+        <RequirementStatusBadge status={requirement.status} />
+      </div>
+      {menu && <RequirementMenu detail={detail} requirement={requirement} />}
+      {closable && (
+        <Link
+          to="."
+          search={closedSearch}
+          onClick={close}
+          aria-label="Close"
+          className={buttonVariants({
+            variant: "ghost",
+            size: "icon-sm",
+            className: "-mr-2 max-xl:hidden",
+          })}
+        >
+          <XIcon aria-hidden />
+        </Link>
+      )}
+    </div>
   );
 }
 

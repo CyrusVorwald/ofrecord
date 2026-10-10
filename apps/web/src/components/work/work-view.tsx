@@ -1,0 +1,165 @@
+import type { AssignmentListItem, CaseDetail, UnreadCaseRow } from "@ofrecord/schemas";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Announcement } from "@/components/announcement";
+import {
+  AssignmentList,
+  type Selection,
+  useInboxOrder,
+  workRowId,
+} from "@/components/assignment-list";
+import { NotHere } from "@/components/empty-states";
+import type { Pages } from "@/components/show-more";
+import { useWide } from "@/hooks/use-wide";
+import { caseOptions } from "@/lib/case";
+import { focusShown } from "@/lib/focus";
+import { projectList } from "@/lib/tables";
+import {
+  around,
+  isSelected,
+  nextAfter,
+  selectionOf,
+  validateWorkSearch,
+  type WorkSearch,
+} from "@/lib/work";
+import { WorkPane } from "./work-pane";
+
+/** A row as it was last shown chosen, and the order shown then. */
+type Seen = { row: AssignmentListItem; before: AssignmentListItem[] };
+
+/**
+ * My work: the list, and from 1280 px the row chosen beside it (Linear's Inbox). The address holds
+ * the choice, `case` and `requirement`, which a click or a key that moves the cursor replaces, so
+ * Back leaves My work as it does today; nothing is chosen on arrival. Enter puts focus on the
+ * chosen row's decision. Once the server confirms a decision there, the next row is chosen, focus
+ * moves to it, and a status says the requirement's explanation and which row is next. A row chosen
+ * that leaves the list by another's hand stays shown, with a notice and a way to the next.
+ * Narrower, each row opens its case, as the list does alone.
+ */
+export function WorkView({
+  rows,
+  more,
+  comments,
+}: {
+  rows: AssignmentListItem[];
+  more?: Pages;
+  comments: { rows: UnreadCaseRow[]; total: number; more?: Pages };
+}) {
+  const wide = useWide();
+  const navigate = useNavigate();
+  const projects = useSuspenseQuery(projectList).data.items;
+  const search = useSearch({ strict: false, select: validateWorkSearch });
+  const shown = useInboxOrder(rows);
+  const { selected, chosen, following } = useChoice(shown, search);
+  const [announcement, setAnnouncement] = useState<string[]>([]);
+  const [turn, setTurn] = useState<string | null>(null);
+  const turned = useCallback(() => setTurn(null), []);
+  usePrefetch(wide ? shown : [], selected);
+
+  const choose = (row: AssignmentListItem | undefined) =>
+    navigate({ to: ".", search: row ? selectionOf(row) : {}, replace: true, resetScroll: false });
+  const goTo = async (row: AssignmentListItem | undefined) => {
+    await choose(row);
+    focusShown(row ? document.getElementById(workRowId(row.id)) : null);
+  };
+  const selection: Selection = {
+    selected: selected?.id,
+    onMove: (id) => {
+      const row = shown.find((r) => r.id === id);
+      if (row || search.case) void choose(row);
+    },
+    onOpen: (id) => {
+      const row = shown.find((r) => r.id === id);
+      if (!row) return document.getElementById(workRowId(id))?.click();
+      if (!isSelected(row, search)) void choose(row);
+      setTurn(row.id);
+    },
+  };
+  const onDecided = (result: CaseDetail) => {
+    const decided = result.evaluation.requirements.find((r) => r.id === chosen?.requirement_id);
+    setAnnouncement([
+      decided?.explanation ?? "",
+      following
+        ? `Next: Case ${following.case_number}, ${following.requirement_name}`
+        : "Nothing else is waiting on you.",
+    ]);
+    void goTo(following);
+  };
+  const split = shown.length > 0 || search.case !== undefined;
+  const slugOf = (row: AssignmentListItem) =>
+    projects.find((p) => p.id === row.project_id)?.slug ?? "";
+
+  return (
+    <div className="flex flex-col md:min-h-0 md:flex-1 xl:flex-row xl:overflow-hidden">
+      {/* Outside both columns, so it speaks while either is hidden. */}
+      <Announcement lines={announcement} />
+      <div
+        className={cn(
+          "flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto",
+          split && "xl:w-lg xl:flex-none xl:border-r",
+        )}
+      >
+        {rows.length === 0 && (
+          // With comments below it, it takes only its own room.
+          <div className={cn("flex p-6", comments.rows.length === 0 && "flex-1")}>
+            <NotHere
+              title="Nothing is waiting on you"
+              description="When a case needs you to decide or add something, it appears here."
+              level={2}
+            />
+          </div>
+        )}
+        <AssignmentList
+          rows={shown}
+          more={more}
+          comments={comments}
+          selection={wide ? selection : undefined}
+        />
+      </div>
+      {split && (
+        <div className="max-xl:hidden xl:min-w-0 xl:flex-1 xl:overflow-y-auto">
+          <WorkPane
+            chosen={chosen && { row: chosen, projectSlug: slugOf(chosen), gone: !selected }}
+            missing={search.case !== undefined && !chosen}
+            onNext={following && (() => void goTo(following))}
+            onDecided={onDecided}
+            onClose={() => focusShown(chosen && document.getElementById(workRowId(chosen.id)))}
+            focusTurn={turn !== null && turn === chosen?.id}
+            onFocused={turned}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The row `search` chooses: `selected` while the list shows it, and `chosen` as it was last shown
+ * once it leaves; and the row `following` it, the next to go to, in the order shown while it was
+ * there, else the first row.
+ */
+function useChoice(shown: AssignmentListItem[], search: WorkSearch) {
+  const selected = search.case ? shown.find((row) => isSelected(row, search)) : undefined;
+  const seen = useRef<Seen | undefined>(undefined);
+  useEffect(() => {
+    if (selected) seen.current = { row: selected, before: shown };
+  });
+  const last = selected ? { row: selected, before: shown } : seen.current;
+  const kept = last && isSelected(last.row, search) ? last : undefined;
+  const chosen = kept?.row;
+  return { selected, chosen, following: nextAfter(kept?.before ?? [], chosen?.id ?? "", shown) };
+}
+
+/**
+ * Reads ahead the cases of the rows within two of the one chosen, or of the first rows while none
+ * is, so a key that moves the choice shows its case at once; each is read once a minute at most.
+ */
+function usePrefetch(rows: AssignmentListItem[], selected: AssignmentListItem | undefined) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    for (const row of around(rows, selected ? rows.indexOf(selected) : 0))
+      void queryClient.prefetchQuery(caseOptions(row.project_id, row.case_id));
+  });
+}

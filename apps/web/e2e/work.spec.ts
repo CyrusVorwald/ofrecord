@@ -1,8 +1,8 @@
 import type { APIRequestContext } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
-import { openSidebar } from "./support/page.ts";
-import { driveToReviews } from "./support/purchase.ts";
+import { openSidebar, phone } from "./support/page.ts";
+import { driveToApproval, driveToReviews } from "./support/purchase.ts";
 import { commentsRow, inboxRow } from "./support/work.ts";
 
 // My work against the running app: what waits on the approver, and that deciding takes it off.
@@ -41,10 +41,18 @@ test("My work lists what is waiting on the approver and opens its requirement", 
   await expect(page.getByRole("navigation", { name: "Main" })).toContainText("1 waiting");
   await page.keyboard.press("Escape");
   await row.click();
+  // From 1280 px the row is chosen beside the list; on a phone it opens its case.
   await expect(page).toHaveURL(
-    `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
+    phone(page)
+      ? `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`
+      : `/work?case=${atApproval.caseId}&requirement=approval`,
   );
   await expect(page.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
+  if (!phone(page)) {
+    await expect(row).toHaveAttribute("aria-current", "page");
+    // The case page's own Decide on control stays on the case page.
+    await expect(page.locator("header").getByRole("button", { name: /^Decide on/ })).toHaveCount(0);
+  }
 });
 
 test("after approving, My work no longer lists it", async ({ page, atApproval }) => {
@@ -56,9 +64,20 @@ test("after approving, My work no longer lists it", async ({ page, atApproval })
   await expect(approve).toHaveAccessibleDescription(/\S/);
   await approve.click();
   await expect(approve).toHaveCount(0);
+  if (!phone(page)) {
+    // Beside the list, the row leaves once the server confirms, and nothing is left to choose.
+    await expect(inboxRow(page, atApproval.caseNumber)).toHaveCount(0);
+    await expect(page.getByText("Nothing is waiting on you")).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Nothing else is waiting on you." }),
+    ).toBeAttached();
+  }
   await openSidebar(page);
   await expect(page.getByRole("navigation", { name: "Main" })).not.toContainText("waiting");
-  await page.getByRole("link", { name: "My work" }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "My work" })
+    .click();
   await expect(page).toHaveURL(/\/work$/);
   await expect(page.getByText("Nothing is waiting on you")).toBeVisible();
   await expect(inboxRow(page, atApproval.caseNumber)).toHaveCount(0);
@@ -132,15 +151,94 @@ test("Enter on a row opens it with focus on the page", async ({
   const comments = commentsRow(page, followed.caseNumber);
   await expect(comments).toBeVisible();
 
-  // An assignment opens its requirement with focus on its name.
   await row.press("Enter");
   await expect(page).toHaveURL(/requirement=approval/);
-  await expect(page.locator("#requirement-heading")).toBeFocused();
-  await page.goBack();
+  if (phone(page)) {
+    // An assignment opens its requirement with focus on its name.
+    await expect(page.locator("#requirement-heading")).toBeFocused();
+    await page.goBack();
+  } else {
+    // Beside the list, Enter goes to the decision.
+    await expect(page).toHaveURL(/\/work\?/);
+    await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeFocused();
+  }
 
   // A case's comments opens its history with focus on the page.
   await comments.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/tab=history/);
   await expect(page.locator("body")).not.toBeFocused();
+});
+
+test("j from the page chooses a row beside the list, and a decision there goes on to the next", async ({
+  page,
+  person,
+  origin,
+  atApproval,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "The list and its pane are side by side from 1280 px.",
+  );
+  const next = await driveToApproval({
+    requester: (await person("requester")).ctx,
+    reviewer: (await person("reviewer")).ctx,
+    marker: `${atApproval.run}n`,
+    baseURL: origin,
+  });
+  await onlyWorkOn(page, [atApproval.caseId, next.caseId]);
+  await page.goto("/work");
+  const first = inboxRow(page, atApproval.caseNumber);
+  const second = inboxRow(page, next.caseNumber);
+  await expect(second).toBeVisible();
+  await expect(page.getByText("Choose a row to see its decision.")).toBeVisible();
+
+  // No Tab first: j chooses the first row and shows its decision.
+  await page.keyboard.press("j");
+  await expect(first).toBeFocused();
+  await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
+
+  // Enter goes to the decision; once the server confirms it, the next row is chosen.
+  await page.keyboard.press("Enter");
+  const approve = pane.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toBeFocused();
+  await expect(approve).toHaveAccessibleDescription(/\S/);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/work?case=${next.caseId}&requirement=approval`);
+  await expect(second).toBeFocused();
+  await expect(first).toHaveCount(0);
+  await expect(
+    page.getByRole("status").filter({ hasText: `Next: Case ${next.caseNumber}, Approval` }),
+  ).toBeAttached();
+  await expect(
+    page
+      .getByRole("region", { name: `Case ${next.caseNumber}` })
+      .getByRole("heading", { level: 2, name: "Approval" }),
+  ).toBeVisible();
+});
+
+test("Open case from the pane, then Back, returns to the row chosen", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "The list and its pane are side by side from 1280 px.",
+  );
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto("/work");
+  const row = inboxRow(page, atApproval.caseNumber);
+  await row.click();
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  await pane.getByRole("link", { name: "Open case" }).click();
+  await expect(page).toHaveURL(
+    `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
+  await expect(row).toBeFocused();
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
 });

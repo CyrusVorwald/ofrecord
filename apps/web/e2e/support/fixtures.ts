@@ -7,12 +7,31 @@ import { type SignedIn, signIn } from "./session.ts";
 /** A marker for this test's case, in its title, so it can be told apart from every other run's. */
 export const marker = () => `e2e${randomBytes(4).toString("hex")}`;
 
-/** My work shows the assignments of this test's case alone, as the server lists them by case. */
-export async function onlyWorkOn(page: Page, caseId: string) {
-  await page.route(/\/api\/v1\/assignments\?/, (route) => {
+/**
+ * My work shows the assignments of this test's cases alone, as the server lists them by case: one
+ * case's read as it is, several cases' each read and joined in the order given.
+ */
+export async function onlyWorkOn(page: Page, caseIds: string | string[]) {
+  const ids = [caseIds].flat();
+  await page.route(/\/api\/v1\/assignments\?/, async (route) => {
     const url = new URL(route.request().url());
-    url.searchParams.set("case_id", caseId);
-    return route.continue({ url: url.toString() });
+    const forCase = (id: string) => {
+      const one = new URL(url);
+      one.searchParams.set("case_id", id);
+      return one.toString();
+    };
+    if (ids.length === 1) return route.continue({ url: forCase(ids[0] as string) });
+    const pages: { items: unknown[]; total: number | null }[] = await Promise.all(
+      ids.map(async (id) => (await route.fetch({ url: forCase(id) })).json()),
+    );
+    return route.fulfill({
+      json: {
+        ...pages[0],
+        items: pages.flatMap((p) => p.items),
+        total: pages.reduce((n, p) => n + (p.total ?? 0), 0),
+        next_cursor: null,
+      },
+    });
   });
 }
 

@@ -2,9 +2,10 @@ import type { EvidenceCheck, EvidenceItem } from "@ofrecord/schemas";
 import { Badge } from "@ofrecord/ui/components/badge";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link, useSearch } from "@tanstack/react-router";
+import { useContext } from "react";
 import { ActorName } from "@/components/actor-name";
 import { ErrorMessage } from "@/components/error-message";
-import type { CaseSearch } from "@/lib/case";
+import { CaseAddress, type CaseSearch } from "@/lib/case";
 import { canOpen, useDownload, versionLink } from "@/lib/files";
 import { formatDate } from "@/lib/format";
 import { DownloadButton } from "./download-button";
@@ -100,6 +101,7 @@ function EvidenceRow({
     select: (search: CaseSearch) => search.file === item.id,
   });
   const nameClass = replaced ? "text-muted-foreground" : "font-medium";
+  const fileLink = useFileLink(item.id);
   return (
     <li
       className={cn(
@@ -111,8 +113,7 @@ function EvidenceRow({
         <p className="flex flex-wrap items-baseline gap-x-2">
           {openable ? (
             <Link
-              to="."
-              search={(prev) => ({ ...prev, file: item.id })}
+              {...fileLink}
               data-file-link={item.id}
               className={cn(
                 nameClass,
@@ -156,6 +157,21 @@ function EvidenceRow({
       )}
     </li>
   );
+}
+
+/**
+ * The link that opens the document of evidence item `id`: on the page shown, or, away from the
+ * case, on the case's page beside the requirement shown.
+ */
+function useFileLink(id: string) {
+  const address = useContext(CaseAddress);
+  if (!address) return { to: ".", search: (prev: CaseSearch) => ({ ...prev, file: id }) } as const;
+  const { projectSlug, caseId, requirement } = address;
+  return {
+    to: "/projects/$projectSlug/cases/$caseId",
+    params: { projectSlug, caseId },
+    search: { ...(requirement ? { requirement } : {}), file: id },
+  } as const;
 }
 
 /**

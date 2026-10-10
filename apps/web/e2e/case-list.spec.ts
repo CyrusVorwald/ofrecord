@@ -330,9 +330,11 @@ test("the list and the inbox work with the keyboard alone", async ({
   await page.goto("/work");
   await expect(inboxRow(page, atApproval.caseNumber)).toBeVisible();
   await tabTo(async () => (await focused()).includes("Approval"));
+  // Beside the list, Enter chooses the row and goes to its decision.
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}\\?requirement=approval`));
+  await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
   await expect(page.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeFocused();
 });
 
 test("j and Enter open a case from the page as it loads, and Back returns to its row", async ({

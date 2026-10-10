@@ -1,22 +1,32 @@
-import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { AssignmentList, AssignmentListSkeleton } from "@/components/assignment-list";
-import { NotHere } from "@/components/empty-states";
+import { AssignmentListSkeleton } from "@/components/assignment-list";
 import { LoadError } from "@/components/error-message";
 import { PageHeader } from "@/components/shell/page-header";
+import { WorkView } from "@/components/work/work-view";
+import { caseOptions } from "@/lib/case";
 import { inbox, unreadCases } from "@/lib/tables";
+import { validateWorkSearch, type WorkSearch } from "@/lib/work";
 
 /**
  * What waits on the reader in every Project they can see, then the cases they follow with comments
- * they have not read: the first page after sign-in.
+ * they have not read: the first page after sign-in. From 1280 px the row the search chooses shows
+ * beside the list.
  */
 export const Route = createFileRoute("/_app/work")({
-  // The comments are read beside it: a failure there leaves the assignments shown.
-  loader: ({ context: { queryClient } }) => {
+  validateSearch: validateWorkSearch,
+  // The comments are read beside it: a failure there leaves the assignments shown. The case of the
+  // row chosen is read beside it too, once the row is known.
+  loader: async ({ context: { queryClient }, location }) => {
     void queryClient.prefetchInfiniteQuery(unreadCases);
-    return queryClient.ensureInfiniteQueryData(inbox);
+    const work = await queryClient.ensureInfiniteQueryData(inbox);
+    const search = location.search as WorkSearch;
+    const row = work.pages
+      .flatMap((page) => page.items)
+      .find((r) => r.case_id === search.case && r.requirement_id === search.requirement);
+    if (row) void queryClient.prefetchQuery(caseOptions(row.project_id, row.case_id));
+    return work;
   },
   pendingComponent: () => (
     <Page>
@@ -39,27 +49,15 @@ function WorkPage() {
   const unreadRows = unread.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <Page total={total}>
-      <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
-        {rows.length === 0 && (
-          // With comments below it, it takes only its own room.
-          <div className={cn("flex p-6", unreadRows.length === 0 && "flex-1")}>
-            <NotHere
-              title="Nothing is waiting on you"
-              description="When a case needs you to decide or add something, it appears here."
-              level={2}
-            />
-          </div>
-        )}
-        <AssignmentList
-          rows={rows}
-          more={work}
-          comments={{
-            rows: unreadRows,
-            total: unread.data?.pages[0]?.total ?? unreadRows.length,
-            more: unread,
-          }}
-        />
-      </div>
+      <WorkView
+        rows={rows}
+        more={work}
+        comments={{
+          rows: unreadRows,
+          total: unread.data?.pages[0]?.total ?? unreadRows.length,
+          more: unread,
+        }}
+      />
     </Page>
   );
 }

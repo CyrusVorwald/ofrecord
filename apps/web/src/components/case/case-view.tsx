@@ -12,6 +12,7 @@ import {
 import { CircleCheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { ActorName } from "@/components/actor-name";
+import { Announcement } from "@/components/announcement";
 import { type Fact, Facts } from "@/components/facts";
 import { Section } from "@/components/section";
 import { type PaletteGroup, usePaletteGroups } from "@/components/shell/command-palette";
@@ -167,7 +168,7 @@ function paletteGroups(
 }
 
 /** How many facts the case's heading shows; the rest are in the rail's details. */
-const HEADING_FACTS = 4;
+export const HEADING_FACTS = 4;
 /** A tab's panel takes focus from its tab, so it shows the ring every control does. */
 const panel = "rounded-md focus-visible:ring-3 focus-visible:ring-ring/50";
 
@@ -216,11 +217,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
       )}
     >
       {/* Outside both columns, so it speaks while either is hidden. */}
-      <div role="status" className="sr-only">
-        {announcement.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-      </div>
+      <Announcement lines={announcement} />
       <div
         className={cn(
           "@container flex min-w-0 flex-col xl:flex-1 xl:overflow-y-auto",

@@ -9,6 +9,8 @@ export interface ListNavigationOptions {
   primary?: boolean;
   /** Called with the row each key moves the cursor to. */
   onMove?: ((id: string) => void) | undefined;
+  /** The row a choice outside the list, as the address holds it, puts the cursor on once it is shown. */
+  at?: string | undefined;
 }
 
 /**
@@ -27,7 +29,7 @@ export function useListNavigation(
   ids: string[],
   onOpen?: (id: string) => void,
   loading = false,
-  { primary = false, onMove }: ListNavigationOptions = {},
+  { primary = false, onMove, at }: ListNavigationOptions = {},
 ) {
   const [active, setActive] = useState<string | undefined>(undefined);
   const [engaged, setEngaged] = useState(false);
@@ -39,6 +41,13 @@ export function useListNavigation(
     if (current !== active && active !== undefined) setActive(current);
   });
   const entry = useHistoryEntry();
+  const held = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (at === held.current || at === undefined || !ids.includes(at)) return;
+    held.current = at;
+    setActive(at);
+    setEngaged(true);
+  });
 
   const focus = (id: string, options?: FocusOptions) => {
     setActive(id);
@@ -55,7 +64,7 @@ export function useListNavigation(
     const key = primary && entry();
     if (key) rememberCursor(key, { id, index: ids.indexOf(id) });
   };
-  useRecall(primary ? entry : undefined, ids, (id) => {
+  useRecall(primary ? entry : undefined, ids, at, (id) => {
     setActive(id);
     setEngaged(true);
     if (landed()) focus(id, { preventScroll: true });
@@ -182,12 +191,14 @@ function useHistoryEntry() {
 
 /**
  * Once the list has rows, puts the cursor where it was when the reader left this history entry:
- * on the same row if it is still there, else on the row now at its place. Again a frame later, for
- * a page whose arrival moved focus after the rows were drawn.
+ * on the same row if it is still there, else on the row now at its place; with none, on the row
+ * `held` names, as an address that replaced the entry holds it. Again a frame later, for a page
+ * whose arrival moved focus after the rows were drawn.
  */
 function useRecall(
   entry: (() => string | undefined) | undefined,
   ids: string[],
+  held: string | undefined,
   recall: (id: string) => void,
 ) {
   const pending = useRef(entry !== undefined);
@@ -195,10 +206,19 @@ function useRecall(
     if (!(pending.current && entry && ids.length)) return;
     pending.current = false;
     const key = entry();
-    const at = key ? recalledCursor(key) : undefined;
-    const id = at && (ids.includes(at.id) ? at.id : ids[Math.min(at.index, ids.length - 1)]);
+    const id = recalledRow(ids, key ? recalledCursor(key) : undefined, held);
     if (id === undefined) return;
     recall(id);
     requestAnimationFrame(() => recall(id));
   });
+}
+
+/** The row a recalled cursor `at` lands on among `ids`, else the row `held` names while it is there. */
+function recalledRow(
+  ids: string[],
+  at: { id: string; index: number } | undefined,
+  held: string | undefined,
+) {
+  if (at) return ids.includes(at.id) ? at.id : ids[Math.min(at.index, ids.length - 1)];
+  return held !== undefined && ids.includes(held) ? held : undefined;
 }

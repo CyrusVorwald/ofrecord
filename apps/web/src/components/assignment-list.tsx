@@ -21,6 +21,7 @@ import { useSteadyOrder } from "@/hooks/use-steady-order";
 import type { CaseSearch } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
+import { selectionOf, type WorkSearch } from "@/lib/work";
 
 type Deadline = "overdue" | "soon" | "later";
 const deadlineNames: Record<Deadline, string> = {
@@ -34,35 +35,58 @@ const deadlineOf = (row: AssignmentListItem): Deadline => {
   return row.due_soon ? "soon" : "later";
 };
 
+/** My work's assignments in the order shown, its groups' order, kept as they are read again. */
+export function useInboxOrder(rows: AssignmentListItem[]) {
+  const entry = useLocation({ select: (location) => location.state.__TSR_key });
+  return useSteadyOrder(rows, "inbox", { groupOf: deadlineOf, memory: `inbox@${entry}` });
+}
+
+/** The id of My work's row for an assignment, or for a case under Comments. */
+export const workRowId = (id: string) => `work-${id}`;
+
 /**
- * What waits on the reader, to choose what to open first, under "Waiting on you": each row the
- * comments on the case they have not read, the case's number, its title and its Project when the
- * reader sees several, what the requirement asks, the case's first fact, the deadline, and how long
- * it has waited. Overdue, Due soon, and Later each lead under a heading when more than one is
- * present. The cases with `comments` the reader has not read and nothing waiting on them follow.
- * Arrow keys or j and k move through the rows of both as one list, Enter opens a row, and each Show
- * more leaves focus on the first row it reads.
+ * From 1280 px, the row chosen to show beside the list: a row's link chooses it in place of the
+ * address; `selected` is the chosen row's id, `onMove` hears each key that moves the cursor, and
+ * `onOpen` each Enter.
+ */
+export interface Selection {
+  selected: string | undefined;
+  onMove: (id: string) => void;
+  onOpen: (id: string) => void;
+}
+
+/**
+ * What waits on the reader, `rows` in the order shown, to choose what to open first, under "Waiting
+ * on you": each row the comments on the case they have not read, the case's number, its title and
+ * its Project when the reader sees several, what the requirement asks, the case's first fact, the
+ * deadline, and how long it has waited. Overdue, Due soon, and Later each lead under a heading when
+ * more than one is present. The cases with `comments` the reader has not read and nothing waiting
+ * on them follow. Arrow keys or j and k move through the rows of both as one list, Enter opens a
+ * row, and each Show more leaves focus on the first row it reads. With a `selection`, an
+ * assignment's row chooses it rather than opening its case.
  */
 export function AssignmentList({
-  rows,
+  rows: shown,
   more,
   comments,
+  selection,
 }: {
   rows: AssignmentListItem[];
-  more?: Pages;
+  more?: Pages | undefined;
   comments?: { rows: UnreadCaseRow[]; total: number; more?: Pages };
+  selection?: Selection | undefined;
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
-  const entry = useLocation({ select: (location) => location.state.__TSR_key });
-  const shown = useSteadyOrder(rows, "inbox", { groupOf: deadlineOf, memory: `inbox@${entry}` });
-  const target = (row: AssignmentListItem) =>
-    caseTarget(projects, row, { requirement: row.requirement_id });
+  const target = (row: AssignmentListItem): RowTarget =>
+    selection
+      ? { to: ".", search: selectionOf(row), replace: true, resetScroll: false }
+      : caseTarget(projects, row, { requirement: row.requirement_id });
   const navigate = useNavigate();
   const { itemProps, focusFirstLoaded } = useListNavigation(
     [...shown.map((row) => row.id), ...(comments?.rows.map((row) => row.case_id) ?? [])],
-    undefined,
+    selection?.onOpen,
     more?.isFetchingNextPage || comments?.more?.isFetchingNextPage,
-    { primary: true },
+    { primary: true, onMove: selection?.onMove, at: selection?.selected },
   );
   usePaletteGroups(
     useMemo(
@@ -81,7 +105,7 @@ export function AssignmentList({
               ...(row.unread_comments > 0 ? ["unread"] : []),
             ],
             run: async () => {
-              await navigate(target(row));
+              await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
               focusShown(document.getElementById(REQUIREMENT_HEADING));
             },
           })),
@@ -108,6 +132,7 @@ export function AssignmentList({
                 return (
                   <WorkRow
                     key={row.id}
+                    id={workRowId(row.id)}
                     link={{ ...target(row), ...itemProps(row.id) }}
                     unread={unreadOn.has(row.id) ? row.unread_comments : 0}
                     number={row.case_number}
@@ -205,6 +230,7 @@ function UnreadCases({
         {rows.map((row) => (
           <WorkRow
             key={row.case_id}
+            id={workRowId(row.case_id)}
             link={{ ...target(row), ...item(row.case_id) }}
             unread={row.unread}
             number={row.number}
@@ -226,6 +252,8 @@ type WorkTarget = {
   params: { projectSlug: string; caseId: string };
   search: CaseSearch;
 };
+/** A row's link: to its case, or, beside the list, choosing it in place. */
+type RowTarget = WorkTarget | { to: "."; search: WorkSearch; replace: true; resetScroll: false };
 
 type CaseRow = { project_id: string; case_id: string };
 const projectOf = (projects: Project[], row: CaseRow) =>
@@ -255,6 +283,7 @@ const cells = {
 
 /** A row of My work, its columns in `cells`' places. */
 function WorkRow({
+  id,
   link,
   unread,
   number,
@@ -265,7 +294,8 @@ function WorkRow({
   due,
   age,
 }: {
-  link: WorkTarget & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+  id: string;
+  link: RowTarget & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
   unread: number;
   number: number;
   title: string;
@@ -279,6 +309,7 @@ function WorkRow({
     <li>
       <Link
         {...link}
+        id={id}
         className={cn(rowLine, "@container flex-wrap gap-y-0.5 max-md:gap-x-2 md:flex-nowrap")}
       >
         <UnreadMark count={unread} className={cells.mark} />

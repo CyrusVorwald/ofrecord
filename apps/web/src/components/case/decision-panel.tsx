@@ -18,7 +18,7 @@ import { Unattended } from "./route-command";
 
 type Outcome = RequirementEvaluation["outcomes"][number];
 
-const DECISION = "decision";
+export const DECISION = "decision";
 
 /** Puts focus on the decision's first control, for a reader who turns to decide. */
 export const focusDecision = () =>

@@ -44,8 +44,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18738,
-      "reason": "C1: the requirement card's Due and Escalate to field groups and the pickers extracted with them, 18738 lines (+141)"
+      "lines": 19716,
+      "reason": "Wave 1 slice 7: My work's split view at 1280 px (work view and pane, selection in the address, advance after a confirmed decision) with its stories and end-to-end tests"
     },
     "tools": {
       "lines": 1085,
