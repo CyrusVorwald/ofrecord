@@ -1397,6 +1397,12 @@ describe("tightened", () => {
         true,
       ],
       [budget, { ...budget, requires: { evidence: { min: 1 } } }, true],
+      [budget, { ...budget, requires: { forms: ["vendor-questionnaire"] } }, true],
+      [
+        { ...budget, requires: { forms: ["a", "b"] } },
+        { ...budget, requires: { forms: ["b"] } },
+        false,
+      ],
       [{ ...budget, satisfiedBy: { all: true } }, budget, false],
       [
         { ...budget, appliesWhen: { all: [test, other] } },
@@ -1660,7 +1666,7 @@ describe("routing a case", () => {
       [{ command: "close-case", reason: "x" }, "close this case", "this case", null],
       [
         { command: "add-requirement", requirement: spec, reason: "x", references },
-        "add a requirement",
+        "add Insurance check",
         "Insurance check",
         null,
       ],
@@ -1762,6 +1768,7 @@ describe("start-case", () => {
     },
     policies: caseWith().policies,
     eligibility: caseWith().eligibility,
+    plannable: {},
     names: caseWith().names,
   });
 
@@ -1865,6 +1872,239 @@ describe("reconfirm after a Return", () => {
       type: "case.milestone_reached",
       payload: { milestone_id: "reviewed" },
     });
+  });
+});
+
+const reopen = (changedAttributes: string[] = [], reason = "New facts came to light.") =>
+  ({ command: "reopen-case", reason, changedAttributes }) as const;
+const approvedCase = () => ok(reviewed(), decideOn("approval", "Approve"), actors.kim).state;
+
+describe("reopen-case", () => {
+  it("a reopened case whose final milestone is still reached stays active until a requirement added to it is satisfied", () => {
+    const security: Requirement = {
+      id: "security",
+      name: "Security review",
+      kind: "review",
+      discretionary: true,
+      satisfiedBy: { any: true },
+      assignment: { role: "Security" },
+    };
+    const ended = {
+      ...approvedCase(),
+      definition: { ...purchaseRequest, requirements: [...purchaseRequest.requirements, security] },
+      eligibility: { ...caseWith().eligibility, security: ["lee"] },
+    };
+    const r = ok(ended, reopen(), actors.kim, at(11));
+    expect(r.ended).toBeUndefined();
+    expect(r.after.ended).toBeUndefined();
+    expect(r.after.milestones.find((m) => m.id === "approved")?.reached).toBe(true);
+    expect(r.entry).toMatchObject({
+      command: "reopen_case",
+      authority: "route",
+      reason: "New facts came to light.",
+    });
+    expect(r.entry.detail.changes.map((c) => c.kind)).toEqual(["case_reopened"]);
+    expect(r.difference.sentences).toEqual(["This reopens the case."]);
+    expect(r.events).toContainEqual({ type: "case.reopened", payload: {} });
+    // A command that leaves the final Milestone reached does not end it again.
+    const noted = ok(
+      r.state,
+      { command: "add-evidence", evidenceId: id("e"), kind: "document", documentId: "x" },
+      actors.ana,
+      at(12),
+    );
+    expect(noted.ended).toBeUndefined();
+    const added = ok(
+      noted.state,
+      { command: "add-requirement", requirementId: "security", reason: "Vendor handles data." },
+      actors.kim,
+      at(13),
+    );
+    expect(added.after.milestones.find((m) => m.id === "approved")?.reached).toBe(false);
+    const done = ok(added.state, decideOn("security", "Approve"), actors.lee, at(14));
+    expect(done.ended).toEqual({ state: "approved" });
+    const reopened = ok(
+      noted.state,
+      { command: "reopen-requirement", requirementId: "approval", reason: "Look again." },
+      actors.kim,
+      at(13),
+    );
+    expect(reopened.ended).toBeUndefined();
+    expect(ok(reopened.state, decideOn("approval", "Approve"), actors.kim, at(14)).ended).toEqual({
+      state: "approved",
+    });
+  });
+
+  it("a reopened case ends approved once the decision a changed fact affects is reconfirmed", () => {
+    const ended = { ...approvedCase(), facts: { amount: 40000 } };
+    const legal = ended.decisions.find((d) => d.requirementId === "legal");
+    const r = ok(ended, reopen(["amount"]), actors.kim, at(11));
+    expect(r.ended).toBeUndefined();
+    const reconfirmed = ok(
+      r.state,
+      { command: "reconfirm", decisionId: id("d"), reconfirmsDecisionId: legal?.id ?? "" },
+      actors.lee,
+      at(12),
+    );
+    expect(reconfirmed.ended).toEqual({ state: "approved" });
+  });
+
+  it("a rejected case reopened waits on its approver", () => {
+    const rejected = ok(
+      reviewed(),
+      decideOn("approval", "Reject", { rationale: "Too much." }),
+      actors.kim,
+    ).state;
+    const r = ok(rejected, reopen(), actors.kim, at(11));
+    const approval = r.after.requirements.find((x) => x.id === "approval");
+    expect(approval).toMatchObject({ status: "open", waitingOn: ["kim"], satisfiedBy: [] });
+    expect(r.state.decisions.filter((d) => d.effect === "rejects")).toHaveLength(1);
+    const approved = ok(r.state, decideOn("approval", "Approve"), actors.kim, at(12));
+    expect([status(approved, "approval"), approved.ended]).toEqual([
+      "satisfied",
+      { state: "approved" },
+    ]);
+  });
+
+  it("a fact changed while the case was ended puts a decision reading it into reconfirmation on reopen", () => {
+    const closed = ok(reviewed(), { command: "close-case", reason: "Paused." }, actors.kim).state;
+    const ended = { ...closed, facts: { amount: 40000 } };
+    const unchanged = ok(ended, reopen(), actors.kim, at(11));
+    expect(status(unchanged, "legal")).toBe("satisfied");
+    const r = ok(ended, reopen(["amount"]), actors.kim, at(11));
+    expect(status(r, "legal")).toBe("needs_reconfirmation");
+    expect(r.entry.detail.changed_attributes).toEqual(["amount"]);
+    expect(r.difference.sentences).toEqual([
+      "This reopens the case and requires Legal review to reconfirm.",
+      "Quote and justification and Budget review remain valid.",
+      "The Reviewed milestone would no longer be reached.",
+    ]);
+  });
+
+  it("an as-of read before the reopening shows the case ended", () => {
+    const ended = approvedCase();
+    const r = ok(ended, reopen(), actors.kim, at(11));
+    const asOf = {
+      ...r.state,
+      changes: r.state.changes.filter((c) => c.sequence < r.state.lastSequence),
+    };
+    expect(evaluate(asOf, at(11)).ended).toMatchObject({ state: "approved" });
+    expect(evaluate(r.state, at(11)).ended).toBeUndefined();
+    const again = ok(r.state, { command: "close-case", reason: "Done." }, actors.kim, at(12));
+    expect(evaluate(again.state, at(12)).ended).toMatchObject({ state: "closed" });
+  });
+
+  it("refuses an active case, a missing reason, and a holder without route", () => {
+    expect(refused(reviewed(), reopen(), actors.kim).message).toBe(
+      "This case has not ended, so it cannot be reopened.",
+    );
+    expect(refused(approvedCase(), reopen([], " "), actors.kim).message).toBe(
+      "A reason is required to reopen this case.",
+    );
+    expect(refused(approvedCase(), reopen(), actors.ana).message).toBe(
+      "Ana Ruiz does not have permission to reopen this case.",
+    );
+  });
+});
+
+describe("requires.forms and plannableBy", () => {
+  it("a requirement with requires.forms is not satisfied without the form response", () => {
+    const s = {
+      ...submitted(),
+      definition: withRequirement("documents", {
+        requires: {
+          documents: [{ type: "quote" }, { type: "justification" }],
+          forms: ["vendor-questionnaire"],
+        },
+      }),
+      decisions: [],
+    };
+    expect(evaluate(s, now).requirements[0]?.evidence.missing).toEqual([
+      "The Vendor questionnaire form response is missing.",
+    ]);
+    expect(refused(s, decideOn("documents", "Submit"), actors.ana).message).toBe(
+      "Quote and justification is not ready for Submit. The Vendor questionnaire form response is missing.",
+    );
+    const answered = ok(
+      s,
+      {
+        command: "add-evidence",
+        evidenceId: id("e"),
+        kind: "form_response",
+        requirementId: "documents",
+        formId: "f-vq",
+        formSlug: "vendor-questionnaire",
+        formResponseId: "fr-vq",
+      },
+      actors.ana,
+    );
+    expect(
+      status(ok(answered.state, decideOn("documents", "Submit"), actors.ana), "documents"),
+    ).toBe("satisfied");
+  });
+
+  it("a plannableBy role may add the requirement and others may not", () => {
+    const security: Requirement = {
+      id: "security",
+      name: "Security review",
+      kind: "review",
+      discretionary: true,
+      plannableBy: ["Requester"],
+      satisfiedBy: { any: true },
+      assignment: { role: "Security" },
+    };
+    const s = caseWith({
+      ...submitted(),
+      definition: { ...purchaseRequest, requirements: [...purchaseRequest.requirements, security] },
+      plannable: { security: ["ana"] },
+    });
+    const add: CommandInput = {
+      command: "add-requirement",
+      requirementId: "security",
+      reason: "Vendor handles data.",
+    };
+    expect(evaluate(s, now, actors.ana).actions).toContainEqual({
+      command: "add-requirement",
+      requirementId: "security",
+      name: "Security review",
+      authority: "route",
+    });
+    expect(ok(s, add, actors.ana).entry).toMatchObject({ authority: "route" });
+    expect(refused(s, add, actors.sam).message).toBe(
+      "Sam Lee does not have permission to add Security review.",
+    );
+    expect(evaluate(s, now, actors.sam).actions.map((a) => a.command)).not.toContain(
+      "add-requirement",
+    );
+    const inline: CommandInput = {
+      command: "add-requirement",
+      requirement: { ...security, id: "privacy", name: "Privacy review" },
+      reason: "Personal data.",
+      references,
+    };
+    expect(refused(s, inline, actors.ana).message).toBe(
+      "Ana Ruiz does not have permission to add Privacy review.",
+    );
+    const others: [CommandInput, string][] = [
+      [{ command: "close-case", reason: "x" }, "close this case"],
+      [
+        { command: "remove-requirement", requirementId: "budget", reason: "x" },
+        "remove a requirement",
+      ],
+      [
+        { command: "reopen-requirement", requirementId: "budget", reason: "x" },
+        "reopen a requirement",
+      ],
+      [{ command: "migrate-case", definition: s.definition }, "migrate this case"],
+    ];
+    for (const [input, act] of others)
+      expect(refused(s, input, actors.ana).message).toBe(
+        `Ana Ruiz does not have permission to ${act}.`,
+      );
+    const closed = ok(s, { command: "close-case", reason: "x" }, actors.kim).state;
+    expect(refused(closed, reopen(), actors.ana).message).toBe(
+      "Ana Ruiz does not have permission to reopen this case.",
+    );
   });
 });
 

@@ -37,23 +37,33 @@ export const caseReaders = (caseId: string): SQL => {
          OR m.actor_id IN (SELECT actor_id FROM decisions WHERE case_id = c.id))) r`;
 };
 
-/** Who may work toward each Requirement (docs/tenancy-and-authorization.md, Eligibility). */
+/**
+ * Who may work toward each Requirement (docs/tenancy-and-authorization.md, Eligibility), and who
+ * besides `project.route` may add each discretionary one, the holders of a Role its `plannableBy`
+ * names, whom the one predicate a Role pool asks by resolves (docs/case-model.md, Authority).
+ */
 export async function resolveEligibility(
   tx: Tx,
   projectId: string,
   requirements: Requirement[],
   starterId: string,
-): Promise<Record<string, string[]>> {
-  const roles = requirements.flatMap((r) => ("role" in r.assignment ? [r.assignment.role] : []));
+): Promise<{ eligibility: Record<string, string[]>; plannable: Record<string, string[]> }> {
+  const planned = requirements.filter((r) => r.discretionary && r.plannableBy?.length);
+  const roles = [
+    ...requirements.flatMap((r) => ("role" in r.assignment ? [r.assignment.role] : [])),
+    ...planned.flatMap((r) => r.plannableBy ?? []),
+  ];
   const pooled = roles.length
     ? await rows<{ role: string; actor_id: string }>(
         tx,
         sql`SELECT r.role, m.actor_id FROM members m JOIN actors a ON a.id = m.actor_id,
-                    unnest(${textArray(roles)}) AS r(role)
+                    unnest(${textArray([...new Set(roles)])}) AS r(role)
              WHERE a.disabled_at IS NULL
                AND ${poolAsks(sql`m.actor_id`, sql`r.role`, sql`${projectId}::uuid`, sql`${starterId}::uuid`)}`,
       )
     : [];
+  const holding = (names: string[]) =>
+    [...new Set(pooled.filter((p) => names.includes(p.role)).map((p) => p.actor_id))].sort();
   const emails = requirements.flatMap((r) =>
     "members" in r.assignment ? r.assignment.members.map(memberKey) : [],
   );
@@ -65,20 +75,20 @@ export async function resolveEligibility(
       )
     : [];
   const byEmail = new Map(members.map((m) => [m.email, m.actor_id]));
-  const out: Record<string, string[]> = {};
+  const eligibility: Record<string, string[]> = {};
   for (const r of requirements) {
     const policy = r.assignment;
-    out[r.id] = (
+    eligibility[r.id] =
       "role" in policy
-        ? [...new Set(pooled.filter((p) => p.role === policy.role).map((p) => p.actor_id))]
+        ? holding([policy.role])
         : [
             ...new Set(
               policy.members
                 .map((e) => byEmail.get(memberKey(e)))
                 .filter((id): id is string => id !== undefined),
             ),
-          ]
-    ).sort();
+          ].sort();
   }
-  return out;
+  const plannable = Object.fromEntries(planned.map((r) => [r.id, holding(r.plannableBy ?? [])]));
+  return { eligibility, plannable };
 }

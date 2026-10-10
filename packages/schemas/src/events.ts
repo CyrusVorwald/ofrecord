@@ -9,6 +9,7 @@ export const eventTypes = [
   "case.milestone_reached",
   "case.milestone_lost",
   "case.ended",
+  "case.reopened",
   "assignment.created",
   "assignment.reassigned",
   "assignment.closed",

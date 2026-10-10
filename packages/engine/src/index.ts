@@ -52,7 +52,7 @@ export {
   waitingOnPhrase,
 } from "./evaluate/explain.ts";
 export { asks, evaluate } from "./evaluate/index.ts";
-export { dueAtOf } from "./evaluate/requirements.ts";
+export { dueAtOf, endOf } from "./evaluate/requirements.ts";
 export {
   type HistoryNameFields,
   type HistoryNames,

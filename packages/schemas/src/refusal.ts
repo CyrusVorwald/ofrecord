@@ -31,6 +31,7 @@ export const refusalCodes = [
   "not-a-person",
   "not-discretionary",
   "not-eligible",
+  "not-ended",
   "not-newer",
   "not-open",
   "not-permitted",

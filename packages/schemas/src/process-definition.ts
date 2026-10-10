@@ -4,7 +4,7 @@ import { named } from "./inputs.ts";
 /**
  * Phase 1 Process definition (docs/process-definition.md, Schema), with the Checks of the assisted
  * submission slice. Objects are strict so every field marked Phase 2 or 3 in the document is
- * rejected. The engine applies defaults at verification and evaluation, never these schemas, so a
+ * rejected until its package lands. The engine applies defaults at verification and evaluation, never these schemas, so a
  * saved definition is exactly what the author wrote; `defaultEnforcement` is held here only so the
  * engine and the Audit package read one value.
  */
@@ -161,12 +161,14 @@ export const Requirement = z
       .strictObject({
         documents: z.array(DocumentRequirement).optional(),
         evidence: z.strictObject({ min: z.int().min(1) }).optional(),
+        forms: z.array(z.string().min(1)).optional(),
       })
       .optional(),
     cites: z.array(z.string().min(1)).optional(),
     distinctFrom: z.array(z.string().min(1)).optional(),
     enforcement: z.enum(enforcements).optional(),
     discretionary: z.boolean().optional(),
+    plannableBy: z.array(z.string().min(1, "Choose a role.")).optional(),
     outcomes: z.array(Outcome).min(1).optional(),
     reassignableByAssignee: z.boolean().optional(),
     deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),

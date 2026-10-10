@@ -1,4 +1,4 @@
-import { byCodeUnit, dueAtOf, isPending, normalize } from "@ofrecord/engine";
+import { byCodeUnit, dueAtOf, endOf, isPending, normalize } from "@ofrecord/engine";
 import type {
   ProcessDefinition,
   RequirementStatus,
@@ -183,13 +183,13 @@ function requirementHealth(
   };
 }
 
-/** Whether a Case waits in `stage` after its last entry. */
+/** Whether a Case waits in `stage` after its last entry: entered, not complete, and not ended by the engine's rule. */
 function waitsIn(c: CaseRun, stage: Stage) {
   const reached = c.entries.at(-1)?.milestones_after ?? [];
   return (
     (!stage.entersWhen || reached.includes(stage.entersWhen)) &&
     !reached.includes(stage.completesAt) &&
-    !c.entries.some((e) => e.detail.changes.some((x) => x.kind === "ended"))
+    !endOf(c.entries.flatMap((e) => e.detail.changes))
   );
 }
 

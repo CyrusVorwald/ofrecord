@@ -24,28 +24,28 @@
       "reason": "C7a: the stored reference record id and its index over current attribute values (+6)"
     },
     "@ofrecord/engine": {
-      "lines": 5271,
-      "reason": "assisted submission A8b: the track record and proving sentences and the tally that names the reviewer, 5271 lines (+9)"
+      "lines": 5375,
+      "reason": "C4: reopen-case and the end a reopened case settles into, requires.forms, plannableBy and its warning, 5375 lines (+104)"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5470,
-      "reason": "C7a: list-record-cases and the party_record_id filter (+25)"
+      "lines": 5502,
+      "reason": "C4: the reopen-case contract and its event, requires.forms, plannableBy, 5502 lines (+32)"
     },
     "@ofrecord/service": {
-      "lines": 18403,
-      "reason": "C7a: casesNaming and list-record-cases, the case list rows and keys shared with list-cases (+44)"
+      "lines": 18512,
+      "reason": "C4: reopen-case read under the Record's lock taken first, the end's three readers, form names, plannableBy resolved with eligibility, the package's reopenings, 18512 lines (+109)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18578,
-      "reason": "C7a: the record page's Cases section across projects and the case list's Party filter (+44)"
+      "lines": 18597,
+      "reason": "C4: Reopen case in the case menu and the palette, the requirement card's Forms and May be added by pickers, 18597 lines (+19)"
     },
     "tools": {
       "lines": 1085,

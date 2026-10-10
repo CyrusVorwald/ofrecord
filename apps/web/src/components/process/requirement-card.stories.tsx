@@ -110,6 +110,45 @@ export const OpenWithEveryField: Story = {
   },
 };
 
+/**
+ * Forms lists the project's forms; one chosen is a chip the requirement asks a response of, and
+ * removing it asks for none again.
+ */
+export const Forms: Story = {
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
+    await userEvent.click(card(canvas, "legal"));
+    const fields = opened(canvas, "Sentinel legal review");
+    await userEvent.click(fields.getByRole("combobox", { name: "Forms" }));
+    await userEvent.click(
+      within(document.body).getByRole("option", { name: "Sentinel purchase form" }),
+    );
+    const chip = await fields.findByRole("button", { name: "Remove Sentinel purchase form" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+    await userEvent.click(chip);
+    await expect(
+      fields.queryByRole("button", { name: "Remove Sentinel purchase form" }),
+    ).toBeNull();
+  },
+};
+
+/** Added only when needed, a requirement offers who besides route holders may add it, from the roles. */
+export const MayBeAddedBy: Story = {
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "legal")).toBeVisible());
+    await userEvent.click(card(canvas, "legal"));
+    const fields = opened(canvas, "Sentinel legal review");
+    await expect(fields.queryByRole("combobox", { name: "May be added by" })).toBeNull();
+    await userEvent.click(fields.getByRole("checkbox", { name: "Added only when needed" }));
+    await userEvent.click(fields.getByRole("combobox", { name: "May be added by" }));
+    await userEvent.click(within(document.body).getByRole("option", { name: "Requester" }));
+    await expect(await fields.findByRole("button", { name: "Remove Requester" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+  },
+};
+
 /** A requirement that names its people shows them, edited only through the API. */
 export const Members: Story = {
   play: async ({ canvas }) => {

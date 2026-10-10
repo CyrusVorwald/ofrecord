@@ -36,6 +36,8 @@ export interface EvidenceItem {
   /** Set when the Document is archived, so a new file is not made its next Version. */
   documentArchived?: true;
   formId?: string;
+  /** The Form's slug, which `requires.forms` names (2). */
+  formSlug?: string;
   formResponseId?: string;
 }
 
@@ -88,6 +90,8 @@ export interface Names {
   attributes: Record<string, string>;
   documentTypes: Record<string, string>;
   documents: Record<string, string>;
+  /** Form names by slug, for the forms a Requirement asks for (2). */
+  forms: Record<string, string>;
   /** The Case's Project, which "You hold the Approver role in Purchasing." names. */
   project?: string;
 }
@@ -104,6 +108,11 @@ export interface CaseState {
   policies: PolicyVersion[];
   /** Service-resolved eligible Actor ids per Requirement. */
   eligibility: Record<string, string[]>;
+  /**
+   * Service-resolved Actor ids per discretionary Requirement holding a Role its `plannableBy` names,
+   * who may add it without `project.route` (2; docs/case-model.md, Authority).
+   */
+  plannable: Record<string, string[]>;
   names: Names;
   lastSequence: number;
 }

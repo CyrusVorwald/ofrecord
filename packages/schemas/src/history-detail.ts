@@ -55,6 +55,8 @@ export const HistoryChange = z
       state: z.enum(finalStates),
       ...base,
     }),
+    /** `reopen-case` (2): the latest end before it no longer holds (docs/case-model.md, Case lifecycle). */
+    z.object({ kind: z.literal("case_reopened"), ...base, reason: z.string() }),
   ])
   .meta({ id: "HistoryChange" });
 export type HistoryChange = z.infer<typeof HistoryChange>;

@@ -181,6 +181,16 @@ const AuditMigration = z.strictObject({
   sentences: z.array(z.string()),
 });
 
+/** A `reopen-case` by `as_of` (2), with the end it undid (docs/audit-package.md, Summary). */
+const AuditReopening = z.strictObject({
+  sequence: z.int(),
+  occurred_at: z.string(),
+  actor_id: z.string(),
+  reason: z.string(),
+  ended_at: z.string(),
+  final_state: z.enum(finalStates),
+});
+
 const AuditIntegrity = z.strictObject({
   first_sequence: z.int().nullable(),
   last_sequence: z.int().nullable(),
@@ -215,6 +225,8 @@ export const AuditCase = z.strictObject({
   shares: z.array(z.never()),
   migrations: z.array(AuditMigration),
   integrity: AuditIntegrity,
+  /** Each reopening by `as_of` (2), oldest first; absent when it has none, so such a package keeps its bytes. */
+  reopenings: z.array(AuditReopening).optional(),
   /** Its runs by `as_of` (A), oldest first; absent when it has none. */
   check_runs: z.array(AuditCheckRun).optional(),
   /** Where the asks of each Return still in force stand, by reopened Requirement (A); absent when none carries asks. */

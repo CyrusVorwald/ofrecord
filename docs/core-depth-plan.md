@@ -279,3 +279,4 @@ Each item with what brings it forward:
 - Conditions on the emailed page beyond the text field come once an owner provides a Condition by email.
 - `casesNaming` as a union of its three parts, so `cases` is read by index, comes once a Party's Cases are slow.
 - The Party filter's list pages once an Organization holds hundreds of Parties.
+- The web adds a form response toward a Requirement once a template asks for one; until then the API adds it.

@@ -143,6 +143,7 @@ export function events(before: Evaluation, after: Evaluation): CaseEvent[] {
   if (after.ended && !before.ended) {
     out.push({ type: "case.ended", payload: { state: after.ended.state } });
   }
+  if (before.ended && !after.ended) out.push({ type: "case.reopened", payload: {} });
   return out;
 }
 

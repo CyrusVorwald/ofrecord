@@ -60,6 +60,7 @@ export function caseWith(
     openedAt: { documents: at(1), budget: at(1), legal: at(1), approval: at(1) },
     policies,
     eligibility,
+    plannable: {},
     names,
     lastSequence: 1,
     ...patch,

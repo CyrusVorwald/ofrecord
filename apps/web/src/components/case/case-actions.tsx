@@ -36,6 +36,7 @@ export function offeredCaseActs(
       ? [{ act: "migrate", label: `Migrate to version ${newer.number}` } as const]
       : []),
     ...(offers("close-case") ? [{ act: "close", label: "Close case" } as const] : []),
+    ...(offers("reopen-case") ? [{ act: "reopen-case", label: "Reopen case" } as const] : []),
   ];
 }
 

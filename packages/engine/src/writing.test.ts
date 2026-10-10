@@ -183,6 +183,7 @@ describe("how the engine writes", () => {
       findings.sodUnverified(),
       findings.unreachableMilestone({ milestone: m, requirement: r }),
       findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }),
+      findings.plannableNotDiscretionary(r.name, "r"),
       findings.returnEmpty(r.name, "r"),
       findings.returnSelf(r.name, "r"),
       findings.stageMembership(r.name, "r"),
@@ -244,6 +245,7 @@ describe("how the engine writes", () => {
       ["sod-unverified", "ok", [], [], []],
       ["unreachable-milestone", "warning", ["r"], ["m"], []],
       ["milestone-requires-discretionary", "warning", ["r"], ["m"], []],
+      ["plannable-not-discretionary", "warning", ["r"], [], []],
       ["return-empty", "warning", ["r"], [], []],
       ["return-self", "blocking", ["r"], [], []],
       ["stage-membership", "blocking", ["r"], [], []],
@@ -614,6 +616,7 @@ describe("how the engine writes", () => {
     const r = name.requirement;
     const rendered = [
       refusals.ended("closed", at(1)),
+      refusals.notEnded(),
       refusals.permission(name.actor, "close this case"),
       refusals.notHuman(name.actor, r),
       refusals.notEligible(name.actor, `decide ${r}`),
@@ -675,6 +678,7 @@ describe("how the engine writes", () => {
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
+      ["not-ended", "This case has not ended, so it cannot be reopened."],
       ["not-permitted", `${name.actor} does not have permission to close this case.`],
       ["not-a-person", `${name.actor} is not a person, so it cannot decide ${r}.`],
       [
@@ -1603,6 +1607,92 @@ describe("how the engine writes", () => {
     );
     expect(decisionSentence(names, budget, "sam")).toBe("You chose Approve on 1 May 2026.");
   });
+
+  it("says a reopened case, a form a requirement asks for, and who may add one, by the rules", () => {
+    const form = { slug: "vendor-questionnaire", name: name.form, fields: [] };
+    const asking = withRequirement("legal", {
+      requires: { forms: [form.slug] },
+      discretionary: true,
+      plannableBy: [name.role, "Requester"],
+    });
+    const refs = { ...references, formFields: [form] };
+    const [sentence] = Object.values(definitionSentences(asking, refs).requirements).slice(2);
+    const changes = [
+      ...definitionChanges(purchaseRequest, asking, refs),
+      ...definitionChanges(asking, purchaseRequest, refs),
+    ];
+    const state = caseWith({
+      definition: asking,
+      names: { ...names, forms: { [form.slug]: name.form } },
+    });
+    const added = run(
+      state,
+      { command: "add-requirement", requirementId: "legal", reason: "Large." },
+      actors.kim,
+      at(2),
+    );
+    if (!added.ok) throw new Error(added.refusal.message);
+    const missing = evaluate(added.state, at(2)).requirements.find((r) => r.id === "legal")
+      ?.evidence.missing;
+    const closed = run(caseWith(), { command: "close-case", reason: "Paused." }, actors.kim, at(2));
+    if (!closed.ok) throw new Error(closed.refusal.message);
+    const reopened = run(
+      closed.state,
+      { command: "reopen-case", reason: "Resumed.", changedAttributes: [] },
+      actors.kim,
+      at(3),
+    );
+    if (!reopened.ok) throw new Error(reopened.refusal.message);
+    const entry: HistorySentenceEntry = {
+      command: "reopen_case",
+      process_version_id: "pv1",
+      requirement_id: null,
+      decision_id: null,
+      attribute_value_id: null,
+      actor_id: "kim",
+      on_behalf_of_actor_id: null,
+      channel: "web",
+      reason: "Resumed",
+      milestones_before: [],
+      milestones_after: [],
+      open_requirements_after: [],
+      milestone_names_after: [],
+      evidence_ids: [],
+      detail: { changes: reopened.entry.detail.changes, changed_attributes: ["amount"] },
+    };
+    const historyNames: HistoryNames = {
+      actors: { kim: name.actor },
+      attributes: { amount: name.attribute },
+      requirements: {},
+      milestones: {},
+      outcomes: {},
+      evidence: {},
+      values: {},
+      processVersions: {},
+    };
+    const rendered = [
+      sentence as string,
+      ...changes,
+      ...(missing ?? []),
+      ...reopened.difference.sentences,
+      `Reopening Case 4 ${consequence(closed.after, reopened.after, { caseName: "Case 4" })}`,
+      historySentence(entry, historyNames),
+    ];
+    expect(rendered).toEqual([
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} form response, under Procurement policy, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
+      `Legal review now asks for the ${name.form} form response.`,
+      "Legal review is now added only when needed.",
+      `Legal review may now be added by anyone with the ${name.role} or Requester role.`,
+      `Legal review no longer asks for the ${name.form} form response.`,
+      "Legal review is no longer added only when needed.",
+      `Legal review may no longer be added by anyone with the ${name.role} or Requester role.`,
+      `The ${name.form} form response is missing.`,
+      "This reopens the case.",
+      "Reopening Case 4 returns it to active. Waiting on Ana Ruiz for Quote and justification.",
+      `${name.actor} reopened the case: Resumed. ${name.attribute} changed while the case was ended.`,
+    ]);
+    expectWritten(rendered, [...sampleNames, ...definitionNames(asking), "Procurement policy"]);
+  });
 });
 
 /** Every name a definition carries: Requirements, their Outcomes and Roles, Stages, Milestones. */
@@ -1650,6 +1740,7 @@ function renamed(s: CaseState): CaseState {
       attributes: map(s.names.attributes),
       documentTypes: s.names.documentTypes,
       documents: map(s.names.documents),
+      forms: map(s.names.forms),
     },
     policies: policies.map((p) => ({ ...p, name: zed(p.name) })),
   };

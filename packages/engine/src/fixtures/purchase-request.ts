@@ -99,6 +99,7 @@ export const names: Names = {
   attributes: { amount: "Amount" },
   documentTypes: { quote: "Quote", justification: "Justification", budget: "Budget" },
   documents: {},
+  forms: { "vendor-questionnaire": "Vendor questionnaire" },
 };
 
 /** A copy with one Requirement patched. */

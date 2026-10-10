@@ -115,6 +115,12 @@ export const findings = {
     requirementIds: [i.requirement.id],
     milestoneIds: [i.milestone.id],
   }),
+  plannableNotDiscretionary: (requirement: string, id: string): Finding => ({
+    code: "plannable-not-discretionary",
+    level: "warning",
+    message: `${requirement} names who may add it, but it is not discretionary.`,
+    requirementIds: [id],
+  }),
   returnEmpty: (requirement: string, id: string): Finding => ({
     code: "return-empty",
     level: "warning",

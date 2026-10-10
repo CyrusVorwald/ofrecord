@@ -109,6 +109,15 @@ describe("ProcessDefinition", () => {
     ).toBe(true);
   });
 
+  it("accepts requires.forms and plannableBy (2)", () => {
+    const definition = withRequirement({
+      requires: { forms: ["vendor-questionnaire"] },
+      discretionary: true,
+      plannableBy: ["Requester"],
+    });
+    expect(ProcessDefinition.safeParse(definition).success).toBe(true);
+  });
+
   it("rejects a definition without an intake form", () => {
     const { intake: _intake, ...rest } = example;
     expect(ProcessDefinition.safeParse(rest).success).toBe(false);
@@ -117,8 +126,6 @@ describe("ProcessDefinition", () => {
   it.each([
     ["tables", { ...example, tables: [] }],
     ["escalation", withRequirement({ escalation: { afterHours: 1, to: { role: "x" } } })],
-    ["plannableBy", withRequirement({ plannableBy: ["Admin"] })],
-    ["requires.forms", withRequirement({ requires: { forms: ["x"] } })],
     ["eachOffice", withRequirement({ satisfiedBy: { eachOffice: true } })],
     ["offices", withRequirement({ assignment: { offices: ["x"] } })],
     ["partyAttribute", withRequirement({ assignment: { partyAttribute: "owner" } })],

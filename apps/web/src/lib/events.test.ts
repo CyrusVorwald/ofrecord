@@ -69,6 +69,7 @@ const expected: Record<
   "case.milestone_reached": caseChanged,
   "case.milestone_lost": caseChanged,
   "case.ended": caseChanged,
+  "case.reopened": caseChanged,
   "assignment.created": assignmentChanged,
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,

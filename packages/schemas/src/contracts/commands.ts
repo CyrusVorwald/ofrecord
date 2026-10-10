@@ -280,6 +280,16 @@ export const closeCase = commandContract({
   errors: ["not-permitted", "reason-required", "close-blocked", "case-ended"],
 });
 
+export const reopenCase = commandContract({
+  name: "reopen-case",
+  tier: 3,
+  permissions: ["project.route"],
+  confirmation: "Reopening {case} {difference} Reason: {reason}.",
+  description:
+    "Returns an ended case to active, with a reason. Attributes that changed while it was ended are recorded as changed.",
+  errors: ["not-permitted", "reason-required", "not-ended"],
+});
+
 export const migrateCase = commandContract({
   name: "migrate-case",
   tier: 3,
@@ -301,5 +311,6 @@ export const commandContracts = [
   reassign,
   reopenRequirement,
   closeCase,
+  reopenCase,
   migrateCase,
 ];

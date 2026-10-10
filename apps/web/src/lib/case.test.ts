@@ -62,7 +62,7 @@ describe("the case page's search", () => {
     },
   );
 
-  it.each(["add", "close", "migrate"])(
+  it.each(["add", "close", "migrate", "reopen-case"])(
     "reads the case's %s form without a requirement, and drops the requirement under it",
     (act) => {
       expect(validateCaseSearch({ act })).toEqual({ act });

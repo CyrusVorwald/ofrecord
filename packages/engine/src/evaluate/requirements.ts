@@ -57,6 +57,17 @@ export interface CaseAnalysis {
   ended?: Change & { kind: "ended" };
 }
 
+/**
+ * The end in force: the latest `ended` with no later `case_reopened` (docs/case-model.md, Case
+ * lifecycle). Expects the changes in order; the service reads its stored history with it too.
+ */
+export function endOf<C extends { kind: string }>(
+  changes: readonly C[],
+): Extract<C, { kind: "ended" }> | undefined {
+  const last = changes.findLast((c) => c.kind === "ended" || c.kind === "case_reopened");
+  return last?.kind === "ended" ? (last as Extract<C, { kind: "ended" }>) : undefined;
+}
+
 /** Sorting every history-derived input once makes the evaluation independent of input order. */
 export function ordered(state: CaseState): CaseState {
   const bySequence = <T extends { sequence: number; id?: string }>(list: T[]) =>
@@ -292,9 +303,7 @@ export function analyze(input: CaseState, now: Date): CaseAnalysis {
     unblocked.set(base.id, analyzeUnblocked(base, state, evidence));
   }
   const milestones = analyzeMilestones(n, unblocked);
-  const ended = state.changes
-    .filter((c): c is Change & { kind: "ended" } => c.kind === "ended")
-    .at(-1);
+  const ended = endOf(state.changes);
   const requirements = new Map<string, RequirementAnalysis>();
   for (const [id, a] of unblocked) {
     requirements.set(

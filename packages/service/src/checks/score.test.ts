@@ -161,6 +161,16 @@ describe("scoring a submission's runs", () => {
     ]);
   });
 
+  it("score reads a rejected case reopened as open", () => {
+    const reopened: Partial<ScanEntry> = {
+      command: "reopen_case",
+      detail: { changes: [{ kind: "case_reopened", reason: "New quote.", ...change }] },
+    };
+    expect(
+      scored(history(start(), submit(["r"]), ended("rejected"), reopened), [run("r")]),
+    ).toEqual([["r", "open", "not_scored"]]);
+  });
+
   it("scores neither not sure, could not run, nor a result the sample still hides", () => {
     const entries = history(start(), submit(["u", "x", "h"]), reviewed);
     expect(

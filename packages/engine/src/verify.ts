@@ -94,6 +94,8 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
     for (const p of r.cites ?? []) if (!policySlugs.includes(p)) miss(p);
     for (const doc of r.requires?.documents ?? [])
       if (!documentTypeSlugs.includes(doc.type)) miss(doc.type);
+    for (const form of r.requires?.forms ?? []) if (!references.forms.includes(form)) miss(form);
+    for (const role of r.plannableBy ?? []) if (!references.roles.includes(role)) miss(role);
     for (const other of r.distinctFrom ?? []) if (!requirementIds.has(other)) miss(other);
     for (const o of r.outcomes) for (const id of o.returns) if (!requirementIds.has(id)) miss(id);
     for (const t of r.appliesWhen?.all ?? [])
@@ -173,6 +175,8 @@ function requirementFindings(
     seen.add(key);
   }
   if ((r.distinctFrom ?? []).includes(r.id)) out.push(findings.sodSelfReference(r.name, r.id));
+  if (r.plannableBy?.length && !r.discretionary)
+    out.push(findings.plannableNotDiscretionary(r.name, r.id));
   const stages = [...n.stages.values()].filter((s) => s.requirements.includes(r.id));
   if (stages.length > 1) out.push(findings.stageMembership(r.name, r.id));
   for (const t of r.appliesWhen?.all ?? []) {

@@ -13,6 +13,7 @@ import {
   type Migration,
   stamp,
   withChanges,
+  withFactChanges,
 } from "./context.ts";
 
 export const closeCase: Handler<Input<"close-case">> = {
@@ -38,6 +39,30 @@ export const closeCase: Handler<Input<"close-case">> = {
   },
 };
 
+/**
+ * Returns an ended Case to active (docs/case-model.md, Case lifecycle). The Attributes that changed
+ * while it was ended are recorded as changed now, so the Decisions they affect follow the impact
+ * policy; what ended with the Case takes its status again.
+ */
+export const reopenCase: Handler<Input<"reopen-case">> = {
+  check(ctx) {
+    if (!ctx.analysis.ended) return refusals.notEnded();
+    if (!ctx.input.reason.trim()) return refusals.reasonRequired("reopen", "this case");
+    return null;
+  },
+  apply(ctx) {
+    const change: Change = { kind: "case_reopened", reason: ctx.input.reason, ...stamp(ctx) };
+    const changed = ctx.input.changedAttributes;
+    return {
+      state: withFactChanges(ctx, withChanges(ctx.state, [change]), changed),
+      authority: "route",
+      changes: [change],
+      reason: ctx.input.reason,
+      ...(changed.length ? { changedAttributes: changed } : {}),
+    };
+  },
+};
+
 const canonicalApplicability = (r: Requirement): string =>
   canonical(
     r.appliesWhen
@@ -47,7 +72,7 @@ const canonicalApplicability = (r: Requirement): string =>
 
 /**
  * Whether `next` asks more of a Requirement than `prior`: a tighter satisfaction rule, a new or
- * larger document or evidence requirement, or a changed applicability (docs/process-definition.md, Versioning).
+ * larger document or evidence requirement, a new Form, or a changed applicability (docs/process-definition.md, Versioning).
  */
 export function tightened(prior: Requirement, next: Requirement): boolean {
   const rank = (r: Requirement): number =>
@@ -62,6 +87,8 @@ export function tightened(prior: Requirement, next: Requirement): boolean {
   const before = docs(prior);
   for (const [key, min] of docs(next)) if (min > (before.get(key) ?? 0)) return true;
   if ((next.requires?.evidence?.min ?? 0) > (prior.requires?.evidence?.min ?? 0)) return true;
+  const forms = prior.requires?.forms ?? [];
+  if (next.requires?.forms?.some((f) => !forms.includes(f))) return true;
   return canonicalApplicability(prior) !== canonicalApplicability(next);
 }
 

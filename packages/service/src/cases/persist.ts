@@ -110,7 +110,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
            WHERE id = ANY(${uuidArray(result.supersededDecisionIds)}) AND superseded_by_history_id IS NULL`,
     );
   }
-  await updateCaseRow(w, loaded.row.process_version_id, input.processVersionId, result.ended);
+  await updateCaseRow(w, loaded.row.process_version_id, input.processVersionId, result);
   const reconcile: ReconcileInput = {
     caseId: w.caseId,
     projectId: w.projectId,
@@ -360,7 +360,7 @@ async function updateCaseRow(
   w: Writer,
   currentVersionId: string,
   processVersionId: string,
-  ended: Result["ended"],
+  { ended, entry }: Pick<Result, "ended" | "entry">,
 ): Promise<void> {
   if (processVersionId !== currentVersionId) {
     await w.tx.execute(
@@ -370,6 +370,10 @@ async function updateCaseRow(
   if (ended) {
     await w.tx.execute(
       sql`UPDATE cases SET final_state = ${ended.state}, ended_at = ${w.scope.now} WHERE id = ${w.caseId} AND final_state IS NULL`,
+    );
+  } else if (entry.command === "reopen_case") {
+    await w.tx.execute(
+      sql`UPDATE cases SET final_state = NULL, ended_at = NULL WHERE id = ${w.caseId}`,
     );
   }
 }

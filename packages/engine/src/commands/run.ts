@@ -33,7 +33,7 @@ import type {
   Names,
   PolicyVersion,
 } from "../state.ts";
-import { isActive } from "../status.ts";
+import { isActive, isWorkable } from "../status.ts";
 import {
   type Applied,
   type Command,
@@ -44,7 +44,7 @@ import {
 } from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
 import { decide, reconfirm } from "./decide.ts";
-import { closeCase, migrateCase } from "./lifecycle.ts";
+import { closeCase, migrateCase, reopenCase } from "./lifecycle.ts";
 import {
   addRequirement,
   reassign,
@@ -66,6 +66,7 @@ const handlers: { [C in CommandInput["command"]]: Handler<Extract<CommandInput, 
     reassign,
     "reopen-requirement": reopenRequirement,
     "close-case": closeCase,
+    "reopen-case": reopenCase,
     "migrate-case": migrateCase,
   };
 
@@ -154,7 +155,8 @@ function context<I extends CommandInput>(
 }
 
 function check(ctx: Context): Refusal | null {
-  if (ctx.analysis.ended) return refusals.ended(ctx.analysis.ended.state, ctx.analysis.ended.at);
+  const { ended } = ctx.analysis;
+  if (ended && ctx.input.command !== "reopen-case") return refusals.ended(ended.state, ended.at);
   return (
     commandAuthority(ctx, ctx.input.command) ?? (handlers[ctx.input.command] as Handler).check(ctx)
   );
@@ -181,13 +183,28 @@ function openRequirements(
   return { state: { ...state, openedAt }, opened };
 }
 
+/** The final Milestones an analysis finds reached. */
+const finalReached = (analysis: CaseAnalysis) =>
+  [...analysis.normalized.milestones.values()].filter(
+    (m) => m.final && analysis.milestones.get(m.id)?.reached,
+  );
+
+/** A final Milestone reached and nothing open, blocked, or awaiting reconfirmation; an ended Case is settled. */
+const settled = (analysis: CaseAnalysis): boolean =>
+  analysis.ended !== undefined ||
+  (finalReached(analysis).length > 0 &&
+    ![...analysis.requirements.values()].some((r) => isWorkable(r.status)));
+
 /**
- * The end of a Case, recorded by the command that caused it: an explicit close, a rejection, or a
- * final Milestone reached. Returns the state with the ending recorded and the change, if any.
+ * The end of a Case, recorded by the command that caused it: an explicit close, a rejection, a
+ * final Milestone reached that was not reached `before` the command, or, after a reopening, a
+ * command that settles it (docs/case-model.md, Case lifecycle). Returns the state with the ending
+ * recorded and the change, if any.
  */
 function recordEnding(
   state: CaseState,
   analysis: CaseAnalysis,
+  before: CaseAnalysis | undefined,
   applied: { changes: Change[]; rejects: boolean },
   actor: Actor,
   sequence: number,
@@ -195,11 +212,11 @@ function recordEnding(
 ): { state: CaseState; ended?: Change & { kind: "ended" }; recorded: boolean } {
   const explicit = applied.changes.find((c): c is Change & { kind: "ended" } => c.kind === "ended");
   if (explicit) return { state, ended: explicit, recorded: false };
-  if (analysis.ended) return { state, recorded: false };
-  const finalReached = [...analysis.normalized.milestones.values()].find(
-    (m) => m.final && analysis.milestones.get(m.id)?.reached,
-  );
-  const end = applied.rejects ? "rejected" : finalReached?.final;
+  const reached = finalReached(analysis);
+  const was = before ? finalReached(before).map((m) => m.id) : [];
+  const settles = !(before && settled(before)) && settled(analysis);
+  const milestone = reached.find((m) => !was.includes(m.id)) ?? (settles ? reached[0] : undefined);
+  const end = applied.rejects ? "rejected" : milestone?.final;
   if (!end) return { state, recorded: false };
   const ended: Change & { kind: "ended" } = {
     kind: "ended",
@@ -290,6 +307,7 @@ export function run(
   const ending = recordEnding(
     opening.state,
     afterApply,
+    ctx.analysis,
     { changes: recorded, rejects: a.rejects ?? false },
     actor,
     ctx.sequence,
@@ -341,6 +359,7 @@ interface StartInput {
   intake: { formId: string; formResponseId: string; evidenceId: string };
   policies: PolicyVersion[];
   eligibility: Record<string, string[]>;
+  plannable: Record<string, string[]>;
   names: Names;
 }
 
@@ -379,6 +398,7 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     openedAt: {},
     policies: input.policies,
     eligibility: input.eligibility,
+    plannable: input.plannable,
     names: input.names,
     lastSequence: 1,
   };
@@ -388,6 +408,7 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
   const ending = recordEnding(
     opening.state,
     analysis,
+    undefined,
     { changes: [], rejects: false },
     actor,
     1,

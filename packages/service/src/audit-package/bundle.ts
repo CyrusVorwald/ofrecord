@@ -2,7 +2,9 @@ import { byCodeUnit, evaluate, explanationWithDue } from "@ofrecord/engine";
 import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   AuditBundle,
+  type AuditCase,
   type AuditRequirement,
+  type FinalState,
   type FormSchema,
   HistoryDetail,
   type HistoryEntryPublic,
@@ -544,6 +546,28 @@ function bundleMigrations(details: Details, history: History) {
   });
 }
 
+/** Each reopening by the instant, with the end it undid (docs/audit-package.md, Summary). */
+function bundleReopenings(details: Details) {
+  let ended: { at: string; state: FinalState } | undefined;
+  const out: NonNullable<AuditCase["reopenings"]> = [];
+  for (const { entry, detail } of details) {
+    for (const c of detail.changes) {
+      if (c.kind === "ended") ended = { at: entry.occurred_at, state: c.state };
+      if (c.kind !== "case_reopened" || !ended) continue;
+      out.push({
+        sequence: entry.sequence,
+        occurred_at: entry.occurred_at,
+        actor_id: entry.actor_id,
+        reason: c.reason,
+        ended_at: ended.at,
+        final_state: ended.state,
+      });
+      ended = undefined;
+    }
+  }
+  return out;
+}
+
 /** Each value with its Attribute's name and the value as the package prints it. */
 function namedValues(
   valueRows: ValueRows,
@@ -749,6 +773,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
 
   // The Record's name at the instant, by the rule every read as of an instant names it by.
   const recordName = (await recordDisplayNames(tx, [row], asOf))(row);
+  const reopenings = bundleReopenings(details);
   const caseItem = {
     id: row.id,
     number: row.number,
@@ -786,6 +811,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     shares: [],
     migrations: bundleMigrations(details, history),
     integrity: sequenceIntegrity(history.map((h) => h.sequence)),
+    ...(reopenings.length ? { reopenings } : {}),
     ...checks.added,
   };
 

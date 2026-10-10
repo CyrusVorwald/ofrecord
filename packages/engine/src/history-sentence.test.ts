@@ -213,6 +213,23 @@ describe("historySentence per command", () => {
     ).toBe("Kim Chen closed the case: Withdrawn by the requester.");
   });
 
+  it("reopen_case, with what changed while the case was ended", () => {
+    const reopened = change({ kind: "case_reopened", by: "kim", reason: "Resumed" });
+    expect(
+      say({
+        command: "reopen_case",
+        actor_id: "kim",
+        reason: "Resumed",
+        detail: { changes: [reopened], changed_attributes: ["amount", "vendor"] },
+      }),
+    ).toBe(
+      "Kim Chen reopened the case: Resumed. Amount and Vendor changed while the case was ended.",
+    );
+    expect(
+      say({ command: "reopen_case", reason: "Resumed", detail: { changes: [reopened] } }),
+    ).toBe("Ana Ruiz reopened the case: Resumed.");
+  });
+
   it("a reason left blank adds nothing", () => {
     expect(say({ command: "close_case", reason: "  " })).toBe("Ana Ruiz closed the case.");
   });

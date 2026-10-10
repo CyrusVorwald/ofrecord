@@ -152,4 +152,18 @@ describe.skipIf(!hasDatabase())("process health", () => {
       [2, 1],
     ]);
   });
+
+  it("health counts a reopened case as waiting in its stage", async () => {
+    const caseId = await started();
+    const at = { project_id: projectId, case_id: caseId };
+    await h.run("close-case", "admin", { ...at, reason: "Paused." });
+    wait(1);
+    const waiting = async () =>
+      (await health("admin", h.clock.now())).totals.stages.find((s) => s.stage_id === "review")
+        ?.cases_waiting;
+    const closed = await waiting();
+    await h.run("reopen-case", "admin", { ...at, reason: "Resumed." });
+    wait(1);
+    expect(await waiting()).toBe((closed ?? 0) + 1);
+  });
 });

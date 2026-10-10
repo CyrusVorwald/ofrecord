@@ -178,6 +178,7 @@ const acts: Partial<Record<HistoryCommand, Act>> = {
   waive_requirement: (entry, names) => `waived ${requirement(names, entry.requirement_id)}`,
   reopen_requirement: (entry, names) => `reopened ${requirement(names, entry.requirement_id)}`,
   close_case: () => "closed the case",
+  reopen_case: () => "reopened the case",
   reassign: (entry, names, reader) => {
     const ids = entry.detail.reassignment?.actor_ids;
     const to = ids
@@ -251,6 +252,8 @@ function changeClauses(entry: HistorySentenceEntry, names: HistoryNames): string
   }
   const end = changes.find((c) => c.kind === "ended");
   if (end && entry.command !== "close_case") clauses.push(ended[end.state]);
+  const changed = entry.command === "reopen_case" ? changedAttributes(entry, names) : [];
+  if (changed.length) clauses.push(`${joinNames(changed)} changed while the case was ended.`);
   return clauses;
 }
 

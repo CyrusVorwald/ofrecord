@@ -1236,12 +1236,13 @@ describe("evaluate", () => {
     expect(addFile(ended, actors.ana, "documents")).toBe(false);
   });
 
-  it("reports an ended Case from the recorded change and offers no actions", () => {
+  it("reports an ended Case from the recorded change and offers only its reopening to route", () => {
     const s = caseWith({ changes: [change(9, { kind: "ended", state: "rejected", by: "kim" })] });
     const e = evaluate(s, now, actors.kim);
     expect(e.ended).toMatchObject({ state: "rejected" });
     expect(e.blockers).toEqual(["This case ended on 1 May 2026 as rejected."]);
-    expect(e.actions).toEqual([]);
+    expect(e.actions).toEqual([{ command: "reopen-case", authority: "route" }]);
+    expect(evaluate(s, now, actors.ana).actions).toEqual([]);
     expect(e.stages.map((x) => [x.status, x.explanation])).toEqual([
       ["ended", "The case ended before Review was complete."],
       ["ended", "The case ended before Decision was complete."],

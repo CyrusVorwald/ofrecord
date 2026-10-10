@@ -37,12 +37,12 @@ export async function resolveReferences(
     tx,
     sql`SELECT slug, name FROM document_types WHERE archived_at IS NULL`,
   );
-  // Each Form's current fields, which a Check reads; the Project's own first, as start-case finds it.
+  // Each Form's current fields, which a Check reads; the Project's own wins its slug, as start-case finds it.
   const formFields = await rows<{ slug: string; name: string; schema: FormSchema | null }>(
     tx,
-    sql`SELECT f.slug, f.name, v.schema FROM forms f LEFT JOIN form_versions v ON v.id = f.current_version_id
+    sql`SELECT DISTINCT ON (f.slug) f.slug, f.name, v.schema FROM forms f LEFT JOIN form_versions v ON v.id = f.current_version_id
          WHERE f.archived_at IS NULL AND (f.project_id IS NULL OR f.project_id = ${scope.projectId})
-         ORDER BY f.project_id NULLS LAST`,
+         ORDER BY f.slug, f.project_id NULLS LAST`,
   );
   return {
     roles: roles.map((r) => r.name),

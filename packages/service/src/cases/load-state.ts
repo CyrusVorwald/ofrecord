@@ -7,7 +7,7 @@ import type {
   PolicyVersion,
   Reassignment,
 } from "@ofrecord/engine";
-import { historyCommand } from "@ofrecord/engine";
+import { endOf, historyCommand } from "@ofrecord/engine";
 import {
   type CaseRow,
   type EvidenceKind,
@@ -147,7 +147,7 @@ export async function loadCase(
   const facts: CaseState["facts"] = Object.fromEntries(
     attributes.map((a) => [a.slug, toLiteral(a, values[a.slug] ?? null)]),
   );
-  const { policies, eligibility, names } = await engineContext(
+  const { policies, eligibility, plannable, names } = await engineContext(
     tx,
     row.project_id,
     row.created_by_actor_id,
@@ -158,9 +158,7 @@ export async function loadCase(
     input.names,
   );
 
-  const ended = changes.findLast(
-    (c): c is Extract<Change, { kind: "ended" }> => c.kind === "ended",
-  );
+  const ended = endOf(changes);
   const state: CaseState = {
     definition,
     facts,
@@ -172,6 +170,7 @@ export async function loadCase(
     openedAt,
     policies,
     eligibility,
+    plannable,
     names,
     lastSequence,
   };
@@ -303,11 +302,12 @@ async function readEvidence(
     source_changed_at: Date | null;
     form_response_id: string | null;
     form_id: string | null;
+    form_slug: string | null;
   }>(
     tx,
     sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
                d.document_type_slug, ${currentVersionAt(sql`d`, asOf)} AS document_current_version_id, d.name AS document_name,
-               d.archived_at IS NOT NULL AS document_archived, dv.source_changed_at, e.form_response_id, fv.form_id
+               d.archived_at IS NOT NULL AS document_archived, dv.source_changed_at, e.form_response_id, fv.form_id, f.slug AS form_slug
           FROM evidence e
           JOIN case_history h ON h.id = e.history_id
           LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
@@ -315,6 +315,7 @@ async function readEvidence(
           LEFT JOIN documents d ON d.id = dv.document_id
           LEFT JOIN form_responses fr ON fr.id = e.form_response_id
           LEFT JOIN form_versions fv ON fv.id = fr.form_version_id
+          LEFT JOIN forms f ON f.id = fv.form_id
          WHERE e.case_id = ${caseId} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
   );
   const documentNames: Record<string, string> = {};
@@ -340,6 +341,7 @@ async function readEvidence(
       ...(sourceChanged ? { sourceChanged: true as const } : {}),
       ...(e.document_archived ? { documentArchived: true as const } : {}),
       ...(e.form_id ? { formId: e.form_id } : {}),
+      ...(e.form_slug ? { formSlug: e.form_slug } : {}),
       ...(e.form_response_id ? { formResponseId: e.form_response_id } : {}),
     };
   });
@@ -363,7 +365,12 @@ export async function engineContext(
 ) {
   const requirements = RequirementCatalog.of(definition, added).all();
   const policies = await loadPolicies(tx, projectId, requirements);
-  const eligibility = await resolveEligibility(tx, projectId, requirements, starterId);
+  const { eligibility, plannable } = await resolveEligibility(
+    tx,
+    projectId,
+    requirements,
+    starterId,
+  );
   const shared = organization ?? (await organizationNames(tx));
   const project = shared.projects[projectId];
   const names: Names = {
@@ -371,9 +378,10 @@ export async function engineContext(
     attributes: Object.fromEntries(attributes.map((a) => [a.slug, a.name])),
     documentTypes: shared.documentTypes,
     documents: documentNames,
+    forms: await formNames(tx, projectId, requirements),
     ...(project ? { project } : {}),
   };
-  return { requirements, policies, eligibility, names };
+  return { requirements, policies, eligibility, plannable, names };
 }
 
 /**
@@ -420,6 +428,22 @@ async function loadPolicies(
       effectiveFrom: new Date(`${f.effective_from}T00:00:00Z`),
       ...(f.effective_until ? { effectiveUntil: new Date(`${f.effective_until}T00:00:00Z`) } : {}),
     }));
+}
+
+/** The name of each Form the Requirements ask for, by slug; the Project's own wins its slug, as start-case finds it. */
+async function formNames(
+  tx: Tx,
+  projectId: string,
+  requirements: Requirement[],
+): Promise<Record<string, string>> {
+  const slugs = [...new Set(requirements.flatMap((r) => r.requires?.forms ?? []))];
+  if (slugs.length === 0) return {};
+  const found = await rows<{ slug: string; name: string }>(
+    tx,
+    sql`SELECT DISTINCT ON (slug) slug, name FROM forms WHERE slug = ANY(${textArray(slugs)})
+          AND (project_id IS NULL OR project_id = ${projectId}) ORDER BY slug, project_id NULLS LAST`,
+  );
+  return Object.fromEntries(found.map((f) => [f.slug, f.name]));
 }
 
 /** The names every Case of an Organization shares: its Projects, Actors, and document types. */

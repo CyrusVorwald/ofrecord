@@ -67,7 +67,13 @@ import {
 } from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
 import { refuseArchived } from "../projects.ts";
-import { checkNamed, readValues, setValues, toLiteral } from "../records/values.ts";
+import {
+  checkNamed,
+  effectiveValues,
+  readValues,
+  setValues,
+  toLiteral,
+} from "../records/values.ts";
 import {
   type CallerContext,
   implement,
@@ -312,9 +318,15 @@ async function mapFormEvidence(
   vars: ConfirmationVars,
 ): Promise<Mapped> {
   if (!b.form_response_id) throw invalid("Name the form response to add.");
-  const fr = await one<{ id: string; project_id: string; form_id: string; form_name: string }>(
+  const fr = await one<{
+    id: string;
+    project_id: string;
+    form_id: string;
+    form_slug: string;
+    form_name: string;
+  }>(
     ctx.tx,
-    sql`SELECT fr.id, fr.project_id, fv.form_id, fm.name AS form_name FROM form_responses fr
+    sql`SELECT fr.id, fr.project_id, fv.form_id, fm.slug AS form_slug, fm.name AS form_name FROM form_responses fr
           JOIN form_versions fv ON fv.id = fr.form_version_id JOIN forms fm ON fm.id = fv.form_id
          WHERE fr.id = ${b.form_response_id}`,
   );
@@ -330,6 +342,7 @@ async function mapFormEvidence(
       ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
       ...(b.role ? { role: b.role } : {}),
       formId: fr.form_id,
+      formSlug: fr.form_slug,
       formResponseId: fr.id,
     },
     confirmationVars: vars,
@@ -404,7 +417,7 @@ async function mapAddRequirement(
     };
   }
   const requirement = b.requirement;
-  const eligibility = await resolveEligibility(
+  const { eligibility } = await resolveEligibility(
     ctx.tx,
     loaded.projectId,
     [requirement],
@@ -422,6 +435,49 @@ async function mapAddRequirement(
       }),
     },
     state: { ...loaded.state, eligibility: { ...eligibility, ...loaded.state.eligibility } },
+    confirmationVars: vars,
+  };
+}
+
+/**
+ * The Case's Record under its share lock, taken before the Case row lock, the order every Record
+ * write uses (docs/case-model.md, Execution core). The Case is read without a lock and only the
+ * Record is locked; a Case with no Record locks nothing.
+ */
+const lockRecordFirst = (ctx: OperationContext, request: CommandRequest) =>
+  ctx.tx.execute(
+    sql`SELECT id FROM records WHERE id = (
+          SELECT record_id FROM cases WHERE id = ${request.caseId} AND project_id = ${request.projectId}
+        ) FOR SHARE`,
+  );
+
+/**
+ * `reopen-case` (docs/case-model.md, Case lifecycle): the Attributes whose values the Case reads
+ * now differ from those it read when it ended, which the engine records as changed. The values are
+ * read under the Record's share lock, as the Audit package reads them: an update committed before
+ * it is seen here, and one after it waits, then finds the Case active and re-evaluates it.
+ */
+async function mapReopenCase(
+  ctx: OperationContext,
+  loaded: LoadedCase,
+  b: { reason: string },
+  vars: ConfirmationVars,
+): Promise<Mapped> {
+  vars.reason = b.reason;
+  const factsAt = async (at: Date | null) => {
+    const values = await effectiveValues(ctx.tx, loaded.row, loaded.attributes, at);
+    return Object.fromEntries(
+      loaded.attributes.map((a) => [a.slug, toLiteral(a, values[a.slug] ?? null)]),
+    );
+  };
+  const then = await factsAt(new Date(loaded.row.ended_at ?? ctx.clock.now()));
+  const facts = await factsAt(null);
+  const changedAttributes = loaded.attributes
+    .filter((a) => canonical(then[a.slug]) !== canonical(facts[a.slug]))
+    .map((a) => a.slug);
+  return {
+    input: { command: "reopen-case", reason: b.reason, changedAttributes },
+    state: { ...loaded.state, facts },
     confirmationVars: vars,
   };
 }
@@ -450,7 +506,7 @@ async function mapMigrateCase(
   const definition = ProcessDefinition.parse(version.definition);
   vars.version = version.version_number;
   // Who may work toward each Requirement of the new version; one a command added keeps the loader's.
-  const eligibility = await resolveEligibility(
+  const { eligibility } = await resolveEligibility(
     ctx.tx,
     loaded.projectId,
     definition.requirements,
@@ -624,6 +680,7 @@ export async function runCaseCommand(
   command: CommandRunner,
   request: CommandRequest,
 ): Promise<Output> {
+  await command.lockFirst?.(ctx, request);
   const loaded = await loadCase(ctx.tx, {
     caseId: request.caseId,
     projectId: request.projectId,
@@ -710,6 +767,8 @@ interface CaseCommand {
   confirmation: string;
   map: Mapper<Record<string, unknown>>;
   hold?: Hold;
+  /** A lock the command takes before the Case row lock. */
+  lockFirst?: (ctx: OperationContext, request: CommandRequest) => Promise<unknown>;
   operation: Operation;
 }
 
@@ -724,7 +783,7 @@ export type CommandRunner = Omit<CaseCommand, "operation">;
 function commandOperation<N extends CaseCommandName>(
   contract: CommandContract<N>,
   map: Mapper<z.output<(typeof commandBodies)[N]>>,
-  { prepare, hold }: { prepare?: Operation["prepare"]; hold?: Hold } = {},
+  { prepare, ...before }: Pick<CaseCommand, "hold" | "lockFirst"> & Pick<Operation, "prepare"> = {},
 ): CaseCommand {
   // The entry for this command's own name, so its output is this command's body. TypeScript reads
   // an index by a generic name as the union of every entry, so the correlation needs this cast.
@@ -741,7 +800,7 @@ function commandOperation<N extends CaseCommandName>(
       if (!parsed.success) throw invalidRequest(parsed.error);
       return map(ctx, loaded, parsed.data, vars, prepared);
     },
-    ...(hold ? { hold } : {}),
+    ...before,
     operation: implement(contract, {
       ...(prepare ? { prepare } : {}),
       async handler(ctx, raw, prepared) {
@@ -872,6 +931,9 @@ export const caseCommands = {
   "close-case": commandOperation(contracts.closeCase, async (_ctx, _loaded, b, vars) => {
     vars.reason = b.reason;
     return { input: { command: "close-case", reason: b.reason }, confirmationVars: vars };
+  }),
+  "reopen-case": commandOperation(contracts.reopenCase, mapReopenCase, {
+    lockFirst: lockRecordFirst,
   }),
   "migrate-case": commandOperation(contracts.migrateCase, mapMigrateCase),
 };

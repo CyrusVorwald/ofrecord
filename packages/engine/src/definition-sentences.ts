@@ -1,4 +1,5 @@
 import type { DefinitionSentences, ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { formResponseLabel } from "./evaluate/evidence.ts";
 import type { References } from "./state.ts";
 import {
   bySlug,
@@ -15,6 +16,14 @@ export const askedWords = (r: Requirement): string =>
   "role" in r.assignment
     ? `anyone with the ${r.assignment.role} role`
     : joinNames(r.assignment.members, "all" in r.satisfiedBy ? "and" : "or");
+
+/** Who may add a discretionary requirement besides route holders: "anyone with the Buyer or Requester role". */
+export const plannedBy = (roles: string[]): string =>
+  `anyone with the ${joinNames(roles, "or")} role`;
+
+/** "added only when needed", with who may add it besides route holders. */
+const discretionaryClause = (roles: string[] = []): string =>
+  `added only when needed${roles.length ? `, also by ${plannedBy(roles)}` : ""}`;
 
 /** The decisions a requirement needs: "a decision from each person asked", or "2 decisions". */
 export const decisionsNeeded = ({ satisfiedBy: s }: Requirement): string =>
@@ -39,7 +48,10 @@ export const attributeUses = (d: ProcessDefinition, slug: string): string[] =>
     .filter((r) => r.appliesWhen?.all.some((t) => t.attribute === slug))
     .map((r) => r.name);
 
-type SentenceReferences = Pick<References, "policies" | "attributes" | "documentTypes">;
+type SentenceReferences = Pick<
+  References,
+  "policies" | "attributes" | "documentTypes" | "formFields"
+>;
 
 /** What a definition's sentences name: the references by slug, and the parts by id. */
 export const sentenceNames = (
@@ -49,6 +61,7 @@ export const sentenceNames = (
   policies: bySlug(references.policies),
   types: bySlug(references.documentTypes),
   attributes: bySlug(references.attributes),
+  forms: bySlug(references.formFields ?? []),
   ...partNames(definitions),
 });
 type SentenceNames = ReturnType<typeof sentenceNames>;
@@ -66,6 +79,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
       const { label, asks } = documentAsk(e, names.types);
       return asks === label ? `the ${label}` : asks;
     }),
+    ...(r.requires?.forms ?? []).map((f) => `the ${formResponseLabel(names, f)}`),
     ...(r.requires?.evidence
       ? [count(r.requires.evidence.min, "piece of evidence", "pieces of evidence")]
       : []),
@@ -81,7 +95,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
       `by someone other than whoever decided ${parts(names, r.distinctFrom, "or")}`,
     r.deadlineHours !== undefined && `due within ${count(r.deadlineHours, "hour")}`,
     r.enforcement === "mandatory" && "mandatory",
-    r.discretionary && "added only when needed",
+    r.discretionary && discretionaryClause(r.plannableBy),
   ]
     .filter(Boolean)
     .join(", ");

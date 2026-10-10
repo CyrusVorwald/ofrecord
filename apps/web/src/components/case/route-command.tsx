@@ -22,6 +22,7 @@ export type RouteCommand =
   | "reassign"
   | "add-requirement"
   | "close-case"
+  | "reopen-case"
   | "migrate-case";
 
 /**

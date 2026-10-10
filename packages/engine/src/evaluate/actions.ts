@@ -16,6 +16,11 @@ export const permissions = {
 } as const;
 export type Permission = (typeof permissions)[keyof typeof permissions];
 
+/** Whether the Actor may add this discretionary Requirement: `route`, or a Role its `plannableBy` names. */
+export const mayPlan = (state: CaseState, actor: Actor, requirementId: string): boolean =>
+  actor.permissions.includes(permissions.route) ||
+  (state.plannable[requirementId] ?? []).includes(actor.id);
+
 /** Only a person may make a judgement (docs/tenancy-and-authorization.md, Actors). */
 export const isPerson = (kind: Actor["kind"]): boolean =>
   kind === "member" || kind === "external_participant";
@@ -161,9 +166,10 @@ export function actionsFor(
   actor: Actor,
   now: Date,
 ): Action[] {
-  if (analysis.ended) return [];
-  const out: Action[] = [];
   const has = (p: string) => actor.permissions.includes(p);
+  if (analysis.ended)
+    return has(permissions.route) ? [{ command: "reopen-case", authority: "route" }] : [];
+  const out: Action[] = [];
   if (has(permissions.write)) out.push({ command: "add-evidence" }, { command: "set-fact" });
   for (const id of analysis.order) {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
@@ -193,18 +199,17 @@ export function actionsFor(
       out.push({ command: "remove-requirement", requirementId: id, authority: "route" });
     }
   }
+  for (const r of analysis.normalized.requirements.values()) {
+    const present = analysis.requirements.get(r.id)?.present ?? false;
+    if (r.discretionary && !present && mayPlan(state, actor, r.id))
+      out.push({
+        command: "add-requirement",
+        requirementId: r.id,
+        name: r.name,
+        authority: "route",
+      });
+  }
   if (has(permissions.route)) {
-    for (const r of analysis.normalized.requirements.values()) {
-      const existing = analysis.requirements.get(r.id);
-      if (r.discretionary && !(existing?.present ?? false)) {
-        out.push({
-          command: "add-requirement",
-          requirementId: r.id,
-          name: r.name,
-          authority: "route",
-        });
-      }
-    }
     // A Requirement written for this Case alone, named in the command.
     out.push({ command: "add-requirement", authority: "route" });
     if (openAdditions(analysis).length === 0)

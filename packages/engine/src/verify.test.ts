@@ -140,6 +140,19 @@ describe("verify", () => {
         "unknown-reference",
       ),
     ).toEqual(["Legal review refers to size, which does not exist."]);
+    expect(
+      messages(
+        withRequirement("legal", {
+          requires: { forms: ["vendor-questionnaire", "purchase-request"] },
+          discretionary: true,
+          plannableBy: ["Buyer", "Requester"],
+        }),
+        "unknown-reference",
+      ),
+    ).toEqual([
+      "Legal review refers to vendor-questionnaire, which does not exist.",
+      "Legal review refers to Buyer, which does not exist.",
+    ]);
     expect(level(withRequirement("budget", { cites: ["missing"] }), "unknown-reference")).toBe(
       "blocking",
     );
@@ -381,6 +394,18 @@ describe("verify", () => {
         messages(withRequirement("legal", { appliesWhen: { all } }), "unreachable-milestone"),
       ).toEqual([]);
     }
+  });
+
+  it("plannable-not-discretionary", () => {
+    const named = withRequirement("legal", { plannableBy: ["Requester"] });
+    expect(messages(named, "plannable-not-discretionary")).toEqual([
+      "Legal review names who may add it, but it is not discretionary.",
+    ]);
+    const discretionary = withRequirement("legal", {
+      plannableBy: ["Requester"],
+      discretionary: true,
+    });
+    expect(messages(discretionary, "plannable-not-discretionary")).toEqual([]);
   });
 
   it("milestone-requires-discretionary", () => {

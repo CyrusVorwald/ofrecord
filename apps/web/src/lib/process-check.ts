@@ -22,7 +22,7 @@ export interface Problem {
 /** The fields each part's card draws a problem at, by the key a 400's path names. */
 const drawn: Record<PartKind, RegExp> = {
   requirements:
-    /^(name|kind|assignment|satisfiedBy|dependsOn|appliesWhen|distinctFrom|requires|cites|deadlineHours|description)$/,
+    /^(name|kind|assignment|satisfiedBy|dependsOn|appliesWhen|distinctFrom|requires(\.forms)?|cites|deadlineHours|plannableBy|description)$/,
   stages: /^(name|entersWhen|completesAt)$/,
   milestones: /^(name|requires|final)$/,
 };
@@ -39,6 +39,10 @@ const entries = (def: ProcessDefinition): Record<PartKind | Place["section"], st
   documentTypes: (def.documentTypes ?? []).map((t) => t.type),
 });
 
+/** The field a part's problem shows at; the forms a requirement asks for have their own. */
+const partField = (field: unknown, at: unknown) =>
+  field === "requires" && at === "forms" ? "requires.forms" : String(field);
+
 /** Where one issue of a 400 about `def` shows: a Check's field, a part's, the process's, or none. */
 function problemOf(def: ProcessDefinition, path: (string | number)[], message: string): Problem {
   const [root, section, index, field, at, ...rest] = path;
@@ -51,7 +55,9 @@ function problemOf(def: ProcessDefinition, path: (string | number)[], message: s
   const check = field === "checks" && typeof at === "number" && checksAt(def, place)[at]?.id;
   if (!check && (section === "forms" || section === "documentTypes")) return { message };
   const target = (check ? { ...place, check } : place) as Target;
-  const key = check ? rest.join(".").replace(/^(answer\.compare\.with)\..*/, "$1") : String(field);
+  const key = check
+    ? rest.join(".").replace(/^(answer\.compare\.with)\..*/, "$1")
+    : partField(field, at);
   const draws = check ? checkFields : drawn[section as PartKind];
   return { message, target, ...(draws.test(key) && { field: key }) };
 }

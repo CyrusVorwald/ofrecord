@@ -1,4 +1,6 @@
 import {
+  mayPlan,
+  permissions,
   reassignAuthority,
   reassignRefusal,
   removeRefusal,
@@ -25,6 +27,14 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
   check(ctx) {
     const id = ctx.input.requirement?.id ?? ctx.input.requirementId;
     if (!id) return refusals.requirementUnnamed();
+    const name =
+      ctx.input.requirement?.name ?? ctx.analysis.normalized.requirements.get(id)?.name ?? id;
+    // A `plannableBy` Role adds the definition's Requirement by id, never one written inline.
+    const permitted = ctx.input.requirement
+      ? ctx.actor.permissions.includes(permissions.route)
+      : mayPlan(ctx.state, ctx.actor, id);
+    if (!permitted)
+      return refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), `add ${name}`);
     const existing = ctx.analysis.requirements.get(id);
     if (existing?.present) return refusals.alreadyPresent(existing.spec.name);
     if (ctx.input.requirement) {
@@ -42,11 +52,7 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
       const defined = ctx.analysis.normalized.requirements.get(id);
       if (!defined?.discretionary && !existing) return refusals.notDiscretionary(id);
     }
-    if (!ctx.input.reason.trim())
-      return refusals.reasonRequired(
-        "add",
-        ctx.input.requirement?.name ?? ctx.analysis.normalized.requirements.get(id)?.name ?? id,
-      );
+    if (!ctx.input.reason.trim()) return refusals.reasonRequired("add", name);
     return null;
   },
   apply(ctx) {

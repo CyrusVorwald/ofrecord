@@ -871,6 +871,61 @@ export const CloseOpen: Story = {
   },
 };
 
+/** An ended case offering its reopening, read from the cache as the route reads it. */
+const reopenable = (() => {
+  const detail = ended("approved", "Sentinel this case ended as approved.");
+  return { ...detail, evaluation: { ...detail.evaluation, actions: [{ command: "reopen-case" }] } };
+})();
+
+/** An ended case's menu holds Reopen case alone, not in the destructive colour. */
+export const CaseActionsEnded: Story = {
+  ...CaseActionsAll,
+  name: "Case actions on an ended case",
+  args: { detail: reopenable },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Case actions" }));
+    const items = await screen.findAllByRole("menuitem");
+    await expect(items.map((i) => i.textContent)).toEqual(["Reopen case"]);
+    await expect(items[0]).not.toHaveAttribute("data-variant", "destructive");
+  },
+};
+
+/**
+ * Reopen case takes a reason and confirms on intent; once applied, focus goes to the case's name
+ * and the case stands active again.
+ */
+export const ReopenOpen: Story = {
+  name: "Reopen open",
+  render: () => <Cached />,
+  globals: wide,
+  parameters: {
+    queries: [...meta.parameters.queries, onVersion2, [keys.caseDetail(CASE_ID), reopenable]],
+    url: "/?act=reopen-case",
+  },
+  beforeEach: commandApi(
+    () => json(200, preview("Sentinel reopening Case 12 returns it to active. Reason: New facts.")),
+    () => json(200, commandResult(storyCase())),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const act = canvas.getByRole("button", { name: "Reopen case" });
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "New facts");
+    await userEvent.hover(act);
+    await waitFor(() =>
+      expect(act).toHaveAccessibleDescription(
+        "Sentinel reopening Case 12 returns it to active. Reason: New facts.",
+      ),
+    );
+    await userEvent.click(act);
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
+      ).toHaveFocus(),
+    );
+    await expect(canvas.queryByRole("group", { name: "Reopen case" })).toBeNull();
+    await expect(sent.at(-1)).toMatchObject({ reason: "New facts" });
+  },
+};
+
 /** Another command opened a requirement first: the engine's refusal shows under the act, the reason kept. */
 export const CloseBlocked: Story = {
   name: "Close blocked",

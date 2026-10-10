@@ -274,10 +274,16 @@ function summarySection({ bundle, c, actorName, asOf }: CaseView): string {
   const changed = Object.entries(requirementChanges)
     .filter(([command]) => commands.has(command as HistoryCommand))
     .map(([, word]) => word);
+  // Each end a reopening undid, then the reopening, before the end in force (2).
+  const reopened = (c.reopenings ?? []).flatMap((r): [string, string][] => [
+    ["Ended", e(`${when(r.ended_at)}, ${r.final_state}`)],
+    ["Reopened", e(`${when(r.occurred_at)} by ${actorName(r.actor_id)}: ${r.reason}`)],
+  ]);
   return `<section>
 <h2>2. Summary</h2>
 ${pairs([
   ["Started", e(`${when(c.started_at)} by ${actorName(c.started_by_actor_id)}`)],
+  ...reopened,
   ["Ended", e(c.final_state ? `${when(c.ended_at)}, ${c.final_state}` : `Not ended by ${asOf}`)],
   ["Decisions", String(c.decisions.length)],
   ["Evidence items", String(c.evidence.length)],

@@ -16,6 +16,10 @@ export const refusals = {
     code: "case-ended",
     message: `This case ended on ${formatDate(at)} as ${state}.`,
   }),
+  notEnded: (): Refusal => ({
+    code: "not-ended",
+    message: "This case has not ended, so it cannot be reopened.",
+  }),
   permission: (actor: string, verb: string): Refusal => ({
     code: "not-permitted",
     message: `${actor} does not have permission to ${verb}.`,

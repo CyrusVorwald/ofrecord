@@ -2,6 +2,10 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **Reopening a Case and `plannableBy`, where the core depth plan leaves them open (C4), each the reversible choice** ([Case model](docs/case-model.md), Case lifecycle, Authority; [Audit package](docs/audit-package.md), Summary).
+  - The history entry says "reopened the case", as every Case-level act there says "the case", since the entry's sentence has no Case number.
+  - The service resolves a `plannableBy` Role's holders as it resolves a Role pool, so a holder is an active Member who can read the Case.
+  - No package from generator 7 is kept to compare against, so the Audit package test proves only that a Case never reopened carries no `reopenings`.
 - **A Party's Cases seek a stored `uuid` of the referred record.** Under row-level security PostgreSQL makes a condition an index condition only when its operator is leakproof, the wall the case search met: `->>` is not and `uuid =` is, so `reference_record_id` takes the cast when the row is written, and `explain.test.ts` holds the seek.
 
 - **The owner's answers on the core depth plan, 2026-10-09** ([Core depth plan](docs/core-depth-plan.md), Answered; [Process definition](docs/process-definition.md), Deadlines; [Case model](docs/case-model.md), Case lifecycle). A deadline that moves with its fact is recorded on the timeline, since an auditor needs to see when and why something became overdue later or sooner. `reopen-case` names nothing it reopens, since a Case ends only when a command makes a final Milestone reached, and work after a reopening is added or reopened by the commands that exist. Sub-recipient monitoring under 2 CFR 200 is the first Phase 2 template, ahead of subcontract and vendor approval and 8(a) compliance, since the roadmap's fact deadline, six months from an audit's acceptance, is its own, its follow-up on findings is a Condition, and it is the template that would bring cited Decisions forward; offices come forward only if it needs a decision per office. This answers which Phase 2 template is built first; open question 21, which template the first customer runs, stays open.

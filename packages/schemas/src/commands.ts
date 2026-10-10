@@ -103,7 +103,8 @@ const Reassign = z.object({
   requirement_id: z.string(),
   assignee_actor_ids: z.array(rowId).nullable(),
 });
-const CloseCase = z.object({ reason });
+/** Closing or reopening a Case: why. */
+const CaseWithReason = z.object({ reason });
 export const MigrateCase = z.object({ process_version_id: rowId });
 
 export const commandBodies = {
@@ -117,6 +118,7 @@ export const commandBodies = {
   "waive-requirement": requirementWithReason,
   reassign: Reassign,
   "reopen-requirement": requirementWithReason,
-  "close-case": CloseCase,
+  "close-case": CaseWithReason,
+  "reopen-case": CaseWithReason,
   "migrate-case": MigrateCase,
 } as const;

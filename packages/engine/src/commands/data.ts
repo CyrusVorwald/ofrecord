@@ -11,6 +11,7 @@ import {
   type Input,
   isRefusal,
   requirementOf,
+  withFactChanges,
 } from "./context.ts";
 
 /** The current item a binding takes the place of: its Document's or Form's toward the same Requirement and role. */
@@ -93,19 +94,11 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
     return null;
   },
   apply(ctx) {
-    const next = {
-      ...ctx.state,
-      facts: { ...ctx.state.facts, ...ctx.input.facts },
-      factChanges: [
-        ...ctx.state.factChanges,
-        ...ctx.input.changedAttributes.map((attribute) => ({
-          attribute,
-          sequence: ctx.sequence,
-          at: ctx.now,
-        })),
-      ],
-      lastSequence: ctx.sequence,
-    };
+    const next = withFactChanges(
+      ctx,
+      { ...ctx.state, facts: { ...ctx.state.facts, ...ctx.input.facts } },
+      ctx.input.changedAttributes,
+    );
     const after = analyze(next, ctx.now);
     const changed = [...after.requirements.values()].some((a) => {
       const before = ctx.analysis.requirements.get(a.id);

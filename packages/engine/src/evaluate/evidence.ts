@@ -88,6 +88,10 @@ export function evidenceLabel(item: EvidenceItem, names: Names): { text: string;
   return { text: "form response", named: false };
 }
 
+/** "Vendor questionnaire form response": what `requires.forms` asks for, by the Form's name. */
+export const formResponseLabel = (names: Pick<Names, "forms">, slug: string): string =>
+  `${names.forms[slug] ?? slug} form response`;
+
 /** A label at the start of a sentence: a Document's own name as is, else "The quote". */
 export const the = (label: { text: string; named: boolean }): string =>
   label.named ? label.text : `The ${label.text}`;
@@ -129,6 +133,15 @@ export function requirementEvidence(
       const what = asks === label ? `the ${label}` : count(lacking, `more ${label} document`);
       short.push(what);
       missing.push(`${capitalize(what)} ${lacking === 1 ? "is" : "are"} missing.`);
+    }
+  }
+  // A Form it names needs a current response of that Form toward it (docs/process-definition.md, Requirements).
+  for (const slug of requirement.requires?.forms ?? []) {
+    const label = formResponseLabel(state.names, slug);
+    needs.push(label);
+    if (!current.some((e) => e.kind === "form_response" && e.formSlug === slug)) {
+      short.push(`the ${label}`);
+      missing.push(`The ${label} is missing.`);
     }
   }
   const minimum = requirement.requires?.evidence?.min;

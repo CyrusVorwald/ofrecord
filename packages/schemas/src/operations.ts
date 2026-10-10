@@ -342,6 +342,13 @@ export const operations = {
     permissions: ["project.route"],
     tier: 3,
   },
+  "reopen-case": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/reopen-case",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.route"],
+    tier: 3,
+  },
   "migrate-case": {
     method: "POST",
     path: "/projects/{project_id}/cases/{case_id}/migrate-case",

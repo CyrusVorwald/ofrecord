@@ -55,6 +55,7 @@ function changesOf(before: Evaluation, after: Evaluation) {
     unasked,
     opened,
     ended: after.ended && !before.ended ? after.ended.state : undefined,
+    caseReopened: before.ended !== undefined && !after.ended,
     name: (id: string) => names.get(id) ?? id,
     milestone: (id: string) => theMilestone(milestoneNames.get(id) ?? id),
   };
@@ -114,7 +115,7 @@ export function difference(
   notes: string[] = [],
 ): Difference {
   const c = changesOf(before, after);
-  const clauses = requirementClauses(c);
+  const clauses = [...(c.caseReopened ? ["reopens the case"] : []), ...requirementClauses(c)];
   const milestoneClauses = [
     ...reachedClause(c),
     ...(c.ended ? [`ends the case as ${c.ended}`] : []),
@@ -193,6 +194,7 @@ export function consequence(before: Evaluation, after: Evaluation, act: CommandA
       : undefined;
   const named = [...(act.requirementId ? [act.requirementId] : []), ...(decided?.named ?? [])];
   const clauses = [
+    ...(c.caseReopened ? ["returns it to active"] : []),
     ...(decided ? [decided.lead] : []),
     ...requirementClauses(c, named, c.opened),
     ...reachedClause(c),

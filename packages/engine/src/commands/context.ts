@@ -51,6 +51,8 @@ export type CommandInput =
   | { command: "reassign"; requirementId: string; actorIds: string[] | null }
   | { command: "reopen-requirement"; requirementId: string; reason: string }
   | { command: "close-case"; reason: string }
+  /** `changedAttributes`: the Attributes whose values changed while the Case was ended. */
+  | { command: "reopen-case"; reason: string; changedAttributes: string[] }
   | { command: "migrate-case"; definition: ProcessDefinition };
 
 export type Command = CommandInput["command"];
@@ -116,17 +118,18 @@ export const stamp = (ctx: Context): { by: string; sequence: number; at: Date } 
 
 /**
  * The permission each command rests on before anything about it is read, with the verb its refusal
- * completes "does not have permission to" with. A decision rests on who is asked and a reassignment
- * on managing assignments or being asked, so their handlers check those, a non-person first.
+ * completes "does not have permission to" with. A decision rests on who is asked, a reassignment
+ * on managing assignments or being asked, and adding a Requirement on `route` or the Requirement's
+ * `plannableBy`, so their handlers check those, a non-person first.
  */
 const commandPermissions: Partial<Record<Command, readonly [Permission, string]>> = {
   "add-evidence": [permissions.write, "add evidence"],
   "set-fact": [permissions.write, "change this case"],
-  "add-requirement": [permissions.route, "add a requirement"],
   "remove-requirement": [permissions.route, "remove a requirement"],
   "waive-requirement": [permissions.waive, "waive a requirement"],
   "reopen-requirement": [permissions.route, "reopen a requirement"],
   "close-case": [permissions.route, "close this case"],
+  "reopen-case": [permissions.route, "reopen this case"],
   "migrate-case": [permissions.route, "migrate this case"],
 };
 
@@ -169,6 +172,16 @@ export function countedDecisionIds(a: RequirementAnalysis, state: CaseState): st
     .map((d) => d.id);
   return [...ids, ...reconfirmations];
 }
+
+/** The state with each Attribute recorded as changed by this command, as the impact policy reads it. */
+export const withFactChanges = (ctx: Context, state: CaseState, attributes: string[]) => ({
+  ...state,
+  factChanges: [
+    ...state.factChanges,
+    ...attributes.map((attribute) => ({ attribute, sequence: ctx.sequence, at: ctx.now })),
+  ],
+  lastSequence: ctx.sequence,
+});
 
 export const withChanges = (state: CaseState, changes: Change[]): CaseState => ({
   ...state,

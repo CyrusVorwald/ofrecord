@@ -1,4 +1,4 @@
-import { canonical, isPerson } from "@ofrecord/engine";
+import { canonical, endOf, isPerson } from "@ofrecord/engine";
 import type { Check, CheckRunResult, CheckRunView } from "@ofrecord/schemas";
 import {
   type CheckTally,
@@ -106,18 +106,20 @@ const reaches = (e: ScanEntry, requirementId: string, versions: Scan["versions"]
         ?.requires.includes(requirementId),
   );
 
-/** Accepted, rejected, or open, from a submission's window that no Return answered. */
+/**
+ * Accepted, rejected, or open, from a submission's window that no Return answered; the end is the
+ * one in force by the engine's rule, so a Case reopened since reads by what came after.
+ */
 function settled(window: ScanEntry[], s: Submission, versions: Scan["versions"]) {
-  const ends = window.flatMap((e) =>
-    e.detail.changes.flatMap((c) => (c.kind === "ended" ? [c.state] : [])),
-  );
+  const end = endOf(window.flatMap((e) => e.detail.changes))?.state;
   const { requirementId } = s;
   if (
-    ends.some((state) => state === "approved" || state === "closed") ||
+    end === "approved" ||
+    end === "closed" ||
     (requirementId !== null && window.some((e) => reaches(e, requirementId, versions)))
   )
     return "accepted";
-  return ends.includes("rejected") ? "rejected" : "open";
+  return end === "rejected" ? "rejected" : "open";
 }
 
 function outcomeOf(

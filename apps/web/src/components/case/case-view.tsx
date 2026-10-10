@@ -58,6 +58,7 @@ const actKeywords = {
   add: ["requirement", "route"],
   migrate: ["version", "move", "route"],
   close: ["end"],
+  "reopen-case": ["resume", "again"],
 };
 
 /**
@@ -264,7 +265,7 @@ export function CaseView({ detail }: { detail: CaseDetail }) {
         >
           <CaseTitle detail={detail} headingId={CASE_HEADING} />
           <Standing detail={detail} />
-          {(search.act === "close" || search.act === "migrate") && (
+          {(search.act === "close" || search.act === "migrate" || search.act === "reopen-case") && (
             <CaseCommand
               key={`${detail.case.id}-${search.act}`}
               detail={detail}

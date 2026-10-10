@@ -204,6 +204,45 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(none.html).toContain("11. Integrity");
   });
 
+  it("gives a reopened case the same bytes twice, its summary listing each end and reopening, and a case never reopened none of it", async () => {
+    const caseId = (await h.startPurchase({ amount: "10", vendor: "Reopened" })).case.id;
+    const at = { project_id: s.projectId, case_id: caseId };
+    h.clock.advance(MINUTE);
+    await h.run("close-case", "admin", { ...at, reason: "Paused." });
+    h.clock.advance(MINUTE);
+    const closed = h.clock.now();
+    const never = await assemble(await bundleAt(caseId, closed), closed);
+    h.clock.advance(MINUTE);
+    await h.run("reopen-case", "admin", { ...at, reason: "Resumed." });
+    h.clock.advance(MINUTE);
+    await h.run("close-case", "admin", { ...at, reason: "Done." });
+    h.clock.advance(MINUTE);
+    const now = h.clock.now();
+    const bundle = await bundleAt(caseId, now);
+    const first = await assemble(bundle, now);
+    const second = await assemble(await bundleAt(caseId, now), now);
+    expect(second.packageJson).toBe(first.packageJson);
+    expect(second.csv).toEqual(first.csv);
+    expect(second.html).toBe(first.html);
+    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
+    expect(bundle.cases[0]?.reopenings).toEqual([
+      expect.objectContaining({ reason: "Resumed.", final_state: "closed" }),
+    ]);
+    const summary = (html: string | null) =>
+      /<h2>2\. Summary<\/h2>\s*<dl>(.*?)<\/dl>/s.exec(html ?? "")?.[1] ?? "";
+    const terms = (html: string | null) =>
+      [...summary(html).matchAll(/<dt>([^<]*)<\/dt>/g)].map((m) => m[1]);
+    expect(terms(first.html).slice(0, 4)).toEqual(["Started", "Ended", "Reopened", "Ended"]);
+    expect(summary(first.html)).toContain(": Resumed.");
+    // As of before the reopening the case was never reopened: none of it, and the same bytes.
+    const again = await assemble(await bundleAt(caseId, closed), closed);
+    expect(never.packageJson).not.toContain('"reopenings"');
+    expect(terms(never.html).slice(0, 3)).toEqual(["Started", "Ended", "Decisions"]);
+    expect(again.packageJson).toBe(never.packageJson);
+    expect(again.csv).toEqual(never.csv);
+    expect(again.html).toBe(never.html);
+  });
+
   it("prints an edited comment's earlier bodies, and gives a package with no edit the same bytes", async () => {
     const caseId = (await h.startPurchase({ amount: "10", vendor: "Edits" })).case.id;
     const posted = await h.run<{ id: string }>("create-comment", "requester", {

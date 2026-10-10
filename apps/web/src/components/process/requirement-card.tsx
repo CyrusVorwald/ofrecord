@@ -26,7 +26,7 @@ import {
   stageOf,
   updateRequirement,
 } from "@/lib/process-draft";
-import { documentTypeList, policyList, roleList } from "@/lib/tables";
+import { documentTypeList, formList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
 import { CheckStack } from "./check-stack";
 import { type Editing, Marks, partNotes, unnamed } from "./part-card";
@@ -82,6 +82,7 @@ function OpenRequirement({
     (p) => !p.archived_at,
   );
   const types = useSuspenseQuery(documentTypeList).data.items.filter((t) => !t.archived_at);
+  const forms = useSuspenseQuery(formList(editing.projectId)).data.items;
   const problems = marked(editing.problems, { section: "requirements", id });
   const update = (patch: Partial<Requirement>) =>
     change((def) => updateRequirement(def, id, patch));
@@ -226,6 +227,14 @@ function OpenRequirement({
             },
           }),
       })}
+      {picker("forms", {
+        label: "Forms",
+        problem: problems["requires.forms"],
+        options: forms.filter((f) => !f.archived_at).map((f) => ({ value: f.slug, label: f.name })),
+        value: r.requires?.forms ?? [],
+        onChange: (chosen) =>
+          update({ requires: { ...r.requires, forms: chosen.length ? chosen : undefined } }),
+      })}
       {picker("cites", {
         label: "Cites",
         problem: problems.cites,
@@ -261,6 +270,14 @@ function OpenRequirement({
           onChange={(on) => update({ discretionary: on })}
         />
       </div>
+      {r.discretionary &&
+        picker("plannableBy", {
+          label: "May be added by",
+          problem: problems.plannableBy,
+          options: roles.map((role) => ({ value: role, label: role })),
+          value: r.plannableBy ?? [],
+          onChange: (chosen) => update({ plannableBy: chosen.length ? chosen : undefined }),
+        })}
       <CheckStack place={{ section: "requirements", id }} label="Checks" editing={editing} />
       <TextareaField
         id={fieldId(id, "description")}

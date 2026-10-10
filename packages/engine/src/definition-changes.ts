@@ -3,9 +3,11 @@ import { checkNotes } from "./checks.ts";
 import {
   askedWords,
   decisionsNeeded,
+  plannedBy,
   requirementClauses,
   sentenceNames,
 } from "./definition-sentences.ts";
+import { formResponseLabel } from "./evaluate/evidence.ts";
 import type { References } from "./state.ts";
 import {
   canonical,
@@ -38,7 +40,7 @@ const settingsOf = (r: Requirement) => ({
 export function definitionChanges(
   before: ProcessDefinition | null,
   after: ProcessDefinition,
-  references: Pick<References, "policies" | "attributes" | "documentTypes">,
+  references: Pick<References, "policies" | "attributes" | "documentTypes" | "formFields">,
 ): string[] {
   const names = sentenceNames(references, before ? [before, after] : [after]);
   const { policies, types, attributes, milestone, part } = names;
@@ -102,6 +104,8 @@ export function definitionChanges(
         );
       const asked = (t: string) => `the ${typeName(types, t)}`;
       delta(r, documents(p), documents(q), ["now asks for", "no longer asks for"], asked);
+      const form = (f: string) => `the ${formResponseLabel(names, f)}`;
+      delta(r, p.requires?.forms, q.requires?.forms, ["now asks for", "no longer asks for"], form);
       delta(r, p.cites, q.cites, ["now cites", "no longer cites"], (s) => policies[s] ?? s);
       delta(r, p.distinctFrom, q.distinctFrom, [
         "now needs a different decider from",
@@ -117,6 +121,13 @@ export function definitionChanges(
         out.push(`${r} is ${q.enforcement === "mandatory" ? "now" : "no longer"} mandatory.`);
       if (!!p.discretionary !== !!q.discretionary)
         out.push(`${r} is ${q.discretionary ? "now" : "no longer"} added only when needed.`);
+      for (const [from, to, words] of [
+        [p, q, "now"],
+        [q, p, "no longer"],
+      ] as const) {
+        const roles = (to.plannableBy ?? []).filter((x) => !from.plannableBy?.includes(x));
+        if (roles.length) out.push(`${r} may ${words} be added by ${plannedBy(roles)}.`);
+      }
       if ((p.description ?? "") !== (q.description ?? ""))
         out.push(
           q.description ? `${r} has a new description.` : `${r} no longer has a description.`,
