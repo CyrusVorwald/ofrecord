@@ -19,8 +19,8 @@ env:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    # Twenty-one minutes measured on ubuntu-latest.
-    timeout-minutes: 30
+    # Twenty-one and twenty-six minutes measured on ubuntu-latest with nothing cached.
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:16
@@ -80,7 +80,8 @@ jobs:
   # Mutation testing of the engine and the schemas; turbo's cache skips it when neither changed.
   mutation:
     runs-on: ubuntu-latest
-    # A cold run measured an hour and forty minutes: the schemas ten, the engine ninety.
+    # A cold run measured an hour and forty minutes: the schemas ten, the engine ninety. The engine
+    # alone took fifty-two on another run.
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -101,7 +102,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    # Nineteen minutes measured, seventeen of them the browser tests on one worker.
+    # Fourteen and nineteen minutes measured, most of them the browser tests on one worker.
     timeout-minutes: 30
     needs: checks
     services:
