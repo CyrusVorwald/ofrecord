@@ -79,7 +79,8 @@ jobs:
   # Mutation testing of the engine and the schemas; turbo's cache skips it when neither changed.
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A full engine run takes about 16 minutes on 10 cores, so the runner's 4 cores need well past 30.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
