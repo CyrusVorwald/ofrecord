@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/testing/render-hook";
 import {
+  type ClaimTarget,
+  claimTargetFor,
   type PrimaryList,
   pageKey,
   recalledCursor,
   rememberCursor,
+  useClaimKeys,
   usePrimaryList,
 } from "./list-cursor";
 
@@ -77,6 +80,97 @@ describe("a key pressed on the page", () => {
     expect(press("J", document.body, { shiftKey: true })).toBeUndefined();
     expect(press("/", document.body)).toBeUndefined();
     expect(press("Escape", document.body)).toBeUndefined();
+  });
+});
+
+describe("t and Shift with T", () => {
+  it("take with t and release with Shift and T from anywhere but a field, a dialog, or a menu", () => {
+    expect(press("t", document.body)).toBe("take");
+    expect(press("t", inside("<button>Save</button>", "button"))).toBe("take");
+    expect(press("t", inside('<a href="/">Case 12</a>', "a"))).toBe("take");
+    expect(press("T", document.body, { shiftKey: true })).toBe("release");
+    for (const [html, selector] of [
+      ["<input>", "input"],
+      ["<textarea></textarea>", "textarea"],
+      ['<div contenteditable="true"></div>', "div"],
+      ['<div role="dialog"><button>Close</button></div>', "button"],
+      ['<div role="menu"><div role="menuitem">Take</div></div>', '[role="menuitem"]'],
+      ['<div role="combobox">Pick</div>', "div"],
+      ["<div inert><button>Hidden</button></div>", "button"],
+    ] as const) {
+      expect(press("t", inside(html, selector)), html).toBeUndefined();
+      expect(press("T", inside(html, selector), { shiftKey: true }), html).toBeUndefined();
+    }
+  });
+
+  it("leave t taken, held with a modifier, or composing, and T without Shift", () => {
+    for (const mods of [
+      { defaultPrevented: true },
+      { altKey: true },
+      { ctrlKey: true },
+      { metaKey: true },
+      { isComposing: true },
+    ]) {
+      expect(press("t", document.body, mods), JSON.stringify(mods)).toBeUndefined();
+      expect(press("T", document.body, { ...mods, shiftKey: true })).toBeUndefined();
+    }
+    // Caps Lock gives T without Shift; only Shift with T releases.
+    expect(press("T", document.body)).toBeUndefined();
+  });
+
+  it("leave j, k, the arrows, and Enter as they were", () => {
+    expect(press("j", document.body)).toBe("next");
+    expect(press("k", inside("<button>Take</button>", "button"))).toBe("previous");
+    expect(press("ArrowDown", document.body, { shiftKey: true })).toBeUndefined();
+    expect(press("Enter", document.body)).toBe("open");
+  });
+
+  const target = (rank: number, fields: Partial<ClaimTarget> = {}): ClaimTarget => ({
+    element: () => document.body,
+    take: vi.fn(),
+    rank,
+    ...fields,
+  });
+  const shown = (element: HTMLElement | null) => element !== null;
+
+  it("act on the shown target that answers the key, the list's row before the requirement", () => {
+    const row = target(1);
+    const pane = target(0);
+    expect(claimTargetFor([pane, row], "take", shown)).toBe(row);
+    expect(claimTargetFor([row, pane], "take", shown)).toBe(row);
+    const hidden = target(1, { element: () => null });
+    expect(claimTargetFor([pane, hidden], "take", shown)).toBe(pane);
+    expect(claimTargetFor([row, pane], "release", shown)).toBeUndefined();
+    const mine = target(0, { take: undefined, release: vi.fn() });
+    expect(claimTargetFor([row, mine], "release", shown)).toBe(mine);
+    // Of equals, the latest.
+    const later = target(1);
+    expect(claimTargetFor([row, later], "take", shown)).toBe(later);
+  });
+
+  it("take the key from the page while a target is shown, and leave it once gone", () => {
+    const button = document.createElement("button");
+    // The test's document lays nothing out.
+    button.checkVisibility = () => true;
+    document.body.append(button);
+    const take = vi.fn();
+    const hook = renderHook(
+      () => useClaimKeys({ element: () => button, take, rank: 0 }),
+      undefined,
+    );
+    const keydown = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+      document.body.dispatchEvent(event);
+      return event;
+    };
+    expect(keydown({ key: "t" }).defaultPrevented).toBe(true);
+    expect(take).toHaveBeenCalledOnce();
+    // A key held down takes once; nothing to release leaves Shift and T alone.
+    expect(keydown({ key: "t", repeat: true }).defaultPrevented).toBe(false);
+    expect(keydown({ key: "T", shiftKey: true }).defaultPrevented).toBe(false);
+    hook.unmount();
+    expect(keydown({ key: "t" }).defaultPrevented).toBe(false);
+    expect(take).toHaveBeenCalledOnce();
   });
 });
 

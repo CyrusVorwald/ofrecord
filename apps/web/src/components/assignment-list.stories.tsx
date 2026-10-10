@@ -1,19 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { commandResult, json } from "@/testing/fixtures";
 import {
   assignmentRow,
+  caseQueries,
   commandApi,
-  directoryQuery,
   grants,
+  inPalette,
   never,
+  openPalette,
   people,
   posted,
   projectsQuery,
   storyCase,
 } from "@/testing/stories";
 import { AssignmentList, AssignmentListSkeleton } from "./assignment-list";
+import { claimKeys } from "./case/claim-button";
 
 /** As the server orders them: by deadline, then the oldest. */
 const rows = [
@@ -27,7 +30,7 @@ const rows = [
 const meta = {
   title: "My work",
   component: AssignmentList,
-  parameters: { layout: "fullscreen", queries: [projectsQuery(), directoryQuery] },
+  parameters: { layout: "fullscreen", queries: [projectsQuery(), ...caseQueries()] },
   args: { rows },
   decorators: [
     (Story) => (
@@ -113,104 +116,171 @@ export const ForADelegator: Story = {
   },
 };
 
+/** The four owners a row can show (2): the pool's, the reader's, another's who took it, and none. */
+const owners = [
+  assignmentRow(34, { claimable: true }),
+  assignmentRow(35, {
+    assignee_actor_id: people.ada.id,
+    assignee_role: null,
+    claimed_by: people.ada.id,
+  }),
+  assignmentRow(36, {
+    assignee_actor_id: people.rowan.id,
+    assignee_role: null,
+    claimed_by: people.rowan.id,
+    on_behalf_of: people.rowan.id,
+  }),
+  assignmentRow(37, { assignee_actor_id: people.ada.id, assignee_role: null }),
+];
+const answered = commandApi(never, () => json(200, commandResult(storyCase())));
+const headline = storyCase().evaluation.headline as string;
+const pool = "Anyone with the Approver role";
+
 /**
- * A pool the reader may take offers Take after its row, a tab stop only while its row is the
- * list's, which sends the claim on its press and announces whom the case then waits on.
+ * Before the case's number each row shows whose it is: a dashed circle for a pool anyone with its
+ * role may take, the reader's initials in the accent once they took it, another's initials once
+ * they did, and nothing on an assignment that names its person, whose room is kept so the numbers
+ * and titles line up. Only a pool and the reader's own open a menu; another's is a named image.
  */
-export const TakeFromPool: Story = {
-  name: "Take from a pool",
-  args: { rows: [assignmentRow(34), assignmentRow(35, { claimable: true })] },
-  beforeEach: commandApi(never, () => json(200, commandResult(storyCase()))),
+export const OwnerSlotStates: Story = {
+  name: "Owner slot states",
+  globals: wide,
+  args: { rows: owners },
+  play: async ({ canvas }) => {
+    const items = canvas.getAllByRole("listitem") as HTMLElement[];
+    const [poolRow, mine, theirs, direct] = items.map((item) => within(item));
+    const take = poolRow?.getByRole("button", { name: pool }) as HTMLElement;
+    await expect(take).toHaveAttribute("aria-haspopup", "menu");
+    await expect(take).toHaveAttribute("aria-keyshortcuts", "T");
+    await expect(take.querySelector(".border-dashed")).not.toBeNull();
+    const yours = mine?.getByRole("button", { name: "Taken by you" }) as HTMLElement;
+    await expect(yours).toHaveTextContent("AA");
+    await expect(yours.querySelector(".bg-brand")).not.toBeNull();
+    await expect(yours).toHaveAttribute("aria-keyshortcuts", "Shift+T");
+    await expect(theirs?.getByRole("img", { name: "Taken by Rowan Reviewer" })).toHaveTextContent(
+      "RR",
+    );
+    await expect(theirs?.queryByRole("button")).toBeNull();
+    await expect(direct?.queryByRole("button")).toBeNull();
+    await expect(direct?.queryByRole("img")).toBeNull();
+    // One column: the controls at one place, and the numbers and titles at one place after them.
+    const left = (element: Element | null | undefined) => element?.getBoundingClientRect().left;
+    const slots = [take, yours, theirs?.getByRole("img", { name: /^Taken by/ })];
+    await expect(new Set(slots.map((slot) => left(slot?.parentElement))).size).toBe(1);
+    for (const text of [/^Case 3\d/, /^Sentinel case title/]) {
+      const lefts = items.map((item) => left(within(item).getByText(text)));
+      await expect(new Set(lefts).size).toBe(1);
+      await expect(lefts[0]).toBeGreaterThan(left(take) ?? 0);
+    }
+    // The controls take none of the link's width, and its age stays in view.
+    const [first] = canvas.getAllByRole("link") as HTMLElement[];
+    await expect(first?.getBoundingClientRect().height).toBeLessThanOrEqual(36);
+    await expect(
+      within(first as HTMLElement).getByText(/^Waiting since/).parentElement,
+    ).toBeVisible();
+  },
+};
+
+/**
+ * The slot's menu holds the one thing the reader may do: Take on a pool, sent on its choice with
+ * nothing confirmed first, announcing whom the case then waits on; Release on their own.
+ */
+export const TakeFromTheSlotMenu: Story = {
+  name: "Take from the slot menu",
+  args: { rows: owners.slice(0, 2) },
+  beforeEach: answered,
   play: async ({ canvas, userEvent }) => {
-    const [take, ...others] = canvas.getAllByRole("button", { name: "Take" });
-    await expect(others).toEqual([]);
-    const row = within(canvas.getAllByRole("listitem")[1] as HTMLElement);
-    await expect(row.getByRole("button", { name: "Take" })).toBe(take);
-    await expect(take).toHaveAttribute("tabindex", "-1");
-    await userEvent.click(take as HTMLElement);
+    await userEvent.click(canvas.getByRole("button", { name: pool }));
+    const menu = within(await screen.findByRole("menu"));
+    await waitFor(() => expect(menu.getByText(pool)).toBeVisible());
+    const take = menu.getByRole("menuitem", { name: /^Take/ });
+    await expect(take).toHaveTextContent("TakeT");
+    await userEvent.click(take);
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).toMatchObject({ requirement_id: "approval" });
-    const headline = storyCase().evaluation.headline as string;
+    await expect(posted[0]).not.toHaveProperty("release");
     await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(headline));
+    await userEvent.click(canvas.getByRole("button", { name: "Taken by you" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: /^Release/ }));
+    await waitFor(() => expect(posted).toHaveLength(2));
+    await expect(posted[1]).toMatchObject({ requirement_id: "approval", release: true });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   },
 };
 
-const pools = [assignmentRow(34, { claimable: true }), assignmentRow(35, { claimable: true })];
-/** Whether each row's Take is seen, by its opacity once its transition ends. */
-const takesSeen = (canvas: {
-  getAllByRole: (role: "button", options: { name: string }) => HTMLElement[];
-}) =>
-  canvas
-    .getAllByRole("button", { name: "Take" })
-    .map((take) => getComputedStyle(take).opacity === "1");
-
 /**
- * From 768 px, Take is seen only on the row the keys are on, or under the pointer, or holding focus,
- * as Tab to it shows it, over the row's age, which gives way to it; it stays in the page on every
- * row for a screen reader. (The story's pointer is simulated and moves no CSS hover, so the
- * pointer's row is left to the end-to-end tests.)
+ * t takes the pool on the list's current row, and Shift with T releases the reader's own; on a row
+ * no one takes, or before any row is current, neither does anything.
  */
-export const TakeOnlyOnTheActiveRow: Story = {
-  name: "Take only on the active row",
-  globals: wide,
-  args: { rows: pools },
+export const TakeWithT: Story = {
+  name: "Take with t",
+  args: { rows: [owners[3], owners[0], owners[1]] as typeof owners },
+  beforeEach: answered,
   play: async ({ canvas, userEvent }) => {
-    await waitFor(() => expect(takesSeen(canvas)).toEqual([false, false]));
     (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("jj");
-    (document.activeElement as HTMLElement | null)?.blur();
-    await waitFor(() => expect(takesSeen(canvas)).toEqual([false, true]));
-    const ages = canvas.getAllByText(/^Waiting since/).map((text) => text.parentElement);
-    await waitFor(() =>
-      expect(ages.map((age) => getComputedStyle(age as HTMLElement).opacity)).toEqual(["1", "0"]),
-    );
-    canvas.getAllByRole("link")[0]?.focus();
-    await userEvent.tab();
-    await expect(canvas.getAllByRole("button", { name: "Take" })[0]).toHaveFocus();
-    await waitFor(() => expect(takesSeen(canvas)[0]).toBe(true));
+    await userEvent.keyboard("t");
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("t");
+    await userEvent.keyboard("{Shift>}T{/Shift}");
+    await expect(posted).toEqual([]);
+    await userEvent.keyboard("j");
+    await expect(canvas.getAllByRole("link")[1]).toHaveAttribute("data-active");
+    await userEvent.keyboard("{Shift>}T{/Shift}");
+    await expect(posted).toEqual([]);
+    await userEvent.keyboard("t");
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(posted[0]).not.toHaveProperty("release");
+    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(headline));
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("t");
+    await userEvent.keyboard("{Shift>}T{/Shift}");
+    await waitFor(() => expect(posted).toHaveLength(2));
+    await expect(posted[1]).toMatchObject({ release: true });
   },
 };
 
 /**
- * Beside the case, in a list 32 rem wide, Take takes none of a row's width: a pool's title has the
- * width of a title on a row with no Take, and shows in full.
+ * The palette offers "Take Case 34" and "Release Case 35" with their keys; each puts focus on the
+ * row's owner control, where the menu or the key sends, and sends nothing itself.
  */
-export const TitlesKeepTheirWidth: Story = {
-  name: "Titles keep their width",
+export const TakeFromThePalette: Story = {
+  name: "Take from the palette",
   globals: wide,
-  args: {
-    rows: [
-      assignmentRow(34, { claimable: true, case_title: "Sentinel toner, team" }),
-      assignmentRow(35, { case_title: "Sentinel toner, hall" }),
-      assignmentRow(36, { claimable: true, case_title: "Sentinel toner, desk" }),
-    ],
-  },
-  decorators: [
-    (Story) => (
-      <div className="w-lg">
-        <Story />
-      </div>
-    ),
-  ],
-  play: async ({ canvas }) => {
-    const title = (text: RegExp) => canvas.getByText(text);
-    const box = (text: RegExp) => title(text).parentElement?.getBoundingClientRect().width;
-    await expect(canvas.getAllByRole("button", { name: "Take" })).toHaveLength(2);
-    await expect(box(/team$/)).toBe(box(/hall$/));
-    await expect(box(/desk$/)).toBe(box(/hall$/));
-    for (const text of [/team$/, /desk$/]) {
-      await expect(title(text).scrollWidth).toBeLessThanOrEqual(title(text).clientWidth);
-    }
+  decorators: [inPalette],
+  args: { rows: owners },
+  beforeEach: answered,
+  play: async ({ canvas, userEvent }) => {
+    await openPalette(userEvent);
+    const options = () => screen.getAllByRole("option").map((o) => o.textContent);
+    await waitFor(() =>
+      expect(options().filter((o) => /^(Take|Release)/.test(o ?? ""))).toEqual([
+        "Take Case 34Sentinel case title 34T",
+        `Release Case 35Sentinel case title 35${claimKeys.release}`,
+      ]),
+    );
+    await userEvent.click(screen.getByRole("option", { name: /^Take Case 34/ }));
+    await waitFor(() => expect(canvas.getByRole("button", { name: pool })).toHaveFocus());
+    await expect(canvas.getAllByRole("link")[0]).toHaveAttribute("data-active");
+    await expect(posted).toEqual([]);
+    await userEvent.keyboard("t");
+    await waitFor(() => expect(posted).toHaveLength(1));
   },
 };
 
-/** On a phone, with no pointer or keys to choose a row, every row shows its Take. */
-export const TakeOnEveryRowOnAPhone: Story = {
-  name: "Take on every row on a phone",
+/** On a phone the slot is a 44 px target before the row, and the page does not scroll sideways. */
+export const PhoneSlotIsATapTarget: Story = {
+  name: "Phone slot is a tap target",
   globals: phone,
-  args: { rows: pools },
+  args: { rows: owners },
   play: async ({ canvas }) => {
-    await waitFor(() => expect(takesSeen(canvas)).toEqual([true, true]));
+    for (const name of [pool, "Taken by you"]) {
+      const box = canvas.getByRole("button", { name }).getBoundingClientRect();
+      await expect(box.width).toBeGreaterThanOrEqual(44);
+      await expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    const [first, , , last] = canvas.getAllByRole("link") as HTMLElement[];
+    await expect(first?.getBoundingClientRect().left).toBe(last?.getBoundingClientRect().left);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
 
@@ -293,7 +363,7 @@ export const MoreToShow: Story = {
 /** Someone in several Projects sees which each case is in. */
 export const SeveralProjects: Story = {
   name: "Several projects",
-  parameters: { queries: [projectsQuery(grants), directoryQuery] },
+  parameters: { queries: [projectsQuery(grants), ...caseQueries()] },
   args: { rows: [assignmentRow(41), assignmentRow(42, { project_id: grants.id })] },
   play: async ({ canvas }) => {
     const [, second] = canvas.getAllByRole("link");

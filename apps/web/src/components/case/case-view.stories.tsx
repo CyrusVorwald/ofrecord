@@ -232,8 +232,9 @@ export const DecisionForADelegatorInHeader: Story = {
 };
 
 /**
- * A pool the reader may take (2): the palette offers Take first, which opens the requirement with
- * focus on Take and sends nothing; the header still leads with the decision, which needs no Take.
+ * A pool the reader may take (2): the palette offers Take first, with its key, which opens the
+ * requirement with focus on Take and sends nothing; the header still leads with the decision,
+ * which needs no Take.
  */
 export const TakeFromThePalette: Story = {
   name: "Take from the command palette",
@@ -259,7 +260,7 @@ export const TakeFromThePalette: Story = {
     await openPalette(userEvent);
     const options = () => screen.getAllByRole("option").map((o) => o.textContent);
     await waitFor(() =>
-      expect(options().slice(0, 2)).toEqual(["Take Budget review", "Decide on Budget review"]),
+      expect(options().slice(0, 2)).toEqual(["Take Budget reviewT", "Decide on Budget review"]),
     );
     await userEvent.click(screen.getByRole("option", { name: "Take Budget review" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Take" })).toHaveFocus());

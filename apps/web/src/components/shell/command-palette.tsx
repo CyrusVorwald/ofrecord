@@ -11,6 +11,7 @@ import {
   CommandList,
 } from "@ofrecord/ui/components/command";
 import { DialogClose } from "@ofrecord/ui/components/dialog";
+import { Kbd } from "@ofrecord/ui/components/kbd";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -45,14 +46,15 @@ import { viewList } from "@/lib/views";
 
 /**
  * One place the palette goes or one thing it does, found by its label and keywords, with a quieter
- * detail and any marks beside it; `current` marks the choice in force. `run` puts focus where the
- * reader lands; the palette never sends a command.
+ * detail and any marks beside it, and the key that does it on the page, `shortcut`; `current` marks
+ * the choice in force. `run` puts focus where the reader lands; the palette never sends a command.
  */
 export interface PaletteItem {
   value: string;
   label: string;
   detail?: string | undefined;
   marks?: ReactNode;
+  shortcut?: string | undefined;
   current?: boolean;
   keywords?: string[];
   run: () => unknown;
@@ -429,6 +431,11 @@ function PaletteList({
                     <span className="flex shrink-0 items-baseline gap-1 text-xs text-muted-foreground">
                       {item.marks}
                     </span>
+                  )}
+                  {item.shortcut && (
+                    <Kbd aria-hidden className="ml-auto max-md:hidden">
+                      {item.shortcut}
+                    </Kbd>
                   )}
                   {item.current && <CheckIcon aria-hidden className="ml-auto" />}
                 </CommandItem>

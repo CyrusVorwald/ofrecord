@@ -2566,6 +2566,30 @@ describe("claim", () => {
     expect(claimable(pooled(), actors.ana)).toEqual([]);
   });
 
+  it("says who took a pool while it is still to be worked, and no one once it is released or decided", () => {
+    const claimant = (state: CaseState) => ({
+      evaluated: evaluate(state, now, actors.lee).requirements.find((r) => r.id === "budget")
+        ?.claimedBy,
+      asked: asks(state, now, actors.lee).get("budget")?.claimedBy,
+    });
+    expect(claimant(pooled())).toEqual({ evaluated: undefined, asked: null });
+    const taken = ok(pooled(), take, actors.sam);
+    expect(claimant(taken.state)).toEqual({ evaluated: "sam", asked: "sam" });
+    expect(claimant(ok(taken.state, release, actors.sam, at(11)).state)).toEqual({
+      evaluated: undefined,
+      asked: null,
+    });
+    // A manager's reassignment names someone, but no one took it.
+    const routed = ok(
+      pooled(),
+      { command: "reassign", requirementId: "budget", actorIds: ["sam"] },
+      actors.kim,
+    );
+    expect(claimant(routed.state)).toEqual({ evaluated: undefined, asked: null });
+    const decided = ok(taken.state, decideOn("budget", "Approve"), actors.sam, at(11));
+    expect(claimant(decided.state)).toEqual({ evaluated: undefined, asked: null });
+  });
+
   it("claim under atLeast and under all is refused", () => {
     for (const rule of [{ atLeast: 2 }, { all: true }] as const) {
       expect(refused(pooled(rule), take, actors.sam)).toEqual({

@@ -51,8 +51,16 @@ test("leaves out the page already shown and marks the view in force", async ({
   await openPalette(page);
   await expect(page.getByRole("option", { name: "Cases in Purchasing" })).toBeVisible();
   await expect(page.getByRole("option", { name: "My work" })).toHaveCount(0);
-  await expect(page.getByRole("option", { name: new RegExp(atApproval.run) })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("option", { name: new RegExp(`^Northwind ${atApproval.run}`) }),
+  ).toBeVisible();
+  // The approval is a pool the approver may take: its item puts focus on the row's owner control.
+  const take = page.getByRole("option", {
+    name: new RegExp(`^Take Case ${atApproval.caseNumber} `),
+  });
+  await expect(take).toContainText(atApproval.run);
+  await take.click();
+  await expect(page.getByRole("button", { name: "Anyone with the Approver role" })).toBeFocused();
 
   await page.goto("/projects/purchasing/cases?view=active&final_state=active");
   await expect(page.getByRole("heading", { name: "Cases" })).toBeAttached();

@@ -86,6 +86,8 @@ export const RequirementEvaluation = z
     waivedBy: z.object({ actorId: z.string(), reason: z.string(), at: z.string() }).optional(),
     /** The veto in force (2). */
     vetoedBy: DecisionRef.optional(),
+    /** Who took it from its pool, while it is still to be worked (2). */
+    claimedBy: z.string().optional(),
     changedBy: z
       .object({
         kind: z.enum(["added", "removed"]),

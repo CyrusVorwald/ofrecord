@@ -192,28 +192,28 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
       (
         await h.run<{ items: AssignmentListItem[] }>("list-assignments", who, { mine: true })
       ).items.filter((a) => a.case_id === c.id && a.requirement_id === "legal");
-    expect((await mine(lee)).map((a) => [a.assignee_actor_id, a.claimable])).toEqual([
-      [null, true],
-    ]);
+    const owner = (a: AssignmentListItem) => [a.assignee_actor_id, a.claimable, a.claimed_by];
+    expect((await mine(lee)).map(owner)).toEqual([[null, true, null]]);
     const input = { project_id: projectId, case_id: c.id, requirement_id: "legal" };
     const preview = await h.run<{ confirmation: string }>("claim-assignment", lee, input, {
       dryRun: true,
     });
     expect(preview.confirmation).toBe("Taking Legal review changes only who is asked.");
     await h.run("claim-assignment", lee, input);
-    expect((await mine(lee)).map((a) => [a.assignee_actor_id, a.claimable])).toEqual([
-      [lee.actor.id, false],
-    ]);
+    // The row says who took it, and the case says so of the requirement.
+    expect((await mine(lee)).map(owner)).toEqual([[lee.actor.id, false, lee.actor.id]]);
     expect(await mine("reviewer")).toEqual([]);
     await expect(h.run("claim-assignment", "reviewer", input)).rejects.toSatisfy(
       refusedWith("already-assigned"),
     );
     const legal = await legalOf(c.id);
     expect(legal?.waitingOn).toEqual([lee.actor.id]);
+    expect(legal?.claimedBy).toBe(lee.actor.id);
     await h.drain();
     const noticed = (await noticesOf(c.id)).length;
     await h.run("claim-assignment", lee, { ...input, release: true });
-    expect((await mine("reviewer")).map((a) => a.assignee_actor_id)).toEqual([null]);
+    expect((await mine("reviewer")).map(owner)).toEqual([[null, true, null]]);
+    expect((await legalOf(c.id))?.claimedBy).toBeUndefined();
     // The pool is asked again as a pool is, not told the requirement was reassigned to it.
     await h.drain();
     expect((await noticesOf(c.id)).slice(noticed)).toEqual([

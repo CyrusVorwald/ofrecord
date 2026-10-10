@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { recalledCursor, rememberCursor, usePrimaryList } from "@/lib/list-cursor";
+import { onScreen, recalledCursor, rememberCursor, usePrimaryList } from "@/lib/list-cursor";
 
 export type Step = "next" | "previous" | "first" | "last";
 
@@ -98,7 +98,7 @@ export function useListNavigation(
       ? {
           step,
           openActive,
-          visible: () => shown(current === undefined ? undefined : items.current.get(current)),
+          visible: () => onScreen(current === undefined ? undefined : items.current.get(current)),
         }
       : undefined,
   );
@@ -173,9 +173,6 @@ const targetOf = (key: string, index: number, length: number): number | undefine
     Home: 0,
     End: length - 1,
   })[key];
-
-const shown = (element: HTMLElement | undefined) =>
-  !!element?.checkVisibility?.({ visibilityProperty: true }) && !element.closest("[inert]");
 
 /** Focus is nowhere in particular: on the page's body or its content, where a page lands. */
 const landed = () => {

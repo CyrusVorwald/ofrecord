@@ -242,3 +242,38 @@ test("Open case from the pane, then Back, returns to the row chosen", async ({
   await expect(row).toHaveAttribute("aria-current", "page");
   await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
 });
+
+test("t takes the active row and the slot shows you", async ({ page, atApproval }) => {
+  await onlyWorkOn(page, atApproval.caseId);
+  await page.goto("/work");
+  const row = page
+    .getByRole("region", { name: "Waiting on you" })
+    .getByRole("listitem")
+    .filter({ hasText: new RegExp(`Case ${atApproval.caseNumber}(?!\\d)`) });
+  // The approval waits on anyone with the Approver role; taking it is optional and quiet.
+  await expect(row.getByRole("button", { name: "Anyone with the Approver role" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Take" })).toHaveCount(0);
+
+  // j puts the cursor on the row; t takes it, once the server answers.
+  await page.keyboard.press("j");
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+  const [answer] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/claim-assignment")),
+    page.keyboard.press("t"),
+  ]);
+  expect(answer.status()).toBe(200);
+  const mine = row.getByRole("button", { name: "Taken by you" });
+  await expect(mine).toBeVisible();
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+  const detail = await api(atApproval.approver.ctx).get<{
+    evaluation: { requirements: { id: string; claimedBy?: string }[] };
+  }>(atApproval.casePath);
+  expect(detail.evaluation.requirements.find((r) => r.id === "approval")?.claimedBy).toBeDefined();
+
+  // Shift with T gives it back to the pool.
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/claim-assignment")),
+    page.keyboard.press("Shift+T"),
+  ]);
+  await expect(row.getByRole("button", { name: "Anyone with the Approver role" })).toBeVisible();
+});

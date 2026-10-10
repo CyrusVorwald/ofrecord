@@ -773,6 +773,7 @@ export function assignmentRow(
     due_soon: false,
     unread_comments: 0,
     claimable: false,
+    claimed_by: null,
     on_behalf_of: null,
     ...fields,
   };

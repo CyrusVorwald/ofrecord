@@ -651,6 +651,7 @@ export const listAssignments = implement(contracts.listAssignments, {
             due_soon: dueSoon(row, ctx.now),
             unread_comments,
             claimable: asked?.claimable ?? false,
+            claimed_by: asked?.claimedBy ?? null,
             on_behalf_of,
           };
         },

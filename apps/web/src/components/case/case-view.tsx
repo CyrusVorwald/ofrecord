@@ -93,6 +93,7 @@ function paletteGroups(
               value: `${turn.kind}:${r.id}`,
               label: turn.label,
               keywords: turn.keywords,
+              shortcut: turn.shortcut,
               run: () => takeTurn(navigate, turn),
             }),
           ),

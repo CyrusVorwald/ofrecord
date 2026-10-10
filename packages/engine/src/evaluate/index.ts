@@ -39,15 +39,27 @@ export function evaluate(state: CaseState, now: Date, actor?: Actor, reader?: st
 }
 
 /**
+ * Who took an active Requirement still to be worked from its pool (2): the one Actor its
+ * reassignment in force names, when they claimed it; undefined otherwise, and once the Case ended.
+ */
+const claimantOf = (a: RequirementAnalysis, analysis: CaseAnalysis): string | undefined =>
+  isActive(a) && !analysis.ended && isWorkable(a.status) && a.reassignment?.claimed
+    ? a.reassignment.actorIds?.[0]
+    : undefined;
+
+/**
  * What each active Requirement asks of `actor`, who reads it, and its deadline, as a list of their
  * assignments shows them, from one analysis: `ask` as `askSentence` words it, the deadline as the
- * evaluation's `dueSentence`, and whether the actions let them take its pool (2).
+ * evaluation's `dueSentence`, whether the actions let them take its pool, and who took it (2).
  */
 export function asks(
   state: CaseState,
   now: Date,
   actor: Actor,
-): Map<string, { ask: string | null; dueSentence: string | null; claimable: boolean }> {
+): Map<
+  string,
+  { ask: string | null; dueSentence: string | null; claimable: boolean; claimedBy: string | null }
+> {
   const analysis = analyze(state, now);
   const actions = actionsFor(analysis, state, actor, now);
   return new Map(
@@ -61,6 +73,7 @@ export function asks(
           claimable: actions.some(
             (x) => x.command === "claim-assignment" && x.requirementId === id && !x.release,
           ),
+          claimedBy: claimantOf(a, analysis) ?? null,
         },
       ];
     }),
@@ -86,6 +99,7 @@ export function render(
     // A Condition's Requirements say who set them in `whyRequired`; they were not added by command.
     const changedBy = a.removedBy ?? (a.origin === "added" ? a.addedBy : undefined);
     const waiting = active && isWorkable(a.status) ? waitingOn(a, state) : [];
+    const claimedBy = claimantOf(a, analysis);
     const acts = actions.filter(
       (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
     );
@@ -126,6 +140,7 @@ export function render(
         }));
       }),
       ...(a.decisions.veto ? { vetoedBy: decisionRef(a.decisions.veto) } : {}),
+      ...(claimedBy ? { claimedBy } : {}),
       ...(a.waiver
         ? {
             waivedBy: {

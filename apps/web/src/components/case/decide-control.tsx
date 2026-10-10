@@ -3,7 +3,7 @@ import { Button } from "@ofrecord/ui/components/button";
 import { type UseNavigateResult, useNavigate, useSearch } from "@tanstack/react-router";
 import type { CaseSearch } from "@/lib/case";
 import { focusAddFile } from "./add-file";
-import { focusClaim } from "./claim-button";
+import { claimKeys, focusClaim } from "./claim-button";
 import { focusDecision } from "./decision-panel";
 import { openRequirement } from "./requirement-detail";
 
@@ -13,6 +13,8 @@ interface Turn {
   requirement: RequirementEvaluation;
   label: string;
   keywords: string[];
+  /** The key that does it once the requirement is open. */
+  shortcut?: string;
 }
 
 /**
@@ -36,7 +38,8 @@ export function claimTurns({ actions }: Evaluation, r: RequirementEvaluation): T
   const claim = actions.find((a) => a.command === "claim-assignment" && a.requirementId === r.id);
   if (!claim) return [];
   const label = `${claim.release ? "Release" : "Take"} ${r.name}`;
-  return [{ kind: "claim", requirement: r, label, keywords: ["claim", "mine"] }];
+  const shortcut = claimKeys[claim.release ? "release" : "take"];
+  return [{ kind: "claim", requirement: r, label, keywords: ["claim", "mine"], shortcut }];
 }
 
 /**

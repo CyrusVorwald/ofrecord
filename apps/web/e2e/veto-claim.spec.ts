@@ -62,19 +62,16 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       await onlyWorkOn(page, driven.caseId);
       await page.goto("/work");
       const row = page.getByRole("listitem").filter({ hasText: "Legal review" });
-      const take = row.getByRole("button", { name: "Take" });
-      // From 768 px Take is seen on the row under the pointer or the keys; a phone shows it on each.
-      if (test.info().project.name !== "phone") {
-        await expect(take).toHaveCSS("opacity", "0");
-        await row.getByRole("link").hover();
-      }
-      await expect(take).toHaveCSS("opacity", "1");
+      // The row says whose it is; its menu takes it.
+      const pool = row.getByRole("button", { name: "Anyone with the Legal role" });
+      await pool.click();
       const [answer] = await Promise.all([
         page.waitForResponse((r) => r.url().includes("/claim-assignment")),
-        take.click(),
+        page.getByRole("menuitem", { name: /^Take/ }).click(),
       ]);
       expect(answer.status()).toBe(200);
-      await expect(row.getByRole("button", { name: /^(Take|Sending)$/ })).toHaveCount(0);
+      await expect(row.getByRole("button", { name: "Taken by you" })).toBeVisible();
+      await expect(row.getByRole("button", { name: "Anyone with the Legal role" })).toHaveCount(0);
       // Focus moves to the row that now asks her.
       await expect(row.getByRole("link")).toBeFocused();
     });
@@ -82,7 +79,9 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
     await test.step("on the case page she releases it, and it is the pool's again", async () => {
       await page.goto(`${casePage}?requirement=legal`);
       await expect(legal.getByText("You took this requirement.")).toBeVisible();
+      await expect(legal.getByText("Taken by you", { exact: true })).toBeVisible();
       await legal.getByRole("button", { name: "Release" }).click();
+      await expect(legal.getByText("Anyone with the Legal role", { exact: true })).toBeVisible();
       await expect(legal.getByRole("button", { name: "Take" })).toBeVisible();
       const entries = await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(
         `${casePath}/history?limit=200`,
