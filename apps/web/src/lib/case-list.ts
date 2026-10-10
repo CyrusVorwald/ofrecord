@@ -19,6 +19,8 @@ export interface CasesSearch {
   /** `me`, or an Actor's id. */
   assignee_actor_id?: string;
   overdue?: boolean;
+  /** A Party's cases: those about it or holding it in a current value. */
+  party_record_id?: string;
   q?: string;
   stage_id?: string;
   requirement_id?: string;
@@ -32,7 +34,13 @@ export interface CasesSearch {
 }
 
 /** The filters a control sets. */
-export const filterKeys = ["process_id", "final_state", "assignee_actor_id", "overdue"] as const;
+export const filterKeys = [
+  "process_id",
+  "final_state",
+  "assignee_actor_id",
+  "overdue",
+  "party_record_id",
+] as const;
 /** The filters only a saved View carries. */
 export const savedOnlyKeys = [
   "stage_id",
@@ -72,6 +80,7 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     final_state: oneOf(search.final_state, caseStates),
     assignee_actor_id: search.assignee_actor_id === "me" ? "me" : id(search.assignee_actor_id),
     overdue: typeof search.overdue === "boolean" ? search.overdue : undefined,
+    party_record_id: id(search.party_record_id),
     q: text(typeof search.q === "number" ? String(search.q) : search.q),
     stage_id: text(search.stage_id),
     requirement_id: text(search.requirement_id),

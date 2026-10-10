@@ -1,0 +1,129 @@
+import type { CaseListItem } from "@ofrecord/schemas";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, within } from "storybook/test";
+import { recordCases } from "@/lib/tables";
+import {
+  CASE_ID,
+  caseQueries,
+  caseRow,
+  grants,
+  openRequirement,
+  PROJECT_ID,
+  purchasing,
+  recordId,
+} from "@/testing/stories";
+import { RecordCases } from "./record-cases";
+
+const id = recordId(1);
+type Listed = { id: string; name: string; slug: string; total: number };
+const listed = (project: { id: string; name: string; slug: string }, total: number): Listed => ({
+  id: project.id,
+  name: project.name,
+  slug: project.slug,
+  total,
+});
+
+/** The read as the server answers it: the rows by project, and each project with its count. */
+const answer = (items: CaseListItem[], projects: Listed[], next_cursor: string | null = null) => [
+  ...caseQueries(),
+  [
+    recordCases.infiniteListOptions({ record_id: id, limit: 50 }).queryKey,
+    {
+      pages: [{ items, next_cursor, total: items.length, projects }],
+      pageParams: [undefined],
+    },
+  ],
+];
+
+const meta = {
+  title: "Records/Record cases",
+  component: RecordCases,
+  args: { recordId: id },
+  parameters: { queries: answer([], []) },
+  decorators: [
+    (Story) => (
+      <div className="w-80 p-4">
+        <Story />
+      </div>
+    ),
+  ],
+} satisfies Meta<typeof RecordCases>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** A record no case is about or names. */
+export const Empty: Story = {
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("region", { name: "Cases" })).toBeVisible();
+    await expect(canvas.getByText("No cases")).toBeVisible();
+  },
+};
+
+/**
+ * Cases of one project: each the case list's row, an ended one quieter, with no heading for the
+ * project, and Show more while the server has more.
+ */
+export const OneProject: Story = {
+  name: "One project",
+  parameters: {
+    queries: answer(
+      [
+        caseRow(5, {
+          id: CASE_ID,
+          summary: {
+            active_stages: [{ id: "review", name: "Sentinel review" }],
+            open_requirements: [openRequirement({ id: "budget", name: "Sentinel budget" })],
+            overdue: false,
+          },
+        }),
+        caseRow(2, { final_state: "approved" }),
+      ],
+      [listed(purchasing(), 3)],
+      "next",
+    ),
+  },
+  play: async ({ canvas }) => {
+    const list = within(canvas.getByRole("list", { name: "Purchasing" }));
+    await expect(list.getByRole("link", { name: /^Case 5/ })).toHaveAttribute(
+      "href",
+      `/projects/purchasing/cases/${CASE_ID}`,
+    );
+    await expect(list.getByText("Sentinel budget")).toBeVisible();
+    await expect(list.getByRole("link", { name: /^Case 2/ })).toHaveAccessibleName(/Approved/);
+    await expect(canvas.queryByRole("heading", { name: /Purchasing/ })).toBeNull();
+    await expect(canvas.getByRole("button", { name: "Show more" })).toBeVisible();
+  },
+};
+
+/** Cases of several projects, each project under its name and count, each case opening in its own. */
+export const SeveralProjects: Story = {
+  name: "Several projects",
+  parameters: {
+    queries: answer(
+      [
+        caseRow(7, {
+          project_id: grants.id,
+          process_id: "0190a000-0000-7000-8000-0000000000b9",
+          process_name: "Sentinel grant",
+        }),
+        caseRow(4, { project_id: PROJECT_ID }),
+      ],
+      [listed(grants, 1), listed(purchasing(), 1)],
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Sentinel grants 1" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Purchasing 1" })).toBeVisible();
+    const inGrants = within(canvas.getByRole("list", { name: "Sentinel grants" }));
+    await expect(inGrants.getByRole("link", { name: /^Case 7/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/projects\/grants\/cases\//),
+    );
+    await expect(inGrants.getByText("Sentinel grant")).toBeVisible();
+    const inPurchasing = within(canvas.getByRole("list", { name: "Purchasing" }));
+    await expect(inPurchasing.getByRole("link", { name: /^Case 4/ })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/projects\/purchasing\/cases\//),
+    );
+  },
+};

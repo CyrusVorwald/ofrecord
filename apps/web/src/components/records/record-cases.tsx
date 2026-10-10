@@ -1,0 +1,54 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { CaseRow } from "@/components/cases/case-row";
+import { Pending } from "@/components/error-message";
+import { Section } from "@/components/section";
+import { ShowMore } from "@/components/show-more";
+import { recordCases } from "@/lib/tables";
+
+/**
+ * A record's cases in every project the reader can read (`list-record-cases`): those about it or
+ * naming it in a current value, each the case list's row, newest first under a heading per project
+ * when they are in several, as the server orders them, 50 at a time.
+ */
+export function RecordCases({ recordId }: { recordId: string }) {
+  const query = useInfiniteQuery(
+    recordCases.infiniteListOptions({ record_id: recordId, limit: 50 }),
+  );
+  const { data, error } = query;
+  const projects = data?.pages[0]?.projects ?? [];
+  const rows = data?.pages.flatMap((page) => page.items) ?? [];
+  const showProcess = new Set(rows.map((row) => row.process_id)).size > 1;
+  return (
+    <Section title="Cases">
+      {!data ? (
+        <Pending error={error} what="cases" />
+      ) : rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No cases</p>
+      ) : (
+        <div className="-mx-4 flex flex-col border-t md:-mx-8 xl:-mx-6">
+          {projects.map((project) => {
+            const shown = rows.filter((row) => row.project_id === project.id);
+            if (shown.length === 0) return null;
+            return (
+              <div key={project.id}>
+                {projects.length > 1 && (
+                  <h3 className="border-b px-4 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">
+                    {project.name} <span className="tabular-nums">{project.total}</span>
+                  </h3>
+                )}
+                <ul aria-label={project.name} className="flex flex-col divide-y border-b">
+                  {shown.map((row) => (
+                    <li key={row.id}>
+                      <CaseRow row={row} projectSlug={project.slug} showProcess={showProcess} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          <ShowMore pages={query} variant="ghost" />
+        </div>
+      )}
+    </Section>
+  );
+}

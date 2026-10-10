@@ -36,7 +36,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@ofrecord/ui/components/sheet";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { ListFilterIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { selectOptions } from "@/components/fields";
@@ -54,7 +54,7 @@ import {
 import { focusShown } from "@/lib/focus";
 import { caseStateLabels } from "@/lib/format";
 import { useSession } from "@/lib/session";
-import { actorDirectory, processList } from "@/lib/tables";
+import { actorDirectory, objectList, processList, recordOptions, records } from "@/lib/tables";
 
 type FilterKey = (typeof filterKeys)[number];
 /** One value a filter can take, as the Filter menu offers it, and the change choosing it makes. */
@@ -66,6 +66,7 @@ const filterNames: Record<FilterKey, string> = {
   final_state: "State",
   assignee_actor_id: "Waiting on",
   overdue: "Overdue",
+  party_record_id: "Party",
 };
 const groupNames: Record<(typeof caseGroups)[number], string> = {
   none: "No grouping",
@@ -94,6 +95,8 @@ export function FilterBar({
   const reader = useSession().actor.id;
   const { items: processRows } = useSuspenseQuery(processList(projectId)).data;
   const { items: actors } = useSuspenseQuery(actorDirectory).data;
+  const [choosing, setChoosing] = useState(false);
+  const parties = useParties(projectId, choosing, search.party_record_id);
   const set = (patch: Partial<CasesSearch>) => go({ ...search, ...patch });
   const unset = (key: keyof CasesSearch) => {
     const { [key]: _gone, ...rest } = search;
@@ -138,8 +141,11 @@ export function FilterBar({
         key: "overdue",
         items: [{ key: "overdue", label: "Overdue", patch: { overdue: true } }],
       },
+      ...(parties?.length
+        ? [{ key: "party_record_id" as const, items: parties.map(partyOption) }]
+        : []),
     ],
-    [processRows, actors, reader, search.assignee_actor_id],
+    [processRows, actors, reader, search.assignee_actor_id, parties],
   );
   /** A set filter's name and value, said once where they are the same word. */
   const chipOf = (key: FilterKey) => {
@@ -228,6 +234,7 @@ export function FilterBar({
             if (o) set(o.patch);
           }}
           itemToStringLabel={(o: Option) => o.label}
+          onOpenChange={setChoosing}
           autoHighlight
         >
           <ComboboxTrigger
@@ -288,9 +295,32 @@ export function FilterBar({
         set={set}
         unset={unset}
         clearAll={clearAll}
+        onOpenChange={setChoosing}
       />
     </div>
   );
+}
+
+const partyOption = (r: { id: string; title: string | null }): Option => ({
+  key: "party_record_id",
+  label: r.title ?? "Party",
+  patch: { party_record_id: r.id },
+});
+
+/**
+ * The Organization's Parties, the records of the built-in Party object, read while the Filter menu
+ * or the phone's sheet is open, not on every visit; until then the one chosen, which names its chip.
+ */
+function useParties(projectId: string, choosing: boolean, chosen: string | undefined) {
+  const party = useQuery({ ...objectList(projectId), enabled: choosing }).data?.items.find(
+    (o) => o.is_builtin && o.slug === "party",
+  );
+  const all = useQuery({
+    ...records.listOptions({ object_id: party?.id ?? "", limit: 200 }),
+    enabled: choosing && party !== undefined,
+  }).data?.items;
+  const one = useQuery({ ...recordOptions(chosen ?? ""), enabled: chosen !== undefined && !all });
+  return all ?? one.data?.items;
 }
 
 /** Puts focus on the Filter control shown, the bar's or the phone's sheet's, where a cleared filter leaves the reader. */
@@ -475,6 +505,7 @@ function FilterSheet({
   set,
   unset,
   clearAll,
+  onOpenChange,
 }: {
   search: CasesSearch;
   options: Group[];
@@ -482,6 +513,7 @@ function FilterSheet({
   set: (patch: Partial<CasesSearch>) => void;
   unset: (key: keyof CasesSearch) => void;
   clearAll: () => void;
+  onOpenChange: (open: boolean) => void;
 }) {
   const select = (
     label: string,
@@ -503,7 +535,7 @@ function FilterSheet({
   );
   const order = orderOf(search);
   return (
-    <Sheet>
+    <Sheet onOpenChange={onOpenChange}>
       <SheetTrigger
         id="filter-sheet"
         render={<Button variant="outline" size="touch" className="md:hidden" />}

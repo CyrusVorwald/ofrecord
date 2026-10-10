@@ -182,6 +182,12 @@ export const operations = {
     pathFields: ["record_id"],
     permissions: ["project.read"],
   },
+  "list-record-cases": {
+    method: "GET",
+    path: "/records/{record_id}/cases",
+    pathFields: ["record_id"],
+    permissions: ["project.read"],
+  },
   "create-record": {
     method: "POST",
     path: "/records",

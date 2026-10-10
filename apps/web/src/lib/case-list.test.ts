@@ -18,6 +18,7 @@ import {
 const project = "0190a000-0000-7000-8000-0000000000aa";
 const process = "0190a000-0000-7000-8000-0000000000bb";
 const actor = "0190a000-0000-7000-8000-0000000000e3";
+const party = "0190a000-0000-7000-8000-0000000000f1";
 
 describe("the case list's search", () => {
   it("keeps every value it can read, in list-cases's own names", () => {
@@ -27,6 +28,7 @@ describe("the case list's search", () => {
       final_state: "approved",
       assignee_actor_id: actor,
       overdue: false,
+      party_record_id: party,
       q: "Northwind",
       stage_id: "review",
       requirement_id: "budget",
@@ -49,6 +51,7 @@ describe("the case list's search", () => {
         final_state: "finished",
         assignee_actor_id: "someone",
         overdue: "yes",
+        party_record_id: "Acme",
         q: "x".repeat(101),
         stage_id: "",
         started_from: "30 September",
@@ -116,6 +119,16 @@ describe("a View and the list", () => {
     const { q: _q, ...list } = search;
     expect(searchOf(saved)).toEqual(list);
     expect(viewOf(searchOf(saved))).toEqual(saved);
+  });
+
+  it("saves a party's cases as a filter of the View, and knows a list whose party differs", () => {
+    const acme = validateCasesSearch({ party_record_id: party, final_state: "active" });
+    const saved = viewOf(acme);
+    expect(saved.definition.filters).toEqual({ party_record_id: party, final_state: "active" });
+    expect(searchOf(saved)).toEqual(acme);
+    expect(sameList({ final_state: "active" }, searchOf(saved))).toBe(false);
+    expect(withoutFilters(acme)).toEqual({});
+    expect(listInput(project, acme)).toMatchObject({ party_record_id: party });
   });
 
   it("knows a list changed from its View, whichever View each names, and not by its search", () => {

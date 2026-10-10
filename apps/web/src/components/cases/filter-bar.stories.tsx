@@ -2,13 +2,18 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import type { CasesSearch } from "@/lib/case-list";
+import { objectList, recordOptions, records } from "@/lib/tables";
 import {
   inPalette,
   listQueries,
+  objectRow,
   openPalette,
   PROCESS_ID,
   PROJECT_ID,
+  page,
+  partyObject,
   people,
+  recordRow,
 } from "@/testing/stories";
 import { FilterBar } from "./filter-bar";
 
@@ -105,6 +110,59 @@ export const EachFilterSet: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
     await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
     await expect(canvas.queryByText(/^Process:/)).toBeNull();
+  },
+};
+
+const acme = recordRow(1, { object_id: partyObject.id, project_id: null, title: "Sentinel Acme" });
+const globex = recordRow(2, {
+  object_id: partyObject.id,
+  project_id: null,
+  title: "Sentinel Globex",
+});
+
+/**
+ * Party offers the Organization's Parties by name; the one chosen is a chip that names it, which
+ * the address and a View hold by its id.
+ */
+export const PartyFilter: Story = {
+  name: "A party",
+  globals: wide,
+  parameters: {
+    queries: [
+      ...listQueries(),
+      [objectList(PROJECT_ID).queryKey, page([objectRow(), partyObject])],
+      [
+        records.listOptions({ object_id: partyObject.id, limit: 200 }).queryKey,
+        page([acme, globex]),
+      ],
+    ],
+  },
+  play: async ({ canvas, args, userEvent }) => {
+    const trigger = canvas.getByRole("combobox", { name: "Filter" });
+    await userEvent.click(trigger);
+    const find = await within(document.body).findByRole("combobox", { name: "Filter by" });
+    await waitFor(() => expect(find).toHaveFocus());
+    await userEvent.keyboard("Globex");
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Sentinel Globex" })).toBeVisible(),
+    );
+    await userEvent.keyboard("{Enter}");
+    await expect(args.go).toHaveBeenLastCalledWith({ party_record_id: globex.id }, undefined);
+    await expect(canvas.getByText("Party: Sentinel Globex")).toBeVisible();
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await userEvent.click(canvas.getByRole("button", { name: "Clear party" }));
+    await expect(args.go).toHaveBeenLastCalledWith({}, undefined);
+  },
+};
+
+/** A party the address or a View sets is named from its record before the Filter menu opens. */
+export const PartyNamed: Story = {
+  name: "A party named before the menu opens",
+  globals: wide,
+  args: { search: { party_record_id: acme.id } },
+  parameters: { queries: [...listQueries(), [recordOptions(acme.id).queryKey, { items: [acme] }]] },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("Party: Sentinel Acme")).toBeVisible();
   },
 };
 

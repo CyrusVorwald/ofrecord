@@ -38,6 +38,7 @@ describe("View definitions", () => {
       stage_id: ["review"],
       requirement_id: ["budget"],
       milestone_id: ["approved"],
+      party_record_id: ["0190f0f0-0000-7000-8000-000000000003"],
       started_from: ["2026-05-01T00:00:00Z"],
       started_until: ["2026-05-01T00:00:00+02:00"],
     };

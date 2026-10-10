@@ -10,6 +10,7 @@ interface PlanNode {
   "Node Type": string;
   "Parent Relationship"?: string;
   "Subplan Name"?: string;
+  "Index Name"?: string;
   Output?: string[];
   Filter?: string;
   "Index Cond"?: string;
@@ -167,5 +168,46 @@ describe.skipIf(!databaseUrl())("policies plan as initial subplans", () => {
       const read = [...walk(sub)].flatMap((n) => CONDITIONS.map((key) => n[key] ?? "")).join(" ");
       expect(read, `${sub["Subplan Name"]} on ${table}`).not.toMatch(rowColumn);
     }
+  });
+});
+
+/**
+ * A Party's Cases (docs/data-model.md, Attribute values) seek the current references to a Record
+ * as the role the API connects with, under row-level security: a `uuid` comparison is leakproof,
+ * so the record id is the index condition, not a filter after the policy.
+ */
+describe.skipIf(!databaseUrl())("the current references to a record", () => {
+  let client: Client;
+  let fx: Fixture;
+  beforeAll(async () => {
+    ({ client, fixture: fx } = await connectAndSeed());
+  });
+  afterAll(async () => {
+    await client.end();
+  });
+
+  it("are sought in the reference index", async () => {
+    const plan = await actingAs(client, fx.A.admin).tx(
+      async (c) => {
+        // The fixture's tables are small enough that a sequential scan is cheapest; with it off,
+        // the plan names the index that serves the condition.
+        await c.query("SET LOCAL enable_seqscan = off");
+        const r = await c.query<{ "QUERY PLAN": { Plan: PlanNode }[] }>(
+          `EXPLAIN (FORMAT JSON) SELECT v.case_id, v.record_id FROM attribute_values v
+            WHERE v.active_until IS NULL AND v.reference_record_id = $1::uuid`,
+          [fx.A.partyRecordId],
+        );
+        return r.rows[0]?.["QUERY PLAN"][0]?.Plan as PlanNode;
+      },
+      { commit: false },
+    );
+    const nodes = [...walk(plan)];
+    const scan = nodes.find(
+      (n) => n["Index Name"] === "attribute_values_current_reference_record_idx",
+    );
+    const indexes = nodes.flatMap((n) => n["Index Name"] ?? []);
+    expect(scan, `the plan reads ${indexes.join(", ")}`).toBeDefined();
+    expect(scan?.["Index Cond"]).toContain(fx.A.partyRecordId);
+    expect(nodes.map((n) => n.Filter ?? "").join(" ")).not.toContain(fx.A.partyRecordId);
   });
 });

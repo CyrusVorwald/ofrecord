@@ -37,10 +37,12 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "document_version.stale": ofCase,
   "evidence.added": ofCase,
   // A Record's values are the facts and title of every case of it, and the event names none; its
-  // own reads, and every list of records, which may show it, read it again, but no case's previews.
+  // own reads, every list of records, which may show it, and every record's cases, since a value
+  // names a Party, read it again, but no case's previews.
   "record.updated": (event) => [
     keys.everyCase(),
     keys.lists("cases", ofProject(event)),
+    keys.lists("record-cases"),
     keys.lists("records"),
     keys.lists("record-history", { record_id: event.subject_id }),
   ],
@@ -73,8 +75,8 @@ function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};
 }
 function caseChanged(event: Event): QueryKey[] {
-  const project = ofProject(event);
-  return [...ofCase(event), keys.lists("cases", project), keys.lists("processes", project)];
+  const lists = ["cases", "processes"].map((table) => keys.lists(table, ofProject(event)));
+  return [...ofCase(event), ...lists, keys.lists("record-cases")];
 }
 /**
  * A comment on a case also changes the unread counts of the Project's case lists and My work; one

@@ -3,9 +3,9 @@ import { expect, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import {
   attributeList,
-  cases,
   commentList,
   projectList,
+  recordCases,
   recordHistory,
   recordOptions,
   records,
@@ -69,9 +69,18 @@ const queries = (reader = commenter(), record = recordRow(1), attributes = recor
   history(),
   history(AS_OF),
   [
-    cases.listOptions({ project_id: PROJECT_ID, record_id: id, final_state: "active", limit: 50 })
-      .queryKey,
-    { items: [caseRow(4)], next_cursor: null, total: 1, group_totals: null },
+    recordCases.infiniteListOptions({ record_id: id, limit: 50 }).queryKey,
+    {
+      pages: [
+        {
+          items: [caseRow(4)],
+          next_cursor: null,
+          total: 1,
+          projects: [{ id: PROJECT_ID, name: "Purchasing", slug: "purchasing", total: 1 }],
+        },
+      ],
+      pageParams: [undefined],
+    },
   ],
   ...[undefined, AS_OF].map((asOf) => [
     commentList({ record_id: id }, asOf).queryKey,
@@ -92,7 +101,7 @@ type Story = StoryObj<typeof meta>;
 /**
  * The record: its title, its details as the server reads each value, an attribute with none "Not
  * set", its history with a value a case held linking to that case, how it arrived when not through
- * the web, and beside them its open cases and its comments.
+ * the web, and beside them its cases and its comments.
  */
 export const Details: Story = {
   play: async ({ canvas }) => {
@@ -109,7 +118,7 @@ export const Details: Story = {
     );
     await expect(history.getByText("By email")).toBeVisible();
     await expect(history.getAllByText("Current")).toHaveLength(2);
-    const open = within(canvas.getByRole("region", { name: "Open cases" }));
+    const open = within(canvas.getByRole("region", { name: "Cases" }));
     await expect(open.getByRole("link", { name: /^Case 4/ })).toBeVisible();
     await expect(await canvas.findByRole("textbox", { name: "Comment" })).toBeVisible();
   },

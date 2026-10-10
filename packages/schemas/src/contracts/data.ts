@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { named, nullableProject, optionalInstant, rowId, slug } from "../inputs.ts";
 import { attributeOwnerKinds, attributeTypeNames } from "../lists.ts";
-import { page, pageInput } from "../pagination.ts";
+import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { Fact } from "./cases.ts";
+import { CaseListItem, Fact } from "./cases.ts";
 
 /** Data group (docs/api-surface.md, Data): Objects, Attributes, Records, and their values. */
 
@@ -271,6 +271,25 @@ export const getRecordHistory = contract({
     "Every value a record and its cases have held, with the interval each was active. As of a time, a value closed later reads as still active.",
 });
 
+export const listRecordCases = contract({
+  name: "list-record-cases",
+  group: "data",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/records/{record_id}/cases",
+  input: z.object({ record_id: rowId, ...pageInput }),
+  output: countedPage(CaseListItem).extend({
+    /** On the first page, each Project the cases are in, with how many, in the order the rows run. */
+    projects: z
+      .array(z.object({ id: z.string(), name: z.string(), slug: z.string(), total: z.int() }))
+      .nullable(),
+  }),
+  permissions: ["project.read"],
+  description:
+    "The cases about a record or holding it in a current value, in every project the caller can read, grouped by project and newest first, each as the project's case list shows it.",
+});
+
 export const createRecord = contract({
   name: "create-record",
   group: "data",
@@ -317,6 +336,7 @@ export const dataContracts = [
   listRecords,
   getRecordsByIds,
   getRecordHistory,
+  listRecordCases,
   createRecord,
   updateRecord,
 ];

@@ -29,9 +29,8 @@ export const viewTargets = ["cases"] as const;
 
 /**
  * Filters a View may keep: `list-cases`'s own, less the Process (the View's `process_id` names it)
- * and the Record (a View is a standing query, not one Record's list). A View stores JSON, so the
- * two kinds a query string carries as text are swapped here for JSON's own: a boolean and an
- * instant as ISO text.
+ * and the Record. A View stores JSON, so the two kinds a query string carries as text are swapped
+ * here for JSON's own: a boolean and an instant as ISO text.
  */
 const { process_id: _process, record_id: _record, ...listFilters } = caseFilters;
 export const CaseViewFilters = z

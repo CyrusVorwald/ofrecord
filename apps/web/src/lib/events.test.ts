@@ -18,6 +18,7 @@ import {
   policyList,
   policyOptions,
   projectList,
+  recordCases,
   recordHistory,
   recordOptions,
   records,
@@ -44,7 +45,8 @@ const previews = keys.casePreviews(caseId);
 const projectCases = keys.lists("cases", { project_id: projectId });
 const everyAssignmentList = keys.lists("assignments");
 const projectProcesses = keys.lists("processes", { project_id: projectId });
-const caseChanged = [theCase, previews, projectCases, projectProcesses];
+const everyRecordsCases = keys.lists("record-cases");
+const caseChanged = [theCase, previews, projectCases, projectProcesses, everyRecordsCases];
 const assignmentChanged = [...caseChanged, everyAssignmentList];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the unread counts the case list and My work show.
@@ -78,6 +80,7 @@ const expected: Record<
   "record.updated": [
     keys.everyCase(),
     projectCases,
+    everyRecordsCases,
     keys.lists("records"),
     keys.lists("record-history", { record_id: subject }),
   ],
@@ -171,6 +174,14 @@ describe("invalidationsFor", () => {
       expect(reaches(read)).toBe(true);
     expect(reaches(recordHistory.infiniteListOptions({ record_id: "other" }).queryKey)).toBe(false);
   });
+
+  it.each(["case.ended", "assignment.created", "record.updated"] as const)(
+    "%s reaches a record's cases",
+    (type) => {
+      const read = recordCases.infiniteListOptions({ record_id: "party-1", limit: 50 }).queryKey;
+      expect(invalidationsFor(message(type)).some((key) => partialMatchKey(read, key))).toBe(true);
+    },
+  );
 
   it("reaches a record's comments and their earlier bodies from a comment on it", () => {
     const onRecord = { ...message("comment.updated", false), payload: { record_id: "record-1" } };
@@ -277,6 +288,7 @@ describe("subscribeToEvents", () => {
       [{ queryKey: previews }, { cancelRefetch: false }],
       [{ queryKey: projectCases }, { cancelRefetch: false }],
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
+      [{ queryKey: everyRecordsCases }, { cancelRefetch: false }],
     ]);
 
     // A refused stream is not reopened by the browser, so the client does it.

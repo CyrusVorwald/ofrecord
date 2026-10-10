@@ -252,6 +252,10 @@ export const attributeValues = pgTable(
     recordId: uuid("record_id"),
     caseId: uuid("case_id"),
     value: jsonb("value").notNull(),
+    /** The `record_id` of a reference value, a leakproof `uuid` a Party's Cases seek under row-level security. */
+    referenceRecordId: uuid("reference_record_id").generatedAlwaysAs(
+      sql`(value->>'record_id')::uuid`,
+    ),
     ordinal: integer("ordinal").notNull().default(0),
     activeFrom: timestamptz("active_from").notNull().defaultNow(),
     activeUntil: timestamptz("active_until"),
@@ -282,6 +286,9 @@ export const attributeValues = pgTable(
       uniqueIndex("attribute_values_unique_current_value")
         .on(t.attributeId, t.value)
         .where(sql`${t.activeUntil} is null and ${t.enforcedUnique}`),
+      index("attribute_values_current_reference_record_idx")
+        .on(t.referenceRecordId)
+        .where(sql`${t.activeUntil} is null`),
       c.index(t.recordId),
       c.index(t.caseId),
       c.index(t.historyId),

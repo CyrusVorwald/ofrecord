@@ -13,6 +13,14 @@ import * as contracts from "@ofrecord/schemas/contracts/data";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
+  caseListItems,
+  caseListRows,
+  casesNaming,
+  type ListedRow,
+  nameKeys,
+  numberKey,
+} from "../cases/reads.ts";
+import {
   databaseCode,
   invalid,
   invalidFields,
@@ -571,6 +579,43 @@ const getRecordHistory = implement(contracts.getRecordHistory, {
   },
 });
 
+/**
+ * A Record's Cases in every Project the caller reads (docs/api-surface.md, `list-record-cases`),
+ * by Project name and then newest first, each row as `list-cases` answers it.
+ */
+const listRecordCases = implement(contracts.listRecordCases, {
+  scope: "handler",
+  async handler(ctx, input) {
+    ctx.permissions.requireOn((await loadRecord(ctx, input.record_id)).project_id, "read");
+    const where = sql`${casesNaming(input.record_id)} AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}`;
+    const projects = sql`JOIN projects pj ON pj.id = c.project_id`;
+    const found = await pagedRowsBy<ListedRow>(
+      ctx.tx,
+      input,
+      {
+        name: contracts.listRecordCases.name,
+        direction: "desc",
+        keys: [...nameKeys(sql`pj.name`, sql`pj.id`), numberKey],
+      },
+      (p) => sql`${caseListRows(ctx, p.keys, projects)} WHERE ${where} AND ${p.after} ${p.tail}`,
+    );
+    const counts =
+      input.cursor === undefined
+        ? await rows<{ id: string; name: string; slug: string; total: number }>(
+            ctx.tx,
+            sql`SELECT pj.id, pj.name, pj.slug, count(*)::int AS total FROM cases c ${projects}
+                WHERE ${where} GROUP BY pj.id ORDER BY pj.name COLLATE "C", pj.id`,
+          )
+        : null;
+    return {
+      ...found,
+      total: counts ? counts.reduce((sum, g) => sum + g.total, 0) : null,
+      projects: counts,
+      items: await caseListItems(ctx, found.items),
+    };
+  },
+});
+
 const createRecord = implement(contracts.createRecord, {
   scope: "handler",
   async handler(ctx, input) {
@@ -677,6 +722,7 @@ export const dataOperations = [
   listRecords,
   getRecordsByIds,
   getRecordHistory,
+  listRecordCases,
   createRecord,
   updateRecord,
 ];

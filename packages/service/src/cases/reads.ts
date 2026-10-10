@@ -74,14 +74,15 @@ import { caseFacts } from "./summary.ts";
 /** A Case's state rank in `caseStates` order, active first: the `final_state` group's key. */
 const stateRank = sql`array_position(${textArray(caseStates)}, COALESCE(c.final_state, 'active'))`;
 
+/** The keys of a heading by name, its name and then its id, both ascending. */
+export const nameKeys = (name: SQL, id: SQL): SortKey[] => [
+  textKey(name, "asc"),
+  { ...idKey(id, "asc"), cursor: { text: sql`${id}::text` } },
+];
+
 /** The keys a group heads each page with, always ascending, before the sort's own. */
 function groupKeys(group: (typeof caseGroups)[number]): SortKey[] {
-  if (group === "process") {
-    return [
-      textKey(sql`pr.name`, "asc"),
-      { ...idKey(sql`pr.id`, "asc"), cursor: { text: sql`pr.id::text` } },
-    ];
-  }
+  if (group === "process") return nameKeys(sql`pr.name`, sql`pr.id`);
   if (group === "final_state") {
     return [
       {
@@ -94,6 +95,13 @@ function groupKeys(group: (typeof caseGroups)[number]): SortKey[] {
   }
   return [];
 }
+
+/** The Case number, unique in its Project. */
+export const numberKey: SortKey = {
+  column: sql`c.number`,
+  cursor: { text: sql`c.number::text` },
+  parse: (v) => (/^\d{1,9}$/.test(v) ? sql`${Number(v)}::int` : null),
+};
 
 /**
  * The keyset each `list-cases` order pages on, after its group's keys: `created` on the Case
@@ -108,15 +116,7 @@ function caseSort(input: {
   const { sort, direction, group } = input;
   const name = `${contracts.listCases.name}:${group}:${sort}:${direction}`;
   const keys: SortKey[] =
-    sort === "created"
-      ? [
-          {
-            column: sql`c.number`,
-            cursor: { text: sql`c.number::text` },
-            parse: (v) => (/^\d{1,9}$/.test(v) ? sql`${Number(v)}::int` : null),
-          },
-        ]
-      : [instantKey(sql`c.updated_at`), idKey(sql`c.id`)];
+    sort === "created" ? [numberKey] : [instantKey(sql`c.updated_at`), idKey(sql`c.id`)];
   return { name, direction, keys: [...groupKeys(group), ...keys] };
 }
 
@@ -230,26 +230,115 @@ interface ListedCase {
   unread_comments: number;
 }
 
+/**
+ * The Cases that name a Record (docs/api-surface.md, `list-cases` `party_record_id`): those whose
+ * Record it is, or whose Record or Case holds it in a current reference value of an Attribute not
+ * archived. One predicate for `list-cases` and `list-record-cases`; row-level security leaves out
+ * what the reader cannot see.
+ */
+export const casesNaming = (recordId: string): SQL => {
+  const naming = sql`FROM attribute_values v JOIN attributes ad ON ad.id = v.attribute_id AND ad.archived_at IS NULL WHERE v.active_until IS NULL AND v.reference_record_id = ${recordId}::uuid`;
+  return sql`(c.record_id = ${recordId}::uuid OR c.id IN (SELECT v.case_id ${naming}) OR c.record_id IN (SELECT v.record_id ${naming}))`;
+};
+
+// A Stage is active when its entry Milestone is reached (or it has none), its completion Milestone
+// is not, and the Case has not ended; the last history row's Milestones say which.
+const lastEntry = sql`LEFT JOIN LATERAL (
+           SELECT h.milestones_after FROM case_history h WHERE h.case_id = c.id ORDER BY h.sequence DESC LIMIT 1
+         ) last ON true`;
+const activeStages = sql`LEFT JOIN LATERAL (
+           SELECT jsonb_agg(jsonb_build_object('id', st.stage->>'id', 'name', st.stage->>'name') ORDER BY st.ordinality) AS active_stages
+             FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, ordinality)
+            WHERE pv.id = c.process_version_id AND c.final_state IS NULL
+              AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
+              AND NOT ((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')))
+         ) s ON true`;
+
+/**
+ * A case list's rows with what each summary is built from, from the projections (docs/api-surface.md,
+ * `list-cases`), in one query: the active Stages, and open Assignments grouped per Case Requirement
+ * for what is waited on and by whom. `keys` follows the title in the SELECT list, and `joins` adds
+ * what a list's order or filter reads.
+ */
+export const caseListRows = (ctx: OperationContext, keys: SQL, joins: SQL = sql``) =>
+  sql`SELECT ${caseColumnsOf(sql`c`)}, c.title${keys}, pr.name AS process_name,
+             COALESCE(s.active_stages, '[]'::jsonb) AS active_stages,
+             COALESCE(o.open_requirements, '[]'::jsonb) AS open_requirements,
+             ${caseOverdue(ctx.now)} AS overdue, ${unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments
+        FROM cases c
+        JOIN processes pr ON pr.id = c.process_id
+        ${joins}
+        ${lastEntry}
+        ${activeStages}
+        LEFT JOIN LATERAL (
+          SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'asks_anyone', q.asks_anyone)) AS open_requirements
+            FROM (
+              SELECT cr.requirement_id, cr.spec, cr.due_at,
+                     COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
+                     max(a.assignee_role) AS role,
+                     bool_or(COALESCE(${waitingOn(ctx.actor.id)}, false)) AS waiting_on_you,
+                     bool_or(${asksAnyone}) AS asks_anyone
+                FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+               WHERE a.case_id = c.id AND a.status = 'open'
+               GROUP BY cr.id, cr.requirement_id, cr.spec, cr.due_at
+            ) q
+        ) o ON true`;
+
+export type ListedRow = z.input<typeof CaseRow> & ListedCase;
+
+/** A page of case-list rows as the list answers them, each summary named for the caller. */
+export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
+  const definitions = await definitionsOf(
+    ctx.tx,
+    found.map((c) => c.process_version_id),
+  );
+  // The Actors the page's requirements wait on, named in one read for every row.
+  const named = [...new Set(found.flatMap((c) => c.open_requirements.flatMap((q) => q.actor_ids)))];
+  const actors = await actorNames(ctx.tx, named);
+  return found.map(({ process_name, active_stages, open_requirements, overdue, ...row }) => {
+    const definition = definitions.get(row.process_version_id);
+    const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
+    const requirements = open_requirements.map((q) => {
+      const dueAt = q.due_at ? new Date(q.due_at) : null;
+      const actorIds = [...q.actor_ids].sort(byCodeUnit);
+      return {
+        id: q.id,
+        name: rowCatalog(definition, q.id, q.spec).name(q.id) ?? q.id,
+        due_at: dueAt ? dueAt.toISOString() : null,
+        due_text: dueAt ? dueText(dueAt) : null,
+        overdue: dueAt !== null && dueAt.getTime() < ctx.now.getTime(),
+        waiting_on_actor_ids: actorIds,
+        waiting_on_role: q.role,
+        waiting_on_you: q.waiting_on_you,
+        waiting_on: waitingOnPhrase({
+          actorIds,
+          role: q.asks_anyone ? q.role : null,
+          poolAsksReader: q.waiting_on_you,
+          reader: ctx.actor.id,
+          actors,
+        }),
+      };
+    });
+    // In definition order, then the Requirements added by command by code unit.
+    const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+    requirements.sort((a, b) => rank(a.id) - rank(b.id) || byCodeUnit(a.id, b.id));
+    return {
+      ...row,
+      process_name,
+      summary: { active_stages, open_requirements: requirements, overdue },
+    };
+  });
+}
+
 const listCases = implement(contracts.listCases, {
   scope: "project",
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   async handler(ctx, input) {
     const assignee = input.assignee_actor_id === "me" ? ctx.actor.id : input.assignee_actor_id;
-    // A Stage is active when its entry Milestone is reached (or it has none), its completion
-    // Milestone is not, and the Case has not ended; the last history row's Milestones say which.
-    const lastEntry = sql`LEFT JOIN LATERAL (
-               SELECT h.milestones_after FROM case_history h WHERE h.case_id = c.id ORDER BY h.sequence DESC LIMIT 1
-             ) last ON true`;
-    const activeStages = sql`LEFT JOIN LATERAL (
-               SELECT jsonb_agg(jsonb_build_object('id', st.stage->>'id', 'name', st.stage->>'name') ORDER BY st.ordinality) AS active_stages
-                 FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, ordinality)
-                WHERE pv.id = c.process_version_id AND c.final_state IS NULL
-                  AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
-                  AND NOT ((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')))
-             ) s ON true`;
     const where = sql`c.project_id = ${input.project_id}
              AND (${input.process_id ?? null}::uuid IS NULL OR c.process_id = ${input.process_id ?? null}::uuid)
              AND (${input.record_id ?? null}::uuid IS NULL OR c.record_id = ${input.record_id ?? null}::uuid)
+             AND ${input.party_record_id === undefined ? sql`true` : casesNaming(input.party_record_id)}
              AND (${input.process_version_id ?? null}::uuid IS NULL OR c.process_version_id = ${input.process_version_id ?? null}::uuid)
              AND ${caseState(input.final_state)}
              AND (${input.started_from ?? null}::timestamptz IS NULL OR c.started_at >= ${input.started_from ?? null}::timestamptz)
@@ -260,35 +349,11 @@ const listCases = implement(contracts.listCases, {
              AND ${caseSearch(input.q)}
              AND ${input.milestone_id === undefined ? sql`true` : sql`${input.milestone_id}::text = ANY(COALESCE(last.milestones_after, '{}'))`}
              AND ${input.stage_id === undefined ? sql`true` : sql`EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.active_stages, '[]'::jsonb)) AS a(stage) WHERE a.stage->>'id' = ${input.stage_id}::text)`}`;
-    // Every summary comes from the projections (docs/api-surface.md, `list-cases`), in one query:
-    // the active Stages, and open Assignments grouped per Case Requirement for what is waited on
-    // and by whom.
-    const found = await pagedRowsBy<z.input<typeof CaseRow> & ListedCase>(
+    const found = await pagedRowsBy<ListedRow>(
       ctx.tx,
       input,
       caseSort(input),
-      (p) => sql`SELECT ${caseColumnsOf(sql`c`)}, c.title${p.keys}, pr.name AS process_name,
-                  COALESCE(s.active_stages, '[]'::jsonb) AS active_stages,
-                  COALESCE(o.open_requirements, '[]'::jsonb) AS open_requirements,
-                  ${caseOverdue(ctx.now)} AS overdue, ${unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments
-             FROM cases c
-             JOIN processes pr ON pr.id = c.process_id
-             ${lastEntry}
-             ${activeStages}
-             LEFT JOIN LATERAL (
-               SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'asks_anyone', q.asks_anyone)) AS open_requirements
-                 FROM (
-                   SELECT cr.requirement_id, cr.spec, cr.due_at,
-                          COALESCE(array_agg(a.assignee_actor_id) FILTER (WHERE a.assignee_actor_id IS NOT NULL), '{}') AS actor_ids,
-                          max(a.assignee_role) AS role,
-                          bool_or(COALESCE(${waitingOn(ctx.actor.id)}, false)) AS waiting_on_you,
-                          bool_or(${asksAnyone}) AS asks_anyone
-                     FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-                    WHERE a.case_id = c.id AND a.status = 'open'
-                    GROUP BY cr.id, cr.requirement_id, cr.spec, cr.due_at
-                 ) q
-             ) o ON true
-           WHERE ${where} AND ${p.after} ${p.tail}`,
+      (p) => sql`${caseListRows(ctx, p.keys)} WHERE ${where} AND ${p.after} ${p.tail}`,
     );
     const counts =
       input.cursor === undefined
@@ -301,15 +366,6 @@ const listCases = implement(contracts.listCases, {
                 WHERE ${where} GROUP BY 1, 2 ORDER BY ${groupOrder(input.group)}`,
           )
         : null;
-    const definitions = await definitionsOf(
-      ctx.tx,
-      found.items.map((c) => c.process_version_id),
-    );
-    // The Actors the page's requirements wait on, named in one read for every row.
-    const named = [
-      ...new Set(found.items.flatMap((c) => c.open_requirements.flatMap((q) => q.actor_ids))),
-    ];
-    const actors = await actorNames(ctx.tx, named);
     return {
       ...found,
       total: counts ? counts.reduce((sum, g) => sum + g.total, 0) : null,
@@ -321,41 +377,7 @@ const listCases = implement(contracts.listCases, {
                 : g,
             )
           : null,
-      items: found.items.map(
-        ({ process_name, active_stages, open_requirements, overdue, ...row }) => {
-          const definition = definitions.get(row.process_version_id);
-          const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
-          const requirements = open_requirements.map((q) => {
-            const dueAt = q.due_at ? new Date(q.due_at) : null;
-            const actorIds = [...q.actor_ids].sort(byCodeUnit);
-            return {
-              id: q.id,
-              name: rowCatalog(definition, q.id, q.spec).name(q.id) ?? q.id,
-              due_at: dueAt ? dueAt.toISOString() : null,
-              due_text: dueAt ? dueText(dueAt) : null,
-              overdue: dueAt !== null && dueAt.getTime() < ctx.now.getTime(),
-              waiting_on_actor_ids: actorIds,
-              waiting_on_role: q.role,
-              waiting_on_you: q.waiting_on_you,
-              waiting_on: waitingOnPhrase({
-                actorIds,
-                role: q.asks_anyone ? q.role : null,
-                poolAsksReader: q.waiting_on_you,
-                reader: ctx.actor.id,
-                actors,
-              }),
-            };
-          });
-          // In definition order, then the Requirements added by command by code unit.
-          const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
-          requirements.sort((a, b) => rank(a.id) - rank(b.id) || byCodeUnit(a.id, b.id));
-          return {
-            ...row,
-            process_name,
-            summary: { active_stages, open_requirements: requirements, overdue },
-          };
-        },
-      ),
+      items: await caseListItems(ctx, found.items),
     };
   },
 });

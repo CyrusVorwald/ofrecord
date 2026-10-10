@@ -60,11 +60,12 @@ attribute_values
   created_by_actor_id, channel
   history_id        uuid        -- set when a command wrote the value
   enforced_unique   boolean     -- copied from the Attribute by trigger on insert
+  reference_record_id uuid      -- generated and stored: value->>'record_id'
 ```
 
 1. Setting a value inserts a row with `active_from = now()` and sets `active_until = now()` on the row it supersedes, in one transaction, at the same instant.
 2. The application role may `UPDATE` only `active_until`, only from `NULL`, and a trigger requires `active_until >= active_from`. Value contents are never updated.
-3. Current value: `active_until IS NULL`. Partial indexes on `(attribute_id, record_id)` and `(attribute_id, case_id)` where `active_until IS NULL`.
+3. Current value: `active_until IS NULL`. Partial indexes on `(attribute_id, record_id)` and `(attribute_id, case_id)` where `active_until IS NULL`. A stored generated `reference_record_id`, the `record_id` of a reference value as a `uuid`, and a partial index on it over current values serve a Party's Cases under row-level security ([API surface](api-surface.md), `list-cases` `party_record_id`), since a plain `uuid` comparison is leakproof where `->>` is not.
 4. `as_of t`: `active_from <= t AND (active_until IS NULL OR active_until > t)`.
 5. Clearing closes the current row and inserts nothing. Blank text is no value: a value or an element of only spaces is never stored, so it clears as null does and takes no unique slot.
 6. Multi-value Attributes hold one row per element; replacing the set closes all open rows.

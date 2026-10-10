@@ -1,10 +1,9 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Comments } from "@/components/case/comments";
-import { Pending } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { useMayChange, useObjectCrumbs } from "@/components/objects/object-page";
 import { Section } from "@/components/section";
@@ -14,13 +13,13 @@ import { textLink } from "@/components/tab-link";
 import { useFocusOn } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
 import {
-  cases,
   type DataObject,
   type Project,
   type RecordRow,
   recordName,
   recordOptions,
 } from "@/lib/tables";
+import { RecordCases } from "./record-cases";
 import { RecordForm, useRecordFields } from "./record-form";
 import { RECORD_HEADING } from "./record-list";
 import { ValueHistory } from "./value-history";
@@ -113,7 +112,7 @@ export function RecordPage({
           </Section>
         </div>
         <div className="flex flex-col gap-6 border-t px-4 py-6 md:px-8 xl:w-80 xl:overflow-y-auto xl:border-t-0 xl:border-l xl:px-6">
-          <RecordCases project={project} recordId={record.id} />
+          <RecordCases recordId={record.id} />
           <Section title="Comments">
             <Comments
               place={{
@@ -127,46 +126,5 @@ export function RecordPage({
         </div>
       </div>
     </>
-  );
-}
-
-/** The cases of this project still open about the record, which a change evaluates again. */
-function RecordCases({ project, recordId }: { project: Project; recordId: string }) {
-  const { data, error } = useQuery(
-    cases.listOptions({
-      project_id: project.id,
-      record_id: recordId,
-      final_state: "active",
-      limit: 50,
-    }),
-  );
-  return (
-    <Section title="Open cases">
-      {!data ? (
-        <Pending error={error} what="open cases" />
-      ) : data.items.length ? (
-        <ul className="-mx-2 flex flex-col">
-          {data.items.map((c) => (
-            <li key={c.id}>
-              <Link
-                to="/projects/$projectSlug/cases/$caseId"
-                params={{ projectSlug: project.slug, caseId: c.id }}
-                className="flex flex-col rounded-md px-2 py-1.5 text-sm outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 max-md:min-h-11"
-              >
-                <span className="flex gap-2">
-                  <span className="shrink-0 text-muted-foreground tabular-nums">
-                    Case {c.number}
-                  </span>
-                  <span className="min-w-0 truncate font-medium">{c.title}</span>
-                </span>
-                <span className="text-xs text-muted-foreground">{c.process_name}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">No open cases</p>
-      )}
-    </Section>
   );
 }

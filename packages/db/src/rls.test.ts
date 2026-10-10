@@ -184,8 +184,12 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       }
     });
 
+    // A generated column is refused to every role, by its own error.
+    const generated = tableConfig(table).columns.flatMap((c) => (c.generated ? [c.name] : []));
     it.each(withheld)("refuses %s to A's Admin", async (column) => {
-      expect(await as(fx.A.admin).updater(table, rowId())(`${column} = ${column}`)).toBe("42501");
+      expect(await as(fx.A.admin).updater(table, rowId())(`${column} = ${column}`)).toBe(
+        generated.includes(column) ? "428C9" : "42501",
+      );
     });
 
     it("lets A's Admin update a column the service writes", async () => {
