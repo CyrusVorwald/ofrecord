@@ -14,7 +14,8 @@
               "project.write",
               "system",
               "check",
-              "override"
+              "override",
+              "delegation"
             ],
             "type": "string"
           },
@@ -25,6 +26,9 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "onBehalfOf": {
             "type": "string"
           },
           "outcomes": {
@@ -274,6 +278,12 @@
           "id": {
             "type": "string"
           },
+          "on_behalf_of": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "overdue": {
             "type": "boolean"
           },
@@ -333,7 +343,8 @@
           "facts",
           "since",
           "due_sentence",
-          "claimable"
+          "claimable",
+          "on_behalf_of"
         ],
         "type": "object"
       },
@@ -2488,7 +2499,8 @@
               "project.write",
               "system",
               "check",
-              "override"
+              "override",
+              "delegation"
             ],
             "type": "string"
           },
@@ -2637,6 +2649,74 @@
           "requirements",
           "stages",
           "milestones"
+        ],
+        "type": "object"
+      },
+      "DelegationRow": {
+        "properties": {
+          "ends_at": {
+            "type": "string"
+          },
+          "from_actor_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "may_revoke": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "requirement_kinds": {
+            "items": {
+              "enum": [
+                "review",
+                "approval",
+                "submission"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "standing": {
+            "enum": [
+              "scheduled",
+              "in_force",
+              "ended",
+              "revoked"
+            ],
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "to_actor_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "from_actor_id",
+          "to_actor_id",
+          "requirement_kinds",
+          "starts_at",
+          "ends_at",
+          "revoked_at",
+          "standing",
+          "text",
+          "may_revoke"
         ],
         "type": "object"
       },
@@ -4266,7 +4346,8 @@
               "project.write",
               "system",
               "check",
-              "override"
+              "override",
+              "delegation"
             ],
             "type": "string"
           },
@@ -5779,6 +5860,7 @@
           "code": {
             "enum": [
               "already-assigned",
+              "already-decided",
               "already-present",
               "attribute-in-use",
               "blocked",
@@ -5792,6 +5874,7 @@
               "claim-shared",
               "close-blocked",
               "decision-superseded",
+              "delegate-not-permitted",
               "document-archived",
               "evidence-already-added",
               "evidence-missing",
@@ -5802,6 +5885,7 @@
               "invalid-requirement",
               "last-administrator",
               "mandatory",
+              "no-delegation",
               "no-policy-version",
               "not-a-person",
               "not-claimed",
@@ -7867,7 +7951,7 @@
     },
     "/api/v1/assignments": {
       "get": {
-        "description": "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, and when it is due. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding.",
+        "description": "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, and when it is due. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
         "operationId": "list-assignments",
         "parameters": [
           {
@@ -10143,6 +10227,144 @@
         ],
         "tags": [
           "collaboration"
+        ],
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/delegations": {
+      "get": {
+        "description": "Delegations: those the caller made or holds, and every one of a project where the caller manages assignments, in one project when named, in the order they were made.",
+        "operationId": "list-delegations",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/DelegationRow"
+                          },
+                          "type": "array"
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1
@@ -19340,7 +19562,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/decide": {
       "post": {
-        "description": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
+        "description": "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them.",
         "operationId": "decide",
         "parameters": [
           {
@@ -19429,6 +19651,10 @@
                   },
                   "expected_version": {
                     "type": "integer"
+                  },
+                  "on_behalf_of": {
+                    "format": "uuid",
+                    "type": "string"
                   },
                   "outcome": {
                     "type": "string"
@@ -19589,7 +19815,9 @@
           "not-a-person",
           "not-permitted",
           "not-eligible",
+          "no-delegation",
           "separation-of-duties",
+          "already-decided",
           "unknown-requirement",
           "requirement-removed",
           "not-open",
@@ -21134,7 +21362,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/reconfirm": {
       "post": {
-        "description": "Affirms an earlier decision against the current evidence.",
+        "description": "Affirms an earlier decision against the current evidence. With `on_behalf_of`, a delegate reconfirms for the member who delegated to them.",
         "operationId": "reconfirm",
         "parameters": [
           {
@@ -21183,6 +21411,10 @@
                   },
                   "expected_version": {
                     "type": "integer"
+                  },
+                  "on_behalf_of": {
+                    "format": "uuid",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -21340,7 +21572,9 @@
           "not-a-person",
           "not-permitted",
           "not-eligible",
+          "no-delegation",
           "separation-of-duties",
+          "already-decided",
           "case-ended",
           "project-archived"
         ],
@@ -23188,6 +23422,385 @@
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/delegations": {
+      "post": {
+        "description": "Lets another member decide requirements of the kinds named for the delegator, in one project, until `ends_at`. The delegate must read every case of the project and complete assignments there. It creates no assignment: the delegate's own list shows the delegator's open assignments.",
+        "operationId": "delegate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "ends_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "from_actor_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "requirement_kinds": {
+                    "items": {
+                      "enum": [
+                        "review",
+                        "approval",
+                        "submission"
+                      ],
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "starts_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "to_actor_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "to_actor_id",
+                  "requirement_kinds",
+                  "ends_at"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DelegationRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
+        ],
+        "x-ofrecord-confirmation": "Delegate these decisions.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "delegate-not-permitted",
+          "project-archived"
+        ],
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/delegations/{delegation_id}/revoke": {
+      "post": {
+        "description": "Ends a delegation now, by its delegator or whoever manages the project's assignments. Decisions made under it stand.",
+        "operationId": "revoke-delegation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delegation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/DelegationRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
+        ],
+        "x-ofrecord-confirmation": "Revoke this delegation.",
+        "x-ofrecord-destructive": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/projects/{project_id}/enable-template": {

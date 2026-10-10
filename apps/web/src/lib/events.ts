@@ -57,6 +57,12 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "check_run.completed": (event) => [...ofCase(event), keys.lists("processes", ofProject(event))],
   "member.changed": keys.administration,
   "role_grant.changed": keys.administration,
+  // Who may decide for whom: the delegations, the delegate's work, and every case's actions (2).
+  "delegation.changed": () => [
+    keys.lists("delegations"),
+    keys.lists("assignments"),
+    keys.everyCase(),
+  ],
   "project.changed": () => [keys.lists("projects")],
   // The ceiling in force is in the settings and in every check of a process's draft (A).
   "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],

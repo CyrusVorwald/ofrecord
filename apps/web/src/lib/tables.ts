@@ -33,6 +33,10 @@ export const roleList = defineCollection("roles", "list-roles").listOptions({ li
 export const grantList = defineCollection("role-grants", "list-role-grants").listOptions({
   limit: 200,
 });
+/** The delegations the reader made, holds, or manages, read whole for the settings (2). */
+export const delegationList = defineCollection("delegations", "list-delegations").listOptions({
+  limit: 200,
+});
 export const cases = defineCollection("cases", "list-cases");
 export const views = defineCollection("views", "list-views");
 export const processes = defineCollection("processes", "list-processes");

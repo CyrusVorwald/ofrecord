@@ -353,7 +353,7 @@ async function start(
   });
   // The new Case as `get-case` reads it, from this transaction.
   const detail = await caseDetail(ctx, {
-    loaded: await loadCase(ctx.tx, { caseId: row.id }),
+    loaded: await loadCase(ctx, { caseId: row.id }),
     asOf: null,
     at: ctx.now,
   });

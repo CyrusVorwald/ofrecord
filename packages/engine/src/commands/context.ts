@@ -33,8 +33,10 @@ export type CommandInput =
       shownEvidenceIds?: string[];
       /** From the Check Actor: the Checks the Decision rests on, which its sentence names (A). */
       checks?: DecidingCheck[];
+      /** The delegator the Actor decides for, who becomes the decider (2). */
+      onBehalfOf?: string;
     }
-  | { command: "reconfirm"; decisionId: string; reconfirmsDecisionId: string }
+  | { command: "reconfirm"; decisionId: string; reconfirmsDecisionId: string; onBehalfOf?: string }
   | ({ command: "add-evidence"; evidenceId: string } & Omit<EvidenceItem, "id" | "sequence" | "at">)
   | { command: "set-fact"; attribute: string; value: Fact }
   | { command: "reevaluate"; facts: Record<string, Fact>; changedAttributes: string[] }

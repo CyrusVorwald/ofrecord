@@ -95,6 +95,10 @@ const OWN_IN_PROJECT = `actor_id = ${ACTOR} AND (${PROJECTS}) AND (${HOME})`;
  */
 const VIEW_CHANGE = `${PROJECTS} AND ((NOT is_shared AND ${OWNER}) OR (is_shared AND ((${OWNER} AND ${permitted("project.write")}) OR ${permitted("project.definitions.manage")})))`;
 const COMMENT_DELETER = `author_actor_id = ${ACTOR} OR ${permitted("project.manage")}`;
+/** A delegation's own delegator, or whoever manages the Project's assignments, in a visible Project. */
+const DELEGATOR = `(from_actor_id = ${ACTOR} OR ${permitted("project.assignments.manage")}) AND (${PROJECTS})`;
+/** Making one: the same two, but a manager never names themselves delegate. */
+const DELEGATION_MAKER = `(from_actor_id = ${ACTOR} OR (${permitted("project.assignments.manage")} AND to_actor_id <> ${ACTOR})) AND (${PROJECTS})`;
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 
@@ -314,6 +318,14 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   /** The Cases a package of several names, read as the package is. */
   audit_package_cases: {
     select: read(`audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})`),
+  },
+  /**
+   * A delegation is read across its Project, and made and revoked by its delegator or by whoever
+   * manages the Project's assignments, who never makes themselves delegate (2).
+   */
+  delegations: {
+    insert: write(DELEGATION_MAKER),
+    update: both(DELEGATOR),
   },
   /** A response is read by its submitter, with the Evidence that cites it, and as a Case's intake. */
   form_responses: {

@@ -104,12 +104,14 @@ export const decide = commandContract({
   permissions: ["project.assignments.complete"],
   confirmation: "{outcome} {difference} {overrides}",
   description:
-    "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited.",
+    "Records a decision on a requirement: the outcome, the reason (`rationale`), and the evidence cited. With `on_behalf_of`, a delegate decides for the member who delegated to them.",
   errors: [
     "not-a-person",
     "not-permitted",
     "not-eligible",
+    "no-delegation",
     "separation-of-duties",
+    "already-decided",
     "unknown-requirement",
     "requirement-removed",
     "not-open",
@@ -133,7 +135,8 @@ export const reconfirm = commandContract({
   tierByRequirementKind: true,
   permissions: ["project.assignments.complete"],
   confirmation: "Reconfirming the decision on {requirement} {difference}",
-  description: "Affirms an earlier decision against the current evidence.",
+  description:
+    "Affirms an earlier decision against the current evidence. With `on_behalf_of`, a delegate reconfirms for the member who delegated to them.",
   errors: [
     "unknown-decision",
     "unknown-requirement",
@@ -146,7 +149,9 @@ export const reconfirm = commandContract({
     "not-a-person",
     "not-permitted",
     "not-eligible",
+    "no-delegation",
     "separation-of-duties",
+    "already-decided",
     "case-ended",
   ],
 });

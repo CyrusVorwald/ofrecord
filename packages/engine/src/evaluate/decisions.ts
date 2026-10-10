@@ -14,7 +14,7 @@ export interface DecisionAnalysis {
   /** Ids of Decisions a later reset or removal superseded. */
   superseded: Set<string>;
   affected: Map<string, Trigger[]>;
-  /** Distinct deciders among unaffected satisfying Decisions. */
+  /** Distinct deciders among unaffected satisfying Decisions, each person counted once. */
   deciders: Set<string>;
   needed: number;
   satisfied: boolean;
@@ -149,11 +149,16 @@ export function analyzeDecisions(
   const counts = (id: string) => !("all" in rule) || designated.includes(id);
   const affected = new Map<string, Trigger[]>();
   const deciders = new Set<string>();
+  // A person holds one place, as the delegate or as the Actor acted for (docs/case-model.md, Authority).
+  const people = new Set<string>();
   for (const d of counted) {
     if (d.effect !== "satisfies") continue;
     const triggers = triggersFor(d, requirement, state, evidence);
     if (triggers.length > 0) affected.set(d.id, triggers);
-    else if (counts(d.deciderId)) deciders.add(d.deciderId);
+    else if (counts(d.deciderId) && !people.has(d.actorId) && !people.has(d.deciderId)) {
+      deciders.add(d.deciderId);
+      people.add(d.actorId).add(d.deciderId);
+    }
   }
   const needed =
     "atLeast" in rule ? rule.atLeast : "all" in rule ? Math.max(1, designated.length) : 1;
@@ -173,12 +178,18 @@ export function analyzeDecisions(
 export const satisfyingDecisions = (a: DecisionAnalysis): Decision[] =>
   a.counted.filter((d) => d.effect === "satisfies" && !a.affected.has(d.id));
 
-/** Deciders of the Decisions in force on the named Requirements, for separation of duties. */
+/**
+ * Deciders of the Decisions in force on the named Requirements, for separation of duties: the
+ * Actor acted for and, on a Decision made on behalf (2), the delegate who made it.
+ */
 export function decidersOf(state: CaseState, requirementIds: string[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const id of requirementIds) {
     const own = state.decisions.filter((d) => d.requirementId === id && d.kind === "decide");
-    for (const d of inForce(own, lastReset(state, id), state)) out.set(d.deciderId, id);
+    for (const d of inForce(own, lastReset(state, id), state)) {
+      out.set(d.deciderId, id);
+      out.set(d.actorId, id);
+    }
   }
   return out;
 }

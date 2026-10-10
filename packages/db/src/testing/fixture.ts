@@ -58,6 +58,8 @@ export interface ProjectFixture {
   severalPackageId: string;
   /** An unexpired, unconfirmed upload into the Document, reserved by the Admin. */
   pendingUploadId: string;
+  /** The Admin's delegation of reviews in the Project to the Organization's other Member (2). */
+  delegationId: string;
 }
 
 /**
@@ -601,6 +603,7 @@ async function seedOrganization(
   const systemActorId = uuidv7();
   const adminActorId = uuidv7();
   const adminMemberId = uuidv7();
+  const delegateActorId = uuidv7();
   const adminRoleId = uuidv7();
   const checkActorId = uuidv7();
   const projectIds = Array.from({ length: projectCount }, () => uuidv7());
@@ -628,6 +631,12 @@ async function seedOrganization(
       memberId: adminMemberId,
       displayName: "Ada Admin",
       handle: "ada",
+    });
+    await seedMember(s, base, slug, {
+      actorId: delegateActorId,
+      memberId: uuidv7(),
+      displayName: "Dana Delegate",
+      handle: "dana",
     });
     await s.insert("roles", {
       id: adminRoleId,
@@ -849,6 +858,7 @@ async function seedOrganization(
           projectId,
           decides: projectId === projectIds[0],
           adminActorId,
+          delegateActorId,
           formVersionId,
           documentTypeSlug,
           policyVersionId,
@@ -913,6 +923,8 @@ async function seedProject(
     /** Whether its version sets a Check to decide, which the Check Actor's backfill looks for. */
     decides: boolean;
     adminActorId: string;
+    /** Whom the Admin's delegation names. */
+    delegateActorId: string;
     formVersionId: string;
     documentTypeSlug: string;
     policyVersionId: string;
@@ -1284,6 +1296,15 @@ async function seedProject(
     expires_at: new Date(Date.now() + 3_600_000),
     ...base,
   });
+  const delegationId = await s.insert("delegations", {
+    id: uuidv7(),
+    from_actor_id: adminActorId,
+    to_actor_id: ctx.delegateActorId,
+    requirement_kinds: ["review"],
+    starts_at: new Date(),
+    ends_at: new Date(Date.now() + 7 * 86_400_000),
+    ...base,
+  });
   const org = { id: organizationId, adminActorId };
   const runIn = { id: projectId, processId, processVersionId };
   // Check runs by the Admin: one on the Case, one that joined no Case.
@@ -1319,5 +1340,6 @@ async function seedProject(
     auditPackageFileId,
     severalPackageId,
     pendingUploadId,
+    delegationId,
   };
 }

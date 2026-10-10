@@ -20,32 +20,32 @@
       "reason": "The development flag writes the development half's calls for prompt work, 2697 lines (+29)"
     },
     "@ofrecord/db": {
-      "lines": 2520,
-      "reason": "C7b: audit_package_cases, audit_packages.case_filter, the requester's read of a package, a package's events read where it is, and its migration, 2520 lines (+37)"
+      "lines": 2567,
+      "reason": "C6: the delegations table, its policies, grants, revoked-once guard, the delegate index, and migration 0045, 2567 lines (+47)"
     },
     "@ofrecord/engine": {
-      "lines": 6316,
-      "reason": "C2b: the rule sweep input by input, neighbouring stretches that leave the same rules merged, one limit of 100,000 combinations, rule-unreachable and rule-gap with their sentences, and unreachable-milestone evaluating not and table tests, 6316 lines (+180)"
+      "lines": 6435,
+      "reason": "C6: delegations decided by now in the engine, decide and reconfirm on behalf, one place per person, no-delegation and already-decided, the delegation sentences, 6435 lines (+119)"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5720,
-      "reason": "C3: vetoes, strict, override, project.override, the overridden change, override-veto and claim-assignment, 5720 lines (+79)"
+      "lines": 5834,
+      "reason": "C6: delegate, revoke-delegation, list-delegations, on_behalf_of, the delegable kinds, two refusal codes, 5834 lines (+114)"
     },
     "@ofrecord/service": {
-      "lines": 18853,
-      "reason": "C3: override-veto and claim-assignment mapped, claimable rows, the Admin migration, the package's overrides, 18853 lines (+16)"
+      "lines": 19072,
+      "reason": "C6: the three delegation operations, delegations read at the Case with the delegate's standing, loadCase taking the clock, My work's delegated rows, 19072 lines (+219)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18951,
-      "reason": "C3: Override veto in the requirement's menu, Take and Release in the decision area and My work, the palette entries, a veto in the destructive colour, 18951 lines (+114)"
+      "lines": 19296,
+      "reason": "C6: Settings under Your account with Delegations, Decide for and Reconfirm for, For a delegator on My work, one settings map, 19296 lines (+345)"
     },
     "tools": {
       "lines": 1085,

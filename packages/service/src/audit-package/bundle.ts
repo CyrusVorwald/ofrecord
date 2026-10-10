@@ -690,12 +690,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   await lockForRead(tx, input);
 
   const asOf = input.asOf;
-  const loaded = await loadCase(tx, {
-    caseId: input.caseId,
-    projectId: input.projectId,
-    asOf,
-    withHistory: true,
-  });
+  const loaded = await loadCase({ tx, now: asOf }, { ...input, withHistory: true });
   const row = loaded.row;
   const lastSequence = loaded.state.lastSequence;
   const { organization, project, process, object } = await loadHeading(

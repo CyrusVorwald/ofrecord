@@ -2,6 +2,7 @@ import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
+import { ActorName } from "@/components/actor-name";
 import { CommandButton, OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextareaField } from "@/components/fields";
@@ -39,12 +40,15 @@ export function DecisionPanel({
   detail,
   requirement,
   fileLeads = false,
+  onBehalfOf,
   onDecided,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   /** Adding a file leads, so the satisfying Outcome is not the primary button. */
   fileLeads?: boolean;
+  /** The delegator the reader decides for, under a delegation in force (2). */
+  onBehalfOf?: string | undefined;
   onDecided: (result: CaseDetail) => void;
 }) {
   const id = useId();
@@ -57,7 +61,8 @@ export function DecisionPanel({
   const [intent, setIntent] = useState<Body<"decide"> | null>(null);
 
   const allowed = evaluation.actions.find(
-    (a) => a.command === "decide" && a.requirementId === requirement.id,
+    (a) =>
+      a.command === "decide" && a.requirementId === requirement.id && a.onBehalfOf === onBehalfOf,
   )?.outcomes;
   const outcomes = requirement.outcomes.filter((o) => allowed?.includes(o.name));
   const primary = outcomes.find((o) => o.effect === "satisfies");
@@ -78,6 +83,7 @@ export function DecisionPanel({
     requirement_id: requirement.id,
     outcome,
     ...(rationale.trim() ? { rationale } : {}),
+    ...(onBehalfOf ? { on_behalf_of: onBehalfOf } : {}),
     ...held.extra(outcome),
     ...asks.extra(outcome),
   });
@@ -199,6 +205,11 @@ export function DecisionPanel({
 
   return (
     <div id={DECISION} className="flex flex-col gap-3">
+      {onBehalfOf && (
+        <p className="text-sm font-medium">
+          Decide for <ActorName id={onBehalfOf} />
+        </p>
+      )}
       {conflict ? (
         <Alert role="status">
           <AlertTitle>{conflict.message}</AlertTitle>

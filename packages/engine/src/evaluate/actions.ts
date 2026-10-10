@@ -2,6 +2,7 @@ import type { Action, Authority, Refusal } from "@ofrecord/schemas";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
+import { delegatorsOf } from "./delegations.ts";
 import { actorName, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
@@ -55,16 +56,22 @@ export const askedOf = (a: RequirementAnalysis, state: CaseState): string[] =>
  * Why an Actor may not decide a Requirement, or null when they may: a person for a judgement (a
  * review or approval, docs/tenancy-and-authorization.md, Actors), with the permission, eligible,
  * and not barred by separation of duties (docs/case-model.md, Authority). The Check Actor decides
- * only a Requirement that carries a `decide` Check (docs/assisted-submission.md, Deciding). The
- * actions list and the `decide` refusal both come from here, so they cannot disagree.
+ * only a Requirement that carries a `decide` Check (docs/assisted-submission.md, Deciding). On
+ * behalf of another Actor (2), the delegate needs a delegation in force from them for the
+ * Requirement's kind, the delegator must be eligible, either one barred bars the decision, and
+ * either one holding a place already refuses it. The actions list and the `decide` refusal both
+ * come from here, so they cannot disagree.
  */
 export function decideRefusal(
   a: RequirementAnalysis,
   actor: Actor,
   state: CaseState,
   analysis: CaseAnalysis,
+  now: Date,
+  onBehalfOf?: string,
 ): Refusal | null {
-  const name = actorName(state.names.actors, actor.id);
+  const who = (id: string) => actorName(state.names.actors, id);
+  const name = who(actor.id);
   if (!isPerson(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval")) {
     return refusals.notHuman(name, `decide ${a.spec.name}`);
   }
@@ -74,15 +81,40 @@ export function decideRefusal(
   if (!actor.permissions.includes(permissions.complete)) {
     return refusals.permission(name, `decide ${a.spec.name}`);
   }
-  if (!eligibleOf(a, state).includes(actor.id)) {
-    return refusals.notEligible(name, `decide ${a.spec.name}`);
+  if (
+    onBehalfOf &&
+    !delegatorsOf(state, actor.id, a.spec.kind, now).some((d) => d.from === onBehalfOf)
+  )
+    return refusals.noDelegation(name, who(onBehalfOf), a.spec.name);
+  const decider = onBehalfOf ?? actor.id;
+  if (!eligibleOf(a, state).includes(decider)) {
+    return refusals.notEligible(who(decider), `decide ${a.spec.name}`);
   }
-  const other = a.barred.get(actor.id);
-  if (other) {
-    return refusals.separationOfDuties(name, requirementName(analysis, other), a.spec.name);
+  const barred = [actor.id, decider].find((id) => a.barred.has(id));
+  if (barred) {
+    const other = a.barred.get(barred) as string;
+    return refusals.separationOfDuties(who(barred), requirementName(analysis, other), a.spec.name);
   }
-  return null;
+  const placed = placeHolder(a, [actor.id, decider]);
+  return placed ? refusals.alreadyDecided(who(placed), a.spec.name) : null;
 }
+
+/**
+ * Where a Requirement counts several places (`atLeast`, `all`), the one of `ids` who already holds
+ * one: a satisfying Decision in force they made or that was made for them (docs/case-model.md,
+ * Authority).
+ */
+function placeHolder(a: RequirementAnalysis, ids: string[]): string | undefined {
+  if ("any" in a.spec.satisfiedBy) return undefined;
+  const placed = a.decisions.counted.flatMap((d) =>
+    d.effect === "satisfies" ? [d.actorId, d.deciderId] : [],
+  );
+  return ids.find((id) => placed.includes(id));
+}
+
+/** The authority a Decision rests on: a Check's own (A), a delegation (2), else eligibility. */
+export const decisionAuthority = (byCheck: boolean, onBehalfOf?: string): Authority =>
+  byCheck ? "check" : onBehalfOf ? "delegation" : "eligibility";
 
 /**
  * Why an Actor who may write may not add evidence toward a Requirement, or null when it is asked of
@@ -201,12 +233,14 @@ export const checkOutcome = (spec: RequirementAnalysis["spec"]): string | undefi
   spec.outcomes.find((o) => o.effect === "satisfies")?.name;
 
 /**
- * What an Actor who may decide a Requirement may do now: decide it while pending, and reconfirm each
- * affected Decision while it takes one. A Check chooses the satisfying Outcome only and never
- * reconfirms.
+ * What an Actor who may decide a Requirement may do now, for themselves or on behalf of a delegator
+ * (2): decide it while pending, and reconfirm each affected Decision while it takes one. A Check
+ * chooses the satisfying Outcome only and never reconfirms.
  */
-function decisionActions(a: RequirementAnalysis, actor: Actor): Action[] {
+function decisionActions(a: RequirementAnalysis, actor: Actor, onBehalfOf?: string): Action[] {
   const byCheck = actor.kind === "check";
+  const authority = decisionAuthority(byCheck, onBehalfOf);
+  const behalf = onBehalfOf ? { onBehalfOf } : {};
   const outcomes = byCheck
     ? [checkOutcome(a.spec)].filter((o) => o !== undefined)
     : a.spec.outcomes.map((o) => o.name);
@@ -216,7 +250,8 @@ function decisionActions(a: RequirementAnalysis, actor: Actor): Action[] {
           command: "decide",
           requirementId: a.id,
           outcomes,
-          authority: byCheck ? "check" : "eligibility",
+          authority,
+          ...behalf,
         },
       ]
     : [];
@@ -228,10 +263,31 @@ function decisionActions(a: RequirementAnalysis, actor: Actor): Action[] {
         command: "reconfirm",
         requirementId: a.id,
         decisionId,
-        authority: "eligibility",
+        authority,
+        ...behalf,
       }),
     ),
   ];
+}
+
+/**
+ * The decisions open to the Actor on a Requirement: their own, then one set for each Actor whose
+ * delegation in force lets them decide it (2); none while a cited Policy has no version in force.
+ */
+function decideActions(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+  now: Date,
+): Action[] {
+  if (policiesInForce(state, a.spec.cites ?? [], now).missing.length) return [];
+  const delegators = new Set(delegatorsOf(state, actor.id, a.spec.kind, now).map((d) => d.from));
+  return [undefined, ...delegators].flatMap((from) =>
+    decideRefusal(a, actor, state, analysis, now, from) === null
+      ? decisionActions(a, actor, from)
+      : [],
+  );
 }
 
 /** Giving back one's own claim, else taking the pool, where either applies (2). */
@@ -266,10 +322,7 @@ export function actionsFor(
   for (const id of analysis.order) {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     if (!isActive(a)) continue;
-    const mayDecide =
-      decideRefusal(a, actor, state, analysis) === null &&
-      policiesInForce(state, a.spec.cites ?? [], now).missing.length === 0;
-    if (mayDecide) out.push(...decisionActions(a, actor));
+    out.push(...decideActions(a, actor, state, analysis, now));
     if (has(permissions.waive) && !waiveRefusal(a, analysis)) {
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     }

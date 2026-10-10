@@ -38,6 +38,16 @@ export const refusals = {
     code: "not-eligible",
     message: `${actor} may not ${act} because they are not among the people asked.`,
   }),
+  /** On behalf of another Actor (2): no delegation from them in force for the Requirement's kind. */
+  noDelegation: (actor: string, from: string, requirement: string): Refusal => ({
+    code: "no-delegation",
+    message: `${actor} holds no delegation from ${from} for ${requirement}.`,
+  }),
+  /** Under `atLeast` and `all`, a person holds one place, for themselves or for another (2). */
+  alreadyDecided: (actor: string, requirement: string): Refusal => ({
+    code: "already-decided",
+    message: `${actor} has already decided ${requirement}.`,
+  }),
   separationOfDuties: (
     actor: string,
     other: string,

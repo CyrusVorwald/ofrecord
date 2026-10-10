@@ -83,11 +83,12 @@ export function render(
     const barredIds = new Set(barred.map((b) => b.actorId));
     const changedBy = a.removedBy ?? (a.addedBy && !a.addedBy.byMigration ? a.addedBy : undefined);
     const waiting = active && isWorkable(a.status) ? waitingOn(a, state) : [];
-    const mayAct =
-      (reader !== undefined && waiting.includes(reader)) ||
-      actions.some(
-        (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
-      );
+    const acts = actions.filter(
+      (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
+    );
+    const mayAct = (reader !== undefined && waiting.includes(reader)) || acts.length > 0;
+    // A delegate who may act only for a delegator reads the delegation as their reason (2).
+    const onBehalfOf = acts.some((x) => !x.onBehalfOf) ? undefined : acts[0]?.onBehalfOf;
     const outcomes = a.spec.outcomes.map((o) => ({
       name: o.name,
       effect: o.effect,
@@ -102,7 +103,7 @@ export function render(
       status: a.status,
       stageId: a.spec.stageId ?? null,
       whyRequired: whyRequired(a, state, now, reader),
-      whyYouMayAct: whyYouMayAct(a, state, reader, mayAct),
+      whyYouMayAct: whyYouMayAct(a, state, reader, mayAct, now, onBehalfOf),
       blockedBy: [
         ...a.blockedByRequirements,
         ...a.blockedByMilestones.map(milestoneNode),

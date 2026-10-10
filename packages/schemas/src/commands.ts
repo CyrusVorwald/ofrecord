@@ -53,6 +53,8 @@ export const Decide = z.object({
   /** The items the caller was shown; the service cites the current ones and refuses when these differ. */
   evidence_ids: z.array(rowId).optional(),
   check_overrides: checkOverrides,
+  /** The delegator the caller decides for, under a delegation in force (2). */
+  on_behalf_of: rowId.optional(),
   /** On a Return, what the requester must fix (A; docs/assisted-submission.md, Return asks). */
   asks: z
     .array(NewReturnAsk)
@@ -60,7 +62,7 @@ export const Decide = z.object({
     .optional(),
 });
 
-const Reconfirm = z.object({ decision_id: rowId });
+const Reconfirm = z.object({ decision_id: rowId, on_behalf_of: rowId.optional() });
 
 /**
  * A ready Version, a form response, or an uploaded file (`file_id` from `create-upload`), which

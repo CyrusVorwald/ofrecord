@@ -1,7 +1,7 @@
 import type { Refusal } from "@ofrecord/schemas";
 import { checkDecidedSentence } from "../check-sentences.ts";
 import { needsRationale } from "../definition.ts";
-import { checkOutcome, decideRefusal } from "../evaluate/actions.ts";
+import { checkOutcome, decideRefusal, decisionAuthority } from "../evaluate/actions.ts";
 import { currentOf } from "../evaluate/decisions.ts";
 import { actorName, requirementName, waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
@@ -60,13 +60,17 @@ function byCheckRefusal(ctx: Context<Input<"decide">>, a: RequirementAnalysis): 
   return refusals.permission(name, `choose ${outcome} on ${a.spec.name}`);
 }
 
+/** The delegator a delegate decides for (2); naming oneself is as if absent. */
+const behalfOf = (ctx: Context<Input<"decide"> | Input<"reconfirm">>): string | undefined =>
+  ctx.input.onBehalfOf === ctx.actor.id ? undefined : ctx.input.onBehalfOf;
+
 export const decide: Handler<Input<"decide">> = {
   check(ctx) {
     const a = requirementOf(ctx, ctx.input.requirementId);
     if (isRefusal(a)) return a;
     // Who may decide comes before the Requirement's state, so a non-person hears that first.
     const refused =
-      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ??
+      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis, ctx.now, behalfOf(ctx)) ??
       byCheckRefusal(ctx, a) ??
       gate(ctx, a, "decided");
     if (refused) return refused;
@@ -99,10 +103,11 @@ export const decide: Handler<Input<"decide">> = {
     ) as (typeof a.spec.outcomes)[number];
     // A Check's Decision rests on its Checks, which its authority and its reason name (A).
     const checks = ctx.actor.kind === "check" ? ctx.input.checks : undefined;
-    const authority = checks ? "check" : "eligibility";
     const rationale = checks
       ? checkDecidedSentence({ requirement: a.spec.name, outcome: outcome.name, checks })
       : ctx.input.rationale;
+    const onBehalfOf = behalfOf(ctx);
+    const authority = decisionAuthority(checks !== undefined, onBehalfOf);
     const decision: Decision = {
       id: ctx.input.decisionId,
       sequence: ctx.sequence,
@@ -110,7 +115,7 @@ export const decide: Handler<Input<"decide">> = {
       kind: "decide",
       requirementId: a.id,
       actorId: ctx.actor.id,
-      deciderId: ctx.actor.id,
+      deciderId: onBehalfOf ?? ctx.actor.id,
       outcome: outcome.name,
       effect: outcome.effect,
       ...(rationale ? { rationale } : {}),
@@ -174,7 +179,9 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
           )
         : null;
     return (
-      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis) ?? byCheck ?? gate(ctx, a, "reconfirmed")
+      decideRefusal(a, ctx.actor, ctx.state, ctx.analysis, ctx.now, behalfOf(ctx)) ??
+      byCheck ??
+      gate(ctx, a, "reconfirmed")
     );
   },
   apply(ctx) {
@@ -182,6 +189,8 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
       (d) => d.id === ctx.input.reconfirmsDecisionId,
     ) as Decision;
     const a = ctx.analysis.requirements.get(original.requirementId) as RequirementAnalysis;
+    const onBehalfOf = behalfOf(ctx);
+    const authority = decisionAuthority(false, onBehalfOf);
     const decision: Decision = {
       id: ctx.input.decisionId,
       sequence: ctx.sequence,
@@ -189,13 +198,13 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
       kind: "reconfirm",
       requirementId: a.id,
       actorId: ctx.actor.id,
-      deciderId: ctx.actor.id,
+      deciderId: onBehalfOf ?? ctx.actor.id,
       outcome: "Reconfirm",
       effect: "satisfies",
       evidenceIds: original.evidenceIds.map((id) => currentOf(id, ctx.analysis.evidence)),
       policyVersionIds: citedVersionIds(ctx, a),
       ...(a.dueAt ? { dueAt: a.dueAt } : {}),
-      authority: "eligibility",
+      authority,
       reconfirmsDecisionId: original.id,
     };
     return {
@@ -204,7 +213,7 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
         decisions: [...ctx.state.decisions, decision],
         lastSequence: ctx.sequence,
       },
-      authority: "eligibility",
+      authority,
       requirementId: a.id,
       decision,
     };

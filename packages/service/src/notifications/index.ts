@@ -219,7 +219,7 @@ export async function noticeOverdue(
   },
 ): Promise<number> {
   if (input.assignments.length === 0) return 0;
-  const loaded = await loadCase(ctx.tx, { caseId: input.caseId });
+  const loaded = await loadCase(ctx, { caseId: input.caseId });
   const requirement = evaluate(loaded.state, ctx.now).requirements.find(
     (r) => r.id === input.requirementId,
   );
@@ -327,7 +327,7 @@ async function assignmentDrop(
   if (!assignment) return { drop: "closed" };
   if (assignment.final_state) return { drop: "case_ended" };
   if (assignment.status !== "open") return { drop: "closed" };
-  const loaded = await loadCase(ctx.tx, { caseId: assignment.case_id });
+  const loaded = await loadCase(ctx, { caseId: assignment.case_id });
   const requirements = evaluate(loaded.state, ctx.now).requirements;
   const requirement = requirements.find((r) => r.id === assignment.requirement_id);
   const asked = recipientsOf(assignment.assignee_actor_id, requirement).includes(notice.actor_id);
@@ -520,11 +520,7 @@ export const sendNotification = defineJobKind({
     if (commented && "drop" in commented) return drop(commented.drop);
     const failedOn =
       notice.kind === "job_failed" && notice.case_id
-        ? await noticeCase(
-            ctx.tx,
-            await loadCase(ctx.tx, { caseId: notice.case_id }),
-            notice.actor_id,
-          )
+        ? await noticeCase(ctx.tx, await loadCase(ctx, { caseId: notice.case_id }), notice.actor_id)
         : undefined;
     // An invited Member who signed in before the job ran is active and is still invited.
     const [recipient] = await membersIn(

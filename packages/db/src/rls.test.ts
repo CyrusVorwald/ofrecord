@@ -901,6 +901,48 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await as(fx.B.admin).rows("SELECT id FROM views WHERE id = $1", [id])).toHaveLength(0);
   });
 
+  it("lets a delegator or whoever manages assignments make and revoke a delegation, and no one else", async () => {
+    const { session, actorId, other } = fx.B.limited;
+    const kit = other.session.actorId;
+    const [mine] = fx.B.projects;
+    const row = (from: string, to: string, by: string) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      project_id: mine.id,
+      from_actor_id: from,
+      to_actor_id: to,
+      requirement_kinds: ["review"],
+      starts_at: new Date(),
+      ends_at: new Date(Date.now() + 86_400_000),
+      created_by_actor_id: by,
+    });
+    const own = row(actorId, kit, actorId);
+    expect(await as(session).insert("delegations", own)).toBeNull();
+    // Not for another delegator, and not in a Project the session cannot see.
+    expect(await as(session).insert("delegations", row(kit, actorId, actorId))).toBe("42501");
+    expect(
+      await as(session).insert("delegations", {
+        ...row(actorId, kit, actorId),
+        project_id: fx.B.projects[1].id,
+      }),
+    ).toBe("42501");
+    // Every reader of the Project sees it; the delegate may not revoke it.
+    expect(await as(other.session).ids("delegations")).toContain(own.id);
+    const revoke = (s: Session) =>
+      as(s).query("UPDATE delegations SET revoked_at = now() WHERE id = $1", [own.id]);
+    expect((await revoke(other.session)).rowCount).toBe(0);
+    const manager = await memberWith([
+      "project.read",
+      "project.cases.read_all",
+      "project.assignments.manage",
+    ]);
+    expect(await as(manager).insert("delegations", row(kit, actorId, manager.actorId))).toBeNull();
+    // A manager never names themselves delegate.
+    const toSelf = row(kit, manager.actorId, manager.actorId);
+    expect(await as(manager).insert("delegations", toSelf)).toBe("42501");
+    expect((await revoke(manager)).rowCount).toBe(1);
+  });
+
   it("lets only the owner change a View and only the author delete a Comment", async () => {
     const { session, actorId } = fx.B.limited;
     const s = as(session);

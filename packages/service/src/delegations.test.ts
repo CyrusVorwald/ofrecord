@@ -1,0 +1,278 @@
+import type {
+  AssignmentListItem,
+  CaseDetail,
+  DelegationRow,
+  HistoryEntryPublic,
+} from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadCase } from "./cases/load-state.ts";
+import { rows } from "./session/index.ts";
+import { createHarness, fails, type Harness, hasDatabase, type Person } from "./testing/harness.ts";
+
+/**
+ * Delegation through the service (docs/case-model.md, Authority): the approver delegates approvals
+ * to the reviewer, who reads every case and completes assignments; the requester, who reads only
+ * their own cases, cannot be a delegate.
+ */
+describe.skipIf(!hasDatabase())("delegation", () => {
+  let h: Harness;
+  let projectId: string;
+  const day = 86_400_000;
+  const inDays = (n: number) => new Date(h.clock.now().getTime() + n * day).toISOString();
+  /** The last day a delegation holds, as its sentence names it: the day before its end's instant. */
+  const lastDay = (endsAt: string) =>
+    new Date(Date.parse(endsAt) - 1).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+
+  const delegate = (by: Person, to: Person, kinds: string[], extra: Record<string, unknown> = {}) =>
+    h.run<DelegationRow>("delegate", by, {
+      project_id: projectId,
+      to_actor_id: h.people[to].id,
+      requirement_kinds: kinds,
+      ends_at: inDays(7),
+      ...extra,
+    });
+  const revoke = (by: Person, id: string) =>
+    h.run<DelegationRow>("revoke-delegation", by, { project_id: projectId, delegation_id: id });
+  const forApprover = (caseId: string) => ({
+    project_id: projectId,
+    case_id: caseId,
+    requirement_id: "approval",
+    outcome: "Approve",
+    on_behalf_of: h.people.approver.id,
+  });
+  const approvalOf = async (caseId: string, asOf?: string) =>
+    (
+      await h.run<CaseDetail>("get-case", "reviewer", {
+        project_id: projectId,
+        case_id: caseId,
+        ...(asOf ? { as_of: asOf } : {}),
+      })
+    ).evaluation.requirements.find((r) => r.id === "approval");
+
+  beforeAll(async () => {
+    h = await createHarness();
+    ({ projectId } = await h.installPurchaseRequest());
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("a member who cannot read every case is refused as a delegate", async () => {
+    await fails(
+      delegate("approver", "requester", ["approval"]),
+      "delegate-not-permitted",
+      "Riley Requester cannot decide for others in Purchasing, since they cannot read every case there or decide.",
+    );
+    await expect(delegate("approver", "approver", ["approval"])).rejects.toThrow(
+      "Choose someone else.",
+    );
+    await expect(
+      delegate("approver", "reviewer", ["approval"], { ends_at: inDays(5 * 366) }),
+    ).rejects.toThrow("Choose an end within five years.");
+  });
+
+  it("a manager delegates for another member, never to themselves, and no one else may", async () => {
+    const made = await delegate("admin", "reviewer", ["approval"], {
+      from_actor_id: h.people.approver.id,
+    });
+    expect(made.text).toBe(
+      `Ada Approver's approvals were delegated to Rowan Reviewer by you until ${lastDay(made.ends_at)}.`,
+    );
+    await expect(
+      delegate("admin", "admin", ["approval"], { from_actor_id: h.people.approver.id }),
+    ).rejects.toThrow("Choose someone else.");
+    await fails(
+      delegate("reviewer", "admin", ["approval"], { from_actor_id: h.people.approver.id }),
+      "not_permitted",
+    );
+    await revoke("admin", made.id);
+  });
+
+  it("delegate, list-delegations, and revoke-delegation say each delegation as its reader reads it", async () => {
+    const made = await delegate("approver", "reviewer", ["approval", "review"]);
+    expect(made).toMatchObject({
+      from_actor_id: h.people.approver.id,
+      to_actor_id: h.people.reviewer.id,
+      requirement_kinds: ["review", "approval"],
+      standing: "in_force",
+      revoked_at: null,
+      may_revoke: true,
+    });
+    expect(made.text).toMatch(
+      /^You delegated reviews and approvals to Rowan Reviewer until \d+ \w+ \d{4}\.$/,
+    );
+    const listed = async (who: Person) =>
+      (
+        await h.run<{ items: DelegationRow[] }>("list-delegations", who, { project_id: projectId })
+      ).items.filter((d) => d.id === made.id);
+    expect((await listed("reviewer"))[0]?.text).toMatch(/^Ada Approver delegated reviews/);
+    expect((await listed("reviewer"))[0]?.may_revoke).toBe(false);
+    expect(await listed("requester")).toEqual([]);
+    // Whoever manages the project's assignments reads and revokes every one.
+    expect((await listed("admin"))[0]?.may_revoke).toBe(true);
+    const revoked = await revoke("approver", made.id);
+    expect(revoked).toMatchObject({ standing: "revoked", may_revoke: false });
+    expect(revoked.text).toMatch(
+      /^Your delegation of reviews and approvals to Rowan Reviewer was revoked on /,
+    );
+  });
+
+  it("revoked_at is set once, and only by the delegator or whoever manages assignments", async () => {
+    const made = await delegate("approver", "reviewer", ["approval"]);
+    await expect(revoke("reviewer", made.id)).rejects.toThrow(
+      "Only its delegator or someone who manages assignments can revoke it.",
+    );
+    const first = await revoke("admin", made.id);
+    h.clock.advance(60_000);
+    const again = await revoke("approver", made.id);
+    expect(again.revoked_at).toBe(first.revoked_at);
+    const audited = await h.sql("admin", (tx) =>
+      rows<{ kind: string }>(
+        tx,
+        sql`SELECT kind FROM audit_events WHERE subject_id = ${made.id} ORDER BY occurred_at, id`,
+      ),
+    );
+    expect(audited.map((a) => a.kind)).toEqual(["delegation.created", "delegation.revoked"]);
+  });
+
+  it("a delegate's decision counts as the delegator's, and the history entry records on whose behalf", async () => {
+    const c = (await h.purchaseToApproval({ vendor: "Delegated" })).case;
+    // Without a delegation, the reviewer holds none from the approver.
+    await fails(
+      h.run("decide", "reviewer", forApprover(c.id)),
+      "no-delegation",
+      "Rowan Reviewer holds no delegation from Ada Approver for Approval.",
+    );
+    const made = await delegate("approver", "reviewer", ["approval"]);
+    const mine = (
+      await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", { mine: true })
+    ).items.filter((a) => a.case_id === c.id);
+    expect(mine.map((a) => [a.requirement_id, a.on_behalf_of, a.ask])).toEqual([
+      ["approval", h.people.approver.id, "Decide on Approval."],
+    ]);
+    // The approver's own list keeps the row as theirs.
+    const own = (
+      await h.run<{ items: AssignmentListItem[] }>("list-assignments", "approver", { mine: true })
+    ).items.filter((a) => a.case_id === c.id);
+    expect(own.map((a) => [a.requirement_id, a.on_behalf_of])).toEqual([["approval", null]]);
+    const before = await approvalOf(c.id);
+    expect(before?.whyYouMayAct).toBe(
+      `Ada Approver delegated approvals to you until ${lastDay(made.ends_at)}.`,
+    );
+    const done = await h.run<CaseDetail>("decide", "reviewer", forApprover(c.id));
+    const approval = done.evaluation.requirements.find((r) => r.id === "approval");
+    expect(approval?.status).toBe("satisfied");
+    expect(approval?.satisfiedBy).toMatchObject([
+      { actorId: h.people.reviewer.id, deciderId: h.people.approver.id },
+    ]);
+    const stored = await h.sql("admin", (tx) =>
+      rows<{ table: string; on_behalf_of_actor_id: string | null; authority: string }>(
+        tx,
+        sql`SELECT 'decisions' AS table, on_behalf_of_actor_id, authority FROM decisions WHERE case_id = ${c.id} AND outcome = 'Approve' AND actor_id = ${h.people.reviewer.id} AND on_behalf_of_actor_id IS NOT NULL
+            UNION ALL
+            SELECT 'case_history', on_behalf_of_actor_id, authority FROM case_history WHERE case_id = ${c.id} AND on_behalf_of_actor_id IS NOT NULL`,
+      ),
+    );
+    expect(stored).toEqual([
+      { table: "decisions", on_behalf_of_actor_id: h.people.approver.id, authority: "delegation" },
+      {
+        table: "case_history",
+        on_behalf_of_actor_id: h.people.approver.id,
+        authority: "delegation",
+      },
+    ]);
+    const history = await h.run<{ items: HistoryEntryPublic[] }>("get-case-history", "admin", {
+      project_id: projectId,
+      case_id: c.id,
+      limit: 100,
+    });
+    expect(history.items.at(-1)?.sentence).toBe(
+      "Rowan Reviewer on behalf of Ada Approver chose Approve on Approval through the API. The case ended as approved.",
+    );
+    await revoke("approver", made.id);
+  });
+
+  it("separation of duties bars a delegate who submitted", async () => {
+    const started = await h.startPurchase({ amount: "30000", vendor: "Barred" });
+    const c = started.case;
+    await h.bindQuoteAndJustification(c.id);
+    // The requester delegates submissions to the reviewer, who submits for them.
+    const submits = await delegate("requester", "reviewer", ["submission"]);
+    await h.decide("reviewer", c.id, "documents", "Submit", {
+      on_behalf_of: h.people.requester.id,
+    });
+    await h.decide("reviewer", c.id, "budget", "Approve");
+    await h.decide("reviewer", c.id, "legal", "Approve");
+    const approvals = await delegate("approver", "reviewer", ["approval"]);
+    await fails(
+      h.run("decide", "reviewer", forApprover(c.id)),
+      "separation-of-duties",
+      "Rowan Reviewer cannot decide Approval because they decided Quote and justification.",
+    );
+    await revoke("requester", submits.id);
+    await revoke("approver", approvals.id);
+  });
+
+  it("an expired or revoked delegation is refused", async () => {
+    const c = (await h.purchaseToApproval({ vendor: "Expired" })).case;
+    await delegate("approver", "reviewer", ["approval"], { ends_at: inDays(1) });
+    h.clock.advance(2 * day);
+    await fails(h.run("decide", "reviewer", forApprover(c.id)), "no-delegation");
+    const revoked = await delegate("approver", "reviewer", ["approval"]);
+    await revoke("approver", revoked.id);
+    await fails(h.run("decide", "reviewer", forApprover(c.id)), "no-delegation");
+    const mine = (
+      await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", { mine: true })
+    ).items.filter((a) => a.case_id === c.id);
+    expect(mine).toEqual([]);
+  });
+
+  it("an as-of read after the revocation shows the decision made under it", async () => {
+    const c = (await h.purchaseToApproval({ vendor: "As of" })).case;
+    const made = await delegate("approver", "reviewer", ["approval"]);
+    h.clock.advance(60_000);
+    await h.run("decide", "reviewer", forApprover(c.id));
+    h.clock.advance(60_000);
+    await revoke("approver", made.id);
+    h.clock.advance(60_000);
+    const asOf = h.clock.now().toISOString();
+    h.clock.advance(60_000);
+    const read = await approvalOf(c.id, asOf);
+    expect(read?.status).toBe("satisfied");
+    expect(read?.satisfiedBy).toMatchObject([
+      { actorId: h.people.reviewer.id, deciderId: h.people.approver.id },
+    ]);
+  });
+
+  it("a project's ended and revoked delegations are not read with its cases", async () => {
+    const c = (await h.purchaseToApproval({ vendor: "Read" })).case;
+    await delegate("approver", "reviewer", ["approval"], { ends_at: inDays(1) });
+    const held = await delegate("approver", "reviewer", ["approval"]);
+    await revoke("approver", held.id);
+    const read = () =>
+      h.sql("admin", (tx) => loadCase({ tx, now: h.clock.now() }, { caseId: c.id }));
+    expect((await read()).state.delegations).toHaveLength(1);
+    h.clock.advance(2 * day);
+    expect((await read()).state.delegations).toBeUndefined();
+  });
+
+  // Last, since it demotes the reviewer to a requester.
+  it("a delegate who loses the standing to decide loses the delegation at once", async () => {
+    const c = (await h.purchaseToApproval({ vendor: "Demoted" })).case;
+    await delegate("approver", "reviewer", ["approval"]);
+    expect((await approvalOf(c.id))?.whyYouMayAct).toMatch(/^Ada Approver delegated approvals/);
+    await h.revokeGrants("reviewer");
+    await h.grantRole("reviewer", "Requester");
+    await fails(h.run("decide", "reviewer", forApprover(c.id)), "no-delegation");
+    const mine = (
+      await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", { mine: true })
+    ).items.filter((a) => a.case_id === c.id);
+    expect(mine).toEqual([]);
+  });
+});

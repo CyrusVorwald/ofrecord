@@ -2,6 +2,11 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **C6's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C6; [Case model](docs/case-model.md), Authority; [Client architecture](docs/client-architecture.md), Settings).
+  - A person holds one place on a Requirement, as the delegate or as the Actor acted for, because `atLeast` and `all` ask for that many people, and a delegation that let one person fill two places would be a route to approving alone (Risk 4); SAP's substitutions and Workday's delegations hand over a person's work, never a second voice.
+  - A delegation always ends, at most five years after it starts, so none outlives the absence it was made for and the sentence can say until when; five years covers a long leave or a secondment with room, and a longer one is a Role, not a delegation.
+  - Delegations sits in the settings under "Your account", since it is a person's own setting, as Linear keeps it under "My account" and Workday under "My Delegations"; one area keeps one way in, and a Member who administers nothing sees that group alone.
+
 - **C3's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C3; [Case model](docs/case-model.md), Commands).
   - Taking a requirement needs `project.assignments.complete`, as deciding does, so a reader who cannot decide never takes the work.
   - A reassignment is the reader's own claim when its history entry records authority `eligibility`, which before C3 no reassignment recorded (each was `assignments.manage` or `assignee`), so the loader marks it from the stored row and no column is added; the history's "took" and "released" read the same authority.

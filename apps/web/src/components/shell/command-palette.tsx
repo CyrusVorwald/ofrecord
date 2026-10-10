@@ -39,7 +39,7 @@ import {
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { apple } from "@/lib/send-keys";
-import { administers, mayStartCase, useSession } from "@/lib/session";
+import { administers, mayDelegate, mayStartCase, useSession } from "@/lib/session";
 import { cases, type Project } from "@/lib/tables";
 import { viewList } from "@/lib/views";
 
@@ -238,6 +238,7 @@ function PaletteList({
   const onNew = !!matchRoute({ to: "/projects/$projectSlug/cases/new" });
   const onSettings = !!matchRoute({ to: "/settings", fuzzy: true });
   const onProjects = !!matchRoute({ to: "/settings/projects" });
+  const onDelegations = !!matchRoute({ to: "/settings/delegations" });
   const session = useSession();
   const online = useOnline();
   // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
@@ -249,6 +250,7 @@ function PaletteList({
     onNew,
     onSettings,
     onProjects,
+    onDelegations,
   }));
 
   const go = (to: NavigateOptions) => () => navigate(to);
@@ -310,6 +312,16 @@ function PaletteList({
                 label: "Settings",
                 keywords: ["members", "invite", "roles"],
                 run: go({ to: "/settings/members" }),
+              },
+            ]
+          : []),
+        ...(mayDelegate(session) && !fixed.onDelegations
+          ? [
+              {
+                value: "settings-delegations",
+                label: "Delegations",
+                keywords: ["settings", "delegate", "away", "leave", "on behalf"],
+                run: go({ to: "/settings/delegations" }),
               },
             ]
           : []),

@@ -29,6 +29,7 @@ import {
 import { askedOf } from "./actions.ts";
 import { factOf, literalsOf, settling, tableResult } from "./applicability.ts";
 import { satisfyingDecisions, type Trigger } from "./decisions.ts";
+import { delegationSentence, delegatorsOf } from "./delegations.ts";
 import { evidenceLabel, the } from "./evidence.ts";
 import {
   actorName,
@@ -248,15 +249,20 @@ function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string):
  * Why the reader may act on a Requirement they are asked to act on or may decide (docs/product-
  * principles.md, 8): "You took this requirement.", "This requirement was reassigned to you.",
  * "This requirement was escalated to you on 3 May 2026.", "You are named on this requirement.", or
- * "You hold the Approver role in Purchasing."; null for anyone else.
+ * "You hold the Approver role in Purchasing."; to a delegate who may act only for `onBehalfOf` (2),
+ * "Sam Lee delegated reviews to you until 9 May 2026."; null for anyone else.
  */
 export function whyYouMayAct(
   a: RequirementAnalysis,
   state: CaseState,
   reader: string | undefined,
   mayAct: boolean,
+  now: Date,
+  onBehalfOf?: string,
 ): string | null {
   if (!reader || !mayAct) return null;
+  const d = delegatorsOf(state, reader, a.spec.kind, now).find((x) => x.from === onBehalfOf);
+  if (d) return delegationSentence({ ...d, kinds: [a.spec.kind] }, state.names.actors, now, reader);
   if (a.reassignment?.actorIds?.includes(reader)) {
     return a.reassignment.claimed
       ? "You took this requirement."

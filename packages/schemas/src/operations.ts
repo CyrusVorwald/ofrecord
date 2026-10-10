@@ -424,6 +424,26 @@ export const operations = {
     pathFields: ["assignment_id"],
     permissions: ["project.read"],
   },
+  "list-delegations": {
+    method: "GET",
+    path: "/delegations",
+    pathFields: [],
+    permissions: [],
+  },
+  delegate: {
+    method: "POST",
+    path: "/projects/{project_id}/delegations",
+    pathFields: ["project_id"],
+    permissions: ["project.assignments.complete"],
+    confirmation: "Delegate these decisions.",
+  },
+  "revoke-delegation": {
+    method: "POST",
+    path: "/projects/{project_id}/delegations/{delegation_id}/revoke",
+    pathFields: ["project_id", "delegation_id"],
+    permissions: ["project.read"],
+    confirmation: "Revoke this delegation.",
+  },
   "list-forms": {
     method: "GET",
     path: "/forms",

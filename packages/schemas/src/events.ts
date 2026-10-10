@@ -28,6 +28,7 @@ export const eventTypes = [
   "check_run.completed",
   "member.changed",
   "role_grant.changed",
+  "delegation.changed",
   "project.changed",
   "organization.changed",
 ] as const;

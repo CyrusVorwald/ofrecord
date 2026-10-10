@@ -79,6 +79,8 @@ export interface HistoryEntry {
   decisionId?: string;
   evidenceId?: string;
   authority: Authority;
+  /** The Actor a delegate decided for (2), which `case_history.on_behalf_of_actor_id` records. */
+  onBehalfOf?: string;
   reason?: string;
   enforcement?: Enforcement;
   requirementStatusesBefore: Record<string, RequirementStatus>;
@@ -379,6 +381,9 @@ export function run(
     ...(a.decision ? { decisionId: a.decision.id } : {}),
     ...(a.evidence ? { evidenceId: a.evidence.id } : {}),
     authority: a.authority,
+    ...(a.decision && a.decision.deciderId !== a.decision.actorId
+      ? { onBehalfOf: a.decision.deciderId }
+      : {}),
     ...(a.reason ? { reason: a.reason } : {}),
     ...(a.enforcement ? { enforcement: a.enforcement } : {}),
     ...transition(before.evaluation, after.evaluation),

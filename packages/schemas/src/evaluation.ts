@@ -153,6 +153,8 @@ export const Action = z
     name: z.string().optional(),
     /** On `claim-assignment` (2): giving back the reader's own claim, not taking one. */
     release: z.literal(true).optional(),
+    /** On `decide` and `reconfirm` (2): the Actor the reader decides for under a delegation in force. */
+    onBehalfOf: z.string().optional(),
   })
   .meta({ id: "Action" });
 export type Action = z.infer<typeof Action>;

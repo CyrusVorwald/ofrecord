@@ -102,6 +102,11 @@ export const permissionNames = [
 ] as const;
 export type PermissionName = (typeof permissionNames)[number];
 
+/** Where a delegation stands now (2): not yet started, in force, past its end, or revoked. */
+export const delegationStandings = ["scheduled", "in_force", "ended", "revoked"] as const;
+/** The Requirement kinds a delegation may name (2): an acknowledgement is personal and stays so. */
+export const delegableKinds = ["review", "approval", "submission"] as const;
+
 /**
  * A Check's setting as the ceiling caps it, lowest first (docs/assisted-submission.md, The dial and
  * the ceiling): the setting in force is the lowest of the values in this order.

@@ -37,6 +37,7 @@ export function AssignmentList({
   comments?: { rows: UnreadCaseRow[]; total: number; more?: Pages };
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
+  const nameOf = useActorNames();
   const shown = useSteadyOrder(rows, "inbox", { groupOf: overdueFirst });
   const target = (row: AssignmentListItem) =>
     caseTarget(projects, row, { requirement: row.requirement_id });
@@ -95,6 +96,8 @@ export function AssignmentList({
               title={row.case_title}
               aside={row.requirement_name}
               parts={[
+                // A delegator's row the reader may decide for them (2) says whose it is first.
+                row.on_behalf_of && `For ${nameOf(row.on_behalf_of) ?? "Unknown"}`,
                 row.ask,
                 ...row.facts.map((fact) => `${fact.label}: ${fact.text}`),
                 `Case ${row.case_number}`,

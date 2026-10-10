@@ -9,6 +9,7 @@ import type {
   HistoryChange,
   OutcomeEffect,
   ProcessDefinition,
+  Requirement,
 } from "@ofrecord/schemas";
 
 /**
@@ -78,6 +79,20 @@ export interface Reassignment {
   at: Date;
 }
 
+/**
+ * A delegation of the Project as stored (2; docs/case-model.md, Authority): `from` lets `to` decide
+ * Requirements of `kinds` on their behalf from `startsAt` until `endsAt`, unless revoked. The engine
+ * decides by `now` which hold.
+ */
+export interface Delegation {
+  from: string;
+  to: string;
+  kinds: Requirement["kind"][];
+  startsAt: Date;
+  endsAt: Date;
+  revokedAt?: Date;
+}
+
 export interface PolicyVersion {
   slug: string;
   name: string;
@@ -117,6 +132,8 @@ export interface CaseState {
   plannable: Record<string, string[]>;
   /** Service-resolved Actor ids each Requirement's escalation names; the engine decides by `now` when they join. */
   escalationEligibility?: Record<string, string[]>;
+  /** The Project's delegations, every one, held or not (2). */
+  delegations?: Delegation[];
   names: Names;
   lastSequence: number;
 }

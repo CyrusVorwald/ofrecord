@@ -2,7 +2,6 @@ import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { Item } from "@ofrecord/ui/components/item";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
-import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
@@ -118,20 +117,6 @@ export function MembersPage() {
           />
         ))}
       </ul>
-    </SettingsLayout>
-  );
-}
-
-/** The members page's outline while its lists are read. */
-export function MembersSkeleton() {
-  return (
-    <SettingsLayout section="Members">
-      <div aria-busy="true" className="flex flex-col gap-3">
-        <span className="sr-only">Loading the members</span>
-        {[0, 1, 2].map((n) => (
-          <Skeleton key={n} className="h-12 w-full" />
-        ))}
-      </div>
     </SettingsLayout>
   );
 }

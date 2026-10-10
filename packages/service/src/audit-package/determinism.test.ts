@@ -460,7 +460,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     h.clock.advance(5 * MINUTE);
     const asOf = new Date(base.getTime() + 90_000);
     const loaded = await h.sql("admin", (tx) =>
-      loadCase(tx, { caseId, projectId: s.projectId, asOf }),
+      loadCase({ tx, now: asOf }, { caseId, projectId: s.projectId, asOf }),
     );
     expect(loaded.state.lastSequence).toBe(3);
     // The state holds the second entry too, though it was recorded after the instant.

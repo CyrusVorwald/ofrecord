@@ -37,7 +37,7 @@ export const deadline = defineJobKind({
       sql`SELECT requirement_id FROM case_requirements WHERE id = ${rowId}`,
     );
     if (!found) return;
-    const loaded = await loadCase(ctx.tx, { caseId });
+    const loaded = await loadCase(ctx, { caseId });
     const id = found.requirement_id;
     const requirement = evaluate(loaded.state, ctx.now).requirements.find((r) => r.id === id);
     // Overdue under the deadline it was queued for; one that moved since has a job of its own.

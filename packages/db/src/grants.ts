@@ -140,6 +140,8 @@ export const tableGrants = {
     freeze: [],
   },
   audit_package_cases: { policy: "project", update: [], delete: false },
+  /** `revoked_at` once, from null, by trigger: a delegation is revoked and never restored (2). */
+  delegations: { policy: "project", update: ["revoked_at"], delete: false, freeze: [] },
   /** `deleted_at` and `deleted_by_actor_id` once, together, by trigger: a comment is deleted and never edited. */
   comments: {
     policy: "nullable_project",

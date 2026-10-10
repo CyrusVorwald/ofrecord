@@ -308,7 +308,7 @@ const suggestReturnAsks = implement(contracts.suggestReturnAsks, {
     const { list, planned, found, off } = await runAs(deps, caller, name, async (ctx) => {
       ctx.require("project.assignments.complete", input.project_id);
       refuseIfArchived(await readProject(ctx.tx, input.project_id, { lock: false, visible: true }));
-      const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
+      const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
       const actor = actorFor(ctx, input.project_id);
       const denied = commandAuthority({ state: loaded.state, actor }, "decide");
       if (denied) throw refused(denied);

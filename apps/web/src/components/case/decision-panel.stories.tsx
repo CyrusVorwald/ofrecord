@@ -11,6 +11,7 @@ import {
   mockApi,
   never,
   offline,
+  people,
   posted,
   preview,
   previews,
@@ -66,6 +67,42 @@ export const Ready: Story = {
     );
     // The confirmation is tied to its button, not announced.
     await expect(canvas.getByText("Sentinel confirm Approve.").closest("[aria-live]")).toBeNull();
+  },
+};
+
+/**
+ * For a delegator under a delegation in force (2): "Decide for Sam Lee" over the Outcomes the
+ * delegated action allows, and each body names whom the decision is for.
+ */
+export const OnBehalf: Story = {
+  name: "On behalf",
+  args: {
+    onBehalfOf: people.sam.id,
+    detail: storyCase({
+      evaluation: {
+        actions: [
+          {
+            command: "decide",
+            requirementId: "budget",
+            outcomes: ["Approve", "Return"],
+            authority: "delegation",
+            onBehalfOf: people.sam.id,
+          },
+        ],
+      },
+    }),
+  },
+  beforeEach: () => commandApi(previews[1], () => json(200, commandResult(detail)))(),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Decide for Sam Lee")).toBeVisible();
+    await expect(canvas.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Approve",
+      "Return",
+    ]);
+    await approve({ canvas, userEvent } as Parameters<NonNullable<Story["play"]>>[0]);
+    await waitFor(() => expect(posted).toHaveLength(1));
+    await expect(asked[0]).toMatchObject({ on_behalf_of: people.sam.id });
+    await expect(posted[0]).toMatchObject({ outcome: "Approve", on_behalf_of: people.sam.id });
   },
 };
 

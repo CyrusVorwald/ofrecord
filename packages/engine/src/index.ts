@@ -36,12 +36,14 @@ export {
 export { commandAuthority } from "./commands/context.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
-export { parseDay } from "./dates.ts";
+export { addCalendar, parseDay } from "./dates.ts";
 export { normalize } from "./definition.ts";
 export { definitionChanges } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
 export { checkOutcome, isPerson } from "./evaluate/actions.ts";
+/** What a list of delegations says of each, and where it stands now (2). */
+export { delegationSentence, delegationStanding } from "./evaluate/delegations.ts";
 /**
  * The sentence a page shows for a Decision, for a reader, an explanation with its deadline, and
  * whom a list row's Requirement waits on and by when.

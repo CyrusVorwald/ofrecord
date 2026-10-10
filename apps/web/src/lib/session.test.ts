@@ -6,10 +6,12 @@ import {
   loadFoundSignedOut,
   managesDefinitions,
   managesProject,
+  mayDelegate,
   mayGrant,
   mayRun,
   mayStartCase,
   type Session,
+  seesSettings,
   signInUrl,
 } from "./session";
 
@@ -76,6 +78,21 @@ describe("the session", () => {
     expect(administers(reader(["org.audit.read", "project.write"], { p1: ["project.read"] }))).toBe(
       false,
     );
+  });
+
+  it("sees the settings to delegate with project.assignments.complete anywhere, administering nothing", () => {
+    // The purchase request's Requester, as its template grants it, and a Viewer.
+    const requester = reader([], {
+      p1: ["project.read", "project.write", "project.assignments.complete"],
+    });
+    const viewer = reader([], { p1: ["project.read"] });
+    expect([mayDelegate(requester), administers(requester), seesSettings(requester)]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect([mayDelegate(viewer), seesSettings(viewer)]).toEqual([false, false]);
+    expect(seesSettings(reader(["org.manage"], {}))).toBe(true);
   });
 
   it("manages a project with project.manage, or with the permissions to enable a template in it", () => {

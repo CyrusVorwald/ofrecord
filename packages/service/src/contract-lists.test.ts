@@ -69,6 +69,7 @@ const bindings: Record<string, () => void> = {
   permissionNames: same(schemas.permissionNames, builtinRoles.Admin),
   renditionKinds: same(schemas.renditionKinds, stored.renditionKinds),
   requirementKinds: same(schemas.requirementKinds, stored.requirementKinds),
+  delegableKinds: same(schemas.delegableKinds, stored.delegableKinds),
   requirementOrigins: same(schemas.requirementOrigins, stored.requirementOrigins),
   // The column stores `blocked` and `ended` as `open` and `needs_reconfirmation` as `satisfied`
   // (the engine's `storedStatus`), so it holds the evaluation's statuses less those three.
@@ -99,6 +100,8 @@ const schemasOwned: Record<string, string> = {
   comparisons: "Part of the Process definition, stored as JSON under its own schema.",
   countedAttributeTypes:
     "The types the service holds to one value or makes several (`holdsOne` and Choices in records), which the web reads to offer Multiple values; nothing stores them.",
+  delegationStandings:
+    "Where a delegation stands now, which the engine derives on read from its dates; nothing stores it.",
   errorCodes:
     "The codes an error body carries; the service and the API type theirs by it, and nothing stores them.",
   eventTypes:

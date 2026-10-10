@@ -240,7 +240,7 @@ async function readUpload(
   if (caller.dryRun) throw invalid("A file cannot be previewed. Send it without dry_run.");
   const pending = await runAs(deps, caller, "add-evidence", async (ctx) => {
     await refuseArchived(ctx.tx, input.project_id);
-    const loaded = await loadCase(ctx.tx, { caseId: input.case_id, projectId: input.project_id });
+    const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
     ctx.require("project.write", input.project_id);
     const actor = actorFor(ctx, input.project_id);
     const denied = addFileRefusal(loaded.state, input.requirement_id, actor, ctx.clock.now());
@@ -662,7 +662,7 @@ async function withoutEntry(
     skipActorId: ctx.actor.id,
   });
   // Read again under the lock this command holds, so the answer names the new version.
-  const moved = await loadCase(ctx.tx, { caseId: loaded.row.id });
+  const moved = await loadCase({ tx: ctx.tx, now }, { caseId: loaded.row.id });
   return unchangedAnswer({ ctx, loaded: moved, now, difference: result.difference });
 }
 
@@ -699,7 +699,7 @@ export async function runCaseCommand(
   request: CommandRequest,
 ): Promise<Output> {
   await command.lockFirst?.(ctx, request);
-  const loaded = await loadCase(ctx.tx, {
+  const loaded = await loadCase(ctx, {
     caseId: request.caseId,
     projectId: request.projectId,
     forUpdate: true,
@@ -759,7 +759,7 @@ export async function runCaseCommand(
   });
   // The command's own snapshot: read back in its transaction, under the Case lock it holds, as
   // `get-case` would read it once this commits.
-  const after = await loadCase(ctx.tx, { caseId: loaded.row.id });
+  const after = await loadCase({ tx: ctx.tx, now }, { caseId: loaded.row.id });
   return {
     ...(await caseDetail(ctx, { loaded: after, asOf: null, at: now })),
     history_id: historyId,
@@ -851,6 +851,7 @@ const decideInput = (
   ...(b.rationale ? { rationale: b.rationale } : {}),
   evidenceIds: decisionEvidenceIds(state),
   ...(b.evidence_ids ? { shownEvidenceIds: b.evidence_ids } : {}),
+  ...(b.on_behalf_of ? { onBehalfOf: b.on_behalf_of } : {}),
 });
 
 /** What a decide puts in scope of its Checks when it submits: a satisfying Outcome on a submission Requirement. */
@@ -884,7 +885,7 @@ export const caseCommands = {
       prepare: (deps, caller, raw) => {
         const input = raw as DecideBody & { project_id: string; case_id: string };
         return prepareHold(deps, caller, "decide", input, async (ctx) => {
-          const loaded = await loadCase(ctx.tx, {
+          const loaded = await loadCase(ctx, {
             caseId: input.case_id,
             projectId: input.project_id,
           });
@@ -906,7 +907,12 @@ export const caseCommands = {
     const decision = loaded.state.decisions.find((d) => d.id === b.decision_id);
     vars.requirement = requirementName(loaded, decision?.requirementId);
     return {
-      input: { command: "reconfirm", decisionId: uuidv7(), reconfirmsDecisionId: b.decision_id },
+      input: {
+        command: "reconfirm",
+        decisionId: uuidv7(),
+        reconfirmsDecisionId: b.decision_id,
+        ...(b.on_behalf_of ? { onBehalfOf: b.on_behalf_of } : {}),
+      },
       confirmationVars: vars,
     };
   }),

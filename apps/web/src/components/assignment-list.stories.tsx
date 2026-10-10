@@ -5,8 +5,10 @@ import { commandResult, json } from "@/testing/fixtures";
 import {
   assignmentRow,
   commandApi,
+  directoryQuery,
   grants,
   never,
+  people,
   posted,
   projectsQuery,
   storyCase,
@@ -25,7 +27,7 @@ const rows = [
 const meta = {
   title: "My work",
   component: AssignmentList,
-  parameters: { layout: "fullscreen", queries: [projectsQuery()] },
+  parameters: { layout: "fullscreen", queries: [projectsQuery(), directoryQuery] },
   args: { rows },
   decorators: [
     (Story) => (
@@ -65,6 +67,16 @@ export const Rows: Story = {
       within(second as HTMLElement).getByText("Waiting since 20 September 2026"),
     ).toBeVisible();
     await expect(canvas.queryByText("Purchasing")).toBeNull();
+  },
+};
+
+/** A delegator's row the reader may decide for them (2) says whose it is first. */
+export const ForADelegator: Story = {
+  name: "For a delegator",
+  args: { rows: [assignmentRow(36, { on_behalf_of: people.sam.id })] },
+  play: async ({ canvas }) => {
+    const [row] = canvas.getAllByRole("link") as HTMLElement[];
+    await expect(within(row as HTMLElement).getByText("For Sam Lee")).toBeVisible();
   },
 };
 
@@ -139,7 +151,7 @@ export const MoreToShow: Story = {
 /** Someone in several Projects sees which each case is in. */
 export const SeveralProjects: Story = {
   name: "Several projects",
-  parameters: { queries: [projectsQuery(grants)] },
+  parameters: { queries: [projectsQuery(grants), directoryQuery] },
   args: { rows: [assignmentRow(41), assignmentRow(42, { project_id: grants.id })] },
   play: async ({ canvas }) => {
     const [, second] = canvas.getAllByRole("link");

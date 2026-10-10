@@ -6,6 +6,7 @@ import { z } from "zod";
  */
 export const refusalCodes = [
   "already-assigned",
+  "already-decided",
   "already-present",
   "attribute-in-use",
   "blocked",
@@ -19,6 +20,7 @@ export const refusalCodes = [
   "claim-shared",
   "close-blocked",
   "decision-superseded",
+  "delegate-not-permitted",
   "document-archived",
   "evidence-already-added",
   "evidence-missing",
@@ -29,6 +31,7 @@ export const refusalCodes = [
   "invalid-requirement",
   "last-administrator",
   "mandatory",
+  "no-delegation",
   "no-policy-version",
   "not-a-person",
   "not-claimed",

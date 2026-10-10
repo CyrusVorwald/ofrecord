@@ -771,6 +771,7 @@ export function assignmentRow(
     since: "2026-09-20T09:00:00.000Z",
     due_sentence: null,
     claimable: false,
+    on_behalf_of: null,
     ...fields,
   };
 }

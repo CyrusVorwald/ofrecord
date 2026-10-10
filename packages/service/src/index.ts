@@ -31,6 +31,7 @@ import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
 import { commentOperations } from "./comments/index.ts";
 import { unreadOperations } from "./comments/unread.ts";
+import { delegationOperations } from "./delegations.ts";
 import { documentOperations } from "./documents/operations.ts";
 import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.ts";
 import { emailComment } from "./email/comment.ts";
@@ -85,6 +86,7 @@ export const operations = [
   startCase,
   ...commandOperations,
   ...caseReadOperations,
+  ...delegationOperations,
   ...formOperations,
   ...policyOperations,
   ...documentOperations,

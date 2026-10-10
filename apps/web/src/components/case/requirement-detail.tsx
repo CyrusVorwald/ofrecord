@@ -85,13 +85,16 @@ export function RequirementDetail({
   // Its own Checks' results that read no file, after its evidence (A).
   const own = detail.requirement_checks[requirement.id] ?? [];
   const decisions = detail.decisions.filter((d) => d.requirement_id === requirement.id);
-  const deciding = evaluation.actions.some(
+  // The reader's own decision, which the engine lists first, else one for a delegator (2).
+  const decides = evaluation.actions.filter(
     (a) => a.command === "decide" && a.requirementId === requirement.id,
   );
-  const reconfirmable = new Set(
+  const deciding = decides.length > 0;
+  const reconfirmable = new Map(
     evaluation.actions
       .filter((a) => a.command === "reconfirm" && a.requirementId === requirement.id)
-      .map((a) => a.decisionId),
+      .reverse()
+      .map((a) => [a.decisionId, a.onBehalfOf]),
   );
   const addingFile = evaluation.actions.some(
     (a) => a.command === "add-evidence" && a.requirementId === requirement.id,
@@ -239,6 +242,7 @@ export function RequirementDetail({
             detail={detail}
             requirement={requirement}
             fileLeads={fileLeads}
+            onBehalfOf={decides[0]?.onBehalfOf}
             onDecided={announce}
           />
         )
@@ -261,7 +265,12 @@ export function RequirementDetail({
                   .map((n) => n.trigger)}
               >
                 {reconfirmable.has(decision.id) && (
-                  <ReconfirmButton detail={detail} decisionId={decision.id} onDone={announce} />
+                  <ReconfirmButton
+                    detail={detail}
+                    decisionId={decision.id}
+                    onBehalfOf={reconfirmable.get(decision.id)}
+                    onDone={announce}
+                  />
                 )}
               </DecisionRecord>
             ))}

@@ -12,13 +12,22 @@ import {
 } from "drizzle-orm/pg-core";
 import { attributes } from "./attributes.ts";
 import { caseHistory, cases } from "./cases.ts";
-import { createdAt, emptyUuidArray, id, timestamptz, updatedAt } from "./columns.ts";
+import {
+  createdAt,
+  emptyUuidArray,
+  id,
+  nonEmptySubsetOf,
+  timestamptz,
+  updatedAt,
+} from "./columns.ts";
 import { documentVersions } from "./documents.ts";
 import { formResponses } from "./forms.ts";
 import { records } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 export const requirementKinds = ["review", "approval", "submission", "acknowledgement"] as const;
+/** The kinds a delegation may name (2): an acknowledgement is personal and never delegated. */
+export const delegableKinds = ["review", "approval", "submission"] as const;
 export const enforcements = ["mandatory", "standard", "strict"] as const;
 export const requirementStatuses = [
   "not_applicable",
@@ -292,6 +301,45 @@ export const attributeValues = pgTable(
       c.index(t.recordId),
       c.index(t.caseId),
       c.index(t.historyId),
+    ];
+  },
+);
+
+/**
+ * A delegation (2; docs/case-model.md, Authority): in one Project, `from` lets `to` decide
+ * Requirements of `requirement_kinds` on their behalf from `starts_at` until `ends_at`, at most five
+ * years on. A soft write, insert-only but for `revoked_at`, set once from null; the engine decides
+ * by `now` which hold, so nothing else changes. An acknowledgement is personal and never delegated.
+ */
+export const delegations = pgTable(
+  "delegations",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    fromActorId: uuid("from_actor_id").notNull(),
+    toActorId: uuid("to_actor_id").notNull(),
+    requirementKinds: text("requirement_kinds").array().notNull(),
+    startsAt: timestamptz("starts_at").notNull(),
+    endsAt: timestamptz("ends_at").notNull(),
+    revokedAt: timestamptz("revoked_at"),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("delegations", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.fromActorId),
+      c.actor(t.toActorId),
+      c.check("requirement_kinds", nonEmptySubsetOf(t.requirementKinds, delegableKinds)),
+      c.check(
+        "period",
+        sql`${t.endsAt} > ${t.startsAt} and ${t.endsAt} <= ${t.startsAt} + interval '5 years'`,
+      ),
+      c.check("actors", sql`${t.fromActorId} <> ${t.toActorId}`),
+      c.index(t.projectId),
+      c.index(t.toActorId, t.projectId),
     ];
   },
 );

@@ -482,6 +482,20 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await admin().state("DELETE FROM actor_grants WHERE id = $1", [id])).toBe(DENIED);
   });
 
+  it("revokes a delegation once and changes nothing else", async () => {
+    const set = admin().updater("delegations", project().delegationId);
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+    expect(await set("revoked_at = created_at - interval '1 second'")).toBe(REFUSED);
+    expect(await set("ends_at = now()")).toBe(DENIED);
+    expect(await set("to_actor_id = from_actor_id")).toBe(DENIED);
+    expect(await set("revoked_at = now()")).toBeNull();
+    expect(await set("revoked_at = now()")).toBe(REFUSED);
+    expect(await set("revoked_at = NULL")).toBe(REFUSED);
+    expect(
+      await admin().state("DELETE FROM delegations WHERE id = $1", [project().delegationId]),
+    ).toBe(DENIED);
+  });
+
   it("moves a read marker forward only", async () => {
     const marker = fx.rows.find(
       (r) => r.table === "case_reads" && r.values.actor_id === fx.A.adminActorId,

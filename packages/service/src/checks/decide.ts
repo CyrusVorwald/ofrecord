@@ -176,7 +176,7 @@ async function toRun(
   ctx: OperationContext,
   p: { project_id: string; case_id: string; requirement_id: string },
 ) {
-  const loaded = await loadCase(ctx.tx, { caseId: p.case_id, projectId: p.project_id });
+  const loaded = await loadCase(ctx, { caseId: p.case_id, projectId: p.project_id });
   const deciding = await decidingRequirementIds(ctx, loaded.definition);
   const checker = await one<ActingActor>(
     ctx.tx,

@@ -26,7 +26,7 @@ export function mayRun(session: Session, operation: OperationName, projectId?: s
 }
 
 /** The permissions the reader holds across the Organization and, when one is named, in the Project. */
-const heldIn = ({ permissions: { organization, projects } }: Session, projectId?: string) =>
+export const heldIn = ({ permissions: { organization, projects } }: Session, projectId?: string) =>
   new Set([...organization, ...((projectId && projects[projectId]) || [])]);
 
 /** Whether the reader may start a case in the Project, which none does once it is archived. */
@@ -54,6 +54,14 @@ export const administers = (session: Session): boolean =>
   session.permissions.organization.some((p) => administering.includes(p)) ||
   mayGrant(session) ||
   holdsAnywhere(session, "project.definitions.manage");
+
+/** Whether the reader may delegate their decisions somewhere, and so sees Delegations in the settings (2). */
+export const mayDelegate = (session: Session): boolean =>
+  holdsAnywhere(session, "project.assignments.complete");
+
+/** Whether the reader sees the settings: they administer something, or may delegate (2). */
+export const seesSettings = (session: Session): boolean =>
+  administers(session) || mayDelegate(session);
 
 /**
  * Whether the reader configures the Project in the settings: renames it, enables a template in it,

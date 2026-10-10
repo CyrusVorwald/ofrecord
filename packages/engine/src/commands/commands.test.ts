@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeRequirement } from "../definition.ts";
 import { definitionSentences } from "../definition-sentences.ts";
 import { consequence, difference } from "../difference.ts";
+import { delegationStanding } from "../evaluate/delegations.ts";
 import { asks, evaluate } from "../evaluate/index.ts";
 import { check, checkActor, withChecks } from "../fixtures/checks.ts";
 import {
@@ -27,7 +28,7 @@ import {
   reassignment,
 } from "../fixtures/state.ts";
 import { closedReason, reassignedRequirements } from "../projections.ts";
-import type { Actor, CaseState } from "../state.ts";
+import type { Actor, CaseState, Delegation } from "../state.ts";
 import type { Command } from "./context.ts";
 import { tightened } from "./lifecycle.ts";
 import { type CommandInput, historyCommand, preview, run, startCase } from "./run.ts";
@@ -147,6 +148,11 @@ describe("decide", () => {
     expect(refused(noPolicy, decideOn("budget", "Approve"), actors.sam).message).toBe(
       "No version of Procurement policy is in force today, so Budget review cannot be decided yet.",
     );
+    expect(evaluate(noPolicy, now, actors.sam).actions).toEqual([
+      { command: "add-evidence" },
+      { command: "set-fact" },
+      { command: "claim-assignment", requirementId: "budget", authority: "eligibility" },
+    ]);
     expect(refused(caseWith(), decideOn("documents", "Submit"), actors.ana).message).toBe(
       "Quote and justification is not ready for Submit. The quote is missing. The justification is missing.",
     );
@@ -2618,6 +2624,250 @@ describe("claim", () => {
       eligibility: { ...caseWith().eligibility, budget: ["sam", "ana"] },
     });
     expect(refused(s, take, actors.ana).code).toBe("reassign-barred");
+  });
+});
+
+describe("delegation", () => {
+  // It holds through 9 May 2026, ending at the next midnight.
+  const until = new Date("2026-05-10T00:00:00Z");
+  /** Sam Lee, asked on Budget review, delegates reviews to Lee Park, who is not. */
+  const delegated = (patch: Partial<Delegation> = {}, base = submitted()) =>
+    caseWith({
+      ...base,
+      delegations: [
+        { from: "sam", to: "lee", kinds: ["review"], startsAt: at(0), endsAt: until, ...patch },
+      ],
+    });
+  const forSam = decideOn("budget", "Approve", { onBehalfOf: "sam" });
+  const budget = (e: { requirements: { id: string }[] }) =>
+    e.requirements.find((r) => r.id === "budget") as ReturnType<
+      typeof evaluate
+    >["requirements"][number];
+
+  it("a delegate's decision counts as the delegator's", () => {
+    const s = delegated();
+    const offered = evaluate(s, now, actors.lee, "lee");
+    expect(offered.actions.filter((x) => x.requirementId === "budget")).toEqual([
+      {
+        command: "decide",
+        requirementId: "budget",
+        outcomes: ["Approve", "Return"],
+        authority: "delegation",
+        onBehalfOf: "sam",
+      },
+    ]);
+    expect(budget(offered).whyYouMayAct).toBe("Sam Lee delegated reviews to you until 9 May 2026.");
+    // Lee Park is not asked on Budget review in their own right.
+    expect(refused(s, decideOn("budget", "Approve"), actors.lee).code).toBe("not-eligible");
+    const r = ok(s, forSam, actors.lee);
+    expect(r.decision).toMatchObject({ actorId: "lee", deciderId: "sam", authority: "delegation" });
+    expect(r.entry).toMatchObject({ authority: "delegation", onBehalfOf: "sam" });
+    expect(status(r, "budget")).toBe("satisfied");
+    expect(budget(r.after).satisfiedBy).toMatchObject([{ actorId: "lee", deciderId: "sam" }]);
+    // The delegator keeps their own authority, and deciding for oneself is deciding.
+    expect(
+      evaluate(s, now, actors.sam).actions.some(
+        (x) => x.command === "decide" && x.requirementId === "budget" && !x.onBehalfOf,
+      ),
+    ).toBe(true);
+    const own = ok(s, decideOn("budget", "Approve", { onBehalfOf: "sam" }), actors.sam);
+    expect(own.decision).toMatchObject({ deciderId: "sam", authority: "eligibility" });
+    expect(own.entry.onBehalfOf).toBeUndefined();
+  });
+
+  it("a person holds one place on a requirement, for themselves or for another", () => {
+    // Budget review asks Kim Chen, Sam Lee, and Lee Park; Sam Lee and Kim Chen delegate to Lee Park.
+    const three = (satisfiedBy: Requirement["satisfiedBy"]) =>
+      caseWith({
+        ...submitted(),
+        definition: withRequirement("budget", {
+          satisfiedBy,
+          assignment: { members: ["kim@example.org", "sam@example.org", "lee@example.org"] },
+        }),
+        eligibility: { ...submitted().eligibility, budget: ["kim", "sam", "lee"] },
+        delegations: [
+          { from: "sam", to: "lee", kinds: ["review"], startsAt: at(0), endsAt: until },
+          { from: "kim", to: "lee", kinds: ["review"], startsAt: at(0), endsAt: until },
+        ],
+      });
+    const forKim = decideOn("budget", "Approve", { onBehalfOf: "kim" });
+    const leeTwice = "Lee Park has already decided Budget review.";
+    // atLeast 2: Lee Park decides, then may not decide again for Sam Lee, nor is it offered.
+    const own = ok(three({ atLeast: 2 }), decideOn("budget", "Approve"), actors.lee);
+    expect(status(own, "budget")).toBe("open");
+    expect(refused(own.state, forSam, actors.lee, at(11)).message).toBe(leeTwice);
+    expect(
+      evaluate(own.state, at(11), actors.lee).actions.filter((x) => x.requirementId === "budget"),
+    ).toEqual([]);
+    // atLeast 2: Lee Park decides for Sam Lee, then may not for Kim Chen.
+    const forOne = ok(three({ atLeast: 2 }), forSam, actors.lee);
+    expect(refused(forOne.state, forKim, actors.lee, at(11)).message).toBe(leeTwice);
+    // all: Lee Park decides, then may not for Sam Lee.
+    const all = ok(three({ all: true }), decideOn("budget", "Approve"), actors.lee);
+    expect(refused(all.state, forSam, actors.lee, at(11)).message).toBe(leeTwice);
+    // Sam Lee decided himself, so no one may decide for him again.
+    const sam = ok(three({ atLeast: 2 }), decideOn("budget", "Approve"), actors.sam);
+    expect(refused(sam.state, forSam, actors.lee, at(11)).message).toBe(
+      "Sam Lee has already decided Budget review.",
+    );
+    // Recorded twice by one person, the Decisions count once.
+    const twice = caseWith({
+      ...three({ atLeast: 2 }),
+      decisions: [
+        ...submitted().decisions,
+        decision(5, "budget", "lee"),
+        decision(6, "budget", "sam", { actorId: "lee", authority: "delegation" }),
+      ],
+      lastSequence: 6,
+    });
+    expect(budget(evaluate(twice, now)).status).toBe("open");
+  });
+
+  it("reconfirms on the delegator's behalf", () => {
+    const made = decision(5, "budget", "sam", {
+      actorId: "lee",
+      authority: "delegation",
+      evidenceIds: [quote.id],
+    });
+    const s = delegated(
+      {},
+      caseWith({
+        ...submitted(),
+        evidence: [quote, justification, document(6, "documents", "doc-quote", "v2")],
+        decisions: [...submitted().decisions, made],
+        lastSequence: 6,
+      }),
+    );
+    expect(evaluate(s, now, actors.lee).actions.find((x) => x.command === "reconfirm")).toEqual({
+      command: "reconfirm",
+      requirementId: "budget",
+      decisionId: made.id,
+      authority: "delegation",
+      onBehalfOf: "sam",
+    });
+    const again = ok(
+      s,
+      {
+        command: "reconfirm",
+        decisionId: id("d"),
+        reconfirmsDecisionId: made.id,
+        onBehalfOf: "sam",
+      },
+      actors.lee,
+    );
+    expect(again.decision).toMatchObject({ deciderId: "sam", authority: "delegation" });
+    expect(again.entry).toMatchObject({ authority: "delegation", onBehalfOf: "sam" });
+    expect(status(again, "budget")).toBe("satisfied");
+  });
+
+  it("separation of duties bars a delegate who submitted", () => {
+    // Kim Chen, asked on Approval, delegates approvals to Ana Ruiz, who submitted.
+    const toAna = delegated({ from: "kim", to: "ana", kinds: ["approval"] }, reviewed());
+    const forKim = decideOn("approval", "Approve", { onBehalfOf: "kim" });
+    expect(refused(toAna, forKim, actors.ana).message).toBe(
+      "Ana Ruiz cannot decide Approval because they decided Quote and justification.",
+    );
+    expect(evaluate(toAna, now, actors.ana).actions.some((x) => x.onBehalfOf)).toBe(false);
+    // Either Actor barred bars it: Ana Ruiz delegates approvals to Kim Chen.
+    const toKim = delegated({ from: "ana", to: "kim", kinds: ["approval"] }, reviewed());
+    expect(
+      refused(toKim, decideOn("approval", "Approve", { onBehalfOf: "ana" }), actors.kim).message,
+    ).toBe("Ana Ruiz cannot decide Approval because they decided Quote and justification.");
+    // A delegate who submitted on another's behalf is barred, and so is the Actor acted for.
+    const open = caseWith({ evidence: [quote, justification], lastSequence: 3 });
+    const submits = delegated({ from: "ana", to: "kim", kinds: ["submission"] }, open);
+    const onBehalf = ok(
+      submits,
+      decideOn("documents", "Submit", { onBehalfOf: "ana" }),
+      actors.kim,
+    );
+    expect(onBehalf.decision).toMatchObject({ actorId: "kim", deciderId: "ana" });
+    expect(
+      refused(onBehalf.state, decideOn("approval", "Approve"), actors.kim, at(11)).message,
+    ).toBe("Kim Chen cannot decide Approval because they decided Quote and justification.");
+    expect(refused(onBehalf.state, decideOn("approval", "Approve"), actors.ana, at(11)).code).toBe(
+      "separation-of-duties",
+    );
+  });
+
+  it("an expired or revoked delegation is refused", () => {
+    const refusal = "Lee Park holds no delegation from Sam Lee for Budget review.";
+    const cases = [
+      delegated({ endsAt: at(10) }),
+      delegated({ revokedAt: at(9) }),
+      delegated({ startsAt: at(11) }),
+      delegated({ kinds: ["approval"] }),
+      delegated({ to: "ana" }),
+    ];
+    for (const s of cases) {
+      expect(refused(s, forSam, actors.lee).message).toBe(refusal);
+      expect(evaluate(s, now, actors.lee).actions.some((x) => x.onBehalfOf)).toBe(false);
+    }
+    // A revocation recorded later does not hold yet.
+    ok(delegated({ revokedAt: at(11) }), forSam, actors.lee);
+  });
+
+  it("a delegation holds from its start until its end, for the delegator it names", () => {
+    const held = (patch: Partial<Delegation>) =>
+      ({ ...delegated().delegations?.[0], ...patch }) as Delegation;
+    expect(delegationStanding(held({ startsAt: now }), now)).toBe("in_force");
+    expect(delegationStanding(held({ revokedAt: now }), now)).toBe("revoked");
+    expect(delegationStanding(held({ endsAt: now }), now)).toBe("ended");
+    // A delegation from someone else does not cover the delegator named.
+    const fromKim = caseWith({
+      ...reviewed(),
+      eligibility: { ...caseWith().eligibility, approval: ["kim", "ana", "sam"] },
+      delegations: [held({ from: "kim", kinds: ["approval"] })],
+    });
+    expect(
+      refused(fromKim, decideOn("approval", "Approve", { onBehalfOf: "sam" }), actors.lee).code,
+    ).toBe("no-delegation");
+  });
+
+  it("a delegate reads the delegation they may act under, or their own reason when asked", () => {
+    // Ana Ruiz, who submitted, and Kim Chen both delegate approvals to Lee Park: only Kim Chen's holds.
+    const both = caseWith({
+      ...reviewed(),
+      delegations: [
+        { from: "ana", to: "lee", kinds: ["approval"], startsAt: at(0), endsAt: until },
+        { from: "kim", to: "lee", kinds: ["approval"], startsAt: at(0), endsAt: until },
+      ],
+    });
+    const approval = evaluate(both, now, actors.lee, "lee").requirements.find(
+      (r) => r.id === "approval",
+    );
+    expect(approval?.whyYouMayAct).toBe("Kim Chen delegated approvals to you until 9 May 2026.");
+    const asked = delegated(
+      {},
+      caseWith({
+        ...submitted(),
+        eligibility: { ...caseWith().eligibility, legal: ["lee", "sam"] },
+      }),
+    );
+    expect(
+      evaluate(asked, now, actors.lee, "lee").requirements.find((r) => r.id === "legal")
+        ?.whyYouMayAct,
+    ).toBe("You hold the Legal role.");
+  });
+
+  it("an as-of read after the revocation shows the decision made under it", () => {
+    const decided = ok(delegated(), forSam, actors.lee);
+    const revoked = {
+      ...decided.state,
+      delegations: [{ ...decided.state.delegations?.[0], revokedAt: at(11) } as Delegation],
+    };
+    const later = evaluate(revoked, at(12), actors.lee, "lee");
+    expect(budget(later).status).toBe("satisfied");
+    expect(budget(later).satisfiedBy).toMatchObject([{ actorId: "lee", deciderId: "sam" }]);
+    expect(budget(later).explanation).toBe("You on behalf of Sam Lee chose Approve on 1 May 2026.");
+    expect(later.actions.some((x) => x.onBehalfOf)).toBe(false);
+    // As of before the decision, the delegation held and Lee Park could decide.
+    const before = evaluate(
+      { ...revoked, decisions: revoked.decisions.slice(0, -1) },
+      now,
+      actors.lee,
+    );
+    expect(before.actions.some((x) => x.onBehalfOf === "sam")).toBe(true);
   });
 });
 

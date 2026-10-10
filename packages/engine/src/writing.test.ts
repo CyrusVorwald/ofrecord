@@ -27,6 +27,7 @@ import { emptyEvaluation, preview, run } from "./commands/run.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
 import { consequence, difference } from "./difference.ts";
+import { delegationSentence } from "./evaluate/delegations.ts";
 import { decisionSentence, dueText, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
 import { findings } from "./findings.ts";
@@ -71,7 +72,7 @@ import {
   askText,
   returnedLead,
 } from "./return-ask-sentences.ts";
-import type { CaseState, Fact } from "./state.ts";
+import type { CaseState, Delegation, Fact } from "./state.ts";
 import { capitalize } from "./text.ts";
 import { verify } from "./verify.ts";
 import { unavailableSentence } from "./verify-checks.ts";
@@ -654,6 +655,8 @@ describe("how the engine writes", () => {
       refusals.notEligible(name.actor, `add evidence toward ${r}`),
       refusals.noDecidingCheck(name.actor, r),
       refusals.separationOfDuties(name.actor, name.other, r),
+      refusals.noDelegation(name.actor, name.other, r),
+      refusals.alreadyDecided(name.actor, r),
       refusals.unknownRequirement(),
       refusals.typeNotNeeded(r, "Budget"),
       refusals.typeNotNeeded(r, undefined),
@@ -734,6 +737,8 @@ describe("how the engine writes", () => {
         "separation-of-duties",
         `${name.actor} cannot decide ${r} because they decided ${name.other}.`,
       ],
+      ["no-delegation", `${name.actor} holds no delegation from ${name.other} for ${r}.`],
+      ["already-decided", `${name.actor} has already decided ${r}.`],
       ["unknown-requirement", "That requirement is not on this case."],
       ["type-not-needed", `${r} asks for no budget.`],
       ["type-not-needed", `${r} asks for no document of that kind.`],
@@ -2113,6 +2118,112 @@ describe("how the engine writes", () => {
       `${name.actor} overrode the veto on ${name.requirement}: Covered by the agreement.`,
     ]);
     expectWritten(sentences, [...sampleNames, ...definitionNames(vetoes), "Procurement policy"]);
+  });
+  it("writes the sentences of delegation by the rules", () => {
+    const sampleActors = { ...names, actors: { ...names.actors, sam: name.actor } };
+    const d: Delegation = {
+      from: "sam",
+      to: "lee",
+      kinds: ["review", "approval"],
+      startsAt: at(0),
+      endsAt: new Date("2026-05-10T00:00:00Z"),
+    };
+    const s = caseWith({
+      names: sampleActors,
+      evidence: [
+        document(2, "documents", "doc-quote", "v1"),
+        document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+      ],
+      decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+      delegations: [d],
+      lastSequence: 3,
+    });
+    const offered = evaluate(s, at(4), actors.lee, "lee");
+    const decided = run(
+      s,
+      {
+        command: "decide",
+        requirementId: "budget",
+        decisionId: "d-sam",
+        outcome: "Approve",
+        onBehalfOf: "sam",
+      },
+      actors.lee,
+      at(4),
+    );
+    if (!decided.ok) throw new Error(decided.refusal.message);
+    const refused = run(
+      { ...s, delegations: [] },
+      {
+        command: "decide",
+        requirementId: "budget",
+        decisionId: "d-no",
+        outcome: "Approve",
+        onBehalfOf: "sam",
+      },
+      actors.lee,
+      at(4),
+    );
+    const actorsNamed = sampleActors.actors;
+    const sentences = [
+      offered.requirements.find((x) => x.id === "budget")?.whyYouMayAct as string,
+      refused.ok ? "" : refused.refusal.message,
+      decided.after.requirements.find((x) => x.id === "budget")?.explanation as string,
+      delegationSentence(d, actorsNamed, at(4)),
+      delegationSentence({ ...d, by: "sam" }, actorsNamed, at(4), "sam"),
+      delegationSentence({ ...d, by: "kim" }, actorsNamed, at(4)),
+      delegationSentence({ ...d, startsAt: new Date("2026-05-03T00:00:00Z") }, actorsNamed, at(4)),
+      delegationSentence(d, actorsNamed, new Date("2026-05-11T00:00:00Z"), "lee"),
+      delegationSentence(
+        { ...d, revokedAt: new Date("2026-05-05T00:00:00Z") },
+        actorsNamed,
+        new Date("2026-05-06T00:00:00Z"),
+        "sam",
+      ),
+      historySentence(
+        {
+          command: "decide",
+          process_version_id: "pv1",
+          requirement_id: "budget",
+          decision_id: "d-sam",
+          attribute_value_id: null,
+          actor_id: "lee",
+          authority: "delegation",
+          on_behalf_of_actor_id: "sam",
+          channel: "web",
+          reason: null,
+          milestones_before: [],
+          milestones_after: [],
+          open_requirements_after: [],
+          milestone_names_after: [],
+          evidence_ids: [],
+          detail: { changes: [] },
+        },
+        {
+          actors: actorsNamed,
+          requirements: { budget: name.requirement },
+          milestones: {},
+          attributes: {},
+          outcomes: { "d-sam": name.outcome },
+          evidence: {},
+          values: {},
+          processVersions: {},
+        },
+      ),
+    ];
+    expect(sentences).toEqual([
+      `${name.actor} delegated reviews to you until 9 May 2026.`,
+      `Lee Park holds no delegation from ${name.actor} for Budget review.`,
+      `Lee Park on behalf of ${name.actor} chose Approve on 1 May 2026.`,
+      `${name.actor} delegated reviews and approvals to Lee Park until 9 May 2026.`,
+      "You delegated reviews and approvals to Lee Park until 9 May 2026.",
+      `${name.actor}'s reviews and approvals were delegated to Lee Park by Kim Chen until 9 May 2026.`,
+      `${name.actor} delegated reviews and approvals to Lee Park from 3 May 2026 until 9 May 2026.`,
+      `${name.actor}'s delegation of reviews and approvals to you ended on 9 May 2026.`,
+      "Your delegation of reviews and approvals to Lee Park was revoked on 5 May 2026.",
+      `Lee Park on behalf of ${name.actor} chose ${name.outcome} on ${name.requirement}.`,
+    ]);
+    expectWritten(sentences, [...sampleNames, "Budget review", "Lee Park", "Kim Chen", "Approve"]);
   });
 });
 

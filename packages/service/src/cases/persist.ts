@@ -260,7 +260,7 @@ async function insertHistory(
           check_run_ids, check_overrides, subject_actor_id, created_by_actor_id)
         VALUES (${w.historyId}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${input.processVersionId}, ${sequence}, ${input.command},
           ${w.rowIdOf(entry.requirementId)}, ${input.attributeValueId ?? null},
-          ${w.scope.actorId}, ${entry.authority}, NULL, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
+          ${w.scope.actorId}, ${entry.authority}, ${entry.onBehalfOf ?? null}, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
           ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
           ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)},
