@@ -161,3 +161,65 @@ describe("moving through a list by keyboard", () => {
     expect(a.click).toHaveBeenCalledOnce();
   });
 });
+
+describe("selecting rows beside the cursor", () => {
+  function selectable(ids: string[], test?: (id: string) => boolean) {
+    const hook = renderHook(
+      ({ ids }: Props) => useListNavigation(ids, undefined, false, { selectable: test ?? true }),
+      { ids } as Props,
+    );
+    const shift = (id: string, key: string) => {
+      const self = {};
+      const event = {
+        key,
+        shiftKey: true,
+        target: self,
+        currentTarget: self,
+        preventDefault: vi.fn(),
+      };
+      act(() => hook.result.current.itemProps(id).onKeyDown(event as never));
+    };
+    const picked = () => [...hook.result.current.selection.ids].sort();
+    return { ...hook, shift, picked };
+  }
+
+  it("extends from the cursor's row with Shift and an arrow or J, and shrinks back with K", () => {
+    const { shift, picked } = selectable(["a", "b", "c", "d"]);
+    shift("a", "ArrowDown");
+    expect(picked()).toEqual(["a", "b"]);
+    shift("b", "J");
+    expect(picked()).toEqual(["a", "b", "c"]);
+    shift("c", "K");
+    expect(picked()).toEqual(["a", "b"]);
+  });
+
+  it("toggles, selects every row, and lets go of a row that leaves the list", () => {
+    const { result, picked, rerender } = selectable(["a", "b", "c"]);
+    act(() => result.current.selection.toggle("b"));
+    expect(picked()).toEqual(["b"]);
+    act(() => result.current.selection.all());
+    expect(picked()).toEqual(["a", "b", "c"]);
+    rerender({ ids: ["a", "c"] });
+    expect(picked()).toEqual(["a", "c"]);
+    act(() => result.current.selection.clear());
+    expect(picked()).toEqual([]);
+  });
+
+  it("selects only the rows its test passes", () => {
+    const { result, picked } = selectable(
+      ["a", "b", "comments-c"],
+      (id) => !id.startsWith("comments"),
+    );
+    act(() => result.current.selection.all());
+    expect(picked()).toEqual(["a", "b"]);
+    act(() => result.current.selection.toggle("comments-c"));
+    expect(picked()).toEqual(["a", "b"]);
+  });
+
+  it("moves without selecting where rows may not be selected", () => {
+    const { result, shift, picked } = selectable(["a", "b"], () => false);
+    shift("a", "ArrowDown");
+    expect(picked()).toEqual([]);
+    expect(result.current.active).toBe("b");
+  });
+});

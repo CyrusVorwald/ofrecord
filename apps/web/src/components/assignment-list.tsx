@@ -9,9 +9,10 @@ import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { ErrorMessage } from "@/components/error-message";
 import { DueCell, groupRuns, ListGroup, RowAge, rowLine, UnreadMark } from "@/components/list-rows";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
+import { RowCheckbox, selectAction } from "@/components/selection/row-checkbox";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { Overdue } from "@/components/status";
-import { useListNavigation } from "@/hooks/use-list-navigation";
+import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import { type Action, inGroup, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
@@ -23,6 +24,7 @@ import { useSnooze } from "@/lib/snooze";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
 import { nextAfter, selectionOf, type WorkSearch } from "@/lib/work";
 import { SnoozeMenu, snoozeAction, snoozeKeys } from "./work/snooze-menu";
+import { WorkSelection } from "./work/work-selection";
 
 type Deadline = "overdue" | "soon" | "later";
 const deadlineNames: Record<Deadline, string> = {
@@ -100,11 +102,22 @@ export function AssignmentList({
   useEffect(() => {
     moveTo.current = selection?.onMove;
   });
-  const { itemProps, focusFirstLoaded } = useListNavigation(
+  // Only the assignments may be selected, to act on together; a case under Comments may not.
+  const assignments = useMemo(() => new Set(shown.map((row) => row.id)), [shown]);
+  const {
+    itemProps,
+    focusFirstLoaded,
+    selection: picked,
+  } = useListNavigation(
     [...shown.map((row) => row.id), ...(comments?.rows.map((row) => row.case_id) ?? [])],
     selection?.onOpen,
     more?.isFetchingNextPage || comments?.more?.isFetchingNextPage,
-    { primary: true, onMove: selection?.onMove, at: selection?.selected },
+    {
+      primary: true,
+      onMove: selection?.onMove,
+      at: selection?.selected,
+      selectable: (id) => assignments.has(id),
+    },
   );
   const openCase = async (row: AssignmentListItem) => {
     await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
@@ -172,7 +185,7 @@ export function AssignmentList({
     ),
   );
   const router = useRouter();
-  /** What a row's menu offers: open it, its case, its decision, and its link. */
+  /** What a row's menu offers: open it, its case, its decision, select it, and its link. */
   const rowActions = (row: AssignmentListItem): Action[] => [
     {
       id: "open",
@@ -202,6 +215,7 @@ export function AssignmentList({
       element: () => document.getElementById(workRowId(row.id)),
       run: () => (selection ? selection.onOpen(row.id) : openCase(row).then(focusDecision)),
     },
+    selectAction(row.id, picked),
     copyLinkAction(
       router.buildLocation(caseTarget(projects, row, { requirement: row.requirement_id })).href,
     ),
@@ -225,6 +239,7 @@ export function AssignmentList({
                   row={row}
                   actions={rowActions(row)}
                   link={{ ...target(row), ...itemProps(row.id) }}
+                  picked={picked}
                   unread={unreadOn.has(row.id) ? row.unread_comments : 0}
                   project={projectName(projects, row)}
                   onClaimed={(result) => {
@@ -252,6 +267,13 @@ export function AssignmentList({
       {comments && (
         <UnreadCases {...comments} projects={projects} item={itemProps} onMore={focusFirstLoaded} />
       )}
+      <WorkSelection
+        rows={shown}
+        selection={picked}
+        hrefOf={(row) =>
+          router.buildLocation(caseTarget(projects, row, { requirement: row.requirement_id })).href
+        }
+      />
     </>
   );
 }
@@ -373,6 +395,9 @@ const cells = {
   fact: "w-28 shrink-0 truncate text-right text-muted-foreground tabular-nums max-md:hidden @max-3xl:hidden",
   due: "w-24 max-md:order-3 max-md:w-auto max-md:empty:hidden",
   age: "w-8 text-right max-md:order-4 max-md:w-auto",
+  /** From 768 px, the unread mark hides where the row's checkbox shows over it. */
+  marksGiveWay:
+    "md:group-hover/row:invisible md:group-focus-within/row:invisible md:group-data-active/row:invisible md:group-has-data-selecting/row:invisible",
   /** From 768 px, the age hides where the row's trailing control shows over it. */
   agesGiveWay:
     "md:*:group-hover/row:invisible md:*:group-focus-within/row:invisible md:*:group-data-active/row:invisible",
@@ -385,6 +410,12 @@ const cells = {
  */
 const trailingControl =
   "flex shrink-0 items-center justify-center max-md:size-11 md:absolute md:inset-y-0 md:right-4 md:opacity-0 md:group-hover/row:opacity-100 md:group-focus-within/row:opacity-100 md:group-data-active/row:opacity-100 md:has-aria-expanded:opacity-100";
+
+/**
+ * The checkbox: from 768 px over the unread mark's column, after the row's 1 rem padding; on a
+ * phone, a 44 px column before the owner's.
+ */
+const checkControl = "max-md:order-first md:absolute md:inset-y-0 md:left-4 md:w-8";
 
 /**
  * The owner's control: from 768 px over the owner's room, after the mark's column and the row's
@@ -404,6 +435,7 @@ function AssignmentRow({
   row,
   actions,
   link,
+  picked,
   unread,
   project,
   onClaimed,
@@ -414,6 +446,7 @@ function AssignmentRow({
   row: AssignmentListItem;
   actions: Action[];
   link: RowLink;
+  picked: RowSelection;
   unread: number;
   project: string | undefined;
   onClaimed: (result: CaseDetail) => void;
@@ -485,6 +518,16 @@ function AssignmentRow({
         />
       }
       age={<RowAge at={row.since} label="Waiting since" className={cells.age} />}
+      check={
+        <RowCheckbox
+          label={`Select Case ${row.case_number}, ${row.requirement_name}`}
+          checked={picked.ids.has(row.id)}
+          selecting={picked.ids.size > 0}
+          tabIndex={link.tabIndex}
+          onToggle={(range) => picked.toggle(row.id, range)}
+          className={checkControl}
+        />
+      }
       owner={
         owner && (
           <OwnerSlot
@@ -533,6 +576,7 @@ function WorkRow({
   fact,
   due,
   age,
+  check,
   owner,
   trailing,
   problem,
@@ -550,6 +594,8 @@ function WorkRow({
   fact?: ReactNode;
   due: ReactNode;
   age: ReactNode;
+  /** The row's checkbox, over its unread mark from 768 px, which gives way to it. */
+  check?: ReactNode;
   owner?: ReactNode;
   /** A control over the row's right end from 768 px, where the age gives way to it while the row is current, hovered, or holds focus; after the row on a phone. */
   trailing?: ReactNode;
@@ -574,7 +620,7 @@ function WorkRow({
           "@container min-w-0 flex-1 flex-wrap gap-y-0.5 group-hover/row:bg-muted/50 max-md:gap-x-2 max-md:pl-1 md:flex-nowrap",
         )}
       >
-        <UnreadMark count={unread} className={cells.mark} />
+        <UnreadMark count={unread} className={cn(cells.mark, check && cells.marksGiveWay)} />
         <span aria-hidden className={cells.owner} />
         <span className={cells.number}>
           Case {number}
@@ -595,6 +641,7 @@ function WorkRow({
         {/* On a phone, the end of the first line. */}
         <span aria-hidden className="order-4 basis-full md:hidden" />
       </Link>
+      {check}
       {owner ? (
         <div className={ownerControl}>{owner}</div>
       ) : (

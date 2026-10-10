@@ -289,9 +289,9 @@ export function resolve(
 
 /**
  * The layers Escape closes, the topmost first: a menu and a dialog close themselves; then the
- * document open, the row chosen beside My work's list, and the requirement open.
+ * document open, the rows selected, the row chosen beside My work's list, and the requirement open.
  */
-export const ESCAPE_RANK = { document: 3, selection: 2, requirement: 1 } as const;
+export const ESCAPE_RANK = { document: 4, selected: 3, chosen: 2, requirement: 1 } as const;
 
 let pending: Pending | undefined;
 

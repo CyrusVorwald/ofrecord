@@ -96,7 +96,7 @@ export function WorkView({
             id: "clear-choice",
             label: "Let the row chosen go",
             key: bind("Escape"),
-            rank: ESCAPE_RANK.selection,
+            rank: ESCAPE_RANK.chosen,
             scope: "page",
             kind: "focus",
             run: async () => {

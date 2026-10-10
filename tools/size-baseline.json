@@ -44,8 +44,8 @@
       "reason": "shadcn's toast on Base UI, as shipped, and the loading bar: undo in a toast and Linear's delayed loader (ADR 0012)"
     },
     "@ofrecord/web": {
-      "lines": 23680,
-      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
+      "lines": 25374,
+      "reason": "Wave 2 A4: selecting rows and acting on them together, the selection bar, bulk snooze and claim with one undo, and the bulk decide panel that writes N confirmed decisions"
     },
     "tools": {
       "lines": 1086,

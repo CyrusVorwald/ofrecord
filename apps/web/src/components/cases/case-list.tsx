@@ -10,12 +10,14 @@ import { focusDecision } from "@/components/case/decision-panel";
 import { requirementSearch } from "@/components/case/requirement-detail";
 import { groupRuns, ListGroup } from "@/components/list-rows";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
+import { RowCheckbox, selectAction } from "@/components/selection/row-checkbox";
 import { type Pages, ShowMore } from "@/components/show-more";
-import { useListNavigation } from "@/hooks/use-list-navigation";
+import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import type { Action } from "@/lib/actions";
 import type { Output } from "@/lib/api";
 import { CaseRow } from "./case-row";
+import { CaseSelection } from "./case-selection";
 
 type GroupTotals = NonNullable<Output<"list-cases">["group_totals"]>;
 
@@ -27,13 +29,14 @@ const groupKeys = {
 
 /**
  * What a case's row menu offers: open it, decide on each requirement waiting on the reader, which
- * opens it with focus on the decision, and copy its link.
+ * opens it with focus on the decision, select it, and copy its link.
  */
 function caseActions(
   row: CaseListItem,
   href: string,
   projectSlug: string,
   navigate: UseNavigateResult<string>,
+  picked: RowSelection,
 ): Action[] {
   return [
     {
@@ -61,6 +64,7 @@ function caseActions(
           },
         }),
       ),
+    selectAction(row.id, picked),
     copyLinkAction(href),
   ];
 }
@@ -95,11 +99,18 @@ export function CaseList({
     pending,
     memory: `cases@${entry}`,
   });
-  const { itemProps, focusFirstLoaded } = useListNavigation(
+  const {
+    itemProps,
+    focusFirstLoaded,
+    selection: picked,
+  } = useListNavigation(
     shown.map((row) => row.id),
     undefined,
     more?.isFetchingNextPage,
-    { primary: true },
+    {
+      primary: true,
+      selectable: true,
+    },
   );
   const showProcess = group !== "process" && new Set(rows.map((row) => row.process_id)).size > 1;
   const router = useRouter();
@@ -125,14 +136,23 @@ export function CaseList({
               <RowMenu
                 key={row.id}
                 label={`Case ${row.number}`}
-                actions={caseActions(row, hrefOf(row), projectSlug, navigate)}
-                render={<li />}
+                actions={caseActions(row, hrefOf(row), projectSlug, navigate, picked)}
+                render={<li className="group/row relative flex items-stretch" />}
               >
                 <CaseRow
                   row={row}
                   projectSlug={projectSlug}
                   showProcess={showProcess}
+                  selectable
                   {...itemProps(row.id)}
+                />
+                <RowCheckbox
+                  label={`Select Case ${row.number}`}
+                  checked={picked.ids.has(row.id)}
+                  selecting={picked.ids.size > 0}
+                  tabIndex={itemProps(row.id).tabIndex}
+                  onToggle={(range) => picked.toggle(row.id, range)}
+                  className="max-md:order-first md:absolute md:inset-y-0 md:left-1 md:z-10 md:w-6"
                 />
               </RowMenu>
             ))}
@@ -140,6 +160,7 @@ export function CaseList({
         );
       })}
       <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
+      <CaseSelection rows={shown} selection={picked} hrefOf={hrefOf} />
     </>
   );
 }

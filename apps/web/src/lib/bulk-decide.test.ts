@@ -1,0 +1,125 @@
+import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
+import { describe, expect, it } from "vitest";
+import { requirement, storyCase } from "../testing/stories";
+import { type BulkRow, commonOutcomes, decidedSentence, judge, needsReason } from "./bulk-decide";
+
+const row = (fields: Partial<BulkRow> = {}): BulkRow => ({
+  id: "row-12",
+  projectId: "p",
+  caseId: "c",
+  caseNumber: 12,
+  title: "Laptops",
+  requirementId: "budget",
+  requirementName: "Budget review",
+  onBehalfOf: null,
+  fact: undefined,
+  ...fields,
+});
+const nameOf = () => "Sam Lee";
+type Outcomes = RequirementEvaluation["outcomes"];
+const approveReturnReject: Outcomes = [
+  { name: "Approve", effect: "satisfies", rationaleRequired: false },
+  { name: "Return", effect: "returns", rationaleRequired: true },
+  { name: "Reject", effect: "rejects", rationaleRequired: true },
+];
+
+/** The story case with its budget review offering `outcomes`, the reader's own unless `onBehalfOf`. */
+function caseWith(outcomes: Outcomes = approveReturnReject, onBehalfOf?: string): CaseDetail {
+  const names = outcomes.map((o) => o.name);
+  return storyCase({
+    evaluation: {
+      requirements: [requirement({ id: "budget", name: "Budget review", outcomes })],
+      actions: [
+        {
+          command: "decide",
+          requirementId: "budget",
+          outcomes: names,
+          ...(onBehalfOf ? { onBehalfOf } : {}),
+        },
+      ],
+    },
+  });
+}
+
+describe("which rows the bulk decide panel takes", () => {
+  it("takes the reader's own decision with its Outcomes", () => {
+    const judged = judge(row(), caseWith(), nameOf);
+    expect(judged).toMatchObject({ ok: true });
+    expect(judged?.ok && judged.outcomes.map((o) => o.name)).toEqual([
+      "Approve",
+      "Return",
+      "Reject",
+    ]);
+  });
+
+  it("waits for the case to be read", () => {
+    expect(judge(row(), undefined, nameOf)).toBeUndefined();
+  });
+
+  it("leaves out a delegator's row and one that may be vetoed, each with why", () => {
+    expect(judge(row({ onBehalfOf: "sam" }), caseWith(), nameOf)).toEqual({
+      ok: false,
+      reason: "Case 12 is for Sam Lee. Decide for them one case at a time.",
+    });
+    expect(judge(row(), caseWith(approveReturnReject, "sam"), nameOf)).toMatchObject({
+      ok: false,
+      reason: "Case 12 is for Sam Lee. Decide for them one case at a time.",
+    });
+    const veto: Outcomes = [
+      ...approveReturnReject,
+      { name: "Veto", effect: "vetoes" as const, rationaleRequired: true },
+    ];
+    expect(judge(row(), caseWith(veto), nameOf)).toEqual({
+      ok: false,
+      reason: "Case 12 may be vetoed. Decide on it on its own.",
+    });
+  });
+
+  it("leaves out a case that waits on the reader for several decisions, or no longer waits", () => {
+    expect(judge(row({ requirementId: undefined }), undefined, nameOf)).toMatchObject({
+      ok: false,
+    });
+    const decided = storyCase({ evaluation: { actions: [] } });
+    expect(judge(row(), decided, nameOf)).toEqual({
+      ok: false,
+      reason: "Case 12 no longer waits on you.",
+    });
+  });
+
+  it("offers only the Outcomes every row shares, never one that sets a condition", () => {
+    const conditional: Outcomes = [
+      ...approveReturnReject,
+      {
+        name: "Approve with conditions",
+        effect: "satisfies_with_condition" as const,
+        rationaleRequired: false,
+        conditionHint: "Name it.",
+      },
+    ];
+    const first = judge(row(), caseWith(conditional), nameOf);
+    const second = judge(row(), caseWith(approveReturnReject.slice(0, 2)), nameOf);
+    if (!(first && second)) throw new Error("Both cases were read.");
+    expect(commonOutcomes([first, second]).map((o) => o.name)).toEqual(["Approve", "Return"]);
+    const other = judge(
+      row(),
+      caseWith([{ name: "Accept", effect: "satisfies", rationaleRequired: false }]),
+      nameOf,
+    );
+    if (!other) throw new Error("The case was read.");
+    expect(commonOutcomes([first, other])).toEqual([]);
+    expect(needsReason([first, second], "Return")).toBe(true);
+    expect(needsReason([first, second], "Approve")).toBe(false);
+  });
+});
+
+describe("what the panel says once every decision has answered", () => {
+  it("counts the decisions done and those that need a look", () => {
+    const done = { state: "done" as const, result: {} as never };
+    const refused = { state: "refused" as const, message: "", changes: [], conflict: true };
+    expect(decidedSentence("Approve", [done, done, done, done, done, done, refused])).toBe(
+      "Approved 6. 1 needs a look.",
+    );
+    expect(decidedSentence("Reject", [done])).toBe("Rejected 1.");
+    expect(decidedSentence("Return", [refused, refused])).toBe("2 need a look.");
+  });
+});

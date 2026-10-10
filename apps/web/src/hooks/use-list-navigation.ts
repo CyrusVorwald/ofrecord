@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { recalledCursor, rememberCursor, usePrimaryList } from "@/lib/list-cursor";
+import { extend, nonePicked, type Picked, pickAll, pickOnly, prune, toggle } from "@/lib/selection";
 
 export type Step = "next" | "previous" | "first" | "last";
 
@@ -11,6 +12,24 @@ export interface ListNavigationOptions {
   onMove?: ((id: string) => void) | undefined;
   /** The row a choice outside the list, as the address holds it, puts the cursor on once it is shown. */
   at?: string | undefined;
+  /**
+   * The rows may be selected to act on together: X, Shift with J or K, and Cmd with A; given a
+   * test, only the rows it passes.
+   */
+  selectable?: boolean | ((id: string) => boolean);
+}
+
+/** The rows selected beside the cursor, and the ways to change them. */
+export interface RowSelection {
+  ids: ReadonlySet<string>;
+  /** Selects or lets go of `id`; with `range`, extends the selection to it instead. */
+  toggle(id: string, range?: boolean): void;
+  /** Moves the cursor a row and extends the selection to the row it lands on. */
+  extend(to: "next" | "previous"): void;
+  all(): void;
+  clear(): void;
+  /** Leaves only `ids` selected. */
+  only(ids: Iterable<string>): void;
 }
 
 /**
@@ -29,9 +48,18 @@ export function useListNavigation(
   ids: string[],
   onOpen?: (id: string) => void,
   loading = false,
-  { primary = false, onMove, at }: ListNavigationOptions = {},
+  { primary = false, onMove, at, selectable: canSelect = false }: ListNavigationOptions = {},
 ) {
+  const selectable = canSelect !== false;
+  // The rows that may be selected, in the order shown.
+  const selectableIds = typeof canSelect === "function" ? ids.filter(canSelect) : ids;
   const [active, setActive] = useState<string | undefined>(undefined);
+  const [chosen, setPicked] = useState<Picked>(nonePicked);
+  // The rows that left the list leave the selection, as the cursor leaves a row that went.
+  const picked = prune(chosen, selectableIds);
+  useLayoutEffect(() => {
+    if (picked !== chosen) setPicked(picked);
+  });
   const [engaged, setEngaged] = useState(false);
   const items = useRef(new Map<string, HTMLElement>());
   const before = useRef(ids);
@@ -86,6 +114,30 @@ export function useListNavigation(
     const next = stay ? current : ids[stepTo(to, ids.indexOf(current), ids.length)];
     if (next !== undefined) move(next);
   };
+  const extendTo = (next: string | undefined) => {
+    if (current === undefined) return;
+    const to = next ?? current;
+    setPicked(extend(picked, selectableIds, current, to));
+    move(to);
+  };
+  const selection: RowSelection = {
+    ids: picked.ids,
+    toggle: (id, range = false) =>
+      setPicked(
+        range && current !== undefined
+          ? extend(picked, selectableIds, current, id)
+          : selectableIds.includes(id)
+            ? toggle(picked, id)
+            : picked,
+      ),
+    // From the anchor, else the cursor's row, to the row it moves to, as Linear's Shift with ↓.
+    extend: (to) => {
+      if (current !== undefined) extendTo(ids[stepTo(to, ids.indexOf(current), ids.length)]);
+    },
+    all: () => setPicked(pickAll(selectableIds)),
+    clear: () => setPicked(nonePicked),
+    only: (kept) => setPicked(pickOnly(kept)),
+  };
   const openActive = () => {
     if (current === undefined) return;
     if (!engaged) return step("first");
@@ -99,6 +151,17 @@ export function useListNavigation(
           step,
           openActive,
           element: () => (current === undefined ? null : (items.current.get(current) ?? null)),
+          ...(selectable
+            ? {
+                selection: {
+                  toggle: () => current !== undefined && selection.toggle(current),
+                  extend: selection.extend,
+                  all: selection.all,
+                  clear: selection.clear,
+                  count: picked.ids.size,
+                },
+              }
+            : {}),
         }
       : undefined,
   );
@@ -116,18 +179,13 @@ export function useListNavigation(
       remember(id);
     },
     onKeyDown: (event: KeyboardEvent) => {
-      if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey)
-        return;
-      const target = targetOf(event.key, ids.indexOf(id), ids.length);
-      if (target !== undefined) {
-        // At either end the key still belongs to the list, so the page does not scroll.
-        event.preventDefault();
-        const next = ids[target];
-        if (next !== undefined) move(next);
-      } else if (event.key === "Enter" && onOpen) {
-        event.preventDefault();
-        onOpen(id);
-      }
+      const pressed = rowKey(event, ids, id, selectable, onOpen !== undefined);
+      if (!pressed) return;
+      // At either end the key still belongs to the list, so the page does not scroll.
+      event.preventDefault();
+      if (pressed.kind === "open") onOpen?.(id);
+      else if (pressed.kind === "extend") extendTo(pressed.to);
+      else if (pressed.to !== undefined) move(pressed.to);
     },
   });
 
@@ -139,6 +197,7 @@ export function useListNavigation(
     step,
     openActive,
     active: current,
+    selection,
   };
 }
 
@@ -173,6 +232,30 @@ const targetOf = (key: string, index: number, length: number): number | undefine
     Home: 0,
     End: length - 1,
   })[key];
+
+/**
+ * What a key pressed on row `id` itself does, not on a control inside it, and not held with Alt,
+ * Ctrl, or Cmd: moves the cursor to the row `to`, beyond either end none; extends the selection to
+ * it, by Shift with J or K or with an arrow, where the rows may be selected; or opens the row.
+ */
+function rowKey(
+  event: Pick<
+    KeyboardEvent,
+    "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey" | "target" | "currentTarget"
+  >,
+  ids: string[],
+  id: string,
+  selectable: boolean,
+  opens: boolean,
+): { kind: "move" | "extend"; to: string | undefined } | { kind: "open" } | undefined {
+  if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey)
+    return undefined;
+  const extending = selectable && event.shiftKey;
+  const key = extending && event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  const target = targetOf(key, ids.indexOf(id), ids.length);
+  if (target !== undefined) return { kind: extending ? "extend" : "move", to: ids[target] };
+  return event.key === "Enter" && opens ? { kind: "open" } : undefined;
+}
 
 /** Focus is nowhere in particular: on the page's body or its content, where a page lands. */
 const landed = () => {

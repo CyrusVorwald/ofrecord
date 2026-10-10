@@ -162,13 +162,17 @@ describe("which action a key does", () => {
     expect(actionFor([disabled], chord("t"), visible)).toBeUndefined();
   });
 
-  it("closes the topmost layer with Escape: the document, then the choice, then the requirement", () => {
+  it("closes the topmost layer with Escape: the document, the rows selected, the choice, the requirement", () => {
     const requirement = of("requirement", bind("Escape"), { rank: ESCAPE_RANK.requirement });
-    const selection = of("selection", bind("Escape"), { rank: ESCAPE_RANK.selection });
+    const selection = of("selection", bind("Escape"), { rank: ESCAPE_RANK.chosen });
+    const selected = of("selected", bind("Escape"), { rank: ESCAPE_RANK.selected });
     const document_ = of("document", bind("Escape"), { rank: ESCAPE_RANK.document });
     const pressed = chord("Escape");
-    expect(actionFor([requirement, selection, document_], pressed, always)).toBe(document_);
+    expect(actionFor([requirement, selection, selected, document_], pressed, always)).toBe(
+      document_,
+    );
     expect(actionFor([document_, selection, requirement], pressed, always)).toBe(document_);
+    expect(actionFor([requirement, selected, selection], pressed, always)).toBe(selected);
     expect(actionFor([requirement, selection], pressed, always)).toBe(selection);
     expect(actionFor([requirement], pressed, always)).toBe(requirement);
   });

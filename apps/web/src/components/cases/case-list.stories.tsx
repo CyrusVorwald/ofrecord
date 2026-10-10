@@ -355,6 +355,7 @@ export const ContextMenuOnARow: Story = {
       expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
         "Open",
         "Decide on Sentinel approval",
+        "SelectX",
         "Copy link",
       ]),
     );

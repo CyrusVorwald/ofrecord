@@ -16,11 +16,14 @@ export function CaseRow({
   row,
   projectSlug,
   showProcess,
+  selectable = false,
   ...props
 }: {
   row: CaseListItem;
   projectSlug: string;
   showProcess: boolean;
+  /** From 768 px the row leaves room at its start for the checkbox laid over it. */
+  selectable?: boolean;
 } & Partial<ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>>) {
   const { summary } = row;
   const ended = row.final_state !== null;
@@ -34,7 +37,8 @@ export function CaseRow({
       {...props}
       className={cn(
         rowLink,
-        "@container flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm max-md:min-h-11 md:min-h-9",
+        "@container flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1 text-sm max-md:min-h-11 md:min-h-9",
+        selectable && "md:pl-10",
       )}
     >
       <span className="relative w-22 shrink-0 text-muted-foreground tabular-nums">

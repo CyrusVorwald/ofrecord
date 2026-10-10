@@ -1,0 +1,212 @@
+import type { Locator, Page } from "@playwright/test";
+import { api } from "./support/api.ts";
+import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
+import { axe, phone, toast } from "./support/page.ts";
+import { type DrivenCase, driveToApproval } from "./support/purchase.ts";
+import type { SignedIn } from "./support/session.ts";
+import { inboxRow } from "./support/work.ts";
+
+// Selecting rows of My work and acting on all of them at once (docs/client-architecture.md,
+// Selection and bulk actions): a snooze undone in one toast, and N separate decisions confirmed in
+// one panel, one of them refused for a change underneath and left selected.
+
+interface Fixtures {
+  person: (username: string) => Promise<SignedIn>;
+  signedIn: (username: string) => Promise<SignedIn & { page: Page }>;
+  origin: string;
+}
+
+/** Three purchase requests at their Approval, open to the approver, who reads the page. */
+async function threeAtApproval({ person, signedIn, origin }: Fixtures) {
+  const [requester, reviewer] = [await person("requester"), await person("reviewer")];
+  const approver = await signedIn("approver");
+  const cases: DrivenCase[] = [];
+  for (let i = 0; i < 3; i++)
+    cases.push(
+      await driveToApproval({
+        requester: requester.ctx,
+        reviewer: reviewer.ctx,
+        marker: marker(),
+        baseURL: origin,
+      }),
+    );
+  return { approver, cases };
+}
+
+/** The row's checkbox, beside its link in the row. */
+const checkboxOf = (row: Locator) => row.locator("xpath=..").getByRole("checkbox");
+
+/**
+ * Selects `rows`: with X on each in turn from the keyboard; on a phone, the first from its menu by
+ * a long press, then each other by its checkbox, which shows once any row is selected.
+ */
+async function select(page: Page, rows: Locator[]) {
+  if (phone(page)) {
+    const [first, ...rest] = rows as [Locator, ...Locator[]];
+    await first.click({ button: "right" });
+    await page
+      .getByRole("menu")
+      .getByRole("menuitem", { name: /^Select/ })
+      .click();
+    for (const row of rest) await checkboxOf(row).click();
+  } else {
+    for (const row of rows) {
+      await row.focus();
+      await page.keyboard.press("x");
+    }
+  }
+  for (const row of rows) await expect(checkboxOf(row)).toBeChecked();
+}
+
+const bar = (page: Page) => page.getByRole("region", { name: "Selected rows" });
+
+test("three rows selected with x are snoozed together, and Undo brings them back", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  const { cases } = await threeAtApproval({ person, signedIn, origin });
+  await onlyWorkOn(
+    page,
+    cases.map((c) => c.caseId),
+  );
+  await page.goto("/work");
+  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
+  for (const row of rows) await expect(row).toBeVisible();
+  await select(page, rows);
+  await expect(bar(page)).toContainText("3 selected");
+  expect(await axe(page)).toEqual([]);
+
+  await bar(page)
+    .getByRole("button", { name: /^Snooze/ })
+    .click();
+  await page.getByRole("menuitem", { name: /^Tomorrow/ }).click();
+  const said = toast(page, "Snoozed 3 cases.");
+  await expect(said).toBeVisible();
+  for (const row of rows) await expect(row).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+
+  await said.getByRole("button", { name: "Undo" }).click();
+  for (const row of rows) await expect(row).toBeVisible();
+});
+
+test("Decide on 3 shows each confirmation, approves each case, and all three leave My work", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  const { approver, cases } = await threeAtApproval({ person, signedIn, origin });
+  await onlyWorkOn(
+    page,
+    cases.map((c) => c.caseId),
+  );
+  await page.goto("/work");
+  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
+  for (const row of rows) await expect(row).toBeVisible();
+  await select(page, rows);
+  if (phone(page))
+    await bar(page)
+      .getByRole("button", { name: /^Decide on 3/ })
+      .click();
+  else await page.keyboard.press("d");
+
+  const panel = page.getByRole("dialog", { name: "Decide on 3 cases" });
+  await expect(panel).toBeVisible();
+  // The server's own confirmation of each case's decision, as it would send it.
+  const confirmations = await Promise.all(
+    cases.map(
+      async (c) =>
+        (
+          await api(approver.ctx).post<{ confirmation: string }>(
+            `${c.casePath}/decide?dry_run=true`,
+            { requirement_id: "approval", outcome: "Approve" },
+          )
+        ).confirmation,
+    ),
+  );
+  const listed = panel.getByRole("region", { name: "Cases to decide on" }).getByRole("listitem");
+  for (const [index, c] of cases.entries()) {
+    const item = listed.filter({ hasText: `Case ${c.caseNumber}` });
+    await expect(item).toContainText(confirmations[index] as string);
+    await expect(item).toContainText("30,000.00 USD");
+  }
+  expect(await axe(page)).toEqual([]);
+  const approve = panel.getByRole("button", { name: "Approve 3 cases" });
+  await expect(approve).toBeEnabled();
+  await approve.click();
+  await expect(panel.getByRole("status")).toHaveText("Approved 3.");
+  await panel.getByRole("button", { name: "Done" }).click();
+  for (const row of rows) await expect(row).toHaveCount(0);
+  await expect(page.getByText("Nothing is waiting on you")).toBeVisible();
+
+  // Each is its own decision, recorded under the approver's name.
+  for (const c of cases) {
+    const detail = await api(approver.ctx).get<{
+      evaluation: { requirements: { id: string; status: string }[] };
+    }>(c.casePath);
+    expect(detail.evaluation.requirements.find((r) => r.id === "approval")?.status).toBe(
+      "satisfied",
+    );
+  }
+});
+
+test("a case changed underneath is refused with what changed, and stays selected", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  const { cases } = await threeAtApproval({ person, signedIn, origin });
+  // The page does not hear of the change, as when it lands between the look and the press.
+  await page.route(/\/api\/v1\/(events\/stream|sync\/delta)/, (route) => route.abort());
+  await onlyWorkOn(
+    page,
+    cases.map((c) => c.caseId),
+  );
+  await page.goto("/work");
+  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
+  for (const row of rows) await expect(row).toBeVisible();
+  await select(page, rows);
+  await bar(page)
+    .getByRole("button", { name: /^Decide on 3/ })
+    .click();
+  const panel = page.getByRole("dialog", { name: "Decide on 3 cases" });
+  const approve = panel.getByRole("button", { name: "Approve 3 cases" });
+  await expect(approve).toBeEnabled();
+
+  // The second case changes after its confirmation was shown: an administrator adds a requirement.
+  const changed = cases[1] as DrivenCase;
+  const admin = await person("admin");
+  await api(admin.ctx).post(`${changed.casePath}/add-requirement`, {
+    reason: `A second look ${marker()}.`,
+    requirement: {
+      id: "second-look",
+      name: "Second look",
+      kind: "review",
+      satisfiedBy: { any: true },
+      assignment: { role: "Finance" },
+    },
+  });
+  await approve.click();
+  await expect(panel.getByRole("status").filter({ hasText: /needs a look/ })).toHaveText(
+    "Approved 2. 1 needs a look.",
+  );
+  const refused = panel
+    .getByRole("region", { name: "Cases to decide on" })
+    .getByRole("listitem")
+    .filter({ hasText: `Case ${changed.caseNumber}` });
+  await expect(refused.getByRole("status")).toContainText(
+    "The case changed since you last saw it.",
+  );
+  await expect(refused.getByRole("status")).toContainText("Second look");
+  await panel.getByRole("button", { name: "Done" }).click();
+
+  // The two approved leave My work; the one refused stays, still selected.
+  await expect(rows[0] as Locator).toHaveCount(0);
+  await expect(rows[2] as Locator).toHaveCount(0);
+  await expect(rows[1] as Locator).toBeVisible();
+  await expect(checkboxOf(rows[1] as Locator)).toBeChecked();
+  await expect(bar(page)).toContainText("1 selected");
+});

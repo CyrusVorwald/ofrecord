@@ -1,0 +1,227 @@
+import type { CaseDetail } from "@ofrecord/schemas";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import type { BulkRow } from "@/lib/bulk-decide";
+import { commandResult, failure, json } from "@/testing/fixtures";
+import {
+  caseQueries,
+  mockApi,
+  PROJECT_ID,
+  people,
+  posted,
+  preview,
+  requirement,
+  storyCase,
+} from "@/testing/stories";
+import { BulkDecide } from "./bulk-decide";
+
+// Deciding on many cases at once (docs/client-architecture.md, Selection and bulk actions).
+
+const caseIdOf = (n: number) => `0190a000-0000-7000-8000-0000000c0${String(n).padStart(3, "0")}`;
+const approveReturnReject = [
+  { name: "Approve", effect: "satisfies" as const, rationaleRequired: false },
+  { name: "Return", effect: "returns" as const, rationaleRequired: true },
+  { name: "Reject", effect: "rejects" as const, rationaleRequired: true },
+];
+
+/** Case `n`, its approval waiting on the reader with `outcomes`, at version 7. */
+function caseNumbered(n: number, outcomes = approveReturnReject): CaseDetail {
+  const base = storyCase();
+  return storyCase({
+    case: { ...base.case, id: caseIdOf(n), number: n },
+    title: `Sentinel case title ${n}`,
+    facts: [{ slug: "amount", label: "Amount", text: `${n},000.00 USD` }],
+    evaluation: {
+      requirements: [requirement({ id: "approval", name: "Approval", kind: "approval", outcomes })],
+      waitingOnYou: ["approval"],
+      actions: [
+        {
+          command: "decide",
+          requirementId: "approval",
+          outcomes: outcomes.map((o) => o.name),
+        },
+      ],
+    },
+  });
+}
+
+const rowOf = (n: number, fields: Partial<BulkRow> = {}): BulkRow => ({
+  id: `row-${n}`,
+  projectId: PROJECT_ID,
+  caseId: caseIdOf(n),
+  caseNumber: n,
+  title: `Sentinel case title ${n}`,
+  requirementId: "approval",
+  requirementName: "Approval",
+  onBehalfOf: null,
+  fact: { label: "Amount", text: `${n},000.00 USD` },
+  ...fields,
+});
+
+const numberIn = (url: string) =>
+  Number(/cases\/0190a000-0000-7000-8000-0000000c0(\d+)/.exec(url)?.[1]);
+
+/**
+ * The API for the panel: each case as `cases` has it, each dry run confirming its own case, Case
+ * 32's with a warning, and each decision answered by `answer`, recorded in `posted`.
+ */
+const panelApi =
+  (
+    cases: Record<number, CaseDetail>,
+    answer: (n: number) => Response | Promise<Response> = (n) =>
+      json(200, commandResult(cases[n] as CaseDetail)),
+  ) =>
+  () => {
+    posted.length = 0;
+    mockApi([
+      [
+        /\?dry_run=true$/,
+        (request, body) => {
+          const n = numberIn(request.url);
+          return json(
+            200,
+            preview(
+              `Sentinel confirm ${String(body.outcome)} on Case ${n}.`,
+              [`Sentinel Case ${n} moves to its next stage.`],
+              n === 32 ? ["Sentinel nobody is asked to provide the order number."] : [],
+            ),
+          );
+        },
+      ],
+      [
+        /^POST .*\/decide$/,
+        (request, body) => {
+          posted.push(body);
+          return answer(numberIn(request.url));
+        },
+      ],
+      [/^GET .*\/cases\/[^/?]+$/, (request) => json(200, cases[numberIn(request.url)])],
+    ]);
+  };
+
+const three = { 31: caseNumbered(31), 32: caseNumbered(32), 33: caseNumbered(33) };
+
+const meta = {
+  title: "Selection/Bulk decide",
+  component: BulkDecide,
+  parameters: { queries: caseQueries() },
+  args: {
+    rows: [31, 32, 33].map((n) => rowOf(n)),
+    open: true,
+    onOpenChange: fn(),
+    onClosed: fn(),
+  },
+  beforeEach: panelApi(three),
+} satisfies Meta<typeof BulkDecide>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const panel = () => within(screen.getByRole("dialog"));
+
+/**
+ * Every case shows its title, its amount, and the server's confirmation of its own decision, with
+ * what it changes and any warning; Approve waits until all three are shown.
+ */
+export const BulkDecidePreviews: Story = {
+  name: "Bulk decide previews",
+  play: async () => {
+    await expect(await screen.findByText("Sentinel confirm Approve on Case 33.")).toBeVisible();
+    const dialog = panel();
+    for (const n of [31, 32, 33]) {
+      await expect(await dialog.findByText(`Sentinel confirm Approve on Case ${n}.`)).toBeVisible();
+      await expect(dialog.getByText(`${n},000.00 USD`)).toBeVisible();
+      await expect(dialog.getByText(`Sentinel Case ${n} moves to its next stage.`)).toBeVisible();
+    }
+    await expect(
+      dialog.getByText("Sentinel nobody is asked to provide the order number."),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(dialog.getByRole("button", { name: "Approve 3 cases" })).toBeEnabled(),
+    );
+    await expect(dialog.getByRole("radio", { name: "Approve" })).toBeChecked();
+    // A Return needs its reason before its confirmations are asked for.
+    await expect(posted).toHaveLength(0);
+  },
+};
+
+/**
+ * Approve sends one decision per case, each with its own version; two are done, and one the
+ * server refused for a change underneath says what changed and needs a look.
+ */
+export const BulkDecideMixedResults: Story = {
+  name: "Bulk decide mixed results",
+  beforeEach: panelApi(three, (n) =>
+    n === 32
+      ? json(
+          409,
+          failure("conflict", "Sentinel the case changed since you last saw it.", {
+            changes: ["Sentinel Sam Lee chose Return on Approval."],
+          }),
+        )
+      : json(200, commandResult(three[n as 31 | 33])),
+  ),
+  play: async ({ args, userEvent }) => {
+    const dialog = panel();
+    const approve = await dialog.findByRole("button", { name: "Approve 3 cases" });
+    await waitFor(() => expect(approve).toBeEnabled());
+    await userEvent.click(approve);
+    await expect(
+      await dialog.findByText("Sentinel the case changed since you last saw it."),
+    ).toBeVisible();
+    await expect(dialog.getByText("Sentinel Sam Lee chose Return on Approval.")).toBeVisible();
+    await waitFor(() => expect(dialog.getAllByText("Done", { selector: "p" })).toHaveLength(2));
+    await expect(await dialog.findByText("Approved 2. 1 needs a look.")).toBeVisible();
+    await expect(posted.map((body) => body.expected_version)).toEqual([7, 7, 7]);
+    await expect(posted.every((body) => body.outcome === "Approve")).toBe(true);
+    await userEvent.click(dialog.getByRole("button", { name: "Done" }));
+    await expect(args.onClosed).toHaveBeenCalledWith(["row-32"]);
+  },
+};
+
+/**
+ * Cases that share no outcome cannot be decided on together: the panel says so and confirms
+ * nothing; a delegator's row is left out with why.
+ */
+export const BulkDecideDisabledWithReason: Story = {
+  name: "Bulk decide disabled with reason",
+  args: {
+    rows: [rowOf(31), rowOf(34), rowOf(35, { onBehalfOf: people.sam.id })],
+  },
+  beforeEach: panelApi({
+    31: caseNumbered(31),
+    34: caseNumbered(34, [{ name: "Accept", effect: "satisfies", rationaleRequired: false }]),
+  }),
+  play: async () => {
+    const dialog = panel();
+    await waitFor(() =>
+      expect(
+        dialog.getByText(
+          "These cases share no outcome to decide on together. Decide on them one at a time.",
+        ),
+      ).toBeVisible(),
+    );
+    await expect(
+      dialog.getByText("Case 35 is for Sam Lee. Decide for them one case at a time."),
+    ).toBeVisible();
+    await expect(dialog.queryByRole("radio")).toBeNull();
+    await expect(dialog.getByRole("button", { name: /^Decide/ })).toBeDisabled();
+  },
+};
+
+/** A Return needs one reason for every case before its confirmations are asked for. */
+export const ReturnNeedsAReason: Story = {
+  name: "Return needs a reason",
+  play: async ({ userEvent }) => {
+    const dialog = panel();
+    await userEvent.click(await dialog.findByRole("radio", { name: "Return" }));
+    await waitFor(() => expect(dialog.getByText("Enter a reason to Return.")).toBeVisible());
+    await expect(dialog.getByRole("button", { name: /^Return/ })).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText("Reason"), "Sentinel the quote has expired.");
+    await expect(
+      await dialog.findByText("Sentinel confirm Return on Case 31.", {}, { timeout: 3000 }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(dialog.getByRole("button", { name: "Return 3 cases" })).toBeEnabled(),
+    );
+  },
+};

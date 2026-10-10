@@ -27,6 +27,17 @@ export type Result = Extract<Output<"decide">, { history_id: string | null }>;
 /** How long a request the server still holds is given before it is asked again, once. */
 export const IN_FLIGHT_RETRY_MS = 1000;
 
+/** Sends once, and once more after `IN_FLIGHT_RETRY_MS` when the server still holds the first. */
+export async function retryInFlight<R>(send: () => Promise<R>): Promise<R> {
+  try {
+    return await send();
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === "in_flight")) throw error;
+    await new Promise((resolve) => setTimeout(resolve, IN_FLIGHT_RETRY_MS));
+    return send();
+  }
+}
+
 /** An applied command's answer, and the change-feed position its change took. */
 type Answered = { result: Result; syncId: string | undefined };
 
@@ -68,13 +79,7 @@ export function useCommand<N extends CommandName>(
         })) as Result,
         syncId,
       });
-      try {
-        return await send();
-      } catch (error) {
-        if (!(error instanceof ApiError && error.code === "in_flight")) throw error;
-        await new Promise((resolve) => setTimeout(resolve, IN_FLIGHT_RETRY_MS));
-        return send();
-      }
+      return retryInFlight(send);
     },
     // The answer is the server's, confirmed: the case and the assignments it closed go into the
     // store at its change-feed position, and "Sending" ends at once. What only the server can judge

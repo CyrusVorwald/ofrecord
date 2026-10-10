@@ -458,6 +458,7 @@ export const ContextMenuOnARow: Story = {
       expect(await menuItems()).toEqual([
         "Open",
         "Decide on Sentinel approval 34D",
+        "SelectX",
         "TakeT",
         "SnoozeH",
         "Copy link",

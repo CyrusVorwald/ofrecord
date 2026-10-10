@@ -2,20 +2,23 @@ import type { AssignmentListItem } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { caseTarget, projectName, workRowId } from "@/components/assignment-list";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { ListGroup, rowLine } from "@/components/list-rows";
+import { RowMenu } from "@/components/row-menu";
+import { RowCheckbox, selectAction } from "@/components/selection/row-checkbox";
 import { type Pages, ShowMore } from "@/components/show-more";
-import { useListNavigation } from "@/hooks/use-list-navigation";
+import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
 import { inGroup, useActions } from "@/lib/actions";
 import { usePendingIndicator } from "@/lib/pending";
 import { formatSnoozeTime, useSnooze } from "@/lib/snooze";
 import { type Project, projectList } from "@/lib/tables";
 import { nextAfter } from "@/lib/work";
 import { snoozeKeys } from "./snooze-menu";
+import { WorkSelection } from "./work-selection";
 
 /** The id of the Unsnooze control on a snoozed row. */
 const unsnoozeId = (id: string) => `unsnooze-${id}`;
@@ -28,11 +31,16 @@ const unsnoozeId = (id: string) => `unsnooze-${id}`;
  */
 export function SnoozedList({ rows, more }: { rows: AssignmentListItem[]; more?: Pages }) {
   const projects = useSuspenseQuery(projectList).data.items;
-  const { itemProps, focusFirstLoaded } = useListNavigation(
+  const router = useRouter();
+  const {
+    itemProps,
+    focusFirstLoaded,
+    selection: picked,
+  } = useListNavigation(
     rows.map((row) => row.id),
     undefined,
     more?.isFetchingNextPage,
-    { primary: true },
+    { primary: true, selectable: true },
   );
   useActions(
     useMemo(
@@ -71,6 +79,7 @@ export function SnoozedList({ rows, more }: { rows: AssignmentListItem[]; more?:
                 row={row}
                 projects={projects}
                 item={itemProps(row.id)}
+                picked={picked}
                 onBack={() => {
                   const next = nextAfter(rows, row.id);
                   if (next) document.getElementById(workRowId(next.id))?.focus();
@@ -81,6 +90,14 @@ export function SnoozedList({ rows, more }: { rows: AssignmentListItem[]; more?:
           <ShowMore pages={more} onMore={focusFirstLoaded} variant="ghost" />
         </section>
       )}
+      <WorkSelection
+        rows={rows}
+        selection={picked}
+        snoozed
+        hrefOf={(row) =>
+          router.buildLocation(caseTarget(projects, row, { requirement: row.requirement_id })).href
+        }
+      />
     </div>
   );
 }
@@ -90,11 +107,13 @@ function SnoozedRow({
   row,
   projects,
   item,
+  picked,
   onBack,
 }: {
   row: AssignmentListItem;
   projects: Project[];
   item: ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
+  picked: RowSelection;
   onBack: () => void;
 }) {
   const snooze = useSnooze(row);
@@ -119,9 +138,15 @@ function SnoozedRow({
   const project = projectName(projects, row);
   const until = row.snoozed_until;
   return (
-    <li
-      data-active={item["data-active"]}
-      className="group/row relative flex flex-wrap items-center"
+    <RowMenu
+      label={`Case ${row.case_number}`}
+      actions={[selectAction(row.id, picked)]}
+      render={
+        <li
+          data-active={item["data-active"]}
+          className="group/row relative flex flex-wrap items-center"
+        />
+      }
     >
       <Link
         {...caseTarget(projects, row, { requirement: row.requirement_id })}
@@ -129,7 +154,7 @@ function SnoozedRow({
         id={workRowId(row.id)}
         className={cn(
           rowLine,
-          "min-w-0 flex-1 flex-wrap gap-y-0.5 group-hover/row:bg-muted/50 max-md:gap-x-2 md:flex-nowrap",
+          "min-w-0 flex-1 flex-wrap gap-y-0.5 group-hover/row:bg-muted/50 max-md:gap-x-2 md:flex-nowrap md:pl-10",
         )}
       >
         <span className="w-20 shrink-0 text-muted-foreground tabular-nums max-md:w-auto">
@@ -151,6 +176,14 @@ function SnoozedRow({
           </time>
         )}
       </Link>
+      <RowCheckbox
+        label={`Select Case ${row.case_number}, ${row.requirement_name}`}
+        checked={picked.ids.has(row.id)}
+        selecting={picked.ids.size > 0}
+        tabIndex={item.tabIndex}
+        onToggle={(range) => picked.toggle(row.id, range)}
+        className="max-md:order-first md:absolute md:inset-y-0 md:left-1 md:z-10 md:w-6"
+      />
       <div className="flex shrink-0 items-center pr-3 max-md:pl-1">
         <Button
           id={unsnoozeId(row.id)}
@@ -170,6 +203,6 @@ function SnoozedRow({
           <ErrorMessage error={snooze.error} />
         </div>
       )}
-    </li>
+    </RowMenu>
   );
 }
