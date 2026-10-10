@@ -97,6 +97,14 @@ describe("a form's schema", () => {
       ["fields.0.options", "Only a choice field takes options."],
     ]);
   });
+
+  it("takes a record field only with the attribute it saves to", () => {
+    const party = { slug: "party", label: "Party", type: "record_reference" };
+    expect(problems([{ ...party, attribute: "party" }])).toEqual([]);
+    const unsaved = [["fields.0.attribute", "A record field saves to an attribute."]];
+    expect(problems([party])).toEqual(unsaved);
+    expect(problems([{ ...party, attribute: "" }])).toEqual(unsaved);
+  });
 });
 
 describe("a form's size", () => {

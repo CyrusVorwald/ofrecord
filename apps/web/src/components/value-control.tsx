@@ -365,5 +365,12 @@ function RowChoice({ field, control }: { field: ValueField; control: Choosing })
         .map((r) => ({ id: r.id, label: recordName(r, r.facts[0]?.text ?? r.id).name }))
     : people?.filter((p) => p.kind === "member").map((p) => ({ id: p.id, label: p.display_name }));
   // Drawn again once read, so the value held is chosen.
-  return <Choose key={options ? "read" : "reading"} control={control} options={options} />;
+  return (
+    <Choose
+      key={options ? "read" : "reading"}
+      control={control}
+      required={field.required}
+      options={options}
+    />
+  );
 }

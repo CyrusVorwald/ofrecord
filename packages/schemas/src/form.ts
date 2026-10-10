@@ -55,6 +55,13 @@ export const FormField = z
         message: "A currency field names its currency, and no other field takes one.",
         path: ["currency"],
       });
+    // A record field has no Object of its own: the Attribute it saves to names it.
+    if (f.type === "record_reference" && !f.attribute)
+      ctx.addIssue({
+        code: "custom",
+        message: "A record field saves to an attribute.",
+        path: ["attribute"],
+      });
     const options = choiceTypes.includes(f.type)
       ? optionsIssue(f.options)
       : f.options && { path: ["options"], message: "Only a choice field takes options." };

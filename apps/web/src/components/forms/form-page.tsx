@@ -85,7 +85,7 @@ const FormFields = ({ schema, targets }: { schema: FormSchema; targets: Attribut
         ))}
       </ul>
     </Section>
-    <FormPreview schema={schema} level={3} />
+    <FormPreview schema={schema} attributes={targets} level={3} />
   </div>
 );
 

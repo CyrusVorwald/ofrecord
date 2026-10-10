@@ -1,7 +1,7 @@
 import type { FormSchema } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
-import { attributeList, processList } from "@/lib/tables";
+import { attributeList, processList, records } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   attributeRow,
@@ -22,6 +22,7 @@ import {
   purchaseForm,
   purchasing,
   type Route,
+  recordRow,
   session,
   withShell,
 } from "@/testing/stories";
@@ -214,6 +215,35 @@ export const SavesTo: Story = {
         .getAllByRole("option")
         .map((o) => o.textContent),
     ).toEqual(["Nowhere"]);
+  },
+};
+
+/** A record field saves to a record attribute, and the preview chooses from that attribute's object. */
+export const RecordField: Story = {
+  parameters: {
+    queries: [
+      ...formQueries(),
+      [
+        attributeList({ object_id: OBJECT_ID }).queryKey,
+        page([attributeRow(1, "payee", "record_reference", { object_id: partyObject.id })]),
+      ],
+      [
+        records.listOptions({ object_id: partyObject.id, limit: 200 }).queryKey,
+        page([recordRow(1, { object_id: partyObject.id, title: "Sentinel Globex" })]),
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add field" }));
+    await userEvent.keyboard("Payee");
+    const card = within(canvas.getByRole("group", { name: "Payee" }));
+    await userEvent.selectOptions(card.getByRole("combobox", { name: "Type" }), "record_reference");
+    await expect(card.getByRole("combobox", { name: "Type" })).toHaveDisplayValue("Record");
+    await userEvent.selectOptions(card.getByRole("combobox", { name: "Saves to" }), "payee");
+    const chosen = preview(canvas).getByRole("combobox", { name: "Payee (optional)" });
+    await waitFor(() =>
+      expect(within(chosen).getByRole("option", { name: "Sentinel Globex" })).toBeInTheDocument(),
+    );
   },
 };
 

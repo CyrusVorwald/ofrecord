@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
 import { createHarness, type Harness, hasDatabase, isNotFound } from "../testing/harness.ts";
 
 /**
@@ -206,5 +207,65 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
     await expect(
       h.run("list-record-cases", "requester", { record_id: theirs.case.record_id }),
     ).rejects.toSatisfy(isNotFound);
+  });
+
+  describe("an intake field naming the party", () => {
+    // The intake form gains a Payee field saving to a Payee reference to a Party.
+    beforeAll(async () => {
+      const { formId, objectId } = await h.installPurchaseRequest();
+      await h.run("create-attribute", "admin", {
+        object_id: objectId,
+        name: "Payee",
+        slug: "payee",
+        type: "record_reference",
+        config: { object_id: h.organization.partyObjectId },
+      });
+      const { current_version: current } = await h.run<{
+        current_version: { id: string; schema: { schemaVersion: 1; fields: object[] } };
+      }>("get-form", "admin", { form_id: formId });
+      const payee = {
+        slug: "payee_field",
+        label: "Payee",
+        type: "record_reference",
+        attribute: "payee",
+      };
+      await h.run("save-form-version", "admin", {
+        form_id: formId,
+        schema: { ...current.schema, fields: [...current.schema.fields, payee] },
+        base_version_id: current.id,
+      });
+    });
+    const startNaming = (recordId: string) =>
+      h.run<{ case: { id: string; number: number; record_id: string } }>("start-case", "admin", {
+        project_id: projectId,
+        process_id: processId,
+        intake_values: {
+          amount: { amount: "150", currency: "USD" },
+          vendor: "Clip Co",
+          reason: "Clips",
+          payee_field: { record_id: recordId },
+        },
+      });
+
+    it("start-case with a record_reference field names the party, and the party's page lists the case", async () => {
+      const named = await startNaming(globex);
+      const { items } = await h.run<{ items: { values: Record<string, unknown> }[] }>(
+        "get-records-by-ids",
+        "admin",
+        { ids: [named.case.record_id] },
+      );
+      expect(items[0]?.values.payee).toEqual({ record_id: globex });
+      expect(numbers(await byParty(globex))).toContain(named.case.number);
+      const page = await h.run<RecordCases>("list-record-cases", "admin", { record_id: globex });
+      expect(page.items.map((c) => c.id)).toContain(named.case.id);
+    });
+
+    it("a record of another object is refused at start", async () => {
+      const other = await h.startPurchase({ amount: "160", vendor: "Tack Co" });
+      const refused = await startNaming(other.case.record_id).catch((e: unknown) => e);
+      expect(isServiceError(refused, "invalid") && refused.details.issues).toEqual([
+        { path: ["intake_values", "payee_field"], message: "Payee must be a record." },
+      ]);
+    });
   });
 });

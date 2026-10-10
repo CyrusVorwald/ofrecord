@@ -32,20 +32,20 @@
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5885,
-      "reason": "Merge of main into wave 1: Wave 1's due_soon and unread_comments beside main's claimable and on_behalf_of on AssignmentListItem (+3)"
+      "lines": 5894,
+      "reason": "T2: a record_reference form field, which names the attribute it saves to, 5894 lines (+9: T2's 7 and 2 earlier unrecorded)"
     },
     "@ofrecord/service": {
-      "lines": 19132,
-      "reason": "Merge of main into wave 1: Wave 1's unread count and due soon on each assignment, and the merge's inMyWork, one predicate for My work and list-unread-cases unassigned under delegation (+18)"
+      "lines": 19144,
+      "reason": "T2: start-case refuses an intake record of another object at its field, through the reference check update-record uses, 19144 lines (+12: T2's 11 and 1 earlier unrecorded)"
     },
     "@ofrecord/ui": {
       "lines": 3202,
       "reason": "Merge of main into wave 1: Wave 1's indigo brand, tinted neutrals and the brand badge and button recipes (+18)"
     },
     "@ofrecord/web": {
-      "lines": 20319,
-      "reason": "Merge of main into wave 1: main's C3 claim, C5 Condition field, C6 delegations and C7b package of several cases (19329) plus Wave 1's decide control, glyph statuses, page-level cursor, dense rows, and My work's split view, with the merge's Take turn in the palette, Take and For on the dense rows, the pane's cache subscription to its own query, and delegations as a primary list, 20319 lines (+990)"
+      "lines": 20678,
+      "reason": "T2: a record field on the intake form, drawn by RowChoice from the object of the attribute it saves to and read by the new case page's loader, in the form editor and its preview, 20678 lines (+359: T2's 42 and wave 1's 317, which wave 1 left unrecorded)"
     },
     "tools": {
       "lines": 1085,
