@@ -7,9 +7,9 @@ import { IntakeForm } from "@/components/case/intake-form";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { firstView } from "@/lib/case-list";
-import { processOptions, startableProcesses } from "@/lib/intake";
+import { fieldOfForm, processOptions, startableProcesses } from "@/lib/intake";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
-import { useProject } from "@/lib/tables";
+import { records, useProject } from "@/lib/tables";
 
 /**
  * A new case, from the intake form of the Project's first process a case can start under: a page,
@@ -20,7 +20,17 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/new")({
   loader: async ({ context: { queryClient, project, session } }) => {
     if (!mayStartCase(session, project)) return;
     const [process] = (await queryClient.ensureQueryData(startableProcesses(project.id))).items;
-    if (process) await queryClient.ensureQueryData(processOptions(project.id, process.id));
+    if (!process) return;
+    const read = await queryClient.ensureQueryData(processOptions(project.id, process.id));
+    // A record field's records, read before the form shows, so focus stays where it lands.
+    const objects = (read.intake_form?.schema.fields ?? []).flatMap(
+      (f) => fieldOfForm(f, read.object_attributes).objectId ?? [],
+    );
+    await Promise.all(
+      objects.map((object_id) =>
+        queryClient.ensureQueryData(records.listOptions({ object_id, limit: 200 })),
+      ),
+    );
   },
   pendingComponent: () => (
     <Page>
@@ -100,7 +110,7 @@ function NoProcess({ setUp }: { setUp?: ReactNode }) {
 function StartForm({ processId }: { processId: string }) {
   const project = useProject();
   const navigate = Route.useNavigate();
-  const { process, current_version, intake_form } = useSuspenseQuery(
+  const { process, current_version, intake_form, object_attributes } = useSuspenseQuery(
     processOptions(project.id, processId),
   ).data;
   if (!intake_form) return <NoProcess />;
@@ -115,6 +125,7 @@ function StartForm({ processId }: { processId: string }) {
         project={project}
         processId={process.id}
         schema={intake_form.schema}
+        attributes={object_attributes}
         form={definition?.intake}
         checks={definition?.forms?.find((f) => f.form === definition.intake)?.checks}
         onStarted={(detail) =>

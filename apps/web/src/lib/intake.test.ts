@@ -28,7 +28,11 @@ function formData(entries: [string, string][]) {
 }
 
 /** What an intake form sends. */
-const intakeValues = (data: FormData) => formValues(fields.map(fieldOfForm), data);
+const intakeValues = (data: FormData) =>
+  formValues(
+    fields.map((f) => fieldOfForm(f)),
+    data,
+  );
 
 describe("formValues over an intake form", () => {
   it("shapes each of the ten types as the API takes it", () => {
@@ -166,5 +170,19 @@ describe("formValues over a record's attributes", () => {
     expect(areas).toMatchObject({ multiple: false, options: [{ id: "north", label: "North" }] });
     expect(site?.multiple).toBe(false);
     expect(fieldOfAttribute(attributes[2] as Attribute).max).toBe(10);
+  });
+});
+
+describe("fieldOfForm", () => {
+  it("chooses a record field's records from the object of the attribute it saves to", () => {
+    const payee: FormField = {
+      slug: "payee",
+      label: "Payee",
+      type: "record_reference",
+      attribute: "payee",
+    };
+    const saved = attribute("payee", "record_reference", { config: { object_id: "object-1" } });
+    expect(fieldOfForm(payee, [attribute("vendor", "text"), saved]).objectId).toBe("object-1");
+    expect(fieldOfForm(payee).objectId).toBeUndefined();
   });
 });

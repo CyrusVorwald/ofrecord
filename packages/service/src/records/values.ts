@@ -447,29 +447,32 @@ function uniqueClash(error: unknown, a: AttributeDef): unknown {
 }
 
 /**
- * Refuses, at each value, a reference to no record of its Attribute's Object that the caller can
- * see: a record hidden from them answers as a missing one does, so a reference reveals nothing.
+ * At each value, a reference to no record of its Attribute's Object that the caller can see: a
+ * record hidden from them answers as a missing one does, so a reference reveals nothing. A value
+ * that is no reference is left to its type's check.
  */
-async function refuseForeignRecords(
+export async function foreignRecordIssues(
   tx: Tx,
-  named: readonly (readonly [AttributeDef, unknown[]])[],
-) {
-  const idOf = (e: unknown) => (e as { record_id: string }).record_id;
-  const references = named.filter(([a]) => a.type === "record_reference");
-  const ids = references.flatMap(([, elements]) => elements.map(idOf));
-  if (!ids.length) return;
+  attributes: readonly AttributeDef[],
+  values: Readonly<Record<string, unknown>>,
+): Promise<Issue[]> {
+  const idsOf = (a: AttributeDef) =>
+    [values[a.slug]]
+      .flat()
+      .map((e) => (e as { record_id?: unknown } | null)?.record_id)
+      .filter((id) => typeof id === "string");
+  const references = attributes.filter((a) => a.type === "record_reference");
+  const ids = references.flatMap(idsOf);
+  if (!ids.length) return [];
   const found = await rows<{ id: string; object_id: string }>(
     tx,
     sql`SELECT id, object_id FROM records WHERE id = ANY(${uuidArray(ids)})`,
   );
-  const issues = references
-    .filter(([a, elements]) =>
-      elements.some(
-        (e) => !found.some((r) => r.id === idOf(e) && r.object_id === a.config.object_id),
-      ),
+  return references
+    .filter((a) =>
+      idsOf(a).some((id) => !found.some((r) => r.id === id && r.object_id === a.config.object_id)),
     )
-    .map(([a]) => ({ path: ["values", a.slug], message: bad(a, "a record").message }));
-  if (issues.length) throw invalidFields(issues);
+    .map((a) => ({ path: ["values", a.slug], message: bad(a, "a record").message }));
 }
 
 /** Who writes the values, where, and at what instant: the scope, the channel, and the Project. */
@@ -518,10 +521,12 @@ export async function setValues(
     });
     writes.push([a, rows]);
   }
-  await refuseForeignRecords(
+  const foreign = await foreignRecordIssues(
     tx,
-    named.filter(([a]) => changed.includes(a.slug)),
+    attributes.filter((a) => changed.includes(a.slug)),
+    Object.fromEntries(named.map(([a, elements]) => [a.slug, elements])),
   );
+  if (foreign.length) throw invalidFields(foreign);
   if (writes.length) {
     await tx.execute(
       sql`UPDATE attribute_values SET active_until = ${scope.now}

@@ -37,6 +37,7 @@ import {
   type AttributeDef,
   attributesOfObject,
   attributesOfProcess,
+  foreignRecordIssues,
   readValues,
   recordIssues,
   setValues,
@@ -165,9 +166,9 @@ async function resolveIntake(
  * The Record: the one given, locked, of the Process's Object and in the Project or the
  * Organization; or one created from inline values over the intake fields that name an Attribute.
  * Every problem, the intake's and the new Record's, is answered at once; a Record's value that an
- * intake field gave, missing or of the wrong type, is named at that field, and so is an intake
- * answer that differs from the Record's value or the inline value of its Attribute, which the Case
- * would read in its place.
+ * intake field gave, missing, of the wrong type, or a record of another Object, is named at that
+ * field, and so is an intake answer that differs from the Record's value or the inline value of its
+ * Attribute, which the Case would read in its place.
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 async function resolveRecord(
@@ -200,7 +201,13 @@ async function resolveRecord(
   }
   const values = withDefaults(objectAttributes, given);
   const issues: Issue[] = [...intake.issues];
-  for (const issue of input.record_id ? [] : recordIssues(objectAttributes, values)) {
+  const recordProblems = input.record_id
+    ? []
+    : [
+        ...recordIssues(objectAttributes, values),
+        ...(await foreignRecordIssues(ctx.tx, objectAttributes, values)),
+      ];
+  for (const issue of recordProblems) {
     const slug = issue.path[1] as string;
     // A value the reader gave and can fix; a problem with the setup stays at the value.
     const fixable =

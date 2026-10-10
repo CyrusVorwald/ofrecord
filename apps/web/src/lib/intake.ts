@@ -66,8 +66,21 @@ export interface ValueField {
   self?: string | undefined;
 }
 
-/** An intake form's field, whose text runs to several lines when it sets no attribute. */
-export const fieldOfForm = (field: FormField): ValueField => ({ ...field, long: !field.attribute });
+/** An attribute a form's field may save to, as far as the field reads it. */
+export type SavedTo = Pick<Attribute, "slug" | "config">;
+
+/**
+ * An intake form's field, whose text runs to several lines when it sets no attribute; a record
+ * field chooses from the object of the attribute it saves to, one of `attributes`.
+ */
+export const fieldOfForm = (field: FormField, attributes: readonly SavedTo[] = []): ValueField => {
+  const saved = attributes.find((a) => a.slug === field.attribute);
+  return {
+    ...field,
+    long: !field.attribute,
+    objectId: (saved?.config as { object_id?: string } | undefined)?.object_id,
+  };
+};
 
 /** A record's attribute as its field; Choices take several values by their own control, and an address holds one. */
 export function fieldOfAttribute(a: Attribute): ValueField {

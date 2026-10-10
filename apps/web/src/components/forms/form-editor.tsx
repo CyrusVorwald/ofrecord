@@ -150,7 +150,9 @@ export function EditForm({ project, slug }: { project: Project; slug: string }) 
           )}
         </div>
       }
-      rail={schema.fields.length > 0 && <FormPreview schema={schema} level={2} />}
+      rail={
+        schema.fields.length > 0 && <FormPreview schema={schema} attributes={targets} level={2} />
+      }
     />
   );
 }
