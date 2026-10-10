@@ -113,9 +113,13 @@ export async function caseDetail(
       text: f.value,
     })),
     evaluation,
+    // An Assignment's deadline is its Requirement's, as of the read's instant.
     assignments: assignments.map((a) =>
       namedAssignment(
-        a,
+        {
+          ...a,
+          due_at: evaluation.requirements.find((r) => r.id === a.requirement_id)?.dueAt ?? null,
+        },
         {
           project_id: loaded.projectId,
           case_number: loaded.row.number,

@@ -1,0 +1,488 @@
+import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { describe, expect, it } from "vitest";
+import { type CommandInput, run } from "./commands/run.ts";
+import { addCalendar, parseDay } from "./dates.ts";
+import { definitionChanges } from "./definition-changes.ts";
+import { definitionSentences } from "./definition-sentences.ts";
+import { dueText } from "./evaluate/explain.ts";
+import { evaluate } from "./evaluate/index.ts";
+import {
+  names,
+  purchaseRequest,
+  references,
+  withRequirement,
+} from "./fixtures/purchase-request.ts";
+import { actors, at, caseWith, decision, document } from "./fixtures/state.ts";
+import { type HistorySentenceEntry, historySentence } from "./history-sentence.ts";
+import { assignments } from "./index.ts";
+import type { Actor, CaseState, References } from "./state.ts";
+
+// Deadlines from a fact and escalation (docs/process-definition.md, Deadlines), on the purchase
+// request: Budget review opens at(1), 1 May 2026 10:00 UTC.
+
+const accepted = { slug: "accepted", name: "Audit accepted", type: "date" } as const;
+const refs: References = {
+  ...references,
+  roles: [...references.roles, "Finance lead"],
+  attributes: [...references.attributes, accepted],
+};
+const withNames = { ...names, attributes: { ...names.attributes, accepted: accepted.name } };
+
+const budget = (patch: Partial<Requirement>, base = purchaseRequest): ProcessDefinition =>
+  withRequirement("budget", { deadlineHours: undefined, ...patch }, base);
+const fromAudit = budget({ deadlineFrom: { fact: "accepted", months: 6 } });
+
+const submitted = (patch: Partial<CaseState> = {}) =>
+  caseWith({
+    definition: fromAudit,
+    facts: { amount: 30000, accepted: "2026-03-31" },
+    names: withNames,
+    evidence: [
+      document(2, "documents", "doc-quote", "v1"),
+      document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+    ],
+    decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+    lastSequence: 3,
+    ...patch,
+  });
+
+const ok = (state: CaseState, input: CommandInput, actor: Actor, when: Date) => {
+  const r = run(state, input, actor, when);
+  if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
+  return r;
+};
+const of = (state: CaseState, when: Date, id = "budget", actor?: Actor, reader?: string) =>
+  evaluate(state, when, actor, reader).requirements.find((r) => r.id === id);
+const recheck = (state: CaseState, accepted: string | null, when = at(10)) =>
+  ok(
+    state,
+    { command: "reevaluate", facts: { ...state.facts, accepted }, changedAttributes: ["accepted"] },
+    actors.system,
+    when,
+  );
+/** The sentence of a result's history entry, as `get-case-history` would render it. */
+const sentenceOf = (r: ReturnType<typeof ok>, actorId = "system") => {
+  const entry: HistorySentenceEntry = {
+    command: r.entry.command,
+    process_version_id: "pv1",
+    requirement_id: r.entry.requirementId ?? null,
+    decision_id: null,
+    attribute_value_id: null,
+    actor_id: actorId,
+    on_behalf_of_actor_id: null,
+    channel: "web",
+    reason: r.entry.reason ?? null,
+    milestones_before: r.entry.milestonesBefore,
+    milestones_after: r.entry.milestonesAfter,
+    open_requirements_after: [],
+    milestone_names_after: [],
+    evidence_ids: [],
+    detail: r.entry.detail,
+  };
+  return historySentence(entry, {
+    actors: names.actors,
+    requirements: { budget: "Budget review" },
+    milestones: {},
+    attributes: withNames.attributes,
+    outcomes: {},
+    evidence: {},
+    values: {},
+    processVersions: {},
+  });
+};
+
+describe("deadlines from a fact", () => {
+  it("counts a deadline in calendar months from a date fact, clamping to the month's last day", () => {
+    const plus = (day: string, months: number, days = 0) =>
+      addCalendar(parseDay(day) as Date, months, days)
+        .toISOString()
+        .slice(0, 10);
+    expect(plus("2026-03-31", 6)).toBe("2026-09-30");
+    expect(plus("2026-08-31", 6)).toBe("2027-02-28");
+    expect(plus("2027-08-31", 6)).toBe("2028-02-29");
+    expect(plus("2026-01-31", 1, 1)).toBe("2026-03-01");
+    expect(plus("2026-11-15", 2, 20)).toBe("2027-02-04");
+    for (const value of [
+      "2026-02-30",
+      "2026-13-01",
+      "30 September 2026",
+      "x2026-03-31",
+      "2026-03-31T00:00:00Z",
+      ["2026-03-31"],
+    ])
+      expect(parseDay(value)).toBeUndefined();
+    const r = of(submitted(), at(2));
+    expect(r?.dueOn).toBe("2026-09-30");
+    expect(r?.dueSentence).toBe("It is due on 30 September 2026, 6 months after Audit accepted.");
+  });
+
+  it("falls due at the next midnight UTC", () => {
+    const s = submitted();
+    expect(of(s, at(2))?.dueAt).toBe("2026-10-01T00:00:00.000Z");
+    expect(of(s, new Date("2026-10-01T00:00:00.000Z"))?.overdue).toBe(false);
+    const late = of(s, new Date("2026-10-01T00:00:00.001Z"));
+    expect(late?.overdue).toBe(true);
+    expect(late?.dueSentence).toBe(
+      "It was due on 30 September 2026, 6 months after Audit accepted.",
+    );
+    expect(dueText(new Date("2026-10-01T00:00:00.000Z"), true)).toBe("Due 30 September 2026");
+  });
+
+  it("moves the deadline when the fact changes and drops it when cleared", () => {
+    const moved = recheck(submitted(), "2026-02-28");
+    expect(moved.changed).toBe(true);
+    expect(moved.entry.detail.deadlines).toEqual([
+      {
+        requirement_id: "budget",
+        due_at: "2026-08-29T00:00:00.000Z",
+        due_on: "2026-08-28",
+        was: { due_at: "2026-10-01T00:00:00.000Z", due_on: "2026-09-30" },
+      },
+    ]);
+    expect(moved.timers).toEqual([
+      { requirementId: "budget", kind: "due", at: new Date("2026-08-29T00:00:00.000Z") },
+    ]);
+    const cleared = recheck(moved.state, null);
+    expect(cleared.entry.detail.deadlines).toEqual([
+      {
+        requirement_id: "budget",
+        due_at: null,
+        was: { due_at: "2026-08-29T00:00:00.000Z", due_on: "2026-08-28" },
+      },
+    ]);
+    expect(cleared.timers).toEqual([]);
+    expect(of(cleared.state, at(11))?.dueSentence).toBe(
+      "It has no deadline until Audit accepted is set.",
+    );
+    // A fact that changes and leaves the day where it was moves nothing, so nothing is recorded.
+    expect(recheck(submitted(), "2026-03-31").changed).toBe(false);
+  });
+
+  it("a return keeps a fact deadline, and reopen-requirement does not reset it", () => {
+    const returning = budget(
+      { deadlineFrom: { fact: "accepted", months: 6 } },
+      withRequirement("approval", {
+        outcomes: [
+          { name: "Approve", effect: "satisfies" },
+          { name: "Return", effect: "returns", returns: ["budget"] },
+        ],
+      }),
+    );
+    const s = submitted({
+      definition: returning,
+      decisions: [
+        decision(3, "documents", "ana", { outcome: "Submit" }),
+        decision(4, "budget", "sam"),
+        decision(5, "legal", "lee"),
+      ],
+      lastSequence: 5,
+    });
+    const back = ok(
+      s,
+      {
+        command: "decide",
+        requirementId: "approval",
+        decisionId: "d-return",
+        outcome: "Return",
+        rationale: "Recheck the budget",
+      },
+      actors.kim,
+      at(10),
+    );
+    expect(of(back.state, at(11))?.status).toBe("open");
+    expect(of(back.state, at(11))?.dueOn).toBe("2026-09-30");
+    expect(back.entry.detail.deadlines).toBeUndefined();
+    const reopened = ok(
+      s,
+      { command: "reopen-requirement", requirementId: "budget", reason: "Recheck" },
+      actors.kim,
+      at(10),
+    );
+    expect(of(reopened.state, at(11))?.dueOn).toBe("2026-09-30");
+    expect(reopened.entry.detail.deadlines).toBeUndefined();
+  });
+
+  it("a requirement a command makes overdue is told so as if its deadline had just passed", () => {
+    const s = submitted({
+      definition: withRequirement("approval", {
+        outcomes: [
+          { name: "Approve", effect: "satisfies" },
+          { name: "Return", effect: "returns", returns: ["budget"] },
+        ],
+      }),
+      decisions: [
+        decision(3, "documents", "ana", { outcome: "Submit" }),
+        decision(4, "budget", "sam"),
+        decision(5, "legal", "lee"),
+      ],
+      lastSequence: 5,
+    });
+    const back = ok(
+      s,
+      {
+        command: "decide",
+        requirementId: "approval",
+        decisionId: "d-r",
+        outcome: "Return",
+        rationale: "Recheck",
+      },
+      actors.kim,
+      at(80),
+    );
+    expect(of(back.state, at(80))?.overdue).toBe(true);
+    expect(back.timers).toEqual([{ requirementId: "budget", kind: "due", at: at(73) }]);
+    expect(back.entry.detail.deadlines).toBeUndefined();
+  });
+
+  it("a moved deadline is recorded with its sentence", () => {
+    const moved = recheck(submitted(), "2026-02-28");
+    expect(sentenceOf(moved)).toBe(
+      "The requirements were rechecked after Audit accepted changed. Budget review is now due on 28 August 2026, not 30 September 2026.",
+    );
+    expect(sentenceOf(recheck(moved.state, null))).toBe(
+      "The requirements were rechecked after Audit accepted changed. Budget review no longer has a deadline.",
+    );
+    const unset = submitted({ facts: { amount: 30000, accepted: null } });
+    expect(sentenceOf(recheck(unset, "2026-03-31"))).toBe(
+      "The requirements were rechecked after Audit accepted changed. Budget review is now due on 30 September 2026.",
+    );
+    // `reopen-requirement` resets a deadline counted from the opening, and the history names the
+    // instants, since it can move within a day.
+    const hours = submitted({
+      definition: purchaseRequest,
+      decisions: [...submitted().decisions, decision(4, "budget", "sam")],
+      lastSequence: 4,
+    });
+    const reopened = ok(
+      hours,
+      { command: "reopen-requirement", requirementId: "budget", reason: "Recheck" },
+      actors.kim,
+      at(5),
+    );
+    expect(sentenceOf(reopened, "kim")).toBe(
+      "Kim Chen reopened Budget review: Recheck. Budget review is now due on 4 May 2026, 14:00 UTC, not 4 May 2026, 10:00 UTC.",
+    );
+  });
+
+  it("a requirement opening sets its deadline and records no move", () => {
+    const opened = submitted({ openedAt: {} });
+    const r = ok(
+      opened,
+      { command: "set-fact", attribute: "amount", value: 40000 },
+      actors.ana,
+      at(10),
+    );
+    expect(r.entry.detail.deadlines).toEqual([
+      { requirement_id: "budget", due_at: "2026-10-01T00:00:00.000Z", due_on: "2026-09-30" },
+    ]);
+    expect(sentenceOf(r, "ana")).toBe("Ana Ruiz changed the case details.");
+  });
+});
+
+// Budget review is due at(73) and escalates to the Finance lead role 48 hours later, at(121).
+const escalating = (patch: Partial<Requirement> = {}) =>
+  budget({
+    deadlineHours: 72,
+    escalation: { afterHours: 48, to: { role: "Finance lead" } },
+    ...patch,
+  });
+const late = (patch: Partial<CaseState> = {}) =>
+  submitted({
+    definition: escalating(),
+    escalationEligibility: { budget: ["lee"] },
+    ...patch,
+  });
+
+describe("escalation", () => {
+  it("asks the escalation policy after the delay, changes no status, and records nothing", () => {
+    const s = late();
+    const before = of(s, at(120), "budget", actors.lee, "lee");
+    expect(before).toMatchObject({
+      status: "open",
+      overdue: true,
+      eligible: ["sam"],
+      waitingOn: ["sam"],
+      whyYouMayAct: null,
+    });
+    const after = of(s, at(121), "budget", actors.lee, "lee");
+    expect(after).toMatchObject({
+      status: "open",
+      overdue: true,
+      eligible: ["sam", "lee"],
+      waitingOn: ["sam", "lee"],
+      whyYouMayAct: "This requirement was escalated to you on 6 May 2026.",
+    });
+    expect(evaluate(s, at(121), actors.lee).actions).toContainEqual({
+      command: "decide",
+      requirementId: "budget",
+      outcomes: ["Approve", "Return"],
+      authority: "eligibility",
+    });
+    // Nothing is recorded: a re-evaluation at the escalation finds nothing changed.
+    const quiet = run(
+      s,
+      { command: "reevaluate", facts: s.facts, changedAttributes: [] },
+      actors.system,
+      at(121),
+    );
+    expect(quiet.ok && quiet.changed).toBe(false);
+    expect(quiet.ok && quiet.timers).toEqual([]);
+    // The escalation is due once its deadline is; the command that sets it schedules both.
+    const started = ok(
+      submitted({ definition: escalating(), openedAt: {} }),
+      { command: "set-fact", attribute: "amount", value: 40000 },
+      actors.ana,
+      at(10),
+    );
+    expect(started.timers).toEqual([
+      { requirementId: "budget", kind: "escalate", at: at(130) },
+      { requirementId: "budget", kind: "due", at: at(82) },
+    ]);
+  });
+
+  it("a reset deadline resets the escalation", () => {
+    const s = late({
+      decisions: [...late().decisions, decision(4, "budget", "sam")],
+      lastSequence: 4,
+    });
+    const reopened = ok(
+      s,
+      { command: "reopen-requirement", requirementId: "budget", reason: "Recheck" },
+      actors.kim,
+      at(130),
+    );
+    expect(of(reopened.state, at(131))?.eligible).toEqual(["sam"]);
+    expect(reopened.timers).toEqual([
+      { requirementId: "budget", kind: "escalate", at: at(250) },
+      { requirementId: "budget", kind: "due", at: at(202) },
+    ]);
+  });
+
+  it("an escalated Actor may not decide before the escalation is due", () => {
+    const s = late();
+    const decide = (when: Date) =>
+      run(
+        s,
+        { command: "decide", requirementId: "budget", decisionId: "d-lee", outcome: "Approve" },
+        actors.lee,
+        when,
+      );
+    const early = decide(at(120));
+    expect(early.ok ? null : early.refusal.code).toBe("not-eligible");
+    expect(decide(at(121)).ok).toBe(true);
+    expect(assignments(s, at(120)).filter((a) => a.via === "escalated")).toEqual([]);
+  });
+
+  it("an escalated decider is barred by separation of duties", () => {
+    const s = submitted({
+      definition: withRequirement("approval", {
+        deadlineHours: 24,
+        escalation: { afterHours: 1, to: { role: "Finance lead" } },
+      }),
+      eligibility: { ...caseWith().eligibility, approval: ["kim"] },
+      escalationEligibility: { approval: ["ana", "sam"] },
+      decisions: [
+        decision(3, "documents", "ana", { outcome: "Submit" }),
+        decision(4, "budget", "sam"),
+        decision(5, "legal", "lee"),
+      ],
+      lastSequence: 5,
+    });
+    const when = at(30);
+    const approval = of(s, when, "approval");
+    expect(approval?.eligible).toEqual(["kim", "sam"]);
+    expect(approval?.barred.map((b) => b.actorId)).toEqual(["ana"]);
+    const refused = run(
+      s,
+      { command: "decide", requirementId: "approval", decisionId: "d-ana", outcome: "Approve" },
+      actors.ana,
+      when,
+    );
+    expect(refused.ok ? null : refused.refusal.code).toBe("separation-of-duties");
+    expect(assignments(s, when).find((a) => a.requirementId === "approval" && a.via)).toEqual({
+      requirementId: "approval",
+      assigneeActorId: null,
+      assigneeRole: "Finance lead",
+      barredActorIds: ["ana"],
+      dueAt: at(25),
+      via: "escalated",
+    });
+  });
+
+  it("two pools on one requirement are both asked", () => {
+    const s = late();
+    const pools = assignments(s, at(121)).filter((a) => a.requirementId === "budget");
+    expect(pools).toEqual([
+      { requirementId: "budget", assigneeActorId: null, assigneeRole: "Finance", dueAt: at(73) },
+      {
+        requirementId: "budget",
+        assigneeActorId: null,
+        assigneeRole: "Finance lead",
+        dueAt: at(73),
+        via: "escalated",
+      },
+    ]);
+    // An escalation to named Members asks each, less those the policy already asks.
+    const named = late({
+      definition: escalating({
+        escalation: { afterHours: 48, to: { members: ["sam@example.org", "lee@example.org"] } },
+      }),
+      escalationEligibility: { budget: ["sam", "lee"] },
+    });
+    expect(
+      assignments(named, at(121))
+        .filter((a) => a.requirementId === "budget")
+        .map((a) => [a.assigneeActorId, a.assigneeRole, a.via]),
+    ).toEqual([
+      [null, "Finance", undefined],
+      ["lee", undefined, "escalated"],
+    ]);
+    // Sam, whom the policy already asks, is asked once, and told why as before.
+    expect(of(named, at(121), "budget", actors.sam, "sam")).toMatchObject({
+      eligible: ["sam", "lee"],
+      waitingOn: ["sam", "lee"],
+      whyYouMayAct: expect.stringMatching(/^You hold the Finance role/),
+    });
+  });
+});
+
+describe("deadlines and escalation in the definition's sentences", () => {
+  it("says a deadline from a fact and an escalation, and their changes", () => {
+    const d = escalating({
+      deadlineHours: undefined,
+      deadlineFrom: { fact: "accepted", months: 6, days: 10 },
+    });
+    expect(definitionSentences(d, refs).requirements.budget).toBe(
+      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due 6 months and 10 days after Audit accepted, escalated to anyone with the Finance lead role 48 hours after it is overdue.",
+    );
+    const yearEnd = {
+      ...refs,
+      attributes: [
+        ...refs.attributes,
+        { slug: "year-end", name: "Fiscal year end", type: "date" as const },
+      ],
+    };
+    expect(
+      definitionChanges(
+        purchaseRequest,
+        budget({ deadlineFrom: { fact: "year-end", months: 9 } }),
+        yearEnd,
+      ),
+    ).toEqual(["Budget review is now due 9 months after Fiscal year end, not within 72 hours."]);
+    expect(
+      definitionChanges(purchaseRequest, withRequirement("budget", { deadlineHours: 48 }), refs),
+    ).toEqual(["Budget review is now due within 48 hours, not 72."]);
+    expect(
+      definitionChanges(
+        fromAudit,
+        escalating({ deadlineHours: undefined, deadlineFrom: { fact: "accepted", months: 6 } }),
+        refs,
+      ),
+    ).toEqual([
+      "Budget review is now escalated to anyone with the Finance lead role 48 hours after it is overdue.",
+    ]);
+    expect(definitionChanges(escalating(), budget({ deadlineHours: 72 }), refs)).toEqual([
+      "Budget review no longer escalates.",
+    ]);
+  });
+});

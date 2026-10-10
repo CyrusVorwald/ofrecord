@@ -301,11 +301,12 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
     const requirements = open_requirements.map((q) => {
       const dueAt = q.due_at ? new Date(q.due_at) : null;
       const actorIds = [...q.actor_ids].sort(byCodeUnit);
+      const catalog = rowCatalog(definition, q.id, q.spec);
       return {
         id: q.id,
-        name: rowCatalog(definition, q.id, q.spec).name(q.id) ?? q.id,
+        name: catalog.name(q.id) ?? q.id,
         due_at: dueAt ? dueAt.toISOString() : null,
-        due_text: dueAt ? dueText(dueAt) : null,
+        due_text: dueAt ? dueText(dueAt, catalog.spec(q.id)?.deadlineFrom !== undefined) : null,
         overdue: dueAt !== null && dueAt.getTime() < ctx.now.getTime(),
         waiting_on_actor_ids: actorIds,
         waiting_on_role: q.role,
@@ -516,8 +517,8 @@ const getEvidence = implement(contracts.getEvidence, {
 });
 
 /**
- * The keyset `list-assignments` pages on: by creation, the id; by deadline, those with one first,
- * soonest first, then the id.
+ * The keyset `list-assignments` pages on: by creation, the id; by deadline, its Requirement's, those
+ * with one first, soonest first, then the id.
  */
 function assignmentSort(sort: (typeof assignmentSorts)[number]): KeysetSort {
   const name = `${contracts.listAssignments.name}:${sort}`;
@@ -527,11 +528,11 @@ function assignmentSort(sort: (typeof assignmentSorts)[number]): KeysetSort {
     direction: "asc",
     keys: [
       {
-        column: sql`(a.due_at IS NULL)`,
-        cursor: { text: sql`(a.due_at IS NULL)::text` },
+        column: sql`(cr.due_at IS NULL)`,
+        cursor: { text: sql`(cr.due_at IS NULL)::text` },
         parse: (v) => (v === "true" || v === "false" ? sql`${v === "true"}::boolean` : null),
       },
-      instantKey(sql`COALESCE(a.due_at, 'epoch'::timestamptz)`),
+      instantKey(sql`COALESCE(cr.due_at, 'epoch'::timestamptz)`),
       idKey(sql`a.id`),
     ],
   };
@@ -553,7 +554,7 @@ export const listAssignments = implement(contracts.listAssignments, {
     const where = sql`a.status = 'open'
               AND ${ctx.permissions.projectFilter("project.read", sql`a.project_id`)}
               AND (${input.case_id ?? null}::uuid IS NULL OR a.case_id = ${input.case_id ?? null}::uuid)
-              AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = (a.due_at IS NOT NULL AND a.due_at < ${ctx.now}))
+              AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = (cr.due_at IS NOT NULL AND cr.due_at < ${ctx.now}))
               AND ${input.mine ? waitingOn(ctx.actor.id) : sql`true`}`;
     const found = await pagedRowsBy<ListedAssignment>(
       ctx.tx,
@@ -572,7 +573,7 @@ export const listAssignments = implement(contracts.listAssignments, {
       input.cursor === undefined
         ? await one<{ total: number }>(
             ctx.tx,
-            sql`SELECT count(*)::int AS total FROM assignments a JOIN cases c ON c.id = a.case_id WHERE ${where}`,
+            sql`SELECT count(*)::int AS total FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id JOIN cases c ON c.id = a.case_id WHERE ${where}`,
           )
         : null;
     const definitions = await definitionsOf(

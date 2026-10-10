@@ -61,6 +61,8 @@ export const HistoryChange = z
   .meta({ id: "HistoryChange" });
 export type HistoryChange = z.infer<typeof HistoryChange>;
 
+const deadline = { due_at: z.string().nullable(), due_on: z.string().optional() };
+
 export const HistoryDetail = z
   .object({
     changes: z.array(HistoryChange),
@@ -75,6 +77,20 @@ export const HistoryDetail = z
         notReAdded: z.array(z.string()),
         difference: Difference,
       })
+      .optional(),
+    /**
+     * The deadline of each Requirement the command set or moved: the instant it falls due, null for
+     * none, and the day a deadline from a fact names; `was`, what it had before, when the
+     * Requirement had already opened, so the command moved it.
+     */
+    deadlines: z
+      .array(
+        z.object({
+          requirement_id: z.string(),
+          ...deadline,
+          was: z.object(deadline).optional(),
+        }),
+      )
       .optional(),
     /** On a Check's Decision, the Checks it rested on, which its sentence names (A). */
     checks: z.array(z.object({ name: z.string(), confidence: z.number() })).optional(),

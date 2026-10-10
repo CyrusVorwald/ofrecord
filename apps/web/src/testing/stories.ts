@@ -1208,7 +1208,10 @@ export const attributeRow = (
   ...fields,
 });
 
-/** What a requirement's applicability may name: an amount, a yes or no, and a choice of three. */
+/**
+ * What a requirement's applicability may name, an amount, a yes or no, and a choice of three, and
+ * the date a deadline may count from.
+ */
 const attributes: Attribute[] = [
   attributeRow(1, "amount", "currency"),
   attributeRow(2, "urgent", "checkbox"),
@@ -1218,6 +1221,7 @@ const attributes: Attribute[] = [
       { id: "services", label: "Sentinel services" },
     ],
   }),
+  attributeRow(4, "accepted", "date"),
 ];
 
 /** The process editor's draft as this browser keeps it for the story's reader. */

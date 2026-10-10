@@ -1,4 +1,5 @@
 import type { RequirementStatus, Test } from "@ofrecord/schemas";
+import { addCalendar, DAY_MS, parseDay } from "../dates.ts";
 import {
   type Normalized,
   type NormalizedRequirement,
@@ -44,7 +45,12 @@ export interface RequirementAnalysis {
   blockedByMilestones: string[];
   pendingReturns: (Change & { kind: "returned" })[];
   dueAt?: Date;
+  /** The day a deadline counted from a fact names, `YYYY-MM-DD`. */
+  dueOn?: string;
+  escalatesAt?: Date;
   overdue: boolean;
+  /** Once `now` reaches `escalatesAt` while it is still to be worked: whom the escalation asks, and since when. */
+  escalated?: { at: Date; actorIds: string[] };
 }
 
 export interface CaseAnalysis {
@@ -151,7 +157,12 @@ export function requirementOrder(input: CaseState): string[] {
 /** The analysis of one Requirement before dependencies are considered. */
 type Unblocked = Omit<
   RequirementAnalysis,
-  "status" | "blockedByRequirements" | "blockedByMilestones" | "pendingReturns" | "overdue"
+  | "status"
+  | "blockedByRequirements"
+  | "blockedByMilestones"
+  | "pendingReturns"
+  | "overdue"
+  | "escalated"
 >;
 
 /** The waiver in force: the last one, unless a later reopen or Return lifted it. */
@@ -188,9 +199,35 @@ function baseStatusOf(
   return "open";
 }
 
-/** When a Requirement opened at `openedAt` falls due (docs/process-definition.md, Deadlines). */
+const HOUR_MS = 3_600_000;
+
+/** When a Requirement opened at `openedAt` falls due under `deadlineHours` (docs/process-definition.md, Deadlines). */
 export const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | undefined) =>
-  openedAt && deadlineHours ? new Date(openedAt.getTime() + deadlineHours * 3_600_000) : undefined;
+  openedAt && deadlineHours ? new Date(openedAt.getTime() + deadlineHours * HOUR_MS) : undefined;
+
+/**
+ * The deadline of a Requirement that has opened (docs/process-definition.md, Deadlines): counted
+ * from the opening, or from a date fact, falling due at the next midnight UTC after its day, and
+ * none while the fact is not set; with when its escalation is due.
+ */
+function deadlineOf(
+  r: NormalizedRequirement,
+  state: CaseState,
+  openedAt: Date | undefined,
+): Pick<RequirementAnalysis, "dueAt" | "dueOn" | "escalatesAt"> {
+  const from = r.deadlineFrom;
+  const fact = from && openedAt ? parseDay(state.facts[from.fact]) : undefined;
+  const day = from && fact && addCalendar(fact, from.months ?? 0, from.days ?? 0);
+  const dueAt = from ? day && new Date(day.getTime() + DAY_MS) : dueAtOf(openedAt, r.deadlineHours);
+  if (!dueAt) return {};
+  return {
+    dueAt,
+    ...(day ? { dueOn: day.toISOString().slice(0, 10) } : {}),
+    ...(r.escalation
+      ? { escalatesAt: new Date(dueAt.getTime() + r.escalation.afterHours * HOUR_MS) }
+      : {}),
+  };
+}
 
 function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalysis): Unblocked {
   const r = base.spec;
@@ -203,7 +240,6 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     { present: base.present, applies: applicability.applies, waiver, decisions },
     openedAt !== undefined,
   );
-  const dueAt = dueAtOf(openedAt, r.deadlineHours);
   const reset = state.changes.findLast(
     (c) => (c.kind === "reopened" || c.kind === "removed") && c.requirementId === r.id,
   );
@@ -219,7 +255,7 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     barred,
     evidence: requirementEvidence(r, evidence, state),
     baseStatus,
-    ...(dueAt ? { dueAt } : {}),
+    ...deadlineOf(r, state, openedAt),
     ...(reassignment ? { reassignment } : {}),
   };
 }
@@ -283,13 +319,21 @@ function analyzeBlocking(
   const live = blocked ? "blocked" : a.baseStatus;
   // On a Case that ended, what was still to be worked ended with it; what was settled keeps its status.
   const status = ended && isWorkable(live) ? "ended" : live;
+  const workable = isWorkable(status);
+  // Escalation adds people not already asked and changes nothing else (docs/process-definition.md, Deadlines).
+  const added = (id: string) => !state.eligibility[a.id]?.includes(id);
+  const escalated =
+    a.escalatesAt && workable && now.getTime() >= a.escalatesAt.getTime()
+      ? { at: a.escalatesAt, actorIds: (state.escalationEligibility?.[a.id] ?? []).filter(added) }
+      : undefined;
   return {
     ...a,
     status,
     blockedByRequirements,
     blockedByMilestones,
     pendingReturns,
-    overdue: a.dueAt !== undefined && now.getTime() > a.dueAt.getTime() && isWorkable(status),
+    overdue: a.dueAt !== undefined && now.getTime() > a.dueAt.getTime() && workable,
+    ...(escalated ? { escalated } : {}),
   };
 }
 

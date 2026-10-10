@@ -1,4 +1,5 @@
 import {
+  eligibleOf,
   mayPlan,
   permissions,
   reassignAuthority,
@@ -174,7 +175,7 @@ export const reassign: Handler<Input<"reassign">> = {
     }
     for (const id of ctx.input.actorIds ?? []) {
       const name = actorName(ctx.state.names.actors, id);
-      if (!(ctx.state.eligibility[a.id] ?? []).includes(id)) {
+      if (!eligibleOf(a, ctx.state).includes(id)) {
         return refusals.reassignNotEligible(name, a.spec.name);
       }
       const other = a.barred.get(id);

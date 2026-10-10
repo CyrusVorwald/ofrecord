@@ -3978,6 +3978,47 @@
             },
             "type": "array"
           },
+          "deadlines": {
+            "items": {
+              "properties": {
+                "due_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "due_on": {
+                  "type": "string"
+                },
+                "requirement_id": {
+                  "type": "string"
+                },
+                "was": {
+                  "properties": {
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "due_on": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "due_at"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "requirement_id",
+                "due_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "migration": {
             "properties": {
               "added": {
@@ -5935,6 +5976,29 @@
             },
             "type": "array"
           },
+          "deadlineFrom": {
+            "additionalProperties": false,
+            "properties": {
+              "days": {
+                "maximum": 36600,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "fact": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "months": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "fact"
+            ],
+            "type": "object"
+          },
           "deadlineHours": {
             "exclusiveMinimum": 0,
             "type": "number"
@@ -5965,6 +6029,53 @@
               "standard"
             ],
             "type": "string"
+          },
+          "escalation": {
+            "additionalProperties": false,
+            "properties": {
+              "afterHours": {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "role": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "role"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "members": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "members"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "afterHours",
+              "to"
+            ],
+            "type": "object"
           },
           "id": {
             "minLength": 1,
@@ -6163,6 +6274,9 @@
             "type": "object"
           },
           "dueAt": {
+            "type": "string"
+          },
+          "dueOn": {
             "type": "string"
           },
           "dueSentence": {
@@ -17490,6 +17604,29 @@
                         },
                         "type": "array"
                       },
+                      "deadlineFrom": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "days": {
+                            "maximum": 36600,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "fact": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "months": {
+                            "maximum": 1200,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "fact"
+                        ],
+                        "type": "object"
+                      },
                       "deadlineHours": {
                         "exclusiveMinimum": 0,
                         "type": "number"
@@ -17520,6 +17657,53 @@
                           "standard"
                         ],
                         "type": "string"
+                      },
+                      "escalation": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "afterHours": {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                          },
+                          "to": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "role": {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "role"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "members": {
+                                    "items": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "type": "array"
+                                  }
+                                },
+                                "required": [
+                                  "members"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "afterHours",
+                          "to"
+                        ],
+                        "type": "object"
                       },
                       "id": {
                         "minLength": 1,
@@ -22434,6 +22618,29 @@
                               },
                               "type": "array"
                             },
+                            "deadlineFrom": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "days": {
+                                  "maximum": 36600,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "fact": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "months": {
+                                  "maximum": 1200,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "fact"
+                              ],
+                              "type": "object"
+                            },
                             "deadlineHours": {
                               "exclusiveMinimum": 0,
                               "type": "number"
@@ -22464,6 +22671,53 @@
                                 "standard"
                               ],
                               "type": "string"
+                            },
+                            "escalation": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "afterHours": {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                "to": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "role": {
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "role"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "members": {
+                                          "items": {
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "required": [
+                                        "members"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "afterHours",
+                                "to"
+                              ],
+                              "type": "object"
                             },
                             "id": {
                               "minLength": 1,
@@ -24776,6 +25030,29 @@
                               },
                               "type": "array"
                             },
+                            "deadlineFrom": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "days": {
+                                  "maximum": 36600,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "fact": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "months": {
+                                  "maximum": 1200,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "fact"
+                              ],
+                              "type": "object"
+                            },
                             "deadlineHours": {
                               "exclusiveMinimum": 0,
                               "type": "number"
@@ -24806,6 +25083,53 @@
                                 "standard"
                               ],
                               "type": "string"
+                            },
+                            "escalation": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "afterHours": {
+                                  "exclusiveMinimum": 0,
+                                  "type": "number"
+                                },
+                                "to": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "role": {
+                                          "minLength": 1,
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "role"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "members": {
+                                          "items": {
+                                            "minLength": 1,
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        }
+                                      },
+                                      "required": [
+                                        "members"
+                                      ],
+                                      "type": "object"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "afterHours",
+                                "to"
+                              ],
+                              "type": "object"
                             },
                             "id": {
                               "minLength": 1,

@@ -105,6 +105,10 @@ const notices: Record<string, NoticeContent> = {
     returned: returnedBy,
   }),
   overdue: assignment("overdue", { requirement: { ...approval, overdue: true } }),
+  "assigned-escalated": assignment("assigned", {
+    requirement: { ...approval, overdue: true },
+    escalated: true,
+  }),
   resent: assignment("resent"),
   raised: assignment("assigned", {
     ...toRequester,

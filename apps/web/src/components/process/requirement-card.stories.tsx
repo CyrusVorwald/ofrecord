@@ -1,11 +1,17 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { attributeList } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
   editorApi as api,
+  attributeRow,
   editorMeta,
+  editorQueries,
+  OBJECT_ID,
   opened,
+  PROCESS_ID,
+  page,
   purchaseDefinition,
   sentinelSentences,
 } from "@/testing/stories";
@@ -86,6 +92,8 @@ export const OpenWithEveryField: Story = {
       ["Who is asked", "Finance"],
       ["Decisions needed", "2"],
       ["Stage", "review"],
+      ["Due", "hours"],
+      ["Escalate to", ""],
     ] as const)
       await expect(fields.getByRole("combobox", { name })).toHaveValue(value);
     await expect(fields.getByRole("checkbox", { name: "Mandatory" })).toBeChecked();
@@ -146,6 +154,127 @@ export const MayBeAddedBy: Story = {
     await expect(await fields.findByRole("button", { name: "Remove Requester" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+  },
+};
+
+/** The definitions each check of the story below was sent, in order. */
+const checked: ProcessDefinition[] = [];
+
+/**
+ * A deadline from a date: hours emptied to retype keep their field; After a date starts with no
+ * attribute and no count, for the check to mark, and counts months and days from the one chosen;
+ * once it has a deadline a requirement escalates to a role after the hours given. The check is sent
+ * what the fields say, and no deadline takes the escalation away with it.
+ */
+export const DueAfterADate: Story = {
+  beforeEach: api(
+    [
+      [
+        /POST .*\/process-check$/,
+        (_request, body) => {
+          checked.push(body.definition as ProcessDefinition);
+          return json(200, {
+            findings: [],
+            blocking: false,
+            sentences: sentinelSentences(parallel),
+          });
+        },
+      ],
+    ],
+    { draft: parallel },
+  ),
+  play: async ({ canvas }) => {
+    checked.length = 0;
+    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+    await userEvent.click(card(canvas, "budget"));
+    const fields = opened(canvas, "Sentinel budget review");
+    await userEvent.clear(fields.getByRole("spinbutton", { name: "Due within hours" }));
+    await expect(fields.getByRole("spinbutton", { name: "Due within hours" })).toHaveValue(null);
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "fact");
+    await expect(fields.getByRole("combobox", { name: "Due after" })).toHaveValue("");
+    await expect(fields.getByRole("spinbutton", { name: "Months after" })).toHaveValue(null);
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due after" }), "accepted");
+    await userEvent.type(fields.getByRole("spinbutton", { name: "Months after" }), "6");
+    await userEvent.type(fields.getByRole("spinbutton", { name: "Days after" }), "10");
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Escalate to" }), "Legal");
+    const hours = fields.getByRole("spinbutton", { name: "Hours after it is overdue" });
+    await expect(hours).toHaveValue(null);
+    await userEvent.type(hours, "48");
+    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    await waitFor(() =>
+      expect(budget()).toMatchObject({
+        deadlineFrom: { fact: "accepted", months: 6, days: 10 },
+        escalation: { afterHours: 48, to: { role: "Legal" } },
+      }),
+    );
+    await expect(budget()?.deadlineHours).toBeUndefined();
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "");
+    await expect(fields.queryByRole("combobox", { name: "Escalate to" })).toBeNull();
+    await waitFor(() => expect(budget()?.escalation).toBeUndefined());
+    await expect(budget()?.deadlineFrom).toBeUndefined();
+  },
+};
+
+/** The budget review of the story's draft with `patch` over it. */
+const withBudget = (patch: Partial<ProcessDefinition["requirements"][number]>) => ({
+  ...parallel,
+  requirements: parallel.requirements.map((r) => (r.id === "budget" ? { ...r, ...patch } : r)),
+});
+
+/** An escalation to named members is shown and kept, edited only through the API. */
+export const EscalationToMembers: Story = {
+  beforeEach: api([], {
+    draft: withBudget({ escalation: { afterHours: 48, to: { members: ["kim@example.org"] } } }),
+  }),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+    await userEvent.click(card(canvas, "budget"));
+    const fields = opened(canvas, "Sentinel budget review");
+    await expect(fields.getByText("kim@example.org")).toBeVisible();
+    await expect(fields.getByText("Edited through the API.")).toBeVisible();
+    await expect(fields.queryByRole("combobox", { name: "Escalate to" })).toBeNull();
+  },
+};
+
+/** With no date attribute on the object, After a date is not offered. */
+export const NoDateAttribute: Story = {
+  parameters: {
+    queries: [
+      ...editorQueries(),
+      [
+        attributeList({ object_id: OBJECT_ID, process_id: PROCESS_ID }).queryKey,
+        page([attributeRow(1, "amount", "currency")]),
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+    await userEvent.click(card(canvas, "budget"));
+    const fields = opened(canvas, "Sentinel budget review");
+    await expect(fields.getByRole("option", { name: "After a date" })).toBeDisabled();
+  },
+};
+
+/** At 390 px a deadline from a date and its escalation stack in the card, and nothing scrolls sideways. */
+export const DeadlineOnAPhone: Story = {
+  globals: { viewport: { value: "phone" } },
+  beforeEach: api([], {
+    draft: withBudget({
+      deadlineHours: undefined,
+      deadlineFrom: { fact: "accepted", months: 6, days: 10 },
+      escalation: { afterHours: 48, to: { role: "Legal" } },
+    }),
+  }),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+    await userEvent.click(card(canvas, "budget"));
+    const fields = opened(canvas, "Sentinel budget review");
+    await expect(fields.getByRole("combobox", { name: "Due after" })).toHaveValue("accepted");
+    await expect(
+      fields.getByRole("spinbutton", { name: "Hours after it is overdue" }),
+    ).toBeVisible();
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBe(page.clientWidth);
   },
 };
 

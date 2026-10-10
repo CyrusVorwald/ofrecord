@@ -6,7 +6,9 @@ import type {
   Stage,
   StageEvaluation,
 } from "@ofrecord/schemas";
+import { DAY_MS, parseDay } from "../dates.ts";
 import { needsRationale } from "../definition.ts";
+import { deadlineWords } from "../definition-sentences.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { CaseState, Decision } from "../state.ts";
 import { isActive, isPending, isWorkable } from "../status.ts";
@@ -193,8 +195,9 @@ function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string):
 
 /**
  * Why the reader may act on a Requirement they are asked to act on or may decide (docs/product-
- * principles.md, 8): "This requirement was reassigned to you.", "You are named on this
- * requirement.", or "You hold the Approver role in Purchasing."; null for anyone else.
+ * principles.md, 8): "This requirement was reassigned to you.", "This requirement was escalated
+ * to you on 3 May 2026.", "You are named on this requirement.", or "You hold the Approver role in
+ * Purchasing."; null for anyone else.
  */
 export function whyYouMayAct(
   a: RequirementAnalysis,
@@ -205,6 +208,9 @@ export function whyYouMayAct(
   if (!reader || !mayAct) return null;
   if (a.reassignment?.actorIds?.includes(reader)) {
     return "This requirement was reassigned to you.";
+  }
+  if (a.escalated?.actorIds.includes(reader)) {
+    return `This requirement was escalated to you on ${formatDate(a.escalated.at)}.`;
   }
   const policy = a.spec.assignment;
   if ("members" in policy) return "You are named on this requirement.";
@@ -357,17 +363,33 @@ export function statusExplanation(
 
 /**
  * The deadline of a Requirement still to be worked, as its own sentence: "It is due on 3 May
- * 2026."; once passed, "It was due today." or "It was due 2 days ago." Null otherwise.
+ * 2026."; once passed, "It was due today." or "It was due 2 days ago." One counted from a fact
+ * names its day and the fact, "It is due on 30 September 2026, 6 months after Audit accepted.", or
+ * says it waits for the fact: "It has no deadline until Audit accepted is set." Null otherwise.
  */
-export function dueSentenceOf(a: RequirementAnalysis, now: Date): string | null {
-  if (!a.dueAt || !isWorkable(a.status)) return null;
-  if (a.dueAt.getTime() >= now.getTime()) return `It is due on ${formatDate(a.dueAt)}.`;
-  const days = Math.floor((now.getTime() - a.dueAt.getTime()) / 86_400_000);
+export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Date): string | null {
+  if (!isWorkable(a.status)) return null;
+  const from = a.spec.deadlineFrom;
+  if (!a.dueAt)
+    return from && state.openedAt[a.id]
+      ? `It has no deadline until ${nameOrId(state.names.attributes, from.fact)} is set.`
+      : null;
+  const passed = a.dueAt.getTime() < now.getTime();
+  if (a.dueOn) {
+    const words = deadlineWords(a.spec, state.names.attributes);
+    return `It ${passed ? "was" : "is"} due on ${formatDate(parseDay(a.dueOn) as Date)}, ${words}.`;
+  }
+  if (!passed) return `It is due on ${formatDate(a.dueAt)}.`;
+  const days = Math.floor((now.getTime() - a.dueAt.getTime()) / DAY_MS);
   return days === 0 ? "It was due today." : `It was due ${count(days, "day")} ago.`;
 }
 
-/** A deadline as a list row prints it after a requirement's name: "Due 3 May 2026". */
-export const dueText = (dueAt: Date): string => `Due ${formatDate(dueAt)}`;
+/**
+ * A deadline as a list row prints it after a requirement's name: "Due 3 May 2026". One counted from
+ * a fact falls due at the midnight after its day, which is the day it names.
+ */
+export const dueText = (dueAt: Date, fromFact = false): string =>
+  `Due ${formatDate(new Date(dueAt.getTime() - (fromFact ? DAY_MS : 0)))}`;
 
 /**
  * What a Requirement asks of the reader, by its kind and state and the actions open to them:

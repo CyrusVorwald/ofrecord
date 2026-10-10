@@ -24,28 +24,28 @@
       "reason": "C7a: the stored reference record id and its index over current attribute values (+6)"
     },
     "@ofrecord/engine": {
-      "lines": 5375,
-      "reason": "C4: reopen-case and the end a reopened case settles into, requires.forms, plannableBy and its warning, 5375 lines (+104)"
+      "lines": 5637,
+      "reason": "C1: dates.ts, the fact deadline and its sentences, the escalation in the analysis and the desired Assignments, the moved-deadline record and its wake-up calls, six findings, 5637 lines (+262)"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 5502,
-      "reason": "C4: the reopen-case contract and its event, requires.forms, plannableBy, 5502 lines (+32)"
+      "lines": 5535,
+      "reason": "C1: deadlineFrom and escalation with their bounds, dueOn, the deadlines a history entry records, 5535 lines (+33)"
     },
     "@ofrecord/service": {
-      "lines": 18512,
-      "reason": "C4: reopen-case read under the Record's lock taken first, the end's three readers, form names, plannableBy resolved with eligibility, the package's reopenings, 18512 lines (+109)"
+      "lines": 18554,
+      "reason": "C1: the deadline job's two kinds read from the evaluation, escalation eligibility resolved with the rest, the reconcile keyed by Role, pool notices by Role, live reads on the Requirement's deadline, health from recorded deadlines, 18554 lines (+42)"
     },
     "@ofrecord/ui": {
       "lines": 3184,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/web": {
-      "lines": 18597,
-      "reason": "C4: Reopen case in the case menu and the palette, the requirement card's Forms and May be added by pickers, 18597 lines (+19)"
+      "lines": 18738,
+      "reason": "C1: the requirement card's Due and Escalate to field groups and the pickers extracted with them, 18738 lines (+141)"
     },
     "tools": {
       "lines": 1085,

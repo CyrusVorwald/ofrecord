@@ -118,6 +118,17 @@ describe("ProcessDefinition", () => {
     expect(ProcessDefinition.safeParse(definition).success).toBe(true);
   });
 
+  it("accepts a deadline counted from a fact and an escalation", () => {
+    expect(
+      ProcessDefinition.safeParse(
+        withRequirement({
+          deadlineFrom: { fact: "audit-accepted", months: 6, days: 0 },
+          escalation: { afterHours: 48, to: { role: "Finance lead" } },
+        }),
+      ).success,
+    ).toBe(true);
+  });
+
   it("rejects a definition without an intake form", () => {
     const { intake: _intake, ...rest } = example;
     expect(ProcessDefinition.safeParse(rest).success).toBe(false);
@@ -125,7 +136,6 @@ describe("ProcessDefinition", () => {
 
   it.each([
     ["tables", { ...example, tables: [] }],
-    ["escalation", withRequirement({ escalation: { afterHours: 1, to: { role: "x" } } })],
     ["eachOffice", withRequirement({ satisfiedBy: { eachOffice: true } })],
     ["offices", withRequirement({ assignment: { offices: ["x"] } })],
     ["partyAttribute", withRequirement({ assignment: { partyAttribute: "owner" } })],
@@ -153,6 +163,22 @@ describe("ProcessDefinition", () => {
     ["a count of 0", withRequirement({ satisfiedBy: { atLeast: 0 } })],
     ["all that is not true", withRequirement({ satisfiedBy: { all: false } })],
     ["a deadline of 0 hours", withRequirement({ deadlineHours: 0 })],
+    [
+      "a fact deadline of fractional months",
+      withRequirement({ deadlineFrom: { fact: "when", months: 1.5 } }),
+    ],
+    [
+      "a fact deadline of negative days",
+      withRequirement({ deadlineFrom: { fact: "when", days: -1 } }),
+    ],
+    [
+      "an escalation after 0 hours",
+      withRequirement({ escalation: { afterHours: 0, to: { role: "x" } } }),
+    ],
+    [
+      "an escalation to an office",
+      withRequirement({ escalation: { afterHours: 1, to: { offices: ["x"] } } }),
+    ],
     ["an empty outcome list", withRequirement({ outcomes: [] })],
     ["an impact effect not offered", { ...example, impact: { onFactChange: "drop" } }],
     ["an unknown impact trigger", { ...example, impact: { extra: "keep" } }],
@@ -195,6 +221,25 @@ describe("ProcessDefinition", () => {
     expect(blank.error?.issues.map((i) => [i.path, i.message])).toEqual([
       [["requirements", 0, "assignment", "members", 0], "Enter a member's email."],
     ]);
+    // A count past a century would overflow the calendar, so a save is refused above it.
+    const far = ProcessDefinition.safeParse(
+      withRequirement({ deadlineFrom: { fact: "when", months: 1201, days: 36601 } }),
+    );
+    expect(far.error?.issues.map((i) => [i.path.at(-1), i.message])).toEqual([
+      ["months", "Enter 1,200 or fewer months."],
+      ["days", "Enter 36,600 or fewer days."],
+    ]);
+    const hourless = ProcessDefinition.safeParse(
+      withRequirement({ escalation: { to: { role: "x" } } }),
+    );
+    expect(hourless.error?.issues.map((i) => i.message)).toEqual([
+      "An escalation waits a number of hours above 0.",
+    ]);
+    expect(
+      ProcessDefinition.safeParse(
+        withRequirement({ deadlineFrom: { fact: "when", months: 1200, days: 36600 } }),
+      ).success,
+    ).toBe(true);
   });
 });
 

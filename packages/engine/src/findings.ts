@@ -151,6 +151,42 @@ export const findings = {
     message: `${item} compares ${attribute} with ${type}, which it is not.`,
     requirementIds: [id],
   }),
+  deadlineFactType: (requirement: string, attribute: string, id: string, list?: true): Finding => ({
+    code: "deadline-fact-type",
+    level: "blocking",
+    message: `${requirement} counts its deadline from ${attribute}, which ${list ? "holds several dates" : "is not a date"}.`,
+    requirementIds: [id],
+  }),
+  deadlineTwice: (requirement: string, id: string): Finding => ({
+    code: "deadline-twice",
+    level: "blocking",
+    message: `${requirement} has two deadlines. Keep one.`,
+    requirementIds: [id],
+  }),
+  deadlineEmpty: (requirement: string, attribute: string, id: string): Finding => ({
+    code: "deadline-empty",
+    level: "blocking",
+    message: `${requirement} is due 0 days after ${attribute}.`,
+    requirementIds: [id],
+  }),
+  escalationWithoutDeadline: (requirement: string, id: string): Finding => ({
+    code: "escalation-without-deadline",
+    level: "blocking",
+    message: `${requirement} escalates after its deadline but has none.`,
+    requirementIds: [id],
+  }),
+  escalationUnderAll: (requirement: string, id: string): Finding => ({
+    code: "escalation-under-all",
+    level: "blocking",
+    message: `${requirement} escalates, but asks everyone it names, so no one it adds can decide it.`,
+    requirementIds: [id],
+  }),
+  escalationToSame: (requirement: string, id: string): Finding => ({
+    code: "escalation-to-same",
+    level: "warning",
+    message: `${requirement} escalates to the people it already asks.`,
+    requirementIds: [id],
+  }),
   mandatoryHolds: (requirement: string, id: string): Finding => ({
     code: "mandatory-holds",
     level: "ok",

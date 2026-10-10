@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
 import type { ModelPort, OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
@@ -188,6 +189,27 @@ interface SeededDocument {
 export type StartedCase = z.infer<typeof CommandResult>;
 
 export const hasDatabase = () => databaseUrl() !== undefined;
+
+/** Runs a data migration of `packages/db/migrations` again as the owner, as a deploy would over rows already there. */
+export async function applyMigration(h: Harness, file: string): Promise<void> {
+  const text = await readFile(new URL(`../../../db/migrations/${file}`, import.meta.url), "utf8");
+  await h.db.transaction(async (tx) => {
+    for (const statement of text.split("--> statement-breakpoint"))
+      await tx.execute(sql.raw(statement));
+  });
+}
+
+/** Runs `query` as the owner with row-level security lifted from `tables`, to stage rows no operation writes. */
+export const asOwner = (h: Harness, tables: string[], query: SQL) =>
+  h.db.transaction(async (tx) => {
+    const force = async (how: string) => {
+      for (const t of tables)
+        await tx.execute(sql.raw(`ALTER TABLE "${t}" ${how} ROW LEVEL SECURITY`));
+    };
+    await force("NO FORCE");
+    await tx.execute(query);
+    await force("FORCE");
+  });
 
 /** A projection report that names no difference. */
 export const isClean = (r: ProjectionReport) =>

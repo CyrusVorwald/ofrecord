@@ -638,6 +638,128 @@ describe("verify", () => {
   });
 });
 
+describe("deadlines from a fact and escalation", () => {
+  const accepted = { slug: "accepted", name: "Audit accepted", type: "date" } as const;
+  const refs = {
+    ...references,
+    roles: [...references.roles, "Finance lead"],
+    attributes: [
+      ...references.attributes,
+      accepted,
+      { slug: "visits", name: "Site visits", type: "date" as const, multiValue: true },
+    ],
+  };
+  const budget = (patch: Partial<Requirement>) =>
+    withRequirement("budget", { deadlineHours: undefined, ...patch });
+  const escalating = (patch: Partial<Requirement> = {}) =>
+    budget({
+      deadlineHours: 72,
+      escalation: { afterHours: 48, to: { role: "Finance lead" } },
+      ...patch,
+    });
+  const found = (definition: ProcessDefinition, code: string) =>
+    verify(definition, refs)
+      .findings.filter((f) => f.code === code)
+      .map((f) => [f.level, f.message]);
+  const fromAudit = budget({ deadlineFrom: { fact: "accepted", months: 6 } });
+
+  it("deadline-fact-type", () => {
+    expect(
+      found(budget({ deadlineFrom: { fact: "vendor", months: 6 } }), "deadline-fact-type"),
+    ).toEqual([
+      ["blocking", "Budget review counts its deadline from Vendor, which is not a date."],
+    ]);
+    expect(
+      found(budget({ deadlineFrom: { fact: "visits", months: 6 } }), "deadline-fact-type"),
+    ).toEqual([
+      [
+        "blocking",
+        "Budget review counts its deadline from Site visits, which holds several dates.",
+      ],
+    ]);
+    expect(found(fromAudit, "deadline-fact-type")).toEqual([]);
+  });
+
+  it("deadline-twice", () => {
+    expect(
+      found(
+        budget({ deadlineHours: 72, deadlineFrom: { fact: "accepted", months: 6 } }),
+        "deadline-twice",
+      ),
+    ).toEqual([["blocking", "Budget review has two deadlines. Keep one."]]);
+    expect(found(fromAudit, "deadline-twice")).toEqual([]);
+  });
+
+  it("deadline-empty", () => {
+    expect(
+      found(budget({ deadlineFrom: { fact: "accepted", months: 0 } }), "deadline-empty"),
+    ).toEqual([["blocking", "Budget review is due 0 days after Audit accepted."]]);
+    expect(found(fromAudit, "deadline-empty")).toEqual([]);
+    expect(
+      found(budget({ deadlineFrom: { fact: "accepted", days: 1 } }), "deadline-empty"),
+    ).toEqual([]);
+  });
+
+  it("escalation-without-deadline", () => {
+    expect(
+      found(
+        budget({ escalation: { afterHours: 48, to: { role: "Finance lead" } } }),
+        "escalation-without-deadline",
+      ),
+    ).toEqual([["blocking", "Budget review escalates after its deadline but has none."]]);
+    expect(found(escalating(), "escalation-without-deadline")).toEqual([]);
+  });
+
+  it("escalation-under-all", () => {
+    const all = escalating({
+      assignment: { members: ["sam@example.org"] },
+      satisfiedBy: { all: true },
+    });
+    expect(found(all, "escalation-under-all")).toEqual([
+      [
+        "blocking",
+        "Budget review escalates, but asks everyone it names, so no one it adds can decide it.",
+      ],
+    ]);
+    expect(found(escalating(), "escalation-under-all")).toEqual([]);
+  });
+
+  it("escalation-to-same", () => {
+    expect(
+      found(
+        escalating({ escalation: { afterHours: 48, to: { role: "Finance" } } }),
+        "escalation-to-same",
+      ),
+    ).toEqual([["warning", "Budget review escalates to the people it already asks."]]);
+    expect(found(escalating(), "escalation-to-same")).toEqual([]);
+  });
+
+  it("unknown-reference and unsatisfiable reach the fact and the escalation", () => {
+    expect(
+      found(
+        budget({
+          deadlineFrom: { fact: "closing", months: 6 },
+          escalation: { afterHours: 1, to: { role: "Board" } },
+        }),
+        "unknown-reference",
+      ),
+    ).toEqual([
+      ["blocking", "Budget review refers to closing, which does not exist."],
+      ["blocking", "Budget review refers to Board, which does not exist."],
+    ]);
+    expect(
+      found(
+        escalating({ escalation: { afterHours: 1, to: { members: ["kim@example.org"] } } }),
+        "unknown-reference",
+      ),
+    ).toEqual([["blocking", "Budget review refers to kim@example.org, which does not exist."]]);
+    expect(
+      found(escalating({ escalation: { afterHours: 1, to: { members: [] } } }), "unsatisfiable"),
+    ).toEqual([["blocking", "Budget review can never be satisfied: its escalation asks no one."]]);
+    expect(verify(escalating(), refs).blocking).toBe(false);
+  });
+});
+
 describe("attributeUses", () => {
   it("names the requirements that test an attribute, and the refusal to archive it says where", () => {
     expect(attributeUses(purchaseRequest, "amount")).toEqual(["Legal review"]);

@@ -147,7 +147,7 @@ export async function loadCase(
   const facts: CaseState["facts"] = Object.fromEntries(
     attributes.map((a) => [a.slug, toLiteral(a, values[a.slug] ?? null)]),
   );
-  const { policies, eligibility, plannable, names } = await engineContext(
+  const { policies, eligibility, plannable, escalationEligibility, names } = await engineContext(
     tx,
     row.project_id,
     row.created_by_actor_id,
@@ -171,6 +171,7 @@ export async function loadCase(
     policies,
     eligibility,
     plannable,
+    ...(Object.keys(escalationEligibility).length ? { escalationEligibility } : {}),
     names,
     lastSequence,
   };
@@ -350,7 +351,8 @@ async function readEvidence(
 
 /**
  * What the engine reads beside a Case's own rows: the Requirements of the definition with those
- * added to it, the Policies they cite, who is eligible for each, and the names its sentences use.
+ * added to it, the Policies they cite, who is eligible for each and whom each one's escalation
+ * names, and the names its sentences use.
  * `starterId` is the Actor who started the Case, whom a Role pool asks as one who can read it.
  */
 export async function engineContext(
@@ -365,7 +367,7 @@ export async function engineContext(
 ) {
   const requirements = RequirementCatalog.of(definition, added).all();
   const policies = await loadPolicies(tx, projectId, requirements);
-  const { eligibility, plannable } = await resolveEligibility(
+  const { eligibility, plannable, escalationEligibility } = await resolveEligibility(
     tx,
     projectId,
     requirements,
@@ -381,7 +383,7 @@ export async function engineContext(
     forms: await formNames(tx, projectId, requirements),
     ...(project ? { project } : {}),
   };
-  return { requirements, policies, eligibility, plannable, names };
+  return { requirements, policies, eligibility, plannable, escalationEligibility, names };
 }
 
 /**

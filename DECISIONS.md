@@ -2,6 +2,9 @@
 
 Choices not covered by a specification or ADR, with reasons. Newest first.
 
+- **C1's choices the core depth plan left open, each the reversible one** ([Core depth plan](docs/core-depth-plan.md), C1; [Process definition](docs/process-definition.md), Deadlines).
+  - A deadline from a fact exists once its Requirement has opened, as one from `deadlineHours` does, so the two kinds start alike and a fact change before then moves nothing and records nothing.
+  - A passed deadline from a fact names its day, "It was due on 30 September 2026, 6 months after Audit accepted.", and one from the opening its distance, "It was due 2 days ago.", since the fact's day is one the reader knows and the opening's instant is not; both are the engine's sentences.
 - **Reopening a Case and `plannableBy`, where the core depth plan leaves them open (C4), each the reversible choice** ([Case model](docs/case-model.md), Case lifecycle, Authority; [Audit package](docs/audit-package.md), Summary).
   - The history entry says "reopened the case", as every Case-level act there says "the case", since the entry's sentence has no Case number.
   - The service resolves a `plannableBy` Role's holders as it resolves a Role pool, so a holder is an active Member who can read the Case.

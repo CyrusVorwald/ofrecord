@@ -417,7 +417,7 @@ async function mapAddRequirement(
     };
   }
   const requirement = b.requirement;
-  const { eligibility } = await resolveEligibility(
+  const resolved = await resolveEligibility(
     ctx.tx,
     loaded.projectId,
     [requirement],
@@ -434,7 +434,7 @@ async function mapAddRequirement(
         processId: loaded.row.process_id,
       }),
     },
-    state: { ...loaded.state, eligibility: { ...eligibility, ...loaded.state.eligibility } },
+    state: withEligibility(loaded.state, resolved, false),
     confirmationVars: vars,
   };
 }
@@ -506,7 +506,7 @@ async function mapMigrateCase(
   const definition = ProcessDefinition.parse(version.definition);
   vars.version = version.version_number;
   // Who may work toward each Requirement of the new version; one a command added keeps the loader's.
-  const { eligibility } = await resolveEligibility(
+  const resolved = await resolveEligibility(
     ctx.tx,
     loaded.projectId,
     definition.requirements,
@@ -514,9 +514,27 @@ async function mapMigrateCase(
   );
   return {
     input: { command: "migrate-case", definition },
-    state: { ...loaded.state, eligibility: { ...loaded.state.eligibility, ...eligibility } },
+    state: withEligibility(loaded.state, resolved, true),
     migration: { versionId: version.id },
     confirmationVars: vars,
+  };
+}
+
+/**
+ * The state with what a command resolved besides the loader: the loader's wins for a Requirement
+ * the Case already knows, unless `resolvedWins`, as a migration's newer version does.
+ */
+function withEligibility(
+  state: CaseState,
+  resolved: Awaited<ReturnType<typeof resolveEligibility>>,
+  resolvedWins: boolean,
+): CaseState {
+  const merge = (loaded: Record<string, string[]> = {}, found: Record<string, string[]>) =>
+    resolvedWins ? { ...loaded, ...found } : { ...found, ...loaded };
+  return {
+    ...state,
+    eligibility: merge(state.eligibility, resolved.eligibility),
+    escalationEligibility: merge(state.escalationEligibility, resolved.escalationEligibility),
   };
 }
 

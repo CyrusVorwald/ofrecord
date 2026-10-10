@@ -147,6 +147,8 @@ const DocumentRequirement = z.strictObject({
   role: z.string().min(1).optional(),
 });
 
+const waits = "An escalation waits a number of hours above 0.";
+
 export const Requirement = z
   .strictObject({
     id: z.string().min(1),
@@ -172,6 +174,27 @@ export const Requirement = z
     outcomes: z.array(Outcome).min(1).optional(),
     reassignableByAssignee: z.boolean().optional(),
     deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
+    deadlineFrom: z
+      .strictObject({
+        fact: z.string().min(1, "Choose a date attribute."),
+        months: z
+          .int()
+          .min(0, "Enter 0 or more months.")
+          .max(1200, "Enter 1,200 or fewer months.")
+          .optional(),
+        days: z
+          .int()
+          .min(0, "Enter 0 or more days.")
+          .max(36600, "Enter 36,600 or fewer days.")
+          .optional(),
+      })
+      .optional(),
+    escalation: z
+      .strictObject({
+        afterHours: z.number({ error: waits }).positive(waits),
+        to: AssignmentPolicy,
+      })
+      .optional(),
     requireSignIn: z.boolean().optional(),
     checks: z.array(Check).optional(),
   })

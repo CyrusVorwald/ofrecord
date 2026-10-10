@@ -1801,6 +1801,12 @@ describe("start-case", () => {
       milestonesAfter: [],
     });
     expect(s.entry.detail.opened).toHaveLength(4);
+    // The deadlines it set, which process health reads, and the wake-up calls they need.
+    const due = new Date(now.getTime() + 72 * 3_600_000);
+    expect(s.entry.detail.deadlines).toEqual([
+      { requirement_id: "budget", due_at: due.toISOString() },
+    ]);
+    expect(s.timers).toEqual([{ requirementId: "budget", kind: "due", at: due }]);
     expect(s.entry).toMatchObject({
       evidenceId: s.evidence?.id,
       evidenceIds: [s.evidence?.id],

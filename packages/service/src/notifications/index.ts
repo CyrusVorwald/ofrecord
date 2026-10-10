@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
-import { evaluate } from "@ofrecord/engine";
+import { type CaseState, evaluate, parseDay } from "@ofrecord/engine";
 import type { Evaluation } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
@@ -119,7 +119,7 @@ export interface OpenedAssignment {
   id: string;
   requirementId: string;
   assigneeActorId: string | null;
-  via: "created" | "reassigned";
+  via: "created" | "reassigned" | "escalated";
 }
 
 /** The Return a command recorded, when it named the Requirements now open again. */
@@ -139,7 +139,9 @@ const recipientsOf = (
 /**
  * One notice per recipient for each Assignment a command opened: `reassigned` when a reassignment
  * opened it, to those its Requirement did not already wait on, `returned` when a Return reopened
- * its Requirement, else `assigned`. The Actor whose own command opened it is not told about it.
+ * its Requirement, else `assigned`, which says so when an escalation opened it. An escalation's
+ * Assignment tells the people the escalation added, and the policy's those its policy asks
+ * (docs/api-surface.md, Notices). The Actor whose own command opened it is not told about it.
  */
 export async function noticeOpenedAssignments(
   tx: Tx,
@@ -148,6 +150,8 @@ export async function noticeOpenedAssignments(
     projectId: string;
     caseId: string;
     opened: OpenedAssignment[];
+    /** The state the evaluation after came from, whose eligibility says whom the policy asks. */
+    state: CaseState;
     /** The evaluation before the command, whose waiting on a reassignment does not tell again. */
     before?: Evaluation;
     after: Evaluation;
@@ -175,10 +179,14 @@ export async function noticeOpenedAssignments(
             rationale: input.returning.rationale ?? null,
             from_requirement_id: input.returning.fromRequirementId,
           }
-        : undefined;
+        : o.via === "escalated"
+          ? { escalated: true }
+          : undefined;
+    const own = input.state.eligibility[o.requirementId] ?? [];
     return recipientsOf(o.assigneeActorId, requirement)
       .filter(
         (actorId) =>
+          (o.via === "escalated") !== own.includes(actorId) &&
           actorId !== input.skipActorId &&
           !input.skipRecipient?.(o.id, actorId) &&
           !(kind === "reassigned" && asked?.includes(actorId)),
@@ -197,7 +205,10 @@ export async function noticeOpenedAssignments(
   return (await createNotices(tx, scope, notices)).length;
 }
 
-/** The deadline job's reminder: one `overdue` notice per person each open Assignment asks. */
+/**
+ * The deadline job's reminder: one `overdue` notice to each person the Requirement's own policy asks,
+ * on the first open Assignment that asks them (docs/api-surface.md, Notices).
+ */
 export async function noticeOverdue(
   ctx: OperationContext,
   input: {
@@ -211,15 +222,18 @@ export async function noticeOverdue(
   const requirement = evaluate(loaded.state, ctx.now).requirements.find(
     (r) => r.id === input.requirementId,
   );
+  const own = new Set(loaded.state.eligibility[input.requirementId]);
   const notices = input.assignments.flatMap((a) =>
-    recipientsOf(a.assignee_actor_id, requirement).map((actorId) => ({
-      kind: "overdue" as const,
-      key: noticeKey.of("overdue", a.id, actorId),
-      actorId,
-      projectId: loaded.projectId,
-      caseId: input.caseId,
-      assignmentId: a.id,
-    })),
+    recipientsOf(a.assignee_actor_id, requirement)
+      .filter((actorId) => own.delete(actorId))
+      .map((actorId) => ({
+        kind: "overdue" as const,
+        key: noticeKey.of("overdue", a.id, actorId),
+        actorId,
+        projectId: loaded.projectId,
+        caseId: input.caseId,
+        assignmentId: a.id,
+      })),
   );
   return (await createNotices(ctx.tx, scopeOf(ctx), notices)).length;
 }
@@ -334,7 +348,10 @@ async function assignmentDrop(
         ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
           ? { raised: requirement.changedBy.reason }
           : {}),
-        ...(requirement.dueAt ? { dueAt: new Date(requirement.dueAt) } : {}),
+        // A deadline from a fact names its day, which falls due at the midnight after it.
+        ...(requirement.dueAt
+          ? { dueAt: parseDay(requirement.dueOn) ?? new Date(requirement.dueAt) }
+          : {}),
         overdue: requirement.overdue,
       },
     },
@@ -546,6 +563,7 @@ export const sendNotification = defineJobKind({
         ...checked.content,
         link: { url: link.url, expiresAt: link.expiresAt },
         ...(returned ? { returned } : {}),
+        ...(notice.detail.escalated === true ? { escalated: true } : {}),
       };
     } else {
       content = {

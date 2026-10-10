@@ -7,7 +7,7 @@ import type {
 import { milestoneNode, needsRationale } from "../definition.ts";
 import type { Actor, CaseState, Decision } from "../state.ts";
 import { isActive, isWorkable } from "../status.ts";
-import { actionsFor } from "./actions.ts";
+import { actionsFor, eligibleOf } from "./actions.ts";
 import { satisfyingDecisions } from "./decisions.ts";
 import {
   askSentence,
@@ -55,7 +55,7 @@ export function asks(
         id,
         {
           ask: askSentence(a, analysis, state, actions, actor.id),
-          dueSentence: dueSentenceOf(a, now),
+          dueSentence: dueSentenceOf(a, state, now),
         },
       ];
     }),
@@ -74,7 +74,7 @@ export function render(
   const requirements: RequirementEvaluation[] = analysis.order.map((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     const satisfying = satisfyingDecisions(a.decisions);
-    const eligibleAll = state.eligibility[id] ?? [];
+    const eligibleAll = eligibleOf(a, state);
     const active = isActive(a) && !analysis.ended;
     const barred = active ? barredSentences(a, analysis, state, reader) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
@@ -134,7 +134,8 @@ export function render(
         : {}),
       remaining: remaining(a),
       ...(a.dueAt ? { dueAt: a.dueAt.toISOString() } : {}),
-      dueSentence: dueSentenceOf(a, now),
+      ...(a.dueOn ? { dueOn: a.dueOn } : {}),
+      dueSentence: dueSentenceOf(a, state, now),
       overdue: a.overdue,
       waitingOn: waiting,
       eligible: eligibleAll.filter((x) => !barredIds.has(x)),

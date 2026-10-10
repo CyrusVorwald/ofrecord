@@ -1,7 +1,7 @@
 import type { Requirement } from "@ofrecord/schemas";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useState } from "react";
 import {
   AddButton,
   ClosedCard,
@@ -26,7 +26,7 @@ import {
   stageOf,
   updateRequirement,
 } from "@/lib/process-draft";
-import { documentTypeList, formList, policyList, roleList } from "@/lib/tables";
+import { attributeList, documentTypeList, formList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
 import { CheckStack } from "./check-stack";
 import { type Editing, Marks, partNotes, unnamed } from "./part-card";
@@ -63,7 +63,6 @@ function findingsOf({ definition, findings }: Editing, id: string) {
   );
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function OpenRequirement({
   id,
   editing,
@@ -82,7 +81,6 @@ function OpenRequirement({
     (p) => !p.archived_at,
   );
   const types = useSuspenseQuery(documentTypeList).data.items.filter((t) => !t.archived_at);
-  const forms = useSuspenseQuery(formList(editing.projectId)).data.items;
   const problems = marked(editing.problems, { section: "requirements", id });
   const update = (patch: Partial<Requirement>) =>
     change((def) => updateRequirement(def, id, patch));
@@ -227,14 +225,7 @@ function OpenRequirement({
             },
           }),
       })}
-      {picker("forms", {
-        label: "Forms",
-        problem: problems["requires.forms"],
-        options: forms.filter((f) => !f.archived_at).map((f) => ({ value: f.slug, label: f.name })),
-        value: r.requires?.forms ?? [],
-        onChange: (chosen) =>
-          update({ requires: { ...r.requires, forms: chosen.length ? chosen : undefined } }),
-      })}
+      <Forms id={id} requirement={r} editing={editing} problems={problems} update={update} />
       {picker("cites", {
         label: "Cites",
         problem: problems.cites,
@@ -242,20 +233,7 @@ function OpenRequirement({
         value: r.cites ?? [],
         onChange: (cites) => update({ cites }),
       })}
-      <TextField
-        id={fieldId(id, "deadlineHours")}
-        label="Due within hours"
-        type="number"
-        min={1}
-        inputMode="numeric"
-        value={r.deadlineHours ?? ""}
-        onChange={(event) =>
-          update({
-            deadlineHours: event.target.value === "" ? undefined : Number(event.target.value),
-          })
-        }
-        problem={problems.deadlineHours}
-      />
+      <Deadline id={id} requirement={r} editing={editing} problems={problems} update={update} />
       <div className="flex flex-col gap-3 md:justify-end">
         <Check
           label="Mandatory"
@@ -270,14 +248,7 @@ function OpenRequirement({
           onChange={(on) => update({ discretionary: on })}
         />
       </div>
-      {r.discretionary &&
-        picker("plannableBy", {
-          label: "May be added by",
-          problem: problems.plannableBy,
-          options: roles.map((role) => ({ value: role, label: role })),
-          value: r.plannableBy ?? [],
-          onChange: (chosen) => update({ plannableBy: chosen.length ? chosen : undefined }),
-        })}
+      <MayBeAddedBy id={id} requirement={r} roles={roles} problems={problems} update={update} />
       <CheckStack place={{ section: "requirements", id }} label="Checks" editing={editing} />
       <TextareaField
         id={fieldId(id, "description")}
@@ -288,6 +259,189 @@ function OpenRequirement({
         className="md:col-span-2"
       />
     </OpenCard>
+  );
+}
+
+interface FieldsProps {
+  id: string;
+  requirement: Requirement;
+  editing: Editing;
+  problems: Partial<Record<string, string>>;
+  update: (patch: Partial<Requirement>) => void;
+}
+
+/** The forms a requirement asks a response of, from the project's. */
+function Forms({ id, requirement: r, editing, problems, update }: FieldsProps) {
+  const forms = useSuspenseQuery(formList(editing.projectId)).data.items;
+  return (
+    <ReferencePicker
+      id={fieldId(id, "forms")}
+      className="md:col-span-2"
+      label="Forms"
+      problem={problems["requires.forms"]}
+      options={forms.filter((f) => !f.archived_at).map((f) => ({ value: f.slug, label: f.name }))}
+      value={r.requires?.forms ?? []}
+      onChange={(chosen) =>
+        update({ requires: { ...r.requires, forms: chosen.length ? chosen : undefined } })
+      }
+    />
+  );
+}
+
+/** Who besides route holders may add a requirement added only when needed, from the roles. */
+function MayBeAddedBy({
+  id,
+  requirement: r,
+  roles,
+  problems,
+  update,
+}: Omit<FieldsProps, "editing"> & { roles: string[] }) {
+  if (!r.discretionary) return null;
+  return (
+    <ReferencePicker
+      id={fieldId(id, "plannableBy")}
+      className="md:col-span-2"
+      label="May be added by"
+      problem={problems.plannableBy}
+      options={roles.map((role) => ({ value: role, label: role }))}
+      value={r.plannableBy ?? []}
+      onChange={(chosen) => update({ plannableBy: chosen.length ? chosen : undefined })}
+    />
+  );
+}
+
+/** A number field's value as the definition holds it: none when empty. */
+const numberOf = (value: string) => (value === "" ? undefined : Number(value));
+
+type Escalation = NonNullable<Requirement["escalation"]>;
+
+/**
+ * When a requirement falls due, and whom it then escalates to (docs/client-architecture.md, The
+ * process editor). The kind is held here, so an hours field emptied to retype stays.
+ */
+function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps) {
+  const dates = useSuspenseQuery(
+    attributeList({ object_id: editing.objectId, process_id: editing.processId }),
+  ).data.items.filter((a) => !a.archived_at && a.type === "date");
+  const from = r.deadlineFrom;
+  const [due, setDue] = useState(from ? "fact" : r.deadlineHours !== undefined ? "hours" : "");
+  const choose = (kind: string) => {
+    setDue(kind);
+    update({
+      deadlineHours: undefined,
+      deadlineFrom: kind === "fact" ? { fact: "" } : undefined,
+      ...(kind ? {} : { escalation: undefined }),
+    });
+  };
+  const count = (field: "months" | "days", label: string) => (
+    <TextField
+      id={fieldId(id, `deadline-${field}`)}
+      label={label}
+      type="number"
+      min={0}
+      inputMode="numeric"
+      value={from?.[field] ?? ""}
+      onChange={(event) =>
+        from && update({ deadlineFrom: { ...from, [field]: numberOf(event.target.value) } })
+      }
+      problem={undefined}
+    />
+  );
+  return (
+    <>
+      <Select id={fieldId(id, "due")} label="Due" value={due} onChange={choose} problem={undefined}>
+        <NativeSelectOption value="">No deadline</NativeSelectOption>
+        <NativeSelectOption value="hours">Hours after it opens</NativeSelectOption>
+        <NativeSelectOption value="fact" disabled={due !== "fact" && dates.length === 0}>
+          After a date
+        </NativeSelectOption>
+      </Select>
+      {due === "hours" && (
+        <TextField
+          id={fieldId(id, "deadlineHours")}
+          label="Due within hours"
+          type="number"
+          min={1}
+          inputMode="numeric"
+          value={r.deadlineHours ?? ""}
+          onChange={(event) => update({ deadlineHours: numberOf(event.target.value) })}
+          problem={problems.deadlineHours}
+        />
+      )}
+      {from && (
+        <>
+          <Select
+            id={fieldId(id, "deadlineFrom")}
+            label="Due after"
+            value={from.fact}
+            onChange={(fact) => update({ deadlineFrom: { ...from, fact } })}
+            problem={problems.deadlineFrom}
+          >
+            {!from.fact && (
+              <NativeSelectOption value="">Choose a date attribute</NativeSelectOption>
+            )}
+            {selectOptions([
+              ...dates.map((a): [string, string] => [a.slug, a.name]),
+              // A fact no date attribute has any more is kept as saved, by its slug.
+              ...(from.fact && !dates.some((a) => a.slug === from.fact)
+                ? [[from.fact, from.fact] as [string, string]]
+                : []),
+            ])}
+          </Select>
+          {count("months", "Months after")}
+          {count("days", "Days after")}
+        </>
+      )}
+      {due && <Escalation id={id} requirement={r} problems={problems} update={update} />}
+    </>
+  );
+}
+
+/** Whom a requirement with a deadline escalates to, a role, and how many hours after it is overdue. */
+function Escalation({ id, requirement: r, problems, update }: Omit<FieldsProps, "editing">) {
+  const roles = useSuspenseQuery(roleList).data.items.map((role) => role.name);
+  const escalation = r.escalation;
+  const to = escalation?.to;
+  if (to && "members" in to)
+    return (
+      <div className="flex flex-col gap-1">
+        <Facts facts={[["Escalate to", to.members.join(", ")]]} />
+        <p className="text-muted-foreground">Edited through the API.</p>
+      </div>
+    );
+  return (
+    <>
+      <Select
+        id={fieldId(id, "escalation")}
+        label="Escalate to"
+        value={to?.role ?? ""}
+        onChange={(role) =>
+          update({ escalation: role ? ({ ...escalation, to: { role } } as Escalation) : undefined })
+        }
+        problem={problems.escalation}
+      >
+        <NativeSelectOption value="">No one</NativeSelectOption>
+        {selectOptions(
+          [...new Set([...roles, to?.role ?? ""])].flatMap((x) => (x ? [[x, x]] : [])),
+        )}
+      </Select>
+      {escalation && (
+        <TextField
+          id={fieldId(id, "escalation-hours")}
+          label="Hours after it is overdue"
+          type="number"
+          min={1}
+          inputMode="numeric"
+          value={escalation.afterHours ?? ""}
+          onChange={(event) =>
+            update({
+              escalation: { ...escalation, afterHours: numberOf(event.target.value) } as Escalation,
+            })
+          }
+          problem={undefined}
+        />
+      )}
+    </>
   );
 }
 

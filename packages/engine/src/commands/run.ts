@@ -13,7 +13,7 @@ import type {
 } from "@ofrecord/schemas";
 import { difference } from "../difference.ts";
 import { render } from "../evaluate/index.ts";
-import { analyze, type CaseAnalysis } from "../evaluate/requirements.ts";
+import { analyze, type CaseAnalysis, type RequirementAnalysis } from "../evaluate/requirements.ts";
 import { reachedMilestones } from "../milestones.ts";
 import {
   type Assignment,
@@ -89,6 +89,51 @@ export interface HistoryEntry {
   detail: HistoryDetail;
 }
 
+/** A wake-up call the service schedules: when a deadline falls due, or when an escalation is due. */
+interface Timer {
+  requirementId: string;
+  kind: "due" | "escalate";
+  at: Date;
+}
+
+type Deadline = Pick<RequirementAnalysis, "dueAt" | "dueOn">;
+const sameInstant = (x?: Date, y?: Date) => x?.getTime() === y?.getTime();
+const deadlineDetail = (d: Deadline | undefined) => ({
+  due_at: d?.dueAt?.toISOString() ?? null,
+  ...(d?.dueOn ? { due_on: d.dueOn } : {}),
+});
+
+/**
+ * What a command did to deadlines (docs/process-definition.md, Deadlines): the deadline of each
+ * Requirement it set or moved, with the one it had when the Requirement had opened before it, and
+ * the wake-up calls its new instants need, and one for each Requirement it made overdue. A
+ * Requirement opening now sets its deadline; it moves none.
+ */
+function deadlineChanges(
+  before: CaseAnalysis | undefined,
+  after: CaseAnalysis,
+  openedBefore: Record<string, Date>,
+): { deadlines: NonNullable<HistoryDetail["deadlines"]>; timers: Timer[] } {
+  const deadlines: NonNullable<HistoryDetail["deadlines"]> = [];
+  const timers: Timer[] = [];
+  for (const id of after.order) {
+    const a = after.requirements.get(id) as RequirementAnalysis;
+    const b = before?.requirements.get(id);
+    if (a.escalatesAt && !sameInstant(b?.escalatesAt, a.escalatesAt))
+      timers.push({ requirementId: id, kind: "escalate", at: a.escalatesAt });
+    const moved = !sameInstant(b?.dueAt, a.dueAt);
+    if (a.dueAt && (moved || (a.overdue && !b?.overdue)))
+      timers.push({ requirementId: id, kind: "due", at: a.dueAt });
+    if (!moved) continue;
+    deadlines.push({
+      requirement_id: id,
+      ...deadlineDetail(a),
+      ...(openedBefore[id] ? { was: deadlineDetail(b) } : {}),
+    });
+  }
+  return { deadlines, timers };
+}
+
 interface Preview {
   ok: true;
   before: Evaluation;
@@ -122,6 +167,8 @@ export interface Result extends Preview {
   /** The Requirements a `reassign` moved to other Actors. */
   reassigned: string[];
   events: CaseEvent[];
+  /** The wake-up calls the deadlines this command set or moved need. */
+  timers: Timer[];
   /** False for a `reevaluate` or `reassign` that changed nothing; the service then writes no history row. */
   changed: boolean;
 }
@@ -253,11 +300,13 @@ const historyDetail = (
   changes: Change[],
   opened: Opened[],
   diff: Difference,
+  deadlines: HistoryDetail["deadlines"] = [],
 ): HistoryDetail => ({
   changes: changes.map(serializeChange),
   ...(opened.length
     ? { opened: opened.map((o) => ({ requirement_id: o.requirementId, at: o.at.toISOString() })) }
     : {}),
+  ...(deadlines.length ? { deadlines } : {}),
   ...(a.reassignment ? { reassignment: { actor_ids: a.reassignment.actorIds } } : {}),
   ...(a.changedAttributes ? { changed_attributes: a.changedAttributes } : {}),
   ...(a.migration ? { migration: { ...a.migration, difference: diff } } : {}),
@@ -317,9 +366,11 @@ export function run(
   const changes = ending.recorded && ending.ended ? [...recorded, ending.ended] : recorded;
 
   const before = projectionSet(ctx.analysis, state, now, reader);
-  const after = projectionSet(analyze(next, now), next, now, reader);
+  const final = analyze(next, now);
+  const after = projectionSet(final, next, now, reader);
   const diff = difference(before.evaluation, after.evaluation, a.notes);
-  const detail = historyDetail(a, changes, opening.opened, diff);
+  const moved = deadlineChanges(ctx.analysis, final, state.openedAt);
+  const detail = historyDetail(a, changes, opening.opened, diff, moved.deadlines);
   const entry: HistoryEntry = {
     command: historyCommand(input.command),
     ...(a.requirementId ? { requirementId: a.requirementId } : {}),
@@ -348,6 +399,7 @@ export function run(
     assignments: after.assignments,
     reassigned: a.reassignment ? reassignedRequirements(before.assignments, after.assignments) : [],
     events: events(before.evaluation, after.evaluation),
+    timers: moved.timers,
     // Ending a Case is always worth recording, even from a re-evaluation that changed nothing else.
     changed: (a.changed ?? true) || ending.recorded,
   };
@@ -360,6 +412,7 @@ interface StartInput {
   policies: PolicyVersion[];
   eligibility: Record<string, string[]>;
   plannable: Record<string, string[]>;
+  escalationEligibility?: Record<string, string[]>;
   names: Names;
 }
 
@@ -399,6 +452,7 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     policies: input.policies,
     eligibility: input.eligibility,
     plannable: input.plannable,
+    ...(input.escalationEligibility ? { escalationEligibility: input.escalationEligibility } : {}),
     names: input.names,
     lastSequence: 1,
   };
@@ -415,7 +469,9 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     now,
   );
   const state = ending.state;
-  const after = projectionSet(analyze(state, now), state, now, reader);
+  const final = analyze(state, now);
+  const after = projectionSet(final, state, now, reader);
+  const set = deadlineChanges(undefined, final, {});
   return {
     ok: true,
     state,
@@ -435,6 +491,7 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
           requirement_id: o.requirementId,
           at: o.at.toISOString(),
         })),
+        ...(set.deadlines.length ? { deadlines: set.deadlines } : {}),
       },
     },
     evidence,
@@ -449,6 +506,7 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
         e.type !== "case.requirement_changed" &&
         !(e.type === "case.stage_changed" && e.payload.status === "not_entered"),
     ),
+    timers: set.timers,
     changed: true,
   };
 }

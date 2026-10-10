@@ -113,6 +113,8 @@ export interface CaseState {
    * who may add it without `project.route` (2; docs/case-model.md, Authority).
    */
   plannable: Record<string, string[]>;
+  /** Service-resolved Actor ids each Requirement's escalation names; the engine decides by `now` when they join. */
+  escalationEligibility?: Record<string, string[]>;
   names: Names;
   lastSequence: number;
 }

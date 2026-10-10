@@ -174,6 +174,7 @@ function requirementFindings(
     }
     seen.add(key);
   }
+  out.push(...deadlineFindings(r, references), ...escalationFindings(r, references));
   if ((r.distinctFrom ?? []).includes(r.id)) out.push(findings.sodSelfReference(r.name, r.id));
   if (r.plannableBy?.length && !r.discretionary)
     out.push(findings.plannableNotDiscretionary(r.name, r.id));
@@ -195,6 +196,48 @@ function requirementFindings(
       }
     }
   }
+  return out;
+}
+
+/** What a deadline counted from a fact needs: a `date` Attribute that exists, months or days, and no second deadline. */
+function deadlineFindings(r: NormalizedRequirement, references: References): Finding[] {
+  const from = r.deadlineFrom;
+  if (!from) return [];
+  const out: Finding[] = [];
+  const attribute = references.attributes.find((a) => a.slug === from.fact);
+  if (!attribute) out.push(findings.unknownReference(r.name, from.fact, r.id));
+  else if (attribute.type !== "date" || attribute.multiValue)
+    out.push(
+      findings.deadlineFactType(r.name, attribute.name, r.id, attribute.multiValue || undefined),
+    );
+  if (!from.months && !from.days)
+    out.push(findings.deadlineEmpty(r.name, attribute?.name ?? from.fact, r.id));
+  if (r.deadlineHours !== undefined) out.push(findings.deadlineTwice(r.name, r.id));
+  return out;
+}
+
+/** Whom an assignment policy names, compared as verification matches members: without regard to case. */
+const policyKey = (p: NormalizedRequirement["assignment"]): string =>
+  "role" in p
+    ? `role:${p.role}`
+    : `members:${[...new Set(p.members.map(memberKey))].sort(byCodeUnit)}`;
+
+/** What an escalation needs: a deadline, a rule anyone it adds can decide under, and new people who exist. */
+function escalationFindings(r: NormalizedRequirement, references: References): Finding[] {
+  const to = r.escalation?.to;
+  if (!to) return [];
+  const out: Finding[] = [];
+  if (!r.deadlineFrom && r.deadlineHours === undefined)
+    out.push(findings.escalationWithoutDeadline(r.name, r.id));
+  if ("all" in r.satisfiedBy) out.push(findings.escalationUnderAll(r.name, r.id));
+  if (policyKey(to) === policyKey(r.assignment)) out.push(findings.escalationToSame(r.name, r.id));
+  const known = new Set(references.members.map(memberKey));
+  const named = "role" in to ? [to.role] : to.members;
+  const exists = (x: string) =>
+    "role" in to ? references.roles.includes(x) : known.has(memberKey(x));
+  for (const x of named) if (!exists(x)) out.push(findings.unknownReference(r.name, x, r.id));
+  if (named.length === 0)
+    out.push(findings.unsatisfiable(r.name, "its escalation asks no one", r.id));
   return out;
 }
 

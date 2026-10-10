@@ -8,6 +8,7 @@ import type { Held } from "../checks/hold.ts";
 import { checksOfType } from "../checks/sources.ts";
 import { versionChecks } from "../checks/upload-job.ts";
 import type { OutboundEvent } from "../events.ts";
+import { deadline } from "../jobs/kinds/deadline.ts";
 import { enqueueAll } from "../jobs/queue.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -125,6 +126,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
     projectId: w.projectId,
     caseId: w.caseId,
     opened: done.opened,
+    state: result.state,
     before: result.before,
     after: result.after,
     returning: returningOf(result.decision, result.state.changes),
@@ -132,6 +134,9 @@ export async function persistResult(input: PersistInput): Promise<string> {
     sendAfterOf: heldWhile(result.after, deciding, input.now),
   });
   await enqueueAll(w.tx, w.scope, decideAfter(w, result, deciding));
+  await deadline.enqueueAll(w.tx, w.scope, deadlinePayloads(w, result.timers), {
+    runAt: (p) => new Date(p.due_at),
+  });
   await input.afterPersist?.({ ...ctx, now: input.now }, input.historyId);
   ctx.emit(await caseEvents(w, input, result, done, reconcile));
   return xid;
@@ -231,6 +236,15 @@ function decideAfter(w: Writer, result: Result, deciding: ReadonlySet<string>) {
       key: `decide-checks:${w.caseId}:${r.id}:${w.historyId}`,
     }));
 }
+
+/** The `deadline` job for each wake-up call the engine's result asks for (docs/case-model.md, Execution core). */
+const deadlinePayloads = (w: Writer, timers: Result["timers"]) =>
+  timers.flatMap((t) => {
+    const row = w.rowIdOf(t.requirementId);
+    return row
+      ? [{ case_id: w.caseId, case_requirement_id: row, kind: t.kind, due_at: t.at.toISOString() }]
+      : [];
+  });
 
 async function insertHistory(
   w: Writer,

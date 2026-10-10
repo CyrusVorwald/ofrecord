@@ -12,7 +12,6 @@ import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { revokeLinksForAssignments } from "../auth/magic-links.ts";
 import type { OutboundEvent } from "../events.ts";
-import { deadline } from "../jobs/kinds/deadline.ts";
 import {
   noticeKey,
   noticeOpenedAssignments,
@@ -56,12 +55,9 @@ export interface ProjectionReport {
 /** What reconciling a Case's open Assignment rows with the desired set did, or would do. */
 export interface Reconciled {
   /** Rows opened, one per desired Assignment without an open row. */
-  opened: (OpenedAssignment & DesiredAssignment)[];
-  /**
-   * Open rows kept whose barred Actors the desired set changes, or which were written before
-   * Assignments named their Role, with the values they take.
-   */
-  updated: { id: string; role: string | null; barred: string[] }[];
+  opened: (OpenedAssignment & Omit<DesiredAssignment, "via">)[];
+  /** Open rows kept whose barred Actors the desired set changes, with the Actors they take. */
+  updated: { id: string; barred: string[] }[];
   /**
    * Rows closed: not wanted, a duplicate of a kept row, or moved by a reassignment or to another
    * Role.
@@ -91,8 +87,8 @@ export interface ReconcileInput {
   historyId: string | null;
 }
 
-const assigneeKey = (requirementId: string, assignee: string | null) =>
-  `${requirementId}:${assignee ?? "*"}`;
+const assigneeKey = (requirementId: string, assignee: string | null, role: string | null) =>
+  `${requirementId}:${assignee ?? "*"}:${role ?? ""}`;
 
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   [...a].sort(byCodeUnit).join() === [...b].sort(byCodeUnit).join();
@@ -122,7 +118,10 @@ async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promis
          WHERE a.case_id = ${input.caseId} AND a.status = 'open'`,
   );
   const wanted = new Map(
-    input.desired.map((a) => [assigneeKey(a.requirementId, a.assigneeActorId), a]),
+    input.desired.map((a) => [
+      assigneeKey(a.requirementId, a.assigneeActorId, a.assigneeRole ?? null),
+      a,
+    ]),
   );
   const moved = new Set(input.reassigned);
   const plan: Reconciled = { opened: [], updated: [], closed: [] };
@@ -131,9 +130,8 @@ async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promis
     (x, y) => Number(y.linked) - Number(x.linked) || byCodeUnit(x.id, y.id),
   );
   for (const row of byLinkThenId) {
-    const key = assigneeKey(row.requirement_id, row.assignee_actor_id);
+    const key = assigneeKey(row.requirement_id, row.assignee_actor_id, row.assignee_role);
     const want = wanted.get(key);
-    const role = want?.assigneeRole ?? null;
     const close = (reason: ClosedReason) =>
       plan.closed.push({
         id: row.id,
@@ -141,9 +139,9 @@ async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promis
         assigneeActorId: row.assignee_actor_id,
         reason,
       });
-    if (!want || (row.assignee_role !== null && row.assignee_role !== role)) {
+    if (!want) {
       close(
-        want || moved.has(row.requirement_id)
+        moved.has(row.requirement_id)
           ? "cancelled"
           : closedReason(input.evaluation, {
               requirementId: row.requirement_id,
@@ -158,27 +156,20 @@ async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promis
     }
     kept.add(key);
     const barred = want.barredActorIds ?? [];
-    if (row.assignee_role !== role || !sameIds(row.barred_actor_ids, barred)) {
-      plan.updated.push({ id: row.id, role, barred });
-    }
+    if (!sameIds(row.barred_actor_ids, barred)) plan.updated.push({ id: row.id, barred });
   }
-  for (const [key, a] of wanted) {
+  for (const [key, { via, ...a }] of wanted) {
     if (kept.has(key)) continue;
     plan.opened.push({
       ...a,
       id: uuidv7(),
-      via: moved.has(a.requirementId) ? "reassigned" : "created",
+      via: moved.has(a.requirementId) ? "reassigned" : (via ?? "created"),
     });
   }
   return plan;
 }
 
-/**
- * Writes a plan: opens, updates, and closes the rows, revokes the emailed links of those that
- * closed, and schedules a deadline for each row opened with one still to come (a deadline job is
- * keyed by its Requirement row and due date, so a Requirement has one; one already past has fired
- * or is waiting to, and the evaluation shows it overdue).
- */
+/** Writes a plan: opens, updates, and closes the rows, and revokes the emailed links of those that closed. */
 async function applyAssignments(
   tx: Tx,
   scope: Scope,
@@ -198,25 +189,10 @@ async function applyAssignments(
             FROM jsonb_to_recordset(${jsonb(opened)}) AS o(id uuid, "row" uuid, "assigneeActorId" uuid, "assigneeRole" text, "barredActorIds" uuid[], "dueAt" timestamptz)`,
     );
   }
-  for (const a of plan.opened) {
-    const requirementRowId = input.rowIdOf(a.requirementId);
-    if (a.dueAt && a.dueAt > scope.now && requirementRowId) {
-      await deadline.enqueue(
-        tx,
-        scope,
-        {
-          case_id: input.caseId,
-          case_requirement_id: requirementRowId,
-          due_at: a.dueAt.toISOString(),
-        },
-        { runAt: a.dueAt },
-      );
-    }
-  }
   if (plan.updated.length) {
     await tx.execute(
-      sql`UPDATE assignments a SET assignee_role = u.role, barred_actor_ids = u.barred
-            FROM jsonb_to_recordset(${jsonb(plan.updated)}) AS u(id uuid, role text, barred uuid[])
+      sql`UPDATE assignments a SET barred_actor_ids = u.barred
+            FROM jsonb_to_recordset(${jsonb(plan.updated)}) AS u(id uuid, barred uuid[])
            WHERE a.id = u.id`,
     );
   }
@@ -435,13 +411,17 @@ export async function repairProjections(
     caseId: loaded.row.id,
     opened: [
       ...opened,
-      ...pool.map((a) => ({
-        id: a.id,
-        requirementId: a.requirement_id,
-        assigneeActorId: null,
-        via: "created" as const,
-      })),
+      ...pool.map(
+        (a): OpenedAssignment => ({
+          id: a.id,
+          requirementId: a.requirement_id,
+          assigneeActorId: null,
+          // An open pool on another Role than the policy's is its escalation's.
+          via: a.assignee_role === roleOf.get(a.requirement_id) ? "created" : "escalated",
+        }),
+      ),
     ],
+    state: loaded.state,
     after: evaluation,
     skipActorId: options.skipActorId,
     skipRecipient: (assignmentId, actorId) =>
@@ -476,11 +456,12 @@ function openPoolAssignments(tx: Tx, caseId: string) {
   return rows<{
     id: string;
     requirement_id: string;
+    assignee_role: string | null;
     created_by_actor_id: string;
     creator_roles_since: string[];
   }>(
     tx,
-    sql`SELECT a.id, cr.requirement_id, a.created_by_actor_id,
+    sql`SELECT a.id, cr.requirement_id, a.assignee_role, a.created_by_actor_id,
                ARRAY(SELECT g.role FROM ${activeGrants}
                       WHERE g.actor_id = a.created_by_actor_id AND g.created_at > a.created_at
                         AND (g.project_id IS NULL OR g.project_id = a.project_id)) AS creator_roles_since

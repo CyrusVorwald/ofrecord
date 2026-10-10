@@ -8,7 +8,9 @@ import type {
 } from "@ofrecord/schemas";
 
 /** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
-const requirementKeys = new Set(["id", "name", "kind", "satisfiedBy", "assignment", "appliesWhen"]);
+const requirementKeys = new Set(
+  "id name kind satisfiedBy assignment appliesWhen deadlineFrom escalation".split(" "),
+);
 const partKeys = {
   stages: new Set(["id", "name", "requirements", "completesAt"]),
   milestones: new Set(["id", "name", "requires"]),

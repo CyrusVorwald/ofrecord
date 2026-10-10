@@ -189,6 +189,13 @@ describe("how the engine writes", () => {
       findings.stageMembership(r.name, "r"),
       findings.duplicateId("requirements", "r"),
       findings.testTypeMismatch(r.name, name.attribute, "text", "r"),
+      findings.deadlineFactType(r.name, name.attribute, "r"),
+      findings.deadlineFactType(r.name, name.attribute, "r", true),
+      findings.deadlineTwice(r.name, "r"),
+      findings.deadlineEmpty(r.name, name.attribute, "r"),
+      findings.escalationWithoutDeadline(r.name, "r"),
+      findings.escalationUnderAll(r.name, "r"),
+      findings.escalationToSame(r.name, "r"),
       findings.mandatoryHolds(r.name, "r"),
       findings.applicabilityExplained(
         r.name,
@@ -251,6 +258,13 @@ describe("how the engine writes", () => {
       ["stage-membership", "blocking", ["r"], [], []],
       ["duplicate-id", "blocking", [], [], []],
       ["test-type-mismatch", "blocking", ["r"], [], []],
+      ["deadline-fact-type", "blocking", ["r"], [], []],
+      ["deadline-fact-type", "blocking", ["r"], [], []],
+      ["deadline-twice", "blocking", ["r"], [], []],
+      ["deadline-empty", "blocking", ["r"], [], []],
+      ["escalation-without-deadline", "blocking", ["r"], [], []],
+      ["escalation-under-all", "blocking", ["r"], [], []],
+      ["escalation-to-same", "warning", ["r"], [], []],
       ["mandatory-holds", "ok", ["r"], [], []],
       ["applicability-explained", "ok", ["r"], [], []],
       ["applicability-explained", "ok", ["r"], [], []],
@@ -1692,6 +1706,120 @@ describe("how the engine writes", () => {
       `${name.actor} reopened the case: Resumed. ${name.attribute} changed while the case was ended.`,
     ]);
     expectWritten(rendered, [...sampleNames, ...definitionNames(asking), "Procurement policy"]);
+  });
+
+  it("writes the sentences of deadlines from a fact and of escalation by the rules", () => {
+    const fact = { slug: "accepted", name: name.attribute, type: "date" as const };
+    const refs = {
+      ...references,
+      roles: [...references.roles, name.role],
+      attributes: [...references.attributes, fact],
+    };
+    const due = (patch: Partial<Requirement>) =>
+      withRequirement("budget", { deadlineHours: undefined, ...patch });
+    const fromFact = due({
+      deadlineFrom: { fact: "accepted", months: 6, days: 1 },
+      escalation: { afterHours: 48, to: { role: name.role } },
+    });
+    const definition = definitionSentences(fromFact, refs).requirements.budget as string;
+    const changes = [
+      ...definitionChanges(purchaseRequest, fromFact, refs),
+      ...definitionChanges(fromFact, purchaseRequest, refs),
+      ...definitionChanges(fromFact, due({ deadlineFrom: { fact: "accepted", days: 3 } }), refs),
+    ];
+    const s = caseWith({
+      definition: fromFact,
+      facts: { amount: 30000, accepted: "2026-03-31" },
+      names: { ...names, attributes: { ...names.attributes, accepted: name.attribute } },
+      evidence: [
+        document(2, "documents", "doc-quote", "v1"),
+        document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+      ],
+      decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+      escalationEligibility: { budget: ["lee"] },
+      lastSequence: 3,
+    });
+    const budgetOf = (state: CaseState, when: Date) =>
+      evaluate(state, when, actors.lee, "lee").requirements.find((r) => r.id === "budget");
+    const unset = { ...s, facts: { ...s.facts, accepted: null } };
+    const escalated = budgetOf(s, new Date("2026-10-05T00:00:00Z"));
+    const evaluated = [
+      budgetOf(s, at(2))?.dueSentence,
+      escalated?.dueSentence,
+      escalated?.whyYouMayAct,
+      budgetOf(unset, at(2))?.dueSentence,
+    ];
+    const entry = (deadlines: NonNullable<HistorySentenceEntry["detail"]["deadlines"]>) =>
+      historySentence(
+        {
+          command: "reevaluate",
+          process_version_id: "pv1",
+          requirement_id: null,
+          decision_id: null,
+          attribute_value_id: null,
+          actor_id: "system",
+          on_behalf_of_actor_id: null,
+          channel: "system",
+          reason: null,
+          milestones_before: [],
+          milestones_after: [],
+          open_requirements_after: [],
+          milestone_names_after: [],
+          evidence_ids: [],
+          detail: { changes: [], changed_attributes: ["accepted"], deadlines },
+        },
+        {
+          actors: {},
+          requirements: { budget: name.requirement },
+          milestones: {},
+          attributes: { accepted: name.attribute },
+          outcomes: {},
+          evidence: {},
+          values: {},
+          processVersions: {},
+        },
+      );
+    const was = { due_at: "2026-09-01T00:00:00.000Z", due_on: "2026-08-31" };
+    const history = [
+      entry([
+        { requirement_id: "budget", due_at: "2026-10-01T00:00:00.000Z", due_on: "2026-09-30", was },
+      ]),
+      entry([{ requirement_id: "budget", due_at: null, was }]),
+      entry([
+        { requirement_id: "budget", due_at: "2026-05-04T10:00:00.000Z", was: { due_at: null } },
+      ]),
+    ];
+    const sentences = [
+      definition,
+      ...changes,
+      ...(evaluated as string[]),
+      ...history,
+      ...noticeLead("assigned", { requirement: name.requirement, caseNumber: 4, escalated: true }),
+    ];
+    expect(sentences).toEqual([
+      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due 6 months and 1 day after ${name.attribute}, escalated to anyone with the ${name.role} role 48 hours after it is overdue.`,
+      `Budget review is now due 6 months and 1 day after ${name.attribute}, not within 72 hours.`,
+      `Budget review is now escalated to anyone with the ${name.role} role 48 hours after it is overdue.`,
+      `Budget review is now due within 72 hours, not 6 months and 1 day after ${name.attribute}.`,
+      "Budget review no longer escalates.",
+      `Budget review is now due 3 days after ${name.attribute}, not 6 months and 1 day after ${name.attribute}.`,
+      "Budget review no longer escalates.",
+      `It is due on 1 October 2026, 6 months and 1 day after ${name.attribute}.`,
+      `It was due on 1 October 2026, 6 months and 1 day after ${name.attribute}.`,
+      "This requirement was escalated to you on 4 October 2026.",
+      `It has no deadline until ${name.attribute} is set.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 30 September 2026, not 31 August 2026.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} no longer has a deadline.`,
+      `The requirements were rechecked after ${name.attribute} changed. ${name.requirement} is now due on 4 May 2026, 10:00 UTC.`,
+      `${name.requirement} is overdue and was escalated to you.`,
+    ]);
+    expectWritten(sentences, [
+      ...sampleNames,
+      "Budget review",
+      "Quote and justification",
+      "Procurement policy",
+      "Finance",
+    ]);
   });
 });
 

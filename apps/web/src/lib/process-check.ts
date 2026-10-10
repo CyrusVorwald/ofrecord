@@ -22,7 +22,7 @@ export interface Problem {
 /** The fields each part's card draws a problem at, by the key a 400's path names. */
 const drawn: Record<PartKind, RegExp> = {
   requirements:
-    /^(name|kind|assignment|satisfiedBy|dependsOn|appliesWhen|distinctFrom|requires(\.forms)?|cites|deadlineHours|plannableBy|description)$/,
+    /^(name|kind|assignment|satisfiedBy|dependsOn|appliesWhen|distinctFrom|requires(\.forms)?|cites|deadlineHours|deadlineFrom|escalation|plannableBy|description)$/,
   stages: /^(name|entersWhen|completesAt)$/,
   milestones: /^(name|requires|final)$/,
 };

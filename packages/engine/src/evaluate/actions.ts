@@ -29,12 +29,26 @@ export const isPerson = (kind: Actor["kind"]): boolean =>
 export const reassignAuthority = (actor: Actor): Authority =>
   actor.permissions.includes(permissions.manageAssignments) ? "assignments.manage" : "assignee";
 
-/** Actor ids currently asked: reassignment first, else the eligible set. */
-export function askedOf(a: RequirementAnalysis, state: CaseState): string[] {
+/** `base`, then the Actors an escalation in force added, who are never among those already asked. */
+const withEscalated = (base: string[], a: RequirementAnalysis): string[] => [
+  ...base,
+  ...(a.escalated?.actorIds ?? []),
+];
+
+/** Actor ids eligible now: the assignment policy's, then those an escalation in force added. */
+export const eligibleOf = (a: RequirementAnalysis, state: CaseState): string[] =>
+  withEscalated(state.eligibility[a.id] ?? [], a);
+
+/** Actor ids its own policy asks: a reassignment's, else the policy's eligible set. */
+export function ownAskedOf(a: RequirementAnalysis, state: CaseState): string[] {
   const eligible = state.eligibility[a.id] ?? [];
   const named = a.reassignment?.actorIds;
   return named ? named.filter((id) => eligible.includes(id)) : eligible;
 }
+
+/** Actor ids currently asked: those its own policy asks, then those an escalation in force adds. */
+export const askedOf = (a: RequirementAnalysis, state: CaseState): string[] =>
+  withEscalated(ownAskedOf(a, state), a);
 
 /**
  * Why an Actor may not decide a Requirement, or null when they may: a person for a judgement (a
@@ -59,7 +73,7 @@ export function decideRefusal(
   if (!actor.permissions.includes(permissions.complete)) {
     return refusals.permission(name, `decide ${a.spec.name}`);
   }
-  if (!(state.eligibility[a.id] ?? []).includes(actor.id)) {
+  if (!eligibleOf(a, state).includes(actor.id)) {
     return refusals.notEligible(name, `decide ${a.spec.name}`);
   }
   const other = a.barred.get(actor.id);

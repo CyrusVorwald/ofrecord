@@ -304,7 +304,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     const [old] = await h.sql("admin", (tx) =>
       rows<{ status: string }>(tx, sql`SELECT status FROM assignments WHERE id = ${before?.id}`),
     );
-    expect(old?.status).toBe("cancelled");
+    expect(old?.status).toBe("no_longer_needed");
     expect(isClean(await report(caseId))).toBe(true);
     expect((await mine("approver")).map((a) => a.id)).toContain(after?.id);
     expect((await mine("reviewer")).map((a) => a.id)).not.toContain(after?.id);
@@ -515,13 +515,6 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       },
     });
     expect((await packageAt(caseId, at)).zip.equals(before.zip)).toBe(true);
-    // A Role lost, as rows written before Assignments named their Role, which a repair restores.
-    await h.sql("admin", (tx) =>
-      tx.execute(sql`UPDATE assignments SET assignee_role = NULL WHERE id = ${pool.id}`),
-    );
-    await repair(caseId);
-    expect((await openRows(caseId, "budget"))[0]?.assignee_role).toBe("Finance");
-    expect((await packageAt(caseId, at)).zip.equals(before.zip)).toBe(true);
     // A read now prints the open row as the package does.
     const live = await h.run<{ assignments: { id: string; updated_at: string }[] }>(
       "get-case",
@@ -720,40 +713,36 @@ describe.skipIf(!hasDatabase())("assignments", () => {
     expect(await budget("reviewer", h.clock.now())).toMatch(/^Rowan Reviewer chose Approve on /);
   });
 
-  it("orders the inbox by deadline across pages, those without one last", async () => {
-    const caseId = await smallSubmitted();
-    const [pool] = await openRows(caseId, "budget");
-    if (!pool) throw new Error("no budget pool");
+  it("list-assignments orders by the moved deadline across pages, those without one last", async () => {
+    // Each case's Budget review deadline moved: to 3, none, 1, none, and 2 hours away. The rows keep
+    // the deadline as asked, 72 hours after they opened; the list reads their Requirement's.
     const now = h.clock.now().getTime();
-    const dues = [3, null, 1, null, 2].map((hours) =>
-      hours === null ? null : new Date(now + hours * 3_600_000),
-    );
     const ids: string[] = [];
-    for (const due of dues) {
-      const id = uuidv7();
-      ids.push(id);
+    for (const hours of [3, null, 1, null, 2]) {
+      const [pool] = await openRows(await smallSubmitted(), "budget");
+      if (!pool) throw new Error("no budget pool");
+      ids.push(pool.id);
+      const due = hours === null ? null : new Date(now + hours * 3_600_000);
       await h.sql("admin", (tx) =>
         tx.execute(
-          sql`INSERT INTO assignments (id, organization_id, project_id, case_id, case_requirement_id, assignee_actor_id, due_at, status, created_by_actor_id)
-              SELECT ${id}, organization_id, project_id, case_id, case_requirement_id, ${h.people.approver.id}, ${due}, 'open', ${h.people.admin.id}
-                FROM assignments WHERE id = ${pool.id}`,
+          sql`UPDATE case_requirements SET due_at = ${due}
+               WHERE id = (SELECT case_requirement_id FROM assignments WHERE id = ${pool.id})`,
         ),
       );
     }
-    const pages = await h.runAll<Page<Row>>("list-assignments", "approver", {
-      case_id: caseId,
-      sort: "due",
-      limit: 2,
-    });
+    const pages = await h.runAll<Page<Row & { due_at: string | null }>>(
+      "list-assignments",
+      "reviewer",
+      { mine: true, sort: "due", limit: 2 },
+    );
     expect(pages.length).toBeGreaterThan(1);
-    const seen = pages.flatMap((p) => p.items);
-    const [first, second, third, ...undated] = seen
-      .filter((r) => ids.includes(r.id))
-      .map((r) => r.id);
-    expect([first, second, third]).toEqual([ids[2], ids[4], ids[0]]);
-    expect(undated).toEqual([ids[1], ids[3]]);
-    // The pool row's own deadline is 72 hours away: after the three above, before those without one.
-    expect(seen.map((r) => r.id).indexOf(pool.id)).toBe(3);
+    const seen = pages.flatMap((p) => p.items).filter((r) => ids.includes(r.id));
+    expect(seen.map((r) => r.id)).toEqual([ids[2], ids[4], ids[0], ids[1], ids[3]]);
+    expect(seen[0]?.due_at).toBe(new Date(now + 3_600_000).toISOString());
+    const stored = await h.sql("admin", (tx) =>
+      rows<{ due_at: Date }>(tx, sql`SELECT due_at FROM assignments WHERE id = ${ids[2]}`),
+    );
+    expect(stored[0]?.due_at.getTime()).toBeGreaterThan(now + 71 * 3_600_000);
   });
 
   it("refuses a cursor from another list or another order", async () => {

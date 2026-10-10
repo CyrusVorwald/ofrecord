@@ -152,7 +152,9 @@ case_history                  -- append-only; one row per command applied
   detail            jsonb     -- what the engine recorded with the command and needs back to rebuild the Case state:
                               -- the changes (added, removed, waived, reopened, returned, migrated, ended, case_reopened, with the
                               -- snapshot of an added or removed Requirement), when Requirements opened, a reassignment,
-                              -- the attributes a re-evaluation read or a reopening found changed, and a migration's difference; shape in packages/schemas
+                              -- the attributes a re-evaluation read or a reopening found changed, a migration's difference,
+                              -- and the deadline of each Requirement the command set or moved (2), with the one it had when it
+                              -- moved; shape in packages/schemas
   run_id            uuid      -- 3
   check_run_ids     uuid[]    -- A: every Check run a submit rested on, `advise` included; NOT NULL, default '{}'
   check_overrides   jsonb     -- A: each run submitted past, with the reason: [{ check_run_id, check_id, reason_kind, reason }]; NOT NULL, default '[]', an array

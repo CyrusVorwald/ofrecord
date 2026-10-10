@@ -11,11 +11,36 @@ import {
   withArticle,
 } from "./text.ts";
 
+/** Whom an assignment policy asks: "anyone with the Legal role", or its members; "" for none. */
+const policyWords = (policy: Requirement["assignment"], conjunction: string): string =>
+  "role" in policy ? `anyone with the ${policy.role} role` : joinNames(policy.members, conjunction);
+
 /** Whom a requirement asks: "anyone with the Legal role", or its members; "" for none. */
 export const askedWords = (r: Requirement): string =>
-  "role" in r.assignment
-    ? `anyone with the ${r.assignment.role} role`
-    : joinNames(r.assignment.members, "all" in r.satisfiedBy ? "and" : "or");
+  policyWords(r.assignment, "all" in r.satisfiedBy ? "and" : "or");
+
+/**
+ * A requirement's deadline after "due": "within 72 hours", or from a fact "6 months after Audit
+ * accepted"; undefined for none.
+ */
+export function deadlineWords(
+  r: Requirement,
+  attributes: Record<string, string>,
+): string | undefined {
+  const from = r.deadlineFrom;
+  if (!from)
+    return r.deadlineHours === undefined ? undefined : `within ${count(r.deadlineHours, "hour")}`;
+  const parts = [
+    from.months ? count(from.months, "month") : "",
+    from.days ? count(from.days, "day") : "",
+  ].filter(Boolean);
+  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}`;
+}
+
+/** "escalated to anyone with the Finance lead role 48 hours after it is overdue"; undefined for none. */
+export const escalationWords = ({ escalation }: Requirement): string | undefined =>
+  escalation &&
+  `escalated to ${policyWords(escalation.to, "or") || "no one"} ${count(escalation.afterHours, "hour")} after it is overdue`;
 
 /** Who may add a discretionary requirement besides route holders: "anyone with the Buyer or Requester role". */
 export const plannedBy = (roles: string[]): string =>
@@ -93,7 +118,8 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
     r.distinctFrom?.length &&
       `by someone other than whoever decided ${parts(names, r.distinctFrom, "or")}`,
-    r.deadlineHours !== undefined && `due within ${count(r.deadlineHours, "hour")}`,
+    deadlineWords(r, names.attributes) && `due ${deadlineWords(r, names.attributes)}`,
+    escalationWords(r),
     r.enforcement === "mandatory" && "mandatory",
     r.discretionary && discretionaryClause(r.plannableBy),
   ]

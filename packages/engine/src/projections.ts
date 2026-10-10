@@ -4,8 +4,8 @@ import type {
   EventType,
   RequirementStatus,
 } from "@ofrecord/schemas";
-import { askedOf } from "./evaluate/actions.ts";
-import type { CaseAnalysis } from "./evaluate/requirements.ts";
+import { ownAskedOf } from "./evaluate/actions.ts";
+import type { CaseAnalysis, RequirementAnalysis } from "./evaluate/requirements.ts";
 import { reachedMilestones } from "./milestones.ts";
 import type { CaseState } from "./state.ts";
 import { isActive, isGone, isPending } from "./status.ts";
@@ -24,6 +24,36 @@ export interface Assignment {
    */
   barredActorIds?: string[];
   dueAt?: Date;
+  /** Opened by the Requirement's escalation (docs/process-definition.md, Deadlines). */
+  via?: "escalated";
+}
+
+/** An Assignment is keyed by its Requirement, assignee, and Role, so pools on two Roles are both asked. */
+const key = (a: Assignment) =>
+  `${a.requirementId}:${a.assigneeActorId ?? "*"}:${a.assigneeRole ?? ""}`;
+
+/**
+ * The Assignments a Requirement's escalation in force adds, when it adds anyone: a pool for a Role,
+ * or one each for the Actors it names, barred Actors left out.
+ */
+function escalatedAssignments(a: RequirementAnalysis, barred: Set<string>): Assignment[] {
+  const to = a.spec.escalation?.to;
+  if (!a.escalated?.actorIds.length || !to) return [];
+  const due = a.dueAt ? { dueAt: a.dueAt } : {};
+  if ("role" in to)
+    return [
+      {
+        requirementId: a.id,
+        assigneeActorId: null,
+        assigneeRole: to.role,
+        ...(barred.size > 0 ? { barredActorIds: [...barred].sort(byCodeUnit) } : {}),
+        ...due,
+        via: "escalated",
+      },
+    ];
+  return a.escalated.actorIds
+    .filter((id) => !barred.has(id))
+    .map((id) => ({ requirementId: a.id, assigneeActorId: id, ...due, via: "escalated" }));
 }
 
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -46,16 +76,17 @@ export function assignments(analysis: CaseAnalysis, state: CaseState): Assignmen
         ...(barred.size > 0 ? { barredActorIds: [...barred].sort(byCodeUnit) } : {}),
         ...(a.dueAt ? { dueAt: a.dueAt } : {}),
       });
-      continue;
+    } else {
+      for (const actorId of ownAskedOf(a, state)) {
+        if (barred.has(actorId)) continue;
+        out.push({
+          requirementId: id,
+          assigneeActorId: actorId,
+          ...(a.dueAt ? { dueAt: a.dueAt } : {}),
+        });
+      }
     }
-    for (const actorId of askedOf(a, state)) {
-      if (barred.has(actorId)) continue;
-      out.push({
-        requirementId: id,
-        assigneeActorId: actorId,
-        ...(a.dueAt ? { dueAt: a.dueAt } : {}),
-      });
-    }
+    out.push(...escalatedAssignments(a, barred));
   }
   return out;
 }
@@ -67,8 +98,6 @@ export interface CaseEvent {
   type: EventType;
   payload: Record<string, unknown>;
 }
-
-const key = (a: Assignment) => `${a.requirementId}:${a.assigneeActorId ?? "*"}`;
 
 /**
  * The Requirements a `reassign` command moved: asked before and after, by a different set of

@@ -6,7 +6,8 @@ export type AssignmentNoticeKind = "assigned" | "reassigned" | "returned" | "ove
 /**
  * What a notice of an open Assignment says first, by its kind (docs/api-surface.md, Notices):
  * "Approval is waiting on you.", "Approval is overdue.", and for a Return, who returned the Case
- * and from where, with the reason they gave, then that the Requirement is open again.
+ * and from where, with the reason they gave, then that the Requirement is open again. An
+ * Assignment an escalation opened says so: "Approval is overdue and was escalated to you."
  */
 export function noticeLead(
   kind: AssignmentNoticeKind,
@@ -14,12 +15,17 @@ export function noticeLead(
     requirement: string;
     caseNumber: number;
     returned?: { byName: string; fromName: string; rationale?: string } | undefined;
+    escalated?: boolean | undefined;
   },
 ): string[] {
   const name = input.requirement;
   const r = input.returned;
   const leads: Record<AssignmentNoticeKind, string[]> = {
-    assigned: [`${name} is waiting on you.`],
+    assigned: [
+      input.escalated
+        ? `${name} is overdue and was escalated to you.`
+        : `${name} is waiting on you.`,
+    ],
     reassigned: [`${name} was reassigned to you.`],
     returned: [
       ...(r

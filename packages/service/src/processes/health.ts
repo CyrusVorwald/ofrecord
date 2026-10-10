@@ -143,6 +143,19 @@ function returnShare(
   };
 }
 
+/**
+ * A Requirement's deadline on a Case, as its history last recorded it; for entries written before
+ * history recorded deadlines, `deadlineHours` from the opening, then the only kind.
+ */
+function deadlineOf(c: CaseRun, id: string, openedAt: Date | undefined): Date | undefined {
+  const recorded = c.entries
+    .flatMap((e) => e.detail.deadlines ?? [])
+    .findLast((d) => d.requirement_id === id);
+  if (recorded) return recorded.due_at === null ? undefined : new Date(recorded.due_at);
+  const hours = c.version.definition.requirements.find((r) => r.id === id)?.deadlineHours;
+  return dueAtOf(openedAt, hours);
+}
+
 /** One Requirement's figures over `cases`, as of `asOf`. */
 function requirementHealth(
   cases: CaseRun[],
@@ -160,8 +173,7 @@ function requirementHealth(
   const open = spans.filter((s) => s.open !== null);
   const ages = open.map((o) => hours(at.asOf.getTime() - (o.open as number)));
   const overdue = open.filter(({ c, openedAt }) => {
-    const deadline = c.version.definition.requirements.find((r) => r.id === id)?.deadlineHours;
-    const due = dueAtOf(openedAt, deadline);
+    const due = deadlineOf(c, id, openedAt);
     return due !== undefined && due < at.asOf;
   });
   const none = {

@@ -11,7 +11,13 @@ import type { z } from "zod";
 import { isServiceError } from "../errors.ts";
 import { rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { createHarness, type Harness, hasDatabase, isClean } from "../testing/harness.ts";
+import {
+  applyMigration,
+  createHarness,
+  type Harness,
+  hasDatabase,
+  isClean,
+} from "../testing/harness.ts";
 import { projectionReport, repairProjections } from "./projections.ts";
 import { caseSearch } from "./reads.ts";
 
@@ -729,27 +735,13 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
     );
   });
 
-  it("repairs an open pool Assignment that does not name its Role", async () => {
+  it("gives an open pool Assignment written without its Role the Role its policy names", async () => {
     await h.sql("admin", (tx) =>
       tx.execute(
         sql`UPDATE assignments SET assignee_role = NULL WHERE case_id = ${caseId} AND status = 'open' AND assignee_actor_id IS NULL`,
       ),
     );
-    const report = await h.sql("admin", (tx) =>
-      projectionReport(tx, { caseId, now: h.clock.now() }),
-    );
-    expect(report.assignments.updated.map((u) => u.role).sort()).toEqual(["Legal", "Legal"]);
-    await h.inContext("admin", (ctx) =>
-      repairProjections(
-        ctx,
-        {
-          organizationId: h.organization.organizationId,
-          actorId: h.people.admin.id,
-          now: h.clock.now(),
-        },
-        caseId,
-      ),
-    );
+    await applyMigration(h, "0042_pool_roles.sql");
     const roles = await h.sql("admin", (tx) =>
       rows<{ assignee_role: string | null }>(
         tx,

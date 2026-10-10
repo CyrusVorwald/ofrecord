@@ -37,6 +37,8 @@ export interface AssignmentNotice extends Addressed {
   };
   link: { url: string; expiresAt: Date };
   returned?: { byName: string; fromName: string; rationale?: string };
+  /** Opened by the Requirement's escalation, which the lead says. */
+  escalated?: boolean;
 }
 
 /** A failed job with no acknowledgement raised for it: what could not be done, as a verb phrase. */
@@ -139,6 +141,7 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
     requirement: c.requirement.name,
     caseNumber: c.case.number,
     returned: c.returned,
+    escalated: c.escalated,
   });
 }
 

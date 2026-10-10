@@ -2,7 +2,9 @@ import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { checkNotes } from "./checks.ts";
 import {
   askedWords,
+  deadlineWords,
   decisionsNeeded,
+  escalationWords,
   plannedBy,
   requirementClauses,
   sentenceNames,
@@ -12,7 +14,6 @@ import type { References } from "./state.ts";
 import {
   canonical,
   capitalize,
-  count,
   describeApplicability,
   joinNames,
   theMilestone,
@@ -111,12 +112,17 @@ export function definitionChanges(
         "now needs a different decider from",
         "no longer needs a different decider from",
       ]);
-      if (p.deadlineHours !== q.deadlineHours)
+      const [dueWas, due] = [deadlineWords(p, attributes), deadlineWords(q, attributes)];
+      // Hours against hours say the old number alone: "now due within 48 hours, not 72".
+      const hours = !p.deadlineFrom && !q.deadlineFrom;
+      if (dueWas !== due)
         out.push(
-          q.deadlineHours === undefined
+          due === undefined
             ? `${r} no longer has a deadline.`
-            : `${r} is now due within ${count(q.deadlineHours, "hour")}${p.deadlineHours === undefined ? "" : `, not ${p.deadlineHours}`}.`,
+            : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${hours ? p.deadlineHours : dueWas}`}.`,
         );
+      if (!same(p.escalation, q.escalation))
+        out.push(q.escalation ? `${r} is now ${escalationWords(q)}.` : `${r} no longer escalates.`);
       if ((p.enforcement === "mandatory") !== (q.enforcement === "mandatory"))
         out.push(`${r} is ${q.enforcement === "mandatory" ? "now" : "no longer"} mandatory.`);
       if (!!p.discretionary !== !!q.discretionary)

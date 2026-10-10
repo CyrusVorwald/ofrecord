@@ -7,10 +7,11 @@ import type {
   Requirement,
 } from "@ofrecord/schemas";
 import { checkDecidedSentence } from "./check-sentences.ts";
+import { parseDay } from "./dates.ts";
 import { actorName, nameOrId } from "./evaluate/names.ts";
 import { milestoneDelta } from "./milestones.ts";
 import { isWorkable } from "./status.ts";
-import { byCodeUnit, capitalize, formatDate, joinNames, stop } from "./text.ts";
+import { byCodeUnit, capitalize, formatDate, formatDateTime, joinNames, stop } from "./text.ts";
 
 /**
  * The sentence of a history entry (docs/audit-package.md, PDF section 3; `get-case-history`): who
@@ -220,9 +221,30 @@ const ended: Record<FinalState, string> = {
 /** "was" or "were", after a list of names. */
 const were = (names: string[]): string => (names.length === 1 ? "was" : "were");
 
+type DeadlineDetail = { due_at: string | null; due_on?: string | undefined };
+
+/** A recorded deadline: a fact deadline's own day, else the instant it falls due, which may move within a day. */
+const deadlineText = (d: DeadlineDetail): string =>
+  d.due_on ? formatDate(parseDay(d.due_on) as Date) : formatDateTime(new Date(d.due_at as string));
+
+/**
+ * Each deadline the command moved (docs/process-definition.md, Deadlines): "Budget review is now
+ * due on 30 September 2026, not 31 August 2026."; "Budget review no longer has a deadline." A deadline
+ * set as its Requirement opened is not a move.
+ */
+function deadlineClauses(entry: HistorySentenceEntry, names: HistoryNames): string[] {
+  return (entry.detail.deadlines ?? []).flatMap((d) => {
+    if (!d.was) return [];
+    const req = capitalize(requirement(names, d.requirement_id));
+    if (d.due_at === null) return [`${req} no longer has a deadline.`];
+    const not = d.was.due_at === null ? "" : `, not ${deadlineText(d.was)}`;
+    return [`${req} is now due on ${deadlineText(d)}${not}.`];
+  });
+}
+
 /**
  * What a command changed besides its own act: Requirements sent back by a Return, Requirements the
- * new version added, removed, or tightened, and the end of the Case. A change that is the command
+ * new version added, removed, or tightened, deadlines moved, and the end of the Case. A change that is the command
  * itself (the waiver of a waive, the end of a close) is already the sentence.
  */
 function changeClauses(entry: HistorySentenceEntry, names: HistoryNames): string[] {
@@ -250,6 +272,7 @@ function changeClauses(entry: HistorySentenceEntry, names: HistoryNames): string
       `${joinNames(migrated)} ${migrated.length === 1 ? "asks" : "ask"} more under the new version.`,
     );
   }
+  clauses.push(...deadlineClauses(entry, names));
   const end = changes.find((c) => c.kind === "ended");
   if (end && entry.command !== "close_case") clauses.push(ended[end.state]);
   const changed = entry.command === "reopen_case" ? changedAttributes(entry, names) : [];

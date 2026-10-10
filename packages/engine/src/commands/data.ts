@@ -88,7 +88,10 @@ export const setFact: Handler<Input<"set-fact">> = {
   },
 };
 
-/** Recorded only when a Record Attribute change alters applicability or affects a Decision (docs/case-model.md). */
+/**
+ * Recorded only when a Record Attribute change alters applicability, affects a Decision, or moves a
+ * deadline (docs/case-model.md).
+ */
 export const reevaluate: Handler<Input<"reevaluate">> = {
   check() {
     return null;
@@ -104,7 +107,9 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       const before = ctx.analysis.requirements.get(a.id);
       if (!before) return true;
       return (
-        before.applies !== a.applies || before.decisions.affected.size !== a.decisions.affected.size
+        before.applies !== a.applies ||
+        before.decisions.affected.size !== a.decisions.affected.size ||
+        before.dueAt?.getTime() !== a.dueAt?.getTime()
       );
     });
     return {

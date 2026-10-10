@@ -38,19 +38,29 @@ export const caseReaders = (caseId: string): SQL => {
 };
 
 /**
- * Who may work toward each Requirement (docs/tenancy-and-authorization.md, Eligibility), and who
- * besides `project.route` may add each discretionary one, the holders of a Role its `plannableBy`
- * names, whom the one predicate a Role pool asks by resolves (docs/case-model.md, Authority).
+ * Who may work toward each Requirement under its assignment policy (docs/tenancy-and-authorization.md,
+ * Eligibility); whom each one's escalation names, who the engine decides by `now` join
+ * (docs/process-definition.md, Deadlines); and who besides `project.route` may add each
+ * discretionary one, the holders of a Role its `plannableBy` names, whom the one predicate a Role
+ * pool asks by resolves (docs/case-model.md, Authority).
  */
 export async function resolveEligibility(
   tx: Tx,
   projectId: string,
   requirements: Requirement[],
   starterId: string,
-): Promise<{ eligibility: Record<string, string[]>; plannable: Record<string, string[]> }> {
+): Promise<{
+  eligibility: Record<string, string[]>;
+  plannable: Record<string, string[]>;
+  escalationEligibility: Record<string, string[]>;
+}> {
   const planned = requirements.filter((r) => r.discretionary && r.plannableBy?.length);
+  const escalated = requirements.flatMap((r) =>
+    r.escalation ? [{ id: r.id, policy: r.escalation.to }] : [],
+  );
+  const policies = [...requirements.map((r) => r.assignment), ...escalated.map((e) => e.policy)];
   const roles = [
-    ...requirements.flatMap((r) => ("role" in r.assignment ? [r.assignment.role] : [])),
+    ...policies.flatMap((p) => ("role" in p ? [p.role] : [])),
     ...planned.flatMap((r) => r.plannableBy ?? []),
   ];
   const pooled = roles.length
@@ -64,9 +74,7 @@ export async function resolveEligibility(
     : [];
   const holding = (names: string[]) =>
     [...new Set(pooled.filter((p) => names.includes(p.role)).map((p) => p.actor_id))].sort();
-  const emails = requirements.flatMap((r) =>
-    "members" in r.assignment ? r.assignment.members.map(memberKey) : [],
-  );
+  const emails = policies.flatMap((p) => ("members" in p ? p.members.map(memberKey) : []));
   const members = emails.length
     ? await rows<{ email: string; actor_id: string }>(
         tx,
@@ -75,20 +83,19 @@ export async function resolveEligibility(
       )
     : [];
   const byEmail = new Map(members.map((m) => [m.email, m.actor_id]));
-  const eligibility: Record<string, string[]> = {};
-  for (const r of requirements) {
-    const policy = r.assignment;
-    eligibility[r.id] =
-      "role" in policy
-        ? holding([policy.role])
-        : [
-            ...new Set(
-              policy.members
-                .map((e) => byEmail.get(memberKey(e)))
-                .filter((id): id is string => id !== undefined),
-            ),
-          ].sort();
-  }
-  const plannable = Object.fromEntries(planned.map((r) => [r.id, holding(r.plannableBy ?? [])]));
-  return { eligibility, plannable };
+  const asks = (policy: Requirement["assignment"]) =>
+    "role" in policy
+      ? holding([policy.role])
+      : [
+          ...new Set(
+            policy.members
+              .map((e) => byEmail.get(memberKey(e)))
+              .filter((id): id is string => id !== undefined),
+          ),
+        ].sort();
+  return {
+    eligibility: Object.fromEntries(requirements.map((r) => [r.id, asks(r.assignment)])),
+    plannable: Object.fromEntries(planned.map((r) => [r.id, holding(r.plannableBy ?? [])])),
+    escalationEligibility: Object.fromEntries(escalated.map((e) => [e.id, asks(e.policy)])),
+  };
 }

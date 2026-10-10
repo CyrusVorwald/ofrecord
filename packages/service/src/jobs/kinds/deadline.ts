@@ -1,69 +1,68 @@
+import { evaluate } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { loadRequirementSpec } from "../../cases/catalog.ts";
+import { loadCase } from "../../cases/load-state.ts";
+import { repairProjections } from "../../cases/projections.ts";
 import { noticeOverdue } from "../../notifications/index.ts";
+import { scopeOf } from "../../scope.ts";
 import { one, rows } from "../../session/index.ts";
 import { defineJobKind } from "../define.ts";
 
 /**
- * A deadline re-checks at fire time (docs/case-model.md: deadlines are durable jobs;
- * docs/product-principles.md: nothing is silently overdue). Opening an Assignment whose due date
- * is still to come enqueues one, keyed by the Requirement row and the due date.
+ * A wake-up call for a deadline (docs/case-model.md, Execution core), read against the engine's
+ * evaluation when it fires, never a stored status. Jobs queued before `kind` existed are `due`.
  */
 export const deadline = defineJobKind({
   name: "deadline",
-  payload: z.object({ case_id: z.string(), case_requirement_id: z.string(), due_at: z.string() }),
-  key: (p) => `deadline:${p.case_requirement_id}:${p.due_at}`,
+  payload: z.object({
+    case_id: z.string(),
+    case_requirement_id: z.string(),
+    kind: z.enum(["due", "escalate"]).default("due"),
+    /** The instant it fires for: the deadline, or for `escalate` when the escalation is due. */
+    due_at: z.string(),
+  }),
+  key: (p) => `deadline:${p.case_requirement_id}:${p.kind}:${p.due_at}`,
   maxAttempts: 3,
   leaseSeconds: 60,
   async handler(ctx, job) {
-    const dueAt = new Date(job.payload.due_at);
-    const requirement = await one<{
-      id: string;
-      case_id: string;
-      requirement_id: string;
-      status: string;
-      due_at: Date | null;
-      project_id: string;
-      final_state: string | null;
-    }>(
+    const { case_id: caseId, case_requirement_id: rowId } = job.payload;
+    // The repair opens the escalation's Assignments once it is in force, and nothing before or twice.
+    if (job.payload.kind === "escalate") {
+      await repairProjections(ctx, scopeOf(ctx), caseId);
+      return;
+    }
+    const found = await one<{ requirement_id: string }>(
       ctx.tx,
-      sql`SELECT cr.id, cr.case_id, cr.requirement_id, cr.status, cr.due_at, cr.project_id, c.final_state
-            FROM case_requirements cr JOIN cases c ON c.id = cr.case_id
-           WHERE cr.id = ${job.payload.case_requirement_id}`,
+      sql`SELECT requirement_id FROM case_requirements WHERE id = ${rowId}`,
     );
-    // Reopened, satisfied, withdrawn, rescheduled, or the Case ended since: nothing to say.
-    if (
-      requirement?.status !== "open" ||
-      !requirement.due_at ||
-      requirement.due_at.getTime() !== dueAt.getTime() ||
-      requirement.final_state
-    )
+    if (!found) return;
+    const loaded = await loadCase(ctx.tx, { caseId });
+    const id = found.requirement_id;
+    const requirement = evaluate(loaded.state, ctx.now).requirements.find((r) => r.id === id);
+    // Overdue under the deadline it was queued for; one that moved since has a job of its own.
+    if (!requirement?.overdue || requirement.dueAt !== new Date(job.payload.due_at).toISOString())
       return;
     const open = await rows<{ id: string; assignee_actor_id: string | null }>(
       ctx.tx,
-      sql`SELECT id, assignee_actor_id FROM assignments WHERE case_requirement_id = ${requirement.id} AND status = 'open'`,
+      sql`SELECT id, assignee_actor_id FROM assignments WHERE case_requirement_id = ${rowId} AND status = 'open' ORDER BY id`,
     );
     ctx.emit([
       {
         type: "assignment.overdue",
-        subjectId: requirement.id,
-        projectId: requirement.project_id,
-        caseId: requirement.case_id,
+        subjectId: rowId,
+        projectId: loaded.projectId,
+        caseId,
         payload: {
-          case_id: requirement.case_id,
-          requirement_id: requirement.requirement_id,
-          due_at: requirement.due_at.toISOString(),
+          case_id: caseId,
+          requirement_id: id,
+          due_at: requirement.dueAt,
           assignment_ids: open.map((a) => a.id),
           assignee_actor_ids: open.map((a) => a.assignee_actor_id),
         },
       },
     ]);
-    await noticeOverdue(ctx, {
-      caseId: requirement.case_id,
-      requirementId: requirement.requirement_id,
-      assignments: open,
-    });
+    await noticeOverdue(ctx, { caseId, requirementId: id, assignments: open });
   },
   async failure(ctx, job) {
     const spec = await loadRequirementSpec(ctx.tx, job.payload.case_requirement_id);
