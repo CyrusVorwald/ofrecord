@@ -203,7 +203,6 @@ async function readAfterCommands(
   const projects = [...new Set(answered.map((a) => a.projectId))];
   const unechoed = answered.some((a) => !a.echoed);
   const reads: Promise<unknown>[] = [
-    queryClient.invalidateQueries({ queryKey: keys.waitingCount() }),
     ...projects.map((project_id) =>
       queryClient.invalidateQueries({ queryKey: keys.lists("processes", { project_id }) }),
     ),

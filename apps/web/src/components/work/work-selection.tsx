@@ -30,7 +30,7 @@ type Send = (rows: Row[]) => Promise<Sent<Row>[]>;
 
 /** What the bar's writes read again once all rows have answered. */
 const reads = {
-  invalidates: [keys.waitingCount()],
+  invalidates: [],
   unechoed: [keys.lists("assignments")],
 };
 

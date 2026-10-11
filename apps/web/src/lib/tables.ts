@@ -213,12 +213,6 @@ export const templateList = (projectId: string) =>
 
 /** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
 export const waitingList = assignments.infiniteListOptions({ mine: true, sort: "due" });
-/** How many wait on the reader, from the smallest page of the same list, for the sidebar. */
-export const waitingCount = queryOptions({
-  queryKey: keys.waitingCount(),
-  queryFn: async ({ signal }) =>
-    (await apiFetch("list-assignments", { mine: true, limit: 1 }, { signal })).total,
-});
 
 /**
  * The reader's Inbox (ADR 0015), page by page and replicated: a group's state follows the delta,

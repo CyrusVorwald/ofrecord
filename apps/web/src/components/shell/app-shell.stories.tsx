@@ -25,7 +25,6 @@ const meta = {
     session: session(),
     projects: [purchasing],
     project: purchasing,
-    waiting: 0,
     connection: "live",
     children: (
       <>
@@ -40,13 +39,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** Nothing waits on the reader: My work is quiet, with no count. */
+/** My work has no count, as Linear's My issues; the Inbox's is the only one, quiet at none. */
 export const OneProject: Story = {
   name: "One project",
   play: async ({ canvas }) => {
     const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
     await expect(nav.getByRole("link", { name: "My work" })).toHaveAttribute("href", "/work");
-    await expect(nav.queryByText("waiting")).toBeNull();
+    await expect(nav.queryByText("unread")).toBeNull();
     // A Member always has their own notification settings.
     await expect(nav.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
     // The list opens on its first View, Active.
@@ -102,24 +101,25 @@ export const WithObjects: Story = {
   },
 };
 
-/** My work leads the sidebar with how many wait on the reader. */
-export const WithWork: Story = {
-  name: "With work waiting",
-  args: { waiting: 3 },
+/** The Inbox leads the sidebar with how many of its groups are unread; My work shows none. */
+export const WithUnread: Story = {
+  name: "With unread notices",
+  args: { unread: 3 },
   play: async ({ canvas }) => {
     const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
-    await expect(nav.getByText("3")).toHaveTextContent("3 waiting");
+    await expect(nav.getByText("3")).toHaveTextContent("3 unread");
+    await expect(nav.getByRole("link", { name: "My work" })).toHaveTextContent(/^My work$/);
   },
 };
 
-/** On a phone the count sits level with My work. */
-export const WithWorkOnAPhone: Story = {
-  name: "With work waiting, phone",
+/** On a phone the count sits level with the Inbox. */
+export const WithUnreadOnAPhone: Story = {
+  name: "With unread notices, phone",
   globals: { viewport: { value: "phone" } },
-  args: { waiting: 3 },
+  args: { unread: 3 },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Toggle sidebar" }));
-    const link = await within(document.body).findByRole("link", { name: "My work" });
+    const link = await within(document.body).findByRole("link", { name: /^Inbox/ });
     const count = within(document.body).getByText("3");
     const middle = (el: Element) => {
       const box = el.getBoundingClientRect();

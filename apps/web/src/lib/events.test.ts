@@ -56,7 +56,6 @@ const everyRecordsCases = keys.lists("record-cases");
 // The case lists, My work's rows, the comments now, and the Views are the store's, which the delta
 // keeps current (src/lib/replica.ts), so no event reads them again.
 const caseChanged = [theCase, previews, projectProcesses, everyRecordsCases];
-const assignmentChanged = [...caseChanged, keys.waitingCount()];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
 const commentChanged = [keys.underCase(caseId, "comment-versions")];
@@ -64,8 +63,8 @@ const commentChanged = [keys.underCase(caseId, "comment-versions")];
 const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
 
 /**
- * What each event makes stale; a Record's reads are only reached through every case, and the
- * lists of Assignments and the sidebar's count only by an assignment's own events. The
+ * What each event makes stale; a Record's reads are only reached through every case, and an
+ * assignment's events reach what a case's change does, the store holding My work's rows. The
  * administration events are held to the reads they reach below.
  */
 const expected: Record<
@@ -80,10 +79,10 @@ const expected: Record<
   "case.ended": caseChanged,
   "case.reopened": caseChanged,
   "case.updated": caseChanged,
-  "assignment.created": assignmentChanged,
-  "assignment.reassigned": assignmentChanged,
-  "assignment.closed": assignmentChanged,
-  "assignment.overdue": assignmentChanged,
+  "assignment.created": caseChanged,
+  "assignment.reassigned": caseChanged,
+  "assignment.closed": caseChanged,
+  "assignment.overdue": caseChanged,
   "document_version.ready": [],
   "document_version.failed": [],
   "document_version.stale": [theCase, previews],

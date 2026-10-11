@@ -16,9 +16,6 @@ test("My work lists what is waiting on the approver and opens its requirement", 
   await expect(row).toContainText("Approval");
   // What it asks, as the engine says it.
   await expect(row).toContainText("Decide on Approval.");
-  await openSidebar(page);
-  await expect(page.getByRole("navigation", { name: "Main" })).toContainText("1 waiting");
-  await page.keyboard.press("Escape");
   await row.click();
   // From 1280 px the row is chosen beside the list; on a phone it opens its case.
   await expect(page).toHaveURL(
@@ -52,7 +49,6 @@ test("after approving, My work no longer lists it", async ({ page, atApproval })
     ).toBeAttached();
   }
   await openSidebar(page);
-  await expect(page.getByRole("navigation", { name: "Main" })).not.toContainText("waiting");
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "My work" })

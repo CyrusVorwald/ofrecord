@@ -95,7 +95,6 @@ export function useCommand<N extends CommandName>(
       void queryClient.invalidateQueries({
         queryKey: keys.lists("processes", { project_id: projectId }),
       });
-      void queryClient.invalidateQueries({ queryKey: keys.waitingCount() });
       void queryClient.invalidateQueries(filters.caseLists(answered));
       // Ends once the cache has told the screen of the answer, so what follows a send, such as
       // focus on what it changed, finds the answer drawn.

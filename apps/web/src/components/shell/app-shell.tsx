@@ -62,7 +62,6 @@ export function AppShell({
   session,
   projects,
   project,
-  waiting,
   unread,
   connection,
   children,
@@ -71,8 +70,6 @@ export function AppShell({
   projects: Project[];
   /** The Project the page belongs to, or the first when it belongs to none. */
   project: Project | undefined;
-  /** How many assignments wait on the reader, once read. */
-  waiting: number | undefined;
   /** How many inbox groups are unread, once read. */
   unread?: number | undefined;
   connection: Connection;
@@ -123,7 +120,7 @@ export function AppShell({
               <SidebarGroup>
                 <SidebarMenu>
                   <Inbox unread={unread} />
-                  <MyWork waiting={waiting} />
+                  <NavItem to="/work" label="My work" icon={ListChecksIcon} />
                 </SidebarMenu>
               </SidebarGroup>
               {project && <ProjectNav projects={projects} project={project} />}
@@ -179,20 +176,6 @@ function Inbox({ unread }: { unread: number | undefined }) {
         <SidebarMenuBadge className="text-brand max-md:top-3!">
           {unread}
           <span className="sr-only"> unread</span>
-        </SidebarMenuBadge>
-      )}
-    </NavItem>
-  );
-}
-
-/** What waits on the reader, with its count, muted beside the Inbox's; quiet when nothing does. */
-function MyWork({ waiting }: { waiting: number | undefined }) {
-  return (
-    <NavItem to="/work" label="My work" icon={ListChecksIcon}>
-      {waiting !== undefined && waiting > 0 && (
-        <SidebarMenuBadge className="text-muted-foreground max-md:top-3!">
-          {waiting}
-          <span className="sr-only"> waiting</span>
         </SidebarMenuBadge>
       )}
     </NavItem>

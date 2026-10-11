@@ -149,7 +149,6 @@ describe("sendDecisions", () => {
         ([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(key),
       ).length;
     expect(readsOf(keys.lists("assignments"))).toBe(1);
-    expect(readsOf(keys.waitingCount())).toBe(1);
     expect(readsOf(keys.lists("cases", { project_id: PROJECT_ID }))).toBe(1);
   });
 });
@@ -160,7 +159,7 @@ describe("settleAll", () => {
     const settle = vi.spyOn(sync, "settle").mockResolvedValue(true);
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     await settleAll(queryClient, ["9", undefined, "12", "10"], {
-      invalidates: [keys.waitingCount()],
+      invalidates: [keys.lists("processes", { project_id: PROJECT_ID })],
       unechoed: [keys.lists("assignments")],
     });
     expect(settle).toHaveBeenCalledOnce();
@@ -168,7 +167,7 @@ describe("settleAll", () => {
     expect(invalidate).toHaveBeenCalledOnce();
     settle.mockResolvedValue(false);
     await settleAll(queryClient, ["13"], {
-      invalidates: [keys.waitingCount()],
+      invalidates: [keys.lists("processes", { project_id: PROJECT_ID })],
       unechoed: [keys.lists("assignments")],
     });
     expect(invalidate).toHaveBeenCalledTimes(3);

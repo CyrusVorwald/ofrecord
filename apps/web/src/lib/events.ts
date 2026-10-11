@@ -37,10 +37,10 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // A case's row changed outside a command: its title, which the store gives My work's rows too,
   // or a repair.
   "case.updated": caseChanged,
-  "assignment.created": assignmentChanged,
-  "assignment.reassigned": assignmentChanged,
-  "assignment.closed": assignmentChanged,
-  "assignment.overdue": assignmentChanged,
+  "assignment.created": caseChanged,
+  "assignment.reassigned": caseChanged,
+  "assignment.closed": caseChanged,
+  "assignment.overdue": caseChanged,
   // A version is read fresh whenever it is used, so its own events make nothing stale.
   "document_version.ready": () => [],
   "document_version.failed": () => [],
@@ -115,10 +115,6 @@ function commentChanged(event: Event): QueryKey[] {
   if (event.case_id) return [keys.underCase(event.case_id, "comment-versions")];
   const record = (event.payload as { record_id?: unknown }).record_id;
   return typeof record === "string" ? [keys.lists("comment-versions", { record_id: record })] : [];
-}
-/** An assignment's change also reaches the sidebar's count; the store holds My work's rows. */
-function assignmentChanged(event: Event): QueryKey[] {
-  return [...caseChanged(event), keys.waitingCount()];
 }
 
 /** The reads a message makes stale; a heartbeat, or a type this tab does not know, makes none. */
