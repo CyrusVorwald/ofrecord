@@ -66,6 +66,9 @@ catalog:
   "@tiptap/extensions": 3.31.4
   prosemirror-markdown: 1.13.8
   markdown-it: 14.3.2
+  react-day-picker: 10.0.2
+  date-fns: 4.4.0
+  "@tanstack/react-form": 1.33.5
   # development
   "@types/markdown-it": 14.2.0
   typescript: 6.0.3

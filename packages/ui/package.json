@@ -22,8 +22,10 @@
     "@fontsource-variable/geist": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
+    "date-fns": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
+    "react-day-picker": "catalog:",
     "react-dom": "catalog:",
     "tw-animate-css": "catalog:"
   },

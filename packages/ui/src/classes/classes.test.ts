@@ -18,6 +18,15 @@ const components = read("../components/", ".tsx");
 
 /** The arbitrary values shadcn ships in the components copied here unchanged. */
 const shipped: Record<string, string[]> = {
+  // And the 44 px day below md, this repository's divergence (README).
+  calendar: [
+    "[--cell-radius:var(--radius-md)]",
+    "[--cell-size:--spacing(7)]",
+    "[--cell-size:--spacing(11)]",
+    "text-[0.8rem]",
+    "text-[0.8rem]",
+    "ring-[3px]",
+  ],
   checkbox: ["rounded-[4px]"],
   combobox: [
     "min-w-[calc(var(--anchor-width)+--spacing(7))]",

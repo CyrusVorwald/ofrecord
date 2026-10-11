@@ -204,6 +204,25 @@ export const latestSnooze = (now: Date) => {
   return d;
 };
 
+/** The first day a custom snooze may choose: tomorrow, as Linear's date picker allows. */
+export const firstSnoozeDay = (now: Date) => at(now, 1, 0);
+
+/** The instant a custom snooze ends: `day` at `time`, "HH:MM" in the reader's time, 9:00 when empty. */
+export function snoozeUntil(day: Date, time: string): Date {
+  const [hours = 9, minutes = 0] = (time || "09:00").split(":").map(Number);
+  const until = new Date(day);
+  until.setHours(hours, minutes, 0, 0);
+  return until;
+}
+
+/** Why a custom snooze cannot end at `until`, said to the reader; none when it can. */
+export function snoozeProblem(until: Date, now: Date): string | undefined {
+  if (Number.isNaN(until.getTime())) return "Enter a time.";
+  if (until <= now) return "Choose a time after now.";
+  if (until > latestSnooze(now)) return "Choose a day within a year.";
+  return undefined;
+}
+
 /** How many groups `rows` would add to the unread count were each read (`-`) or unread (`+`). */
 export const unreadIn = (rows: InboxRow[]) =>
   rows.filter((row) => row.unread && row.snoozed_until === null).length;

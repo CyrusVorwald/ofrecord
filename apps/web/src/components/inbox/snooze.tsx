@@ -1,4 +1,5 @@
 import { Button } from "@ofrecord/ui/components/button";
+import { Calendar } from "@ofrecord/ui/components/calendar";
 import {
   Dialog,
   DialogContent,
@@ -8,11 +9,20 @@ import {
   DialogTitle,
 } from "@ofrecord/ui/components/dialog";
 import { DropdownMenuItem, DropdownMenuShortcut } from "@ofrecord/ui/components/dropdown-menu";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@ofrecord/ui/components/field";
 import { Input } from "@ofrecord/ui/components/input";
-import { Label } from "@ofrecord/ui/components/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
+import { useForm } from "@tanstack/react-form";
+import { CalendarIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { two } from "@/lib/format";
-import { formatSnooze, latestSnooze, snoozeOptions } from "@/lib/inbox";
+import {
+  firstSnoozeDay,
+  formatSnooze,
+  latestSnooze,
+  snoozeOptions,
+  snoozeProblem,
+  snoozeUntil,
+} from "@/lib/inbox";
 
 /**
  * Linear's snooze choices, each with when it ends at its right, then Custom; for a row already
@@ -55,12 +65,19 @@ export function SnoozeItems({
   );
 }
 
-const dayOf = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+/** A day as the day control names it: "Mon 12 Oct 2026". */
+const dayWords = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
 
 /**
- * Snooze until a day and time the reader chooses, from tomorrow to a year on, as Linear's date
- * picker allows, 9:00 unless they say otherwise; with `presets`, Linear's choices above it, as a
- * phone, which has no pane to hold the menu, offers them.
+ * Snooze until a day and time the reader chooses, from tomorrow to a year on, as Linear's custom
+ * snooze: shadcn's calendar and a time, 9:00 unless they say otherwise. With `presets`, Linear's
+ * choices above it and the calendar in a popover from the day's control, as a phone, which has no
+ * pane to hold the menu, offers them.
  */
 export function SnoozeDialog({
   open,
@@ -73,84 +90,161 @@ export function SnoozeDialog({
   onSnooze: (until: Date) => void;
   presets?: boolean;
 }) {
-  const id = useId();
-  const now = new Date();
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-  const [day, setDay] = useState(dayOf(tomorrow));
-  const [time, setTime] = useState("09:00");
-  const until = new Date(`${day}T${time || "09:00"}`);
-  const valid = !Number.isNaN(until.getTime()) && until > now && until <= latestSnooze(now);
+  const choose = (until: Date) => {
+    onSnooze(until);
+    onOpenChange(false);
+  };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-sm">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!valid) return;
-            onSnooze(until);
-            onOpenChange(false);
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Snooze until</DialogTitle>
-            <DialogDescription>Any day from tomorrow to a year from now.</DialogDescription>
-          </DialogHeader>
-          {presets && (
-            <ul aria-label="Snooze until" className="flex flex-col">
-              {snoozeOptions(now).map((option) => (
-                <li key={option.id}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    touch
-                    className="w-full justify-between"
-                    onClick={() => {
-                      onSnooze(option.until);
-                      onOpenChange(false);
-                    }}
-                  >
-                    {option.label}
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {formatSnooze(option.until, now)}
-                    </span>
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="flex gap-3">
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor={`${id}-day`}>Day</Label>
-              <Input
-                id={`${id}-day`}
-                type="date"
-                data-touch
-                value={day}
-                min={dayOf(tomorrow)}
-                max={dayOf(latestSnooze(now))}
-                onChange={(event) => setDay(event.target.value)}
+        {/* Mounted while open, so each opening starts at tomorrow, 9:00. */}
+        {open && <SnoozeForm presets={presets} onChoose={choose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** The dialog's form, on TanStack Form: the day, the time, and Snooze while they make sense. */
+function SnoozeForm({ presets, onChoose }: { presets: boolean; onChoose: (until: Date) => void }) {
+  const id = useId();
+  const [dayOpen, setDayOpen] = useState(false);
+  const now = new Date();
+  const first = firstSnoozeDay(now);
+  const latest = latestSnooze(now);
+  const form = useForm({
+    defaultValues: { day: first, time: "09:00" },
+    onSubmit: ({ value }) => onChoose(snoozeUntil(value.day, value.time)),
+  });
+  const problem = ({
+    value,
+    fieldApi,
+  }: {
+    value: string;
+    fieldApi: { form: { getFieldValue: (name: "day") => Date } };
+  }) => snoozeProblem(snoozeUntil(fieldApi.form.getFieldValue("day"), value), new Date());
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>Snooze until</DialogTitle>
+        <DialogDescription>Any day from tomorrow to a year from now.</DialogDescription>
+      </DialogHeader>
+      {presets && (
+        <ul aria-label="Snooze until" className="flex flex-col">
+          {snoozeOptions(now).map((option) => (
+            <li key={option.id}>
+              <Button
+                type="button"
+                variant="ghost"
+                touch
+                className="w-full justify-between"
+                onClick={() => onChoose(option.until)}
+              >
+                {option.label}
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {formatSnooze(option.until, now)}
+                </span>
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <FieldGroup className={presets ? "flex-row gap-3" : "gap-3"}>
+        <form.Field name="day">
+          {(field) => {
+            const calendar = (
+              <Calendar
+                mode="single"
+                required
+                aria-labelledby={`${id}-day`}
+                selected={field.state.value}
+                defaultMonth={field.state.value}
+                onSelect={(day: Date) => {
+                  field.handleChange(day);
+                  setDayOpen(false);
+                }}
+                disabled={{ before: first, after: latest }}
+                startMonth={first}
+                endMonth={latest}
+                weekStartsOn={1}
               />
-            </div>
-            <div className="flex w-28 flex-col gap-1.5">
-              <Label htmlFor={`${id}-time`}>Time</Label>
+            );
+            return (
+              <Field className={presets ? "flex-1" : undefined}>
+                <FieldLabel id={`${id}-day`} htmlFor={presets ? `${id}-day-control` : undefined}>
+                  Day
+                </FieldLabel>
+                {presets ? (
+                  <Popover open={dayOpen} onOpenChange={setDayOpen}>
+                    <PopoverTrigger
+                      render={
+                        <Button
+                          id={`${id}-day-control`}
+                          type="button"
+                          variant="outline"
+                          touch
+                          className="justify-between font-normal"
+                        />
+                      }
+                    >
+                      {dayWords.format(field.state.value)}
+                      <CalendarIcon aria-hidden className="text-muted-foreground" />
+                    </PopoverTrigger>
+                    <PopoverContent align="start" aria-label="Choose a day" className="w-auto p-0">
+                      {calendar}
+                    </PopoverContent>
+                  </Popover>
+                ) : (
+                  <div className="flex justify-center rounded-lg border">{calendar}</div>
+                )}
+              </Field>
+            );
+          }}
+        </form.Field>
+        <form.Field
+          name="time"
+          validators={{ onChange: problem, onChangeListenTo: ["day"], onSubmit: problem }}
+        >
+          {(field) => (
+            <Field
+              className={presets ? "w-28" : undefined}
+              data-invalid={field.state.meta.errors.length > 0 || undefined}
+            >
+              <FieldLabel htmlFor={`${id}-time`}>Time</FieldLabel>
               <Input
                 id={`${id}-time`}
                 type="time"
                 data-touch
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
+                value={field.state.value}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onBlur={field.handleBlur}
+                aria-invalid={field.state.meta.errors.length > 0 || undefined}
+                aria-describedby={field.state.meta.errors.length > 0 ? `${id}-problem` : undefined}
               />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button type="submit" touch disabled={!valid}>
+              <FieldError
+                id={`${id}-problem`}
+                errors={field.state.meta.errors.flatMap((message) =>
+                  message ? [{ message }] : [],
+                )}
+              />
+            </Field>
+          )}
+        </form.Field>
+      </FieldGroup>
+      <DialogFooter>
+        <form.Subscribe selector={(state) => state.canSubmit}>
+          {(canSubmit) => (
+            <Button type="submit" touch disabled={!canSubmit}>
               Snooze
             </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          )}
+        </form.Subscribe>
+      </DialogFooter>
+    </form>
   );
 }
