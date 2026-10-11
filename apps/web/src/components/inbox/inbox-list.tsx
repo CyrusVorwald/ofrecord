@@ -1,4 +1,5 @@
 import type { InboxNoticeKind } from "@ofrecord/schemas/lists";
+import { ItemMedia } from "@ofrecord/ui/components/item";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import {
@@ -17,11 +18,13 @@ import {
 import type { ReactNode } from "react";
 import {
   ListGroup,
+  ListRow,
   RowAge,
-  rowReasonLine,
-  rowTitleLine,
-  rowTwoLine,
-  type selectionMarks,
+  RowContent,
+  RowEnds,
+  RowReason,
+  RowTitle,
+  type SelectionRun,
   shiftExtends,
 } from "@/components/list-rows";
 import { RowMenu } from "@/components/row-menu";
@@ -114,7 +117,7 @@ export function InboxList({
   chosen,
   linkOf,
   itemProps,
-  marksOf,
+  runOf,
   onExtend,
   actionsOf,
   onMore,
@@ -124,7 +127,7 @@ export function InboxList({
   chosen: string | undefined;
   linkOf: (row: InboxRow) => InboxRowLink;
   itemProps: (id: string) => ItemProps;
-  marksOf: (id: string) => ReturnType<typeof selectionMarks>;
+  runOf: (id: string) => SelectionRun | undefined;
   onExtend: (id: string) => void;
   actionsOf: (row: InboxRow) => Action[];
   onMore: () => void;
@@ -132,7 +135,7 @@ export function InboxList({
   if (rows.length === 0 && !more?.hasNextPage) return null;
   return (
     <section aria-label="Notices" className="pb-2">
-      <ListGroup name="Notices" titled={false} inset>
+      <ListGroup name="Notices" titled={false} layout="inset">
         {rows.map((row) => {
           const props = itemProps(row.id);
           return (
@@ -142,18 +145,24 @@ export function InboxList({
               actions={actionsOf(row)}
               render={<li data-active={props["data-active"]} className="flex flex-col" />}
             >
-              <Link
-                {...linkOf(row)}
-                {...props}
-                {...marksOf(row.id)}
-                {...shiftExtends(() => onExtend(row.id))}
-                id={inboxRowId(row.id)}
-                aria-current={row.id === chosen ? "page" : undefined}
-                className={cn(rowTwoLine, "flex-row items-center gap-3")}
+              <ListRow
+                run={runOf(row.id)}
+                className="gap-3"
+                render={
+                  <Link
+                    {...linkOf(row)}
+                    {...props}
+                    {...shiftExtends(() => onExtend(row.id))}
+                    id={inboxRowId(row.id)}
+                    aria-current={row.id === chosen ? "page" : undefined}
+                  />
+                }
               >
-                <NoticeMark notice={row.main} />
+                <ItemMedia>
+                  <NoticeMark notice={row.main} />
+                </ItemMedia>
                 <InboxRowLines row={row} />
-              </Link>
+              </ListRow>
             </RowMenu>
           );
         })}
@@ -163,41 +172,46 @@ export function InboxList({
   );
 }
 
-/** A row's lines: what it is about, why it is here, and until when it is snoozed. */
+/**
+ * A row's lines: what it is about and why it is here, and until when it is snoozed; at their ends
+ * the case's state over how long ago.
+ */
 function InboxRowLines({ row }: { row: InboxRow }) {
   const read = !row.unread;
   return (
-    <span className="flex min-w-0 flex-1 flex-col gap-1">
-      <span className={rowTitleLine}>
-        <UnreadDot unread={row.unread} />
-        <span
-          className={cn(
-            "flex min-w-0 flex-1 items-baseline gap-1.5 font-medium transition-colors duration-150 motion-reduce:transition-none",
-            read && "text-muted-foreground",
-          )}
-        >
-          {row.case ? (
-            <>
-              <span className="shrink-0 tabular-nums">Case {row.case.number}</span>
-              <span className="min-w-0 truncate">{row.case.title}</span>
-            </>
-          ) : (
-            <span className="min-w-0 truncate">{noticeTitle(row.main)}</span>
-          )}
-        </span>
+    <>
+      <RowContent>
+        <RowTitle>
+          <UnreadDot unread={row.unread} />
+          <span
+            className={cn(
+              "flex min-w-0 flex-1 items-baseline gap-1.5 font-medium transition-colors duration-150 motion-reduce:transition-none",
+              read && "text-muted-foreground",
+            )}
+          >
+            {row.case ? (
+              <>
+                <span className="shrink-0 tabular-nums">Case {row.case.number}</span>
+                <span className="min-w-0 truncate">{row.case.title}</span>
+              </>
+            ) : (
+              <span className="min-w-0 truncate">{noticeTitle(row.main)}</span>
+            )}
+          </span>
+        </RowTitle>
+        <RowReason>{row.main.reason}</RowReason>
+        {row.snoozed_until && (
+          <RowReason>
+            <ClockIcon aria-hidden className="mr-1 inline size-3 align-middle" />
+            Snoozed until {formatSnooze(new Date(row.snoozed_until))}
+          </RowReason>
+        )}
+      </RowContent>
+      <RowEnds>
         {row.case && <CaseStateGlyph state={row.case.state} />}
-      </span>
-      <span className={rowReasonLine}>
-        <span className="min-w-0 flex-1 truncate">{row.main.reason}</span>
-        <RowAge at={row.moved_to_inbox_at} label="on" />
-      </span>
-      {row.snoozed_until && (
-        <span className={cn(rowReasonLine, "gap-1")}>
-          <ClockIcon aria-hidden className="size-3 shrink-0" />
-          Snoozed until {formatSnooze(new Date(row.snoozed_until))}
-        </span>
-      )}
-    </span>
+        <RowAge at={row.moved_to_inbox_at} label="on" className="mt-auto" />
+      </RowEnds>
+    </>
   );
 }
 

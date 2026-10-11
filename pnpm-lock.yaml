@@ -701,6 +701,9 @@ importers:
       '@tiptap/suggestion':
         specifier: 'catalog:'
         version: 3.31.4(@floating-ui/dom@1.8.0)(@tiptap/core@3.31.4(@tiptap/pm@3.31.4))(@tiptap/pm@3.31.4)
+      class-variance-authority:
+        specifier: 'catalog:'
+        version: 0.7.1
       lucide-react:
         specifier: 'catalog:'
         version: 1.45.0(react@19.3.0)

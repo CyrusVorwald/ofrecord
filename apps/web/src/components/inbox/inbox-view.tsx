@@ -6,7 +6,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { Announcement } from "@/components/announcement";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { NotHere } from "@/components/empty-states";
-import { selectionMarks } from "@/components/list-rows";
+import { selectionRun } from "@/components/list-rows";
 import { copyLinkAction } from "@/components/row-menu";
 import { selectAction } from "@/components/selection/row-checkbox";
 import type { Pages } from "@/components/show-more";
@@ -379,7 +379,7 @@ export function InboxView({
             chosen={wide ? selected?.id : undefined}
             linkOf={linkOf}
             itemProps={nav.itemProps}
-            marksOf={(id) => selectionMarks(picked.ids, order, id)}
+            runOf={(id) => selectionRun(picked.ids, order, id)}
             onExtend={(id) => picked.toggle(id, true)}
             actionsOf={actionsOf}
             onMore={nav.focusFirstLoaded}

@@ -54,6 +54,7 @@
     "@tiptap/pm": "catalog:",
     "@tiptap/react": "catalog:",
     "@tiptap/suggestion": "catalog:",
+    "class-variance-authority": "catalog:",
     "lucide-react": "catalog:",
     "prosemirror-markdown": "catalog:",
     "react": "catalog:",
