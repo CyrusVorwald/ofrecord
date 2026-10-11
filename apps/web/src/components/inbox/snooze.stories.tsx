@@ -63,7 +63,8 @@ export const WithPresets: Story = {
     await waitFor(() => expect(choices.getByRole("button", { name: /^Tomorrow/ })).toBeVisible());
     await expect(shown.queryByRole("grid")).toBeNull();
     await userEvent.click(shown.getByRole("button", { name: "Day" }));
-    await expect(await screen.findByRole("grid")).toBeVisible();
+    // Once the popover has faded in.
+    await waitFor(() => expect(screen.getByRole("grid")).toBeVisible());
     await userEvent.keyboard("{Escape}");
     await userEvent.click(choices.getByRole("button", { name: /^Tomorrow/ }));
     await expect(args.onSnooze).toHaveBeenCalledOnce();
