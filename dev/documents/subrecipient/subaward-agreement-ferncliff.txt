@@ -1,0 +1,45 @@
+KETTLE BASIN COMMUNITY ACTION AGENCY
+SUBAWARD AGREEMENT KBCAA-LIHEAP-26-03
+
+This is a subaward. Kettle Basin Community Action Agency, the pass-through entity, makes it to the subrecipient named below under the Federal award identified here.
+
+THE FEDERAL AWARD
+Federal agency: U.S. Department of Health and Human Services, Administration for Children and Families
+Assistance listing: 93.568, Low-Income Home Energy Assistance
+Federal award identification number (FAIN): DEMO26LIHEAP01
+
+1. FEDERAL AWARD IDENTIFICATION (2 CFR 200.332(b)(1))
+(i) Subrecipient's name: Ferncliff Housing Alliance
+(ii) Subrecipient's unique entity identifier: DEMO0000FH01
+(iii) Federal Award Identification Number (FAIN): DEMO26LIHEAP01
+(iv) Federal Award Date: {{federal_award_date}}
+(v) Subaward Period of Performance: {{period_of_performance_start}} to {{period_of_performance_end}}
+(vi) Subaward Budget Period: {{budget_period_start}} to {{budget_period_end}}
+(vii) Amount of Federal Funds Obligated in the subaward: $240,000.00
+(viii) Total Amount of Federal Funds Obligated to the subrecipient by the pass-through entity, including the current financial obligation: $480,000.00
+(ix) Total Amount of the Federal Award committed to the subrecipient by the pass-through entity: $480,000.00
+(x) Federal award project description: Energy bill assistance and crisis payments for eligible low-income households, with weatherization referrals, under the Low-Income Home Energy Assistance Program.
+(xi) Federal agency: U.S. Department of Health and Human Services, Administration for Children and Families. Pass-through entity: Kettle Basin Community Action Agency. Awarding official: Ada Approver, Finance director, approver@example.com.
+(xii) Assistance Listings title and number, and the amount made available under this Federal award: 93.568, Low-Income Home Energy Assistance, $240,000.00
+(xiii) Research and development: No
+(xiv) Indirect cost rate: de minimis rate of 15 percent of modified total direct costs (2 CFR 200.414(f))
+
+2. REQUIREMENTS OF THE SUBAWARD
+The subrecipient must comply with 2 CFR part 200 as adopted by the Federal agency, with the statutes and regulations that govern the program, and with the terms and conditions of the Federal award, which are attached.
+
+3. REPORTS
+The subrecipient sends a financial report and a performance report for each quarter of the budget period no later than 30 days after the quarter ends, and final reports no later than 90 days after the end of the period of performance. Each financial report carries the certification of 2 CFR 200.415.
+
+4. ACCESS TO RECORDS
+The subrecipient must permit the pass-through entity and auditors to access the subrecipient's records and financial statements for the pass-through entity to fulfill its monitoring requirements.
+
+5. AUDIT
+A subrecipient that expends $1,000,000 or more in Federal awards in a fiscal year must have a single audit for that year under 2 CFR part 200, subpart F, and must submit its reporting package to the Federal Audit Clearinghouse.
+
+6. CLOSEOUT
+The subaward closes out under 2 CFR 200.344. Unobligated funds are returned to the pass-through entity, and records are kept for three years from the date the final financial report is submitted.
+
+Signed for Kettle Basin Community Action Agency by Ada Approver, Finance director.
+Signed for Ferncliff Housing Alliance by its executive director.
+
+This agreement is fictional sample data for OfRecord development.

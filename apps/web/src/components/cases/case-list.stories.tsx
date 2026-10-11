@@ -79,15 +79,15 @@ export const EveryOpenRequirement: Story = {
   },
 };
 
-/** At 390 px the row is two lines, with no scrolling sideways. */
+/** At 390 px the row is two lines, the first requirement on the second, with no scrolling sideways. */
 export const EveryOpenRequirementOnAPhone: Story = {
   name: "Every open requirement, phone",
   globals: phone,
   args: oneRow({ summary: summary([legal, budget, approval]) }),
   play: async ({ canvas }) => {
-    for (const name of ["Sentinel legal review", "Sentinel budget review", "Sentinel approval"]) {
-      await expect(canvas.getByText(name)).toBeVisible();
-    }
+    await expect(canvas.getByText("Sentinel legal review")).toBeVisible();
+    for (const name of ["Sentinel budget review", "Sentinel approval"])
+      await expect(canvas.getByText(name)).not.toBeVisible();
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
     await expect(canvas.getByRole("link").getBoundingClientRect().height).toBeLessThanOrEqual(64);
   },
@@ -197,6 +197,55 @@ export const OverdueLongNameOnAPhone: Story = {
     await expect(box.top).toBeGreaterThanOrEqual(line.getBoundingClientRect().top);
     const name = within(row).getByText(/^Sentinel budget review by/).parentElement as HTMLElement;
     await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};
+
+/**
+ * At 390 px in a list of several processes, a case waiting on the reader shows its mark, its
+ * process, and its first requirement with the overdue mark, the requirement's words giving way.
+ */
+export const SeveralProcessesOverdueOnAPhone: Story = {
+  name: "Several processes, overdue, phone",
+  globals: phone,
+  args: {
+    rows: [
+      caseRow(7, {
+        process_id: GRANT_ID,
+        process_name: "Sentinel single audit follow-up",
+        summary: summary(
+          [
+            {
+              ...budget,
+              waiting_on_you: true,
+              waiting_on: "sentinel waiting on you and anyone else with the Grants manager role",
+              overdue: true,
+            },
+          ],
+          true,
+        ),
+      }),
+      caseRow(6),
+    ],
+  },
+  play: async ({ canvas }) => {
+    const row = canvas.getAllByRole("link")[0] as HTMLElement;
+    const box = (text: string) =>
+      (shown(within(row).getAllByText(text))[0] as HTMLElement).getBoundingClientRect();
+    const process = within(row).getByText("Sentinel single audit follow-up");
+    const line = (process.parentElement as HTMLElement).getBoundingClientRect();
+    // On the line and inside it: the mark, the process, the overdue mark, and the requirement's name begun.
+    const inside = (text: string) => {
+      const b = box(text);
+      return b.width > 0 && b.left < line.right && b.bottom <= line.bottom + 1;
+    };
+    for (const text of ["Waiting on you", process.textContent ?? "", "Sentinel budget review"])
+      await expect([text, inside(text)]).toEqual([text, true]);
+    await expect(["Overdue", inside("Overdue"), box("Overdue").right <= line.right + 1]).toEqual([
+      "Overdue",
+      true,
+      true,
+    ]);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };

@@ -61,8 +61,11 @@ export interface Planned {
   parts: { input: number; source: Source; label: string; text: string }[];
   /** Why it cannot run, known before any call. */
   unavailable: "input_missing" | "no_text" | null;
-  /** What a `value` answer is compared with, as compared and as a person reads it. */
-  expected: { value: string; text: string; label: string } | null;
+  /**
+   * What a `value` answer is compared with, as compared and as a person reads it, and the
+   * currency of an amount, which the value found is printed in.
+   */
+  expected: { value: string; text: string; label: string; currency: string | null } | null;
   inputHash: string;
   /** For a Return's ask, the Return and the ask; a suggestion names neither. */
   ask?: { decisionId: string | null; askId: string | null };
@@ -114,6 +117,10 @@ const partsOf = (found: Found[]): Planned["parts"] =>
 /** What one read is, and what it found. */
 export type Read = [RunInput["read"], Found];
 
+/** The currency of a currency value, else null. */
+const currencyOf = (v: { type: string; value: unknown }) =>
+  v.type === "currency" ? ((v.value as { currency?: string } | null)?.currency ?? null) : null;
+
 /**
  * A run of `check` over `found`, in order, then the field or fact a `value` answer is compared
  * with, which is recorded and never sent; its hash salted with `salt`, as a Return's ask is.
@@ -146,7 +153,9 @@ export function planOf(
     parts: unavailable ? [] : partsOf(found.map(([, f]) => f)),
     unavailable,
     expected:
-      c?.value && against !== null ? { value: against, text: c.value.text, label: c.label } : null,
+      c?.value && against !== null
+        ? { value: against, text: c.value.text, label: c.label, currency: currencyOf(c.value) }
+        : null,
     inputHash: sha256Hex(canonical([check.question, check.answer, hashes, ...salt])),
   };
 }

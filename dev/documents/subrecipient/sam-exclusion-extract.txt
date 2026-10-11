@@ -1,0 +1,13 @@
+SAM.GOV EXCLUSION SEARCH, AS RECORDED
+Searched by: Rowan Reviewer, Grants manager, Kettle Basin Community Action Agency
+Date of search: {{dated}}
+
+2 CFR 200.332(a) asks the pass-through entity to verify that the subrecipient is not excluded or disqualified in accordance with 2 CFR 180.300, which includes confirming in SAM.gov that a potential subrecipient is not suspended, debarred, or otherwise excluded from receiving Federal funds. Each entity below was searched by its unique entity identifier and by its name.
+
+Entity                          Unique entity identifier   Active exclusions
+Brindle Creek Food Pantry       DEMO0000BC01               none found
+Marrow Hill Senior Services     DEMO0000MH01               none found
+Ferncliff Housing Alliance      DEMO0000FH01               none found
+Quillon County Youth Works      DEMO0000QY01               none found
+
+This record is fictional sample data for OfRecord development. The identifiers are not real unique entity identifiers.

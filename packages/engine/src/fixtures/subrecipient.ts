@@ -629,11 +629,7 @@ export const people = {
   rowan: { id: "rowan", kind: "member", permissions: contributor },
   ada: { id: "ada", kind: "member", permissions: contributor },
   avery: { id: "avery", kind: "member", permissions: contributor },
-  riley: {
-    id: "riley",
-    kind: "member",
-    permissions: ["project.read", "project.write", "project.assignments.complete"],
-  },
+  riley: { id: "riley", kind: "member", permissions: contributor },
   system: { id: "system", kind: "system", permissions: [] },
 } satisfies Record<string, Actor>;
 

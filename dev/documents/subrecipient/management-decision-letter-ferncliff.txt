@@ -1,0 +1,26 @@
+KETTLE BASIN COMMUNITY ACTION AGENCY
+MANAGEMENT DECISION, DRAFT
+
+To: Executive director, Ferncliff Housing Alliance (DEMO0000FH01)
+From: Ada Approver, Finance director
+Date: {{dated}}
+Subject: Management decision on the single audit for the fiscal year ended {{fiscal_year_end}}
+
+2 CFR 200.521(a) asks that a management decision clearly state whether or not the audit finding is sustained, the reasons for the decision, and the expected auditee action to repay disallowed costs, make financial adjustments or take other action. This letter gives our decision on the findings in your reporting package that bear on subaward KBCAA-LIHEAP-25-03.
+
+Finding {{audit_year}}-002, allowable costs, Low-Income Home Energy Assistance (93.568)
+Decision: sustained.
+Reason: the auditor's sample shows crisis payments against invoices outside the covered period, and the finding repeats finding {{prior_audit_year}}-003.
+Expected action: repay the $1,310 of questioned costs, or send documentation that supports them, within 60 days of this letter, and match each invoice to its covered period before payment.
+Timetable for follow-up: we will test the matching at the next desk review.
+
+The finding on eligibility, Low-Income Home Energy Assistance (93.568)
+Decision: sustained.
+Reason: the auditor's sample shows crisis payments without income documentation in the household's file.
+Expected action: repay the $2,870 of questioned costs, or send the income documentation that supports them, within 60 days of this letter; put in place the second-person check your corrective action plan describes; and send a monthly list of crisis payments with their documentation until a desk review finds the check working.
+Timetable for follow-up: we will test the check at the next desk review.
+
+Appeal
+You may ask us to reconsider this decision in writing within 30 days of this letter.
+
+This letter is fictional sample data for OfRecord development.

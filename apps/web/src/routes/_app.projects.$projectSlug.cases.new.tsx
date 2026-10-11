@@ -3,23 +3,34 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { IntakeForm } from "@/components/case/intake-form";
+import { ProcessChoice } from "@/components/cases/process-choice";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
+import { textLink } from "@/components/tab-link";
 import { firstView } from "@/lib/case-list";
-import { fieldOfForm, processOptions, startableProcesses } from "@/lib/intake";
+import {
+  fieldOfForm,
+  newCaseSearch,
+  processOptions,
+  processToStart,
+  startableProcesses,
+} from "@/lib/intake";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
 import { records, useProject } from "@/lib/tables";
 
 /**
- * A new case, from the intake form of the Project's first process a case can start under: a page,
- * so Back leaves it and a link reaches it. A started case replaces it in the history, so Back from
- * the case returns to the list.
+ * A new case, from the intake form of the process a case starts under, the only one or the one the
+ * address names, else a choice of them: a page, so Back leaves it and a link reaches it. A started
+ * case replaces it in the history, so Back from the case returns to the list.
  */
 export const Route = createFileRoute("/_app/projects/$projectSlug/cases/new")({
-  loader: async ({ context: { queryClient, project, session } }) => {
+  validateSearch: newCaseSearch,
+  loaderDeps: ({ search }) => ({ process: search.process }),
+  loader: async ({ context: { queryClient, project, session }, deps }) => {
     if (!mayStartCase(session, project)) return;
-    const [process] = (await queryClient.ensureQueryData(startableProcesses(project.id))).items;
+    const startable = (await queryClient.ensureQueryData(startableProcesses(project.id))).items;
+    const process = processToStart(startable, deps.process);
     if (!process) return;
     const read = await queryClient.ensureQueryData(processOptions(project.id, process.id));
     // A record field's records, read before the form shows, so focus stays where it lands.
@@ -34,7 +45,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/new")({
   },
   pendingComponent: () => (
     <Page>
-      <PageLoading />
+      <PageLoading what={Route.useSearch().process ? "form" : "processes"} />
     </Page>
   ),
   component: NewCasePage,
@@ -74,9 +85,11 @@ function NewCasePage() {
 function Start() {
   const project = useProject();
   const session = useSession();
-  const [process] = useSuspenseQuery(startableProcesses(project.id)).data.items;
-  return process ? (
-    <StartForm processId={process.id} />
+  const startable = useSuspenseQuery(startableProcesses(project.id)).data.items;
+  const process = processToStart(startable, Route.useSearch().process);
+  if (process) return <StartForm processId={process.id} several={startable.length > 1} />;
+  return startable.length ? (
+    <ProcessChoice projectSlug={project.slug} processes={startable} />
   ) : (
     <NoProcess
       setUp={
@@ -100,7 +113,8 @@ function NoProcess({ setUp }: { setUp?: ReactNode }) {
   );
 }
 
-function StartForm({ processId }: { processId: string }) {
+/** The intake form of a process, its name a link back to the choice when `several` can start a case. */
+function StartForm({ processId, several }: { processId: string; several?: boolean }) {
   const project = useProject();
   const navigate = Route.useNavigate();
   const { process, current_version, intake_form, object_attributes } = useSuspenseQuery(
@@ -111,7 +125,19 @@ function StartForm({ processId }: { processId: string }) {
   return (
     <>
       <h1 className="text-xl font-semibold tracking-tight">New case</h1>
-      <p className="mt-1 mb-6 text-sm text-muted-foreground">{process.name}</p>
+      <p className="mt-1 mb-6 text-sm text-muted-foreground">
+        {several ? (
+          <Link
+            to="/projects/$projectSlug/cases/new"
+            params={{ projectSlug: project.slug }}
+            className={textLink}
+          >
+            {process.name}
+          </Link>
+        ) : (
+          process.name
+        )}
+      </p>
       <IntakeForm
         // By the process: a version saved while the reader types leaves what they typed.
         key={process.id}

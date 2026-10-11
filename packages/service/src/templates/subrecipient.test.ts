@@ -71,6 +71,11 @@ it("each template names the attribute slugs the single audit watch reads, and th
       "fac_findings",
     ]),
   );
+  // The subrecipient comes first, so it titles each case.
+  expect([slugs(singleAuditFollowUpTemplate)[0], slugs(subawardMonitoringTemplate)[0]]).toEqual([
+    "party",
+    "party",
+  ]);
   expect(slugs(subawardMonitoringTemplate)).toEqual(
     expect.arrayContaining([
       "party",
@@ -227,6 +232,29 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       party_record_id: party,
     });
     expect(listed.items.map((i) => i.id)).toContain(c.id);
+  });
+
+  it("a record referencing a party is named by the party", async () => {
+    const { case: c } = await subaward();
+    expect((await read(c.id)).title).toBe("Ferncliff Housing Alliance");
+  });
+
+  it("renaming the party retitles the open cases that reference it", async () => {
+    const renamed = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Northwind Traders" },
+    });
+    await subaward({ party: { record_id: renamed.id } });
+    await h.run("update-record", "admin", {
+      record_id: renamed.id,
+      values: { name: "Northwind Traders Ltd" },
+    });
+    await h.drain();
+    const listed = await h.run<{ items: { title: string }[] }>("list-cases", "requester", {
+      project_id: projectId,
+      party_record_id: renamed.id,
+    });
+    expect(listed.items.map((c) => c.title)).toEqual(["Northwind Traders Ltd"]);
   });
 
   it("an excluded party ends the case as rejected and exclusion cannot be waived", async () => {

@@ -12,13 +12,14 @@ import texts from "./subrecipient-policies.json" with { type: "json" };
  */
 
 /**
- * The Subrecipient liaison acts for the subrecipient as the purchase request's Requester does. The
- * others are Contributors: a `plannableBy` Role needs only to be held (engine `mayPlan`,
+ * Every Role is a Contributor. The Subrecipient liaison reads every Case, not only those it
+ * started, since it owns the Conditions on Cases the grants manager starts, and a pool asks only
+ * those who can read the Case. A `plannableBy` Role needs only to be held (engine `mayPlan`,
  * evaluate/actions.ts:24-26), and a Condition's verifier decides its acknowledgement as any
  * eligible person with `project.assignments.complete` does (`decideRefusal`, actions.ts:83-94).
  */
 const roles = {
-  "Subrecipient liaison": ["project.read", "project.write", "project.assignments.complete"],
+  "Subrecipient liaison": builtinRoles.Contributor,
   "Grants manager": builtinRoles.Contributor,
   "Program officer": builtinRoles.Contributor,
   "Finance director": builtinRoles.Contributor,

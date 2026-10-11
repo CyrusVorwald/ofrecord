@@ -109,7 +109,7 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
     });
     expect(answered.items[1]?.compared).toEqual({
       found: "$900",
-      parsed: "900",
+      parsed: "900.00 USD",
       expected: "1,250.00 USD",
       op: "<=",
       within: 0,
@@ -206,14 +206,19 @@ describe.skipIf(!hasDatabase())("run-checks", () => {
       requirement_name: "Quote and justification",
       compared: {
         found: "USD 1,200.00",
-        parsed: "1,200.00",
+        parsed: "1,200.00 USD",
         expected: "1,250.00 USD",
         op: "=",
         within: 10,
         outcome: false,
         label: "Amount",
       },
-      requester_sentence: "The quote says 1,200.00 and Amount says 1,250.00 USD.",
+      requester_sentence: "The quote says 1,200.00 USD and Amount says 1,250.00 USD.",
+      // The reviewer reads the same finding after the result.
+      reviewer_sentences: [
+        "The check Total on the quote found a concern. Confidence 90%.",
+        "The quote says 1,200.00 USD and Amount says 1,250.00 USD.",
+      ],
     });
     expect(answered.summary).toBe("Before you submit: 1 thing a reviewer may send back.");
     found("USD 1,245.00");

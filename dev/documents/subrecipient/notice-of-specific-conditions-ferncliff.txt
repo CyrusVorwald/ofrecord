@@ -1,0 +1,19 @@
+KETTLE BASIN COMMUNITY ACTION AGENCY
+NOTICE OF SPECIFIC CONDITIONS
+
+To: Executive director, Ferncliff Housing Alliance (DEMO0000FH01)
+From: Rowan Reviewer, Grants manager
+Date: {{dated}}
+Subaward: KBCAA-LIHEAP-26-03, Low-Income Home Energy Assistance (93.568)
+
+2 CFR 200.208(d) asks that, before imposing specific conditions, the pass-through entity notify the subrecipient as to the nature of the condition, the reason it is imposed, the action needed to remove it, the time allowed, and the method for requesting reconsideration. This notice does so.
+
+1. Nature of the condition. Requiring additional or more detailed financial reports (2 CFR 200.208(c)(3)): a monthly financial report with general ledger detail for every crisis payment charged to the subaward, in place of the quarterly financial report alone.
+2. Reason. Your single audit reported findings {{audit_year}}-002 and {{audit_year}}-003, material weaknesses in internal control over compliance for this program, the first repeating finding {{prior_audit_year}}-003.
+3. Action needed to remove it. Two consecutive monthly reports in which every sampled crisis payment has income documentation and an invoice within its covered period, confirmed by our desk review.
+4. Time allowed. 120 days from the date of this notice.
+5. Reconsideration. You may ask us to reconsider this condition in writing to the Grants manager within 15 days of this notice.
+
+The condition will be removed once the conditions that prompted it have been satisfied.
+
+This notice is fictional sample data for OfRecord development.

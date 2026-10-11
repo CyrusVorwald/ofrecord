@@ -8,24 +8,24 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 897,
-      "reason": "P1: the file adapter for audit filings, read on each lookup, refusing a file out of the port's shape, 897 lines (+38)"
+      "lines": 900,
+      "reason": "T4: the fixture adapter stores a broken answer as a run that could not run, 900 lines (+3)"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3157,
-      "reason": "P1: the profile's audit_filings with its shape rule, the registry allow-list matched on host, the file builder and its variable, 3157 lines (+49)"
+      "lines": 3391,
+      "reason": "T4: the subrecipient demo seed, four subrecipients at the plan's states as the four users, and the seeds holding their notices until one last drain, 3391 lines (+234)"
     },
     "@ofrecord/db": {
       "lines": 2663,
       "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/engine": {
-      "lines": 6740,
-      "reason": "T3: deadlineFrom.monthEnd, escalation said in days, and why-it-applies naming the matched rules' inputs, 6740 lines (+12)"
+      "lines": 6743,
+      "reason": "T4 fix: the reviewer reads a concern's finding, the requester's sentence, 6743 lines (+3)"
     },
     "@ofrecord/ports": {
       "lines": 467,
@@ -36,16 +36,16 @@
       "reason": "T3: the monthEnd flag on deadlineFrom, 6166 lines (+1)"
     },
     "@ofrecord/service": {
-      "lines": 20889,
-      "reason": "T3: the Subaward monitoring and Single audit follow-up templates, two definitions, two Forms, two tables, seven Checks, and their shared Roles, Policies, and document types, typed by ProcessDefinition, 20889 lines (+902)"
+      "lines": 20937,
+      "reason": "T4 fix: a record reference titles a case by the record it names, one hop, a rename retitling the open cases that reference it; a value check's finding read by the reviewer too, an amount in its currency; a worker's held kinds, 20937 lines (+48)"
     },
     "@ofrecord/ui": {
       "lines": 3652,
       "reason": "shadcn's toast on Base UI, as shipped, and the loading bar: undo in a toast and Linear's delayed loader (ADR 0013)"
     },
     "@ofrecord/web": {
-      "lines": 25653,
-      "reason": "Merge of main into wave 2: main's T2 record field on the intake form and its screens review, with My work's rows known by their address through byRequirement, the assignment kept for snooze, and focus kept on a taken row the store draws anew"
+      "lines": 25732,
+      "reason": "T4: the new-case page's choice of process, and its fix pass's link back to the choice, its named loader, and the phone row's first requirement beside the process, 25732 lines (+79)"
     },
     "tools": {
       "lines": 1085,

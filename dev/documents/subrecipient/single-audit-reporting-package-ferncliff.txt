@@ -1,0 +1,66 @@
+FERNCLIFF HOUSING ALLIANCE
+SINGLE AUDIT REPORTING PACKAGE, EXCERPT
+For the fiscal year ended {{fiscal_year_end}}
+
+Auditor: Pellwood & Tarn LLP, certified public accountants
+Unique entity identifier: DEMO0000FH01
+
+This excerpt holds the parts of the reporting package that 2 CFR 200.512(c) lists and that the pass-through entity reads: the schedule of expenditures of Federal awards, the auditor's report on compliance, the schedule of findings and questioned costs, the summary schedule of prior audit findings, and the corrective action plan. The financial statements are left out.
+
+SCHEDULE OF EXPENDITURES OF FEDERAL AWARDS
+Federal grantor, pass-through grantor, program                         Assistance listing   Expenditures
+U.S. Department of Health and Human Services
+  Passed through Kettle Basin Community Action Agency
+    Low-Income Home Energy Assistance (subaward KBCAA-LIHEAP-25-03)    93.568               $1,740,000
+U.S. Department of Housing and Urban Development
+  Passed through a State housing agency
+    Emergency Solutions Grant Program                                    14.231               $1,160,000
+Total expenditures of Federal awards                                                          $2,900,000
+
+INDEPENDENT AUDITOR'S REPORT ON COMPLIANCE FOR EACH MAJOR FEDERAL PROGRAM
+Qualified opinion on Low-Income Home Energy Assistance (93.568). In our opinion, except for the noncompliance described in findings {{audit_year}}-002 and {{audit_year}}-003, Ferncliff Housing Alliance complied, in all material respects, with the compliance requirements referred to above that could have a direct and material effect on the Low-Income Home Energy Assistance program for the year ended {{fiscal_year_end}}.
+Unmodified opinion on Emergency Solutions Grant Program (14.231).
+
+SCHEDULE OF FINDINGS AND QUESTIONED COSTS
+Section I. Summary of auditor's results
+Internal control over financial reporting: material weakness identified (finding {{audit_year}}-001).
+Internal control over major programs: material weaknesses identified (findings {{audit_year}}-002 and {{audit_year}}-003).
+Type of auditor's report on compliance for major programs: qualified for 93.568; unmodified for 14.231.
+Auditee qualified as low-risk auditee: no.
+
+Section II. Financial statement findings
+Finding {{audit_year}}-001. Bank reconciliations
+Condition: the operating account was not reconciled for four months of the year, and reconciling items were not cleared until the year's close.
+Cause: the staff member who prepared reconciliations left in March and the work was not reassigned.
+Effect: errors in cash could go undetected for months.
+
+Section III. Federal award findings and questioned costs
+Finding {{audit_year}}-002. Allowable costs
+Federal program: Low-Income Home Energy Assistance, assistance listing 93.568, passed through Kettle Basin Community Action Agency, subaward KBCAA-LIHEAP-25-03.
+Compliance requirement: allowable costs and cost principles.
+Type of finding: material weakness in internal control over compliance and material noncompliance.
+Condition: in a sample of 60 crisis payments, 2 paid a vendor invoice dated after the period the payment covered.
+Questioned costs: $1,310.
+Cause: invoices were not matched to the covered period before payment during the winter peak.
+Repeat finding: yes, of finding {{prior_audit_year}}-003.
+
+Finding {{audit_year}}-003. Eligibility
+Federal program: Low-Income Home Energy Assistance, assistance listing 93.568, passed through Kettle Basin Community Action Agency, subaward KBCAA-LIHEAP-25-03.
+Compliance requirement: eligibility.
+Type of finding: material weakness in internal control over compliance and material noncompliance.
+Condition: in the same sample, 3 crisis payments had no income documentation in the household's file.
+Questioned costs: $2,870.
+Cause: crisis payments were approved by phone during the winter peak, and files were completed later or not at all.
+Repeat finding: no.
+
+Total questioned costs: $4,180.
+
+SUMMARY SCHEDULE OF PRIOR AUDIT FINDINGS
+Finding {{prior_audit_year}}-003, allowable costs, 93.568: not corrected. See finding {{audit_year}}-002.
+
+CORRECTIVE ACTION PLAN
+Finding {{audit_year}}-001. Contact: Ferncliff's finance director. Bank reconciliations are prepared monthly by the staff accountant and reviewed by the finance director within 15 days of month end.
+Finding {{audit_year}}-002. Contact: Ferncliff's energy program manager. Vendor invoices are matched to the covered period before payment. The $1,310 of questioned costs will be resolved as the pass-through entity's management decision directs. Planned completion: {{corrective_action_due}}.
+Finding {{audit_year}}-003. Contact: Ferncliff's energy program manager. No crisis payment is released until the household's income documentation is in the file and checked by a second person. The $2,870 of questioned costs will be resolved as the pass-through entity's management decision directs. Planned completion: {{corrective_action_due}}.
+
+This reporting package is fictional sample data for OfRecord development.
