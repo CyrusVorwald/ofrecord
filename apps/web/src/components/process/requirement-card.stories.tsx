@@ -251,7 +251,8 @@ export const NoDateAttribute: Story = {
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
     await userEvent.click(card(canvas, "budget"));
     const fields = opened(canvas, "Sentinel budget review");
-    await expect(fields.getByRole("option", { name: "After a date" })).toBeDisabled();
+    await expect(fields.getByRole("option", { name: "Hours after it opens" })).toBeInTheDocument();
+    await expect(fields.queryByRole("option", { name: "After a date" })).toBeNull();
   },
 };
 

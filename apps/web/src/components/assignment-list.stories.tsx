@@ -9,6 +9,7 @@ import {
   grants,
   inPalette,
   never,
+  offline,
   openPalette,
   paletteOptions,
   people,
@@ -115,6 +116,46 @@ export const ForADelegator: Story = {
     const [row] = canvas.getAllByRole("link") as HTMLElement[];
     await expect(within(row as HTMLElement).getByText("For Sam Lee")).toBeVisible();
   },
+};
+
+/** Two rows of one case, the second a delegator's, each with a long title, in a reader's several Projects. */
+const forRows = [
+  assignmentRow(38, {
+    case_title: "Sentinel offsite venue for the planning week in the mountains above the lake",
+    requirement_id: "budget",
+  }),
+  assignmentRow(38, {
+    id: "0190a000-0000-7000-8000-0000000a0039",
+    case_title: "Sentinel offsite venue for the planning week in the mountains above the lake",
+    on_behalf_of: people.rowan.id,
+  }),
+];
+/**
+ * "For" and the delegator's name end in an ellipsis before the title gives up half its room, so the
+ * two rows of one case read apart, at 390 and 1024 px alike.
+ */
+const forKeepsTheTitle = (globals: { viewport: { value: string } }): Story => ({
+  globals,
+  parameters: { queries: [projectsQuery(grants), ...caseQueries()] },
+  args: { rows: forRows },
+  play: async ({ canvas }) => {
+    const [own, theirs] = canvas.getAllByRole("link") as [HTMLElement, HTMLElement];
+    const title = within(theirs).getByText(/^Sentinel offsite/);
+    const cell = title.parentElement as HTMLElement;
+    await expect(title.clientWidth).toBeGreaterThanOrEqual(cell.clientWidth / 2 - 8);
+    const whose = within(theirs).getByText("For Rowan Reviewer", { exact: false });
+    await expect(whose).toBeVisible();
+    await expect(theirs.textContent).not.toBe(own.textContent);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  },
+});
+export const ForKeepsTheTitlePhone: Story = {
+  name: "For keeps the title, phone",
+  ...forKeepsTheTitle(phone),
+};
+export const ForKeepsTheTitleTablet: Story = {
+  name: "For keeps the title, tablet",
+  ...forKeepsTheTitle({ viewport: { value: "tablet" } }),
 };
 
 /** The four owners a row can show (2): the pool's, the reader's, another's who took it, and none. */
@@ -271,6 +312,41 @@ export const TakeFromThePalette: Story = {
     await expect(posted).toEqual([]);
     await userEvent.click(take);
     await waitFor(() => expect(posted).toHaveLength(1));
+  },
+};
+
+/**
+ * Offline, no row says so: the slot still opens its menu, where Take is disabled and the one
+ * sentence says why, and nothing lies over a row's link.
+ */
+export const Offline: Story = {
+  globals: wide,
+  args: { rows: owners },
+  beforeEach: offline,
+  play: async ({ canvas, userEvent }) => {
+    const sentence = /You are offline/;
+    await expect(canvas.queryByText(sentence)).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: pool }));
+    const menu = within(await screen.findByRole("menu"));
+    await expect(menu.getByRole("menuitem", { name: /^Take/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await expect(screen.getAllByText(sentence)).toHaveLength(1);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    // Once the trigger's tip has gone with its focus, each row's title is its link's to press.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await waitFor(() => {
+      for (const link of canvas.getAllByRole("link")) {
+        const box = within(link)
+          .getByText(/^Sentinel case title/)
+          .getBoundingClientRect();
+        expect(
+          link.contains(document.elementFromPoint(box.left + 4, box.top + box.height / 2)),
+        ).toBe(true);
+      }
+    });
   },
 };
 

@@ -31,7 +31,7 @@ A Project may add its own Policies, Objects, and Forms. Writing to Organization-
 | API token (2) | bearer token | the Projects and permissions on the token, intersected with the owner's current grants | never |
 | Agent, Automation (3) | internal | the Project that defines them | never; submissions and acknowledgements only |
 | Check Actor (A) | internal; one per Organization, with a session of its own and one actor grant | Requirements that carry a Check whose setting in force is `decide` | never; submissions and acknowledgements only, and only the satisfying Outcome |
-| System | internal | its Organization | never; it records re-evaluations and deadline events, adds an acknowledgement Requirement when a job fails, and sends notices |
+| System | internal | its Organization | never; it records re-evaluations and deadline events, adds an acknowledgement Requirement when a job fails, sends notices, and, for a Project that watches single audits, sets the facts the FAC reports, never over a person's value, and starts a subrecipient's next Audit year Case when its fiscal year ends where the Project allows it ([Public records plan](public-records-plan.md)) |
 
 An MCP session acts as the Member; the client is recorded as the channel, never as the Actor. Every history entry records its subject, the Actor whose grants the command ran under, apart from its actor, the Actor that issued it (A). A magic link authorizes deciding one named Assignment; attaching Evidence from the emailed page runs the same command under that link.
 

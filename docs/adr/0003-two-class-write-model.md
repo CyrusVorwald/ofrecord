@@ -1,6 +1,6 @@
 # ADR 0003: Two-class write model: optimistic soft data, server-authoritative commands
 
-**Status:** Accepted. Its read-path line ("Read-path sync is a per-tenant cursor over the case history and attribute-value history...") is superseded by [ADR 0011](0011-events-are-the-replication-log.md): the `events` table is the replication log, and the history tables stay the record. Its sentence "Soft data gets ordinary undo." is superseded by [ADR 0012](0012-undo-in-a-toast.md).
+**Status:** Accepted. Its read-path line ("Read-path sync is a per-tenant cursor over the case history and attribute-value history...") is superseded by [ADR 0012](0012-events-are-the-replication-log.md): the `events` table is the replication log, and the history tables stay the record. Its sentence "Soft data gets ordinary undo." is superseded by [ADR 0013](0013-undo-in-a-toast.md).
 
 ## Context
 
@@ -15,7 +15,7 @@ Every write belongs to one of two classes.
 
 Invariants any sync implementation must satisfy:
 
-- Read-path sync is a per-tenant cursor over the case history and attribute-value history. The `events` outbox exists for notification delivery and is not a truth store. (Superseded by ADR 0011: the cursor is `events.sequence`, and the history tables remain the truth.)
+- Read-path sync is a per-tenant cursor over the case history and attribute-value history. The `events` outbox exists for notification delivery and is not a truth store. (Superseded by ADR 0012: the cursor is `events.sequence`, and the history tables remain the truth.)
 - The sync path enforces the same scopes as row-level security. A client with a local cache makes sync an access-control surface; parity is tested.
 - Offline decision writes never silently replay. Decision actions are disabled offline, or a pending intent requires live re-confirmation.
 - Decisions have no undo. Reversal is a reopen and a new Decision, or an override. Soft data gets ordinary undo.

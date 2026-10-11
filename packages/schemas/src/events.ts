@@ -46,7 +46,7 @@ export type EventType = (typeof eventTypes)[number];
 /**
  * One message on the stream: the `events` row it announces, with no event name, or a heartbeat,
  * which names nothing and carries the stream's cursor as its id. `project_id` is null for an Organization-level subject; `sync_id` is the
- * row's place in the change feed (ADR 0011), which the stream also sends as the message's id.
+ * row's place in the change feed (ADR 0012), which the stream also sends as the message's id.
  */
 export type EventMessage =
   | {
@@ -62,6 +62,6 @@ export type EventMessage =
   | { type: "heartbeat"; occurred_at: string }
   /**
    * Sent under the event name `reset` when a stream cannot resume from the cursor it was given
-   * (ADR 0011): the client reads everything again, and the stream goes on from the newest event.
+   * (ADR 0012): the client reads everything again, and the stream goes on from the newest event.
    */
   | { type: "reset"; occurred_at: string };

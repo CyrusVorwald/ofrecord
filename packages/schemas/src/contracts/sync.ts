@@ -10,7 +10,7 @@ import { RecordRow } from "./data.ts";
 import { DocumentRow } from "./documents.ts";
 
 /**
- * A position in the Organization's change feed (ADR 0011): the decimal `sequence` of an `events`
+ * A position in the Organization's change feed (ADR 0012): the decimal `sequence` of an `events`
  * row. Every response's `meta.sync_id` is one, and so is each event's.
  */
 const syncId = z

@@ -53,7 +53,10 @@ export const countedAttributeTypes = ["select", "checkbox", "location", "multi_s
 /** An address's parts, in the order it is written and its fields show them. */
 export const addressParts = ["line1", "line2", "city", "region", "postal_code", "country"] as const;
 
-/** The types a Form field takes, each an Attribute type, so an intake answer can seed a Record. */
+/**
+ * The types a Form field takes, each an Attribute type, so an intake answer can seed a Record; a
+ * record field takes its Object from the Attribute it saves to.
+ */
 export const formFieldTypes = [
   "text",
   "number",
@@ -65,6 +68,7 @@ export const formFieldTypes = [
   "multi_select",
   "email",
   "phone",
+  "record_reference",
 ] as const;
 /** Attribute types that hold numbers; ordered comparisons apply to these only (DECISIONS.md). */
 export const numericAttributeTypes = ["number", "currency", "rating"] as const;

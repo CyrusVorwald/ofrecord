@@ -132,6 +132,7 @@ export function useCommand<N extends CommandName>(
         .then(({ result }) => result)
         .catch(() => null),
     isPending: mutation.isPending,
+    isSuccess: mutation.isSuccess,
     error: mutation.error,
     /** The body last sent, which `error` answers. */
     sent: mutation.variables,

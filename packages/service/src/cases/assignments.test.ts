@@ -345,7 +345,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       {
         type: "assignment.reassigned",
         subject_id: budgetRow?.id,
-        // The rows that closed and opened, so the delta can read each (ADR 0011).
+        // The rows that closed and opened, so the delta can read each (ADR 0012).
         payload: { requirement_id: "budget", assignment_ids: [before?.id, after?.id] },
       },
     ]);

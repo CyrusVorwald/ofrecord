@@ -10,7 +10,7 @@ import { awaitsConfirmation } from "@/lib/case";
 import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { useHeldSubmit } from "@/lib/held";
-import { fieldOfForm, formValues, useStartPreview } from "@/lib/intake";
+import { fieldOfForm, formValues, type SavedTo, useStartPreview } from "@/lib/intake";
 import { useLiveChecks } from "@/lib/live-checks";
 import { useOnline } from "@/lib/online";
 import { SEND_KEYS, SendKeyHint, sendKeys } from "@/lib/send-keys";
@@ -32,6 +32,7 @@ export function IntakeForm({
   project,
   processId,
   schema,
+  attributes = [],
   form: formSlug,
   checks = [],
   onStarted,
@@ -39,6 +40,8 @@ export function IntakeForm({
   project: { id: string };
   processId: string;
   schema: FormSchema;
+  /** The attributes of the process's object, which name the object a record field chooses from. */
+  attributes?: readonly SavedTo[] | undefined;
   /** The form's slug, which its Checks are attached to. */
   form?: string | undefined;
   checks?: Check[] | undefined;
@@ -58,7 +61,7 @@ export function IntakeForm({
     schema.fields.map((f) => [`intake_values.${f.slug}`, `${id}-${f.slug}`]),
   );
   const [started, setStarted] = useState(false);
-  const fields = schema.fields.map(fieldOfForm);
+  const fields = schema.fields.map((f) => fieldOfForm(f, attributes));
   const live = useLiveChecks({
     projectId: project.id,
     processId,
@@ -126,6 +129,7 @@ export function IntakeForm({
     >
       <IntakeFields
         schema={schema}
+        attributes={attributes}
         idOf={(slug) => `${id}-${slug}`}
         problemOf={(slug) => (cleared.has(slug) ? undefined : problems[`intake_values.${slug}`])}
         notesOf={(slug) => live.runsAt(slug).map((run) => run.requester_sentence ?? "")}
@@ -186,12 +190,14 @@ export function IntakeForm({
 /** A form's fields as the new case page draws them, each by its control. */
 export const IntakeFields = ({
   schema,
+  attributes,
   idOf,
   problemOf = () => undefined,
   notesOf = () => [],
   busyOf = () => false,
 }: {
   schema: FormSchema;
+  attributes?: readonly SavedTo[] | undefined;
   idOf: (slug: string) => string;
   problemOf?: (slug: string) => string | undefined;
   /** What the form's Checks say under a field. */
@@ -203,7 +209,7 @@ export const IntakeFields = ({
       <ValueControl
         // A control's held value follows its type, so a new type draws a new control.
         key={`${field.slug}:${field.type}`}
-        field={fieldOfForm(field)}
+        field={fieldOfForm(field, attributes)}
         id={idOf(field.slug)}
         problem={problemOf(field.slug)}
         notes={notesOf(field.slug)}

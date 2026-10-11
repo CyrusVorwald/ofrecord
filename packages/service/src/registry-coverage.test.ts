@@ -16,7 +16,7 @@ import {
 
 /**
  * The writes and jobs that emit no event, each with why: none changes a row a client holds, or the
- * change reaches clients through an event of another write or job (ADR 0011).
+ * change reaches clients through an event of another write or job (ADR 0012).
  */
 const emitsNothing: Record<string, string> = {
   "operation:create-document-type":
@@ -56,7 +56,7 @@ describe.skipIf(!templateUrl())("registry coverage", () => {
   });
 
   /**
-   * The change feed covers every write (ADR 0011): each write operation and each job kind wrote an
+   * The change feed covers every write (ADR 0012): each write operation and each job kind wrote an
    * event in some test of this run, or is listed in `emitsNothing` with the reason it writes no
    * row a client holds. An entry that does emit is taken off the list.
    */

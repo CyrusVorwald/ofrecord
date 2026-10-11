@@ -92,7 +92,7 @@ export async function newestEventSequence(db: Db, session: BoundSession): Promis
 }
 
 /**
- * Whether a stream may resume after `after` (ADR 0011): the cursor is not ahead of the
+ * Whether a stream may resume after `after` (ADR 0012): the cursor is not ahead of the
  * Organization's feed, at most `events` events follow it, and the first of them is no older than
  * `since`. Counted as the System Actor, a number and nothing else, as `newestEventSequence` reads;
  * past the bound a client reads everything again, which costs less than the replay.
@@ -125,7 +125,7 @@ export async function resumable(
 
 /**
  * The newest event sequence of the Organization, read inside a transaction already open as anyone:
- * the sync id a response answers when its operation wrote no event (ADR 0011). Bound to the System
+ * the sync id a response answers when its operation wrote no event (ADR 0012). Bound to the System
  * Actor for the one read, as `newestEventSequence` is, so it is the Organization's newest, not the
  * caller's; 0 before the first event.
  */

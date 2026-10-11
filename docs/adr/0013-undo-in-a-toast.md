@@ -1,4 +1,4 @@
-# ADR 0012: Undo for soft writes is a toast, and a delete is held until it closes
+# ADR 0013: Undo for soft writes is a toast, and a delete is held until it closes
 
 **Status:** Accepted. Supersedes ADR 0003's sentence "Soft data gets ordinary undo." The write classes and every other invariant of ADR 0003 stand.
 

@@ -236,7 +236,9 @@ test("Open case from the pane, then Back, returns to the row chosen", async ({
   await expect(page).toHaveURL(
     `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
   );
-  // Back once the case page shows: until then My work stays on screen, as a slow page leaves it.
+  // The address changes before the case page is drawn, and until it is My work stays on screen, as
+  // a slow page leaves it; Back only returns to the row once the list is left and the case shows.
+  await expect(page.getByRole("region", { name: "Waiting on you" })).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
   await page.goBack();
   await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
@@ -277,7 +279,17 @@ test("t takes the active row and the slot shows you", async ({ page, atApproval 
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
     page.keyboard.press("Shift+T"),
   ]);
-  await expect(row.getByRole("button", { name: "Anyone with the Approver role" })).toBeVisible();
+  const pool = row.getByRole("button", { name: "Anyone with the Approver role" });
+  await expect(pool).toBeVisible();
+  await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+
+  // Taken from the owner's menu, the row keeps its place and focus stays on its owner control.
+  await pool.click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/claim-assignment")),
+    page.getByRole("menuitem", { name: /^Take/ }).click(),
+  ]);
+  await expect(mine).toBeFocused();
 });
 
 test("a file opened in the pane shows beside the decision, and Escape goes back", async ({

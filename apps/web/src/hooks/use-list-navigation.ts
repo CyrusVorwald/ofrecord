@@ -1,6 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { recalledCursor, rememberCursor, usePrimaryList } from "@/lib/list-cursor";
+import { cursors, usePrimaryList } from "@/lib/list-cursor";
 import { extend, nonePicked, type Picked, pickAll, pickOnly, prune, toggle } from "@/lib/selection";
 
 export type Step = "next" | "previous" | "first" | "last";
@@ -17,11 +17,6 @@ export interface ListNavigationOptions {
    * test, only the rows it passes.
    */
   selectable?: boolean | ((id: string) => boolean);
-  /**
-   * What the selection holds a row by, where its id may change while it stays the same row, as an
-   * assignment's does once taken; by its id when not given.
-   */
-  selectionKey?: ((id: string) => string) | undefined;
 }
 
 /** The rows selected beside the cursor, and the ways to change them. */
@@ -53,24 +48,18 @@ export function useListNavigation(
   ids: string[],
   onOpen?: (id: string) => void,
   loading = false,
-  {
-    primary = false,
-    onMove,
-    at,
-    selectable: canSelect = false,
-    selectionKey: keyOf = (id) => id,
-  }: ListNavigationOptions = {},
+  { primary = false, onMove, at, selectable: canSelect = false }: ListNavigationOptions = {},
 ) {
   const selectable = canSelect !== false;
-  // The rows that may be selected, in the order shown, by what the selection holds them by.
+  // The rows that may be selected, in the order shown.
   const selectableIds = typeof canSelect === "function" ? ids.filter(canSelect) : ids;
-  const order = selectableIds.map(keyOf);
+  const order = selectableIds;
   const [active, setActive] = useState<string | undefined>(undefined);
   const [chosen, setPicked] = useState<Picked>(nonePicked);
   // The rows not in the list are not selected, as the cursor leaves a row that went; a row gone a
-  // moment, as a taken row is between its old assignment and its new one, is selected again.
+  // moment, as a taken row may be between its old assignment and its new one, is selected again.
   const picked = prune(chosen, order);
-  const pickedIds = new Set(selectableIds.filter((id) => picked.ids.has(keyOf(id))));
+  const pickedIds = new Set(selectableIds.filter((id) => picked.ids.has(id)));
   const [engaged, setEngaged] = useState(false);
   const items = useRef(new Map<string, HTMLElement>());
   const before = useRef(ids);
@@ -101,7 +90,7 @@ export function useListNavigation(
   };
   const remember = (id: string) => {
     const key = primary && entry();
-    if (key) rememberCursor(key, { id, index: ids.indexOf(id) });
+    if (key) cursors.set(key, { id, index: ids.indexOf(id) });
   };
   useRecall(primary ? entry : undefined, ids, at, (id) => {
     setActive(id);
@@ -128,7 +117,7 @@ export function useListNavigation(
   const extendTo = (next: string | undefined) => {
     if (current === undefined) return;
     const to = next ?? current;
-    setPicked(extend(picked, order, keyOf(current), keyOf(to)));
+    setPicked(extend(picked, order, current, to));
     move(to);
   };
   const selection: RowSelection = {
@@ -136,9 +125,9 @@ export function useListNavigation(
     toggle: (id, range = false) =>
       setPicked(
         range && current !== undefined
-          ? extend(picked, order, keyOf(current), keyOf(id))
+          ? extend(picked, order, current, id)
           : selectableIds.includes(id)
-            ? toggle(picked, keyOf(id))
+            ? toggle(picked, id)
             : picked,
       ),
     // From the anchor, else the cursor's row, to the row it moves to, as Linear's Shift with ↓.
@@ -147,7 +136,7 @@ export function useListNavigation(
     },
     all: () => setPicked(pickAll(order)),
     clear: () => setPicked(nonePicked),
-    only: (kept) => setPicked(pickOnly([...kept].map(keyOf))),
+    only: (kept) => setPicked(pickOnly([...kept])),
   };
   const openActive = () => {
     if (current === undefined) return;
@@ -297,7 +286,7 @@ function useRecall(
     if (!(pending.current && entry && ids.length)) return;
     pending.current = false;
     const key = entry();
-    const id = recalledRow(ids, key ? recalledCursor(key) : undefined, held);
+    const id = recalledRow(ids, key ? cursors.get(key) : undefined, held);
     if (id === undefined) return;
     recall(id);
     requestAnimationFrame(() => recall(id));

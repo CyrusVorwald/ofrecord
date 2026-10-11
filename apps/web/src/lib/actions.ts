@@ -215,7 +215,7 @@ export function answers(key: ActionKey, chord: Chord, typed: readonly string[] =
 }
 
 /** Shown on the page: laid out, and not under what covers it. */
-const onScreen = (element: HTMLElement | null | undefined) =>
+export const onScreen = (element: HTMLElement | null | undefined) =>
   !!element?.checkVisibility?.({ visibilityProperty: true }) && !element.closest("[inert]");
 
 /** Whether `element` is the list's current row, in it, or holds it. */

@@ -1,4 +1,4 @@
-# ADR 0011: The events table is the replication log
+# ADR 0012: The events table is the replication log
 
 **Status:** Accepted. Supersedes the read-path line of ADR 0003 ("Read-path sync is a per-tenant cursor over the case history and attribute-value history. The `events` outbox exists for notification delivery and is not a truth store.").
 

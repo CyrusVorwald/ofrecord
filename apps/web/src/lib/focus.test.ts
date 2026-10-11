@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { DOCUMENT_HEADING, focusArrival, focusShown } from "./focus";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderHook } from "@/testing/render-hook";
+import { DOCUMENT_HEADING, focusArrival, focusShown, useFocusKept } from "./focus";
 
 const shown = (element: HTMLElement) => {
   element.checkVisibility = () => true;
@@ -70,5 +72,42 @@ describe("focusArrival", () => {
     expect(document.activeElement).toBe(item);
     focusArrival(true);
     expect(document.activeElement).toBe(heading);
+  });
+});
+
+describe("useFocusKept", () => {
+  const row = () => {
+    const element = shown(document.createElement("a"));
+    element.id = "row";
+    document.body.append(element);
+    return element;
+  };
+
+  it("puts focus back on a row drawn anew while focus is on the body, until its time is up", () => {
+    vi.useFakeTimers();
+    const hook = renderHook(() => useFocusKept(2000), undefined);
+    act(() => hook.result.current("row"));
+    // The row is drawn anew: focus fell to the body, and the next render puts it back.
+    hook.rerender(undefined);
+    expect(document.activeElement).toBe(document.body);
+    const drawn = row();
+    hook.rerender(undefined);
+    expect(document.activeElement).toBe(drawn);
+    // Once the reader has moved on, it stays where they put it.
+    const other = shown(document.createElement("button"));
+    document.body.append(other);
+    other.focus();
+    hook.rerender(undefined);
+    expect(document.activeElement).toBe(other);
+    // Past its time, a row drawn anew is left alone.
+    drawn.remove();
+    other.blur();
+    vi.advanceTimersByTime(2001);
+    hook.rerender(undefined);
+    const again = row();
+    hook.rerender(undefined);
+    expect(document.activeElement).not.toBe(again);
+    hook.unmount();
+    vi.useRealTimers();
   });
 });

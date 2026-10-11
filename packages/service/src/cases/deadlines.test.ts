@@ -270,6 +270,14 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       await h.run<CaseDetail>("get-case", "approver", { project_id: projectId, case_id: c.id })
     ).evaluation.requirements.find((r) => r.id === "budget")?.whyYouMayAct;
     expect(why).toMatch(/^This requirement was escalated to you on /);
+    // The case list's row names the escalation's pool beside the policy's.
+    const listed = await h.run<{
+      items: { id: string; summary: { open_requirements: { id: string; waiting_on: string }[] } }[];
+    }>("list-cases", "admin", { project_id: projectId });
+    const row = listed.items.find((i) => i.id === c.id);
+    expect(row?.summary.open_requirements.find((r) => r.id === "budget")?.waiting_on).toBe(
+      "waiting on anyone with the Approver or Finance role",
+    );
   });
 
   it("the escalate job gives the rows the live path gave, before and after the escalation", async () => {

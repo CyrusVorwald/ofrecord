@@ -154,7 +154,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       newestInOrganization: (session: BoundSession) => newestEventSequence(db, session),
       after: (session: BoundSession, after: number | null, limit?: number) =>
         eventsAfter(db, session, after, limit),
-      /** Whether a stream may replay what follows `after`, within the bound (ADR 0011). */
+      /** Whether a stream may replay what follows `after`, within the bound (ADR 0012). */
       resumable: (session: BoundSession, input: { after: number; events: number; since: Date }) =>
         resumable(db, session, input),
     },

@@ -83,7 +83,7 @@ export function expectedVisible(
       case "comment_versions":
         return ownedNullable(r, () => caseOrRecord(r));
       case "events":
-        // An event about a row with a reader rule of its own only with that row (ADR 0011); a
+        // An event about a row with a reader rule of its own only with that row (ADR 0012); a
         // package's event with no Case only where the package is read (C7b).
         return (
           eventSubject(r) &&

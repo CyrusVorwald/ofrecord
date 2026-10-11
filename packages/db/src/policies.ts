@@ -239,7 +239,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   /**
    * Read as the nullable-Project class, a Case's events as its Case, and an Audit package's with no
    * Case only where the package is read (C7b); the worker reads events across Organizations. An
-   * event about a row with a reader rule of its own is read with that row (ADR 0011): a Document,
+   * event about a row with a reader rule of its own is read with that row (ADR 0012): a Document,
    * Record, or Comment only where it is read, and a View's only by its owner unless it is or was
    * shared, which its payload says, since a deleted View has no row left to read; a snooze's only by
    * the Member whose snooze it is, whom its payload names, as the snooze row itself is read; the

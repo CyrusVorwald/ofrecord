@@ -1,4 +1,3 @@
-import type { AssignmentListItem } from "@ofrecord/schemas";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { claimKeys } from "@/components/case/claim-button";
@@ -25,9 +24,10 @@ import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
 import { formatSnoozeTime, snoozePresets } from "@/lib/snooze";
 import { say } from "@/lib/toasts";
+import { assignmentOf, type WorkRow } from "@/lib/work";
 import { PickWhen, snoozeKeys } from "./snooze-menu";
 
-type Row = AssignmentListItem;
+type Row = WorkRow;
 const numberOf = (row: Row) => row.case_number;
 type Send = (rows: Row[]) => Promise<Sent<Row>[]>;
 
@@ -58,11 +58,15 @@ const snoozeEach =
   (until: (row: Row) => string): Send =>
   (rows) =>
     sendEach(rows, (row, options) =>
-      apiFetch("snooze-assignment", { assignment_id: row.id, until: until(row) }, options),
+      apiFetch(
+        "snooze-assignment",
+        { assignment_id: assignmentOf(row), until: until(row) },
+        options,
+      ),
     );
 const unsnoozeEach: Send = (rows) =>
   sendEach(rows, (row, options) =>
-    apiFetch("unsnooze-assignment", { assignment_id: row.id }, options),
+    apiFetch("unsnooze-assignment", { assignment_id: assignmentOf(row) }, options),
   );
 /** Snoozes again until the time each had, those whose time is still to come. */
 const resnoozeEach: Send = (rows) =>

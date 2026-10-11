@@ -123,25 +123,22 @@ describe("the comment markdown", () => {
 
   it("reads a long run of markers in linear time", () => {
     // A wall-clock limit fails on a busy shared runner, so this compares the parser with itself:
-    // eight times the markers take about eight times as long when the rule is linear, and
-    // sixty-four times as long when it is quadratic. The sizes are timed in turn, the fastest of
-    // several kept, so a stall on the runner slows both or is discarded; the limit of 24 sits
-    // between the two growth rates with room for noise on either side.
-    const small = "*a".repeat(4000);
-    const large = "*a".repeat(32_000);
-    const time = (body: string) => {
+    // ten times the markers take ten to twenty times as long when linear, and a hundred when
+    // quadratic. The parser is warmed first so compilation is not counted against the short run,
+    // then the sizes are timed in turn and the fastest of seven of each kept, so a pause on the
+    // runner slows both or is discarded.
+    const best = { short: Number.POSITIVE_INFINITY, long: Number.POSITIVE_INFINITY };
+    const time = (markers: number) => {
       const started = performance.now();
-      commentTree(body);
+      commentTree("*a".repeat(markers));
       return performance.now() - started;
     };
-    time(large); // warm the parser so compilation is not counted against the first size
-    let fastestSmall = Number.POSITIVE_INFINITY;
-    let fastestLarge = Number.POSITIVE_INFINITY;
-    for (let round = 0; round < 7; round += 1) {
-      fastestSmall = Math.min(fastestSmall, time(small));
-      fastestLarge = Math.min(fastestLarge, time(large));
+    time(50_000);
+    for (let i = 0; i < 7; i++) {
+      best.short = Math.min(best.short, time(5000));
+      best.long = Math.min(best.long, time(50_000));
     }
-    expect(fastestLarge / fastestSmall).toBeLessThan(24);
+    expect(best.long / best.short).toBeLessThan(40);
   });
 
   it("reads as plain text, a line each, for a notice", () => {

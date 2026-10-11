@@ -28,12 +28,28 @@ export function validateWorkSearch(search: Record<string, unknown>): WorkSearch 
 type Selectable = Pick<AssignmentListItem, "case_id" | "requirement_id">;
 
 /**
- * A row of My work by what waits on the reader: its case, its requirement, and whose it is (2).
- * An assignment's id changes as a pool's row is taken, so the cursor and the selection hold this.
+ * A row of My work, known by its address, the case and the requirement, and carrying the assignment
+ * it shows, which a snooze names; a snoozed row read alone is its assignment.
  */
-export const workItemOf = (
-  row: Pick<AssignmentListItem, "case_id" | "requirement_id" | "on_behalf_of">,
-) => `${row.case_id}:${row.requirement_id}:${row.on_behalf_of ?? ""}`;
+export type WorkRow = AssignmentListItem & { assignment_id?: string };
+
+/** The assignment `row` shows. */
+export const assignmentOf = (row: Pick<WorkRow, "id" | "assignment_id">) =>
+  row.assignment_id ?? row.id;
+
+/**
+ * My work's rows, one for each requirement and known by its address, the case and the requirement:
+ * the reader's own when they are asked themselves, else a delegator's (2), since a person holds one
+ * place on a requirement. A take or a release replaces the assignment and leaves the row.
+ */
+export function byRequirement(rows: AssignmentListItem[]): WorkRow[] {
+  const kept = new Map<string, WorkRow>();
+  for (const row of rows) {
+    const id = `${row.case_id}/${row.requirement_id}`;
+    if (!row.on_behalf_of || !kept.has(id)) kept.set(id, { ...row, id, assignment_id: row.id });
+  }
+  return [...kept.values()];
+}
 
 /** The search that chooses `row`. */
 export const selectionOf = (

@@ -123,7 +123,9 @@ export const List: Story = {
       "Sentinel delegation 2.",
       "Sentinel delegation 3.",
     ]);
-    await expect(canvas.getByRole("button", { name: "Revoke your delegation" })).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Revoke your delegation to Rowan Reviewer" }),
+    ).toBeVisible();
     const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
     await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
       "Notifications",
@@ -242,9 +244,13 @@ export const Revoke: Story = {
     [delegation(1, { standing: "revoked", may_revoke: false, text: "Sentinel revoked." })],
   ),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Revoke your delegation" }));
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Revoke your delegation to Rowan Reviewer" }),
+    );
     await expect(await canvas.findByText("Sentinel revoked.")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Revoke your delegation" })).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "Revoke your delegation to Rowan Reviewer" }),
+    ).toBeNull();
     await waitFor(() => expect(document.getElementById(`delegation-${id(1)}`)).toHaveFocus());
   },
 };
@@ -285,7 +291,7 @@ export const Offline: Story = {
   play: async ({ canvas, userEvent }) => {
     const why = "You are offline. Changes need a connection.";
     await expect(canvas.getByText(why)).toBeVisible();
-    const revoke = canvas.getByRole("button", { name: "Revoke your delegation" });
+    const revoke = canvas.getByRole("button", { name: "Revoke your delegation to Rowan Reviewer" });
     await expect(revoke).toHaveAttribute("aria-disabled", "true");
     await expect(revoke).toHaveAccessibleDescription(why);
     await userEvent.click(canvas.getByRole("button", { name: "Delegate", expanded: false }));

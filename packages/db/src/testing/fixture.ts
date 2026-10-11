@@ -325,7 +325,7 @@ async function seedLimitedMember(
     }),
   );
   // The event that resurfaces it, written by the System Actor's job: read by them alone, never by
-  // a holder of read_all who reads the case (ADR 0011).
+  // a holder of read_all who reads the case (ADR 0012).
   await seeding(client, rows, org.system, (s) =>
     s.insert("events", {
       id: uuidv7(),

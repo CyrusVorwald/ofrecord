@@ -18,7 +18,7 @@ import { jsonb, uuidArray } from "../sql.ts";
  * Views (docs/api-surface.md, Collaboration; docs/data-model.md, views): a saved `list-cases`
  * query in a Project, private to its owner or shared with the Project. A View is a preference, a
  * soft write with no history; its events are read by its owner alone unless it is or was shared
- * (ADR 0011), so a private View reveals nothing to the Project. As Linear and GitHub keep saved views, anyone who can
+ * (ADR 0012), so a private View reveals nothing to the Project. As Linear and GitHub keep saved views, anyone who can
  * read the Project keeps private Views; sharing one, or changing or deleting a shared one, takes
  * `project.write` for its owner, and anyone who manages the Project's definitions may change or
  * delete a shared View, so a removed Member's shared Views can still be managed. Row-level
@@ -57,7 +57,7 @@ async function loadView(ctx: OperationContext, projectId: string, viewId: string
   return parsed(ctx, row);
 }
 
-/** Case Views by id as `get-view` answers them, those the caller cannot read left out (ADR 0011). */
+/** Case Views by id as `get-view` answers them, those the caller cannot read left out (ADR 0012). */
 export async function viewsByIds(ctx: OperationContext, ids: readonly string[]) {
   const found = await rows<StoredView>(
     ctx.tx,
@@ -140,7 +140,7 @@ async function requireProcess(ctx: OperationContext, projectId: string, processI
 }
 
 /**
- * A View's change (ADR 0011). Row-level security reads its events by `owner_actor_id` and `shared`,
+ * A View's change (ADR 0012). Row-level security reads its events by `owner_actor_id` and `shared`,
  * which is true while it is shared and on the change that made it private, so the Project learns a
  * shared View left it; a deleted View has no row to read the rule from, hence the payload.
  */

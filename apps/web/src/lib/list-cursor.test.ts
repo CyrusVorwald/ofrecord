@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@/testing/render-hook";
 import { type Action, type ActionKey, actionFor, bind, chordOf, useActions } from "./actions";
-import { type PrimaryList, recalledCursor, rememberCursor, usePrimaryList } from "./list-cursor";
+import { type PrimaryList, usePrimaryList } from "./list-cursor";
 
 // The page's keys as the registry answers them: a primary list's, take and release (2), and
 // snooze and unsnooze.
@@ -274,14 +274,5 @@ describe("the page's primary list", () => {
     expect(warn).toHaveBeenCalledOnce();
     two.unmount();
     one.unmount();
-  });
-});
-
-describe("the cursor by history entry", () => {
-  it("recalls where the cursor was in the entry it was left in, and nowhere else", () => {
-    rememberCursor("entry-1", { id: "b", index: 1 });
-    rememberCursor("entry-1", { id: "c", index: 2 });
-    expect(recalledCursor("entry-1")).toEqual({ id: "c", index: 2 });
-    expect(recalledCursor("entry-2")).toBeUndefined();
   });
 });

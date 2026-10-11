@@ -29,7 +29,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Case mailboxes: inbound email only to system-owned addresses; never mailbox read scopes on user mailboxes.
 - Escalation on overdue Requirements: an additional Assignment to a named assignment policy after a delay; never a state change.
 - Deadlines from a fact: a Requirement's deadline counted in calendar months from a date fact, such as six months from an audit's acceptance or nine from a fiscal year end; flagged and never enforced, like every deadline.
-- Public records sources: a port for public registries (the Federal Audit Clearinghouse, SAM exclusions) whose adapters set facts and add Evidence as the System and may add a discretionary Requirement, but never decide; boundary profiles read an imported file.
+- Public records sources: a port per public registry (the Federal Audit Clearinghouse first, SAM exclusions with v1.5's screening) whose adapters set facts as the System on the registry's channel, never over a person's value, add Evidence once `reference` Evidence exists, and never decide; the System starts a Case on a timer behind a Project setting; boundary profiles read an imported file ([Public records plan](public-records-plan.md), ADR 0011).
 - Across Cases: a Party's Cases in one view, a Case citing another Case's Decisions as Evidence, and an Audit package over several Cases.
 - Plans and entitlements: Free, Team, and Enterprise, under the rule in `DECISIONS.md` that a plan never gates the record and taking part is free; boundary installs read the offline entitlement file in [Deployment profiles](deployment-profiles.md).
 - Webhooks for every event type, signed, retried; the SSE stream.
@@ -37,7 +37,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Microsoft Graph document source adapter; Drive and Box by demand.
 - Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`; per Process, what the product saved, from the history: time from open to Decision, deadlines met, and time to export an Audit package.
 - Offices and office authority, delegation, vetoes and override, Conditions, rule tables, claim, `reopen-case`.
-- Templates: sub-recipient monitoring under 2 CFR 200, subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
+- Templates: subrecipient monitoring under 2 CFR 200 ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md)), subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
 
 ## Phase 3: automation and AI
 

@@ -42,7 +42,7 @@ type Target = { id: string; project_id: string; case_id: string; due_at: Date | 
 
 /**
  * The event that reads the Member's lists again: their own, since no one else's changes. Its
- * payload names the Member, the only one who reads it (ADR 0011), as the snooze row is theirs alone.
+ * payload names the Member, the only one who reads it (ADR 0012), as the snooze row is theirs alone.
  */
 const announce = (
   ctx: OperationContext,

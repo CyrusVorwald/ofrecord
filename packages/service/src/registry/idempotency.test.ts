@@ -120,7 +120,7 @@ describe.skipIf(!hasDatabase())("idempotency keys", () => {
     expect(await keyRow("requester", key)).toEqual([
       { state: "completed", status: first.status, response: first.body },
     ]);
-    // Its sync id is its own event's, stored with the answer (ADR 0011).
+    // Its sync id is its own event's, stored with the answer (ADR 0012).
     expect(first.syncId).toBe(await newestSequence());
     const stored = await h.sql("requester", (tx) =>
       rows<{ sync_id: string }>(tx, sql`SELECT sync_id FROM idempotency_keys WHERE key = ${key}`),

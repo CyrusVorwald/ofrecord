@@ -1,5 +1,14 @@
+import type { AssignmentListItem } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { around, isSelected, nextAfter, selectionOf, validateWorkSearch } from "./work";
+import {
+  around,
+  assignmentOf,
+  byRequirement,
+  isSelected,
+  nextAfter,
+  selectionOf,
+  validateWorkSearch,
+} from "./work";
 
 const rows = ["a", "b", "c", "d"].map((id) => ({ id }));
 const ids = (list: { id: string }[]) => list.map((row) => row.id);
@@ -77,5 +86,42 @@ describe("the rows read ahead", () => {
     expect(ids(around(rows, 2))).toEqual(["a", "b", "c", "d"]);
     expect(ids(around(rows, 3, 1))).toEqual(["c", "d"]);
     expect(around(rows, -1)).toEqual([]);
+  });
+});
+
+describe("My work's rows", () => {
+  const row = (id: string, requirement: string, onBehalfOf: string | null = null) =>
+    ({
+      id,
+      case_id: "c1",
+      requirement_id: requirement,
+      on_behalf_of: onBehalfOf,
+    }) as AssignmentListItem;
+  const shown = (list: AssignmentListItem[]) =>
+    byRequirement(list).map((r) => [r.id, r.on_behalf_of]);
+
+  it("shows the reader's own row alone where they are also a delegate on the requirement", () => {
+    expect(shown([row("a1", "budget", "ada"), row("a2", "budget"), row("a3", "legal")])).toEqual([
+      ["c1/budget", null],
+      ["c1/legal", null],
+    ]);
+  });
+
+  it("shows a delegator's row where the reader is not asked themselves, the first of several", () => {
+    expect(shown([row("a1", "budget", "ada"), row("a2", "budget", "sam")])).toEqual([
+      ["c1/budget", "ada"],
+    ]);
+  });
+
+  it("keeps the assignment a row shows, for the writes that name it", () => {
+    const [shownRow] = byRequirement([row("a1", "budget")]);
+    expect(shownRow && assignmentOf(shownRow)).toBe("a1");
+    expect(assignmentOf(row("a2", "legal"))).toBe("a2");
+  });
+
+  it("knows a row by its address, so the assignment a take makes is the same row", () => {
+    expect(byRequirement([row("a1", "budget")])[0]?.id).toBe(
+      byRequirement([row("a9", "budget")])[0]?.id,
+    );
   });
 });

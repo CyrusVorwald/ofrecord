@@ -2,8 +2,10 @@ import type { FormSchema } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useEffect, useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
+import { records } from "@/lib/tables";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
+  attributeRow,
   caseQueries,
   checkRun,
   held,
@@ -13,7 +15,11 @@ import {
   offline,
   PROCESS_ID,
   PROJECT_ID,
+  page,
+  partyObject,
   preview,
+  recordId,
+  recordRow,
   release,
   storyCase,
   vendorNamed,
@@ -251,6 +257,49 @@ export const ProblemNoFieldShows: Story = {
     );
     await expect(alert).not.toHaveTextContent("Vendor");
     await expect(alert).not.toHaveTextContent("2 fields need changes.");
+  },
+};
+
+const parties = [
+  recordRow(1, { object_id: partyObject.id, title: "Sentinel Acme" }),
+  recordRow(2, { object_id: partyObject.id, title: "Sentinel Globex" }),
+];
+
+/** A party chosen from the records of the object its attribute names, and sent as a reference. */
+export const NamingAParty: Story = {
+  name: "Naming a party",
+  args: {
+    schema: {
+      schemaVersion: 1,
+      fields: [
+        {
+          slug: "payee",
+          label: "Payee",
+          type: "record_reference",
+          required: true,
+          attribute: "payee",
+        },
+      ],
+    },
+    attributes: [attributeRow(1, "payee", "record_reference", { object_id: partyObject.id })],
+  },
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [records.listOptions({ object_id: partyObject.id, limit: 200 }).queryKey, page(parties)],
+    ],
+  },
+  play: async ({ canvas, userEvent, args }) => {
+    const payee = canvas.getByRole("combobox", { name: "Payee" });
+    await waitFor(() => expect(payee).toHaveFocus());
+    await expect(payee).toHaveDisplayValue("Choose one");
+    await userEvent.selectOptions(payee, "Sentinel Globex");
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(args.onStarted).toHaveBeenCalled());
+    await expect(sent).toEqual({
+      process_id: PROCESS_ID,
+      intake_values: { payee: { record_id: recordId(2) } },
+    });
   },
 };
 

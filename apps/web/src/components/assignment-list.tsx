@@ -2,7 +2,7 @@ import type { AssignmentListItem, CaseDetail, UnreadCaseRow } from "@ofrecord/sc
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { claimAction, OwnerSlot, useClaim } from "@/components/case/claim-button";
 import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
@@ -16,13 +16,13 @@ import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigatio
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import { type Action, inGroup, useActions } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
-import { focusShown } from "@/lib/focus";
+import { focusShown, useFocusKept } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
 import { useSnooze } from "@/lib/snooze";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
-import { nextAfter, selectionOf, type WorkSearch, workItemOf } from "@/lib/work";
+import { nextAfter, selectionOf, type WorkSearch } from "@/lib/work";
 import { SnoozeMenu, snoozeAction } from "./work/snooze-menu";
 import { WorkSelection } from "./work/work-selection";
 
@@ -89,6 +89,8 @@ export function AssignmentList({
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
   const [announcement, setAnnouncement] = useState("");
+  // Where focus returns once a take or a release is applied, as the store may draw the row anew.
+  const keepFocus = useFocusKept();
   // The row whose snooze menu is open, by h, the palette, or its control.
   const [snoozing, setSnoozing] = useState<string | undefined>(undefined);
   const target = (row: AssignmentListItem): RowTarget =>
@@ -98,9 +100,6 @@ export function AssignmentList({
   const navigate = useNavigate();
   // Only the assignments may be selected, to act on together; a case under Comments may not.
   const assignments = useMemo(() => new Set(shown.map((row) => row.id)), [shown]);
-  // The selection holds a row by its work item, which a take or a release keeps; the assignment's
-  // id is new once taken.
-  const items = useMemo(() => new Map(shown.map((row) => [row.id, workItemOf(row)])), [shown]);
   const {
     itemProps,
     focusFirstLoaded,
@@ -114,7 +113,6 @@ export function AssignmentList({
       onMove: selection?.onMove,
       at: selection?.selected,
       selectable: (id) => assignments.has(id),
-      selectionKey: (id) => items.get(id) ?? id,
     },
   );
   const openCase = async (row: AssignmentListItem) => {
@@ -201,9 +199,9 @@ export function AssignmentList({
                   picked={picked}
                   unread={unreadOn.has(row.id) ? row.unread_comments : 0}
                   project={projectName(projects, row)}
-                  onClaimed={(result) => {
+                  onClaimed={(result, returnTo) => {
                     setAnnouncement(result.evaluation.headline ?? "");
-                    focusFirstLoaded();
+                    keepFocus(returnTo);
                   }}
                   snoozing={snoozing === row.id}
                   onSnoozing={(open) => setSnoozing(open ? row.id : undefined)}
@@ -239,14 +237,9 @@ export function AssignmentList({
 
 /** The assignments that carry their case's unread comments: the first shown of each case. */
 function firstOfEachCase(rows: AssignmentListItem[]) {
-  const seen = new Set<string>();
-  const first = new Set<string>();
-  for (const row of rows) {
-    if (seen.has(row.case_id)) continue;
-    seen.add(row.case_id);
-    first.add(row.id);
-  }
-  return first;
+  const first = new Map<string, string>();
+  for (const row of rows) if (!first.has(row.case_id)) first.set(row.case_id, row.id);
+  return new Set(first.values());
 }
 
 /** My work's Comments, the cases nothing waits on the reader for, its rows in the list `item` gives them a place in. */
@@ -408,17 +401,28 @@ function AssignmentRow({
   picked: RowSelection;
   unread: number;
   project: string | undefined;
-  onClaimed: (result: CaseDetail) => void;
+  /** Applied, with the id of the control focus returns to: the owner's, else the row's. */
+  onClaimed: (result: CaseDetail, returnTo: string) => void;
   snoozing: boolean;
   onSnoozing: (open: boolean) => void;
   onSnoozed: () => void;
 }) {
   const nameOf = useActorNames();
   const owner = rowOwner(row, useSession().actor.id);
-  const claim = useClaim(
+  // Sent from the owner's menu, focus returns to the owner's control; by key, a row menu, or the
+  // palette, to the row.
+  const returnTo = useRef(workRowId(row.id));
+  const sent = useClaim(
     { projectId: row.project_id, caseId: row.case_id, requirementId: row.requirement_id },
-    onClaimed,
+    (result) => onClaimed(result, returnTo.current),
   );
+  const noting = (send: () => undefined) => (): undefined => {
+    const slot = document.getElementById(ownerSlotId(row.id));
+    returnTo.current =
+      slot?.getAttribute("aria-expanded") === "true" ? ownerSlotId(row.id) : workRowId(row.id);
+    return send();
+  };
+  const claim = { ...sent, take: noting(sent.take), release: noting(sent.release) };
   const action = owner?.action;
   const online = useOnline();
   const snooze = useSnooze(row);
@@ -590,8 +594,12 @@ function WorkRow({
         </span>
         <span className={cells.title}>
           <span className="min-w-0 truncate font-medium">{title}</span>
-          {onBehalfOf && <span className="shrink-0 font-medium">{onBehalfOf}</span>}
-          {project && <span className="shrink-0 text-muted-foreground">{project}</span>}
+          {(onBehalfOf || project) && (
+            <span className="max-w-1/2 shrink-0 truncate">
+              {onBehalfOf && <span className="font-medium">{onBehalfOf} </span>}
+              {project && <span className="text-muted-foreground">{project}</span>}
+            </span>
+          )}
         </span>
         <span className={cells.ask}>{ask}</span>
         <span className={cells.fact}>{fact}</span>

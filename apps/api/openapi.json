@@ -3880,7 +3880,8 @@
               "select",
               "multi_select",
               "email",
-              "phone"
+              "phone",
+              "record_reference"
             ],
             "type": "string"
           }

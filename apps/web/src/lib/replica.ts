@@ -245,7 +245,7 @@ function readMembership(queryClient: QueryClient, changes: Change[], entrants: S
 
 /**
  * Who may read what changed: every read the store mirrors is made again, those on screen now and
- * the rest when next shown, and a row no read answers again leaves the store (ADR 0011). A read on
+ * the rest when next shown, and a row no read answers again leaves the store (ADR 0012). A read on
  * its way that nothing shows yet, as a route's loader makes, is marked stale rather than dropped,
  * since dropping it would cancel it and fail the page waiting for it; it is read again once shown.
  */

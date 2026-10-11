@@ -1,5 +1,6 @@
 import type { AssignmentListItem } from "@ofrecord/schemas";
 import { keys } from "./keys";
+import { assignmentOf, type WorkRow } from "./work";
 import { useUndoableWrite } from "./writes";
 
 // Snoozing a row of My work (docs/client-architecture.md, My work): the reader's own, sent once on
@@ -97,15 +98,17 @@ export const snoozedSentence = (
 /**
  * Snoozes and unsnoozes the reader's `row`, said in a toast whose Undo does the other: unsnoozes, or
  * snoozes again until the time it had. The store moves the row between My work and the snoozed
- * list once the write's own change reaches it (ADR 0011); only the counts are read again, and the
+ * list once the write's own change reaches it (ADR 0012); only the counts are read again, and the
  * lists too when the change does not arrive in time.
  */
-export function useSnooze(row: Pick<AssignmentListItem, "id" | "case_number" | "snoozed_until">) {
+export function useSnooze(
+  row: Pick<WorkRow, "id" | "assignment_id" | "case_number" | "snoozed_until">,
+) {
   const reads = {
     invalidates: [keys.waitingCount(), keys.snoozedCount()],
     unechoed: [keys.lists("assignments")],
   };
-  const assignment_id = row.id;
+  const assignment_id = assignmentOf(row);
   const snooze = useUndoableWrite("snooze-assignment", {
     ...reads,
     scope: "snooze",

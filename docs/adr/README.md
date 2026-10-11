@@ -14,6 +14,7 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 | [0008](0008-authorization-in-row-level-security.md) | Row visibility is enforced in Postgres row-level security; no external authorization service |
 | [0009](0009-model-gateway.md) | Model calls without a gateway service: provider adapters in process, egress by the profile, the blind sample as the gate |
 | [0010](0010-refusal-reason.md) | A provider's refusal is stored under its own reason |
-| [0011](0011-events-are-the-replication-log.md) | The events table is the replication log |
-| [0012](0012-undo-in-a-toast.md) | Undo for soft writes is a toast, and a delete is held until it closes |
-| [0013](0013-undo-toast-timing-and-place.md) | An undo toast stays eight seconds at the bottom right, and an undo says it was done |
+| [0011](0011-public-registries.md) | Public registries are read by polled ports and written as the System's own changes; the System may start a Case on a timer behind a Project setting |
+| [0012](0012-events-are-the-replication-log.md) | The events table is the replication log |
+| [0013](0013-undo-in-a-toast.md) | Undo for soft writes is a toast, and a delete is held until it closes |
+| [0014](0014-undo-toast-timing-and-place.md) | An undo toast stays eight seconds at the bottom right, and an undo says it was done |

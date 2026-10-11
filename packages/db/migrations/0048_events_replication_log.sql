@@ -1,4 +1,4 @@
--- Events become the replication log (ADR 0011). A stored answer keeps the change-feed position its
+-- Events become the replication log (ADR 0012). A stored answer keeps the change-feed position its
 -- meta carried, so a replay answers it; an event about a Document, Record, Comment, or View is read
 -- only where its subject is, a View's by its owner unless it is or was shared, and a snooze's by
 -- the Member whose snooze it is; its writer and the System Actor read every one.

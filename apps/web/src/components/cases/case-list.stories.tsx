@@ -166,6 +166,41 @@ export const Overdue: Story = {
   },
 };
 
+/**
+ * At 390 px a long first requirement ends in an ellipsis before its overdue mark, which keeps its
+ * room on the second line.
+ */
+export const OverdueLongNameOnAPhone: Story = {
+  name: "Overdue, long requirement name, phone",
+  globals: phone,
+  args: oneRow({
+    summary: summary(
+      [
+        {
+          ...budget,
+          name: "Sentinel budget review by the finance office under the delegated authority schedule",
+          due_at: "2026-09-24T09:00:00.000Z",
+          overdue: true,
+        },
+        legal,
+      ],
+      true,
+    ),
+  }),
+  play: async ({ canvas }) => {
+    const row = canvas.getByRole("link");
+    const mark = shown(within(row).getAllByText("Overdue"))[0] as HTMLElement;
+    const line = mark.closest(".overflow-hidden") as HTMLElement;
+    const box = mark.getBoundingClientRect();
+    await expect(box.width).toBeGreaterThan(0);
+    await expect(box.right).toBeLessThanOrEqual(line.getBoundingClientRect().right + 1);
+    await expect(box.top).toBeGreaterThanOrEqual(line.getBoundingClientRect().top);
+    const name = within(row).getByText(/^Sentinel budget review by/).parentElement as HTMLElement;
+    await expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+  },
+};
+
 /** A case overdue where no requirement shown says so carries the mark itself. */
 export const OverdueCaseOnly: Story = {
   name: "Overdue where no requirement says so",

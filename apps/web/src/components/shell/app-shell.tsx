@@ -122,7 +122,6 @@ export function AppShell({
             </nav>
           </SidebarContent>
           <SidebarFooter>
-            <ConnectionStatus connection={connection} />
             <UserMenu session={session} offline={connection === "offline"} />
           </SidebarFooter>
         </Sidebar>
@@ -132,6 +131,7 @@ export function AppShell({
           className="outline-none md:min-h-0 md:overflow-hidden md:border"
         >
           <SessionNotice />
+          <ConnectionStatus connection={connection} />
           {children}
         </SidebarInset>
         <Toaster />
@@ -321,10 +321,10 @@ export function SessionNotice({ className }: { className?: string }) {
   );
 }
 
-/** Quiet while the screen is live; says so when it is not, and why. */
+/** Quiet while the screen is live; says so when it is not, and why, at the top of the main region. */
 function ConnectionStatus({ connection }: { connection: Connection }) {
   return (
-    <div role="status" className="px-2 text-xs text-muted-foreground empty:sr-only">
+    <div role="status" className="border-b px-4 py-2 text-sm empty:sr-only">
       {connection === "offline" && "You are offline. What you see is what was loaded."}
       {connection === "reconnecting" && "Reconnecting. Changes by others may not show yet."}
     </div>
