@@ -274,7 +274,7 @@ Each item with what brings it forward:
 - Offices and office authority, `eachOffice`, and the `offices` and `table` assignment policies get their own plan once a template needs concurrence by office and the owner settles how a definition names a Party (recommended: `external_id`, with a blocking `ambiguous-reference`).
 - A Case citing another Case's Decisions as Evidence, and `reference` and fact Evidence kinds, come once the owner decides whether a later supersession of the cited Decision touches the citing Case (recommended: marks it stale only, with a snapshot and a fan-out like `check-source-versions`) and a template needs them.
 - File inclusion (`include_file_content`), in one-Case and multi-Case packages, comes once a reader must hold the bytes without access to the document source, with a size limit for the zip.
-- `request-evidence` and the `partyAttribute` policy come with External Participants.
+- The `partyAttribute` policy comes with External Participants ([External Participants plan](external-participants-plan.md)); `request-evidence` after it.
 - Relationships between Parties stay in Phase 3; today an Object with two `record_reference` Attributes holds one.
 - A second level of escalation comes once a template names two.
 - A time zone per Organization for fact deadlines comes once a customer's deadlines must fall at local midnight; `timestamp` facts once a deadline counts from an instant.
