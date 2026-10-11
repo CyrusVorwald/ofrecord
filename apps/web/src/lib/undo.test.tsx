@@ -75,6 +75,8 @@ const quieten = () =>
 const preferences = {
   mentioned: "off",
   replied: "daily",
+  decided: "off",
+  commented: "off",
   checks_ceiling_raised: "daily",
   always_at_once: [],
   time_zone: null,

@@ -241,6 +241,8 @@ export const NotificationPreferences = z
   .object({
     mentioned: mode,
     replied: mode,
+    decided: mode,
+    commented: mode,
     checks_ceiling_raised: mode,
     always_at_once: z.array(z.enum(atOnceNoticeKinds)),
     /** The IANA time zone the caller's browser reported, or they chose; null until then, read as UTC. */
@@ -277,6 +279,8 @@ export const updateNotificationPreferences = contract({
     {
       mentioned: mode.optional(),
       replied: mode.optional(),
+      decided: mode.optional(),
+      commented: mode.optional(),
       checks_ceiling_raised: mode.optional(),
       time_zone: timeZone.optional(),
     },

@@ -358,6 +358,13 @@
       "when": 1791683265122,
       "tag": "0050_inbox_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1791688875661,
+      "tag": "0051_followed_notice_email",
+      "breakpoints": true
     }
   ]
 }

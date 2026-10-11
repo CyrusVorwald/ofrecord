@@ -7,8 +7,8 @@ import { createHarness, type Harness, hasDatabase, type Person } from "../testin
 
 /**
  * Following and the inbox's own notices (ADR 0015; docs/api-surface.md, Inbox): a decision or a
- * comment on a case reaches everyone who follows it but whoever made it, kept for the inbox alone,
- * and a notice is read by its recipient and the System Actor only.
+ * comment on a case reaches everyone who follows it but whoever made it, in the inbox and by email
+ * only to those who chose it, and a notice is read by its recipient and the System Actor only.
  */
 describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
   let h: Harness;
@@ -38,7 +38,7 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
   const who = (list: Notice[]) => [...new Set(list.map((n) => n.actor_id))].sort();
   const people = (...list: Person[]) => list.map((p) => h.people[p].id).sort();
 
-  it("tells a case's followers of each decision, never its decider, for the inbox alone", async () => {
+  it("tells a case's followers of each decision, never its decider, by default in the inbox alone", async () => {
     const at = await h.purchaseToApproval({ vendor: "Followed" });
     const decided = await noticesOn(at.case.id, "decided");
     // The requester started it, the reviewer was asked before the requester's submission, and the
@@ -75,6 +75,54 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
     expect(who(commented)).toEqual(people("reviewer"));
     expect(commented[0]?.drop_reason).toBe("preference");
     expect(who(await noticesOn(at.case.id, "mentioned"))).toEqual(people("approver"));
+  });
+
+  it("emails a decision on a followed case at once to a person who chose it", async () => {
+    await h.run("update-notification-preferences", "requester", { decided: "immediate" });
+    const at = await h.purchaseToApproval({ vendor: "Emailed decision" });
+    await h.drain();
+    const decided = await noticesOn(at.case.id, "decided");
+    const theirs = decided.filter((n) => n.actor_id === h.people.requester.id);
+    expect(theirs.map((n) => n.drop_reason)).toEqual([null, null]);
+    expect(theirs.every((n) => n.sent_at !== null)).toBe(true);
+    // The reviewer chose nothing, so theirs stays in the inbox alone.
+    const reviewer = decided.filter((n) => n.actor_id === h.people.reviewer.id);
+    expect(reviewer.map((n) => n.drop_reason)).toEqual(["preference"]);
+    const mail = (await h.mailTo("requester")).filter((m) => m.text.includes("Emailed decision"));
+    const budget = mail.find((m) =>
+      m.text.startsWith("Rowan Reviewer chose Approve on Budget review.\n"),
+    );
+    expect(budget?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    // Through sign-in, to the case at the requirement decided; never an emailed link.
+    expect(budget?.text).toContain(encodeURIComponent(`/cases/${at.case.id}?requirement=budget`));
+    expect(budget?.text).not.toContain("/email/");
+    await h.run("update-notification-preferences", "requester", { decided: "off" });
+  });
+
+  it("emails a comment on a followed case after the wait to a person who chose it", async () => {
+    await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
+    const at = await h.purchaseToApproval({ vendor: "Emailed comment" });
+    const comment = await h.run<{ id: string }>("create-comment", "requester", {
+      case_id: at.case.id,
+      body: "The vendor confirmed the delivery date.",
+    });
+    const told = () =>
+      h
+        .mailTo("reviewer")
+        .then((all) => all.filter((m) => m.text.startsWith("Riley Requester commented on Case")));
+    const before = (await told()).length;
+    await h.drain();
+    // A comment's notice waits, as a mention's does, so an edit or a read settles first.
+    expect((await told()).length).toBe(before);
+    h.clock.advance(5 * 60_000);
+    await h.drain();
+    const [mail] = (await told()).slice(before);
+    expect(mail?.subject).toBe(`Purchase request (Case ${at.case.number})`);
+    expect(mail?.text).toContain(
+      `Riley Requester commented on Case ${at.case.number}.\n\n> The vendor confirmed the delivery date.`,
+    );
+    expect(mail?.text).toContain(encodeURIComponent(`#comment-${comment.id}`));
+    await h.run("update-notification-preferences", "reviewer", { commented: "off" });
   });
 
   it("follows an explicit Follow and leaves out an Unfollow", async () => {

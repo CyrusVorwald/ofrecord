@@ -966,6 +966,9 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await state("DELETE FROM notification_preferences WHERE id = $1")).toBe("42501");
       // They add one for another kind, and none in another Member's name.
       expect(await as(session).insert("notification_preferences", choice("mentioned"))).toBeNull();
+      // A decision or a comment on a case they follow is a kind they may choose too.
+      expect(await as(session).insert("notification_preferences", choice("decided"))).toBeNull();
+      expect(await as(session).insert("notification_preferences", choice("commented"))).toBeNull();
       expect(
         await as(session).insert(
           "notification_preferences",

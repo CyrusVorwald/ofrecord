@@ -7,14 +7,25 @@ import { browserTimeZone, kindsFor, reportTimeZone, summaryLine, timeZones } fro
 
 describe("notification settings", () => {
   it("offers Check ceiling only to whoever manages the whole organization, whom it is sent to", () => {
-    expect(kindsFor(session())).toEqual(["mentioned", "replied"]);
-    expect(kindsFor(projectAdministrator())).toEqual(["mentioned", "replied"]);
+    expect(kindsFor(session())).toEqual(["mentioned", "replied", "decided", "commented"]);
+    expect(kindsFor(projectAdministrator())).toEqual([
+      "mentioned",
+      "replied",
+      "decided",
+      "commented",
+    ]);
     const definitions = session(undefined, {
       organization: ["org.definitions.manage", "org.members.manage"],
       projects: {},
     });
-    expect(kindsFor(definitions)).toEqual(["mentioned", "replied"]);
-    expect(kindsFor(administrator())).toEqual(["mentioned", "replied", "checks_ceiling_raised"]);
+    expect(kindsFor(definitions)).toEqual(["mentioned", "replied", "decided", "commented"]);
+    expect(kindsFor(administrator())).toEqual([
+      "mentioned",
+      "replied",
+      "decided",
+      "commented",
+      "checks_ceiling_raised",
+    ]);
   });
 
   afterEach(() => {
@@ -41,6 +52,8 @@ describe("notification settings", () => {
     const stored = {
       mentioned: "daily",
       replied: "daily",
+      decided: "off",
+      commented: "off",
       checks_ceiling_raised: "daily",
       always_at_once: ["assigned"],
       time_zone: browserTimeZone(),

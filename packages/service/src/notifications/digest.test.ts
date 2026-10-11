@@ -92,10 +92,12 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     h.clock.set(new Date(t.getTime() + 60_000));
   };
 
-  it("holds mentions, replies, and a raised ceiling for the summary by default, and sends the rest at once", async () => {
+  it("holds mentions, replies, and a raised ceiling for the summary by default, keeps followed cases' news for the inbox, and sends the rest at once", async () => {
     expect(await settings("reviewer")).toEqual({
       mentioned: "daily",
       replied: "daily",
+      decided: "off",
+      commented: "off",
       checks_ceiling_raised: "daily",
       always_at_once: [
         "assigned",
@@ -121,10 +123,16 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
   });
 
   it("stores a choice of each kind and the time zone, by its canonical name, as the caller's own", async () => {
-    const after = await set("approver", { mentioned: "immediate", time_zone: "europe/london" });
+    const after = await set("approver", {
+      mentioned: "immediate",
+      decided: "daily",
+      time_zone: "europe/london",
+    });
     expect(after).toMatchObject({
       mentioned: "immediate",
       replied: "daily",
+      decided: "daily",
+      commented: "off",
       time_zone: "Europe/London",
     });
     expect(await settings("approver")).toEqual(after);
@@ -138,7 +146,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     const [told] = await aboutComment(commentId);
     expect(told).toMatchObject({ held: false, drop_reason: null });
     expect(told?.sent_at).not.toBeNull();
-    await set("approver", { mentioned: "daily" });
+    await set("approver", { mentioned: "daily", decided: "off" });
   });
 
   it("refuses a kind always sent at once, and a time zone it does not know", async () => {
@@ -232,6 +240,36 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     const [newYork] = (await summaries("approver")).slice(told.approver);
     expect(newYork?.text).toContain("see the quote for New York.");
     expect((await summaries("approver")).length).toBe(told.approver + 1);
+  });
+
+  it("tells of decisions and comments on a followed case in the summary when the person chose it", async () => {
+    await set("requester", { decided: "daily", commented: "daily", time_zone: "Europe/Paris" });
+    const started = await h.purchaseToApproval({ vendor: "Summarized" });
+    await h.run("create-comment", "reviewer", {
+      case_id: started.case.id,
+      body: "Legal is fine for Summarized.",
+    });
+    const held = await noticesOf(
+      sql`case_id = ${started.case.id} AND actor_id = ${h.people.requester.id} AND kind IN ('decided', 'commented')`,
+    );
+    expect(held.map((n) => [n.kind, n.held, n.drop_reason])).toEqual([
+      ["decided", true, null],
+      ["decided", true, null],
+      ["commented", true, null],
+    ]);
+    const before = (await summaries("requester")).length;
+    toEightIn("Europe/Paris");
+    await runDigests();
+    const [summary] = (await summaries("requester")).slice(before);
+    expect(summary?.subject).toContain("with new comments and decisions");
+    expect(summary?.text).toContain(
+      "Rowan Reviewer chose Approve on Budget review.\nRowan Reviewer chose Approve on Legal review.\nRowan Reviewer commented: Legal is fine for Summarized.",
+    );
+    // The case's link opens the first notice's place: the requirement decided.
+    expect(summary?.text).toContain(
+      encodeURIComponent(`/cases/${started.case.id}?requirement=budget`),
+    );
+    await set("requester", { decided: "off", commented: "off" });
   });
 
   it("keeps the hourly chain going, and starts it where none waits", async () => {

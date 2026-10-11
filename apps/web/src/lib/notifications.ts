@@ -24,6 +24,14 @@ export const notificationPreferencesOptions = queryOptions({
 export const heldKindLabels: Record<HeldNoticeKind, { label: string; description: string }> = {
   mentioned: { label: "Mentions", description: "Someone mentions you in a comment." },
   replied: { label: "Replies", description: "Someone replies to your comment." },
+  decided: {
+    label: "Decisions",
+    description: "Someone decides on a case you follow.",
+  },
+  commented: {
+    label: "Comments",
+    description: "Someone comments on a case you follow.",
+  },
   checks_ceiling_raised: {
     label: "Check ceiling",
     description: "This deployment lets checks do more in your organization.",

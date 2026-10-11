@@ -5,6 +5,7 @@ import {
   type AssignmentNotice,
   type CeilingNotice,
   type CommentNotice,
+  type DecisionNotice,
   type DigestNotice,
   type FailureNotice,
   failureSentence,
@@ -76,6 +77,18 @@ const comment = (kind: CommentNotice["kind"], quote: string[]): CommentNotice =>
     url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2F0190a000-0000-7000-8000-000000000001%3Ftab%3Dhistory%23comment-0190a000-0000-7000-8000-0000000000c1",
   },
 });
+const decision = (extra: Partial<DecisionNotice> = {}): DecisionNotice => ({
+  kind: "decided",
+  ...addressed,
+  case: onCase,
+  byName: "Rowan Reviewer",
+  requirement: "Legal review",
+  outcome: "Approve",
+  link: {
+    url: "https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2F0190a000-0000-7000-8000-000000000001%3Frequirement%3Dlegal",
+  },
+  ...extra,
+});
 const ceiling = (extra: Partial<CeilingNotice> = {}): CeilingNotice => ({
   kind: "checks_ceiling_raised",
   ...addressed,
@@ -100,12 +113,14 @@ const digest = (extra: Partial<DigestNotice> = {}): DigestNotice => ({
       ],
       link: { url: signIn("/projects/purchasing/cases/c1?tab=history#comment-1") },
     },
+
     {
       case: { ...untitled, number: 14 },
       lines: ["Avery Admin mentioned you: Please confirm the budget code."],
       link: { url: signIn("/projects/purchasing/cases/c2?tab=history#comment-2") },
     },
   ],
+  news: ["comments"],
   ceilings: [{ from: "require", to: "decide", link: { url: signIn("/settings/organization") } }],
   link: { url: signIn("/work") },
   ...extra,
@@ -156,10 +171,38 @@ const notices: Record<string, NoticeContent> = {
   replied: comment("replied", [
     `${"The second quote is lower but ships later. ".repeat(14)}That is all.`,
   ]),
+  commented: comment("commented", ["The vendor confirmed the delivery date for 12 June."]),
+  decided: decision(),
+  "decided-untitled": decision({ case: untitled, outcome: "Approve with conditions" }),
   digest: digest(),
   "digest-one-case": digest({ cases: digest().cases.slice(0, 1), ceilings: [] }),
+  "digest-mixed": digest({
+    cases: [
+      ...digest().cases,
+      {
+        case: { ...onCase, number: 13, title: "Contoso Supplies" },
+        lines: [
+          "Rowan Reviewer chose Approve on Legal review.",
+          "Avery Admin commented: The vendor confirmed the delivery date.",
+        ],
+        link: { url: signIn("/projects/purchasing/cases/c3?requirement=legal") },
+      },
+    ],
+    news: ["comments", "decisions"],
+  }),
+  "digest-decisions": digest({
+    cases: [
+      {
+        case: onCase,
+        lines: ["Ada Approver chose Reject on Approval."],
+        link: { url: signIn("/projects/purchasing/cases/c1?requirement=approval") },
+      },
+    ],
+    news: ["decisions"],
+    ceilings: [],
+  }),
 };
-/** The seven distinct shapes of the HTML; every kind's text is committed. */
+/** The eight distinct shapes of the HTML; every kind's text is committed. */
 const htmlShapes = new Set([
   "digest",
   "assigned",
@@ -168,6 +211,7 @@ const htmlShapes = new Set([
   "invited",
   "checks_ceiling_raised",
   "mentioned",
+  "decided",
 ]);
 
 const entities: Record<string, string> = {
@@ -252,6 +296,15 @@ describe("notice templates", () => {
     expect(renderNotice(notices["digest-one-case"] as NoticeContent).subject).toBe(
       "Your OfRecord summary: 1 case with new comments",
     );
+    expect(renderNotice(notices["digest-mixed"] as NoticeContent).subject).toBe(
+      "Your OfRecord summary: 3 cases with new comments and decisions, and checks can do more",
+    );
+    expect(renderNotice(notices["digest-decisions"] as NoticeContent).subject).toBe(
+      "Your OfRecord summary: 1 case with new decisions",
+    );
+    // A decision and a comment on a followed case thread with the case's other notices.
+    expect(renderNotice(decision()).subject).toBe("Purchase request (Case 12)");
+    expect(renderNotice(comment("commented", ["Hi."])).subject).toBe("Purchase request (Case 12)");
     // The operator's new organization invites its administrator from no one.
     expect(renderNotice(invitation({ inviterName: null })).text).toContain(
       "You are the administrator of Example on OfRecord.",

@@ -5743,6 +5743,22 @@
             ],
             "type": "string"
           },
+          "commented": {
+            "enum": [
+              "immediate",
+              "daily",
+              "off"
+            ],
+            "type": "string"
+          },
+          "decided": {
+            "enum": [
+              "immediate",
+              "daily",
+              "off"
+            ],
+            "type": "string"
+          },
           "mentioned": {
             "enum": [
               "immediate",
@@ -5772,6 +5788,8 @@
         "required": [
           "mentioned",
           "replied",
+          "decided",
+          "commented",
           "checks_ceiling_raised",
           "always_at_once",
           "time_zone",
@@ -17330,6 +17348,22 @@
               "schema": {
                 "properties": {
                   "checks_ceiling_raised": {
+                    "enum": [
+                      "immediate",
+                      "daily",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "commented": {
+                    "enum": [
+                      "immediate",
+                      "daily",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
+                  "decided": {
                     "enum": [
                       "immediate",
                       "daily",

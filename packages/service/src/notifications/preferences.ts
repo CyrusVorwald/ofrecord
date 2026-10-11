@@ -3,7 +3,6 @@ import {
   atOnceNoticeKinds,
   type HeldNoticeKind,
   heldNoticeKinds,
-  inboxOnlyNoticeKinds,
   type NotificationMode,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
@@ -17,23 +16,21 @@ import { textArray, uuidArray } from "../sql.ts";
 /**
  * Notification settings (docs/api-surface.md, Notices): how a Member hears of each kind they may
  * change, as Linear and GitHub let a person choose for mentions and replies. A mention, a reply,
- * and a raised check ceiling come in the daily summary unless the Member says otherwise; every
- * other kind is sent at once, since it asks for work or carries an emailed link to act on, and
- * email approval must keep working (principle 5).
+ * and a raised check ceiling come in the daily summary unless the Member says otherwise; a decision
+ * or a comment on a case they follow reaches their inbox alone unless they choose email for it, so
+ * email holds what was said to them and what asks them to act (ADR 0015).
+ * Every other kind is sent at once, since it asks for work or carries an emailed link to act on,
+ * and email approval must keep working (principle 5).
  */
 
 /** What a kind comes as when the Member has not chosen. */
 const DEFAULT_MODES: Record<HeldNoticeKind, NotificationMode> = {
   mentioned: "daily",
   replied: "daily",
+  decided: "off",
+  commented: "off",
   checks_ceiling_raised: "daily",
 };
-
-/**
- * The kinds that reach the inbox alone (ADR 0015), each recorded dropped for email (`preference`),
- * as a kind turned off is.
- */
-const inboxOnly: readonly string[] = inboxOnlyNoticeKinds;
 
 /** The hour of the Member's own day the daily summary comes at. */
 export const SUMMARY_HOUR = 8;
@@ -72,7 +69,7 @@ export async function modesOf(
   const chosen = new Map(stored.map((p) => [preferenceKey(p.actor_id, p.kind), p.mode]));
   return (actorId, kind) => {
     if (isHeldKind(kind)) return chosen.get(preferenceKey(actorId, kind)) ?? DEFAULT_MODES[kind];
-    return inboxOnly.includes(kind) ? "off" : "immediate";
+    return "immediate";
   };
 }
 

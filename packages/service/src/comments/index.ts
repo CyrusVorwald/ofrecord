@@ -208,6 +208,7 @@ export const createComment = implement(contracts.createComment, {
         caseId: c.caseId,
         commentId: id,
         told: [...mentioned, ...(parentAuthorId ? [parentAuthorId] : [])],
+        sendAfter: new Date(ctx.now.getTime() + UNREAD_FOR_MS),
       });
     }
     ctx.emit([commentEvent("comment.created", c)]);

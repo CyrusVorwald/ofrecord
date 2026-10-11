@@ -6,7 +6,7 @@ import { type Scope, scopeOf } from "../scope.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import {
-  commentContent,
+  caseNoticeContent,
   createNotice,
   type DropReason,
   managerDrop,
@@ -88,8 +88,8 @@ export function localTime(now: Date, zone: string | null): { hour: number; day: 
 async function heldDrop(ctx: OperationContext, notice: NoticeRow): Promise<DropReason | null> {
   if (notice.kind === "checks_ceiling_raised")
     return (await managerDrop(ctx, notice))?.drop ?? null;
-  const read = await commentContent(ctx, notice);
-  return "drop" in read ? read.drop : null;
+  const read = await caseNoticeContent(ctx, notice);
+  return read && "drop" in read ? read.drop : null;
 }
 
 const dropAs = (ctx: OperationContext, ids: string[], reason: DropReason) =>

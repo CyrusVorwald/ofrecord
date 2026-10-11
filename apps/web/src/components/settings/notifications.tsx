@@ -59,7 +59,8 @@ export function NotificationsPage() {
     <SettingsLayout section="Notifications">
       <Section title="Email">
         <p className="text-muted-foreground">
-          Choose how you hear of each. The daily summary puts them in one email each morning.
+          Every notice appears in your inbox; these choose email. The daily summary puts them in one
+          email each morning.
         </p>
         <ul aria-label="Notices you choose" className="flex flex-col divide-y rounded-lg border">
           {kinds.map((kind) => (

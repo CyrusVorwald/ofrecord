@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
-import { type CaseState, evaluate, parseDay } from "@ofrecord/engine";
+import { type CaseState, evaluate, inboxReason, parseDay } from "@ofrecord/engine";
 import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
@@ -26,6 +26,7 @@ import {
   type AssignmentNotice,
   type CeilingNotice,
   type CommentNotice,
+  type DecisionNotice,
   type DigestNotice,
   type InvitationNotice,
   type NoticeCase,
@@ -459,7 +460,75 @@ async function returnedContent(
 }
 
 const aboutComment = (kind: NoticeKind): kind is CommentNotice["kind"] =>
-  kind === "mentioned" || kind === "replied";
+  kind === "mentioned" || kind === "replied" || kind === "commented";
+
+/** What a notice about a Case says, less whom it is to and its link, and the page it opens. */
+type CaseNoticeRead =
+  | { drop: DropReason }
+  | {
+      content:
+        | Omit<CommentNotice, keyof Addressed | "link">
+        | Omit<DecisionNotice, keyof Addressed | "link">;
+      page: string;
+    };
+
+/** Whether the recipient has read the Case since the notice was recorded. */
+const readSince = async (tx: Tx, caseId: string, notice: NoticeRow) =>
+  (await one(
+    tx,
+    sql`SELECT 1 FROM case_reads WHERE case_id = ${caseId} AND actor_id = ${notice.actor_id} AND read_through >= (SELECT created_at FROM notifications WHERE id = ${notice.id})`,
+  )) !== undefined;
+
+/** Whether the recipient may still read the Case. */
+const mayRead = async (tx: Tx, caseId: string, actorId: string) =>
+  (await one(
+    tx,
+    sql`SELECT r.actor_id FROM ${caseReaders(caseId)} WHERE r.actor_id = ${actorId}`,
+  )) !== undefined;
+
+/** The Case's heading and the path of its page, by its Project's slug. */
+async function casePage(tx: Tx, caseId: string) {
+  const { projectId, ...heading } = await readCaseHeading(tx, caseId);
+  const project = await one<{ slug: string }>(
+    tx,
+    sql`SELECT slug FROM projects WHERE id = ${projectId}`,
+  );
+  return { heading, path: `/projects/${project?.slug}/cases/${caseId}` };
+}
+
+/**
+ * Why a decision's notice no longer applies at send time, or what it says and the Case page it
+ * opens, at the Requirement decided: dropped once its recipient has read the Case since, and once
+ * they can no longer read it; an ended Case still tells.
+ */
+async function decisionContent(ctx: OperationContext, notice: NoticeRow): Promise<CaseNoticeRead> {
+  const caseId = notice.case_id as string;
+  if (await readSince(ctx.tx, caseId, notice)) return { drop: "read" };
+  if (!(await mayRead(ctx.tx, caseId, notice.actor_id))) return { drop: "not_eligible" };
+  const { heading, path } = await casePage(ctx.tx, caseId);
+  const requirementId = String(notice.detail.requirement_id);
+  return {
+    content: {
+      kind: "decided",
+      case: heading,
+      byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
+      requirement: String(notice.detail.requirement_name ?? requirementId),
+      outcome: String(notice.detail.outcome),
+    },
+    page: `${path}?${new URLSearchParams({ requirement: requirementId })}`,
+  };
+}
+
+/** What a notice about a comment or a decision says, or why it is dropped; undefined for another kind. */
+export const caseNoticeContent = (
+  ctx: OperationContext,
+  notice: NoticeRow,
+): Promise<CaseNoticeRead> | undefined =>
+  aboutComment(notice.kind)
+    ? commentContent(ctx, notice)
+    : notice.kind === "decided"
+      ? decisionContent(ctx, notice)
+      : undefined;
 
 /**
  * Why a notice about a Comment no longer applies at send time, or what it says and the Case page it
@@ -468,7 +537,7 @@ const aboutComment = (kind: NoticeKind): kind is CommentNotice["kind"] =>
  * once the recipient can no longer read the Case; an ended Case still tells. A reply's mention of
  * its parent's author took the place of `replied`, so edited out it tells them of the reply instead.
  */
-export async function commentContent(
+async function commentContent(
   ctx: OperationContext,
   notice: NoticeRow,
 ): Promise<
@@ -476,11 +545,7 @@ export async function commentContent(
 > {
   const comment = await commentNow(ctx.tx, String(notice.detail.comment_id));
   if (!comment?.body || !comment.case_id) return { drop: "comment_deleted" };
-  const read = await one(
-    ctx.tx,
-    sql`SELECT 1 FROM case_reads WHERE case_id = ${comment.case_id} AND actor_id = ${notice.actor_id} AND read_through >= (SELECT created_at FROM notifications WHERE id = ${notice.id})`,
-  );
-  if (read) return { drop: "read" };
+  if (await readSince(ctx.tx, comment.case_id, notice)) return { drop: "read" };
   const mentioned = mentionIds(comment.body);
   let kind = notice.kind as CommentNotice["kind"];
   if (kind === "mentioned" && !mentioned.includes(notice.actor_id)) {
@@ -491,17 +556,9 @@ export async function commentContent(
     if (parent?.author_actor_id !== notice.actor_id) return { drop: "not_mentioned" };
     kind = "replied";
   }
-  const reads = await one(
-    ctx.tx,
-    sql`SELECT r.actor_id FROM ${caseReaders(comment.case_id)} WHERE r.actor_id = ${notice.actor_id}`,
-  );
-  if (!reads) return { drop: "not_eligible" };
-  const { projectId, ...heading } = await readCaseHeading(ctx.tx, comment.case_id);
+  if (!(await mayRead(ctx.tx, comment.case_id, notice.actor_id))) return { drop: "not_eligible" };
+  const { heading, path } = await casePage(ctx.tx, comment.case_id);
   const names = await actorNames(ctx.tx, mentioned);
-  const project = await one<{ slug: string }>(
-    ctx.tx,
-    sql`SELECT slug FROM projects WHERE id = ${projectId}`,
-  );
   return {
     content: {
       kind,
@@ -509,7 +566,7 @@ export async function commentContent(
       byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
       quote: commentPlainText(comment.body, (id) => names[id] ?? "Someone"),
     },
-    page: `/projects/${project?.slug}/cases/${comment.case_id}?tab=history#comment-${comment.id}`,
+    page: `${path}?tab=history#comment-${comment.id}`,
   };
 }
 
@@ -555,11 +612,23 @@ async function organizationContent(
   };
 }
 
-/** A held notice's line in the summary: who wrote what, its first words. */
-const digestLine = (c: Omit<CommentNotice, keyof Addressed | "link">) => {
+/** How the summary says who wrote a comment, before its first words. */
+const digestSaid: Record<CommentNotice["kind"], string> = {
+  mentioned: "mentioned you",
+  replied: "replied to your comment",
+  commented: "commented",
+};
+
+/**
+ * A held notice's line in the summary: who wrote what, its first words; or a decision in the
+ * engine's sentence, as the inbox words it.
+ */
+const digestLine = (c: Extract<CaseNoticeRead, { content: unknown }>["content"]) => {
+  if (c.kind === "decided")
+    return inboxReason("decided", { by: c.byName, outcome: c.outcome, requirement: c.requirement });
   const said = c.quote.join(" ");
   const words = said.length > 140 ? `${said.slice(0, 140).replace(/\s+\S*$/, "")}…` : said;
-  return `${c.byName} ${c.kind === "mentioned" ? "mentioned you" : "replied to your comment"}: ${words}`;
+  return `${c.byName} ${digestSaid[c.kind]}: ${words}`;
 };
 
 /**
@@ -581,6 +650,7 @@ async function digestContent(
   );
   const cases = new Map<string, DigestNotice["cases"][number]>();
   const ceilings: DigestNotice["ceilings"] = [];
+  const news = new Set<DigestNotice["news"][number]>();
   let dropped: DropReason = "read";
   for (const item of covered) {
     if (item.kind === "checks_ceiling_raised") {
@@ -593,7 +663,8 @@ async function digestContent(
         });
       continue;
     }
-    const read = await commentContent(ctx, item);
+    const read = await caseNoticeContent(ctx, item);
+    if (!read) continue;
     if ("drop" in read) {
       dropped = read.drop;
       continue;
@@ -605,6 +676,7 @@ async function digestContent(
       link: { url: signInLink(ctx.publicUrl, recipient, read.page) },
     };
     group.lines.push(digestLine(read.content));
+    news.add(read.content.kind === "decided" ? "decisions" : "comments");
     cases.set(key, group);
   }
   if (cases.size === 0 && ceilings.length === 0) return { drop: dropped };
@@ -613,6 +685,8 @@ async function digestContent(
       kind: "digest",
       ...addressed,
       cases: [...cases.values()],
+      // Comments first, whichever came first, so the subject reads the same each day.
+      news: (["comments", "decisions"] as const).filter((n) => news.has(n)),
       ceilings,
       link: { url: signInLink(ctx.publicUrl, recipient, "/work") },
     },
@@ -696,9 +770,7 @@ export const sendNotification = defineJobKind({
     };
     const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
     if (checked && "drop" in checked) return drop(checked.drop);
-    const commented = aboutComment(notice.kind)
-      ? await commentContent(ctx, notice)
-      : await managerDrop(ctx, notice);
+    const commented = (await caseNoticeContent(ctx, notice)) ?? (await managerDrop(ctx, notice));
     if (commented && "drop" in commented) return drop(commented.drop);
     const failedOn =
       notice.kind === "job_failed" && notice.case_id
@@ -720,7 +792,7 @@ export const sendNotification = defineJobKind({
     if (toOrganization) {
       content = toOrganization;
     } else if (commented) {
-      // Through sign-in, since a comment is not an Assignment and carries no emailed link.
+      // Through sign-in, since a comment or a decision is not an Assignment and carries no emailed link.
       content = {
         ...addressed,
         ...commented.content,

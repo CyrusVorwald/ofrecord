@@ -11,6 +11,8 @@ type Preferences = Output<"get-notification-preferences">;
 const defaults: Preferences = {
   mentioned: "daily",
   replied: "daily",
+  decided: "off",
+  commented: "off",
   checks_ceiling_raised: "daily",
   always_at_once: [
     "assigned",

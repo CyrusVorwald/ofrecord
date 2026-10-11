@@ -278,7 +278,13 @@ export const notificationDropReasons = [
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;
 /** The kinds a Member may hold for the daily summary or turn off; every other kind is sent at once. */
-export const heldNoticeKinds = ["mentioned", "replied", "checks_ceiling_raised"] as const;
+export const heldNoticeKinds = [
+  "mentioned",
+  "replied",
+  "decided",
+  "commented",
+  "checks_ceiling_raised",
+] as const;
 
 /**
  * How a Member hears of one kind of notice (docs/data-model.md, Collaboration): one row per Actor
@@ -360,7 +366,7 @@ export const notifications = pgTable(
       ),
       c.check(
         "held",
-        sql`not ${t.held} or ${t.kind} in ('mentioned', 'replied', 'checks_ceiling_raised')`,
+        sql`not ${t.held} or ${t.kind} in ('mentioned', 'replied', 'decided', 'commented', 'checks_ceiling_raised')`,
       ),
       c.check(
         "comment",

@@ -74,7 +74,7 @@ async function followersOf(
 
 /**
  * A decision on a followed Case reaches each follower's inbox, but the person who made it (ADR
- * 0015): one `decided` notice per follower per Decision, kept for the inbox only.
+ * 0015): one `decided` notice per follower per Decision, emailed only to those who chose it.
  */
 export async function noticeDecided(
   tx: Tx,
@@ -113,13 +113,19 @@ export async function noticeDecided(
 
 /**
  * A comment on a followed Case reaches each follower's inbox, but its author and those its own
- * mention or reply notice already told: one `commented` notice per follower per Comment, kept for
- * the inbox only.
+ * mention or reply notice already told: one `commented` notice per follower per Comment, emailed
+ * only to those who chose it, after the wait a mention's has, so an edit or a read settles first.
  */
 export async function noticeCommented(
   tx: Tx,
   scope: Scope,
-  input: { projectId: string; caseId: string; commentId: string; told: readonly string[] },
+  input: {
+    projectId: string;
+    caseId: string;
+    commentId: string;
+    told: readonly string[];
+    sendAfter: Date;
+  },
 ): Promise<void> {
   const followers = await followersOf(tx, scope, input.caseId, [scope.actorId, ...input.told]);
   await createNotices(
@@ -132,6 +138,7 @@ export async function noticeCommented(
       projectId: input.projectId,
       caseId: input.caseId,
       assignmentId: null,
+      sendAfter: input.sendAfter,
       detail: { comment_id: input.commentId, by_actor_id: scope.actorId },
     })),
   );

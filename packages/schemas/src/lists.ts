@@ -116,9 +116,17 @@ export const notificationModes = ["immediate", "daily", "off"] as const;
 export type NotificationMode = (typeof notificationModes)[number];
 /**
  * The kinds of notice a Member may hold for the daily summary or turn off, as Linear and GitHub let a
- * person choose for mentions and replies (docs/api-surface.md, Notices).
+ * person choose for mentions, replies, and the activity on what they follow (docs/api-surface.md,
+ * Notices): a mention, a reply, a decision or a comment on a case they follow, and a raised check
+ * ceiling, in the order the settings list them.
  */
-export const heldNoticeKinds = ["mentioned", "replied", "checks_ceiling_raised"] as const;
+export const heldNoticeKinds = [
+  "mentioned",
+  "replied",
+  "decided",
+  "commented",
+  "checks_ceiling_raised",
+] as const;
 export type HeldNoticeKind = (typeof heldNoticeKinds)[number];
 /**
  * The kinds always sent at once, which no setting holds: each asks for work or carries what the
@@ -134,12 +142,6 @@ export const atOnceNoticeKinds = [
   "job_failed",
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
-/**
- * The kinds that reach the inbox alone for now (ADR 0015): a decision or a comment on a case the
- * person follows. No email is sent for them until each has one of its own and a setting.
- */
-export const inboxOnlyNoticeKinds = ["decided", "commented"] as const;
-
 /**
  * The kinds of notice the inbox lists (ADR 0015): what asks the reader to act, what was said to
  * them or on a case they follow, a decision on one, and a failure or a change only they can act

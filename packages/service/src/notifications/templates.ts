@@ -1,4 +1,4 @@
-import { formatDate, noticeLead } from "@ofrecord/engine";
+import { formatDate, inboxReason, noticeLead } from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import { linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
@@ -68,14 +68,28 @@ export interface InvitationNotice extends Addressed {
 }
 
 /**
- * A mention of the recipient in a comment on a Case, or a reply to their comment there: who wrote
- * it, the comment as plain text, a line each, and a link to it through sign-in.
+ * A mention of the recipient in a comment on a Case, a reply to their comment there, or a comment on
+ * a Case they follow: who wrote it, the comment as plain text, a line each, and a link to it through
+ * sign-in.
  */
 export interface CommentNotice extends Addressed {
-  kind: "mentioned" | "replied";
+  kind: "mentioned" | "replied" | "commented";
   case: CaseHeading;
   byName: string;
   quote: string[];
+  link: { url: string };
+}
+
+/**
+ * A decision on a Case the recipient follows (ADR 0015): who chose which outcome on which
+ * Requirement, in the engine's sentence, with a link through sign-in to the Case at the Requirement.
+ */
+export interface DecisionNotice extends Addressed {
+  kind: "decided";
+  case: CaseHeading;
+  byName: string;
+  requirement: string;
+  outcome: string;
   link: { url: string };
 }
 
@@ -100,6 +114,8 @@ export interface CeilingNotice extends Addressed {
 export interface DigestNotice extends Addressed {
   kind: "digest";
   cases: { case: CaseHeading; lines: string[]; link: { url: string } }[];
+  /** What its cases' lines tell of, for the subject: comments, decisions, or both. */
+  news: ("comments" | "decisions")[];
   /** Each raise of the check ceiling it holds, to an administrator, with a link to the settings. */
   ceilings: (Pick<CeilingNotice, "from" | "to"> & { link: { url: string } })[];
   link: { url: string };
@@ -110,6 +126,7 @@ export type NoticeContent =
   | FailureNotice
   | InvitationNotice
   | CommentNotice
+  | DecisionNotice
   | CeilingNotice
   | DigestNotice;
 
@@ -209,11 +226,12 @@ const casesCount = (n: number) => (n === 1 ? "1 case" : `${n} cases`);
  */
 function digestParts(c: DigestNotice, footer: string[]): NoticeParts {
   const said = [
-    ...(c.cases.length ? [`${casesCount(c.cases.length)} with new comments`] : []),
+    ...(c.cases.length ? [`${casesCount(c.cases.length)} with new ${c.news.join(" and ")}`] : []),
     ...(c.ceilings.length ? ["checks can do more"] : []),
   ];
   return {
-    subject: `Your OfRecord summary: ${said.join(" and ")}`,
+    // "3 cases with new comments and decisions, and checks can do more": one "and" a clause.
+    subject: `Your OfRecord summary: ${said.join(c.news.length > 1 ? ", and " : " and ")}`,
     lead: [`Here is what happened in ${c.organizationName} since your last summary.`],
     facts: [],
     groups: [
@@ -259,6 +277,26 @@ function invitationParts(c: InvitationNotice, footer: string[]): NoticeParts {
   };
 }
 
+/** What a notice about a comment says first, by its kind. */
+const commentLeads: Record<CommentNotice["kind"], (by: string, n: number) => string> = {
+  mentioned: (by, n) => `${by} mentioned you on Case ${n}.`,
+  replied: (by, n) => `${by} replied to your comment on Case ${n}.`,
+  commented: (by, n) => `${by} commented on Case ${n}.`,
+};
+
+/**
+ * A decision's parts: the engine's sentence for it, as the inbox words its row ("Rowan Reviewer
+ * chose Approve on Legal review."), under the case, and a button to the Requirement on it.
+ */
+const decisionParts = (c: DecisionNotice, footer: string[]): NoticeParts => ({
+  subject: caseSubject(c.case),
+  lead: [inboxReason("decided", { by: c.byName, outcome: c.outcome, requirement: c.requirement })],
+  heading: headingOf(c.case),
+  facts: [],
+  action: { label: `Open ${c.requirement}`, url: c.link.url },
+  footer,
+});
+
 /**
  * Every sentence of a notice. A notice about a Case has the one subject, its Process and number,
  * so a mail client threads them and no text a person typed reaches a header.
@@ -279,14 +317,11 @@ function noticeParts(c: NoticeContent): NoticeParts {
       footer,
     };
   }
+  if (c.kind === "decided") return decisionParts(c, footer);
   if ("quote" in c) {
     return {
       subject: caseSubject(c.case),
-      lead: [
-        c.kind === "mentioned"
-          ? `${c.byName} mentioned you on Case ${c.case.number}.`
-          : `${c.byName} replied to your comment on Case ${c.case.number}.`,
-      ],
+      lead: [commentLeads[c.kind](c.byName, c.case.number)],
       quote: quoted(c.quote),
       heading: headingOf(c.case),
       facts: [],
