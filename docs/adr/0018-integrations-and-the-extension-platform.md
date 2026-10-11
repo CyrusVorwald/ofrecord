@@ -1,6 +1,6 @@
 # ADR 0018: Integrations and the extension platform
 
-**Status:** Accepted, 2026-10-11. The owner made the decisions below on 2026-10-11; this record writes them down with the mechanisms they need. Amends [ADR 0017](0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md) on one point: a person pressing a button OfRecord drew on a Teams or Slack card acts in their own right, as on the emailed page, on channel `teams` or `slack`; that press is not an assistant act or an MCP act, and ADR 0017's Drafts do not apply to it. Moves Teams from Phase 4 to Phase 2 ([Roadmap](../roadmap.md)). Every other part of ADR 0017 stands.
+**Status:** Accepted, 2026-10-11. The owner made the decisions below on 2026-10-11; this record writes them down with the mechanisms they need. Amends [ADR 0017](0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md) on one point: a person pressing a button OfRecord drew on a Teams or Slack card acts in their own right, as on the emailed page, on channel `teams` or `slack`; that press is not an assistant act or an MCP act, and ADR 0017's Drafts do not apply to it. Moves Teams from Phase 4 to Phase 2, with Slack right after it ([Roadmap](../roadmap.md)). Revised the same day on the owner's review: Slack in Phase 2, and private apps approved by the Organization's own administrator rather than reviewed by OfRecord (section 7). Every other part of ADR 0017 stands.
 
 ## Context
 
@@ -114,7 +114,7 @@ Each release publishes a hash of its tool list, so a client that pins tools can 
 ### 6. Connectors and Evidence sources
 
 - **Power Platform custom connector.** Generated from the OpenAPI document by the build, never written by hand. An agency imports it into its own tenant in GCC, GCC High, or DoD, where Microsoft runs it, connecting as an Installation or as a person's OAuth client. Its triggers are REST Hooks.
-- **Slack** follows Teams through the same port (section 5).
+- **Slack** follows Teams in Phase 2, one more adapter on the same port and core (section 5).
 - **DocuSign** as an Evidence source, a port shaped like ADR 0011's registries: DocuSign's signed "envelope completed" event becomes Evidence, the signed document and its certificate, on channel `docusign`. It never becomes a Decision.
 - **Granola notes as Evidence.** A person chooses a meeting's notes for a Case; they arrive as a Document whose person's notes, AI summary, and transcript stay apart, the summary labelled as written by Granola's AI. Choosing them is that person's act. This is a document source a person uses, not a meeting or call-recording tool, so the MCP endpoint's exclusion of those stands.
 - **Zapier and Make,** generated from the same definition, for SaaS Organizations only, since neither is FedRAMP authorized. No boundary profile lists them.
@@ -126,8 +126,11 @@ When the earlier layers show demand, partners and customers may build apps that 
 - **A manifest** names the app, its publisher, its version, its scopes with their purposes, the places it appears, and each outbound host with a purpose.
 - **Its UI is drawn only through `@ofrecord/ui`**, as Stripe and Shopify render remotely: the app's code runs in a worker or an isolated frame with no access to the page, sends a description of its screen as data, and OfRecord draws it with its own components. The app's code holds no credential; its calls are registry operations made with the viewer's session. Accessibility is then OfRecord's guarantee, not each partner's.
 - **Its logic** runs on the developer's own backend, called with signed requests, in SaaS only; or as WebAssembly functions OfRecord runs, deterministic, with no network and fixed budgets for instructions, memory, input, and output, as Shopify Functions run, in every shape.
-- **Every version is reviewed** before it can be installed: scopes against purposes, declared hosts, bundle size, an accessibility pass, and no model-written text into the record without a person. Reviewed bundles are signed.
-- **A kill list** of versions is checked on a timer in SaaS and shipped with each release for boundaries; a listed version stops at once in every Organization.
+- **A private app is approved by the Organization's own administrator**, as Stripe's and Shopify's custom apps are: each version, with its scopes and their purposes, its Projects, and its outbound hosts shown, and a version that asks for more waits for that approval (section 2). OfRecord does not review it.
+- **OfRecord reviews only apps listed publicly in the directory**, every version, before it can be installed: scopes against purposes, declared hosts, bundle size, an accessibility pass, and no model-written text into the record without a person.
+- **Every bundle is signed**, private or public: by its publisher, and a listed one also by OfRecord after review. An install checks the signatures, and a bundle changed after signing does not install.
+- **A kill list** of versions, private apps' included, is checked on a timer in SaaS and shipped with each release for boundaries; a listed version stops at once in every Organization.
+- **The same limits bind every app, private or public:** UI only through `@ofrecord/ui`, no access to the page, and the App Actor's limits of section 2. An administrator's approval grants scopes; it never lifts these.
 - **Boundary installs import bundles as files**, verified by signature, through the agency's change process, as they import the offline entitlement file. No vendor-hosted service is added.
 
 The first targets are few: a panel on the Case and an action that opens a dialog OfRecord draws. Private apps per Organization come first; WebAssembly functions and a public directory follow.
@@ -142,17 +145,18 @@ The first targets are few: a panel on the Case and an action that opens a dialog
 | 2 | Signed webhooks with 3-day retries, the delivery log, REST Hooks, `external_ref` and the callback on `start-case`, inbound verification | 2 |
 | 3 | MCP as ADR 0017, with named toolsets, the read-only mode, and authorization managed by the identity provider | 2 |
 | 4 | Teams: the chat port and core, the bot with Universal Actions, the commercial and GCC registration, then Azure Government; the tab with Graph notifications for boundary installs | 2, moved from 4 |
-| 5 | The Power Platform custom connector, generated from OpenAPI, with an import guide for GCC, GCC High, and DoD | 2, late |
-| 6 | Slack; DocuSign and Granola notes as Evidence | 3, or sooner when a customer asks |
-| 7 | Zapier and Make, SaaS only | When a SaaS customer asks |
-| 8 | The private app platform; then WebAssembly functions and a public directory | Later |
+| 5 | Slack: one more adapter on the same chat port and core, `slack.com` or `slack-gov.com` by profile | 2, right after Teams |
+| 6 | The Power Platform custom connector, generated from OpenAPI, with an import guide for GCC, GCC High, and DoD | 2, late |
+| 7 | DocuSign and Granola notes as Evidence | 3, or sooner when a customer asks |
+| 8 | Zapier and Make, SaaS only | When a SaaS customer asks |
+| 9 | The private app platform; then WebAssembly functions and a public directory | Later |
 
 ### 9. Decisions left open
 
 Each is open, with what settles it.
 
-- **API versioning.** Three shapes are weighed: a dated version pinned per Organization with responses converted backward (Stripe), the existing rule that a breaking change means `/api/v2` beside `/api/v1`, or a mix. A study is in progress at `~/dev/research/platforms/api-versioning.md`, and a later ADR decides it. How the layers depend on it: layers 1, 2, and 4 do not, since an Installation is an identity, webhook payloads hold only ids and are unversioned, and the chat adapters run inside OfRecord; layer 3 publishes the registry as it stands, so a breaking change reaches MCP clients at once whatever is chosen; layers 5 and 7 are files generated against one version, and a connector an agency imported changes only through its change process, so **the versioning ADR must be accepted before layer 5 ships**; layer 8's manifest names the API version a bundle targets, and bundles imported into boundaries live long, so the support window matters most there.
-- **The WebAssembly runtime and the remote-rendering library**, imported or built, decided when layer 8 is built, under ADR 0007.
+- **API versioning.** Three shapes are weighed: a dated version pinned per Organization with responses converted backward (Stripe), the existing rule that a breaking change means `/api/v2` beside `/api/v1`, or a mix. A study is in progress at `~/dev/research/platforms/api-versioning.md`, and a later ADR decides it. How the layers depend on it: layers 1, 2, 4, 5, and 7 do not, since an Installation is an identity, webhook payloads hold only ids and are unversioned, and the chat adapters and Evidence sources run inside OfRecord; layer 3 publishes the registry as it stands, so a breaking change reaches MCP clients at once whatever is chosen; layers 6 and 8 are files generated against one version, and a connector an agency imported changes only through its change process, so **the versioning ADR must be accepted before layer 6 ships**; layer 9's manifest names the API version a bundle targets, and bundles imported into boundaries live long, so the support window matters most there.
+- **The WebAssembly runtime and the remote-rendering library**, imported or built, decided when layer 9 is built, under ADR 0007.
 - **App platform pricing**: whether apps are a plan feature, and any share of partner revenue, under the rule that a plan never gates the record. Settled by the owner before a public directory.
 - **Power Platform connector certification**, which lets a connector appear in Microsoft's catalogue but takes 10 to 14 days per release, decided when a government customer needs it.
 

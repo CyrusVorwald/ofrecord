@@ -6,8 +6,8 @@ Choices not covered by a specification or ADR, with reasons. Newest first.
   - An App may never change access or the Organization's settings, and any other 2b operation acts only when the installing administrator ticked it by name; where a person's call would be drafted, an App's is refused, since a Draft needs a person to send it.
   - An App granted `create-webhook` subscribes without a Draft, so automation tools' REST Hooks work; a person's OAuth or MCP client asking for a webhook is still drafted.
   - A chat identity connected through OfRecord's sign-in counts as an emailed link: it decides where a link may, and where sign-in is asked the card links out. Only the same Entra tenant counts as signed in.
-  - Slack, DocuSign, and Granola notes are placed in Phase 3, sooner when a customer asks.
-  - Every version of a private app is reviewed by OfRecord before it installs, as for a listed one, since the owner asked for review of every version.
+  - DocuSign and Granola notes are placed in Phase 3, sooner when a customer asks.
+- **ADR 0018 revised on the owner's review, 2026-10-11.** Slack moves to Phase 2, right after Teams, since it shares the chat core and is one more adapter. Private apps are approved per version by the Organization's own administrator, as Stripe's and Shopify's custom apps are; OfRecord reviews only apps listed publicly in the directory. The kill list, signing, UI only through `@ofrecord/ui`, and the App Actor's limits bind every app, private or public.
 
 - **EP2, the participant's page and the Members' side** ([External Participants plan](docs/external-participants-plan.md)). EP2's own choices:
   - A Condition's ask reads "Kettle Basin Community Action Agency asks Ferncliff Housing Alliance to meet this condition: Send the signed audit.": the heading carries the Condition's text as its decider typed it, a name kept as authored, and the Condition's hint, written to its decider, is not shown.

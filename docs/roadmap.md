@@ -36,6 +36,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Apps (ADR 0018): an Installation per Organization with its App Actor on channel `app:<slug>`, scopes as registry permissions with a purpose each, re-approval when they grow, never a review or approval, a submission or acknowledgement only where a Process names it; uninstalling cancels pending work visibly.
 - Public REST with OpenAPI; first MCP release with safety tiers 1 to 4; API tokens intersected with the owner's live grants. With it, the draft rules of ADR 0017: tier 2 split, Drafts and their page, the channel on every write, the permission rule layers and modes, outside text labelled in tool results. With it too, ADR 0018's named toolsets, the read-only mode, and authorization managed by the identity provider.
 - Teams approvals, moved from Phase 4 (ADR 0018): OfRecord's chat port and core (the approval card from the emailed page's content, a chat identity connected once or the same Entra tenant, clicks as retry-safe jobs, `decide` under the Case lock, every copy rewritten, "Recording your decision…" until confirmed); the bot with Universal Actions, commercial and GCC first, then Azure Government; boundary installs get a Teams tab and Graph notifications and no Approve button.
+- Slack approvals, right after Teams (ADR 0018): one more adapter on the same chat port and core, `slack.com` or `slack-gov.com` by profile; SaaS ships one Marketplace app, and agency Slack work waits on Slack's or counsel's reading of the Marketplace terms for single-tenant installs.
 - Power Platform custom connector generated from OpenAPI, for GCC, GCC High, and DoD tenants, once the API versioning ADR is accepted (ADR 0018).
 - Microsoft Graph document source adapter; Drive and Box by demand.
 - Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`; per Process, what the product saved, from the history: time from open to Decision, deadlines met, and time to export an Audit package.
@@ -44,7 +45,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 
 ## Phase 3: automation and AI
 
-- Slack approvals through the same chat port as Teams, `slack.com` or `slack-gov.com` by profile, after Slack's or counsel's reading of the Marketplace terms for single-tenant installs; DocuSign and Granola notes as Evidence sources (ADR 0018). Sooner when a customer asks.
+- DocuSign and Granola notes as Evidence sources (ADR 0018). Sooner when a customer asks.
 - Automations: triggers (Requirement opened or overdue, Evidence added, fact changed, schedule, inbound email, webhook), conditions, actions (notify, assign, set fact, add Evidence, request Evidence, call webhook, start Case, decide a submission or acknowledgement only).
 - Agents: goal, bounded tools, Policies to cite, budget; output lands as Evidence at a review a human decides; never a review or approval Decision. Runs retained with the Case, prompts and outputs verbatim. Checks on what is submitted are not Agents and ship earlier, in the assisted submission slice.
 - Model: text completion joins the typed decisions the assisted submission slice ships; adapters run in the API process, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint. A gateway service is weighed when a second consumer arrives or a profile requires one egress point, and holds no task logic (ADR 0009).
@@ -67,7 +68,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 
 - A vendor-hosted government SaaS shape at FedRAMP High on Assured Workloads, through a sponsoring agency and, where it shortens the path, an already-authorized hosting platform.
 - Zapier and Make apps from the same generated definition as the Power Platform connector, SaaS only, when a SaaS customer asks (ADR 0018).
-- The private app platform (ADR 0018): signed declarative bundles whose UI is drawn only through `@ofrecord/ui`, logic on the developer's backend (SaaS) or as WebAssembly functions OfRecord runs, every version reviewed, a kill list, boundary installs importing bundles as files; first for connectors and state-specific templates. Then WebAssembly functions in every shape and a public directory. Never plugins with access to the page.
+- The private app platform (ADR 0018): signed declarative bundles whose UI is drawn only through `@ofrecord/ui`, logic on the developer's backend (SaaS) or as WebAssembly functions OfRecord runs, approved per version by the Organization's own administrator, reviewed by OfRecord only when listed publicly, every bundle signed, a kill list over every app, boundary installs importing bundles as files; first for connectors and state-specific templates. Then WebAssembly functions in every shape and a public directory. Never plugins with access to the page.
 
 ## Integrations in build order (ADR 0018)
 
@@ -75,7 +76,8 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 2. Signed webhooks with three-day retries, REST Hooks, and `external_ref` on `start-case` (Phase 2).
 3. MCP as ADR 0017, with named toolsets, a read-only mode, and authorization managed by the identity provider (Phase 2).
 4. Teams (Phase 2, moved from Phase 4).
-5. The Power Platform custom connector generated from OpenAPI (Phase 2, late).
-6. Slack, DocuSign, and Granola notes as Evidence (Phase 3, or sooner on demand).
-7. Zapier and Make, SaaS only (on demand).
-8. The private app platform; then WebAssembly functions and a public directory (Later).
+5. Slack (Phase 2, right after Teams).
+6. The Power Platform custom connector generated from OpenAPI (Phase 2, late).
+7. DocuSign and Granola notes as Evidence (Phase 3, or sooner on demand).
+8. Zapier and Make, SaaS only (on demand).
+9. The private app platform; then WebAssembly functions and a public directory (Later).
