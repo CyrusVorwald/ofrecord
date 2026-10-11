@@ -68,6 +68,8 @@ export async function issueMagicLink(
     projectId: string;
     publicUrl: string;
     notificationId?: string;
+    /** Why a link no notice carries was minted. */
+    reason?: string;
   },
 ): Promise<IssuedLink> {
   const id = uuidv7();
@@ -87,9 +89,54 @@ export async function issueMagicLink(
       assignment_id: input.assignmentId,
       recipient_actor_id: input.actorId,
       ...(input.notificationId ? { notification_id: input.notificationId } : {}),
+      ...(input.reason ? { reason: input.reason } : {}),
     },
   });
   return { id, secret, url: `${new URL(input.publicUrl).origin}/email/${secret}`, expiresAt };
+}
+
+/**
+ * The secret of a link for an External Participant's open Assignment on a Requirement, minted by
+ * the Organization's System, sent nowhere, and audited with the seed as its reason. It exists for
+ * the demo seed, which acts as each participant through what their page calls while it holds their
+ * notices until the end, and asks once per Requirement. Undefined where their notice would not go:
+ * no open Assignment of theirs, a Member, a disabled participant, or links turned off (2).
+ */
+export async function linkForOpenAssignment(
+  db: Db,
+  now: Date,
+  options: { publicUrl: string; defaults: Pick<ServiceDefaults, "external_participant_links"> },
+  input: { organizationId: string; actorId: string; caseId: string; requirementId: string },
+): Promise<string | undefined> {
+  const { organizationId } = input;
+  const system = await withSession(db, { organizationId }, (tx) =>
+    systemActorOf(tx, organizationId),
+  );
+  if (!system) return undefined;
+  return withSession(db, { organizationId, actorId: system.id }, async (tx) => {
+    const links = options.defaults.external_participant_links;
+    if ((await recipientOf(tx, input.actorId, links))?.kind !== "external_participant")
+      return undefined;
+    const open = await one<{ id: string; project_id: string }>(
+      tx,
+      sql`SELECT a.id, a.project_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+           WHERE a.case_id = ${input.caseId} AND cr.requirement_id = ${input.requirementId}
+             AND a.assignee_actor_id = ${input.actorId} AND a.status = 'open'`,
+    );
+    if (!open) return undefined;
+    const issued = await issueMagicLink(
+      tx,
+      { organizationId, actorId: system.id, now },
+      {
+        actorId: input.actorId,
+        assignmentId: open.id,
+        projectId: open.project_id,
+        publicUrl: options.publicUrl,
+        reason: "demo seed",
+      },
+    );
+    return issued.secret;
+  });
 }
 
 /** A link that opens: its bound session and everything the page and the decision need. */

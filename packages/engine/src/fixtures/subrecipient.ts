@@ -5,14 +5,14 @@ import type { Actor, CaseState, Fact, Names, PolicyVersion, References } from ".
 /**
  * The service's Subaward monitoring and Single audit follow-up definitions without their Checks
  * (docs/subrecipient-monitoring-plan.md), with what a Project that enabled both resolves; a service
- * test holds them equal to the templates. The four people are the demo's: Rowan Reviewer the grants
- * manager, Ada Approver the finance director, Riley Requester the subrecipient liaison, and Avery
- * Admin the program officer.
+ * test holds them equal to the templates. The people are the demo's: Rowan Reviewer the grants
+ * manager, Ada Approver the finance director, Avery Admin the program officer, and Dana Reyes,
+ * invited for Ferncliff Housing Alliance, the subrecipient each Case names unless it says otherwise.
  */
-/** Corrective action the Subrecipient liaison provides and `verifier` confirms, holding the end of the case. */
+/** Corrective action the subrecipient's people provide and `verifier` confirms, holding the end of the case. */
 const corrective = (text: string, verifier: string): ConditionSpec => ({
   text,
-  owner: { role: "Subrecipient liaison" },
+  owner: { partyAttribute: "party" },
   requires: { evidence: { min: 1 } },
   verifier: { role: verifier },
   blocks: { closure: true },
@@ -28,17 +28,36 @@ const monitored: Outcome[] = [
     ),
   },
 ];
-const reports = (n: number): Requirement => ({
-  id: `q${n}-reports`,
-  name: `Quarter ${n} reports`,
+const review = (of: string, name: string, cites: string[]): Requirement => ({
+  id: `${of}-review`,
+  name,
   kind: "review",
+  dependsOn: [`${of}-reports`],
   satisfiedBy: { any: true },
   assignment: { role: "Grants manager" },
-  requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
-  cites: ["cfr-200-328", "cfr-200-329", "cfr-200-332-e", "subrecipient-monitoring-procedures"],
-  deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
-  outcomes: [{ name: "Accept", effect: "satisfies" }],
+  cites,
+  outcomes: [
+    { name: "Accept", effect: "satisfies" },
+    { name: "Return", effect: "returns", returns: [`${of}-reports`] },
+  ],
 });
+const quarter = (n: number): Requirement[] => [
+  {
+    id: `q${n}-reports`,
+    name: `Quarter ${n} reports`,
+    kind: "submission",
+    description: "Add the quarter's financial report and performance report, then submit.",
+    satisfiedBy: { any: true },
+    assignment: { partyAttribute: "party" },
+    requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
+    cites: ["cfr-200-328", "cfr-200-329", "subrecipient-monitoring-procedures"],
+    deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
+    escalation: { afterHours: 336, to: { role: "Grants manager" } },
+    outcomes: [{ name: "Submit", effect: "satisfies" }],
+  },
+  review(`q${n}`, `Quarter ${n} review`, ["cfr-200-332-e", "subrecipient-monitoring-procedures"]),
+];
+const quarterIds = [1, 2, 3, 4].flatMap((n) => [`q${n}-reports`, `q${n}-review`]);
 
 export const subawardMonitoring: ProcessDefinition = {
   schemaVersion: 2,
@@ -110,7 +129,7 @@ export const subawardMonitoring: ProcessDefinition = {
         { name: "Reject", effect: "rejects" },
       ],
     },
-    ...[1, 2, 3, 4].map(reports),
+    ...[1, 2, 3, 4].flatMap(quarter),
     {
       id: "desk-review",
       name: "Desk review",
@@ -139,13 +158,21 @@ export const subawardMonitoring: ProcessDefinition = {
     {
       id: "final-reports",
       name: "Final reports",
-      kind: "review",
+      kind: "submission",
+      description: "Add the final financial report and performance report, then submit.",
       satisfiedBy: { any: true },
-      assignment: { role: "Grants manager" },
-      cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329"],
+      assignment: { partyAttribute: "party" },
+      requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
+      cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329", "subrecipient-monitoring-procedures"],
       deadlineFrom: { fact: "period_of_performance_end", days: 90 },
-      outcomes: [{ name: "Accept", effect: "satisfies" }],
+      escalation: { afterHours: 336, to: { role: "Grants manager" } },
+      outcomes: [{ name: "Submit", effect: "satisfies" }],
     },
+    review("final", "Final review", [
+      "cfr-200-344",
+      "cfr-200-332-e",
+      "subrecipient-monitoring-procedures",
+    ]),
     {
       id: "records-considered",
       name: "Records adjustment considered",
@@ -158,13 +185,13 @@ export const subawardMonitoring: ProcessDefinition = {
       id: "closeout",
       name: "Closeout",
       kind: "approval",
-      dependsOn: ["final-reports", "records-considered"],
+      dependsOn: ["final-review", "records-considered"],
       satisfiedBy: { any: true },
       assignment: { role: "Finance director" },
       cites: ["cfr-200-344"],
       outcomes: [
         { name: "Approve", effect: "satisfies" },
-        { name: "Return", effect: "returns", returns: ["final-reports"] },
+        { name: "Return", effect: "returns", returns: ["final-review"] },
       ],
     },
     {
@@ -226,21 +253,14 @@ export const subawardMonitoring: ProcessDefinition = {
     {
       id: "monitoring",
       name: "Monitoring",
-      requirements: [
-        "q1-reports",
-        "q2-reports",
-        "q3-reports",
-        "q4-reports",
-        "desk-review",
-        "site-visit",
-      ],
+      requirements: [...quarterIds, "desk-review", "site-visit"],
       entersWhen: "awarded",
       completesAt: "monitored",
     },
     {
       id: "closeout",
       name: "Closeout",
-      requirements: ["final-reports", "records-considered", "closeout"],
+      requirements: ["final-reports", "final-review", "records-considered", "closeout"],
       entersWhen: "monitored",
       completesAt: "closed-out",
     },
@@ -254,19 +274,12 @@ export const subawardMonitoring: ProcessDefinition = {
     {
       id: "monitored",
       name: "Monitored",
-      requires: [
-        "q1-reports",
-        "q2-reports",
-        "q3-reports",
-        "q4-reports",
-        "desk-review",
-        "site-visit",
-      ],
+      requires: [...quarterIds, "desk-review", "site-visit"],
     },
     {
       id: "closed-out",
       name: "Closed out",
-      requires: ["final-reports", "records-considered", "closeout"],
+      requires: ["final-reports", "final-review", "records-considered", "closeout"],
       final: "approved",
     },
   ],
@@ -542,7 +555,7 @@ export const singleAuditFollowUp: ProcessDefinition = {
 };
 
 export const subrecipientReferences: References = {
-  roles: ["Subrecipient liaison", "Grants manager", "Program officer", "Finance director"],
+  roles: ["Grants manager", "Program officer", "Finance director"],
   forms: ["subaward", "audit-year"],
   policies: [
     { slug: "cfr-180-300", name: "2 CFR 180.300" },
@@ -570,7 +583,7 @@ export const subrecipientReferences: References = {
     { slug: "cfr-200-521", name: "2 CFR 200.521" },
   ],
   attributes: [
-    { slug: "party", name: "Subrecipient", type: "record_reference" },
+    { slug: "party", name: "Subrecipient", type: "record_reference", party: true },
     { slug: "uei", name: "Unique entity identifier", type: "text" },
     { slug: "fain", name: "FAIN", type: "text" },
     { slug: "federal_award_date", name: "Federal award date", type: "date" },
@@ -629,7 +642,7 @@ export const people = {
   rowan: { id: "rowan", kind: "member", permissions: contributor },
   ada: { id: "ada", kind: "member", permissions: contributor },
   avery: { id: "avery", kind: "member", permissions: contributor },
-  riley: { id: "riley", kind: "member", permissions: contributor },
+  dana: { id: "dana", kind: "external_participant", permissions: ["project.assignments.complete"] },
   system: { id: "system", kind: "system", permissions: [] },
 } satisfies Record<string, Actor>;
 
@@ -638,15 +651,16 @@ const holders: Record<string, string[]> = {
   "Grants manager": ["rowan"],
   "Finance director": ["ada"],
   "Program officer": ["avery"],
-  "Subrecipient liaison": ["riley"],
 };
+/** Who is invited for each Party: Dana Reyes for Ferncliff Housing Alliance, no one for Marrow Hill. */
+const invited: Record<string, string[]> = { ferncliff: ["dana"], marrow: [] };
 
 const names: Names = {
   actors: {
     rowan: "Rowan Reviewer",
     ada: "Ada Approver",
     avery: "Avery Admin",
-    riley: "Riley Requester",
+    dana: "Dana Reyes of Ferncliff Housing Alliance",
     system: "System",
   },
   attributes: Object.fromEntries(subrecipientReferences.attributes.map((a) => [a.slug, a.name])),
@@ -655,6 +669,7 @@ const names: Names = {
   ),
   documents: {},
   forms: {},
+  parties: { ferncliff: "Ferncliff Housing Alliance", marrow: "Marrow Hill Senior Services" },
 };
 
 const policies: PolicyVersion[] = subrecipientReferences.policies.map(({ slug, name }) => ({
@@ -665,20 +680,26 @@ const policies: PolicyVersion[] = subrecipientReferences.policies.map(({ slug, n
   effectiveFrom: new Date("2024-10-01T00:00:00Z"),
 }));
 
-/** Each Role's holders, as the service resolves a policy naming it. */
-const roleOf = (policy: Requirement["assignment"]) =>
-  "role" in policy ? (holders[policy.role] ?? []) : [];
+/** Each Role's holders, and the people invited for the Party a fact names, as the service resolves a policy. */
+const peopleOf = (policy: Requirement["assignment"], facts: CaseState["facts"]) => {
+  if ("role" in policy) return holders[policy.role] ?? [];
+  const party = "partyAttribute" in policy ? facts[policy.partyAttribute] : null;
+  return typeof party === "string" ? (invited[party] ?? []) : [];
+};
 
 /**
- * A Case of `definition` with `facts`, its Requirements opened by the first command: each Requirement and each Condition one may
- * set eligible to its Role's holders, each discretionary one plannable by its Roles' holders, and
- * each escalation's people named.
+ * A Case of `definition` with `given` facts, naming Ferncliff Housing Alliance unless they name
+ * another Party, its Requirements opened by the first command: each Requirement and each Condition
+ * one may set eligible to its Role's holders or its Party's people, each discretionary one plannable
+ * by its Roles' holders, and each escalation's people named.
  */
 export function subrecipientCase(
   definition: ProcessDefinition,
-  facts: CaseState["facts"],
+  given: CaseState["facts"],
   patch: Partial<CaseState> = {},
 ): CaseState {
+  const facts = { party: "ferncliff", ...given };
+  const roleOf = (policy: Requirement["assignment"]) => peopleOf(policy, facts);
   const eligibility: Record<string, string[]> = {};
   for (const r of definition.requirements) {
     eligibility[r.id] = roleOf(r.assignment);

@@ -181,7 +181,6 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
       next: `${org} looks at it next. If it needs more, you will get a new email.`,
       addedYou: `Avery Admin at ${org} added you for Ferncliff Housing Alliance.`,
       noteHelp: `Anything ${org} should know.`,
-      decisions: [],
       upload: { allowed: true },
     });
     expect(view).not.toHaveProperty("ready");
@@ -246,7 +245,6 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
       ["quote.txt", undefined],
       ["quote.txt", undefined],
     ]);
-    expect(returned.decisions).toEqual([expect.stringMatching(/^You chose Submit on /)]);
     // The type the Return asks for again is needed until a newer file of it is here, and chosen.
     expect(returned.needed.map((t) => [t.slug, t.missing])).toEqual([
       ["financial-report", false],

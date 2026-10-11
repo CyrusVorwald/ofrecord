@@ -44,27 +44,37 @@ export function noticeLead(
 /**
  * What a notice to an External Participant says (2; docs/api-surface.md, Notices), naming only the
  * Organization, their Party, and what is asked of them, never a Member or another Requirement: the
- * subject, "Kettle Basin Community Action Agency asks for Quarter 2 reports", the lead by kind, the
- * introduction their first notice carries, and where replies go.
+ * subject, "Kettle Basin Community Action Agency asks for Quarter 2 reports", or for a Condition
+ * "... asks you to meet a condition", whose text only its page shows; the lead by kind and the
+ * button, each naming a Condition "the condition"; the introduction their first notice carries;
+ * and where replies go.
  */
 export const participantNotice = {
-  subject: (organization: string, requirement: string): string =>
-    `${organization} asks for ${requirement}`,
+  subject: (organization: string, requirement: string, condition = false): string =>
+    condition
+      ? `${organization} asks you to meet a condition`
+      : `${organization} asks for ${requirement}`,
   lead(
     kind: AssignmentNoticeKind,
-    input: { organization: string; party: string | null; requirement: string },
+    input: { organization: string; party: string | null; requirement: string; condition?: boolean },
   ): string {
-    const { organization, requirement } = input;
-    const asks = `${organization} asks ${input.party ?? "you"} for ${requirement}.`;
+    const { organization } = input;
+    const what = input.condition ? "the condition" : input.requirement;
+    const asks = input.condition
+      ? `${organization} asks you to meet a condition.`
+      : `${organization} asks ${input.party ?? "you"} for ${what}.`;
     const leads: Record<AssignmentNoticeKind, string> = {
       assigned: asks,
       reassigned: asks,
-      returned: `${organization} sent ${requirement} back and asks for more.`,
-      overdue: `${requirement} for ${organization} is overdue.`,
-      resent: `Here is a new link for ${requirement}.`,
+      returned: `${organization} sent ${what} back and asks for more.`,
+      overdue: `${input.condition ? "The condition" : what} for ${organization} is overdue.`,
+      resent: `Here is a new link for ${what}.`,
     };
     return leads[kind];
   },
+  /** "Open Quarter 2 reports", or "Open the condition". */
+  action: (requirement: string, condition = false): string =>
+    `Open ${condition ? "the condition" : requirement}`,
   introduction: (inviter: string | null, organization: string, party: string | null): string[] => [
     `${inviter ? `${inviter} at ${organization}` : organization} added you as a contact${party ? ` for ${party}` : ""}.`,
     "You never sign in: each email brings a link to what is asked of you.",

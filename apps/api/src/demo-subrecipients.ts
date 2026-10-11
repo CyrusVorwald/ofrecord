@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { formatDate } from "@ofrecord/engine";
 import {
+  asParticipant,
   DAY,
   type Demo,
   drain,
@@ -17,8 +18,10 @@ import {
  * The subrecipient monitoring demo (docs/subrecipient-monitoring-plan.md, The sample package and
  * the demo seed): a Subrecipient monitoring Project with both templates, Kettle Basin Community
  * Action Agency's four subrecipients as Party Records, the UEI each one's external id, and their
- * subawards and audit years written through the service as the four users, from
- * dev/demo-subrecipients.json and the documents in dev/documents/subrecipient. Every day is counted
+ * subawards and audit years written through the service as three of the users and, for each
+ * subrecipient, the External Participant Avery Admin invites for it, acting from their emailed page
+ * (`asParticipant`), from dev/demo-subrecipients.json and the documents in
+ * dev/documents/subrecipient. Every day is counted
  * from the run's now, so each case's state holds whenever the demo runs; a document's `{{name}}`
  * is that day, the subrecipient's name or UEI, `audit_year` and `prior_audit_year` from its fiscal
  * year end, or `dated`, the day it was uploaded. A second run finds the Project's cases and stops.
@@ -39,16 +42,20 @@ interface When {
   days?: number;
 }
 
-type Step = { at: When; as: Person } & (
-  | { decide: string; outcome: string; rationale?: string; condition?: string }
+/** A step's act, by a person, or by the subrecipient's participant from their emailed page. */
+type Step = { at: When; as: Person | "participant" } & (
+  | { decide: string; outcome: string; rationale?: string; condition?: string; asks?: unknown[] }
   | { add: string; reason: string }
   | { set: Record<string, unknown> }
   | { upload: string; type: string; name: string; to: string; vars?: Record<string, string> }
+  | { disable: true }
 );
 
 interface Subrecipient {
   name: string;
   uei: string;
+  /** The person at it Avery Admin invites, on an `example` address. */
+  participant: { name: string; email: string };
   /** The days its facts and documents name. */
   dates: Record<string, When>;
   /** What the FAC answers for its UEI, in the audit filings port's shape, with `{{name}}` days. */
@@ -59,7 +66,7 @@ interface Subrecipient {
 const dev = resolve(import.meta.dirname, "../../../dev");
 const seed = JSON.parse(readFileSync(resolve(dev, "demo-subrecipients.json"), "utf8")) as {
   project: { name: string; slug: string };
-  roles: Record<Person, string>;
+  roles: Partial<Record<Person, string>>;
   /** Each process's intake values every case shares. */
   intake: Record<string, Record<string, unknown>>;
   /** The routine documents, by key, uploaded as `text:<key>`. */
@@ -132,26 +139,59 @@ export const renderAuditFilings = (now: Date) =>
 interface Seeding extends InProject {
   now: Date;
   processes: Record<string, string>;
+  /** Each participant's page by Case and Requirement, its one link serving the files and the decision. */
+  pages: Map<string, ReturnType<typeof asParticipant>>;
 }
 
-/** A document as `step.as` uploads it, from a file of the sample package or a routine text. */
-async function upload(d: Seeding, step: Extract<Step, { upload: string }>, t: Tokens, at: Date) {
+/** A document's name and text, from a file of the sample package or a routine text. */
+function documentOf(step: Extract<Step, { upload: string }>, t: Tokens, at: Date) {
   const text = step.upload.startsWith("text:")
     ? (seed.texts[step.upload.slice(5)] ?? "")
     : readFileSync(resolve(dev, "documents/subrecipient", step.upload), "utf8");
-  const filled = fill(text, { ...t, ...step.vars, dated: at }, formatDate);
-  const name = fill(step.name, t, formatDate);
-  return (await uploadDocument(d, step.type, name, filled, step.as)).versionId;
+  return {
+    name: fill(step.name, t, formatDate),
+    text: fill(text, { ...t, ...step.vars, dated: at }, formatDate),
+  };
+}
+
+/**
+ * The subrecipient's participant adds a file or decides from their page, on channel `email`, its one
+ * link toward a Requirement serving the files and then the decision, which uses it.
+ */
+async function participantAct(
+  d: Seeding,
+  caseId: string,
+  participant: string,
+  step: Step,
+  t: Tokens,
+  at: Date,
+) {
+  if (!("decide" in step || "upload" in step))
+    throw new Error("A participant only adds files and decides.");
+  const requirement = "decide" in step ? step.decide : step.to;
+  const key = `${caseId} ${requirement}`;
+  const page = d.pages.get(key) ?? asParticipant(d, participant, caseId, requirement);
+  d.pages.set(key, page);
+  if ("upload" in step) {
+    const { name, text } = documentOf(step, t, at);
+    return (await page).add(step.type, name, text);
+  }
+  d.pages.delete(key);
+  return (await page).decide(step.outcome);
 }
 
 async function act(
   d: Seeding,
   c: { id: string; record_id: string },
+  participant: string,
   step: Step,
   t: Tokens,
   at: Date,
 ) {
   const on = { project_id: d.projectId, case_id: c.id };
+  if (step.as === "participant") return participantAct(d, c.id, participant, step, t, at);
+  if ("disable" in step)
+    return run(d, step.as, "disable-external-participant", { actor_id: participant });
   if ("decide" in step)
     return run(d, step.as, "decide", {
       ...on,
@@ -159,6 +199,7 @@ async function act(
       outcome: step.outcome,
       ...(step.rationale ? { rationale: step.rationale } : {}),
       ...(step.condition ? { condition_text: fill(step.condition, t, formatDate) } : {}),
+      ...(step.asks ? { asks: step.asks } : {}),
     });
   if ("add" in step)
     return run(d, step.as, "add-requirement", {
@@ -171,26 +212,32 @@ async function act(
       record_id: c.record_id,
       values: valuesOf(step.set, t),
     });
+  const { name, text } = documentOf(step, t, at);
   return run(d, step.as, "add-evidence", {
     ...on,
     kind: "document",
-    document_version_id: await upload(d, step, t, at),
+    document_version_id: (await uploadDocument(d, step.type, name, text, step.as)).versionId,
     requirement_id: step.to,
   });
 }
 
 /**
- * One case of a subrecipient, started by the grants manager naming its Party, then each act at its
- * time, after the deadlines due by then have fired.
+ * One case of a subrecipient, started by the grants manager naming its Party Record, then each act
+ * at its time, after the deadlines due by then have fired; `participant` is the Actor invited for it.
  */
-async function seedCase(d: Seeding, party: string, c: Subrecipient["cases"][number], t: Tokens) {
+async function seedCase(
+  d: Seeding,
+  party: { id: string; participant: string },
+  c: Subrecipient["cases"][number],
+  t: Tokens,
+) {
   d.clock.set(instant(d.now, c.at, 0));
   const started = await run(d, "reviewer", "start-case", {
     project_id: d.projectId,
     process_id: d.processes[c.process],
     intake_values: {
       ...valuesOf({ ...seed.intake[c.process], ...c.values }, t),
-      party: { record_id: party },
+      party: { record_id: party.id },
     },
   });
   const made = started.case as { id: string; record_id: string };
@@ -199,7 +246,7 @@ async function seedCase(d: Seeding, party: string, c: Subrecipient["cases"][numb
     const at = instant(d.now, step.at, n + 1);
     d.clock.set(at);
     await drain(d);
-    await act(d, made, step, t, at);
+    await act(d, made, party.participant, step, t, at);
     await drain(d);
   }
 }
@@ -208,7 +255,10 @@ const items = async (d: Demo, operation: string, input: Record<string, unknown>)
   (await run(d, "admin", operation, { ...input, limit: 200 })).items as Record<string, string>[];
 
 /** The Project, found or created, with both templates enabled and the users' Roles granted. */
-async function project(d: Demo, found: string | undefined): Promise<Omit<Seeding, "now">> {
+async function project(
+  d: Demo,
+  found: string | undefined,
+): Promise<Omit<Seeding, "now" | "pages">> {
   const projectId = found ?? ((await run(d, "admin", "create-project", seed.project)).id as string);
   const processes: Record<string, string> = {};
   for (const template of ["subaward-monitoring", "single-audit-follow-up"]) {
@@ -219,19 +269,27 @@ async function project(d: Demo, found: string | undefined): Promise<Omit<Seeding
   return { ...d, projectId, processes };
 }
 
-/** Each subrecipient's Party Record; its external id is its UEI. */
+/**
+ * Each subrecipient's Party Record, its external id its UEI, with the person at it Avery Admin
+ * invites on its page, whose first notice names Avery as who added them.
+ */
 async function parties(d: InProject) {
   const object = (await items(d, "list-objects", { project_id: d.projectId })).find(
     (o) => o.slug === "party",
   );
-  const ids: string[] = [];
+  const made: { id: string; participant: string }[] = [];
   for (const s of seed.subrecipients) {
     const values = { name: s.name, kind: { option_id: "organization" }, external_id: s.uei };
-    ids.push(
-      (await run(d, "admin", "create-record", { object_id: object?.id, values })).id as string,
-    );
+    const id = (await run(d, "admin", "create-record", { object_id: object?.id, values }))
+      .id as string;
+    const invited = await run(d, "admin", "invite-external-participant", {
+      record_id: id,
+      email: s.participant.email,
+      display_name: s.participant.name,
+    });
+    made.push({ id, participant: invited.actor_id as string });
   }
-  return ids;
+  return made;
 }
 
 /**
@@ -245,13 +303,13 @@ export async function seedSubrecipients(demo: Demo, now: Date) {
   if (found && (await items(demo, "list-cases", { project_id: found.id })).length > 0) return 0;
   const starts = seed.subrecipients.flatMap((s) => s.cases.map((c) => dayOf(now, c.at).getTime()));
   demo.clock.set(new Date(Math.min(...starts) - DAY));
-  const d: Seeding = { ...(await project(demo, found?.id)), now };
-  const ids = await parties(d);
+  const d: Seeding = { ...(await project(demo, found?.id)), now, pages: new Map() };
+  const invitedFor = await parties(d);
   let made = 0;
   for (const [n, s] of seed.subrecipients.entries()) {
     const t = tokensOf(s, d.now);
     for (const c of s.cases) {
-      await seedCase(d, ids[n] as string, c, t);
+      await seedCase(d, invitedFor[n] as { id: string; participant: string }, c, t);
       made += 1;
     }
   }

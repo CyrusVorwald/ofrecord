@@ -8,9 +8,16 @@ import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
-import { emailFile, type PartyFixture, partyFixture, REPORTS } from "../testing/participants.ts";
+import {
+  emailFile,
+  type PartyFixture,
+  partyFixture,
+  REPORTS,
+  REVIEW,
+} from "../testing/participants.ts";
 import {
   checkMagicLink,
+  linkForOpenAssignment,
   type ResolvedLink,
   recordLinkRejection,
   resolveMagicLink,
@@ -585,6 +592,43 @@ describe.skipIf(!hasDatabase())("an External Participant's link", () => {
     expect(isServiceError(second, "conflict")).toBe(true);
     expect(await rejections(dana.actor_id)).toEqual([
       { detail: { reason: "used" }, created_by_actor_id: dana.actor_id, actor_id: dana.actor_id },
+    ]);
+  });
+
+  it("is minted for the demo seed only toward a participant's open Assignment, never a Member's or where links are off", async () => {
+    const c = await f.start(f.ferncliff);
+    const mint = (actorId: string, requirementId: string, links = true) =>
+      linkForOpenAssignment(
+        h.db,
+        h.clock.now(),
+        { publicUrl: h.deps.publicUrl, defaults: { external_participant_links: links } },
+        { organizationId: h.organization.organizationId, actorId, caseId: c.id, requirementId },
+      );
+    expect(await mint(dana.actor_id, REPORTS, false)).toBeUndefined();
+    const opened = await h.service.resolveMagicLink((await mint(dana.actor_id, REPORTS)) ?? "");
+    if (!opened.ok) throw new Error(`The link did not open: ${opened.reason}`);
+    for (const type of ["financial-report", "performance-report"])
+      await h.service.emailAddEvidence(opened.link, {
+        file: emailFile(type),
+        documentTypeSlug: type,
+      });
+    await decideBy(h, opened.link, "Submit");
+    // The review, reassigned to the grants manager by name, asks a Member, whom a notice reaches instead.
+    await h.run("reassign", "admin", {
+      project_id: f.projectId,
+      case_id: c.id,
+      requirement_id: REVIEW,
+      assignee_actor_ids: [h.people.reviewer.id],
+    });
+    expect(await mint(h.people.reviewer.id, REVIEW)).toBeUndefined();
+    const issued = await h.sql("system", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'magic_link.issued' AND subject_id = ${opened.link.id}`,
+      ),
+    );
+    expect(issued.map((e) => e.detail)).toEqual([
+      expect.objectContaining({ recipient_actor_id: dana.actor_id, reason: "demo seed" }),
     ]);
   });
 

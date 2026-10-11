@@ -12,14 +12,11 @@ import texts from "./subrecipient-policies.json" with { type: "json" };
  */
 
 /**
- * Every Role is a Contributor. The Subrecipient liaison reads every Case, not only those it
- * started, since it owns the Conditions on Cases the grants manager starts, and a pool asks only
- * those who can read the Case. A `plannableBy` Role needs only to be held (engine `mayPlan`,
- * evaluate/actions.ts:24-26), and a Condition's verifier decides its acknowledgement as any
- * eligible person with `project.assignments.complete` does (`decideRefusal`, actions.ts:83-94).
+ * Every Role is a Contributor. A `plannableBy` Role needs only to be held (engine `mayPlan`), and a
+ * Condition's verifier decides its acknowledgement as any eligible person with
+ * `project.assignments.complete` does. The subrecipient holds no Role: its invited people act by link.
  */
 const roles = {
-  "Subrecipient liaison": builtinRoles.Contributor,
   "Grants manager": builtinRoles.Contributor,
   "Program officer": builtinRoles.Contributor,
   "Finance director": builtinRoles.Contributor,
@@ -71,12 +68,14 @@ export const any = { any: true } as const;
 export const accept: Outcome[] = [{ name: "Accept", effect: "satisfies" }];
 export const grantsManager = { role: "Grants manager" };
 export const financeDirector = { role: "Finance director" };
+/** The people invited for the Party the Subrecipient Attribute names (docs/external-participants-plan.md). */
+export const subrecipientPeople = { partyAttribute: "party" };
 export const ids = (list: { id: string }[]) => list.map((r) => r.id);
 
-/** Corrective action the Subrecipient liaison provides and `verifier` confirms, holding the end of the case. */
+/** Corrective action the subrecipient's people provide and `verifier` confirms, holding the end of the case. */
 export const correctiveAction = (text: string, verifier: string): ConditionSpec => ({
   text,
-  owner: { role: "Subrecipient liaison" },
+  owner: subrecipientPeople,
   requires: { evidence: { min: 1 } },
   verifier: { role: verifier },
   blocks: { closure: true },

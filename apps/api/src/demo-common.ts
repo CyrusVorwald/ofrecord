@@ -1,4 +1,5 @@
 import type { Service } from "@ofrecord/service";
+import { emailCaller } from "./caller.ts";
 import type { loadProfile } from "./profile.ts";
 
 /**
@@ -104,10 +105,63 @@ export const run = async (
   input: Record<string, unknown>,
 ) => (await d.service.execute(operation, d.people[person], input)).body as Record<string, unknown>;
 
+/**
+ * An External Participant at their emailed page (2): a link for their open Assignment on the
+ * Requirement, minted and sent nowhere, since the seed holds their notices until the end; through
+ * it files are added and the decision, which uses it, recorded on channel `email`, as the page's
+ * two forms post.
+ */
+export async function asParticipant(
+  d: Demo,
+  actorId: string,
+  caseId: string,
+  requirementId: string,
+) {
+  const organizationId = d.people.admin.session.organizationId;
+  const secret = await d.service.linkForOpenAssignment({
+    organizationId,
+    actorId,
+    caseId,
+    requirementId,
+  });
+  const opened = secret ? await d.service.resolveMagicLink(secret) : undefined;
+  if (!opened?.ok) throw new Error(`No link of theirs opens ${requirementId}.`);
+  const { link } = opened;
+  return {
+    add: (documentTypeSlug: string, name: string, text: string) => {
+      const bytes = new TextEncoder().encode(text);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes);
+          controller.close();
+        },
+      });
+      const file = { body, contentType: "text/plain", sizeBytes: bytes.byteLength };
+      return d.service.emailAddEvidence(link, {
+        file: { ...file, originalName: fileName(name) },
+        documentTypeSlug,
+        name,
+      });
+    },
+    decide: async (outcome: string) =>
+      (
+        await d.service.execute("decide", emailCaller(link, null), {
+          project_id: link.projectId,
+          case_id: link.caseId,
+          requirement_id: requirementId,
+          outcome,
+        })
+      ).body,
+  };
+}
+
 /** Runs the jobs due until none are left, as the harness's `drain` does. */
 export async function drain(d: Pick<Demo, "worker">) {
   for (let i = 0; i < 500; i++) if ((await d.worker.runOnce()) === 0) return;
 }
+
+/** A document's file name from its name: "Quarter 1 financial report" is quarter-1-financial-report.txt. */
+const fileName = (name: string) => `${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}.txt`;
 
 /** One Document with one ready Version of `text`, as `by` uploads it. */
 export async function uploadDocument(
@@ -145,7 +199,7 @@ export async function addVersion(
   const confirmed = await run(d, by, "confirm-document-version", {
     document_id: documentId,
     file_id: fileId,
-    original_name: `${name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-")}.txt`,
+    original_name: fileName(name),
   });
   await drain(d);
   return { documentId, versionId: confirmed.id as string };

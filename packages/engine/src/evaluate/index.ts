@@ -28,7 +28,7 @@ import {
   whyRequired,
   whyYouMayAct,
 } from "./explain.ts";
-import { noOneInvitedSentence, partyRecordOf } from "./names.ts";
+import { noOneInvitedSentence, uninvitedPartyOf } from "./names.ts";
 import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirements.ts";
 
 /**
@@ -100,9 +100,8 @@ export function render(
     const changedBy = a.removedBy ?? (a.origin === "added" ? a.addedBy : undefined);
     const waiting = active && isWorkable(a.status) ? waitingOn(a) : [];
     const claimedBy = claimantOf(a, analysis);
-    // The sentence its explanation says while no one is asked, which the case page links (2).
-    const uninvited =
-      active && isPending(a.status) && waiting.length === 0 ? partyRecordOf(a, state) : undefined;
+    // The sentence its explanation says while no one of its Party is invited, which the case page links (2).
+    const uninvited = active && isPending(a.status) ? uninvitedPartyOf(a, state) : undefined;
     const acts = actions.filter(
       (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
     );
