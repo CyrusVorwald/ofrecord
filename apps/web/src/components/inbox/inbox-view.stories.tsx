@@ -173,6 +173,11 @@ export const Selected: Story = {
     await expect(links(canvas)[0]).toHaveAttribute("aria-current", "page");
     for (const name of ["Follow", "Snooze", "Done"])
       await expect(await pane.findByRole("button", { name })).toBeVisible();
+    // Follow is a toggle, off for a case the reader does not follow.
+    await expect(pane.getByRole("button", { name: "Follow" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     const [outlined, other] = await pane.findAllByRole("article", {
       name: "Comment by Rowan Reviewer",
     });

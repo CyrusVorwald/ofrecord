@@ -1,21 +1,10 @@
 import type { AssignmentListItem } from "@ofrecord/schemas";
-import { Button } from "@ofrecord/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@ofrecord/ui/components/dropdown-menu";
-import { Tip } from "@ofrecord/ui/components/tip";
-import { SlidersHorizontalIcon } from "lucide-react";
 import { useMemo } from "react";
 import {
+  DisplayMenu,
   FilterChips,
   FilterMenu,
   filterActions,
-  headerIcon,
   type ListFilter,
 } from "@/components/list-tools";
 import { useActions } from "@/lib/actions";
@@ -126,33 +115,12 @@ export function WorkTools({
         clear={() => go({ due: undefined, ask: undefined, project: undefined })}
         any={filtered(search)}
       />
-      <DropdownMenu>
-        <Tip label="Display options">
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                touch
-                aria-label={`Display options, ordered by ${orderWords[order].toLowerCase()}`}
-                className={headerIcon}
-              />
-            }
-          >
-            <SlidersHorizontalIcon aria-hidden />
-          </DropdownMenuTrigger>
-        </Tip>
-        <DropdownMenuContent align="end" className="min-w-52">
-          <DropdownMenuRadioGroup value={order} onValueChange={(next: WorkOrder) => setOrder(next)}>
-            <DropdownMenuLabel>Ordering</DropdownMenuLabel>
-            {workOrders.map((o) => (
-              <DropdownMenuRadioItem key={o} value={o} className="max-md:min-h-11">
-                {orderWords[o]}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <DisplayMenu
+        label={`Display options, ordered by ${orderWords[order].toLowerCase()}`}
+        orders={workOrders.map((o) => ({ value: o, label: orderWords[o] }))}
+        order={order}
+        onOrder={setOrder}
+      />
     </div>
   );
 }

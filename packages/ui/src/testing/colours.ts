@@ -12,9 +12,9 @@ const tokens = new Set([...theme.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]
 /** The type sizes the theme adds to Tailwind's, `text-row`, which name a size and not a colour. */
 const sizes = new Set([...theme.matchAll(/--text-([a-z\d]+):/g)].map((m) => m[1]));
 
-/** What follows a colour prefix without naming a colour: sizes, sides, widths, and keywords. */
+/** What follows a colour prefix without naming a colour: sizes, sides, widths, blend modes, table borders, and keywords. */
 const notColour =
-  /^(?:\d.*|\[.*|xs|sm|base|lg|\d?xl|left|right|center|start|end|justify|balance|pretty|wrap|nowrap|clip-.*|none|hidden|solid|dashed|dotted|double|transparent|current|inherit|[tblrxy]|[se]|offset-.*|inset)$/;
+  /^(?:\d.*|\[.*|xs|sm|base|lg|\d?xl|left|right|center|start|end|justify|balance|pretty|wrap|nowrap|clip-.*|none|hidden|solid|dashed|dotted|double|transparent|current|inherit|[tblrxy]|[se]|offset-.*|blend-.*|collapse|separate|inset)$/;
 
 const classNames = (source: string) =>
   [...source.matchAll(/"([^"]*)"/g), ...source.matchAll(/`([^`]*)`/g)]

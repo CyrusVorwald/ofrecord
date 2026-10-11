@@ -4,7 +4,7 @@ import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { hashKey, type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { InboxIcon } from "lucide-react";
+import { ListChecksIcon } from "lucide-react";
 import {
   lazy,
   type ReactNode,
@@ -20,8 +20,10 @@ import { OwnershipLine } from "@/components/case/claim-button";
 import { DecisionContext } from "@/components/case/decision-context";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
+import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
 import { Facts } from "@/components/facts";
+import { PaneHeader } from "@/components/pane-header";
 import { textLink } from "@/components/tab-link";
 import { caseOptions } from "@/lib/case";
 import { canOpen } from "@/lib/files";
@@ -77,10 +79,10 @@ export function WorkPane({
     return notice ? (
       <div className="flex flex-col gap-4 px-6 py-6">{notice}</div>
     ) : (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
-        <InboxIcon aria-hidden className="size-12 stroke-1 opacity-60" />
-        <p>{waiting > 0 ? `${waiting} waiting on you` : "Nothing is waiting on you"}</p>
-      </div>
+      <EmptyPane
+        icon={ListChecksIcon}
+        title={waiting > 0 ? `${waiting} waiting on you` : "Nothing is waiting on you"}
+      />
     );
   }
   return (
@@ -242,7 +244,11 @@ function PaneBody({
       aria-label={`Case ${row.case_number}`}
       className={cn("flex flex-col", file && "min-h-0 flex-1")}
     >
-      <PaneHeader chosen={chosen} detail={detail} requirement={live ? requirement : undefined} />
+      <WorkPaneHeader
+        chosen={chosen}
+        detail={detail}
+        requirement={live ? requirement : undefined}
+      />
       <div className={cn("flex flex-col", file ? "min-h-0 flex-1" : "max-w-2xl gap-6 px-6 py-6")}>
         {file && detail && (
           <Suspense fallback={null}>
@@ -322,10 +328,10 @@ export function useDecisionInView(shown: boolean, section: RefObject<HTMLElement
 }
 
 /**
- * The pane's header bar, held at its top: the case's number and process; on the right, once the
+ * The pane's header bar (`PaneHeader`): the case's number and process; on the right, once the
  * requirement shows, whose it is with Take or Release, and the way to the case.
  */
-function PaneHeader({
+function WorkPaneHeader({
   chosen,
   detail,
   requirement,
@@ -336,16 +342,12 @@ function PaneHeader({
 }) {
   const { row, projectSlug } = chosen;
   return (
-    <div className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b bg-background px-6 text-sm">
-      <p className="flex min-w-0 gap-2 text-muted-foreground">
-        <span className="shrink-0 tabular-nums">Case {row.case_number}</span>
-        {detail && (
-          <>
-            <span aria-hidden>·</span>
-            <span className="truncate">{detail.process_name}</span>
-          </>
-        )}
-      </p>
+    <PaneHeader
+      crumbs={[
+        { label: `Case ${row.case_number}`, className: "tabular-nums" },
+        ...(detail ? [{ label: detail.process_name }] : []),
+      ]}
+    >
       <div className="flex shrink-0 items-center gap-3">
         {detail && requirement && (
           <OwnershipLine detail={detail} requirement={requirement} onDone={() => {}} compact />
@@ -359,7 +361,7 @@ function PaneHeader({
           Open case
         </Link>
       </div>
-    </div>
+    </PaneHeader>
   );
 }
 

@@ -1,6 +1,8 @@
+import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -11,7 +13,8 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
-import { ListFilterIcon, XIcon } from "lucide-react";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { ListFilterIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { type Action, bind, inGroup } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
 
@@ -71,6 +74,9 @@ export function filterActions<K extends string>(
 /** A round icon control of a list's header, 28 px, 44 px on a phone. */
 export const headerIcon = "rounded-full text-muted-foreground";
 
+/** A round icon `Toggle` of a header, as `headerIcon` draws a button: 28 px, 44 px on a phone. */
+export const headerToggle = cn(headerIcon, "size-7 min-w-7 px-0 max-md:size-11");
+
 /**
  * Each filter set, as a chip with its name and value, which clears it and returns focus to
  * Filter, `filterId`.
@@ -91,9 +97,10 @@ export function FilterChips<K extends string>({
     .map((filter) => {
       const label = filter.values.find((v) => v.value === chosenOf(filter.key))?.label;
       return (
-        <span
+        <Badge
           key={filter.key}
-          className="flex h-7 shrink-0 items-center gap-1 rounded-full border pl-2.5 text-xs max-md:hidden"
+          variant="outline"
+          className="h-7 gap-1 rounded-full pr-0 pl-2.5 font-normal max-md:hidden"
         >
           <span className="text-muted-foreground">{filter.name}</span>
           {label}
@@ -109,7 +116,7 @@ export function FilterChips<K extends string>({
           >
             <XIcon aria-hidden />
           </Button>
-        </span>
+        </Badge>
       );
     });
 }
@@ -159,11 +166,9 @@ export function FilterMenu<K extends string>({
           >
             {index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel>{filter.name}</DropdownMenuLabel>
-            <DropdownMenuRadioItem value={ANY} className="max-md:min-h-11">
-              Any
-            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value={ANY}>Any</DropdownMenuRadioItem>
             {filter.values.map((v) => (
-              <DropdownMenuRadioItem key={v.value} value={v.value} className="max-md:min-h-11">
+              <DropdownMenuRadioItem key={v.value} value={v.value}>
                 {v.label}
               </DropdownMenuRadioItem>
             ))}
@@ -173,9 +178,78 @@ export function FilterMenu<K extends string>({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem className="max-md:min-h-11" onClick={clear}>
-                Clear filters
-              </DropdownMenuItem>
+              <DropdownMenuItem onClick={clear}>Clear filters</DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A choice of Display's beyond the order: its name, whether it is on, and what turns it over. */
+export interface DisplayOption {
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+}
+
+/**
+ * Display, a round icon whose menu holds the list's Ordering, one of `orders`, then its `options`,
+ * each a checkbox, as Linear's Display options do. `label` names the control with the order chosen.
+ */
+export function DisplayMenu<O extends string>({
+  label,
+  orders,
+  order,
+  onOrder,
+  options = [],
+}: {
+  label: string;
+  orders: { value: O; label: string }[];
+  order: O;
+  onOrder: (order: O) => void;
+  options?: DisplayOption[];
+}) {
+  return (
+    <DropdownMenu>
+      <Tip label="Display options">
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              touch
+              aria-label={label}
+              className={headerIcon}
+            />
+          }
+        >
+          <SlidersHorizontalIcon aria-hidden />
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="end" className="min-w-52">
+        <DropdownMenuRadioGroup value={order} onValueChange={(next: O) => onOrder(next)}>
+          <DropdownMenuLabel>Ordering</DropdownMenuLabel>
+          {orders.map((o) => (
+            <DropdownMenuRadioItem key={o.value} value={o.value}>
+              {o.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        {options.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {options.map((option) => (
+                <DropdownMenuCheckboxItem
+                  key={option.label}
+                  checked={option.checked}
+                  onCheckedChange={option.onToggle}
+                >
+                  {option.label}
+                </DropdownMenuCheckboxItem>
+              ))}
             </DropdownMenuGroup>
           </>
         )}

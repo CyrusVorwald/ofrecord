@@ -156,7 +156,10 @@ export const PaneLandsOnTheDecision: Story = {
       expect(decision.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight),
     );
     await expect(decision.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
-    const header = shown.getByText("Case 32").parentElement?.parentElement as HTMLElement;
+    const header = shown.getByText("Case 32").closest("[data-slot=pane-header]") as HTMLElement;
+    await expect(within(header).getByRole("navigation", { name: "Pane" })).toHaveTextContent(
+      "Case 32",
+    );
     await expect(within(header).getByRole("link", { name: "Open case" })).toBeVisible();
   },
 };

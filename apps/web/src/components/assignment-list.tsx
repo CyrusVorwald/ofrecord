@@ -11,11 +11,14 @@ import {
   DueCell,
   groupRuns,
   ListGroup,
+  ListRow,
   RowAge,
-  rowReasonLine,
-  rowTitleLine,
-  rowTwoLine,
-  selectionMarks,
+  RowContent,
+  RowEnds,
+  RowReason,
+  RowTitle,
+  type SelectionRun,
+  selectionRun,
   shiftExtends,
 } from "@/components/list-rows";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
@@ -191,18 +194,15 @@ export function AssignmentList({
               key={group.key}
               name={deadlineNames[group.key as Deadline] ?? "Waiting on you"}
               titled={groups.length > 1}
-              inset
+              layout="inset"
             >
               {group.rows.map((row) => (
                 <AssignmentRow
                   key={row.id}
                   row={row}
                   actions={rowActions(row)}
-                  link={{
-                    ...target(row),
-                    ...itemProps(row.id),
-                    ...selectionMarks(picked.ids, order, row.id),
-                  }}
+                  link={{ ...target(row), ...itemProps(row.id) }}
+                  run={selectionRun(picked.ids, order, row.id)}
                   picked={picked}
                   project={projectName(projects, row)}
                   onClaimed={(result) => {
@@ -265,9 +265,7 @@ const caseTarget = (projects: Project[], row: CaseRow, search: CaseSearch): Work
   search,
 });
 
-type RowLink = RowTarget &
-  ReturnType<ReturnType<typeof useListNavigation>["itemProps"]> &
-  ReturnType<typeof selectionMarks>;
+type RowLink = RowTarget & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
 
 /**
  * An assignment's row, as `AssignmentList` draws it; under it any problem taking or releasing it
@@ -278,6 +276,7 @@ function AssignmentRow({
   row,
   actions,
   link,
+  run,
   picked,
   project,
   onClaimed,
@@ -285,6 +284,7 @@ function AssignmentRow({
   row: AssignmentListItem;
   actions: Action[];
   link: RowLink;
+  run: SelectionRun | undefined;
   picked: RowSelection;
   project: string | undefined;
   onClaimed: (result: CaseDetail) => void;
@@ -309,33 +309,33 @@ function AssignmentRow({
       actions={[...actions.slice(0, -1), ...own, ...actions.slice(-1)]}
       render={<li data-active={link["data-active"]} className="flex flex-col" />}
     >
-      <Link
-        {...link}
-        {...shiftExtends(() => picked.toggle(row.id, true))}
-        id={workRowId(row.id)}
-        className={rowTwoLine}
+      <ListRow
+        run={run}
+        render={
+          <Link
+            {...link}
+            {...shiftExtends(() => picked.toggle(row.id, true))}
+            id={workRowId(row.id)}
+          />
+        }
       >
-        <span className={rowTitleLine}>
-          <span className="shrink-0 text-muted-foreground tabular-nums">
-            Case {row.case_number}
-          </span>
-          <span className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className="min-w-0 truncate font-medium">{row.case_title}</span>
-            {(onBehalfOf || project) && (
-              <span className="max-w-1/2 shrink-0 truncate">
-                {onBehalfOf && <span className="font-medium">{onBehalfOf} </span>}
-                {project && <span className="text-muted-foreground">{project}</span>}
-              </span>
-            )}
-          </span>
-          <span className="flex shrink-0 items-center gap-2">
-            <OwnerMark owner={owner} />
-            <RowAge at={row.since} label="Waiting since" />
-          </span>
-        </span>
-        <span className={rowReasonLine}>
+        <RowContent>
+          <RowTitle>
+            <span className="shrink-0 text-muted-foreground tabular-nums">
+              Case {row.case_number}
+            </span>
+            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span className="min-w-0 truncate font-medium">{row.case_title}</span>
+              {(onBehalfOf || project) && (
+                <span className="max-w-1/2 shrink-0 truncate">
+                  {onBehalfOf && <span className="font-medium">{onBehalfOf} </span>}
+                  {project && <span className="text-muted-foreground">{project}</span>}
+                </span>
+              )}
+            </span>
+          </RowTitle>
           {/* Positioned, so the fact's words to a screen reader are clipped with the line. */}
-          <span className="relative min-w-0 flex-1 truncate">
+          <RowReason className="relative">
             {row.ask ?? row.requirement_name}
             {fact && (
               <>
@@ -344,10 +344,16 @@ function AssignmentRow({
                 <span className="tabular-nums">{fact.text}</span>
               </>
             )}
+          </RowReason>
+        </RowContent>
+        <RowEnds>
+          <span className="flex items-center gap-2">
+            <OwnerMark owner={owner} />
+            <RowAge at={row.since} label="Waiting since" />
           </span>
           <Due row={row} />
-        </span>
-      </Link>
+        </RowEnds>
+      </ListRow>
       {claim.error && (
         <div className="px-3 pb-2">
           <ErrorMessage error={claim.error} />

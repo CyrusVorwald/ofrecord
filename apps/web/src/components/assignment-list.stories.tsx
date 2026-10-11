@@ -384,9 +384,8 @@ export const SelectedRows: Story = {
     await expect(screen.queryByRole("region", { name: "Selected rows" })).toBeNull();
     await userEvent.keyboard("{Shift>}J{/Shift}");
     await expect(links[1]).toHaveAttribute("data-selected");
-    await expect(links[0]).toHaveAttribute("data-first-selected");
-    await expect(links[0]).not.toHaveAttribute("data-last-selected");
-    await expect(links[1]).toHaveAttribute("data-last-selected");
+    await expect(links[0]).toHaveAttribute("data-run", "first");
+    await expect(links[1]).toHaveAttribute("data-run", "last");
     await expect(links[1]).toHaveAttribute("data-active");
     await expect(screen.getByRole("region", { name: "Selected rows" })).toHaveTextContent(
       "2 selected",
@@ -395,7 +394,7 @@ export const SelectedRows: Story = {
     await userEvent.click(links[3] as HTMLElement);
     await userEvent.keyboard("{/Shift}");
     for (const link of links) await expect(link).toHaveAttribute("data-selected");
-    await expect(links[1]).not.toHaveAttribute("data-last-selected");
+    await expect(links[1]).toHaveAttribute("data-run", "middle");
     await expect(window.getSelection()?.toString() ?? "").toBe("");
     await expect(canvas.queryAllByRole("checkbox")).toEqual([]);
     // Left selected, so axe reads the tinted block and its muted text.

@@ -6,6 +6,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@ofrecord/ui/components/breadcrumb";
+import { Separator } from "@ofrecord/ui/components/separator";
 import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactElement, type ReactNode } from "react";
@@ -127,7 +128,8 @@ export const useDefinitionCrumbs = (
   ]);
 
 /**
- * The sidebar's trigger and where the page sits, from its Project down; each crumb above the page
+ * The sidebar's trigger, a vertical rule, and where the page sits, as shadcn's site header draws it,
+ * from its Project down; each crumb above the page
  * is rendered by its `link`, and `children` follow; the page's `actions` end the row, then the
  * command palette's control. On a phone the trail is its last link, the way back, or without
  * one, the page, since the sidebar names the Project.
@@ -136,10 +138,13 @@ export function PageHeader({
   crumbs,
   children,
   actions,
+  palette,
 }: {
   crumbs: Crumb[];
   children?: ReactNode;
   actions?: ReactNode;
+  /** The palette control's classes, as where a page hides it. */
+  palette?: string;
 }) {
   const back = crumbs.findLastIndex((crumb, index) => crumb.link && index < crumbs.length - 1);
   const phoneHides = (index: number) =>
@@ -147,6 +152,10 @@ export function PageHeader({
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
       <SidebarTrigger aria-label="Toggle sidebar" touch />
+      <Separator
+        orientation="vertical"
+        className="mr-1 data-vertical:h-4 data-vertical:self-center"
+      />
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
           {crumbs.map((crumb, index) => (
@@ -172,7 +181,7 @@ export function PageHeader({
       {children}
       <div className="ml-auto flex items-center gap-2">
         {actions}
-        <PaletteButton />
+        <PaletteButton className={palette} />
       </div>
     </header>
   );
