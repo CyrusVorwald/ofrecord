@@ -11,7 +11,7 @@ import { mayDefine } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { orgOrProject } from "../sql.ts";
-import type { Template } from "../templates/purchase-request.ts";
+import type { Template } from "../templates/index.ts";
 import { nextVersionNumber } from "../versions.ts";
 import { policyVersionColumns } from "./cited.ts";
 

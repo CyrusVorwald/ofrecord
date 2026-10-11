@@ -117,6 +117,37 @@ describe("deadlines from a fact", () => {
     expect(r?.dueSentence).toBe("It is due on 30 September 2026, 6 months after Audit accepted.");
   });
 
+  it("a 30 June year end is due 31 March, and 31 May is due 28 February", () => {
+    const end = (day: string, monthEnd?: boolean) =>
+      addCalendar(parseDay(day) as Date, 9, 0, monthEnd)
+        .toISOString()
+        .slice(0, 10);
+    expect(end("2026-06-30", true)).toBe("2027-03-31");
+    expect(end("2026-05-31", true)).toBe("2027-02-28");
+    expect(end("2027-05-31", true)).toBe("2028-02-29");
+    expect(end("2026-02-28", true)).toBe("2026-11-30");
+    // A day that does not end its month keeps its day, and without the flag the day is clamped.
+    expect(end("2026-06-15", true)).toBe("2027-03-15");
+    expect(end("2026-06-15")).toBe("2027-03-15");
+    expect(end("2026-06-30")).toBe("2027-03-30");
+    // The days given are added after the month's end.
+    expect(addCalendar(parseDay("2026-06-30") as Date, 1, 1, true).toISOString()).toMatch(
+      /^2026-08-01/,
+    );
+    const yearEnd = budget({ deadlineFrom: { fact: "accepted", months: 9, monthEnd: true } });
+    const r = of(
+      submitted({ definition: yearEnd, facts: { amount: 1, accepted: "2026-06-30" } }),
+      at(2),
+    );
+    expect([r?.dueOn, r?.dueSentence]).toEqual([
+      "2027-03-31",
+      "It is due on 31 March 2027, 9 months after Audit accepted.",
+    ]);
+    expect(definitionSentences(yearEnd, refs).requirements.budget).toContain(
+      "due 9 months after Audit accepted, from month end to month end.",
+    );
+  });
+
   it("falls due at the next midnight UTC", () => {
     const s = submitted();
     expect(of(s, at(2))?.dueAt).toBe("2026-10-01T00:00:00.000Z");
@@ -519,7 +550,7 @@ describe("deadlines and escalation in the definition's sentences", () => {
       deadlineFrom: { fact: "accepted", months: 6, days: 10 },
     });
     expect(definitionSentences(d, refs).requirements.budget).toBe(
-      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due 6 months and 10 days after Audit accepted, escalated to anyone with the Finance lead role 48 hours after it is overdue.",
+      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due 6 months and 10 days after Audit accepted, escalated to anyone with the Finance lead role 2 days after it is overdue.",
     );
     const yearEnd = {
       ...refs,
@@ -545,7 +576,25 @@ describe("deadlines and escalation in the definition's sentences", () => {
         refs,
       ),
     ).toEqual([
-      "Budget review is now escalated to anyone with the Finance lead role 48 hours after it is overdue.",
+      "Budget review is now escalated to anyone with the Finance lead role 2 days after it is overdue.",
+    ]);
+    // Hours that are not whole days are said in hours, and a change of the month's end is a change.
+    const late = (afterHours: number) =>
+      escalating({ escalation: { afterHours, to: { role: "Finance lead" } } });
+    expect(definitionChanges(late(48), late(36), refs)).toEqual([
+      "Budget review is now escalated to anyone with the Finance lead role 36 hours after it is overdue.",
+    ]);
+    expect(definitionChanges(late(36), late(720), refs)).toEqual([
+      "Budget review is now escalated to anyone with the Finance lead role 30 days after it is overdue.",
+    ]);
+    expect(
+      definitionChanges(
+        budget({ deadlineFrom: { fact: "year-end", months: 9 } }),
+        budget({ deadlineFrom: { fact: "year-end", months: 9, monthEnd: true } }),
+        yearEnd,
+      ),
+    ).toEqual([
+      "Budget review is now due 9 months after Fiscal year end, from month end to month end, not 9 months after Fiscal year end.",
     ]);
     expect(definitionChanges(escalating(), budget({ deadlineHours: 72 }), refs)).toEqual([
       "Budget review no longer escalates.",

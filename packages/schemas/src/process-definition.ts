@@ -280,6 +280,8 @@ export const Requirement = z
             .min(0, "Enter 0 or more days.")
             .max(36600, "Enter 36,600 or fewer days.")
             .optional(),
+          /** A fact on its month's last day counts its months to the last day of the month reached. */
+          monthEnd: z.boolean().optional(),
         })
         .optional(),
       escalation: z

@@ -33,7 +33,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, visibleProject } from "../sql.ts";
-import { type Template, templates } from "../templates/purchase-request.ts";
+import { type Template, templates } from "../templates/index.ts";
 import { refuseStaleBase } from "../versions.ts";
 import { getProcessHealth } from "./health.ts";
 import { resolveReferences } from "./references.ts";

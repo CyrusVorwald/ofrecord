@@ -6487,6 +6487,9 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "monthEnd": {
+                "type": "boolean"
+              },
               "months": {
                 "maximum": 1200,
                 "minimum": 0,
@@ -19788,6 +19791,9 @@
                             "minLength": 1,
                             "type": "string"
                           },
+                          "monthEnd": {
+                            "type": "boolean"
+                          },
                           "months": {
                             "maximum": 1200,
                             "minimum": 0,
@@ -25489,6 +25495,9 @@
                                   "minLength": 1,
                                   "type": "string"
                                 },
+                                "monthEnd": {
+                                  "type": "boolean"
+                                },
                                 "months": {
                                   "maximum": 1200,
                                   "minimum": 0,
@@ -27759,6 +27768,9 @@
                                 "fact": {
                                   "minLength": 1,
                                   "type": "string"
+                                },
+                                "monthEnd": {
+                                  "type": "boolean"
                                 },
                                 "months": {
                                   "maximum": 1200,

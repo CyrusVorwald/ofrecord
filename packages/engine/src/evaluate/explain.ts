@@ -145,7 +145,9 @@ function applicabilitySentence(
     tables: tableNames(a.spec.tables),
   });
   const tests = settling(when, state.facts, a.spec.tables);
-  const { tables: read, reads } = reading(tests, a.spec.tables);
+  const { tables: read } = reading(tests, a.spec.tables);
+  // When it applies, a table's facts are those that settled it; when not, every input, since none caused it.
+  const { reads } = reading(tests, a.applies ? read.map((t) => settledBy(t, state)) : read);
   // A fact a test or a rule compares with a day is said as its day.
   const dated = (slug: string) =>
     [
@@ -164,6 +166,18 @@ function applicabilitySentence(
     ? `${name} applies when ${rule}${under}. ${joinNames(facts)}.`
     : `${name} does not apply because ${joinNames(facts)}. It applies only when ${rule}.`;
   return rules ? `${said} ${rules}` : said;
+}
+
+/**
+ * A rule table that settled a Requirement's applying, with only the inputs its matched rules test,
+ * or every input when none matched or they test none (docs/case-model.md, Evaluation). It has a
+ * result, since a table with none settles no Requirement's applying.
+ */
+function settledBy(t: RuleTable, state: CaseState): RuleTable {
+  const { rules } = tableResult(t, state.facts);
+  const matched = t.rules.filter((_, i) => rules.includes(i));
+  const inputs = t.inputs.filter((_, j) => matched.some((rule) => rule.when[j] !== "-"));
+  return inputs.length === 0 ? t : { ...t, inputs };
 }
 
 /**
@@ -486,7 +500,7 @@ export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Dat
       : null;
   const passed = a.dueAt.getTime() < now.getTime();
   if (a.dueOn) {
-    const words = deadlineWords(a.spec, state.names.attributes);
+    const words = deadlineWords(a.spec, state.names.attributes, true);
     return `It ${passed ? "was" : "is"} due on ${formatDate(parseDay(a.dueOn) as Date)}, ${words}.`;
   }
   if (!passed) return `It is due on ${formatDate(a.dueAt)}.`;
