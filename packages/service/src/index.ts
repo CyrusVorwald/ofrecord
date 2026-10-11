@@ -43,6 +43,7 @@ import {
 } from "./email/landing.ts";
 import { eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { formOperations } from "./forms/index.ts";
+import { inboxOperations } from "./inbox/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
 import { resendMagicLink } from "./notifications/index.ts";
@@ -96,6 +97,7 @@ export const operations = [
   ...unreadOperations,
   ...preferenceOperations,
   ...viewOperations,
+  ...inboxOperations,
   ...auditOperations,
   ...auditPackageOperations,
   ...checkOperations,

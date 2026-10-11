@@ -6,6 +6,7 @@ import { commentsNow } from "../comments/reads.ts";
 import { documentsByIds } from "../documents/operations.ts";
 import { invalid } from "../errors.ts";
 import { newestSequenceIn, readEventsAfter } from "../events.ts";
+import { inboxRowsByKeys } from "../inbox/read.ts";
 import { recordsByIds } from "../records/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { viewsByIds } from "../views/index.ts";
@@ -54,6 +55,10 @@ const naming: Record<string, (e: Event) => Named[]> = {
   record: (e) => [["record", e.subject_id]],
   document: (e) => [["document", e.subject_id]],
   view: (e) => [["view", e.subject_id]],
+  // An inbox event names the reader's group (ADR 0015), which only its recipient reads.
+  notification: (e) =>
+    typeof e.payload.group_key === "string" ? [["inbox", e.payload.group_key]] : [],
+  inbox_state: (e) => ids(e.payload.group_keys).map((key): Named => ["inbox", key]),
 };
 
 /** Every row the events name, each once, by model. */
@@ -81,6 +86,7 @@ const readers: Record<
   record: (ctx, list) => recordsByIds(ctx, list),
   document: documentsByIds,
   view: viewsByIds,
+  inbox: inboxRowsByKeys,
 };
 
 /** The named rows the caller reads now, and a tombstone for each one they do not. */

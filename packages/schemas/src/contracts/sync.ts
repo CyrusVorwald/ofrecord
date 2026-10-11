@@ -8,6 +8,7 @@ import { CaseListItem } from "./cases.ts";
 import { CommentRow } from "./collaboration.ts";
 import { RecordRow } from "./data.ts";
 import { DocumentRow } from "./documents.ts";
+import { InboxRow } from "./inbox.ts";
 
 /**
  * A position in the Organization's change feed (ADR 0012): the decimal `sequence` of an `events`
@@ -33,7 +34,15 @@ const SyncEvent = z
   .meta({ id: "SyncEvent" });
 
 /** The models a delta answers rows of, each in the shape its own read answers. */
-const syncModels = ["case", "assignment", "comment", "record", "document", "view"] as const;
+const syncModels = [
+  "case",
+  "assignment",
+  "comment",
+  "record",
+  "document",
+  "view",
+  "inbox",
+] as const;
 export type SyncModel = (typeof syncModels)[number];
 
 const rowOf = <M extends SyncModel, T extends z.ZodType>(model: M, data: T) =>
@@ -42,7 +51,8 @@ const rowOf = <M extends SyncModel, T extends z.ZodType>(model: M, data: T) =>
 /**
  * A row an event names, as it stands now for the caller: a case as `list-cases` answers it, an
  * assignment as `list-assignments` answers it with `mine`, a comment as `list-comments`, a record
- * as `get-records-by-ids`, a document as `get-document` answers its row, and a view as `get-view`.
+ * as `get-records-by-ids`, a document as `get-document` answers its row, a view as `get-view`, and
+ * an inbox group as `list-inbox` answers it, by its group key, Done or not (ADR 0015).
  */
 export const SyncRow = z
   .discriminatedUnion("model", [
@@ -52,6 +62,7 @@ export const SyncRow = z
     rowOf("record", RecordRow),
     rowOf("document", DocumentRow),
     rowOf("view", ViewRow),
+    rowOf("inbox", InboxRow),
   ])
   .meta({ id: "SyncRow" });
 export type SyncRow = z.infer<typeof SyncRow>;

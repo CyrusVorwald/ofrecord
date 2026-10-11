@@ -5,9 +5,11 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { inMyWork } from "../cases/eligibility.ts";
 import { notFound } from "../errors.ts";
+import { readCaseGroup } from "../inbox/state.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { exactlyOne, one } from "../session/index.ts";
 
 /**
@@ -48,6 +50,8 @@ const markCaseRead = implement(contracts.markCaseRead, {
           RETURNING read_through`,
       "case read",
     );
+    // Viewing the case reads its inbox group, but what asks the reader to act (ADR 0015).
+    await readCaseGroup(ctx.tx, scopeOf(ctx), found.id, { sparing: true });
     return { read_through: read_through.toISOString() };
   },
 });

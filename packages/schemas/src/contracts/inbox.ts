@@ -1,0 +1,313 @@
+import { z } from "zod";
+import { actorKinds } from "../actors.ts";
+import { instant, queryBoolean, rowId } from "../inputs.ts";
+import { caseStates, inboxNoticeKinds, inboxOrders, snoozedFilters } from "../lists.ts";
+import { limitUpTo, page, pageInput } from "../pagination.ts";
+import { contract } from "../registry.ts";
+
+/**
+ * The inbox (ADR 0015; docs/api-surface.md, Inbox): what happened that involves the caller, as
+ * Linear's inbox answers it beside My issues. Each row is a group of the caller's notices, one per
+ * case, or one notice that names no case, with the caller's own state of it: read or unread, Done,
+ * snoozed. That state is theirs alone and changes nothing about any case, so every write here is a
+ * soft write of the caller's own, which an Undo reverses.
+ */
+
+/** A group of the caller's notices: `case:<case id>`, or `notice:<notice id>` for one with no case. */
+const inboxGroupKey = z
+  .string()
+  .regex(
+    /^(case|notice):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    "That is not an inbox group.",
+  )
+  .meta({ id: "InboxGroupKey" });
+
+/** One notice in a group, with what its reason line says and what the pane opens at. */
+export const InboxNotice = z
+  .object({
+    id: z.string(),
+    kind: z.enum(inboxNoticeKinds),
+    created_at: z.string(),
+    /** Newer than the caller's read mark of its group. */
+    unread: z.boolean(),
+    /** Who caused it: the person who commented, decided, or returned, else whoever's act made it; null when the caller cannot read them. */
+    actor: z.object({ id: z.string(), name: z.string(), kind: z.enum(actorKinds) }).nullable(),
+    /**
+     * The engine's reason line, one sentence: "Ana Ruiz mentioned you: can you check the quote?",
+     * "Budget review is overdue.", "Rowan Reviewer chose Approve on Legal review.".
+     */
+    reason: z.string(),
+    /** The words the reason quotes, as plain text: a comment's first words or a Return's reason; else null. */
+    excerpt: z.string().nullable(),
+    /** The comment a mention, reply, or comment notice is about, which the pane scrolls to; else null. */
+    comment_id: z.string().nullable(),
+    /** The requirement it is about, by its id in the case and its name; null when it names none. */
+    requirement: z.object({ id: z.string(), name: z.string() }).nullable(),
+    /** The assignment an asking notice opened; else null. */
+    assignment_id: z.string().nullable(),
+    /** The outcome a decision notice tells of, as its process names it ("Approve"); else null. */
+    outcome: z.string().nullable(),
+  })
+  .meta({ id: "InboxNotice" });
+export type InboxNotice = z.infer<typeof InboxNotice>;
+
+/** The case a group is about, as its row shows it: number, title, process, and its state glyph. */
+const InboxCase = z
+  .object({
+    id: z.string(),
+    project_id: z.string(),
+    number: z.int(),
+    title: z.string(),
+    process_name: z.string(),
+    /** Active, or how it ended. */
+    state: z.enum(caseStates),
+    /** A requirement of it is past its deadline. */
+    overdue: z.boolean(),
+  })
+  .meta({ id: "InboxCase" });
+
+/**
+ * One inbox row: a group of the caller's notices and their state of it. `main` is the notice the
+ * row shows: an unread one before a read one, then a Return or an overdue deadline, then a mention
+ * or reply from the last 72 hours, then the newest. `others` are the rest, newest first. Notices the
+ * caller marked Done are left out; a newer one reopens the group with only what is new.
+ */
+export const InboxRow = z
+  .object({
+    /** The group key, which names the row in the change feed. */
+    id: inboxGroupKey,
+    case: InboxCase.nullable(),
+    main: InboxNotice,
+    others: z.array(InboxNotice),
+    /** Some notice of it is unread, or the caller marked it unread. */
+    unread: z.boolean(),
+    /** Every notice of it is Done; never true in `list-inbox`, which leaves such groups out. */
+    done: z.boolean(),
+    /** Until when the caller snoozed it, while that hides it; else null. */
+    snoozed_until: z.string().nullable(),
+    /** When it last came into the inbox: its newest notice, or the end of a snooze, whichever is later. */
+    moved_to_inbox_at: z.string(),
+    /** When the caller last marked it unread, so a client does not read it again at once; else null. */
+    marked_unread_at: z.string().nullable(),
+  })
+  .meta({ id: "InboxRow" });
+export type InboxRow = z.infer<typeof InboxRow>;
+
+export const listInbox = contract({
+  name: "list-inbox",
+  group: "inbox",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/inbox",
+  input: z.object({
+    /** Only groups with something unread. */
+    unread_only: queryBoolean,
+    /** The caller's snoozed groups: left out unless named. */
+    snoozed: z.enum(snoozedFilters).default("exclude"),
+    /** Only groups whose notices include one of these kinds. */
+    kinds: z.array(z.enum(inboxNoticeKinds)).optional(),
+    /** Only groups with a notice caused by this member. */
+    from_actor_id: rowId.optional(),
+    /** Only groups about a case of this process. */
+    process_id: rowId.optional(),
+    order: z.enum(inboxOrders).default("newest"),
+    /** Unread groups before read ones, each part in `order`. */
+    unread_first: queryBoolean,
+    ...pageInput,
+    limit: limitUpTo(100, 50),
+  }),
+  output: page(InboxRow),
+  permissions: [],
+  description:
+    "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise. Each row names its case and the case's state, the notice it shows and the others, whether something is unread, and until when it is snoozed. Groups marked Done are left out until a newer notice arrives, snoozed ones unless asked for. Filters: unread only, kinds, who caused a notice, and process.",
+});
+
+export const getInboxCount = contract({
+  name: "get-inbox-count",
+  group: "inbox",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/inbox/count",
+  input: z.object({}),
+  output: z.object({ unread: z.int() }),
+  permissions: [],
+  description:
+    "How many of the caller's inbox groups are unread, not snoozed, and not Done: the badge beside Inbox.",
+});
+
+/** A group as a write left it, with its marks before, so an Undo can put them back. */
+export const InboxGroupState = z
+  .object({
+    group_key: inboxGroupKey,
+    read_through: z.string().nullable(),
+    done_through: z.string().nullable(),
+    snoozed_until: z.string().nullable(),
+    /** The marks before this write. */
+    previous: z.object({
+      read_through: z.string().nullable(),
+      done_through: z.string().nullable(),
+      snoozed_until: z.string().nullable(),
+    }),
+  })
+  .meta({ id: "InboxGroupState" });
+export type InboxGroupState = z.infer<typeof InboxGroupState>;
+
+const changed = z.object({ groups: z.array(InboxGroupState) });
+
+const groupKeys = z
+  .array(inboxGroupKey)
+  .min(1, "Choose at least one notice.")
+  .max(500, "Choose at most 500 notices.");
+
+/**
+ * Up to when: the newest notice the caller was shown, so one that arrived after they looked stays
+ * new; now when absent, and never past now.
+ */
+const through = instant.optional();
+
+const soft = {
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  permissions: [],
+  // Inbox state is the caller's own and changes no record.
+  archived: "allowed",
+} as const;
+
+export const markInboxRead = contract({
+  ...soft,
+  name: "mark-inbox-read",
+  group: "inbox",
+  path: "/inbox/read",
+  input: z.object({ group_keys: groupKeys, through }),
+  output: changed,
+  description:
+    "Marks the caller's inbox groups read up to a time, now when absent. The mark only moves forward; a newer notice is unread again.",
+});
+
+export const markInboxUnread = contract({
+  ...soft,
+  name: "mark-inbox-unread",
+  group: "inbox",
+  path: "/inbox/unread",
+  input: z.object({ group_keys: groupKeys }),
+  output: changed,
+  description: "Marks the caller's inbox groups unread: every notice in them reads as new again.",
+});
+
+export const markAllInboxRead = contract({
+  ...soft,
+  name: "mark-all-inbox-read",
+  group: "inbox",
+  path: "/inbox/read-all",
+  input: z.object({ through }),
+  output: changed,
+  description:
+    "Marks every group in the caller's inbox read up to a time, now when absent, snoozed ones too.",
+});
+
+export const markInboxDone = contract({
+  ...soft,
+  name: "mark-inbox-done",
+  group: "inbox",
+  path: "/inbox/done",
+  input: z.object({ group_keys: groupKeys, through }),
+  output: changed,
+  description:
+    "Marks the caller's inbox groups Done up to a time, now when absent: they leave the inbox until a newer notice arrives. Nothing about the case changes: an assignment stays in My work. The answer carries the marks before, for `undo-inbox-done`.",
+});
+
+export const undoInboxDone = contract({
+  ...soft,
+  name: "undo-inbox-done",
+  group: "inbox",
+  path: "/inbox/undo-done",
+  input: z.object({
+    groups: z
+      .array(z.object({ group_key: inboxGroupKey, done_through: instant.nullable() }))
+      .min(1, "Choose at least one notice.")
+      .max(500, "Choose at most 500 notices."),
+  }),
+  output: changed,
+  description:
+    "Puts back the Done mark each group had before `mark-inbox-done`, as its answer gave it, so the group shows again. A mark is only moved back.",
+});
+
+export const markReadInboxDone = contract({
+  ...soft,
+  name: "mark-read-inbox-done",
+  group: "inbox",
+  path: "/inbox/done-read",
+  input: z.object({}),
+  output: changed,
+  description:
+    "Marks Done every group in the caller's inbox that is read and not snoozed. The answer carries the marks before, for `undo-inbox-done`.",
+});
+
+export const snoozeInbox = contract({
+  ...soft,
+  name: "snooze-inbox",
+  group: "inbox",
+  path: "/inbox/snooze",
+  input: z.object({ group_keys: groupKeys, until: instant }),
+  output: changed,
+  description:
+    "Hides the caller's inbox groups until a time to come; a newer notice shows a group again at once. When the time comes the group comes back to the top as if new. Snoozing again moves the time.",
+});
+
+export const unsnoozeInbox = contract({
+  ...soft,
+  name: "unsnooze-inbox",
+  group: "inbox",
+  path: "/inbox/unsnooze",
+  input: z.object({ group_keys: groupKeys }),
+  output: changed,
+  description:
+    "Shows the caller's snoozed inbox groups again now, at the top. One not snoozed is left as it is.",
+});
+
+/** Whether the caller follows a case, as a Follow or Unfollow left it. */
+const CaseFollow = z
+  .object({ case_id: z.string(), following: z.boolean() })
+  .meta({ id: "CaseFollow" });
+
+export const followCase = contract({
+  ...soft,
+  name: "follow-case",
+  group: "inbox",
+  path: "/projects/{project_id}/cases/{case_id}/follow",
+  input: z.object({ project_id: rowId, case_id: rowId }),
+  output: CaseFollow,
+  permissions: ["project.read"],
+  description:
+    "Follows a case: its decisions and comments reach the caller's inbox. A person follows the cases they started, were asked on, decided on, commented on, or were mentioned in without asking.",
+});
+
+export const unfollowCase = contract({
+  ...soft,
+  name: "unfollow-case",
+  group: "inbox",
+  path: "/projects/{project_id}/cases/{case_id}/unfollow",
+  input: z.object({ project_id: rowId, case_id: rowId }),
+  output: CaseFollow,
+  permissions: ["project.read"],
+  description:
+    "Stops following a case, even one the caller takes part in: its decisions and comments no longer reach their inbox. What asks them to act, and a mention or reply, still does.",
+});
+
+export const inboxContracts = [
+  listInbox,
+  getInboxCount,
+  markInboxRead,
+  markInboxUnread,
+  markAllInboxRead,
+  markInboxDone,
+  undoInboxDone,
+  markReadInboxDone,
+  snoozeInbox,
+  unsnoozeInbox,
+  followCase,
+  unfollowCase,
+];

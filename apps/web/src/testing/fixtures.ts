@@ -58,6 +58,7 @@ export function caseDetail(overrides: { version?: number; title?: string } = {})
     requirement_check_notes: {},
     return_asks_setting: null,
     returned_asks: {},
+    following: false,
   } satisfies CaseDetail;
 }
 

@@ -141,6 +141,30 @@ export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 export const inboxOnlyNoticeKinds = ["decided", "commented"] as const;
 
 /**
+ * The kinds of notice the inbox lists (ADR 0015): what asks the reader to act, what was said to
+ * them or on a case they follow, a decision on one, and a failure or a change only they can act
+ * on. An emailed link resent, an invitation, and the daily summary are email mechanics and never
+ * appear there.
+ */
+export const inboxNoticeKinds = [
+  "assigned",
+  "reassigned",
+  "returned",
+  "overdue",
+  "mentioned",
+  "replied",
+  "commented",
+  "decided",
+  "job_failed",
+  "checks_ceiling_raised",
+] as const;
+export type InboxNoticeKind = (typeof inboxNoticeKinds)[number];
+/** Which snoozed inbox groups `list-inbox` lists: none of them, only them, or both. */
+export const snoozedFilters = ["exclude", "only", "include"] as const;
+/** The orders `list-inbox` offers: newest first, as Linear's inbox opens, or oldest first. */
+export const inboxOrders = ["newest", "oldest"] as const;
+
+/**
  * A Check's setting as the ceiling caps it, lowest first (docs/assisted-submission.md, The dial and
  * the ceiling): the setting in force is the lowest of the values in this order.
  */

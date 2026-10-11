@@ -28,8 +28,10 @@ const emitsNothing: Record<string, string> = {
     "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
   "operation:generate-cases-audit-package":
     "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
-  "operation:mark-case-read":
-    "A read marker is its member's own, and the answer carries it; no one else reads it.",
+  "operation:follow-case":
+    "Following is the caller's own, and the answer carries it; no one else reads it, and the notices it brings emit their own.",
+  "operation:unfollow-case":
+    "Following is the caller's own, and the answer carries it; no one else reads it.",
   "operation:submit-form":
     "A form response joins a case only through the command that binds it, which emits.",
   "operation:suggest-return-asks":

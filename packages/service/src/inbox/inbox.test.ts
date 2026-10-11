@@ -1,0 +1,257 @@
+import type { InboxGroupState, InboxRow, SyncRow } from "@ofrecord/schemas";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isServiceError } from "../errors.ts";
+import { newestEventSequence } from "../events.ts";
+import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+
+/**
+ * The inbox (ADR 0015; docs/api-surface.md, Inbox): a person's notices one row per case, their own
+ * read, Done, and snoozed state of each, following, and how a decision and a viewing of the case
+ * read a row. Its own harness, since each test reads the people's whole inboxes.
+ */
+describe.skipIf(!hasDatabase())("the inbox", () => {
+  let h: Harness;
+  let processId: string;
+  beforeAll(async () => {
+    h = await createHarness();
+    ({ processId } = await h.installPurchaseRequest());
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  type Page = { items: InboxRow[]; next_cursor: string | null };
+  type Changed = { groups: InboxGroupState[] };
+  const list = (person: Person, input: Record<string, unknown> = {}) =>
+    h.run<Page>("list-inbox", person, input);
+  const keyOf = (caseId: string) => `case:${caseId}`;
+  const rowFor = async (person: Person, caseId: string, input: Record<string, unknown> = {}) =>
+    (await h.runAll<Page>("list-inbox", person, input))
+      .flatMap((p) => p.items)
+      .find((r) => r.id === keyOf(caseId));
+  const count = async (person: Person) =>
+    (await h.run<{ unread: number }>("get-inbox-count", person, {})).unread;
+  const write = (op: string, person: Person, input: Record<string, unknown>) =>
+    h.run<Changed>(op, person, input);
+  const at = (p: Person) => mentionMarkdown(h.people[p].displayName, h.people[p].id);
+  const comment = (person: Person, caseId: string, body: string) =>
+    h.run<{ id: string }>("create-comment", person, { case_id: caseId, body });
+
+  it("lists a person's notices one row per case, with its case, its reason, and what is unread", async () => {
+    const c = await h.submittedPurchase({ vendor: "Listed" });
+    const row = await rowFor("reviewer", c.id);
+    expect(row).toMatchObject({
+      unread: true,
+      done: false,
+      snoozed_until: null,
+      case: { id: c.id, number: c.number, process_name: "Purchase request", state: "active" },
+    });
+    const all = [row?.main, ...(row?.others ?? [])];
+    // Budget review and Legal review ask the reviewer, and the requester's submission was a decision.
+    expect(all.map((n) => n?.kind).sort()).toEqual(["assigned", "assigned", "decided"]);
+    const budget = all.find((n) => n?.requirement?.id === "budget");
+    expect(budget).toMatchObject({
+      reason: "Budget review is waiting on you.",
+      requirement: { id: "budget", name: "Budget review" },
+      actor: { id: h.people.requester.id, kind: "member" },
+      unread: true,
+    });
+    expect(row?.moved_to_inbox_at).toBe(row?.main.created_at);
+    // Nobody else reads the reviewer's row.
+    expect(await rowFor("admin", c.id)).toBeUndefined();
+  });
+
+  it("lists a notice whose email is turned off, and a mention leads its row with its words", async () => {
+    await h.run("update-notification-preferences", "reviewer", { mentioned: "off" });
+    const c = await h.submittedPurchase({ vendor: "Mentioned" });
+    const said = await comment("admin", c.id, `${at("reviewer")} can you check the quote?`);
+    const row = await rowFor("reviewer", c.id);
+    expect(row?.main).toMatchObject({
+      kind: "mentioned",
+      comment_id: said.id,
+      excerpt: "@Rowan Reviewer can you check the quote?",
+      reason: `${h.people.admin.displayName} mentioned you: @Rowan Reviewer can you check the quote?`,
+    });
+    await h.run("update-notification-preferences", "reviewer", { mentioned: "daily" });
+  });
+
+  it("marks a row read and unread, and counts unread rows", async () => {
+    const c = await h.submittedPurchase({ vendor: "Read" });
+    const before = await count("reviewer");
+    const key = keyOf(c.id);
+    const read = await write("mark-inbox-read", "reviewer", { group_keys: [key] });
+    expect(read.groups).toMatchObject([{ group_key: key, previous: { read_through: null } }]);
+    expect((await rowFor("reviewer", c.id))?.unread).toBe(false);
+    expect(await count("reviewer")).toBe(before - 1);
+    // Read again, nothing changes.
+    expect((await write("mark-inbox-read", "reviewer", { group_keys: [key] })).groups).toEqual([]);
+    await write("mark-inbox-unread", "reviewer", { group_keys: [key] });
+    const row = await rowFor("reviewer", c.id);
+    expect(row?.unread).toBe(true);
+    expect(row?.marked_unread_at).toBe(h.clock.now().toISOString());
+    expect([row?.main, ...(row?.others ?? [])].every((n) => n?.unread)).toBe(true);
+    // A mark up to a time before its notices leaves them unread.
+    await write("mark-inbox-read", "reviewer", {
+      group_keys: [key],
+      through: new Date(h.clock.now().getTime() - 3_600_000).toISOString(),
+    });
+    expect((await rowFor("reviewer", c.id))?.unread).toBe(true);
+    const unreadOnly = await rowFor("reviewer", c.id, { unread_only: true });
+    expect(unreadOnly).toBeDefined();
+  });
+
+  it("marks every row read at once", async () => {
+    await h.submittedPurchase({ vendor: "All read" });
+    await write("mark-all-inbox-read", "reviewer", {});
+    expect(await count("reviewer")).toBe(0);
+    expect((await list("reviewer", { unread_only: true })).items).toEqual([]);
+  });
+
+  it("takes a row out on Done, brings it back with only what is new, and Undo puts it back whole", async () => {
+    const c = await h.submittedPurchase({ vendor: "Done" });
+    const key = keyOf(c.id);
+    h.clock.advance(1_000);
+    const done = await write("mark-inbox-done", "reviewer", { group_keys: [key] });
+    expect(done.groups[0]?.previous.done_through).toBeNull();
+    expect(await rowFor("reviewer", c.id)).toBeUndefined();
+    // The reviewer follows the case, so a comment brings it back with that notice alone.
+    h.clock.advance(1_000);
+    await comment("requester", c.id, "Uploaded the second quote.");
+    const back = await rowFor("reviewer", c.id);
+    expect(back?.main.kind).toBe("commented");
+    expect(back?.main.reason).toBe(
+      `${h.people.requester.displayName} commented: Uploaded the second quote.`,
+    );
+    expect(back?.others).toEqual([]);
+    await write("undo-inbox-done", "reviewer", {
+      groups: [{ group_key: key, done_through: done.groups[0]?.previous.done_through ?? null }],
+    });
+    expect((await rowFor("reviewer", c.id))?.others.length).toBeGreaterThan(0);
+  });
+
+  it("marks Done every read row not snoozed, leaving the unread", async () => {
+    const read = await h.submittedPurchase({ vendor: "Read done" });
+    const unread = await h.submittedPurchase({ vendor: "Unread kept" });
+    await write("mark-inbox-read", "reviewer", { group_keys: [keyOf(read.id)] });
+    const done = await write("mark-read-inbox-done", "reviewer", {});
+    expect(done.groups.map((g) => g.group_key)).toContain(keyOf(read.id));
+    expect(await rowFor("reviewer", read.id)).toBeUndefined();
+    expect(await rowFor("reviewer", unread.id)).toBeDefined();
+  });
+
+  it("snoozes a row until a time, shows it again on a newer notice, and the job brings it back to the top", async () => {
+    const c = await h.submittedPurchase({ vendor: "Snoozed" });
+    const key = keyOf(c.id);
+    const until = new Date(h.clock.now().getTime() + 3_600_000).toISOString();
+    await expect(
+      write("snooze-inbox", "reviewer", { group_keys: [key], until: h.clock.now().toISOString() }),
+    ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
+    await write("snooze-inbox", "reviewer", { group_keys: [key], until });
+    expect(await rowFor("reviewer", c.id)).toBeUndefined();
+    expect((await rowFor("reviewer", c.id, { snoozed: "only" }))?.snoozed_until).toBe(until);
+    await write("unsnooze-inbox", "reviewer", { group_keys: [key] });
+    expect((await rowFor("reviewer", c.id))?.snoozed_until).toBeNull();
+
+    await write("snooze-inbox", "reviewer", { group_keys: [key], until });
+    h.clock.advance(1_000);
+    await comment("requester", c.id, "One more thing.");
+    expect((await rowFor("reviewer", c.id))?.main.kind).toBe("commented");
+
+    const later = await h.submittedPurchase({ vendor: "Woken" });
+    const wake = new Date(h.clock.now().getTime() + 3_600_000).toISOString();
+    await write("snooze-inbox", "reviewer", { group_keys: [keyOf(later.id)], until: wake });
+    h.clock.advance(3_600_000 + 1_000);
+    await h.drain();
+    expect((await rowFor("reviewer", later.id))?.moved_to_inbox_at).toBe(wake);
+  });
+
+  it("filters by kind, by who caused a notice, by process, and pages in either order", async () => {
+    const c = await h.submittedPurchase({ vendor: "Filtered" });
+    await comment("admin", c.id, `${at("reviewer")} please look.`);
+    expect(await rowFor("reviewer", c.id, { kinds: ["mentioned"] })).toBeDefined();
+    expect(await rowFor("reviewer", c.id, { kinds: ["overdue"] })).toBeUndefined();
+    expect(await rowFor("reviewer", c.id, { from_actor_id: h.people.admin.id })).toBeDefined();
+    expect(await rowFor("reviewer", c.id, { from_actor_id: h.people.approver.id })).toBeUndefined();
+    expect(await rowFor("reviewer", c.id, { process_id: processId })).toBeDefined();
+    const newest = await h.runAll<Page>("list-inbox", "reviewer", { limit: 1 });
+    const oldest = await h.runAll<Page>("list-inbox", "reviewer", { limit: 1, order: "oldest" });
+    const keys = (pages: Page[]) => pages.flatMap((p) => p.items.map((r) => r.id));
+    expect(keys(newest).length).toBeGreaterThan(1);
+    expect(keys(oldest)).toEqual([...keys(newest)].reverse());
+    const unreadFirst = keys(
+      await h.runAll<Page>("list-inbox", "reviewer", { unread_first: true }),
+    );
+    expect(new Set(unreadFirst)).toEqual(new Set(keys(newest)));
+  });
+
+  it("reads the decider's row of a case once they decide, and a viewing of the case but a Return", async () => {
+    const at = await h.purchaseToApproval({ vendor: "Coupled" });
+    // The reviewer decided Legal review last: their row of the case is read.
+    expect((await rowFor("reviewer", at.case.id))?.unread).toBe(false);
+    // Viewing the case reads the approver's row.
+    expect((await rowFor("approver", at.case.id))?.unread).toBe(true);
+    const view = { project_id: h.organization.projectId, case_id: at.case.id };
+    await h.run("mark-case-read", "approver", {
+      ...view,
+      read_through: h.clock.now().toISOString(),
+    });
+    expect((await rowFor("approver", at.case.id))?.unread).toBe(false);
+    // A Return asks the requester to act: viewing the case leaves it unread, and it leads the row.
+    await h.decide("approver", at.case.id, "approval", "Return", { rationale: "A second quote." });
+    await h.run("mark-case-read", "requester", {
+      ...view,
+      read_through: h.clock.now().toISOString(),
+    });
+    const returned = await rowFor("requester", at.case.id);
+    expect(returned?.unread).toBe(true);
+    expect(returned?.main).toMatchObject({
+      kind: "returned",
+      excerpt: "A second quote.",
+      reason: `${h.people.approver.displayName} returned it to you from Approval: A second quote.`,
+    });
+  });
+
+  it("follows and unfollows a case, which the case's read says", async () => {
+    const c = await h.submittedPurchase({ vendor: "Followed" });
+    const of = { project_id: h.organization.projectId, case_id: c.id };
+    const detail = () => h.run<{ following: boolean }>("get-case", "admin", of);
+    expect((await detail()).following).toBe(false);
+    expect(await h.run("follow-case", "admin", of)).toEqual({ case_id: c.id, following: true });
+    expect((await detail()).following).toBe(true);
+    await comment("requester", c.id, "Followed now.");
+    expect((await rowFor("admin", c.id))?.main.kind).toBe("commented");
+    expect(await h.run("unfollow-case", "reviewer", of)).toEqual({
+      case_id: c.id,
+      following: false,
+    });
+    expect((await h.run<{ following: boolean }>("get-case", "reviewer", of)).following).toBe(false);
+  });
+
+  it("announces a notice and a change of state to its person alone, and the delta answers the row", async () => {
+    const newest = async () =>
+      (await newestEventSequence(h.db, {
+        organizationId: h.organization.organizationId,
+        actorId: h.people.admin.id,
+      })) ?? 0;
+    type Delta = { events: { type: string }[]; rows: SyncRow[] };
+    const delta = (person: Person, after: number) =>
+      h.run<Delta>("get-sync-delta", person, { after: String(after), limit: 500 });
+    const c = await h.submittedPurchase({ vendor: "Announced" });
+    const from = await newest();
+    await comment("admin", c.id, `${at("reviewer")} a question.`);
+    await write("mark-inbox-read", "reviewer", { group_keys: [keyOf(c.id)] });
+    const theirs = await delta("reviewer", from);
+    const types = theirs.events.map((e) => e.type);
+    expect(types).toContain("notification.created");
+    expect(types).toContain("inbox_state.changed");
+    const row = theirs.rows.find((r) => r.model === "inbox" && r.id === keyOf(c.id));
+    expect(row?.data).toMatchObject({ unread: false });
+    const admin = await delta("admin", from);
+    expect(
+      admin.events.filter(
+        (e) => e.type.startsWith("notification.") || e.type.startsWith("inbox_state."),
+      ),
+    ).toEqual([]);
+  });
+});

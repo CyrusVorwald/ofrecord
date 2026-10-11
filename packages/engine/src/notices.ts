@@ -40,3 +40,63 @@ export function noticeLead(
   };
   return leads[kind];
 }
+
+/** The kinds of notice the inbox lists, as `inboxReason` words them. */
+export type InboxReasonKind =
+  | "assigned"
+  | "reassigned"
+  | "returned"
+  | "overdue"
+  | "mentioned"
+  | "replied"
+  | "commented"
+  | "decided"
+  | "job_failed"
+  | "checks_ceiling_raised";
+
+/** A sentence that ends on quoted words cut short keeps their ellipsis and takes no full stop. */
+const line = (text: string): string => (text.endsWith("…") ? text : stop(text));
+
+/**
+ * An inbox row's reason line (ADR 0015): one sentence saying why the notice reached the reader,
+ * as Linear's inbox words its rows, quoting what was said where there is something to quote:
+ * "Ana Ruiz mentioned you: can you check the quote?", "Budget review is waiting on you.",
+ * "Rowan Reviewer chose Approve on Legal review.". `by` is who acted, absent when the reader may
+ * not read them; `excerpt` the words quoted, a comment's first words or a Return's reason.
+ */
+export function inboxReason(
+  kind: InboxReasonKind,
+  input: {
+    by?: string | undefined;
+    requirement?: string | undefined;
+    excerpt?: string | undefined;
+    outcome?: string | undefined;
+    fromName?: string | undefined;
+    escalated?: boolean | undefined;
+    what?: string | undefined;
+    ceiling?: string | undefined;
+  },
+): string {
+  const by = input.by ?? "Someone";
+  const requirement = input.requirement ?? "A requirement";
+  const quoting = (said: string) => (input.excerpt ? `${said}: ${input.excerpt}` : said);
+  const reasons: Record<InboxReasonKind, () => string> = {
+    assigned: () =>
+      input.escalated
+        ? `${requirement} is overdue and was escalated to you`
+        : `${requirement} is waiting on you`,
+    reassigned: () => `${by} reassigned ${input.requirement ?? "a requirement"} to you`,
+    returned: () =>
+      quoting(`${by} returned it to you${input.fromName ? ` from ${input.fromName}` : ""}`),
+    overdue: () => `${requirement} is overdue`,
+    mentioned: () => quoting(`${by} mentioned you`),
+    replied: () => quoting(`${by} replied to your comment`),
+    commented: () => quoting(`${by} commented`),
+    decided: () =>
+      `${by} chose ${input.outcome ?? "an outcome"} on ${input.requirement ?? "a requirement"}`,
+    job_failed: () => `OfRecord could not ${input.what ?? "finish a job"}`,
+    checks_ceiling_raised: () =>
+      `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
+  };
+  return line(reasons[kind]());
+}

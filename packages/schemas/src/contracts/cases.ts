@@ -234,6 +234,11 @@ export const CaseDetail = z
     return_asks_setting: z.enum(["advise", "require"]).nullable(),
     /** By reopened Requirement id, the asks of the Return that reopened it, with their standing (A). */
     returned_asks: z.record(z.string(), ReturnedAsks),
+    /**
+     * Whether the caller follows the case (ADR 0015): by an explicit Follow, or by taking part in
+     * it unless they unfollowed it. A followed case's decisions and comments reach their inbox.
+     */
+    following: z.boolean(),
   })
   .meta({ id: "CaseDetail" });
 export type CaseDetail = z.infer<typeof CaseDetail>;

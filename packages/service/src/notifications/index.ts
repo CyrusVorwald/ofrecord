@@ -2,7 +2,7 @@ import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
 import { type CaseState, evaluate, parseDay } from "@ofrecord/engine";
-import type { Evaluation } from "@ofrecord/schemas";
+import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -11,9 +11,11 @@ import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { caseFacts, readCaseHeading } from "../cases/summary.ts";
 import { commentNow } from "../comments/reads.ts";
+import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { type ActiveMember, activeMembers, actorNames, membersIn } from "../members.ts";
 import { asActor, asSystem, holds, systemActorOf } from "../permissions.ts";
+import { writeEvents } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
@@ -109,15 +111,25 @@ export async function createNotices(
   // As the System Actor: a notice is its recipient's alone (ADR 0015), so its writer cannot read it
   // back, and the inbox event that announces it is written as the System Actor too.
   const inserted = await asSystem(tx, scope, (inner) =>
-    rows<{ id: string; send_after: Date; held: boolean; dropped: boolean }>(
+    rows<{
+      id: string;
+      send_after: Date;
+      held: boolean;
+      dropped: boolean;
+      kind: NoticeKind;
+      actor_id: string;
+      project_id: string | null;
+      case_id: string | null;
+    }>(
       inner,
       sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, held, dropped_at, drop_reason, detail, created_at, created_by_actor_id)
         SELECT n.id, ${scope.organizationId}::uuid, n."projectId", n."caseId", n."assignmentId", n."actorId", n.kind, n.key, n."sendAfter", n.held, n."droppedAt", n."dropReason", coalesce(n.detail, '{}'), ${scope.now}, ${scope.actorId}::uuid
           FROM jsonb_to_recordset(${jsonb(each)}) AS n(id uuid, "projectId" uuid, "caseId" uuid, "assignmentId" uuid, "actorId" uuid, kind text, key text, "sendAfter" timestamptz, held boolean, "droppedAt" timestamptz, "dropReason" text, detail jsonb)
         ON CONFLICT (organization_id, key) DO NOTHING
-        RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped`,
+        RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped, kind, actor_id, project_id, case_id`,
     ),
   );
+  await announce(tx, scope, inserted);
   const sent = inserted.filter((n) => !n.held && !n.dropped);
   const sendAfter = new Map(sent.map((n) => [n.id, n.send_after]));
   await sendNotification.enqueueAll(
@@ -127,6 +139,44 @@ export async function createNotices(
     { runAt: (p) => sendAfter.get(p.notification_id) },
   );
   return inserted.map((n) => n.id);
+}
+
+const listed: readonly string[] = inboxNoticeKinds;
+
+/**
+ * The event that tells a recipient's open inbox of each notice it lists (ADR 0015): written as the
+ * System Actor and read by the recipient its payload names alone, queued for the operation's
+ * transaction when there is one, else written now.
+ */
+async function announce(
+  tx: Tx,
+  scope: Scope,
+  notices: {
+    id: string;
+    kind: string;
+    actor_id: string;
+    project_id: string | null;
+    case_id: string | null;
+  }[],
+): Promise<void> {
+  const events: OutboundEvent[] = notices
+    .filter((n) => listed.includes(n.kind))
+    .map((n) => ({
+      type: "notification.created",
+      subjectId: n.id,
+      projectId: n.project_id,
+      ...(n.case_id ? { caseId: n.case_id } : {}),
+      payload: {
+        actor_id: n.actor_id,
+        notification_id: n.id,
+        kind: n.kind,
+        group_key: n.case_id ? `case:${n.case_id}` : `notice:${n.id}`,
+      },
+      system: true,
+    }));
+  if (events.length === 0) return;
+  if (scope.emit) scope.emit(events);
+  else await writeEvents(tx, scope, events);
 }
 
 /** Records a notice and enqueues its send; null when a notice with the key already exists. */

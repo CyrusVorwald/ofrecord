@@ -62,7 +62,7 @@ import {
   startSentence,
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
-import { noticeLead } from "./notices.ts";
+import { inboxReason, noticeLead } from "./notices.ts";
 import { caseChanged, intakeDiffers, refusals, statusPhrase } from "./refusals.ts";
 import {
   ASKS_LINE,
@@ -1484,6 +1484,47 @@ describe("how the engine writes", () => {
       `${name.requirement} is open again.`,
     ]);
     expectWritten(leads, sampleNames);
+  });
+
+  it("words each inbox row's reason by its kind, by the rules", () => {
+    const by = name.actor;
+    const reasons = [
+      inboxReason("assigned", { requirement: name.requirement }),
+      inboxReason("assigned", { requirement: name.requirement, escalated: true }),
+      inboxReason("reassigned", { by, requirement: name.requirement }),
+      inboxReason("returned", { by, fromName: name.other, excerpt: "We need a second quote" }),
+      inboxReason("returned", { by }),
+      inboxReason("overdue", { requirement: name.requirement }),
+      inboxReason("mentioned", { by, excerpt: "can you check the quote?" }),
+      inboxReason("mentioned", { by, excerpt: "the vendor sent a long note about…" }),
+      inboxReason("replied", { by, excerpt: "Done" }),
+      inboxReason("commented", { by }),
+      inboxReason("decided", { by, outcome: "Approve", requirement: name.requirement }),
+      inboxReason("decided", {}),
+      inboxReason("job_failed", { what: "track the deadline for Budget review" }),
+      inboxReason("checks_ceiling_raised", { ceiling: "decide" }),
+    ];
+    expect(reasons).toEqual([
+      `${name.requirement} is waiting on you.`,
+      `${name.requirement} is overdue and was escalated to you.`,
+      `${by} reassigned ${name.requirement} to you.`,
+      `${by} returned it to you from ${name.other}: We need a second quote.`,
+      `${by} returned it to you.`,
+      `${name.requirement} is overdue.`,
+      `${by} mentioned you: can you check the quote?`,
+      `${by} mentioned you: the vendor sent a long note about…`,
+      `${by} replied to your comment: Done.`,
+      `${by} commented.`,
+      `${by} chose Approve on ${name.requirement}.`,
+      "Someone chose an outcome on a requirement.",
+      "OfRecord could not track the deadline for Budget review.",
+      "Checks are now allowed up to decide.",
+    ]);
+    // A quote that ends its own way, cut short or asking, keeps its ending.
+    expectWritten(
+      reasons.filter((r) => r.endsWith(".")),
+      sampleNames,
+    );
   });
 
   it("says which checks a migration and a saved version add, remove, and change, by the rules", () => {

@@ -137,7 +137,7 @@ const asksAnyone = sql`(a.assignee_actor_id IS NOT NULL OR EXISTS (
  * reconfirmation (stored as satisfied, with the flag beside it). One fragment for the row's summary
  * and the `overdue` filter.
  */
-const caseOverdue = (now: Date): SQL =>
+export const caseOverdue = (now: Date): SQL =>
   sql`(c.final_state IS NULL AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (r.status = 'open' OR r.awaiting_reconfirmation) AND r.due_at < ${now}))`;
 
 /**
@@ -185,7 +185,7 @@ export const stateNames: Record<(typeof caseStates)[number], string> = {
 };
 
 /** The definitions of a page's Process versions, read once per page. */
-async function definitionsOf(tx: Tx, versionIds: readonly string[]) {
+export async function definitionsOf(tx: Tx, versionIds: readonly string[]) {
   const ids = [...new Set(versionIds)];
   if (ids.length === 0) return new Map<string, ProcessDefinition>();
   const found = await rows<{ id: string; definition: unknown }>(
@@ -196,7 +196,7 @@ async function definitionsOf(tx: Tx, versionIds: readonly string[]) {
 }
 
 /** The catalog of one Case Requirement row: its version's definition, then the spec it was added with. */
-const rowCatalog = (
+export const rowCatalog = (
   definition: ProcessDefinition | undefined,
   requirementId: string,
   spec: Requirement | null,

@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
 import { caseChecks, checkAdvice } from "../checks/case-checks.ts";
 import { decideNotes } from "../checks/views.ts";
+import { following } from "../notifications/follow.ts";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
@@ -156,6 +157,8 @@ export async function caseDetail(
       : await decideNotes(ctx, state, evaluation.requirements, checks.runs),
     return_asks_setting: loaded.definition.returnAsks?.setting ?? null,
     returned_asks: await returnedAsks(ctx.tx, loaded, asOf, reader),
+    // The caller's own, as it stands now whatever the instant read (ADR 0015).
+    following: await following(ctx.tx, ctx.actor.id, caseId),
     decisions: decisions.map((d) => ({
       ...d,
       // As of an instant the decider is named as the Decision recorded them, as the Audit package does.

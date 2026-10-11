@@ -4,9 +4,10 @@ import { audit } from "../audit/log.ts";
 import { cleanError, databaseCode, isServiceError, ServiceError } from "../errors.ts";
 import { EVENTS_CHANNEL, type EventNotification, type OutboundEvent } from "../events.ts";
 import {
-  asSystem,
+  asActor,
   type EffectivePermissions,
   effectivePermissions,
+  systemActorOf,
   systemPermissions,
 } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
@@ -128,12 +129,16 @@ export async function inSavepoint<T>(
  * order. It is the transaction's last statement, so the lock is held only for these inserts, and
  * answers the last sequence it wrote, the request's sync id (ADR 0012).
  */
-async function writeEvents(
+export async function writeEvents(
   tx: Tx,
   scope: Scope,
   events: readonly OutboundEvent[],
 ): Promise<number | null> {
   if (events.length === 0) return null;
+  // Read before the lock, so only the inserts are made while it is held.
+  const system = events.some((e) => e.system)
+    ? await systemActorOf(tx, scope.organizationId)
+    : undefined;
   await lockTx(tx, "events", scope.organizationId);
   let lastSequence = 0;
   for (const e of events) {
@@ -144,7 +149,7 @@ async function writeEvents(
             VALUES (${uuidv7()}, ${scope.organizationId}, ${e.projectId}, ${e.type}, ${e.subjectId}, ${e.caseId ?? null}, ${jsonb(e.payload)}, ${e.at ?? scope.now}, ${scope.actorId})
             RETURNING sequence`,
       );
-    const [written] = e.system ? await asSystem(tx, scope, insert) : await insert(tx);
+    const [written] = e.system && system ? await asActor(tx, system.id, insert) : await insert(tx);
     lastSequence = Number(written?.sequence);
   }
   const notification: EventNotification = {

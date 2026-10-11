@@ -63,6 +63,7 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     requirement_check_notes: detail.requirement_check_notes,
     return_asks_setting: detail.return_asks_setting,
     returned_asks: detail.returned_asks,
+    following: detail.following,
   });
   const written = queryClient.getQueryData<CaseDetail>(queryKey);
   if (written && position !== undefined)
