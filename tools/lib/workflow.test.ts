@@ -103,7 +103,7 @@ describe("the repository's workflow", () => {
 
   it("runs the enforcement scripts and the browser tests", () => {
     const run = steps.filter((s) => !s.skip).map((s) => s.label);
-    for (const command of ["pnpm check", "pnpm knip", "pnpm test:tools"]) {
+    for (const command of ["pnpm check", "pnpm knip", "pnpm test:tools", "pnpm api:compat"]) {
       assert.ok(run.includes(command), `${command} is a step`);
     }
     assert.ok(run.some((c) => c.includes("playwright test")));

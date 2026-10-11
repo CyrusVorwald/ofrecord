@@ -16,8 +16,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3758,
-      "reason": "EP3: the demo's participant invited per subrecipient, acting from their page through asParticipant with one link per Requirement, Owen disabled, the Return with asks, and the dev Organization named for the pass-through when the demo creates it, 3758 lines (+90)"
+      "lines": 3954,
+      "reason": "ADR 0019: the API version middleware, the open enums pass, and shared error components in OpenAPI"
     },
     "@ofrecord/db": {
       "lines": 2787,
@@ -32,24 +32,24 @@
       "reason": "EP1: the email port's optional sender name and reply address, 469 lines (+2)"
     },
     "@ofrecord/schemas": {
-      "lines": 6590,
-      "reason": "EP2: ParticipantRow's last acted and disabled by, and the evaluation's noOneInvited, 6590 lines (+2)"
+      "lines": 6723,
+      "reason": "ADR 0019: API versions, since markers, and the get-meta contract"
     },
     "@ofrecord/service": {
-      "lines": 23046,
-      "reason": "EP3: the quarterly and final reports as the subrecipient's submissions with the grants manager's reviews, the liaison Role gone, a Condition's file by the engine's rule, the introduction on the ask due first, the escalation saying no one is invited, linkForOpenAssignment for the demo narrowed to participants, ParticipantView.decisions deleted, 23046 lines (+80)"
+      "lines": 23099,
+      "reason": "ADR 0019: get-meta, and unknown input fields named in the refusal"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27838,
-      "reason": "EP2: record-people.tsx 262, requirement-detail 32 (the no-one-invited link), the record route and page 9, section 6 (its anchor), inline-confirm 2; stories are not counted, 27838 lines (+311)"
+      "lines": 27839,
+      "reason": "The web app asks for its server's newest API version"
     },
     "tools": {
-      "lines": 1288,
-      "reason": "pnpm ci:local, the local gate that runs ci.yml's steps while CI is away, and its workflow reader"
+      "lines": 1637,
+      "reason": "pnpm api:compat, the breaking-change check against each API version's OpenAPI snapshot"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

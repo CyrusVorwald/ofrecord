@@ -26,6 +26,7 @@
     "typecheck:tools": "tsc -p tools/tsconfig.json",
     "test:tools": "node --test \"tools/**/*.test.ts\"",
     "ci:local": "node tools/ci-local.ts",
+    "api:compat": "node tools/api-compat.ts",
     "test-support-imports": "node tools/test-support-imports.ts",
     "adapter-contracts": "node tools/adapter-contracts.ts",
     "lint-selftest": "node tools/lint-selftest.ts",
