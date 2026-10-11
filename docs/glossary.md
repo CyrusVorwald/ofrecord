@@ -13,7 +13,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Record** | One instance of an Object. |
 | **Attribute** | A typed field on an Object or a Process. Properties: required, unique, multi-value, default, archived. |
 | **Attribute value** | One value of one Attribute, with the interval it was active and the Actor who set it. Values are never overwritten; a new value closes the old one. |
-| **Actor** | Whoever did something: a Member, External Participant, Agent, Automation, API token, the Check Actor (A), or the System. Every write names one. |
+| **Actor** | Whoever did something: a Member, External Participant, Agent, Automation, API token, an App Actor (2), the Check Actor (A), or the System. Every write names one. |
 | **Member** | A licensed user of an Organization, signed in through its identity provider. |
 | **External Participant** | An Actor who is not a Member: a person at a Party, invited by email, who acts by link on what a Case asks of them and never signs in; Shares widen that later. Not a licensed seat. |
 | **Role** | A named set of permissions granted to a Member, Organization-wide or per Project. |
@@ -25,7 +25,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **File** | One set of bytes in object storage, referenced by hash. |
 | **Comment** | A threaded remark on a Case or Record. |
 | **View** | A saved filter, sort, grouping, and column set over Cases or Records. |
-| **Webhook** | A subscription that delivers events to an external URL. |
+| **Webhook** | A subscription that delivers events to an external URL, owned by a Member or an App Actor and delivering only what its owner can read: signed, thin, and retried for three days (2; [ADR 0018](adr/0018-integrations-and-the-extension-platform.md)). |
 
 ## Process
 
@@ -43,7 +43,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Test** | A condition on one fact: equals, compares, or lies in a range. |
 | **Otherwise** | A rule table's result when no rule matches. |
 | **Satisfaction rule** | How many Decisions, from whom, satisfy a Requirement: any eligible Actor, all designated, at least N, or one per office. |
-| **Assignment policy** | Who may work toward a Requirement: a Role, designated Members, offices, the Party named by an Attribute, a rule table's result, or an Agent or Automation for non-judgement Requirements. |
+| **Assignment policy** | Who may work toward a Requirement: a Role, designated Members, offices, the Party named by an Attribute, a rule table's result, or an Agent, Automation, or App for non-judgement Requirements. |
 | **Office** | A Party of kind organization that a Requirement can be assigned to and that a Member can decide for. |
 | **Discretionary Requirement** | A Requirement defined in the Process but not in a Case's initial set, added by command when needed. |
 | **Dependency** | A Requirement (satisfied or waived) or Milestone (reached) that must hold before another Requirement may be discharged. |
@@ -114,7 +114,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 | Term | Definition |
 |---|---|
-| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, the assistant (3), a Check (A), the System's own (2), or the FAC, for a Fact the System set from it (2). Recorded on every Decision, and on every write that records its Actor. A sent Draft is recorded on the channel it was sent from, with the channel that drafted it. The product says "through the assistant" or the client's name. |
+| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, the assistant (3), a Check (A), the System's own (2), the FAC, for a Fact the System set from it (2), an App (`app:<slug>`), Teams, or Slack (2). Recorded on every Decision, and on every write that records its Actor. A sent Draft is recorded on the channel it was sent from, with the channel that drafted it. The product says "through the assistant" or the client's name. |
 | **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
 | **Magic link** | A URL bound to one Actor and one Assignment that records one decision or submission and expires; opening it records nothing. The product says 'link'. |
 | **Notification** | A record of one message to one person about one Assignment, comment, decision, or failed job. Every one is listed in their Inbox; email is chosen per kind. The product says "notice". |
@@ -123,6 +123,20 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Follow** | To have a Case's decisions and comments reach one's Inbox. A Member follows the Cases they start, are asked on, decide on, comment on, or are mentioned in, unless they unfollow them, and may follow any Case they read. |
 | **Daily summary** | One email each morning, at 08:00 where the person is, telling of the mentions, replies, and other notices they chose not to get at once. What asks them to act is never held for it. The API calls it a `digest` notice. |
 | **Deployment profile** | Configuration selecting adapters for identity, email, storage, keys, and models, and setting defaults such as the Check ceiling. |
+
+## Integrations
+
+Terms of [ADR 0018](adr/0018-integrations-and-the-extension-platform.md), Phase 2 unless marked.
+
+| Term | Definition |
+|---|---|
+| **App** | An integration registered with OfRecord under a slug and a name: a connector OfRecord ships, a customer's own system, or later a partner's bundle. Not the web app, which the product calls OfRecord. |
+| **Installation** | One App installed in one Organization: the Projects chosen, the Scopes granted and who approved them, and its credential. Uninstalling ends its access and cancels what waits on it, visibly. |
+| **App Actor** | The one Actor per Installation through which an App acts as itself, named as the App is, on channel `app:<slug>`. Never decides a review or approval; decides a submission or acknowledgement only where a Process names it; otherwise adds Evidence. |
+| **Scope** | One registry permission granted to an Installation, optionally narrowed to Projects, Processes, and fields, with the purpose the App gives for it. A new version that asks for more waits for an administrator. |
+| **Approval card** | The message in Teams or Slack that shows what an Assignment asks, with the emailed page's content and the Outcomes a person may choose there. A copy of the Case, never state of its own: every copy is rewritten once the outcome is recorded. |
+| **Chat identity** | A person's Teams or Slack account, connected once to their Actor through OfRecord's sign-in, or matched by the same Entra tenant the Organization signs in with. The product says "connect". |
+| **External reference** | The system and id an outside system gave a request it started as a Case (`external_ref`). A second start with the same reference answers the same Case. |
 
 ## Checks
 

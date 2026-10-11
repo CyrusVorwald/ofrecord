@@ -91,6 +91,7 @@ type AssignmentPolicy =
                                            // Attribute names; submission and acknowledgement only, `satisfiedBy`
                                            // any, never `requireSignIn`
   | { table: string; role?: string }       // 2: a RuleTable naming an office, or offices under `collect`
+  | { app: string }                       // 2 (ADR 0018): an installed App by slug; submission and acknowledgement only
   | { agent: string } | { automation: string };   // 3: submission and acknowledgement only
 
 type Outcome = {
@@ -248,7 +249,7 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `mandatory-bypass` | blocking | a final `approved` Milestone does not require a `mandatory` or `strict` Requirement, directly or through its listed Requirements' dependencies | "A case can reach {milestone} without {requirement}, which is marked as {enforcement}." |
 | `no-final` | blocking | no Milestone is final and no Outcome rejects | "No milestone or outcome ends the case." |
 | `never-satisfies` | blocking | no Outcome has effect `satisfies` or `satisfies_with_condition` | "{requirement} has no outcome that satisfies it." |
-| `non-human-judgement` | blocking | `agent` or `automation` on a review or approval | "{requirement} is {a kind}, so it must be decided by a person." |
+| `non-human-judgement` | blocking | `agent`, `automation`, or `app` (2) on a review or approval | "{requirement} is {a kind}, so it must be decided by a person." |
 | `party-attribute-judgement` | 2, blocking | `partyAttribute` on a review or approval | "{requirement} is {a kind}, so it cannot ask the people invited for {attribute}." |
 | `party-attribute-not-party` | 2, blocking | `partyAttribute` names an Attribute that is not a reference to a Party Record | "{requirement} asks the people invited for {attribute}, but {attribute} does not name a party." |
 | `party-attribute-verifier` | 2, blocking | `partyAttribute` as a Condition's verifier | "{outcome} on {requirement} has the people invited for {attribute} verify its condition, which someone in the organization must do." |
