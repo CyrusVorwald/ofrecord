@@ -22,3 +22,4 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 | [0016](0016-inbox-personal-notification-state.md) | Inbox: personal notification state, per group, beside the frozen notices |
 | [0017](0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md) | The assistant acts through the product's MCP tools as the person, and drafts what is sensitive |
 | [0018](0018-integrations-and-the-extension-platform.md) | Integrations and the extension platform: Apps act as themselves and never judge, chat buttons are the person's own act, and partner code never touches the page |
+| [0019](0019-api-versioning.md) | API versioning: `/api/v1` for a redesign, a dated API version pinned per credential, breaking change only as a change module, versions that change shape and never meaning, and discovery |
