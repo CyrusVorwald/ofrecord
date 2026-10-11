@@ -70,7 +70,11 @@ test("leaves out the page already shown and marks the view in force", async ({
       page.waitForResponse((r) => r.url().includes("/claim-assignment")),
       row.getByRole("option", { name: /^Take/ }).click(),
     ]);
-    await expect(page.getByRole("button", { name: "Taken by you" })).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "Waiting on you" })
+        .getByRole("img", { name: "Taken by you" }),
+    ).toBeVisible();
   }
 
   await page.goto("/projects/purchasing/cases?view=active&final_state=active");

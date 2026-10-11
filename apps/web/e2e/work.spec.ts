@@ -83,7 +83,9 @@ test("after approving, My work no longer lists it", async ({ page, atApproval })
   await expect(inboxRow(page, atApproval.caseNumber)).toHaveCount(0);
 });
 
-test("My work marks unread comments on an assignment, and lists the others under Comments", async ({
+// My work no longer marks unread comments nor lists a Comments group: both move to the Inbox, whose
+// tests take this one's place (Wave 3 Track I).
+test.fixme("My work marks unread comments on an assignment, and lists the others under Comments", async ({
   page,
   person,
   origin,
@@ -122,7 +124,8 @@ test("My work marks unread comments on an assignment, and lists the others under
   await expect(page).toHaveURL(`/projects/purchasing/cases/${followed.caseId}?tab=history`);
 });
 
-test("a failing comments read leaves the assignments shown", async ({ page, atApproval }) => {
+// My work reads no comments now; the Inbox's own failing read takes this one's place (Wave 3 Track I).
+test.fixme("a failing comments read leaves the assignments shown", async ({ page, atApproval }) => {
   await onlyWorkOn(page, atApproval.caseId);
   await page.route(/\/api\/v1\/unread-cases/, (route) =>
     route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
@@ -133,23 +136,11 @@ test("a failing comments read leaves the assignments shown", async ({ page, atAp
   await expect(page.getByRole("heading", { name: /^Comments/ })).toHaveCount(0);
 });
 
-test("Enter on a row opens it with focus on the page", async ({
-  page,
-  person,
-  origin,
-  atApproval,
-}) => {
+test("Enter on a row opens it with focus on the page", async ({ page, atApproval }) => {
   await onlyWorkOn(page, atApproval.caseId);
-  const followed = await followedCase({
-    approver: atApproval.approver.ctx,
-    requester: (await person("requester")).ctx,
-    marker: `${atApproval.run}e`,
-    baseURL: origin,
-  });
   await page.goto("/work");
   const row = inboxRow(page, atApproval.caseNumber);
-  const comments = commentsRow(page, followed.caseNumber);
-  await expect(comments).toBeVisible();
+  await expect(row).toBeVisible();
 
   await row.press("Enter");
   await expect(page).toHaveURL(/requirement=approval/);
@@ -162,12 +153,7 @@ test("Enter on a row opens it with focus on the page", async ({
     await expect(page).toHaveURL(/\/work\?/);
     await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeFocused();
   }
-
-  // A case's comments opens its history with focus on the page.
-  await comments.focus();
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/tab=history/);
-  await expect(page.locator("body")).not.toBeFocused();
+  // A followed case's comments opened by Enter move to the Inbox's tests (Wave 3 Track I).
 });
 
 test("j from the page chooses a row beside the list, and a decision there goes on to the next", async ({
@@ -191,7 +177,7 @@ test("j from the page chooses a row beside the list, and a decision there goes o
   const first = inboxRow(page, atApproval.caseNumber);
   const second = inboxRow(page, next.caseNumber);
   await expect(second).toBeVisible();
-  await expect(page.getByText("Choose a row to see its decision.")).toBeVisible();
+  await expect(page.getByText(/^\d+ waiting on you$/)).toBeVisible();
 
   // No Tab first: j chooses the first row and shows its decision.
   await page.keyboard.press("j");
@@ -247,28 +233,30 @@ test("Open case from the pane, then Back, returns to the row chosen", async ({
   await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
 });
 
-test("t takes the active row and the slot shows you", async ({ page, atApproval }) => {
+test("t takes the active row and the row shows you", async ({ page, atApproval }) => {
   await onlyWorkOn(page, atApproval.caseId);
   await page.goto("/work");
   const row = page
     .getByRole("region", { name: "Waiting on you" })
     .getByRole("listitem")
     .filter({ hasText: new RegExp(`Case ${atApproval.caseNumber}(?!\\d)`) });
-  // The approval waits on anyone with the Approver role; taking it is optional and quiet.
-  await expect(row.getByRole("button", { name: "Anyone with the Approver role" })).toBeVisible();
-  await expect(row.getByRole("button", { name: "Take" })).toHaveCount(0);
+  const link = inboxRow(page, atApproval.caseNumber);
+  // The approval waits on anyone with the Approver role: the row shows no owner and no control.
+  await expect(link).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(0);
+  await expect(row.getByRole("img", { name: /^Taken by/ })).toHaveCount(0);
 
   // j puts the cursor on the row; t takes it, once the server answers.
   await page.keyboard.press("j");
-  await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+  await expect(link).toBeFocused();
   const [answer] = await Promise.all([
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
     page.keyboard.press("t"),
   ]);
   expect(answer.status()).toBe(200);
-  const mine = row.getByRole("button", { name: "Taken by you" });
+  const mine = row.getByRole("img", { name: "Taken by you" });
   await expect(mine).toBeVisible();
-  await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+  await expect(link).toBeFocused();
   const detail = await api(atApproval.approver.ctx).get<{
     evaluation: { requirements: { id: string; claimedBy?: string }[] };
   }>(atApproval.casePath);
@@ -279,17 +267,17 @@ test("t takes the active row and the slot shows you", async ({ page, atApproval 
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
     page.keyboard.press("Shift+T"),
   ]);
-  const pool = row.getByRole("button", { name: "Anyone with the Approver role" });
-  await expect(pool).toBeVisible();
-  await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
+  await expect(mine).toHaveCount(0);
+  await expect(link).toBeFocused();
 
-  // Taken from the owner's menu, the row keeps its place and focus stays on its owner control.
-  await pool.click();
+  // Taken from the row's menu, the row keeps its place and focus returns to it.
+  await link.click({ button: "right" });
   await Promise.all([
     page.waitForResponse((r) => r.url().includes("/claim-assignment")),
     page.getByRole("menuitem", { name: /^Take/ }).click(),
   ]);
-  await expect(mine).toBeFocused();
+  await expect(mine).toBeVisible();
+  await expect(link).toBeFocused();
 });
 
 test("a file opened in the pane shows beside the decision, and Escape goes back", async ({

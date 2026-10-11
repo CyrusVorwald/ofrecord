@@ -140,7 +140,7 @@ interface WriteOptions<N extends OperationName, T> {
   store?: StoreEdit<Input<N>>;
   /**
    * Lists the store keeps current, read again only when the write's own change did not reach the
-   * store in time (settle on echo), as a snooze moves its row out of My work.
+   * store in time (settle on echo), as a take moves its row to a new assignment.
    */
   unechoed?: QueryKey[];
   /**

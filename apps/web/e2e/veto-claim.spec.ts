@@ -61,19 +61,22 @@ test("a member takes and releases a pool, and the admin overrides a veto with a 
       await signedIn("approver");
       await onlyWorkOn(page, driven.caseId);
       await page.goto("/work");
-      const row = page.getByRole("listitem").filter({ hasText: "Legal review" });
-      // The row says whose it is; its menu takes it.
-      const pool = row.getByRole("button", { name: "Anyone with the Legal role" });
-      await pool.click();
+      const row = page
+        .getByRole("region", { name: "Waiting on you" })
+        .getByRole("listitem")
+        .filter({ hasText: "Legal review" });
+      const link = row.getByRole("link");
+      // A pool no one took shows no owner on its row; the row's menu takes it.
+      await expect(row.getByRole("img", { name: /^Taken by/ })).toHaveCount(0);
+      await link.click({ button: "right" });
       const [answer] = await Promise.all([
         page.waitForResponse((r) => r.url().includes("/claim-assignment")),
         page.getByRole("menuitem", { name: /^Take/ }).click(),
       ]);
       expect(answer.status()).toBe(200);
-      await expect(row.getByRole("button", { name: "Taken by you" })).toBeVisible();
-      await expect(row.getByRole("button", { name: "Anyone with the Legal role" })).toHaveCount(0);
-      // The row keeps its place, and focus stays on its owner control.
-      await expect(row.getByRole("button", { name: "Taken by you" })).toBeFocused();
+      // The row keeps its place, says whose it is, and focus returns to it.
+      await expect(row.getByRole("img", { name: "Taken by you" })).toBeVisible();
+      await expect(link).toBeFocused();
     });
 
     await test.step("on the case page she releases it, and it is the pool's again", async () => {

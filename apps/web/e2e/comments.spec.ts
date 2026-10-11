@@ -9,7 +9,6 @@ import { axe, dismiss, toast } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
-import { commentsRow } from "./support/work.ts";
 
 // Comments on a case's History, between the admin and the requester, each on their own page: what
 // one posts shows on the other's page as it is posted, a reply nests under its comment, a deletion
@@ -314,7 +313,8 @@ test("a comment the requester has not read marks their case until they open it",
   const admin = await person("admin");
   const run = marker();
   const requester = await signedIn("requester");
-  // At its reviews nothing waits on the requester, so My work lists the case under Comments.
+  // At its reviews nothing waits on the requester. My work no longer lists such a case under
+  // Comments: the Inbox will (Wave 3 Track I), and this test then opens it from there.
   const driven = await driveToReviews({ requester: requester.ctx, marker: run, baseURL: origin });
   try {
     // The admin answers the requester's own comment, which is not unread to them.
@@ -336,24 +336,18 @@ test("a comment the requester has not read marks their case until they open it",
     await expect(row()).toBeVisible();
     await expect(row()).toHaveAccessibleName(/Unread comments/);
 
-    // 2. My work lists it under Comments, the reply counted and their own comment not.
-    await page.goto("/work");
-    const unread = commentsRow(page, driven.caseNumber);
-    await expect(unread.getByRole("img", { name: "1 unread" })).toBeVisible();
-    await expect(unread).toContainText("Avery Admin");
-
-    // 3. Opening it shows "New" above the reply, and marks it read.
+    // 2. Opening its History shows "New" above the reply, and marks it read.
     const marked = page.waitForResponse(
       (r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/read"),
     );
-    await unread.click();
+    await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=history`);
     await expect(page).toHaveURL(new RegExp(`/cases/${driven.caseId}\\?tab=history`));
     const rule = page.getByText("New", { exact: true });
     await expect(rule).toBeVisible();
     await expect(rule.locator("xpath=following-sibling::*[1]")).toContainText(note);
     expect((await marked).status()).toBe(200);
 
-    // 4. Back on the list, the dot is gone.
+    // 3. Back on the list, the dot is gone.
     await page.goto(list);
     await expect(row()).toBeVisible();
     await expect(row()).not.toHaveAccessibleName(/Unread comments/);

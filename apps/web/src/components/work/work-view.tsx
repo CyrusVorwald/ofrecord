@@ -1,4 +1,5 @@
-import type { AssignmentListItem, CaseDetail, UnreadCaseRow } from "@ofrecord/schemas";
+import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
+import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -20,8 +21,11 @@ import { projectList } from "@/lib/tables";
 import {
   around,
   byRequirement,
+  filtered,
+  filterRows,
   isSelected,
   nextAfter,
+  orderRows,
   selectionOf,
   validateWorkSearch,
   type WorkSearch,
@@ -42,18 +46,26 @@ type Seen = { row: AssignmentListItem; before: AssignmentListItem[] };
  */
 export function WorkView({
   rows,
+  total,
   more,
-  comments,
 }: {
   rows: AssignmentListItem[];
+  /** How many wait on the reader, as the empty pane says. */
+  total: number;
   more?: Pages;
-  comments: { rows: UnreadCaseRow[]; total: number; more?: Pages };
 }) {
   const wide = useWide();
   const navigate = useNavigate();
   const projects = useSuspenseQuery(projectList).data.items;
   const search = useSearch({ strict: false, select: validateWorkSearch });
-  const shown = useInboxOrder(useMemo(() => byRequirement(rows), [rows]));
+  const { due, ask, project, order } = search;
+  const shown = useInboxOrder(
+    useMemo(
+      () => orderRows(filterRows(byRequirement(rows), { due, ask, project }), order),
+      [rows, due, ask, project, order],
+    ),
+    order,
+  );
   const { selected, chosen, following } = useChoice(shown, search);
   const [announcement, setAnnouncement] = useState<string[]>([]);
   const [turn, setTurn] = useState<string | null>(null);
@@ -61,7 +73,13 @@ export function WorkView({
   usePrefetch(wide ? shown : [], selected);
 
   const choose = (row: AssignmentListItem | undefined) =>
-    navigate({ to: ".", search: row ? selectionOf(row) : {}, replace: true, resetScroll: false });
+    navigate({
+      to: ".",
+      search: ({ case: _c, requirement: _r, file: _f, ...list }: WorkSearch) =>
+        row ? { ...list, ...selectionOf(row) } : list,
+      replace: true,
+      resetScroll: false,
+    });
   const goTo = async (row: AssignmentListItem | undefined) => {
     await choose(row);
     focusShown(row ? document.getElementById(workRowId(row.id)) : null);
@@ -109,7 +127,7 @@ export function WorkView({
         ]
       : [],
   );
-  const split = shown.length > 0 || search.case !== undefined;
+  const split = rows.length > 0 || search.case !== undefined;
   const slugOf = (row: AssignmentListItem) =>
     projects.find((p) => p.id === row.project_id)?.slug ?? "";
 
@@ -120,23 +138,42 @@ export function WorkView({
       <div
         className={cn(
           "flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto",
-          split && "xl:w-lg xl:flex-none xl:border-r",
+          split && "xl:w-list xl:flex-none xl:border-r",
         )}
       >
-        {rows.length === 0 && (
-          // With comments below it, it takes only its own room.
-          <div className={cn("flex p-6", comments.rows.length === 0 && "flex-1")}>
+        {rows.length === 0 ? (
+          <div className="flex flex-1 p-6">
             <NotHere
               title="Nothing is waiting on you"
               description="When a case needs you to decide or add something, it appears here."
               level={2}
             />
           </div>
+        ) : (
+          shown.length === 0 &&
+          filtered(search) && (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm">
+              <p className="text-muted-foreground">No work matches these filters.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                touch
+                onClick={() =>
+                  void navigate({
+                    to: ".",
+                    search: ({ due: _d, ask: _a, project: _p, ...rest }: WorkSearch) => rest,
+                  })
+                }
+              >
+                Clear filters
+              </Button>
+            </div>
+          )
         )}
         <AssignmentList
           rows={shown}
           more={more}
-          comments={comments}
+          grouped={!order}
           selection={wide ? selection : undefined}
         />
       </div>
@@ -148,6 +185,7 @@ export function WorkView({
             onNext={following && (() => void goTo(following))}
             onDecided={onDecided}
             onClose={() => focusShown(chosen && document.getElementById(workRowId(chosen.id)))}
+            waiting={total}
             focusTurn={turn !== null && turn === chosen?.id}
             onFocused={turned}
           />

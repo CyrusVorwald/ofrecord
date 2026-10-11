@@ -93,6 +93,7 @@ export function RequirementDetail({
   onClose,
   menu = true,
   decisionOnly = false,
+  ownership = true,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
@@ -106,6 +107,8 @@ export function RequirementDetail({
   onDecided?: ((result: CaseDetail) => void) | undefined;
   onClose?: (() => void) | undefined;
   menu?: boolean;
+  /** Whose it is with Take or Release (2), which My work's pane shows in its header instead. */
+  ownership?: boolean;
 }) {
   const navigate = useNavigate();
   const reader = useSession().actor.id;
@@ -230,7 +233,7 @@ export function RequirementDetail({
 
         {context}
 
-        <OwnershipLine detail={detail} requirement={requirement} onDone={announce} />
+        {ownership && <OwnershipLine detail={detail} requirement={requirement} onDone={announce} />}
       </div>
 
       <Decision

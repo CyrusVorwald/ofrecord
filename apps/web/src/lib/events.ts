@@ -41,9 +41,9 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
   "assignment.overdue": assignmentChanged,
-  // A snooze is one member's and changes no case: the store moves the row between My work and
-  // the snoozed list, and only the counts are read again.
-  "assignment.snoozed": () => [keys.waitingCount(), keys.snoozedCount()],
+  // A snooze is one member's and changes no case; My work no longer snoozes (the Inbox does), so
+  // only the count is read again.
+  "assignment.snoozed": () => [keys.waitingCount()],
   // A version is read fresh whenever it is used, so its own events make nothing stale.
   "document_version.ready": () => [],
   "document_version.failed": () => [],
@@ -108,12 +108,11 @@ function caseChanged(event: Event): QueryKey[] {
   return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.lists("record-cases")];
 }
 /**
- * A comment's row, and the unread counts of the case's row and My work's, reach the store; the
- * cases followed with comments unread, and a comment's earlier bodies, are read again.
+ * A comment's row, and the unread counts of the case's row and My work's, reach the store; a
+ * comment's earlier bodies are read again.
  */
 function commentChanged(event: Event): QueryKey[] {
-  if (event.case_id)
-    return [keys.underCase(event.case_id, "comment-versions"), keys.lists("unread-cases")];
+  if (event.case_id) return [keys.underCase(event.case_id, "comment-versions")];
   const record = (event.payload as { record_id?: unknown }).record_id;
   return typeof record === "string" ? [keys.lists("comment-versions", { record_id: record })] : [];
 }

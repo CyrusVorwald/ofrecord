@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/toaster";
 import { json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
+import { viewRow } from "../testing/stories";
 import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
 import { UNDO_MS, undoLatest } from "./toasts";
@@ -14,7 +15,9 @@ import { useHeldWrite, useUndoableWrite } from "./writes";
 // presses the newest Undo.
 
 const COMMENT = "0190a000-0000-7000-8000-0000000000c1";
-const ASSIGNMENT = "0190a000-0000-7000-8000-0000000000a1";
+const PROJECT = "0190a000-0000-7000-8000-0000000000b1";
+const VIEW = "0190a000-0000-7000-8000-0000000000a1";
+const viewUrl = `/api/v1/projects/${PROJECT}/views/${VIEW}`;
 const comments = keys.lists("comments", { case_id: "c" });
 const deletedComment = {
   id: COMMENT,
@@ -60,19 +63,21 @@ const held = () =>
     wrap,
   );
 
-const snooze = () =>
+const rename = () =>
   renderHook(
     () =>
-      useUndoableWrite("snooze-assignment", {
-        invalidates: [keys.lists("assignments")],
+      useUndoableWrite("update-view", {
+        invalidates: [keys.lists("views")],
         undo: () => ({
-          title: "Snoozed Case 7 until tomorrow, 09:00.",
-          revert: (send) => send("unsnooze-assignment", { assignment_id: ASSIGNMENT }),
+          title: "Renamed the view to Mine.",
+          revert: (send) =>
+            send("update-view", { project_id: PROJECT, view_id: VIEW, name: "Overdue" }),
         }),
       }),
     undefined,
     wrap,
   );
+const renamed = { project_id: PROJECT, view_id: VIEW, name: "Mine" };
 
 const pressUndoKey = () => {
   const event = new KeyboardEvent("keydown", {
@@ -90,8 +95,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   fetch = vi.fn(async (url: string) =>
-    url.endsWith("/snooze") || url.endsWith("/unsnooze")
-      ? json(200, { assignment_id: ASSIGNMENT, snoozed_until: null, at_deadline: false })
+    url.endsWith(VIEW)
+      ? json(200, viewRow({ id: VIEW, name: "Mine", project_id: PROJECT }))
       : json(200, deletedComment),
   );
   vi.stubGlobal("fetch", fetch);
@@ -226,63 +231,50 @@ describe("a held write in the store", () => {
 
 describe("an undoable write", () => {
   it("says what it did once applied, and Undo sends the write that reverts it", async () => {
-    const { result, unmount } = snooze();
-    await act(() =>
-      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
-    );
-    expect(document.body.textContent).toContain("Snoozed Case 7 until tomorrow, 09:00.");
+    const { result, unmount } = rename();
+    await act(() => result.current.mutateAsync(renamed));
+    expect(document.body.textContent).toContain("Renamed the view to Mine.");
     await act(async () => {
       undoLatest();
       await vi.advanceTimersByTimeAsync(10);
     });
-    await vi.waitFor(() =>
-      expect(calls().map((c) => c.url)).toEqual([
-        `/api/v1/assignments/${ASSIGNMENT}/snooze`,
-        `/api/v1/assignments/${ASSIGNMENT}/unsnooze`,
-      ]),
-    );
+    await vi.waitFor(() => expect(calls().map((c) => c.url)).toEqual([viewUrl, viewUrl]));
     unmount();
   });
 
   it("says Undone with what it undid once the undo is done, as Linear does", async () => {
-    const { result, unmount } = snooze();
-    await act(() =>
-      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
-    );
+    const { result, unmount } = rename();
+    await act(() => result.current.mutateAsync(renamed));
     await act(async () => {
       undoLatest();
       await vi.advanceTimersByTimeAsync(10);
     });
     await vi.waitFor(() => expect(document.body.textContent).toContain("Undone"));
-    expect(document.body.textContent).toContain("Snoozed Case 7 until tomorrow, 09:00.");
+    expect(document.body.textContent).toContain("Renamed the view to Mine.");
     unmount();
   });
 
   it("says nothing more when the undo is refused but why", async () => {
-    const { result, unmount } = snooze();
-    await act(() =>
-      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
-    );
+    const { result, unmount } = rename();
+    await act(() => result.current.mutateAsync(renamed));
     fetch.mockImplementationOnce(async () =>
       json(403, {
-        error: { code: "not_permitted", message: "You may not unsnooze it.", request_id: null },
+        error: { code: "not_permitted", message: "You may not rename it.", request_id: null },
       }),
     );
     await act(async () => {
       undoLatest();
       await vi.advanceTimersByTimeAsync(10);
     });
-    await vi.waitFor(() => expect(document.body.textContent).toContain("You may not unsnooze it."));
+    await vi.waitFor(() => expect(document.body.textContent).toContain("You may not rename it."));
     expect(document.body.textContent).not.toContain("Undone");
     unmount();
   });
 
   it("is undone by Ctrl or Cmd with Z from the page, and only while its toast is open", async () => {
-    const { result, unmount } = snooze();
+    const { result, unmount } = rename();
     expect(pressUndoKey().defaultPrevented).toBe(false);
-    await act(() =>
-      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
-    );
+    await act(() => result.current.mutateAsync(renamed));
     let press: KeyboardEvent | undefined;
     await act(async () => {
       press = pressUndoKey();
@@ -296,10 +288,8 @@ describe("an undoable write", () => {
   });
 
   it("offers no Undo once the toast has timed out", async () => {
-    const { result, unmount } = snooze();
-    await act(() =>
-      result.current.mutateAsync({ assignment_id: ASSIGNMENT, until: "2026-10-11T08:00:00.000Z" }),
-    );
+    const { result, unmount } = rename();
+    await act(() => result.current.mutateAsync(renamed));
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
     expect(pressUndoKey().defaultPrevented).toBe(false);
     expect(calls()).toHaveLength(1);

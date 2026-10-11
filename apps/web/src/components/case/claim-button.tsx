@@ -1,16 +1,5 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
-import { Button } from "@ofrecord/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@ofrecord/ui/components/dropdown-menu";
 import { Kbd } from "@ofrecord/ui/components/kbd";
-import { Spinner } from "@ofrecord/ui/components/spinner";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useId } from "react";
@@ -21,7 +10,6 @@ import { useCommand } from "@/lib/command";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { initialsOf, type Owner, ownerLabel, requirementOwner } from "@/lib/owner";
-import { usePendingIndicator } from "@/lib/pending";
 import { useSession } from "@/lib/session";
 import { useActorNames } from "@/lib/tables";
 import { say } from "@/lib/toasts";
@@ -132,72 +120,18 @@ function useOwnerName(owner: Owner | null) {
 }
 
 /**
- * The owner column of My work's row (2): the owner's glyph, named and tipped by its words; where the
- * reader may take or release, a menu of that one item, sent on its choice. `pending` shows on the
- * control as it sends. On a phone it is 44 px; from 768 px 24 px.
+ * Whose a row of My work is, once someone took it (2): the taker's initials, the reader's in the
+ * accent, named for a screen reader; nothing on a pool no one took, which every such row would
+ * repeat, nor on an assignment that names its person.
  */
-export function OwnerSlot({
-  id,
-  owner,
-  claim,
-  tabIndex,
-}: {
-  id: string;
-  owner: Owner;
-  claim: ReturnType<typeof useClaim>;
-  tabIndex: number;
-}) {
-  const online = useOnline();
-  const spinner = usePendingIndicator(claim.pending);
-  const label = ownerLabel(owner, useActorNames());
-  const glyph = <OwnerGlyph owner={owner} name={useOwnerName(owner)} />;
-  const { action } = owner;
-  if (!action)
-    return (
-      <Tip label={label}>
-        <span role="img" aria-label={label} className="flex size-6 items-center justify-center">
-          {glyph}
-        </span>
-      </Tip>
-    );
+export function OwnerMark({ owner }: { owner: Owner | null }) {
+  const label = ownerLabel(owner ?? { kind: "mine", action: undefined }, useActorNames());
+  const name = useOwnerName(owner);
+  if (!owner || owner.kind === "pool") return null;
   return (
-    <DropdownMenu>
-      <Tip label={label} shortcut={claimKeys[action].display}>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              id={id}
-              variant="ghost"
-              size="icon-xs"
-              touch
-              tabIndex={tabIndex}
-              aria-label={label}
-              aria-keyshortcuts={claimKeys[action].aria}
-              aria-busy={claim.pending || undefined}
-              className="rounded-full"
-            />
-          }
-        >
-          {spinner ? <Spinner aria-hidden /> : glyph}
-        </DropdownMenuTrigger>
-      </Tip>
-      <DropdownMenuContent align="start" className="min-w-52">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>{label}</DropdownMenuLabel>
-          <DropdownMenuItem
-            disabled={!online || claim.pending}
-            onClick={claim[action]}
-            className="max-md:min-h-11"
-          >
-            {claim.pending ? "Sending" : verbs[action]}
-            <DropdownMenuShortcut>{claimKeys[action].display}</DropdownMenuShortcut>
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-        {!online && (
-          <p className="px-1.5 py-1 text-xs text-pretty text-muted-foreground">{OFFLINE_REASON}</p>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <span role="img" aria-label={label} className="flex shrink-0">
+      <OwnerGlyph owner={owner} name={name} />
+    </span>
   );
 }
 
@@ -211,10 +145,13 @@ export function OwnershipLine({
   detail,
   requirement,
   onDone,
+  compact = false,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   onDone: (result: CaseDetail) => void;
+  /** As a pane's header shows it: the glyph named by its words, then Take or Release. */
+  compact?: boolean;
 }) {
   const offline = `${useId()}-offline`;
   const online = useOnline();
@@ -236,11 +173,21 @@ export function OwnershipLine({
   return (
     <div className="flex flex-col gap-1.5">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-        <OwnerGlyph owner={owner} name={name} />
-        <span>{ownerLabel(owner, nameOf)}</span>
+        {compact ? (
+          <Tip label={ownerLabel(owner, nameOf)}>
+            <span role="img" aria-label={ownerLabel(owner, nameOf)} className="flex">
+              <OwnerGlyph owner={owner} name={name} />
+            </span>
+          </Tip>
+        ) : (
+          <>
+            <OwnerGlyph owner={owner} name={name} />
+            <span>{ownerLabel(owner, nameOf)}</span>
+          </>
+        )}
         {action && (
           <>
-            <span aria-hidden>·</span>
+            {!compact && <span aria-hidden>·</span>}
             <CommandButton
               id={CLAIM}
               variant="ghost"

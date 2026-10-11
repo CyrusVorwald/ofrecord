@@ -181,20 +181,20 @@ describe("settleAll", () => {
 });
 
 describe("what a bulk action says", () => {
-  const verbs = { done: "Snoozed", failed: "snoozed" };
+  const verbs = { done: "Took", failed: "taken" };
   const skipped = (n: number) => ({
     id: `row-${n}`,
     caseNumber: n,
-    reason: `Case ${n} is overdue, so it stays in your work.`,
+    reason: `Case ${n} is not in a pool you may take from.`,
   });
 
   it("counts the cases changed and says why each other could not be", () => {
     expect(bulkSentence(verbs, 7, [skipped(12)])).toBe(
-      "Snoozed 7 cases. 1 could not be snoozed: Case 12 is overdue, so it stays in your work.",
+      "Took 7 cases. 1 could not be taken: Case 12 is not in a pool you may take from.",
     );
-    expect(bulkSentence(verbs, 1, [])).toBe("Snoozed 1 case.");
+    expect(bulkSentence(verbs, 1, [])).toBe("Took 1 case.");
     expect(bulkSentence(verbs, 0, [12, 13, 14].map(skipped))).toBe(
-      "3 could not be snoozed: Case 12 is overdue, so it stays in your work. Case 13 is overdue, so it stays in your work. And 1 more.",
+      "3 could not be taken: Case 12 is not in a pool you may take from. Case 13 is not in a pool you may take from. And 1 more.",
     );
   });
 
