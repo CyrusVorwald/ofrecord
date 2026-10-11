@@ -1,4 +1,4 @@
-# ADR 0015: Inbox, personal notification state
+# ADR 0016: Inbox, personal notification state
 
 **Status:** Accepted. Supersedes ADR 0012's line on a snooze's event ("A snooze's event (`assignment.snoozed`) is read only by the Member whose snooze it is"), which now reads for the inbox's events; and the snooze on My work that Wave 2 shipped (`assignment_snoozes`, `snooze-assignment`, `unsnooze-assignment`). Every other part of ADR 0012 stands.
 

@@ -109,7 +109,7 @@ export async function createNotices(
       dropReason: mode === "off" ? "preference" : null,
     };
   });
-  // As the System Actor: a notice is its recipient's alone (ADR 0015), so its writer cannot read it
+  // As the System Actor: a notice is its recipient's alone (ADR 0016), so its writer cannot read it
   // back, and the inbox event that announces it is written as the System Actor too.
   const inserted = await asSystem(tx, scope, (inner) =>
     rows<{
@@ -145,7 +145,7 @@ export async function createNotices(
 const listed: readonly string[] = inboxNoticeKinds;
 
 /**
- * The event that tells a recipient's open inbox of each notice it lists (ADR 0015): written as the
+ * The event that tells a recipient's open inbox of each notice it lists (ADR 0016): written as the
  * System Actor and read by the recipient its payload names alone, queued for the operation's
  * transaction when there is one, else written now.
  */
@@ -819,10 +819,9 @@ export const sendNotification = defineJobKind({
         kind: "job_failed",
         ...addressed,
         ...(failedOn ? { case: failedOn } : {}),
-        failure: {
-          what: notice.detail.what as string,
-          attempts: notice.detail.attempts as number,
-        },
+        failure: notice.detail.said
+          ? { said: notice.detail.said as string }
+          : { what: notice.detail.what as string, attempts: notice.detail.attempts as number },
       };
     }
     await deliver(ctx, notice, recipient, content, job.attempts);

@@ -77,10 +77,11 @@ export const numericAttributeTypes = ["number", "currency", "rating"] as const;
 export const assignmentStatuses = ["open", "completed", "no_longer_needed", "cancelled"] as const;
 
 /**
- * Where a change came from: the web app, an emailed link, the API, the System, an import, or a
- * Check's Decision (A); a call through MCP records `mcp:<client>` beside these (history.ts, `Channel`).
+ * Where a change came from: the web app, an emailed link, the API, the System, an import, a
+ * Check's Decision (A), or the FAC, for a Fact the single audit watch set (2); a call through MCP
+ * records `mcp:<client>` beside these (history.ts, `Channel`).
  */
-export const channels = ["web", "email", "api", "system", "import", "check"] as const;
+export const channels = ["web", "email", "api", "system", "import", "check", "fac"] as const;
 
 /**
  * The permissions a Role grants (docs/tenancy-and-authorization.md, Permissions and
@@ -143,7 +144,7 @@ export const atOnceNoticeKinds = [
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 /**
- * The kinds of notice the inbox lists (ADR 0015): what asks the reader to act, what was said to
+ * The kinds of notice the inbox lists (ADR 0016): what asks the reader to act, what was said to
  * them or on a case they follow, a decision on one, and a failure or a change only they can act
  * on. An emailed link resent, an invitation, and the daily summary are email mechanics and never
  * appear there.

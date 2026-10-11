@@ -1227,7 +1227,8 @@
               "api",
               "system",
               "import",
-              "check"
+              "check",
+              "fac"
             ],
             "type": "string"
           },
@@ -6428,6 +6429,59 @@
           "null"
         ]
       },
+      "ProjectDetail": {
+        "properties": {
+          "archived_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "audit_watch": {
+            "properties": {
+              "process_id": {
+                "type": "string"
+              },
+              "starts_cases": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "process_id",
+              "starts_cases"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "archived_at",
+          "created_at",
+          "updated_at",
+          "audit_watch"
+        ],
+        "type": "object"
+      },
       "ProjectRow": {
         "properties": {
           "archived_at": {
@@ -6529,6 +6583,7 @@
               "already-decided",
               "already-present",
               "attribute-in-use",
+              "attribute-missing",
               "blocked",
               "blocking-findings",
               "case-ended",
@@ -6551,6 +6606,7 @@
               "evidence-target-closed",
               "evidence-unknown",
               "form-changed",
+              "intake-check-required",
               "invalid-requirement",
               "last-administrator",
               "mandatory",
@@ -6577,6 +6633,7 @@
               "reassign-not-eligible",
               "reconfirm-not-needed",
               "record-attribute",
+              "registry-unavailable",
               "requirement-removed",
               "requirement-unnamed",
               "separation-of-duties",
@@ -19327,7 +19384,7 @@
     },
     "/api/v1/projects/{project_id}": {
       "get": {
-        "description": "One project.",
+        "description": "One project, with its single audit watch, null when off.",
         "operationId": "get-project",
         "parameters": [
           {
@@ -19347,7 +19404,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/ProjectRow"
+                      "$ref": "#/components/schemas/ProjectDetail"
                     },
                     {
                       "properties": {
@@ -20465,6 +20522,205 @@
         ],
         "x-ofrecord-kind": "read",
         "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/audit-watch": {
+      "patch": {
+        "description": "Sets the project's single audit watch: the process whose records the System keeps from the FAC, and whether it starts each subrecipient's next audit year. Null turns it off.",
+        "operationId": "update-project-audit-watch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "audit_watch": {
+                    "properties": {
+                      "process_id": {
+                        "format": "uuid",
+                        "type": "string"
+                      },
+                      "starts_cases": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "process_id",
+                      "starts_cases"
+                    ],
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "audit_watch"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ProjectDetail"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "required": false,
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "X-Request-Id": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "The request is not valid; `issues` names each problem."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No one is signed in."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Nothing the caller can see matches."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`)."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The request is larger than 4 MB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not JSON."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedError"
+                }
+              }
+            },
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body."
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Change how this project watches single audits.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "registry-unavailable",
+          "attribute-missing",
+          "intake-check-required"
+        ],
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/projects/{project_id}/cases": {

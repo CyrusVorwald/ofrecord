@@ -112,7 +112,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 | Term | Definition |
 |---|---|
-| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, or a Check (A). Recorded on every Decision. |
+| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, a Check (A), or the FAC, for a Fact the System set from it (2). Recorded on every Decision. |
 | **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
 | **Magic link** | A URL bound to one Actor and one Assignment that records one decision and expires; opening it records nothing. The product says 'link'. |
 | **Notification** | A record of one message to one person about one Assignment, comment, decision, or failed job. Every one is listed in their Inbox; email is chosen per kind. The product says "notice". |

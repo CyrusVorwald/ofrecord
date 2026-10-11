@@ -15,7 +15,7 @@ import { exactlyOne, one } from "../session/index.ts";
 /**
  * Unread comments (docs/api-surface.md, Collaboration; DECISIONS.md, the unread model). A person
  * follows the cases they take part in, or chose to follow, unless they unfollowed them
- * (`followedCases`, ADR 0015); opening a case follows nothing (Linear). A comment is unread to
+ * (`followedCases`, ADR 0016); opening a case follows nothing (Linear). A comment is unread to
  * them when someone else posted it after their read marker and it is not deleted; an edit is not
  * new (Slack). Each fragment reads as the session's Actor, whose own rows row-level security shows.
  */
@@ -50,7 +50,7 @@ const markCaseRead = implement(contracts.markCaseRead, {
           RETURNING read_through`,
       "case read",
     );
-    // Viewing the case reads its inbox group, but what asks the reader to act (ADR 0015).
+    // Viewing the case reads its inbox group, but what asks the reader to act (ADR 0016).
     await readCaseGroup(ctx.tx, scopeOf(ctx), found.id, { sparing: true });
     return { read_through: read_through.toISOString() };
   },

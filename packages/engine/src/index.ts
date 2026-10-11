@@ -76,6 +76,8 @@ export {
   type InboxReasonKind,
   inboxReason,
   noticeLead,
+  slugLacked,
+  yearNotStarted,
 } from "./notices.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason, storedStatus } from "./projections.ts";

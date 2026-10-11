@@ -42,6 +42,14 @@ export const ProjectRow = z
   })
   .meta({ id: "ProjectRow" });
 
+/**
+ * One project with its single audit watch (docs/public-records-plan.md), null when off: the Audit
+ * year Process the System keeps from the FAC, and whether it starts each subrecipient's next one.
+ */
+export const ProjectDetail = ProjectRow.extend({
+  audit_watch: z.object({ process_id: z.string(), starts_cases: z.boolean() }).nullable(),
+}).meta({ id: "ProjectDetail" });
+
 /** A Role granted to a Member, Organization-wide when `project_id` is null; revoked once. */
 export const RoleGrantRow = z
   .object({
@@ -163,9 +171,9 @@ export const getProject = contract({
   method: "GET",
   path: "/projects/{project_id}",
   input: z.object({ project_id: rowId }),
-  output: ProjectRow,
+  output: ProjectDetail,
   permissions: ["project.read"],
-  description: "One project.",
+  description: "One project, with its single audit watch, null when off.",
 });
 
 export const createProject = contract({
@@ -380,6 +388,29 @@ export const updateOrganizationSettings = contract({
     "Sets the check ceiling for the organization, never above the profile's; null unsets it, so the deployment's default applies.",
 });
 
+export const updateProjectAuditWatch = contract({
+  name: "update-project-audit-watch",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  method: "PATCH",
+  path: "/projects/{project_id}/audit-watch",
+  input: z.object({
+    project_id: rowId,
+    audit_watch: z
+      .object({ process_id: idOf("Choose a process."), starts_cases: z.boolean() })
+      .nullable(),
+  }),
+  output: ProjectDetail,
+  permissions: ["project.manage"],
+  // Turning the watch off is administration an archived project still has.
+  archived: "allowed",
+  confirmation: "Change how this project watches single audits.",
+  errors: ["registry-unavailable", "attribute-missing", "intake-check-required"],
+  description:
+    "Sets the project's single audit watch: the process whose records the System keeps from the FAC, and whether it starts each subrecipient's next audit year. Null turns it off.",
+});
+
 export const organizationContracts = [
   whoami,
   listMembers,
@@ -398,4 +429,5 @@ export const organizationContracts = [
   revokeRole,
   getOrganizationSettings,
   updateOrganizationSettings,
+  updateProjectAuditWatch,
 ];

@@ -105,6 +105,8 @@ const COMMENT_DELETER = `author_actor_id = ${ACTOR} OR ${permitted("project.mana
 const DELEGATOR = `(from_actor_id = ${ACTOR} OR ${permitted("project.assignments.manage")}) AND (${PROJECTS})`;
 /** Making one: the same two, but a manager never names themselves delegate. */
 const DELEGATION_MAKER = `(from_actor_id = ${ACTOR} OR (${permitted("project.assignments.manage")} AND to_actor_id <> ${ACTOR})) AND (${PROJECTS})`;
+/** Whoever manages the row's Project, in a visible Project. */
+const PROJECT_MANAGER = `${permitted("project.manage")} AND (${PROJECTS})`;
 /**
  * An event's subject read as its own row is read, for the kinds whose rows have a reader rule; its
  * writer reads it whatever its subject, so the outbox's insert can return its sequence, and so does
@@ -248,7 +250,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    * Record, or Comment only where it is read, and a View's only by its owner unless it is or was
    * shared, which its payload says, since a deleted View has no row left to read; an inbox event's
    * only by the Member whose inbox it is, whom its payload names, as their notices and inbox state
-   * are read (ADR 0015); the event's writer reads it too, but an inbox event, which a notice's is
+   * are read (ADR 0016); the event's writer reads it too, but an inbox event, which a notice's is
    * written as the System Actor so its writer never learns who was told.
    */
   events: {
@@ -349,7 +351,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   attribute_values: { select: read(ownedNullable(CASE_OR_RECORD)) },
   /**
    * A notice is read by its recipient alone, while they read its Case, and by the System Actor,
-   * which records and sends notices; nobody else learns who was told (ADR 0015).
+   * which records and sends notices; nobody else learns who was told (ADR 0016).
    */
   notifications: {
     select: read(
@@ -402,6 +404,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   delegations: {
     insert: write(DELEGATION_MAKER),
     update: both(DELEGATOR),
+  },
+  /**
+   * A Project's single audit watch is read across its Project, the System's bound session included,
+   * and set, changed, and turned off by whoever manages the Project (2).
+   */
+  project_audit_watches: {
+    insert: write(PROJECT_MANAGER),
+    update: both(PROJECT_MANAGER),
+    delete: read(PROJECT_MANAGER),
   },
   /** A response is read by its submitter, with the Evidence that cites it, and as a Case's intake. */
   form_responses: {
@@ -516,6 +527,7 @@ export const ownerScopes: Partial<
   document_versions: [["document_id", "documents", "document"]],
   renditions: [["document_version_id", "document_versions", "version"]],
   cases: [["process_id", "processes", "process"]],
+  project_audit_watches: [["process_id", "processes", "process"]],
   case_participants: [["case_id", "cases", "case"]],
   case_history: [["case_id", "cases", "case"]],
   case_requirements: [["case_id", "cases", "case"]],

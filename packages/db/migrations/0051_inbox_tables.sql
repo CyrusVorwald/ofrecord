@@ -1,4 +1,4 @@
--- The inbox (ADR 0015; docs/data-model.md, Collaboration): a Member's own state of each group of
+-- The inbox (ADR 0016; docs/data-model.md, Collaboration): a Member's own state of each group of
 -- their notices, and their explicit Follow or Unfollow of a Case. A notice is read by its recipient
 -- and the System Actor alone, an inbox event by the Member it names, and the System Actor reads
 -- every participant row to tell a Case's followers.

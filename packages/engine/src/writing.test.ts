@@ -72,7 +72,7 @@ import {
   startSentence,
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
-import { inboxReason, noticeLead } from "./notices.ts";
+import { inboxReason, noticeLead, slugLacked, yearNotStarted } from "./notices.ts";
 import { caseChanged, intakeDiffers, refusals, statusPhrase } from "./refusals.ts";
 import {
   ASKS_LINE,
@@ -734,6 +734,7 @@ describe("how the engine writes", () => {
       refusals.checkHeld(1),
       refusals.checkHeld(2),
       refusals.checkStale(),
+      refusals.intakeCheckRequired(),
     ];
     // not-eligible has a second sentence, for the Check Actor where no check may decide.
     expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 1);
@@ -866,6 +867,10 @@ describe("how the engine writes", () => {
       ["check-held", "This cannot be submitted yet. 1 check needs a fix or a reason."],
       ["check-held", "This cannot be submitted yet. 2 checks need a fix or a reason."],
       ["check-stale", "This changed after it was checked. Check it again."],
+      [
+        "intake-check-required",
+        "Only a person can start a case of this process, since its intake form has a check set to require.",
+      ],
     ]);
     // How each status reads inside a refusal.
     const statuses = Object.values(statusPhrase).map(
@@ -1389,9 +1394,15 @@ describe("how the engine writes", () => {
             historySentence(entry, names, "kim"),
             historyStateSentence(entry, names),
           );
+          // The single audit watch's start (2): a timer's, on the System's own channel.
+          if (command === "start_case" && channel === "system" && !variant)
+            rendered.push(
+              historySentence({ ...entry, actor_id: "system", detail: { changes: [] } }, names),
+            );
         }
       }
     }
+    expect(rendered).toContain("System started the case.");
     expectWritten(rendered, [
       ...sampleNames,
       ...Object.values(names.requirements),
@@ -1441,6 +1452,16 @@ describe("how the engine writes", () => {
     const lines = [
       startSentence({ ana: name.actor }, "ana", at(1)),
       startSentence({}, "ghost", at(1)),
+      startSentence({ system: "System" }, "system", new Date("2027-07-01T06:31:00Z")),
+      yearNotStarted("Ferncliff Housing Alliance", new Date("2027-06-30T00:00:00Z")),
+      yearNotStarted(
+        "Ferncliff Housing Alliance",
+        new Date("2027-06-30T00:00:00Z"),
+        refusals.intakeCheckRequired().message,
+      ),
+      yearNotStarted(null, new Date("2027-06-30T00:00:00Z")),
+      slugLacked("Audit year", "fac_report_id"),
+      slugLacked(undefined, "party"),
       openSentence([name.requirement, name.other]),
       openSentence([]),
       standingSentence([name.other], [name.requirement, name.other]),
@@ -1450,13 +1471,19 @@ describe("how the engine writes", () => {
     expect(lines).toEqual([
       `Started by ${name.actor} on 1 May 2026.`,
       "Started by Someone on 1 May 2026.",
+      "Started by System on 1 July 2027.",
+      "No subaward of Ferncliff Housing Alliance in this project covers the year ending 30 June 2027, so its audit year was not started.",
+      "The audit year of Ferncliff Housing Alliance ending 30 June 2027 was not started: Only a person can start a case of this process, since its intake form has a check set to require.",
+      "No subaward of a subrecipient in this project covers the year ending 30 June 2027, so its audit year was not started.",
+      "Audit year needs an attribute with the slug fac_report_id.",
+      "Subaward needs an attribute with the slug party.",
       `Open: ${name.requirement} and ${name.other}.`,
       "Nothing open.",
       `Active stage: ${name.other}. Open: ${name.other} and ${name.requirement}.`,
       `Active stages: ${name.other} and ${name.milestone}. Nothing open.`,
       "No active stage. Nothing open.",
     ]);
-    expectWritten(lines, sampleNames);
+    expectWritten(lines, [...sampleNames, "System", "Ferncliff Housing Alliance", "Audit year"]);
   });
 
   it("opens each notice of an open assignment by its kind, by the rules", () => {

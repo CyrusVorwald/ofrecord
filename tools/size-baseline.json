@@ -8,44 +8,44 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 897,
-      "reason": "P1: the file adapter for audit filings, read on each lookup, refusing a file out of the port's shape, 897 lines (+38)"
+      "lines": 900,
+      "reason": "T4: the fixture adapter stores a broken answer as a run that could not run, 900 lines (+3)"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3172,
-      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
+      "lines": 3435,
+      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/db": {
-      "lines": 2726,
-      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
+      "lines": 2755,
+      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/engine": {
-      "lines": 6793,
-      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
+      "lines": 6813,
+      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/ports": {
       "lines": 467,
       "reason": "P1: the audit filings port, its errors, and the UEI, day, and shape checks the adapters and the contract share, 467 lines (+44)"
     },
     "@ofrecord/schemas": {
-      "lines": 6465,
-      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
+      "lines": 6500,
+      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/service": {
-      "lines": 21665,
-      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
+      "lines": 22103,
+      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/ui": {
       "lines": 3951,
-      "reason": "shadcn's toggle, avatar, and calendar, added as shipped for the inbox's follow and unread toggles, notice mark, and custom snooze"
+      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27301,
-      "reason": "the shadcn alignment's list row, pane header, display menu, empty pane, and the snooze form on TanStack Form"
+      "lines": 27375,
+      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "tools": {
       "lines": 1085,

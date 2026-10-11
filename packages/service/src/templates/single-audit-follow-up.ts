@@ -305,6 +305,18 @@ const facts: Fact[] = [
   notAsked("repeat_finding", "Repeat finding", "select"),
 ];
 
+/** The Audit year's fixed slugs the single audit watch reads and writes (docs/public-records-plan.md). */
+export const auditYearSlugs = [
+  "party",
+  "entity_type",
+  "fiscal_year_end",
+  "federal_expenditures",
+  "assistance_listings",
+  "fac_report_id",
+  "audit_accepted",
+  "fac_findings",
+] as const;
+
 export const singleAuditFollowUpTemplate = {
   name: "single-audit-follow-up",
   title: "Single audit follow-up",

@@ -55,7 +55,7 @@ const naming: Record<string, (e: Event) => Named[]> = {
   record: (e) => [["record", e.subject_id]],
   document: (e) => [["document", e.subject_id]],
   view: (e) => [["view", e.subject_id]],
-  // An inbox event names the reader's group (ADR 0015), which only its recipient reads.
+  // An inbox event names the reader's group (ADR 0016), which only its recipient reads.
   notification: (e) =>
     typeof e.payload.group_key === "string" ? [["inbox", e.payload.group_key]] : [],
   inbox_state: (e) => ids(e.payload.group_keys).map((key): Named => ["inbox", key]),

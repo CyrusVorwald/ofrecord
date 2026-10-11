@@ -113,7 +113,7 @@ export const caseReads = pgTable(
 );
 
 /**
- * A Member's own state of one inbox group (docs/data-model.md, Collaboration; ADR 0015): one row
+ * A Member's own state of one inbox group (docs/data-model.md, Collaboration; ADR 0016): one row
  * per Actor and group, its own alone, written when they read, mark Done, or snooze it. A group is a
  * Case's notices (`case:<id>`), or one notice with no Case (`notice:<id>`). Read and Done are
  * high-water marks: a notice newer than `done_through` reopens a group that was Done, as Linear's

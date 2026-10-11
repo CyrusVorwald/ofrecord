@@ -43,7 +43,7 @@ describe.skipIf(!hasDatabase())("the notice as a profile raises its ceiling", ()
     h.sql("system", (tx) => checksCeilingInForce(tx, deps, organizationId));
   const notices = (id = organizationId, actorId = h.people.admin.id) =>
     withSession(h.db, { organizationId: id, actorId }, (tx) =>
-      // As the System Actor, which reads every notice (ADR 0015).
+      // As the System Actor, which reads every notice (ADR 0016).
       asSystem(tx, { organizationId: id }, (inner) =>
         rows<{ actor_id: string; detail: unknown; project_id: string | null }>(
           inner,

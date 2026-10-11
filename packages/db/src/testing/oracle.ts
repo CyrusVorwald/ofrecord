@@ -147,7 +147,7 @@ export function expectedVisible(
     return bySubject[type.split(".")[0] ?? ""]?.() ?? true;
   }
 
-  /** A notice is its recipient's alone, and the System Actor's, while they read its Case (ADR 0015). */
+  /** A notice is its recipient's alone, and the System Actor's, while they read its Case (ADR 0016). */
   function noticeVisible(r: SeededRow): boolean {
     return (
       (value(r, "actor_id") === me || me === systemActorId) &&

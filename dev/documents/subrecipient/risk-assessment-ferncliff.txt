@@ -1,0 +1,25 @@
+KETTLE BASIN COMMUNITY ACTION AGENCY
+RISK ASSESSMENT MEMO
+
+Subrecipient: Ferncliff Housing Alliance
+Unique entity identifier: DEMO0000FH01
+Subaward: KBCAA-LIHEAP-26-03, Low-Income Home Energy Assistance (93.568)
+Prepared by: Rowan Reviewer, Grants manager
+Date: {{dated}}
+
+Purpose
+2 CFR 200.332(c) asks the pass-through entity to evaluate each subrecipient's risk of noncompliance with Federal statutes, regulations, and the terms and conditions of the subaward, for purposes of determining the appropriate subrecipient monitoring. This memo records that evaluation.
+
+Factors considered
+1. Prior experience with the same or similar subawards: Ferncliff has carried out LIHEAP subawards for us for six years.
+2. Results of previous audits: the latest single audit reported a material weakness in internal control over compliance for LIHEAP, finding {{prior_audit_year}}-003 on allowable costs.
+3. Repeat finding: the summary schedule of prior audit findings shows finding {{prior_audit_year}}-003 repeating an earlier finding on the same compliance requirement.
+4. Open corrective action: Ferncliff's corrective action plan for finding {{prior_audit_year}}-003 is not complete.
+5. New personnel or new or substantially changed systems: none.
+6. Federal agency monitoring: none known.
+7. Signs of fraud risk: none seen.
+
+Result
+Monitoring level high, under our procedures' rules for a material weakness and for a repeat finding. A desk review is scheduled for the sixth month of the budget period and a site visit for the ninth, with a sample of crisis payments traced to eligibility files and vendor invoices.
+
+This memo is fictional sample data for OfRecord development.

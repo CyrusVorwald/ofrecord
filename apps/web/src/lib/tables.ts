@@ -215,7 +215,7 @@ export const templateList = (projectId: string) =>
 export const waitingList = assignments.infiniteListOptions({ mine: true, sort: "due" });
 
 /**
- * The reader's Inbox (ADR 0015), page by page and replicated: a group's state follows the delta,
+ * The reader's Inbox (ADR 0016), page by page and replicated: a group's state follows the delta,
  * and a new group joins whichever list is shown through the store's one `inbox` scope.
  */
 export const inboxGroups = defineCollection("inbox", "list-inbox", {

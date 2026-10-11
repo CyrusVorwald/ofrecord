@@ -52,7 +52,7 @@ const rowOf = <M extends SyncModel, T extends z.ZodType>(model: M, data: T) =>
  * A row an event names, as it stands now for the caller: a case as `list-cases` answers it, an
  * assignment as `list-assignments` answers it with `mine`, a comment as `list-comments`, a record
  * as `get-records-by-ids`, a document as `get-document` answers its row, a view as `get-view`, and
- * an inbox group as `list-inbox` answers it, by its group key, Done or not (ADR 0015).
+ * an inbox group as `list-inbox` answers it, by its group key, Done or not (ADR 0016).
  */
 export const SyncRow = z
   .discriminatedUnion("model", [

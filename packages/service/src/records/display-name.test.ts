@@ -24,4 +24,14 @@ describe("a record's display name", () => {
       ),
     ).toBe("Next");
   });
+
+  it("reads a reference as the name of the record it names, and a name that is a reference as the case's label", () => {
+    const values = [
+      { attribute_id: "b", value: "DEMO0000FH01" },
+      { attribute_id: "a", value: { record_id: "party" } },
+    ];
+    const named = (id: string) => (id === "party" ? "Ferncliff Housing Alliance" : null);
+    expect(recordDisplayName(values, 12, named)).toBe("Ferncliff Housing Alliance");
+    expect(recordDisplayName(values, 12)).toBe("Case 12");
+  });
 });

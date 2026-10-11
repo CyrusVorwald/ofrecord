@@ -103,7 +103,7 @@ Sentences are rendered by the engine from stored runs, as it renders every other
 | the list has concerns | "Before you submit: {n} things a reviewer may send back." |
 | the list has none | "The checks found nothing a reviewer is likely to send back." |
 | a concern | "{advice}", or without one "The check {name} found a concern." |
-| a value differs | "The {document} says {found} and {field} says {expected}." {field} is the label of the field or Attribute the Check compares with |
+| a value differs | "The {document} says {found} and {field} says {expected}." {field} is the label of the field or Attribute the Check compares with, and an amount found prints in the currency of the value it is compared with ("185,000.00 USD") |
 | a value is not found | "The check {name} could not find a value in the {document}." |
 | a held run, unless its sentence asks for a reason | "Fix this, or give a reason to submit anyway. The reviewer will see your reason." The reasons offered: "The check is wrong", "Fixing it later", "Other", with a field for more, labelled "More about the reason", needed for "Other" |
 | a Check could not run, `advise` | "A check could not run. You can still submit." |
@@ -120,7 +120,7 @@ A result of not sure shows the requester nothing. Text written to influence a Ch
 | When | Sentence |
 |---|---|
 | clear | "The check {name} found no concern. Confidence {percent}." |
-| concern | "The check {name} found a concern. Confidence {percent}." |
+| concern | "The check {name} found a concern. Confidence {percent}.", then what it found, the requester's sentence for it ("{advice}", "The {document} says {found} and {field} says {expected}.", or "The check {name} could not find a value in the {document}."), rendered once so both read the same finding; nothing more for text written to influence the Check |
 | not sure | "The check {name} was not sure." |
 | could not run | "The check {name} could not run when this was submitted." |
 | submitted past a concern | "{person} submitted despite this concern. Reason: {reason kind}. {reason}" |

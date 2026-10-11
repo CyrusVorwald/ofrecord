@@ -496,7 +496,7 @@ function openPoolAssignments(tx: Tx, caseId: string) {
  * For each `<assignment>:<actor>` with notices about these Assignments: how many, and whether any
  * told the person. A notice dropped because the person had lost their grant or was not an active
  * Member told them nothing, so a repair may tell them again. Read as the System Actor, since a notice
- * is its recipient's alone (ADR 0015).
+ * is its recipient's alone (ADR 0016).
  */
 async function earlierNotices(
   tx: Tx,

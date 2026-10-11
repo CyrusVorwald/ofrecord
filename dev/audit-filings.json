@@ -1,40 +1,6 @@
 {
-  "DEMO0000CB01": [],
-  "DEMO0000MH01": [
-    {
-      "reportId": "2025-06-DEMO-0000288",
-      "fiscalYearEnd": "2025-06-30",
-      "acceptedOn": "2026-02-24",
-      "entityType": "non-profit",
-      "federalExpenditures": 1600000,
-      "listingsWithFindings": []
-    },
-    {
-      "reportId": "2024-06-DEMO-0000153",
-      "fiscalYearEnd": "2024-06-30",
-      "acceptedOn": "2025-03-11",
-      "entityType": "non-profit",
-      "federalExpenditures": 1450000,
-      "listingsWithFindings": []
-    }
-  ],
-  "DEMO0000FH01": [
-    {
-      "reportId": "2025-12-DEMO-0000417",
-      "fiscalYearEnd": "2025-12-31",
-      "acceptedOn": "2026-05-11",
-      "entityType": "non-profit",
-      "federalExpenditures": 2900000,
-      "listingsWithFindings": ["93.568"]
-    },
-    {
-      "reportId": "2024-12-DEMO-0000362",
-      "fiscalYearEnd": "2024-12-31",
-      "acceptedOn": "2025-06-20",
-      "entityType": "non-profit",
-      "federalExpenditures": 2700000,
-      "listingsWithFindings": ["93.568"]
-    }
-  ],
+  "DEMO0000BC01": [],
+  "DEMO0000MH01": [],
+  "DEMO0000FH01": [],
   "DEMO0000QY01": []
 }

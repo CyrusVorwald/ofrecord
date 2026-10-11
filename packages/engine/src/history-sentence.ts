@@ -114,7 +114,7 @@ export function historyNameFields(
 
 /**
  * How an Actor acted, said only when it was not the web or the System: "by email", "through the
- * API", or through a named client.
+ * API", "from the FAC" for what the single audit watch did (2), or through a named client.
  */
 const channels: Record<string, string> = {
   web: "",
@@ -122,6 +122,7 @@ const channels: Record<string, string> = {
   check: "",
   email: " by email",
   api: " through the API",
+  fac: " from the FAC",
 };
 
 const through = (channel: string): string => channels[channel] ?? ` through ${channel}`;

@@ -1,0 +1,24 @@
+KETTLE BASIN COMMUNITY ACTION AGENCY
+RISK ASSESSMENT MEMO
+
+Subrecipient: Marrow Hill Senior Services
+Unique entity identifier: DEMO0000MH01
+Subaward: KBCAA-CSBG-26-02, Community Services Block Grant (93.569)
+Prepared by: Rowan Reviewer, Grants manager
+Date: {{dated}}
+
+Purpose
+2 CFR 200.332(c) asks the pass-through entity to evaluate each subrecipient's risk of noncompliance with Federal statutes, regulations, and the terms and conditions of the subaward, for purposes of determining the appropriate subrecipient monitoring. This memo records that evaluation.
+
+Factors considered
+1. Prior experience with the same or similar subawards: Marrow Hill has carried out a CSBG subaward of the same kind for us for four years.
+2. Results of previous audits: the latest single audit reported no findings.
+3. New personnel or new or substantially changed systems: Marrow Hill hired a new finance director this spring and moved its accounting to a new system in the same quarter.
+4. Federal agency monitoring: none known.
+5. Signs of fraud risk: none seen.
+6. Open corrective action: none.
+
+Result
+Monitoring level moderate, under our procedures' rule for new personnel or systems. A desk review is scheduled for the sixth month of the budget period, looking at the first two quarters' expenditures in the new system and at how the new finance director approves drawdowns.
+
+This memo is fictional sample data for OfRecord development.

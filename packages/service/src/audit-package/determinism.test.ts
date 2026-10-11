@@ -732,6 +732,54 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(await told()).not.toContain("Fabrikam");
   });
 
+  it("names a record titled by a reference as the referenced record read at the instant, the same twice", async () => {
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Audit years" });
+    const enabled = await h.run<{ process: { id: string } }>("enable-template", "admin", {
+      project_id: project.id,
+      template: "single-audit-follow-up",
+    });
+    const party = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Fabrikam" },
+    });
+    const started = await h.run<{ case: { id: string } }>("start-case", "admin", {
+      project_id: project.id,
+      process_id: enabled.process.id,
+      intake_values: {
+        party: { record_id: party.id },
+        entity_type: { option_id: "nonprofit" },
+        fiscal_year_end: "2025-12-31",
+      },
+    });
+    h.clock.advance(MINUTE);
+    const at = h.clock.now();
+    h.clock.advance(MINUTE);
+    await h.run("update-record", "admin", {
+      record_id: party.id,
+      values: { name: "Fabrikam Ltd" },
+    });
+    await h.drain();
+    const bundle = () => bundleAt(started.case.id, at, project.id);
+    expect((await bundle()).cases[0]?.record.display_name).toBe("Fabrikam");
+    const now = (await bundleAt(started.case.id, h.clock.now(), project.id)).cases[0];
+    expect(now?.record.display_name).toBe("Fabrikam Ltd");
+    const [first, second] = [
+      await assemble(await bundle(), at),
+      await assemble(await bundle(), at),
+    ];
+    expect(second.packageJson).toBe(first.packageJson);
+    expect(second.html).toBe(first.html);
+    const title = async (asOf?: Date) =>
+      (
+        await h.run<{ title: string }>("get-case", "admin", {
+          project_id: project.id,
+          case_id: started.case.id,
+          ...(asOf ? { as_of: asOf.toISOString() } : {}),
+        })
+      ).title;
+    expect([await title(at), await title()]).toEqual(["Fabrikam", "Fabrikam Ltd"]);
+  });
+
   it("names the record by the rule every read as of an instant names it, so an attribute archived by then titles nothing", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Untitled" });
     const enabled = await h.run<{ object_id: string; form_id: string; process: { id: string } }>(

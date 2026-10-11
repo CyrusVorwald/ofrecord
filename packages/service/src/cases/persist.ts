@@ -152,7 +152,7 @@ const decidedRequirement = (out: Result, requirementId: string) =>
 
 /**
  * Tells the Case's followers of the Decision, in their inbox, and marks the decider's own group of
- * the Case read: they have just acted on it (ADR 0015).
+ * the Case read: they have just acted on it (ADR 0016).
  */
 async function noticeDecision(w: Writer, out: Result): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;

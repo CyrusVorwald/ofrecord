@@ -142,6 +142,12 @@ export const tableGrants = {
   audit_package_cases: { policy: "project", update: [], delete: false },
   /** `revoked_at` once, from null, by trigger: a delegation is revoked and never restored (2). */
   delegations: { policy: "project", update: ["revoked_at"], delete: false, freeze: [] },
+  /** A Project's single audit watch (2): its Process and `starts_cases` change; deleting it turns it off. */
+  project_audit_watches: {
+    policy: "project",
+    update: ["process_id", "starts_cases"],
+    delete: true,
+  },
   /** `deleted_at` and `deleted_by_actor_id` once, together, by trigger: a comment is deleted and never edited. */
   comments: {
     policy: "nullable_project",

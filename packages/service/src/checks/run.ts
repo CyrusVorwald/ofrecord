@@ -16,6 +16,7 @@ import {
   STEERING_PROBE,
   STEERING_PROBE_ID,
 } from "@ofrecord/schemas";
+import { valueText } from "../records/values.ts";
 import { highest, lowest } from "./ceiling.ts";
 import { compareValues, parseValue } from "./compare.ts";
 import { selected } from "./sample.ts";
@@ -120,6 +121,7 @@ function withinLimit<T>(call: Promise<T>, ms: number): Promise<T> {
 }
 
 type Judged = { clear: boolean; compared?: CheckRunView["compared"] };
+const noContext = { options: [], actorName: () => "" };
 type Judge<T extends CheckAnswer["type"]> = (
   check: Extract<CheckAnswer, { type: T }>,
   answer: Extract<Answer, { type: T }>,
@@ -136,9 +138,14 @@ const judges: { [T in CheckAnswer["type"]]: Judge<T> } = {
     const expected = planned.expected as NonNullable<Planned["expected"]>;
     const parsed = answer.found === null ? null : parseValue(check.of, answer.found);
     const outcome = parsed ? compareValues(parsed.value, expected.value, op, within) : null;
+    // An amount found prints in the currency it is compared in, as the value it differs from.
+    const text = (p: { value: string; text: string }) =>
+      expected.currency
+        ? valueText("currency", { amount: p.value, currency: expected.currency }, noContext)
+        : p.text;
     const compared = {
       found: answer.found,
-      parsed: parsed?.text ?? null,
+      parsed: parsed ? text(parsed) : null,
       expected: expected.text,
       op,
       within,

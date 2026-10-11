@@ -1,4 +1,4 @@
--- Snooze moves from My work to the inbox (ADR 0015): the Assignment snoozes go, and a notice may tell
+-- Snooze moves from My work to the inbox (ADR 0016): the Assignment snoozes go, and a notice may tell
 -- of a decision or a comment on a Case its recipient follows.
 ALTER TABLE "assignment_snoozes" DISABLE ROW LEVEL SECURITY;--> statement-breakpoint
 DROP TABLE "assignment_snoozes" CASCADE;--> statement-breakpoint

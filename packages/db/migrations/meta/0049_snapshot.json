@@ -1,5 +1,5 @@
 {
-  "id": "126eaf17-f13b-461a-be40-40d6376febf9",
+  "id": "3a0c23e5-9917-401d-ae9e-d01d5bb8f0b9",
   "prevId": "3e6d191b-4a49-4b97-8c56-1f84de370428",
   "version": "7",
   "dialect": "postgresql",
@@ -3517,6 +3517,153 @@
       },
       "isRLSEnabled": false
     },
+    "public.assignment_snoozes": {
+      "name": "assignment_snoozes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "case_id": {
+          "name": "case_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "assignment_id": {
+          "name": "assignment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_id": {
+          "name": "actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snoozed_until_at": {
+          "name": "snoozed_until_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cleared_at": {
+          "name": "cleared_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_actor_id": {
+          "name": "created_by_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "assignment_snoozes_organization_id_organizations_id_fk": {
+          "name": "assignment_snoozes_organization_id_organizations_id_fk",
+          "tableFrom": "assignment_snoozes",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assignment_snoozes_created_by_actor_id_fk": {
+          "name": "assignment_snoozes_created_by_actor_id_fk",
+          "tableFrom": "assignment_snoozes",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assignment_snoozes_project_fk": {
+          "name": "assignment_snoozes_project_fk",
+          "tableFrom": "assignment_snoozes",
+          "tableTo": "projects",
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assignment_snoozes_assignment_id_fk": {
+          "name": "assignment_snoozes_assignment_id_fk",
+          "tableFrom": "assignment_snoozes",
+          "tableTo": "assignments",
+          "columnsFrom": ["organization_id", "assignment_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assignment_snoozes_case_id_fk": {
+          "name": "assignment_snoozes_case_id_fk",
+          "tableFrom": "assignment_snoozes",
+          "tableTo": "cases",
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assignment_snoozes_actor_id_fk": {
+          "name": "assignment_snoozes_actor_id_fk",
+          "tableFrom": "assignment_snoozes",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "assignment_snoozes_organization_id_id_unique": {
+          "name": "assignment_snoozes_organization_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "id"]
+        },
+        "assignment_snoozes_assignment_id_actor_id_unique": {
+          "name": "assignment_snoozes_assignment_id_actor_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["assignment_id", "actor_id"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.audit_events": {
       "name": "audit_events",
       "schema": "",
@@ -5267,7 +5414,7 @@
       "checkConstraints": {
         "notifications_kind_check": {
           "name": "notifications_kind_check",
-          "value": "\"notifications\".\"kind\" in ('assigned', 'reassigned', 'returned', 'overdue', 'resent', 'job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented')"
+          "value": "\"notifications\".\"kind\" in ('assigned', 'reassigned', 'returned', 'overdue', 'resent', 'job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest')"
         },
         "notifications_drop_reason_check": {
           "name": "notifications_drop_reason_check",
@@ -5291,7 +5438,7 @@
         },
         "notifications_subject_check": {
           "name": "notifications_subject_check",
-          "value": "(\"notifications\".\"kind\" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented')) = (\"notifications\".\"assignment_id\" is null)"
+          "value": "(\"notifications\".\"kind\" in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest')) = (\"notifications\".\"assignment_id\" is null)"
         },
         "notifications_held_check": {
           "name": "notifications_held_check",
@@ -5299,7 +5446,7 @@
         },
         "notifications_comment_check": {
           "name": "notifications_comment_check",
-          "value": "\"notifications\".\"kind\" not in ('mentioned', 'replied', 'decided', 'commented') or \"notifications\".\"case_id\" is not null"
+          "value": "\"notifications\".\"kind\" not in ('mentioned', 'replied') or \"notifications\".\"case_id\" is not null"
         },
         "notifications_case_check": {
           "name": "notifications_case_check",
@@ -7690,6 +7837,118 @@
           "name": "processes_project_id_slug_unique",
           "nullsNotDistinct": false,
           "columns": ["project_id", "slug"]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.project_audit_watches": {
+      "name": "project_audit_watches",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "process_id": {
+          "name": "process_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_cases": {
+          "name": "starts_cases",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_actor_id": {
+          "name": "created_by_actor_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "project_audit_watches_organization_id_organizations_id_fk": {
+          "name": "project_audit_watches_organization_id_organizations_id_fk",
+          "tableFrom": "project_audit_watches",
+          "tableTo": "organizations",
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_audit_watches_created_by_actor_id_fk": {
+          "name": "project_audit_watches_created_by_actor_id_fk",
+          "tableFrom": "project_audit_watches",
+          "tableTo": "actors",
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_audit_watches_project_fk": {
+          "name": "project_audit_watches_project_fk",
+          "tableFrom": "project_audit_watches",
+          "tableTo": "projects",
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_audit_watches_process_id_fk": {
+          "name": "project_audit_watches_process_id_fk",
+          "tableFrom": "project_audit_watches",
+          "tableTo": "processes",
+          "columnsFrom": ["organization_id", "process_id"],
+          "columnsTo": ["organization_id", "id"],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "project_audit_watches_organization_id_id_unique": {
+          "name": "project_audit_watches_organization_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["organization_id", "id"]
+        },
+        "project_audit_watches_project_id_unique": {
+          "name": "project_audit_watches_project_id_unique",
+          "nullsNotDistinct": false,
+          "columns": ["project_id"]
         }
       },
       "policies": {},

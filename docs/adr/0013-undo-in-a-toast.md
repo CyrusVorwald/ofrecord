@@ -8,7 +8,7 @@ ADR 0003 promised soft data "ordinary undo" without saying what it is, and the c
 
 ## Decision
 
-- A soft write that the reader may want back is made at once, with no question first (product principle 11), and said in a toast with Undo for five seconds, which Ctrl or Cmd with Z also presses. Undo sends the write that reverts it: an update put back against the time it was stored, a deleted View made again under its id, a snooze ended (now the Inbox's, ADR 0015).
+- A soft write that the reader may want back is made at once, with no question first (product principle 11), and said in a toast with Undo for five seconds, which Ctrl or Cmd with Z also presses. Undo sends the write that reverts it: an update put back against the time it was stored, a deleted View made again under its id, a snooze ended (now the Inbox's, ADR 0016).
 - A delete whose send can wait is held, as Gmail holds a message: shown at once as the server will show it, sent only once the toast closes other than by Undo, and sent at once if the page unloads. Comments are deleted this way.
 - Take and Release, the two commands one press sends, are said in a toast whose Undo sends the other command, judged afresh by the server like any other.
 - A decision has no undo (product principle 4). Reversing one stays a reopen and a new decision, or an override, as ADR 0003 says.

@@ -4,6 +4,7 @@ import {
   type AnswerInput,
   type AnswerOutput,
   answerOutputProblems,
+  isPortError,
   type ModelPort,
   type Question,
   type StatePart,
@@ -149,7 +150,7 @@ describe("fixture model", () => {
     ]);
   });
 
-  it("throws on an answer that breaks the contract, naming its question", async () => {
+  it("answers a model error to an answer that breaks the contract, naming its question", async () => {
     const pair = [
       { id: "a", label: "A" },
       { id: "b", label: "B" },
@@ -196,8 +197,12 @@ describe("fixture model", () => {
       ],
     ];
     for (const [question, answers] of bad)
-      await expect(ask(answers, [question], [])).rejects.toThrow(
-        `The model answers file breaks the contract. Answer ${question.id} `,
+      await expect(ask(answers, [question], [])).rejects.toSatisfy(
+        (e) =>
+          isPortError(e, "provider_error") &&
+          e.message.startsWith(
+            `The model answers file breaks the contract. Answer ${question.id} `,
+          ),
       );
   });
 

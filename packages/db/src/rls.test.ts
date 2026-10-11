@@ -299,7 +299,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("assignments", { magicLinkHash: p.magicLinkHash })).toEqual([]);
   });
 
-  it("shows a notice to its recipient alone, never to another reader of its Project (ADR 0015)", async () => {
+  it("shows a notice to its recipient alone, never to another reader of its Project (ADR 0016)", async () => {
     const [mine, other] = fx.B.projects;
     const seen = await visibleIds("notifications", reader);
     expect(seen).not.toContain(mine.notificationId);
@@ -1143,6 +1143,51 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     const toSelf = row(kit, manager.actorId, manager.actorId);
     expect(await as(manager).insert("delegations", toSelf)).toBe("42501");
     expect((await revoke(manager)).rowCount).toBe(1);
+  });
+
+  it("lets whoever manages a Project set, change, and turn off its single audit watch, and the System read every one", async () => {
+    const [mine, theirs] = fx.B.projects;
+    const writer = await memberWith(["project.read", "project.write"]);
+    const manager = await memberWith(["project.read", "project.manage"]);
+    expect(await as(writer).ids("project_audit_watches")).toEqual([mine.auditWatchId]);
+    expect((await as(fx.B.system).ids("project_audit_watches")).sort()).toEqual(
+      [mine.auditWatchId, theirs.auditWatchId].sort(),
+    );
+    // Each write rolled back, so the fixture's watch stays as it was.
+    const touched = (session: Session, text: string) =>
+      as(session).tx(async (c) => (await c.query(text, [mine.auditWatchId])).rowCount, {
+        commit: false,
+      });
+    const change = "UPDATE project_audit_watches SET starts_cases = true WHERE id = $1";
+    const remove = "DELETE FROM project_audit_watches WHERE id = $1";
+    expect(await touched(writer, change)).toBe(0);
+    expect(await touched(writer, remove)).toBe(0);
+    expect(await touched(manager, change)).toBe(1);
+    expect(await touched(manager, remove)).toBe(1);
+    expect(await touched(fx.B.system, change)).toBe(1);
+    expect(
+      await as(manager).state(
+        "UPDATE project_audit_watches SET project_id = project_id WHERE id = $1",
+        [mine.auditWatchId],
+      ),
+    ).toBe("42501");
+    // The watched Process is one of the Project's own.
+    expect(
+      await as(fx.B.admin).state("UPDATE project_audit_watches SET process_id = $2 WHERE id = $1", [
+        mine.auditWatchId,
+        theirs.processId,
+      ]),
+    ).toBe("23514");
+    // Not by a writer who does not manage the Project, and not a second watch of one Project.
+    const watch = (by: string) => ({
+      id: uuidv7(),
+      organization_id: fx.B.id,
+      project_id: mine.id,
+      process_id: mine.processId,
+      created_by_actor_id: by,
+    });
+    expect(await as(writer).insert("project_audit_watches", watch(writer.actorId))).toBe("42501");
+    expect(await as(manager).insert("project_audit_watches", watch(manager.actorId))).toBe("23505");
   });
 
   it("lets only the owner change a View and only the author delete a Comment", async () => {

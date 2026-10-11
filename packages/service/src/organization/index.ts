@@ -8,6 +8,7 @@ import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 import { uuidArray, visibleProject } from "../sql.ts";
 import { adminOperations, memberColumns, projectColumns } from "./admin.ts";
+import { auditWatchOperations, projectDetail } from "./audit-watch.ts";
 import { settingsOperations } from "./settings.ts";
 
 /** Organization group (docs/api-surface.md, Organization). */
@@ -101,14 +102,7 @@ const listProjects = implement(contracts.listProjects, {
 
 const getProject = implement(contracts.getProject, {
   scope: "project",
-  async handler(ctx, input) {
-    const project = await one<z.input<typeof ProjectRow>>(
-      ctx.tx,
-      sql`SELECT ${projectColumns} FROM projects WHERE id = ${input.project_id}`,
-    );
-    if (!project) throw notFound("That project was not found.");
-    return project;
-  },
+  handler: (ctx, input) => projectDetail(ctx.tx, input.project_id),
 });
 
 export const organizationOperations = [
@@ -120,4 +114,5 @@ export const organizationOperations = [
   getProject,
   ...adminOperations,
   ...settingsOperations,
+  ...auditWatchOperations,
 ];

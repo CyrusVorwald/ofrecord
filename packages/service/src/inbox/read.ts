@@ -14,7 +14,7 @@ import { type GroupRow, inboxGroups, mine } from "./groups.ts";
 import { mainFirst } from "./rank.ts";
 
 /**
- * The inbox's rows (ADR 0015; docs/api-surface.md, Inbox): each group with its case, its notices,
+ * The inbox's rows (ADR 0016; docs/api-surface.md, Inbox): each group with its case, its notices,
  * and the engine's reason for each, everything a page names read once for the page.
  */
 

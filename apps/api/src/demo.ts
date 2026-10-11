@@ -1,7 +1,23 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { createDb } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
+import {
+  activate,
+  addVersion,
+  DAY,
+  type Demo,
+  demoClock,
+  drain,
+  HOUR,
+  type InProject,
+  type People,
+  type Person,
+  run,
+  uploadDocument,
+} from "./demo-common.ts";
+import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
+import { repoRoot } from "./env.ts";
 import { loadProfile, serviceFor } from "./profile.ts";
 import { seedDevelopment } from "./seed.ts";
 
@@ -10,13 +26,15 @@ import { seedDevelopment } from "./seed.ts";
  * users signed in once, so each is an active Member, and about thirty purchase requests at every
  * point of the process, written through the service as the people themselves. Each case runs on a
  * clock set back to when it started, so ages differ and a Budget review left open past its 72 hours
- * is overdue. A second run finds the first vendor's case and stops.
+ * is overdue. A second run finds the first vendor's case and stops. Then the subrecipients
+ * (demo-subrecipients.ts), with the FAC's answers for them written first to
+ * `.data/audit-filings.json`, which the demo reads, and a server started for it reads when
+ * `OFRECORD_AUDIT_FILINGS_FILE` names it.
  */
 
-type Person = "admin" | "requester" | "reviewer" | "approver";
-type Caller = Parameters<Service["execute"]>[1];
-type People = Record<Person, Caller>;
-type Storage = Awaited<ReturnType<typeof loadProfile>>["ports"]["storage"];
+interface Purchases extends InProject {
+  processId: string;
+}
 
 /** How far a case goes: each stop is where it is left waiting. */
 type Path =
@@ -44,129 +62,12 @@ interface DemoCase {
   urgent?: boolean;
 }
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-
 /** The cases, kept with the other development data; the first is the marker a second run looks for. */
 const demoCases = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "../../../dev/demo-cases.json"), "utf8"),
 ) as DemoCase[];
 
 const usd = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2 });
-
-/**
- * A movable clock: each case's steps run at their own time, and `null` is the real time. It never
- * runs past the real time, so nothing seeded is stamped in the future.
- */
-function demoClock() {
-  let at: Date | null = null;
-  return {
-    now: () => at ?? new Date(),
-    set: (to: Date | null) => {
-      at = to;
-    },
-    advance: (ms: number) => {
-      at = new Date(Math.min((at ?? new Date()).getTime() + ms, Date.now()));
-    },
-  };
-}
-type DemoClock = ReturnType<typeof demoClock>;
-
-/** The realm's users from the Keycloak admin API, each with the `sub` its sign-in carries. */
-async function realmUsers(issuer: string) {
-  const { origin, pathname } = new URL(issuer);
-  const realm = pathname.split("/").at(-1);
-  const token = await fetch(`${origin}/realms/master/protocol/openid-connect/token`, {
-    method: "POST",
-    body: new URLSearchParams({
-      grant_type: "password",
-      client_id: "admin-cli",
-      username: process.env.KEYCLOAK_ADMIN ?? "admin",
-      password: process.env.KEYCLOAK_ADMIN_PASSWORD ?? "admin",
-    }),
-  });
-  if (!token.ok) throw new Error(`Keycloak refused the admin sign-in (${token.status}).`);
-  const { access_token } = (await token.json()) as { access_token: string };
-  const users = await fetch(`${origin}/admin/realms/${realm}/users?max=100`, {
-    headers: { authorization: `Bearer ${access_token}` },
-  });
-  if (!users.ok) throw new Error(`Keycloak would not list the realm's users (${users.status}).`);
-  return (await users.json()) as { id: string; email?: string; emailVerified?: boolean }[];
-}
-
-/** The issuer exactly as the provider's tokens name it, so a later browser sign-in matches. */
-async function discoveredIssuer() {
-  const configured = process.env.OIDC_ISSUER ?? "http://localhost:8080/realms/ofrecord";
-  const found = await fetch(`${configured}/.well-known/openid-configuration`);
-  if (!found.ok) throw new Error(`Keycloak is not answering at ${configured}.`);
-  return ((await found.json()) as { issuer: string }).issuer;
-}
-
-/** Signs each realm user in once, as a first browser sign-in does, which activates the invitation. */
-async function activate(service: Service, slug: string): Promise<People> {
-  const issuer = await discoveredIssuer();
-  const users = await realmUsers(issuer);
-  const people: Partial<People> = {};
-  for (const person of ["admin", "requester", "reviewer", "approver"] as const) {
-    const email = `${person}@example.com`;
-    const user = users.find((u) => u.email?.toLowerCase() === email);
-    if (!user) throw new Error(`The realm has no user ${email}.`);
-    const signedIn = await service.signIn({
-      organizationSlug: slug,
-      claims: { issuer, subject: user.id, email, emailVerified: user.emailVerified === true },
-    });
-    people[person] = { ...signedIn, channel: "api" };
-  }
-  return people as People;
-}
-
-interface Demo {
-  service: Service;
-  storage: Storage;
-  worker: ReturnType<Service["worker"]>;
-  clock: DemoClock;
-  people: People;
-  projectId: string;
-  processId: string;
-}
-
-const run = async (d: Demo, person: Person, operation: string, input: Record<string, unknown>) =>
-  (await d.service.execute(operation, d.people[person], input)).body as Record<string, unknown>;
-
-/** Runs the jobs due until none are left, as the harness's `drain` does. */
-async function drain(d: Demo) {
-  for (let i = 0; i < 500; i++) if ((await d.worker.runOnce()) === 0) return;
-}
-
-/** One Document with one ready Version of `text`, as the requester uploads it. */
-async function uploadDocument(d: Demo, typeSlug: string, name: string, text: string) {
-  const created = await run(d, "requester", "create-document", {
-    project_id: d.projectId,
-    document_type_slug: typeSlug,
-    name,
-  });
-  return addVersion(d, created.id as string, name, text);
-}
-
-/** A new Version of a Document; answers its id once processing has made it ready. */
-async function addVersion(d: Demo, documentId: string, name: string, text: string) {
-  const bytes = new TextEncoder().encode(text);
-  const started = await run(d, "requester", "create-document-version", {
-    document_id: documentId,
-    content_type: "text/plain",
-    size_bytes: bytes.byteLength,
-  });
-  const fileId = started.file_id as string;
-  const organizationId = d.people.requester.session.organizationId;
-  await d.storage.put(`${organizationId}/${fileId}`, bytes, "text/plain");
-  const confirmed = await run(d, "requester", "confirm-document-version", {
-    document_id: documentId,
-    file_id: fileId,
-    original_name: `${name.toLowerCase().replaceAll(" ", "-")}.txt`,
-  });
-  await drain(d);
-  return { documentId, versionId: confirmed.id as string };
-}
 
 const quoteText = (c: DemoCase, n: number) =>
   [
@@ -180,7 +81,7 @@ const quoteText = (c: DemoCase, n: number) =>
 const justificationText = (c: DemoCase) =>
   `Justification: ${c.reason.toLowerCase()}\n\n${c.reason} from ${c.vendor}. The quote is attached, and the cost is within this year's ${c.category} budget line.`;
 
-async function attach(d: Demo, caseId: string, versionId: string) {
+async function attach(d: Purchases, caseId: string, versionId: string) {
   await run(d, "requester", "add-evidence", {
     project_id: d.projectId,
     case_id: caseId,
@@ -191,7 +92,7 @@ async function attach(d: Demo, caseId: string, versionId: string) {
 }
 
 async function decide(
-  d: Demo,
+  d: Purchases,
   person: Person,
   caseId: string,
   requirementId: string,
@@ -209,7 +110,13 @@ async function decide(
   await drain(d);
 }
 
-async function comment(d: Demo, person: Person, caseId: string, body: string, parent?: string) {
+async function comment(
+  d: Purchases,
+  person: Person,
+  caseId: string,
+  body: string,
+  parent?: string,
+) {
   d.clock.advance(40 * 60_000);
   const posted = await run(d, person, "create-comment", {
     case_id: caseId,
@@ -220,11 +127,11 @@ async function comment(d: Demo, person: Person, caseId: string, body: string, pa
   return posted.id as string;
 }
 
-const mention = (d: Demo, person: Person) =>
+const mention = (d: Purchases, person: Person) =>
   `@[${d.people[person].actor.displayName}](actor:${d.people[person].actor.id})`;
 
 /** Starts the case and, unless it stays a bare draft, attaches its quote and justification. */
-async function startCase(d: Demo, c: DemoCase, n: number) {
+async function startCase(d: Purchases, c: DemoCase, n: number) {
   const started = await run(d, "requester", "start-case", {
     project_id: d.projectId,
     process_id: d.processId,
@@ -255,7 +162,12 @@ async function startCase(d: Demo, c: DemoCase, n: number) {
 const LEGAL_FROM = 25_000;
 
 /** The reviews a case needs before Approval: Budget always, Legal from 25,000. */
-async function reviews(d: Demo, c: DemoCase, caseId: string, only: "budget" | "legal" | "both") {
+async function reviews(
+  d: Purchases,
+  c: DemoCase,
+  caseId: string,
+  only: "budget" | "legal" | "both",
+) {
   if (only !== "legal") await decide(d, "reviewer", caseId, "budget", "Approve");
   if (c.amount >= LEGAL_FROM && only !== "budget")
     await decide(d, "reviewer", caseId, "legal", "Approve", {
@@ -270,7 +182,7 @@ const RETURN_ASKS = [
 
 /** Returned by the approver with asks, and for `resubmitted`, answered and sent back to Approval. */
 async function returnAndMaybeResubmit(
-  d: Demo,
+  d: Purchases,
   c: DemoCase,
   caseId: string,
   justification: { documentId: string },
@@ -296,7 +208,7 @@ const afterApprovalPaths: Path[] = ["approval", "approved", "rejected", "returne
 
 /** Everything after Submit, as far as the case's path goes. */
 async function advance(
-  d: Demo,
+  d: Purchases,
   c: DemoCase,
   caseId: string,
   justification: { documentId: string },
@@ -314,14 +226,14 @@ async function advance(
     return returnAndMaybeResubmit(d, c, caseId, justification);
 }
 
-async function close(d: Demo, caseId: string, reason: string) {
+async function close(d: Purchases, caseId: string, reason: string) {
   d.clock.advance(5 * HOUR);
   await run(d, "admin", "close-case", { project_id: d.projectId, case_id: caseId, reason });
   await drain(d);
 }
 
 /** The conversation on some cases: questions, mentions, and replies. */
-async function discuss(d: Demo, c: DemoCase, caseId: string, n: number) {
+async function discuss(d: Purchases, c: DemoCase, caseId: string, n: number) {
   if (n % 3 === 1 && afterApprovalPaths.includes(c.path)) {
     const asked = await comment(
       d,
@@ -354,7 +266,7 @@ async function discuss(d: Demo, c: DemoCase, caseId: string, n: number) {
  * from the start, as an approver watching a large purchase would, so its reviews reach them as
  * decisions; and after they decide, the requester answers, a comment on a case they follow.
  */
-async function follow(d: Demo, c: DemoCase, caseId: string, n: number) {
+async function follow(d: Purchases, c: DemoCase, caseId: string, n: number) {
   if (n % 3 !== 0 || c.path === "draft") return;
   await run(d, "approver", "follow-case", { project_id: d.projectId, case_id: caseId });
 }
@@ -365,12 +277,12 @@ const thanks: Partial<Record<Path, string>> = {
   returned: "I will add the sites to the justification today.",
 };
 
-async function answerDecision(d: Demo, c: DemoCase, caseId: string, n: number) {
+async function answerDecision(d: Purchases, c: DemoCase, caseId: string, n: number) {
   const said = thanks[c.path];
   if (said && n % 2 === 0) await comment(d, "requester", caseId, said);
 }
 
-async function demoCase(d: Demo, c: DemoCase, n: number) {
+async function demoCase(d: Purchases, c: DemoCase, n: number) {
   d.clock.set(new Date(Date.now() - c.daysAgo * DAY));
   const { caseId, justification } = await startCase(d, c, n);
   await follow(d, c, caseId, n);
@@ -383,7 +295,7 @@ async function demoCase(d: Demo, c: DemoCase, n: number) {
 }
 
 /** The purchase request Process on the Purchasing Project, as the seed installs it. */
-async function purchasing(service: Service, admin: Caller) {
+async function purchasing(service: Service, admin: People["admin"]) {
   const projects = (await service.execute("list-projects", admin, {})).body as {
     items: { id: string }[];
   };
@@ -396,29 +308,29 @@ async function purchasing(service: Service, admin: Caller) {
   return { projectId: project.id, processId: process.id };
 }
 
-async function alreadyThere(service: Service, admin: Caller, projectId: string) {
+async function alreadyThere(service: Service, admin: People["admin"], projectId: string) {
   const marker = demoCases[0]?.vendor ?? "";
   const found = (await service.execute("list-cases", admin, { project_id: projectId, q: marker }))
     .body as { items: unknown[] };
   return found.items.length > 0;
 }
 
-async function seedDemo(service: Service, storage: Storage, clock: DemoClock, slug: string) {
-  await seedDevelopment(service, slug);
-  const people = await activate(service, slug);
-  const { projectId, processId } = await purchasing(service, people.admin);
-  if (await alreadyThere(service, people.admin, projectId)) return 0;
-  const worker = service.worker({ id: "demo", concurrency: 8 });
-  const d: Demo = { service, storage, worker, clock, people, projectId, processId };
+async function seedPurchases(demo: Demo) {
+  const { projectId, processId } = await purchasing(demo.service, demo.people.admin);
+  if (await alreadyThere(demo.service, demo.people.admin, projectId)) return 0;
+  const d: Purchases = { ...demo, projectId, processId };
   for (const [n, c] of demoCases.entries()) await demoCase(d, c, n);
-  // Back to the real time: the deadlines that passed while the cases waited now fire.
-  clock.set(null);
-  await drain(d);
   return demoCases.length;
 }
 
 if (import.meta.main) {
-  const profile = await loadProfile();
+  const filings = resolve(repoRoot, ".data/audit-filings.json");
+  mkdirSync(dirname(filings), { recursive: true });
+  const now = new Date();
+  writeFileSync(filings, renderAuditFilings(now));
+  const profile = await loadProfile({
+    env: { ...process.env, OFRECORD_AUDIT_FILINGS_FILE: filings },
+  });
   if (profile.name !== "dev") throw new Error("The demo data is for the dev profile only.");
   const slug = profile.defaultOrganizationSlug;
   if (!slug) throw new Error("The demo needs OFRECORD_ORGANIZATION, the slug to seed.");
@@ -426,10 +338,19 @@ if (import.meta.main) {
   const { db, pool } = createDb(profile.databaseUrl);
   try {
     const service = serviceFor({ ...profile, ports: { ...profile.ports, clock } }, db);
-    const made = await seedDemo(service, profile.ports.storage, clock, slug);
+    await seedDevelopment(service, slug);
+    const people = await activate(service, slug);
+    const worker = service.worker({ id: "demo", concurrency: 8, hold: ["send-notification"] });
+    const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };
+    const made = [await seedPurchases(demo), await seedSubrecipients(demo, now)];
+    // Back to the real time: the deadlines that passed while the cases waited now fire, the single
+    // audit watch's first sweep runs, and the notices held go out, those of Assignments closed
+    // since dropped.
+    clock.set(null);
+    await drain({ worker: service.worker({ id: "demo-notices", concurrency: 8 }) });
     console.log(
-      made
-        ? `added ${made} demo cases to ${slug}; sign in as approver@example.com with password "password"`
+      made.some((n) => n > 0)
+        ? `added ${made[0]} purchase requests and ${made[1]} subrecipient cases to ${slug}; sign in as approver@example.com with password "password"`
         : `the demo cases are already in ${slug}; nothing added`,
     );
   } finally {

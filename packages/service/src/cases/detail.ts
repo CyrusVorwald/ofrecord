@@ -157,7 +157,7 @@ export async function caseDetail(
       : await decideNotes(ctx, state, evaluation.requirements, checks.runs),
     return_asks_setting: loaded.definition.returnAsks?.setting ?? null,
     returned_asks: await returnedAsks(ctx.tx, loaded, asOf, reader),
-    // The caller's own, as it stands now whatever the instant read (ADR 0015).
+    // The caller's own, as it stands now whatever the instant read (ADR 0016).
     following: await following(ctx.tx, ctx.actor.id, caseId),
     decisions: decisions.map((d) => ({
       ...d,

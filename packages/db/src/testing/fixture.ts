@@ -60,6 +60,8 @@ export interface ProjectFixture {
   pendingUploadId: string;
   /** The Admin's delegation of reviews in the Project to the Organization's other Member (2). */
   delegationId: string;
+  /** The Project's single audit watch of its Process, set by the Admin (2). */
+  auditWatchId: string;
 }
 
 /**
@@ -335,7 +337,7 @@ async function seedLimitedMember(
     });
   });
   // A notice to them and the inbox events that announce it and their state, written by the System
-  // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0015).
+  // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0016).
   await seeding(client, rows, org.system, async (s) => {
     await s.insert("notifications", {
       id: uuidv7(),
@@ -705,6 +707,7 @@ async function seedOrganization(
         "project.cases.read_all",
         "project.write",
         "project.route",
+        "project.manage",
       ],
       is_builtin: true,
       ...base,
@@ -1386,6 +1389,11 @@ async function seedProject(
     ends_at: new Date(Date.now() + 7 * 86_400_000),
     ...base,
   });
+  const auditWatchId = await s.insert("project_audit_watches", {
+    id: uuidv7(),
+    process_id: processId,
+    ...base,
+  });
   const org = { id: organizationId, adminActorId };
   const runIn = { id: projectId, processId, processVersionId };
   // Check runs by the Admin: one on the Case, one that joined no Case.
@@ -1422,5 +1430,6 @@ async function seedProject(
     severalPackageId,
     pendingUploadId,
     delegationId,
+    auditWatchId,
   };
 }

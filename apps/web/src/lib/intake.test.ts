@@ -1,6 +1,6 @@
 import type { FormField } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { fieldOfAttribute, fieldOfForm, formValues } from "./intake";
+import { fieldOfAttribute, fieldOfForm, formValues, newCaseSearch, processToStart } from "./intake";
 import type { Attribute } from "./tables";
 
 const options = [
@@ -184,5 +184,31 @@ describe("fieldOfForm", () => {
     const saved = attribute("payee", "record_reference", { config: { object_id: "object-1" } });
     expect(fieldOfForm(payee, [attribute("vendor", "text"), saved]).objectId).toBe("object-1");
     expect(fieldOfForm(payee).objectId).toBeUndefined();
+  });
+});
+
+describe("the process the new case page starts under", () => {
+  const purchase = { slug: "purchase-request" };
+  const subaward = { slug: "subaward-monitoring" };
+  const year = { slug: "single-audit-follow-up" };
+
+  it("is the only one, whatever the address names", () => {
+    expect(processToStart([purchase])).toBe(purchase);
+    expect(processToStart([purchase], "single-audit-follow-up")).toBe(purchase);
+  });
+
+  it("of several is the one the address names, and none is a choice", () => {
+    expect(processToStart([subaward, year], "single-audit-follow-up")).toBe(year);
+    expect(processToStart([subaward, year])).toBeUndefined();
+    expect(processToStart([subaward, year], "purchase-request")).toBeUndefined();
+    expect(processToStart([])).toBeUndefined();
+  });
+
+  it("reads the address's process as a slug, and an empty one as none", () => {
+    expect(newCaseSearch({ process: "subaward-monitoring" })).toEqual({
+      process: "subaward-monitoring",
+    });
+    expect(newCaseSearch({ process: "" })).toEqual({ process: undefined });
+    expect(newCaseSearch({ process: 3 })).toEqual({ process: undefined });
   });
 });

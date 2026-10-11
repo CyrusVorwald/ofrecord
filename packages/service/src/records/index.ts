@@ -31,7 +31,11 @@ import {
 } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
-import { reevaluateCase, reprojectOpenCases } from "../jobs/kinds/rebuild-projections.ts";
+import {
+  rebuildProjections,
+  reevaluateCase,
+  reprojectOpenCases,
+} from "../jobs/kinds/rebuild-projections.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
 import { asSystem } from "../permissions.ts";
 import { mayDefine, refuseArchived } from "../projects.ts";
@@ -670,8 +674,9 @@ const createRecord = implement(contracts.createRecord, {
 /**
  * After a Record's values change, its cases' titles follow in one statement, and each open case is
  * re-evaluated in a job of its own (cases/reevaluate.ts), as a role change repairs its cases
- * (DECISIONS.md): the request holds no Case lock and answers before any case changes. The System
- * reads every case of the Record, those the caller cannot read among them.
+ * (DECISIONS.md): the request holds no Case lock and answers before any case changes. The open
+ * cases of the Records that reference it are repaired each in a job, which titles them again. The
+ * System reads every case of the Record, those the caller cannot read among them.
  */
 async function afterRecordChange(
   ctx: OperationContext,
@@ -691,10 +696,20 @@ async function afterRecordChange(
       { ...scopeOf(ctx), actorId: system.id },
       open.map((c) => ({ case_id: c.id, changed: Object.entries(previous) })),
     );
+    const referencing = await rows<{ id: string }>(
+      tx,
+      sql`SELECT id FROM cases WHERE final_state IS NULL AND record_id IN (SELECT v.record_id FROM attribute_values v
+           WHERE v.reference_record_id = ${recordId} AND v.active_until IS NULL) ORDER BY id`,
+    );
+    await rebuildProjections.enqueueAll(
+      tx,
+      { ...scopeOf(ctx), actorId: system.id },
+      referencing.map((c) => ({ case_id: c.id })),
+    );
   });
 }
 
-const updateRecord = implement(contracts.updateRecord, {
+export const updateRecord = implement(contracts.updateRecord, {
   scope: "handler",
   async handler(ctx, input) {
     // The read takes the Record's lock: values are read then closed then inserted, and the lock

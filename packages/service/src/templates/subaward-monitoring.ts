@@ -494,6 +494,14 @@ const facts: Fact[] = [
   { slug: "level_reason", name: "Reason for the level", type: "text" },
 ];
 
+/** The Subaward's fixed slugs a started Audit year reads its assistance listings by (docs/public-records-plan.md). */
+export const subawardSlugs = [
+  "party",
+  "period_of_performance_start",
+  "period_of_performance_end",
+  "assistance_listings",
+] as const;
+
 export const subawardMonitoringTemplate = {
   name: "subaward-monitoring",
   title: "Subaward monitoring",

@@ -6,7 +6,7 @@ import { keys } from "./keys";
 import type { StoreEdits } from "./writes";
 import { useUndoableWrite, useWrite } from "./writes";
 
-// The Inbox's writes (ADR 0015): each a soft write of the reader's own, over groups, made in the
+// The Inbox's writes (ADR 0016): each a soft write of the reader's own, over groups, made in the
 // client store as it is sent so the row changes at once, and undone there if the server refuses it.
 // The badge's count moves with them and is read again once each is answered.
 

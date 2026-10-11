@@ -396,7 +396,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     } while (cursor);
     return pages;
   };
-  // "system": as the Organization's System Actor, which reads every notice (ADR 0015).
+  // "system": as the Organization's System Actor, which reads every notice (ADR 0016).
   const runSql: Harness["sql"] = (person, fn) =>
     person === "system"
       ? withSession(db, caller("admin").session, (tx) =>

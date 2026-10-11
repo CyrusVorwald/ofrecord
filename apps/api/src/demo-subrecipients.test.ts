@@ -1,0 +1,403 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { CaseDetail } from "@ofrecord/schemas";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { type Demo, drain } from "./demo-common.ts";
+import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
+import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+
+/**
+ * The subrecipient demo seed (docs/subrecipient-monitoring-plan.md, T4; acceptance rows A12 and
+ * A13; docs/public-records-plan.md, the demo), over the harness's Organization with the dev
+ * profile's `fixture` adapter answering the Checks from dev/model-answers.json and its `file`
+ * adapter reading the FAC's answers the seed renders. It runs as of 10 October 2026, when Marrow
+ * Hill's year ending 30 June 2026 has ended and Ferncliff's ending 31 December 2026 has not, and
+ * again as of 10 February 2027, when both have, since which years the watch starts turns on the
+ * month the demo runs.
+ */
+const now = new Date("2026-10-10T12:00:00Z");
+const filing = (fiscalYearEnd: string, more: Record<string, unknown>) => ({
+  fiscalYearEnd,
+  entityType: "non-profit",
+  ...more,
+});
+
+/**
+ * A fresh Organization seeded as the demo's entry seeds it, as of `at`, reading the FAC's answers
+ * the seed renders for that day: the notices held until the clock is back at `at`.
+ */
+async function seeded(at: Date) {
+  const dir = await mkdtemp(join(tmpdir(), "ofrecord-demo-filings-"));
+  const filings = join(dir, "audit-filings.json");
+  await writeFile(filings, renderAuditFilings(at));
+  const t = await testApp({ auditFilings: filings });
+  const h = t.harness;
+  h.useModel(t.profile.ports.model);
+  const port = t.profile.ports.auditFilings;
+  if (port) h.deps.ports.auditFilings = port;
+  const people = {
+    admin: h.caller("admin"),
+    requester: h.caller("requester"),
+    reviewer: h.caller("reviewer"),
+    approver: h.caller("approver"),
+  };
+  const worker = h.service.worker({ id: "demo-seed", concurrency: 8, hold: ["send-notification"] });
+  const demo: Demo = {
+    service: h.service,
+    storage: h.ports.ports.storage,
+    worker,
+    clock: h.clock,
+    people,
+  };
+  const made = await seedSubrecipients(demo, at);
+  h.clock.set(at);
+  await drain(h);
+  const run = async <T = Record<string, unknown>>(
+    operation: string,
+    input: Record<string, unknown>,
+  ) => (await h.service.execute(operation, people.admin, input)).body as T;
+  const projects = await run<{ items: { id: string; slug: string }[] }>("list-projects", {});
+  const projectId = projects.items.find((p) => p.slug === "subrecipients")?.id as string;
+  const close = async () => {
+    await t.close();
+    await rm(dir, { recursive: true, force: true });
+  };
+  return { t, demo, made, run, projectId, close };
+}
+
+describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
+  let t: TestApp;
+  let demo: Demo;
+  let projectId: string;
+  let run: Awaited<ReturnType<typeof seeded>>["run"];
+  let close: () => Promise<void>;
+  const made: number[] = [];
+  const documents: number[] = [];
+
+  /** How many documents and versions the Project holds. */
+  async function documentCount() {
+    const listed = await run<{ items: { id: string }[] }>("list-documents", {
+      project_id: projectId,
+      limit: 200,
+    });
+    let versions = 0;
+    for (const d of listed.items)
+      versions += (await run<{ items: unknown[] }>("list-document-versions", { document_id: d.id }))
+        .items.length;
+    return [listed.items.length, versions];
+  }
+  /**
+   * A subrecipient's cases by process slug, read whole, each titled by the subrecipient; the year
+   * the System started is `started`.
+   */
+  async function casesOf(name: string, count = 2) {
+    const records = await run<{ items: { id: string; title: string; object_id: string }[] }>(
+      "list-records",
+      { object_id: t.harness.organization.partyObjectId, limit: 200 },
+    );
+    const party = records.items.filter((r) => r.title === name);
+    expect(party).toHaveLength(1);
+    const listed = await run<{ items: { id: string; title: string }[] }>("list-cases", {
+      project_id: projectId,
+      party_record_id: party[0]?.id,
+    });
+    expect(listed.items.map((c) => c.title)).toEqual(Array(count).fill(name));
+    const read = await Promise.all(
+      listed.items.map((c) =>
+        run<CaseDetail>("get-case", { project_id: projectId, case_id: c.id }),
+      ),
+    );
+    const processes = await run<{ items: { id: string; slug: string }[] }>("list-processes", {
+      project_id: projectId,
+    });
+    const slugOf = (c: CaseDetail) =>
+      c.case.created_by_actor_id === t.harness.organization.systemActorId
+        ? "started"
+        : (processes.items.find((p) => p.id === c.case.process_id)?.slug ?? c.case.process_id);
+    return Object.fromEntries(read.map((c) => [slugOf(c), c]));
+  }
+  const requirement = (c: CaseDetail | undefined, id: string) =>
+    c?.evaluation.requirements.find((r) => r.id === id);
+  /** The monitoring level, as the site visit's reason names it: by a rule, or by none. */
+  const level = (c: CaseDetail | undefined) => {
+    const why = requirement(c, "site-visit")?.whyRequired ?? "";
+    const found = /Monitoring level is (\w+): rule|so it is (\w+)\.$/.exec(why);
+    return found?.[1] ?? found?.[2];
+  };
+
+  /** The live values of a Record's Attributes the FAC reports, with who set each and on which channel. */
+  const facFacts = async (c: CaseDetail | undefined) =>
+    (
+      await run<{
+        items: {
+          attribute: string;
+          text: string;
+          channel: string;
+          created_by_actor_id: string;
+          active_until: string | null;
+        }[];
+      }>("get-record-history", { record_id: c?.case.record_id })
+    ).items
+      .filter(
+        (v) =>
+          v.active_until === null &&
+          ["fac_report_id", "audit_accepted", "federal_expenditures", "fac_findings"].includes(
+            v.attribute,
+          ),
+      )
+      .map((v) => [v.attribute, v.text, v.channel, v.created_by_actor_id])
+      .sort();
+
+  beforeAll(async () => {
+    const first = await seeded(now);
+    ({ t, demo, run, projectId, close } = first);
+    made.push(first.made);
+    documents.push(...(await documentCount()));
+    made.push(await seedSubrecipients(demo, now));
+  }, 600_000);
+  afterAll(async () => {
+    await close();
+  });
+
+  it("the demo seed renders the FAC's answers from its own fiscal year ends, changing on 1 July and 1 October only", () => {
+    expect(JSON.parse(renderAuditFilings(now))).toEqual({
+      DEMO0000BC01: [],
+      DEMO0000MH01: [
+        filing("2025-06-30", {
+          reportId: "2025-06-DEMO-0000288",
+          acceptedOn: "2026-06-10",
+          federalExpenditures: 1600000,
+          listingsWithFindings: [],
+        }),
+      ],
+      DEMO0000FH01: [
+        filing("2025-12-31", {
+          reportId: "2025-12-DEMO-0000417",
+          acceptedOn: "2026-05-11",
+          federalExpenditures: 2900000,
+          listingsWithFindings: ["93.568"],
+        }),
+      ],
+      DEMO0000QY01: [],
+    });
+    // Each day from 30 September 2026 to 1 October 2027, and the days the file differs from the day before.
+    const days = Array.from({ length: 367 }, (_, i) => new Date(Date.UTC(2026, 8, 30 + i, 12)));
+    const changed = days.flatMap((day, i) =>
+      i > 0 && renderAuditFilings(day) !== renderAuditFilings(days[i - 1] as Date)
+        ? [day.toISOString().slice(0, 10)]
+        : [],
+    );
+    expect(changed).toEqual(["2026-10-01", "2027-07-01", "2027-10-01"]);
+  });
+
+  it("the FAC filled Marrow Hill's year as the System, and Ferncliff's, set by a person, stands", async () => {
+    const system = t.harness.organization.systemActorId;
+    const marrow = await casesOf("Marrow Hill Senior Services", 3);
+    expect(await facFacts(marrow["single-audit-follow-up"])).toEqual([
+      ["audit_accepted", "10 June 2026", "fac", system],
+      ["fac_findings", "No", "fac", system],
+      ["fac_report_id", "2025-06-DEMO-0000288", "fac", system],
+      ["federal_expenditures", "1,600,000.00 USD", "fac", system],
+    ]);
+    // Four months after the FAC accepted it, Marrow Hill's management decision is due in two.
+    expect(requirement(marrow["single-audit-follow-up"], "management-decision")).toMatchObject({
+      dueOn: "2026-12-10",
+      overdue: false,
+    });
+    const reviewer = t.harness.people.reviewer.id;
+    const ferncliff = await casesOf("Ferncliff Housing Alliance");
+    const fern = await facFacts(ferncliff["single-audit-follow-up"]);
+    // The person set the day the FAC answers, the seed's one date.
+    expect(fern[0]?.slice(0, 2)).toEqual(["audit_accepted", "11 May 2026"]);
+    expect(fern.map(([slug, , channel, by]) => [slug, channel, by])).toEqual([
+      ["audit_accepted", "api", reviewer],
+      ["fac_findings", "api", reviewer],
+      ["fac_report_id", "api", reviewer],
+      ["federal_expenditures", "api", reviewer],
+    ]);
+  });
+
+  it("the System started Marrow Hill's year ending 30 June 2026, its listings from the subaward", async () => {
+    const { started } = await casesOf("Marrow Hill Senior Services", 3);
+    expect(started?.facts.find((f) => f.slug === "fiscal_year_end")?.text).toBe("30 June 2026");
+    expect(started?.facts.find((f) => f.slug === "assistance_listings")?.text).toBe("93.569");
+    expect(requirement(started, "audit-obtained")).toMatchObject({
+      status: "open",
+      dueOn: "2027-03-31",
+    });
+  });
+
+  it("the demo seed's run twice yields one set", async () => {
+    expect(made).toEqual([8, 0]);
+    const cases = await run<{ total: number }>("list-cases", { project_id: projectId });
+    // The eight, and Marrow Hill's next year, which the System started.
+    expect(cases.total).toBe(9);
+    expect(documents).toEqual([27, 27]);
+    expect(await documentCount()).toEqual(documents);
+    for (const name of [
+      "Brindle Creek Food Pantry",
+      "Ferncliff Housing Alliance",
+      "Quillon County Youth Works",
+    ])
+      expect(Object.keys(await casesOf(name)).sort()).toEqual([
+        "single-audit-follow-up",
+        "subaward-monitoring",
+      ]);
+    expect(Object.keys(await casesOf("Marrow Hill Senior Services", 3)).sort()).toEqual([
+      "single-audit-follow-up",
+      "started",
+      "subaward-monitoring",
+    ]);
+  });
+
+  it("the demo seed sends only the notices a person would get today", async () => {
+    const people = ["reviewer", "approver", "requester", "admin"] as const;
+    const sent = await Promise.all(people.map((p) => t.harness.mailTo(p)));
+    expect(Object.fromEntries(people.map((p, i) => [p, sent[i]?.length]))).toEqual({
+      // Marrow Hill's year, its single audit in the FAC but not yet obtained, is overdue and
+      // escalated; its next year, which the System started, waits on the grants manager.
+      reviewer: 17,
+      approver: 4,
+      requester: 1,
+      admin: 2,
+    });
+  });
+
+  it("the agreement amount check raises a concern on Marrow Hill", async () => {
+    const { "subaward-monitoring": subaward } = await casesOf("Marrow Hill Senior Services", 3);
+    const runs = await run<{ items: Record<string, unknown>[] }>("list-check-runs", {
+      project_id: projectId,
+      case_id: subaward?.case.id,
+    });
+    const found =
+      "The subaward agreement says 185,000.00 USD and Amount of Federal funds obligated in the subaward says 180,000.00 USD.";
+    expect(runs.items.find((r) => r.check_id === "agreement-amount")).toMatchObject({
+      adapter: "fixture",
+      result: "concern",
+      requester_sentence: found,
+      reviewer_sentences: [expect.stringMatching(/found a concern/), found],
+    });
+  });
+
+  it("the demo seed leaves the four subrecipients as the plan's table says", async () => {
+    const brindle = await casesOf("Brindle Creek Food Pantry");
+    expect(level(brindle["subaward-monitoring"])).toBe("low");
+    expect(requirement(brindle["subaward-monitoring"], "q1-reports")?.status).toBe("satisfied");
+    expect(requirement(brindle["subaward-monitoring"], "q2-reports")).toMatchObject({
+      status: "open",
+      overdue: false,
+    });
+    expect(requirement(brindle["subaward-monitoring"], "desk-review")?.status).toBe(
+      "not_applicable",
+    );
+    const exemption = requirement(brindle["single-audit-follow-up"], "exemption");
+    expect(exemption?.status).toBe("satisfied");
+    expect(exemption?.whyRequired).toMatch(/Federal expenditures is 410,000.*so it is no\.$/);
+    expect(brindle["single-audit-follow-up"]?.case.final_state).toBe("approved");
+
+    const marrow = await casesOf("Marrow Hill Senior Services", 3);
+    expect(level(marrow["subaward-monitoring"])).toBe("moderate");
+    expect(requirement(marrow["subaward-monitoring"], "desk-review")).toMatchObject({
+      status: "open",
+      overdue: false,
+    });
+    expect(requirement(marrow["subaward-monitoring"], "desk-review")?.whyRequired).toMatch(
+      /rule 10 matched/,
+    );
+    expect(requirement(marrow["subaward-monitoring"], "site-visit")?.status).toBe("not_applicable");
+
+    const ferncliff = await casesOf("Ferncliff Housing Alliance");
+    const site = requirement(ferncliff["subaward-monitoring"], "site-visit");
+    expect(level(ferncliff["subaward-monitoring"])).toBe("high");
+    expect(site).toMatchObject({ status: "open", overdue: false });
+    expect(site?.whyRequired).toMatch(/rule 4 matched/);
+    expect(ferncliff["subaward-monitoring"]?.evaluation.conditions?.map((c) => c.status)).toEqual([
+      "open",
+    ]);
+    expect(
+      requirement(ferncliff["subaward-monitoring"], "specific-conditions-condition-1-provide")
+        ?.waitingOn,
+    ).toEqual([t.harness.people.requester.id]);
+    const year = ferncliff["single-audit-follow-up"];
+    expect(year?.facts.find((f) => f.slug === "repeat_finding")?.text).toBe("Yes");
+    const auditPackage = year?.evidence.find((e) => e.requirement_id === "audit-obtained");
+    const { content } = await run<{ content: string }>("get-rendition", {
+      document_version_id: auditPackage?.document_version_id,
+      kind: "text",
+    });
+    const audited = Number(/fiscal year ended \d{1,2} \w+ (\d{4})/.exec(content)?.[1]);
+    expect(content).toContain("Total questioned costs: $4,180.");
+    expect(content).toContain(`Repeat finding: yes, of finding ${audited - 1}-003.`);
+    const runs = await run<{ items: { check_id: string; result: string }[] }>("list-check-runs", {
+      project_id: projectId,
+      case_id: year?.case.id,
+    });
+    expect(Object.fromEntries(runs.items.map((r) => [r.check_id, r.result]))).toEqual({
+      "audit-findings-on-listings": "concern",
+      "audit-expenditures": "clear",
+      "audit-period-end": "clear",
+      "audit-corrective-action-plan": "clear",
+      "decision-reference-numbers": "concern",
+      "decision-each-finding": "clear",
+    });
+    const decision = requirement(year, "management-decision");
+    expect(decision).toMatchObject({ status: "open", overdue: false });
+    expect(decision?.dueSentence).toMatch(
+      /^It is due on \d{1,2} \w+ \d{4}, 6 months after Audit accepted\.$/,
+    );
+    const inAMonth = (Date.parse(decision?.dueOn ?? "") - now.getTime()) / 86_400_000;
+    expect(inAMonth).toBeGreaterThan(26);
+    expect(inAMonth).toBeLessThan(33);
+
+    const quillon = await casesOf("Quillon County Youth Works");
+    expect(level(quillon["subaward-monitoring"])).toBe("high");
+    expect(requirement(quillon["single-audit-follow-up"], "audit-obtained")).toMatchObject({
+      status: "open",
+      overdue: true,
+    });
+    const leads = (await t.harness.mailTo("approver")).map((m) => m.text.split("\n")[0]);
+    expect(leads).toContain("Single audit obtained is overdue and was escalated to you.");
+    const held = quillon["subaward-monitoring"]?.evaluation.conditions ?? [];
+    expect(held.map((c) => [c.status, c.sentence])).toEqual([
+      [
+        "open",
+        expect.stringMatching(
+          /^Ada Approver set the condition Submit the single audit reporting package for the fiscal year ended \d{1,2} \w+ \d{4} on Enforcement review on .*\./,
+        ),
+      ],
+    ]);
+    expect(
+      requirement(quillon["subaward-monitoring"], "enforcement-condition-1-verify")?.waitingOn,
+    ).toEqual([t.harness.people.approver.id]);
+  });
+});
+
+describe.skipIf(!hasDatabase())("the subrecipient demo seed in February", () => {
+  let s: Awaited<ReturnType<typeof seeded>>;
+  beforeAll(async () => {
+    s = await seeded(new Date("2027-02-10T12:00:00Z"));
+  }, 600_000);
+  afterAll(async () => {
+    await s.close();
+  });
+
+  it("starts Ferncliff's year ending 31 December 2026 as well as Marrow Hill's, ten cases in all", async () => {
+    const listed = await s.run<{ total: number; items: { id: string }[] }>("list-cases", {
+      project_id: s.projectId,
+      limit: 50,
+    });
+    expect(listed.total).toBe(10);
+    const read = await Promise.all(
+      listed.items.map((c) =>
+        s.run<CaseDetail>("get-case", { project_id: s.projectId, case_id: c.id }),
+      ),
+    );
+    const started = read.filter(
+      (c) => c.case.created_by_actor_id === s.t.harness.organization.systemActorId,
+    );
+    expect(
+      started.map((c) => c.facts.find((f) => f.slug === "fiscal_year_end")?.text).sort(),
+    ).toEqual(["30 June 2026", "31 December 2026"]);
+  });
+});

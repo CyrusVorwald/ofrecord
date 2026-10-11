@@ -6,6 +6,7 @@ import { checkSourceVersions } from "../../documents/source-check.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
 import { sendDigests } from "../../notifications/digest.ts";
 import { sendNotification } from "../../notifications/index.ts";
+import { auditWatchParty, auditWatchSweep } from "../../records/audit-watch.ts";
 import type { JobKind } from "../worker.ts";
 import { deadline } from "./deadline.ts";
 import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuild-projections.ts";
@@ -15,7 +16,7 @@ import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuil
  * projections rebuild on request and after a role change, a Record's change re-evaluates its open
  * cases, a document version is processed after
  * its bytes are confirmed, sources are polled for changes, an Audit package is generated, a file added
- * to a case is checked, a requirement a check may decide is checked and decided, a notice is sent, a snoozed inbox group comes back, and each hour the daily summaries due are sent. Each but the
+ * to a case is checked, a requirement a check may decide is checked and decided, a notice is sent, a snoozed inbox group comes back, each hour the daily summaries due are sent, and each day a Project that watches single audits reads the FAC. Each but the
  * notice, the snooze, and the summary says what it was for, so a job that runs out of attempts is raised to a person; a failing
  * mailer is only audited, never raised, so it cannot cause more mail. Recording a failure is built
  * into every worker (jobs/worker.ts), so it is not listed here.
@@ -34,5 +35,7 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     sendNotification,
     resurfaceInbox,
     sendDigests,
+    auditWatchSweep,
+    auditWatchParty,
   ].map((kind) => [kind.name, kind]),
 );
