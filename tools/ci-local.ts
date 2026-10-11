@@ -11,7 +11,9 @@
  * contains the text; `--skip-e2e` leaves out the browser tests; `--list` prints the plan only.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { parseEnv } from "node:util";
 import {
   type PlannedStep,
@@ -36,6 +38,33 @@ if (fromAt !== -1 && !from) {
 const dotenv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
 const checksDb = dotenv.DATABASE_URL ?? "postgres://ofrecord:ofrecord@localhost:5432/ofrecord";
 const e2eName = `${new URL(checksDb).pathname.slice(1)}_e2e`;
+/**
+ * What the chromium-shell action sets on a runner: CHROMIUM_PATH, the newest headless shell
+ * Playwright installed (`pnpm --filter @ofrecord/adapter-chromium exec playwright-core install
+ * chromium-headless-shell`), unless `.env` or the environment names one.
+ */
+function chromiumPath(): string | undefined {
+  const named = process.env.CHROMIUM_PATH || dotenv.CHROMIUM_PATH;
+  if (named) return named;
+  for (const cache of [
+    join(homedir(), "Library/Caches/ms-playwright"),
+    join(homedir(), ".cache/ms-playwright"),
+  ]) {
+    if (!existsSync(cache)) continue;
+    const shells = readdirSync(cache)
+      .filter((d) => d.startsWith("chromium_headless_shell-"))
+      .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]));
+    for (const shell of shells) {
+      for (const platform of readdirSync(join(cache, shell))) {
+        const binary = join(cache, shell, platform, "chrome-headless-shell");
+        if (existsSync(binary)) return binary;
+      }
+    }
+  }
+  return undefined;
+}
+const chromium = chromiumPath();
+
 const hasGo = spawnSync("go", ["version"], { stdio: "ignore" }).status === 0;
 
 const recreateE2e: PlannedStep = {
@@ -74,7 +103,7 @@ function run(step: PlannedStep, command: string): boolean {
   console.log(`\n▶ ${step.id}  ${command}${step.cwd ? `  (in ${step.cwd})` : ""}`);
   const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
     cwd: step.cwd ?? ".",
-    env: { ...process.env, ...step.env },
+    env: { ...process.env, ...(chromium ? { CHROMIUM_PATH: chromium } : {}), ...step.env },
     stdio: "inherit",
   });
   return result.status === 0;
@@ -86,6 +115,11 @@ if (flag("--list")) {
     console.log(`${s.id.padEnd(10)} ${s.skip ? `skip (${s.skip})` : "run "}  ${s.label}`);
   process.exit(0);
 }
+console.log(
+  chromium
+    ? `CHROMIUM_PATH=${chromium}`
+    : "No Chromium headless shell found: the PDF tests fail as they do in CI without one.",
+);
 if (spawnSync("git", ["diff", "--quiet"]).status !== 0) {
   console.warn(
     "Note: the worktree has unstaged changes. The workflow's `git diff --exit-code` steps compare generated files against the index, so stage or commit first.",

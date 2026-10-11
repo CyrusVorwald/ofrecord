@@ -58,7 +58,7 @@ const actionSkips: Record<string, string> = {
     "uses the worktree's install; run pnpm install after a lockfile change",
   "actions/cache": "turbo's local cache stands in for the runner's",
   "./.github/actions/chromium-shell":
-    "uses the browsers Playwright installed on this machine (CHROMIUM_PATH, or Playwright's cache)",
+    "uses the browsers Playwright installed on this machine, and CHROMIUM_PATH the newest headless shell in its cache",
   "actions/setup-go": "uses the go on PATH",
   "actions/upload-artifact": "the results stay in apps/web/test-results",
 };
