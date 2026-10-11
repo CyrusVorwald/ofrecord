@@ -2,25 +2,21 @@ import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists"
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
-import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { Toggle } from "@ofrecord/ui/components/toggle";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { EllipsisIcon, MailOpenIcon, SlidersHorizontalIcon } from "lucide-react";
+import { EllipsisIcon, MailOpenIcon } from "lucide-react";
 import { KeyHint } from "@/components/key-hint";
 import {
+  DisplayMenu,
   FilterChips,
   FilterMenu,
   filterActions,
@@ -28,7 +24,7 @@ import {
   headerToggle,
   type ListFilter,
 } from "@/components/list-tools";
-import { PaletteButton } from "@/components/shell/command-palette";
+import { PageHeader } from "@/components/shell/page-header";
 import { type ActionKey, useActions } from "@/lib/actions";
 import {
   filtered,
@@ -153,9 +149,54 @@ export function InboxHeader({
     ]),
   );
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
-      <SidebarTrigger aria-label="Toggle sidebar" touch />
-      <p className="px-1 text-sm font-medium">Inbox</p>
+    <PageHeader
+      crumbs={[{ label: "Inbox" }]}
+      palette="xl:hidden"
+      actions={
+        <div className="flex min-w-0 items-center gap-1">
+          <FilterChips filters={filters} chosenOf={chosenOf} set={set} filterId={FILTER} />
+          <Tip label={search.unread ? "Show all notices" : "Show unread only"}>
+            <Toggle
+              aria-label="Show unread only"
+              pressed={!!search.unread}
+              onPressedChange={() => toggle("unread")}
+              className={headerToggle}
+            >
+              <MailOpenIcon aria-hidden />
+            </Toggle>
+          </Tip>
+          <FilterMenu
+            id={FILTER}
+            filters={filters}
+            chosenOf={chosenOf}
+            set={set}
+            clear={() => go({ kind: undefined, from: undefined, process: undefined })}
+            any={filtered(search)}
+          />
+          <DisplayMenu
+            label={`Display options, ${order} first`}
+            orders={[
+              { value: "newest", label: "Newest" },
+              { value: "oldest", label: "Oldest" },
+            ]}
+            order={order}
+            onOrder={(next) => go({ oldest: next === "oldest" ? true : undefined })}
+            options={[
+              {
+                label: "Show snoozed",
+                checked: !!search.snoozed,
+                onToggle: () => toggle("snoozed"),
+              },
+              {
+                label: "Show unread first",
+                checked: !!search.unread_first,
+                onToggle: () => toggle("unread_first"),
+              },
+            ]}
+          />
+        </div>
+      }
+    >
       <DropdownMenu>
         <Tip label="Inbox actions">
           <DropdownMenuTrigger
@@ -195,70 +236,6 @@ export function InboxHeader({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <div className="ml-auto flex min-w-0 items-center gap-1">
-        <FilterChips filters={filters} chosenOf={chosenOf} set={set} filterId={FILTER} />
-        <Tip label={search.unread ? "Show all notices" : "Show unread only"}>
-          <Toggle
-            aria-label="Show unread only"
-            pressed={!!search.unread}
-            onPressedChange={() => toggle("unread")}
-            className={headerToggle}
-          >
-            <MailOpenIcon aria-hidden />
-          </Toggle>
-        </Tip>
-        <FilterMenu
-          id={FILTER}
-          filters={filters}
-          chosenOf={chosenOf}
-          set={set}
-          clear={() => go({ kind: undefined, from: undefined, process: undefined })}
-          any={filtered(search)}
-        />
-        <DropdownMenu>
-          <Tip label="Display options">
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  touch
-                  aria-label={`Display options, ${order} first`}
-                  className={headerIcon}
-                />
-              }
-            >
-              <SlidersHorizontalIcon aria-hidden />
-            </DropdownMenuTrigger>
-          </Tip>
-          <DropdownMenuContent align="end" className="min-w-52">
-            <DropdownMenuRadioGroup
-              value={order}
-              onValueChange={(next: string) => go({ oldest: next === "oldest" ? true : undefined })}
-            >
-              <DropdownMenuLabel>Ordering</DropdownMenuLabel>
-              <DropdownMenuRadioItem value="newest">Newest</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="oldest">Oldest</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuCheckboxItem
-                checked={!!search.snoozed}
-                onCheckedChange={() => toggle("snoozed")}
-              >
-                Show snoozed
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem
-                checked={!!search.unread_first}
-                onCheckedChange={() => toggle("unread_first")}
-              >
-                Show unread first
-              </DropdownMenuCheckboxItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <PaletteButton className="xl:hidden" />
-      </div>
-    </header>
+    </PageHeader>
   );
 }

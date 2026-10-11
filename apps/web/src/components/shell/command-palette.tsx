@@ -153,7 +153,7 @@ if (typeof document !== "undefined") {
 }
 
 /** Opens the palette: in the page header, so a phone reaches it without a keyboard. */
-export function PaletteButton({ className }: { className?: string }) {
+export function PaletteButton({ className }: { className?: string | undefined }) {
   if (!useContext(PaletteContext)) return null;
   return (
     <Tip label="Go to" shortcut={PALETTE_KEY.display}>

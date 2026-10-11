@@ -2,6 +2,7 @@ import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -13,7 +14,7 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
-import { ListFilterIcon, XIcon } from "lucide-react";
+import { ListFilterIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
 import { type Action, bind, inGroup } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
 
@@ -178,6 +179,77 @@ export function FilterMenu<K extends string>({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem onClick={clear}>Clear filters</DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A choice of Display's beyond the order: its name, whether it is on, and what turns it over. */
+export interface DisplayOption {
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+}
+
+/**
+ * Display, a round icon whose menu holds the list's Ordering, one of `orders`, then its `options`,
+ * each a checkbox, as Linear's Display options do. `label` names the control with the order chosen.
+ */
+export function DisplayMenu<O extends string>({
+  label,
+  orders,
+  order,
+  onOrder,
+  options = [],
+}: {
+  label: string;
+  orders: { value: O; label: string }[];
+  order: O;
+  onOrder: (order: O) => void;
+  options?: DisplayOption[];
+}) {
+  return (
+    <DropdownMenu>
+      <Tip label="Display options">
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              touch
+              aria-label={label}
+              className={headerIcon}
+            />
+          }
+        >
+          <SlidersHorizontalIcon aria-hidden />
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="end" className="min-w-52">
+        <DropdownMenuRadioGroup value={order} onValueChange={(next: O) => onOrder(next)}>
+          <DropdownMenuLabel>Ordering</DropdownMenuLabel>
+          {orders.map((o) => (
+            <DropdownMenuRadioItem key={o.value} value={o.value}>
+              {o.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        {options.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {options.map((option) => (
+                <DropdownMenuCheckboxItem
+                  key={option.label}
+                  checked={option.checked}
+                  onCheckedChange={option.onToggle}
+                >
+                  {option.label}
+                </DropdownMenuCheckboxItem>
+              ))}
             </DropdownMenuGroup>
           </>
         )}

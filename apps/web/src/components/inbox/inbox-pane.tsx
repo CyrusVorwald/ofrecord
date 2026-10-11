@@ -12,12 +12,13 @@ import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BellIcon, BellOffIcon, CheckIcon, ClockIcon, InboxIcon } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Comments } from "@/components/case/comments";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
 import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
 import { headerToggle } from "@/components/list-tools";
+import { type PaneCrumb, PaneHeader } from "@/components/pane-header";
 import { textLink } from "@/components/tab-link";
 import {
   PaneHeading,
@@ -106,7 +107,7 @@ type CaseRow = InboxRow & { case: NonNullable<InboxRow["case"]> };
 function NoticePane({ row, controls }: { row: InboxRow; controls: PaneControls }) {
   return (
     <section aria-label="Notice" className="flex flex-col">
-      <PaneHeader row={row} controls={controls} crumb={<span>Notice</span>} />
+      <InboxPaneHeader row={row} controls={controls} crumbs={[{ label: "Notice" }]} />
       <div className="flex max-w-2xl flex-col gap-4 px-6 py-6 text-sm">
         <p className="text-base">{row.main.reason}</p>
         {row.main.kind === "checks_ceiling_raised" && (
@@ -158,22 +159,21 @@ function PaneCase({
   return (
     <section ref={section} aria-label={`Case ${row.case.number}`} className="flex flex-col">
       {settled && <Read options={options} />}
-      <PaneHeader
+      <InboxPaneHeader
         row={row}
         controls={controls}
         detail={detail}
-        crumb={
-          <>
-            <Link
-              {...caseLink}
-              search={requirement ? { requirement: requirement.id } : {}}
-              className="shrink-0 rounded-sm text-foreground tabular-nums outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              Case {row.case.number}
-            </Link>
-            <span className="truncate">{row.case.title}</span>
-          </>
-        }
+        crumbs={[
+          {
+            label: `Case ${row.case.number}`,
+            link: (
+              <Link {...caseLink} search={requirement ? { requirement: requirement.id } : {}} />
+            ),
+            className:
+              "rounded-sm text-foreground tabular-nums outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50",
+          },
+          { label: row.case.title },
+        ]}
       />
       {state?.status === "error" && !detail ? (
         <LoadError what={`Case ${row.case.number}`} error={state.error} className="md:px-6" />
@@ -215,23 +215,22 @@ function PaneCase({
 }
 
 /**
- * The pane's header bar, held at its top, 48 px as the list's: `crumb` on the left; on the right,
- * for a case, Follow or Unfollow, then Snooze and Done, each a round icon with its name and key.
+ * The pane's header bar (`PaneHeader`): `crumbs` on the left; on the right, for a case, Follow or
+ * Unfollow, then Snooze and Done, each a round icon with its name and key.
  */
-function PaneHeader({
+function InboxPaneHeader({
   row,
   controls,
   detail,
-  crumb,
+  crumbs,
 }: {
   row: InboxRow;
   controls: PaneControls;
   detail?: CaseDetail | undefined;
-  crumb: ReactNode;
+  crumbs: PaneCrumb[];
 }) {
   return (
-    <div className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b bg-background px-6 text-sm">
-      <p className="flex min-w-0 items-baseline gap-2 text-muted-foreground">{crumb}</p>
+    <PaneHeader crumbs={crumbs}>
       <div className="flex shrink-0 items-center gap-1">
         {row.case && detail && <FollowButton detail={detail} />}
         <DropdownMenu open={controls.snoozeOpen} onOpenChange={controls.onSnoozeOpenChange}>
@@ -276,7 +275,7 @@ function PaneHeader({
           </Button>
         </Tip>
       </div>
-    </div>
+    </PaneHeader>
   );
 }
 
