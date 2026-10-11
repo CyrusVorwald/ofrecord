@@ -600,14 +600,14 @@ describe.skipIf(!hasDatabase())("assignments", () => {
       (ctx) => {
         return listAssignments.handler(
           { ...ctx, tx: recordStatements(ctx.tx, statements) },
-          { mine: true, sort: "created", limit: 25 },
+          { mine: true, sort: "created", direction: "asc", limit: 25 },
         );
       },
     );
     expect(new Set(page.items.map((a) => a.case_id)).size).toBe(25);
-    // The page, its count, titles, and definitions, the Organization's names once, then fifteen
-    // statements a case to read it whole, on the largest page (DECISIONS.md, the inbox).
-    expect(statements.length).toBeLessThanOrEqual(8 + 15 * 25);
+    // The page, its count, its requirement names, titles, and definitions, the Organization's names
+    // once, then fifteen statements a case to read it whole, on the largest page (DECISIONS.md, the inbox).
+    expect(statements.length).toBeLessThanOrEqual(9 + 15 * 25);
     // The Organization's names are read once, not once a case.
     expect(statements.filter((s) => /FROM actors\b/.test(s))).toHaveLength(1);
   });

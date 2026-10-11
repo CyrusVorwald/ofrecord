@@ -1,17 +1,21 @@
 import type { AssignmentListItem } from "@ofrecord/schemas";
+import { type AssignmentDueGroup, assignmentDueGroups } from "@ofrecord/schemas/lists";
+import type { Input } from "./api";
 
-/** My work's deadline groups, by the server's `overdue` and `due_soon`, as Filter offers them. */
-export const deadlines = ["overdue", "soon", "later"] as const;
-export type Deadline = (typeof deadlines)[number];
+/** My work's deadline groups, the server's (`due`), by the row's `overdue` and `due_soon`. */
+export const deadlines = assignmentDueGroups;
+export type Deadline = AssignmentDueGroup;
 /** How My work orders its rows: by deadline, grouped (the server's), or by how long each has waited. */
 export const workOrders = ["deadline", "waiting", "newest"] as const;
 export type WorkOrder = (typeof workOrders)[number];
 
-/** My work's filters, as Filter sets them: a deadline group, a requirement by name, a Project. */
+/** My work's filters, as Filter sets them: a deadline group, a requirement by name, a Project, a process. */
 export interface WorkFilters {
   due?: Deadline;
   ask?: string;
   project?: string;
+  /** Optional as other pages' searches name it, so a search reducer reads either. */
+  process?: string | undefined;
 }
 
 /**
@@ -35,11 +39,12 @@ const oneOf = <T extends string>(values: readonly T[], value: unknown): value is
 
 /** Reads My work's filters and order, each left out when it names nothing it may be. */
 function validateList(search: Record<string, unknown>): WorkFilters & Pick<WorkSearch, "order"> {
-  const { due, ask, project, order } = search;
+  const { due, ask, project, process, order } = search;
   return {
     ...(oneOf(deadlines, due) ? { due } : {}),
     ...(named(ask) ? { ask } : {}),
     ...(named(project) ? { project } : {}),
+    ...(named(process) ? { process } : {}),
     ...(order === "waiting" || order === "newest" ? { order } : {}),
   };
 }
@@ -58,33 +63,53 @@ export function validateWorkSearch(search: Record<string, unknown>): WorkSearch 
 /** Which of My work's deadline groups `row` falls in. */
 export const deadlineOf = (row: Pick<AssignmentListItem, "overdue" | "due_soon">): Deadline => {
   if (row.overdue) return "overdue";
-  return row.due_soon ? "soon" : "later";
+  return row.due_soon ? "due_soon" : "later";
 };
 
 /** Whether any filter is set. */
 export const filtered = (search: WorkPatch) =>
-  search.due !== undefined || search.ask !== undefined || search.project !== undefined;
+  search.due !== undefined ||
+  search.ask !== undefined ||
+  search.project !== undefined ||
+  search.process !== undefined;
 
-/** The rows the filters keep, in the order given. */
-export const filterRows = <T extends AssignmentListItem>(rows: T[], search: WorkPatch): T[] =>
-  rows.filter(
-    (row) =>
-      (search.due === undefined || deadlineOf(row) === search.due) &&
-      (search.ask === undefined || row.requirement_name === search.ask) &&
-      (search.project === undefined || row.project_id === search.project),
-  );
+/** `list-assignments`' input, as My work reads it, less the cursor. */
+export type WorkParams = Omit<Input<"list-assignments">, "cursor">;
+
+/** The orders Display offers, as `list-assignments` sorts. */
+const sorts: Record<WorkOrder, Pick<WorkParams, "sort" | "direction">> = {
+  deadline: { sort: "due" },
+  waiting: { sort: "opened" },
+  newest: { sort: "opened", direction: "desc" },
+};
 
 /**
- * The rows in `order`: by deadline as the server gives them; else by when each began to wait, the
- * longest waiting first or the newest first.
+ * The read `search` asks for: what waits on the reader, filtered and ordered on the server, so a
+ * filter reaches every row, not only the pages read; the row chosen is not part of it.
  */
-export function orderRows<T extends Pick<AssignmentListItem, "since">>(
-  rows: T[],
-  order: WorkOrder = "deadline",
-): T[] {
-  if (order === "deadline") return rows;
-  const sign = order === "waiting" ? 1 : -1;
-  return [...rows].sort((a, b) => sign * a.since.localeCompare(b.since));
+export const workParams = (search: WorkFilters & Pick<WorkSearch, "order">): WorkParams => ({
+  mine: true,
+  ...sorts[search.order ?? "deadline"],
+  ...(search.due ? { due: search.due } : {}),
+  ...(search.ask ? { requirement_name: search.ask } : {}),
+  ...(search.project ? { project_id: search.project } : {}),
+  ...(search.process ? { process_id: search.process } : {}),
+  limit: 25,
+});
+
+/**
+ * Whether a row the store holds meets the filters of a list read with `params`, as the server
+ * judges them: open, in the deadline group, of the requirement, Project, and process named. A row
+ * carries all four, so the client judges each change to a row it holds without asking the server.
+ */
+export function assignmentMeets(params: Partial<WorkParams>, row: AssignmentListItem): boolean {
+  return (
+    row.status === "open" &&
+    (params.due === undefined || deadlineOf(row) === params.due) &&
+    (params.requirement_name === undefined || row.requirement_name === params.requirement_name) &&
+    (params.project_id === undefined || row.project_id === params.project_id) &&
+    (params.process_id === undefined || row.process_id === params.process_id)
+  );
 }
 
 type Selectable = Pick<AssignmentListItem, "case_id" | "requirement_id">;

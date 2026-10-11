@@ -45,7 +45,7 @@ import { WorkSelection } from "./work/work-selection";
 
 const deadlineNames: Record<Deadline, string> = {
   overdue: "Overdue",
-  soon: "Due soon",
+  due_soon: "Due soon",
   later: "Later",
 };
 

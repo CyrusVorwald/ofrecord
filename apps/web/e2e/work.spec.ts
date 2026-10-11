@@ -1,6 +1,7 @@
 import { api } from "./support/api.ts";
 import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { openSidebar, phone } from "./support/page.ts";
+import { cleanUp } from "./support/projects.ts";
 import { driveToApproval } from "./support/purchase.ts";
 import { inboxRow } from "./support/work.ts";
 
@@ -242,4 +243,54 @@ test("d on the current row puts focus on its decision", async ({ page, atApprova
   await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
   await page.keyboard.press("d");
   await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeFocused();
+});
+
+test("Filter reaches a row past the pages read, as the server filters", async ({
+  page,
+  person,
+  atApproval,
+}) => {
+  // A requirement only this case has, after its approval, so the deadline order puts it later.
+  const name = `Sign-off ${atApproval.run}`;
+  const admin = await person("admin");
+  await api(admin.ctx).post(`${atApproval.casePath}/add-requirement`, {
+    reason: `A sign-off for ${atApproval.run}.`,
+    requirement: {
+      id: "sign-off",
+      name,
+      kind: "review",
+      satisfiedBy: { any: true },
+      assignment: { role: "Approver" },
+    },
+  });
+  try {
+    // One row a page, so the requirement is past the first page whatever else waits.
+    await page.route(/\/api\/v1\/assignments\?/, (route) => {
+      const url = new URL(route.request().url());
+      url.searchParams.set("limit", "1");
+      return route.continue({ url: url.toString() });
+    });
+    await page.goto("/work");
+    const list = page.getByRole("region", { name: "Waiting on you" });
+    const signOff = list.getByRole("link").filter({ hasText: name });
+    await expect(list.getByRole("link")).toHaveCount(1);
+    await expect(signOff).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Filter" }).click();
+    await page.getByRole("menuitemradio", { name }).click();
+    await expect(page).toHaveURL(/[?&]ask=/);
+    await expect(signOff).toBeVisible();
+    await expect(list.getByRole("link")).toHaveCount(1);
+    // The count is the server's, of what the filter keeps.
+    await expect(page.getByText(/^1 waiting$/)).toBeVisible();
+
+    // Back undoes the filter: the first page again, without the row.
+    await page.keyboard.press("Escape");
+    await page.goBack();
+    await expect(page).not.toHaveURL(/ask=/);
+    await expect(signOff).toHaveCount(0);
+    await expect(list.getByRole("link")).toHaveCount(1);
+  } finally {
+    await cleanUp(admin.ctx, atApproval.casePath);
+  }
 });

@@ -2,15 +2,15 @@ import type { AssignmentListItem } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import {
   around,
+  assignmentMeets,
   byRequirement,
   deadlineOf,
   filtered,
-  filterRows,
   isSelected,
   nextAfter,
-  orderRows,
   selectionOf,
   validateWorkSearch,
+  workParams,
 } from "./work";
 
 const rows = ["a", "b", "c", "d"].map((id) => ({ id }));
@@ -47,16 +47,22 @@ describe("My work's search", () => {
 
   it("reads the list's filters and order, with or without a row chosen", () => {
     expect(
-      validateWorkSearch({ due: "overdue", ask: "Approval", project: "p1", order: "newest" }),
-    ).toEqual({ due: "overdue", ask: "Approval", project: "p1", order: "newest" });
-    expect(validateWorkSearch({ case: "c1", requirement: "approval", due: "soon" })).toEqual({
+      validateWorkSearch({
+        due: "overdue",
+        ask: "Approval",
+        project: "p1",
+        process: "pr1",
+        order: "newest",
+      }),
+    ).toEqual({ due: "overdue", ask: "Approval", project: "p1", process: "pr1", order: "newest" });
+    expect(validateWorkSearch({ case: "c1", requirement: "approval", due: "due_soon" })).toEqual({
       case: "c1",
       requirement: "approval",
-      due: "soon",
+      due: "due_soon",
     });
     // What names nothing it may be is left out, the deadline order among them, as it is the default.
     expect(
-      validateWorkSearch({ due: "tomorrow", ask: "", order: "deadline", view: "snoozed" }),
+      validateWorkSearch({ due: "soon", ask: "", process: "", order: "deadline", view: "snoozed" }),
     ).toEqual({});
   });
 
@@ -133,42 +139,57 @@ describe("My work's filters and order", () => {
   const row = (id: string, more: Partial<AssignmentListItem> = {}): AssignmentListItem =>
     ({
       id,
+      status: "open",
       project_id: "p1",
+      process_id: "pr1",
       requirement_name: "Approval",
       overdue: false,
       due_soon: false,
       since: "2026-10-01T00:00:00.000Z",
       ...more,
     }) as AssignmentListItem;
-  const late = row("late", { overdue: true, since: "2026-10-03T00:00:00.000Z" });
+  const late = row("late", { overdue: true });
   const soon = row("soon", { due_soon: true, requirement_name: "Review" });
-  const later = row("later", { project_id: "p2", since: "2026-10-02T00:00:00.000Z" });
+  const later = row("later", { project_id: "p2", process_id: "pr2" });
   const all = [late, soon, later];
 
   it("puts each row in one deadline group, overdue before due soon", () => {
-    expect(all.map(deadlineOf)).toEqual(["overdue", "soon", "later"]);
+    expect(all.map(deadlineOf)).toEqual(["overdue", "due_soon", "later"]);
     expect(deadlineOf({ overdue: true, due_soon: true })).toBe("overdue");
   });
 
-  it("keeps the rows every filter set keeps, in the order given", () => {
-    expect(ids(filterRows(all, {}))).toEqual(["late", "soon", "later"]);
-    expect(ids(filterRows(all, { due: "soon" }))).toEqual(["soon"]);
-    expect(ids(filterRows(all, { ask: "Approval" }))).toEqual(["late", "later"]);
-    expect(ids(filterRows(all, { ask: "Approval", project: "p2" }))).toEqual(["later"]);
-    expect(ids(filterRows(all, { due: "overdue", project: "p2" }))).toEqual([]);
+  it("asks the server for the filters and order the address names", () => {
+    expect(workParams({})).toEqual({ mine: true, sort: "due", limit: 25 });
+    expect(workParams({ order: "waiting" })).toMatchObject({ sort: "opened" });
+    expect(workParams({ order: "newest" })).toMatchObject({ sort: "opened", direction: "desc" });
+    expect(workParams({ due: "due_soon", ask: "Review", project: "p1", process: "pr1" })).toEqual({
+      mine: true,
+      sort: "due",
+      due: "due_soon",
+      requirement_name: "Review",
+      project_id: "p1",
+      process_id: "pr1",
+      limit: 25,
+    });
+  });
+
+  it("judges a held row by every filter the server applies", () => {
+    const kept = (params: Parameters<typeof assignmentMeets>[0]) =>
+      ids(all.filter((r) => assignmentMeets(params, r)));
+    expect(kept({})).toEqual(["late", "soon", "later"]);
+    expect(kept({ due: "due_soon" })).toEqual(["soon"]);
+    expect(kept({ due: "later" })).toEqual(["later"]);
+    expect(kept({ requirement_name: "Approval" })).toEqual(["late", "later"]);
+    expect(kept({ requirement_name: "Approval", project_id: "p2" })).toEqual(["later"]);
+    expect(kept({ process_id: "pr2" })).toEqual(["later"]);
+    expect(kept({ due: "overdue", process_id: "pr2" })).toEqual([]);
+    expect(assignmentMeets({}, row("done", { status: "completed" }))).toBe(false);
   });
 
   it("says whether any filter is set", () => {
     expect(filtered({})).toBe(false);
     expect(filtered({ due: undefined, order: "newest" })).toBe(false);
     expect(filtered({ project: "p1" })).toBe(true);
-  });
-
-  it("orders by deadline as given, else by how long each has waited", () => {
-    expect(ids(orderRows(all))).toEqual(["late", "soon", "later"]);
-    expect(ids(orderRows(all, "waiting"))).toEqual(["soon", "later", "late"]);
-    expect(ids(orderRows(all, "newest"))).toEqual(["late", "later", "soon"]);
-    // The rows given are left as they were.
-    expect(ids(all)).toEqual(["late", "soon", "later"]);
+    expect(filtered({ process: "pr1" })).toBe(true);
   });
 });

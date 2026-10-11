@@ -182,6 +182,11 @@ export const caseHistory = pgTable(
       c.check("sequence", sql`${t.sequence} >= 1`),
       c.check("check_overrides", sql`jsonb_typeof(${t.checkOverrides}) = 'array'`),
       c.unique(t.caseId, t.sequence),
+      /**
+       * The entry an Assignment opened with, found by its instant (`assignmentOpenedAt`): My work
+       * orders by it, so it is read for every row the list keeps, not only those shown.
+       */
+      c.index(t.caseId, t.createdAt, t.sequence),
       /** Keys are per Actor and Organization (docs/api-surface.md). */
       uniqueIndex("case_history_idempotency_key_unique")
         .on(t.organizationId, t.actorId, t.idempotencyKey)

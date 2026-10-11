@@ -1,11 +1,10 @@
-import type { AssignmentListItem } from "@ofrecord/schemas";
-import { useMemo } from "react";
 import {
   DisplayMenu,
   FilterChips,
   FilterMenu,
   filterActions,
   type ListFilter,
+  useProcessValues,
 } from "@/components/list-tools";
 import { useActions } from "@/lib/actions";
 import type { Project } from "@/lib/tables";
@@ -22,7 +21,7 @@ import {
 
 const deadlineWords: Record<Deadline, string> = {
   overdue: "Overdue",
-  soon: "Due soon",
+  due_soon: "Due soon",
   later: "Later",
 };
 const orderWords: Record<WorkOrder, string> = {
@@ -34,26 +33,33 @@ const FILTER = "work-filter";
 
 type Filter = ListFilter<keyof WorkFilters>;
 
+type Values = ListFilter<string>["values"];
+
+/** `values`, with the one chosen kept though nothing names it now, so its chip still says it. */
+const withChosen = (values: Values, chosen: string | undefined): Values =>
+  chosen === undefined || values.some((v) => v.value === chosen)
+    ? values
+    : [...values, { value: chosen, label: chosen }];
+
 /**
- * The filters My work can set from the rows it holds: the deadline group; the requirement, by the
- * names the rows carry, when more than one; the Project, when the reader sees several.
+ * The filters My work offers: the deadline group; the requirement, by the names the server says
+ * the other filters keep (`requirement_names`), when more than one or one is chosen; the Project,
+ * when the reader sees several; and the process, from the processes of the Projects they see.
  */
-function filtersOf(rows: AssignmentListItem[], projects: Project[]): Filter[] {
-  const names = [...new Set(rows.map((row) => row.requirement_name))].sort();
+function useFilters(requirements: string[], projects: Project[], search: WorkSearch): Filter[] {
+  const processes = useProcessValues(projects);
+  const names = withChosen(
+    requirements.map((name) => ({ value: name, label: name })),
+    search.ask,
+  );
   return [
     {
       key: "due",
       name: "Deadline",
       values: deadlines.map((due) => ({ value: due, label: deadlineWords[due] })),
     },
-    ...(names.length > 1
-      ? [
-          {
-            key: "ask" as const,
-            name: "Requirement",
-            values: names.map((name) => ({ value: name, label: name })),
-          },
-        ]
+    ...(names.length > 1 || search.ask
+      ? [{ key: "ask" as const, name: "Requirement", values: names }]
       : []),
     ...(projects.length > 1
       ? [
@@ -64,27 +70,32 @@ function filtersOf(rows: AssignmentListItem[], projects: Project[]): Filter[] {
           },
         ]
       : []),
+    ...(processes.length > 0
+      ? [{ key: "process" as const, name: "Process", values: processes }]
+      : []),
   ];
 }
 
 /**
  * My work's list tools, as Linear's list header has them: Filter and Display, a round icon each,
  * then each filter set as a chip that clears it. Filter sets the deadline group, the requirement,
- * or the Project; f opens it. Display orders the rows by deadline, in its groups, or by how long
+ * the Project, or the process; f opens it. The server filters and orders, so each choice reaches
+ * every row, not only those read. Display orders the rows by deadline, in its groups, or by how long
  * each has waited. Each choice is in the palette too, and each is a new address, so Back undoes it.
  */
 export function WorkTools({
-  rows,
+  requirements,
   projects,
   search,
   go,
 }: {
-  rows: AssignmentListItem[];
+  /** The requirement names the server says the other filters keep. */
+  requirements: string[];
   projects: Project[];
   search: WorkSearch;
   go: (patch: WorkPatch) => void;
 }) {
-  const filters = useMemo(() => filtersOf(rows, projects), [rows, projects]);
+  const filters = useFilters(requirements, projects, search);
   const order: WorkOrder = search.order ?? "deadline";
   const setOrder = (next: WorkOrder) => go({ order: next === "deadline" ? undefined : next });
   const set = (key: keyof WorkFilters, value: string | undefined) => go({ [key]: value });
@@ -112,7 +123,7 @@ export function WorkTools({
         filters={filters}
         chosenOf={chosenOf}
         set={set}
-        clear={() => go({ due: undefined, ask: undefined, project: undefined })}
+        clear={() => go({ due: undefined, ask: undefined, project: undefined, process: undefined })}
         any={filtered(search)}
       />
       <DisplayMenu

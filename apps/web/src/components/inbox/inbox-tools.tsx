@@ -11,7 +11,6 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { Toggle } from "@ofrecord/ui/components/toggle";
-import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, MailOpenIcon } from "lucide-react";
 import { KeyHint } from "@/components/key-hint";
@@ -23,6 +22,7 @@ import {
   headerIcon,
   headerToggle,
   type ListFilter,
+  useProcessValues,
 } from "@/components/list-tools";
 import { PageHeader } from "@/components/shell/page-header";
 import { type ActionKey, useActions } from "@/lib/actions";
@@ -34,7 +34,7 @@ import {
   type InboxSearch,
   noticesOf,
 } from "@/lib/inbox";
-import { type Project, processList } from "@/lib/tables";
+import type { Project } from "@/lib/tables";
 
 /** Each kind of notice as Filter names it, Linear's notification types in the product's words. */
 const kindWords: Record<InboxNoticeKind, string> = {
@@ -63,11 +63,7 @@ function useFilters(rows: InboxRow[], projects: Project[]): Filter[] {
     if (notice.actor && notice.actor.kind !== "system")
       people.set(notice.actor.id, notice.actor.name);
   const inRows = new Set(rows.flatMap((row) => (row.case ? [row.case.project_id] : [])));
-  const processes = useQueries({
-    queries: projects.filter((p) => inRows.has(p.id)).map((p) => processList(p.id)),
-    combine: (results) =>
-      results.flatMap((r) => r.data?.items ?? []).map((p) => ({ value: p.id, label: p.name })),
-  });
+  const processes = useProcessValues(projects.filter((p) => inRows.has(p.id)));
   return [
     {
       key: "kind",

@@ -1,14 +1,17 @@
 import { z } from "zod";
 import { RequirementEvaluation } from "../evaluation.ts";
 import { idOf, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
-import { delegableKinds, delegationStandings } from "../lists.ts";
+import {
+  assignmentDueGroups,
+  assignmentSorts,
+  delegableKinds,
+  delegationStandings,
+  sortDirections,
+} from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
 import { AssignmentRow, CaseRow, EvidenceItem } from "./cases.ts";
-
-/** The orders `list-assignments` offers: by creation, or by deadline with those without one last. */
-export const assignmentSorts = ["created", "due"] as const;
 
 /**
  * An Assignment as a list of them shows it, so a person can choose what to open first: what the
@@ -19,6 +22,9 @@ export const assignmentSorts = ["created", "due"] as const;
  * may take it from its pool with `claim-assignment`; and who took it from its pool (2).
  */
 export const AssignmentListItem = AssignmentRow.extend({
+  /** The case's process, which the list filters by. */
+  process_id: z.string(),
+  process_name: z.string(),
   ask: z.string().nullable(),
   facts: z.array(z.object({ label: z.string(), text: z.string() })),
   since: z.string(),
@@ -49,16 +55,29 @@ export const listAssignments = contract({
   input: z.object({
     mine: queryBoolean,
     case_id: rowId.optional(),
-    overdue: queryBoolean,
+    /** The deadline group: past its deadline, due within 48 hours, or neither. */
+    due: z.enum(assignmentDueGroups).optional(),
+    /** The requirement by its name as the row says it (`requirement_name`). */
+    requirement_name: z.string().min(1).max(200).optional(),
+    project_id: rowId.optional(),
+    process_id: rowId.optional(),
     sort: z.enum(assignmentSorts).default("created"),
+    direction: z.enum(sortDirections).default("asc"),
     ...pageInput,
     // Each case on a page is read whole to say what it asks, so a page is at most 25.
     limit: limitUpTo(25),
   }),
-  output: countedPage(AssignmentListItem),
+  output: countedPage(AssignmentListItem).extend({
+    /**
+     * On the first page, the requirement names of the assignments every filter but the
+     * requirement's own keeps, by code unit, which a requirement filter chooses from; null on a page
+     * read by cursor.
+     */
+    requirement_names: z.array(z.string()).nullable(),
+  }),
   permissions: [],
   description:
-    "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+    "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
 });
 
 export const getAssignment = contract({

@@ -6,6 +6,7 @@ import { defineCollection } from "./collections";
 import { readInstant } from "./format";
 import { keys } from "./keys";
 import { scopeOf } from "./store";
+import type { WorkParams } from "./work";
 
 export type Project = Output<"list-projects">["items"][number];
 export const projectList = defineCollection("projects", "list-projects").listOptions({
@@ -211,8 +212,11 @@ export const organizationSettingsOptions = queryOptions({
 export const templateList = (projectId: string) =>
   readUnder("templates", "list-templates", { project_id: projectId });
 
-/** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
-export const waitingList = assignments.infiniteListOptions({ mine: true, sort: "due" });
+/**
+ * What waits on the reader across every Project, page by page, filtered and ordered as `params`
+ * asks (`workParams`), the server placing every row.
+ */
+export const workList = (params: WorkParams) => assignments.infiniteListOptions(params);
 
 /**
  * The reader's Inbox (ADR 0016), page by page and replicated: a group's state follows the delta,

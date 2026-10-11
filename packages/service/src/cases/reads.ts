@@ -12,6 +12,7 @@ import {
   waitingOnPhrase,
 } from "@ofrecord/engine";
 import {
+  type assignmentDueGroups,
   type assignmentSorts,
   type CaseRow,
   type caseGroups,
@@ -47,7 +48,13 @@ import { one, rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
-import { type AssignmentBase, caseDetail, dueSoon, namedAssignment } from "./detail.ts";
+import {
+  type AssignmentBase,
+  caseDetail,
+  DUE_SOON_HOURS,
+  dueSoon,
+  namedAssignment,
+} from "./detail.ts";
 import { caseReaders, delegatorOf, inMyWork, poolAsks, uuid, waitingOn } from "./eligibility.ts";
 import {
   asShown,
@@ -58,13 +65,7 @@ import {
 } from "./evidence-items.ts";
 import { withHistorySentences } from "./history-names.ts";
 import { loadCase, organizationNames } from "./load-state.ts";
-import {
-  assignmentColumns,
-  assignmentOpenedAt,
-  caseColumnsOf,
-  historyColumns,
-  historyCutAt,
-} from "./rows.ts";
+import { assignmentColumns, caseColumnsOf, historyColumns, historyCutAt } from "./rows.ts";
 import { caseFacts } from "./summary.ts";
 
 /**
@@ -526,16 +527,26 @@ const getEvidence = implement(contracts.getEvidence, {
   },
 });
 
+/** When open Assignment `a` opened, as the lateral join `opened` reads it (`assignmentOpenedAt`). */
+const openedAt = sql`COALESCE(opened.occurred_at, a.created_at)`;
+
 /**
- * The keyset `list-assignments` pages on: by creation, the id; by deadline, its Requirement's, those
- * with one first, soonest first, then its Requirement, then the id.
+ * The keyset `list-assignments` pages on, each ending in the id, so every order is total: by
+ * creation, the id; by deadline, its Requirement's, those with one first, soonest first, then its
+ * Requirement, then the id; by when it opened, then the id. `direction` turns every key; the cursor
+ * names the order and the direction, so one from another is refused.
  */
-function assignmentSort(sort: (typeof assignmentSorts)[number]): KeysetSort {
-  const name = `${contracts.listAssignments.name}:${sort}`;
-  if (sort === "created") return { name, direction: "asc", keys: [idKey(sql`a.id`)] };
+function assignmentSort(input: {
+  sort: (typeof assignmentSorts)[number];
+  direction: "asc" | "desc";
+}): KeysetSort {
+  const { sort, direction } = input;
+  const name = `${contracts.listAssignments.name}:${sort}:${direction}`;
+  if (sort === "created") return { name, direction, keys: [idKey(sql`a.id`)] };
+  if (sort === "opened") return { name, direction, keys: [instantKey(openedAt), idKey(sql`a.id`)] };
   return {
     name,
-    direction: "asc",
+    direction,
     keys: [
       {
         column: sql`(cr.due_at IS NULL)`,
@@ -550,6 +561,46 @@ function assignmentSort(sort: (typeof assignmentSorts)[number]): KeysetSort {
   };
 }
 
+/**
+ * The Requirement's name as `rowCatalog` finds it: the spec its row was added with, then its
+ * version's definition, then its id.
+ */
+const requirementName = sql`COALESCE(cr.spec->>'name',
+  (SELECT r->>'name' FROM process_versions pv, jsonb_array_elements(pv.definition->'requirements') r
+    WHERE pv.id = c.process_version_id AND r->>'id' = cr.requirement_id LIMIT 1),
+  cr.requirement_id)`;
+
+/** Hours before a deadline an open Assignment is due soon, as `dueSoon` counts them. */
+const dueSoonEnd = (now: Date) => new Date(now.getTime() + DUE_SOON_HOURS * 3_600_000);
+
+/** The deadline group, as the row's `overdue` and `due_soon` read it at `now`. */
+const dueGroup = (group: (typeof assignmentDueGroups)[number], now: Date): SQL => {
+  if (group === "overdue") return sql`cr.due_at < ${now}`;
+  if (group === "due_soon") return sql`cr.due_at >= ${now} AND cr.due_at <= ${dueSoonEnd(now)}`;
+  return sql`(cr.due_at IS NULL OR cr.due_at > ${dueSoonEnd(now)})`;
+};
+
+type AssignmentFilters = z.output<(typeof contracts.listAssignments)["input"]>;
+
+/** The filters `list-assignments` takes, over `a`, `cr`, and `c`; the requirement's own left out with `facet`. */
+function assignmentWhere(ctx: OperationContext, input: AssignmentFilters, facet = false): SQL {
+  return sql.join(
+    [
+      sql`a.status = 'open'`,
+      ctx.permissions.projectFilter("project.read", sql`a.project_id`),
+      input.case_id ? sql`a.case_id = ${input.case_id}::uuid` : sql`true`,
+      input.project_id ? sql`a.project_id = ${input.project_id}::uuid` : sql`true`,
+      input.process_id ? sql`c.process_id = ${input.process_id}::uuid` : sql`true`,
+      input.due ? dueGroup(input.due, ctx.now) : sql`true`,
+      input.requirement_name && !facet
+        ? sql`${requirementName} = ${input.requirement_name}`
+        : sql`true`,
+      input.mine ? inMyWork(ctx.actor.id, ctx.now) : sql`true`,
+    ],
+    sql` AND `,
+  );
+}
+
 type ListedAssignment = AssignmentBase & {
   project_id: string;
   requirement_kind: (typeof requirementKinds)[number];
@@ -557,22 +608,31 @@ type ListedAssignment = AssignmentBase & {
   case_number: number;
   case_title: string;
   process_version_id: string;
+  process_id: string;
+  process_name: string;
   since: string;
   unread_comments: number;
   on_behalf_of: string | null;
 };
+
+/** An Assignment `a`, its Requirement's row `cr`, and its Case `c`. */
+const assignmentTables = sql`assignments a
+        JOIN case_requirements cr ON cr.id = a.case_requirement_id
+        JOIN cases c ON c.id = a.case_id`;
 
 /**
  * The rows `list-assignments` reads, `keys` after the columns: with `mine`, whose Assignment the caller would decide for under a delegation in force (2).
  */
 const assignmentRows = (ctx: OperationContext, mine: boolean, keys: SQL = sql``) =>
   sql`SELECT ${assignmentColumns}${keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
-             c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
+             c.number AS case_number, c.title AS case_title, c.process_version_id, ${openedAt} AS since,
+             c.process_id, pr.name AS process_name,
              ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments,
              ${mine ? sql`CASE WHEN ${waitingOn(uuid(ctx.actor.id))} THEN NULL ELSE ${delegatorOf(ctx.actor.id, ctx.now)} END` : sql`NULL::uuid`} AS on_behalf_of
-        FROM assignments a
-        JOIN case_requirements cr ON cr.id = a.case_requirement_id
-        JOIN cases c ON c.id = a.case_id`;
+        FROM ${assignmentTables}
+        JOIN processes pr ON pr.id = c.process_id
+        LEFT JOIN LATERAL (SELECT h.occurred_at FROM case_history h
+          WHERE h.case_id = a.case_id AND h.created_at = a.created_at ORDER BY h.sequence LIMIT 1) opened ON true`;
 
 /**
  * Assignment rows as `list-assignments` answers them: what each asks of the reader and its case's
@@ -608,6 +668,8 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
       case_number,
       case_title,
       process_version_id,
+      process_id,
+      process_name,
       since,
       unread_comments,
       on_behalf_of,
@@ -630,6 +692,8 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
           },
           ctx.now,
         ),
+        process_id,
+        process_name,
         ask: asked?.ask ?? null,
         facts: ofCase?.facts ?? [],
         since,
@@ -674,32 +738,41 @@ export async function casesByIds(ctx: OperationContext, ids: readonly string[]) 
 export const listAssignments = implement(contracts.listAssignments, {
   scope: "handler",
   async handler(ctx, input) {
-    const where = sql`a.status = 'open'
-              AND ${ctx.permissions.projectFilter("project.read", sql`a.project_id`)}
-              AND (${input.case_id ?? null}::uuid IS NULL OR a.case_id = ${input.case_id ?? null}::uuid)
-              AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = (cr.due_at IS NOT NULL AND cr.due_at < ${ctx.now}))
-              AND ${input.mine ? inMyWork(ctx.actor.id, ctx.now) : sql`true`}`;
+    const where = assignmentWhere(ctx, input);
     const found = await pagedRowsBy<ListedAssignment>(
       ctx.tx,
       input,
-      assignmentSort(input.sort),
+      assignmentSort(input),
       (p) =>
         sql`${assignmentRows(ctx, input.mine === true, p.keys)} WHERE ${where} AND ${p.after} ${p.tail}`,
     );
-    const counted =
-      input.cursor === undefined
-        ? await one<{ total: number }>(
-            ctx.tx,
-            sql`SELECT count(*)::int AS total FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id JOIN cases c ON c.id = a.case_id WHERE ${where}`,
-          )
-        : null;
+    const first = input.cursor === undefined;
     return {
       ...found,
-      total: counted ? counted.total : null,
+      total: first ? await assignmentCount(ctx, where) : null,
+      requirement_names: first ? await requirementNames(ctx, input) : null,
       items: await assignmentItems(ctx, found.items),
     };
   },
 });
+
+async function assignmentCount(ctx: OperationContext, where: SQL) {
+  const counted = await one<{ total: number }>(
+    ctx.tx,
+    sql`SELECT count(*)::int AS total FROM ${assignmentTables} WHERE ${where}`,
+  );
+  return counted?.total ?? 0;
+}
+
+/** The requirement names every filter but the requirement's own keeps, by code unit. */
+async function requirementNames(ctx: OperationContext, input: AssignmentFilters) {
+  const found = await rows<{ name: string }>(
+    ctx.tx,
+    sql`SELECT n.name FROM (SELECT DISTINCT ${requirementName} AS name FROM ${assignmentTables}
+         WHERE ${assignmentWhere(ctx, input, true)}) n ORDER BY n.name COLLATE "C"`,
+  );
+  return found.map((r) => r.name);
+}
 
 /**
  * The Checks a submission runs, the Requirement's own then each document type's it asks for, each

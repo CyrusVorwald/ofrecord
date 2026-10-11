@@ -162,6 +162,17 @@ export const inboxNoticeKinds = [
   "checks_ceiling_raised",
 ] as const;
 export type InboxNoticeKind = (typeof inboxNoticeKinds)[number];
+/**
+ * The orders `list-assignments` offers: by creation; by deadline, those without one last; or by
+ * when each opened (`since`), the longest waiting first unless `direction` is `desc`.
+ */
+export const assignmentSorts = ["created", "due", "opened"] as const;
+/**
+ * The deadline groups `list-assignments` filters by, as the row's `overdue` and `due_soon` say:
+ * past its deadline, due within 48 hours, or neither.
+ */
+export const assignmentDueGroups = ["overdue", "due_soon", "later"] as const;
+export type AssignmentDueGroup = (typeof assignmentDueGroups)[number];
 /** Which snoozed inbox groups `list-inbox` lists: none of them, only them, or both. */
 export const snoozedFilters = ["exclude", "only", "include"] as const;
 /** The orders `list-inbox` offers: newest first, as Linear's inbox opens, or oldest first. */

@@ -5,7 +5,10 @@ import { assignmentRow, caseRow, comment, PROJECT_ID } from "@/testing/stories";
 import { caseMeets, hold, keeps, needsRead, overlay, replicaOf } from "./replica";
 import type { Held } from "./store";
 import { PULL_MS } from "./sync";
-import { cases, waitingList } from "./tables";
+import { cases, workList } from "./tables";
+import { workParams } from "./work";
+
+const waitingList = workList(workParams({}));
 
 const one = caseRow(1);
 const params = { project_id: PROJECT_ID };
@@ -89,6 +92,55 @@ describe("needsRead", () => {
         "me",
       ),
     ).toBe(true);
+  });
+});
+
+describe("My work's filters in the store", () => {
+  const mine = assignmentRow(1, { assignee_actor_id: "me", assignee_role: null });
+  const params = { mine: true, sort: "due", process_id: mine.process_id };
+
+  it("keeps a held row only while it meets the list's filters", () => {
+    expect(keeps("assignment", params, mine)).toBe(true);
+    expect(keeps("assignment", params, { ...mine, process_id: "elsewhere" })).toBe(false);
+    expect(keeps("assignment", { due: "overdue" }, mine)).toBe(false);
+    expect(keeps("assignment", { due: "overdue" }, { ...mine, overdue: true })).toBe(true);
+  });
+
+  it("reads a filtered list again only for an entrant that meets its filters", () => {
+    const entrant = (after: typeof mine) =>
+      needsRead("assignment", params, { before: undefined, after }, false, "me");
+    expect(entrant(mine)).toBe(true);
+    // One the filters exclude stays out without asking the server.
+    expect(entrant({ ...mine, process_id: "elsewhere" })).toBe(false);
+    expect(
+      needsRead(
+        "assignment",
+        { requirement_name: "Other" },
+        { before: undefined, after: mine },
+        false,
+        "me",
+      ),
+    ).toBe(false);
+  });
+
+  it("hides a shown row a change takes out of the filters, unread, and reads again for a moved deadline", () => {
+    const left = { ...mine, process_id: "elsewhere" };
+    expect(needsRead("assignment", params, { before: mine, after: left }, true, "me")).toBe(false);
+    expect(overlay("assignment", [mine], [held(left)], { params })).toEqual({
+      rows: [],
+      hidden: 1,
+    });
+    const moved = { ...mine, due_at: "2026-10-20T00:00:00.000Z" };
+    expect(needsRead("assignment", params, { before: mine, after: moved }, true, "me")).toBe(true);
+    expect(
+      needsRead(
+        "assignment",
+        { ...params, sort: "opened" },
+        { before: mine, after: moved },
+        true,
+        "me",
+      ),
+    ).toBe(false);
   });
 });
 

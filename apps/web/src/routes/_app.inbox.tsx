@@ -1,10 +1,11 @@
 import { useSuspenseInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { LoadError } from "@/components/error-message";
 import { InboxView } from "@/components/inbox/inbox-view";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
+import { useSame } from "@/hooks/use-same";
 import { caseOptions } from "@/lib/case";
 import { inboxParams, validateInboxSearch } from "@/lib/inbox";
 import { useStoredRows } from "@/lib/replica";
@@ -59,11 +60,4 @@ function InboxPage() {
       <InboxView rows={rows} search={search} more={read} />
     </>
   );
-}
-
-/** `value`, or the one before it while they are equal, so what reads it does not run again. */
-function useSame<T>(value: T): T {
-  const held = useRef(value);
-  if (JSON.stringify(held.current) !== JSON.stringify(value)) held.current = value;
-  return held.current;
 }

@@ -1,0 +1,1 @@
+CREATE INDEX "case_history_case_id_created_at_sequence_idx" ON "case_history" USING btree ("case_id","created_at","sequence");

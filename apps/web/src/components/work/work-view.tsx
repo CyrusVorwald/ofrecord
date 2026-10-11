@@ -22,10 +22,8 @@ import {
   around,
   byRequirement,
   filtered,
-  filterRows,
   isSelected,
   nextAfter,
-  orderRows,
   selectionOf,
   validateWorkSearch,
   type WorkSearch,
@@ -58,12 +56,10 @@ export function WorkView({
   const navigate = useNavigate();
   const projects = useSuspenseQuery(projectList).data.items;
   const search = useSearch({ strict: false, select: validateWorkSearch });
-  const { due, ask, project, order } = search;
+  const { order } = search;
+  // The server filtered and ordered the rows; the order is held steady as they are read again.
   const shown = useWorkOrder(
-    useMemo(
-      () => orderRows(filterRows(byRequirement(rows), { due, ask, project }), order),
-      [rows, due, ask, project, order],
-    ),
+    useMemo(() => byRequirement(rows), [rows]),
     order,
   );
   const { selected, chosen, following } = useChoice(shown, search);
@@ -141,32 +137,32 @@ export function WorkView({
           split && "xl:w-list xl:flex-none xl:border-r",
         )}
       >
-        {rows.length === 0 ? (
-          <div className="flex flex-1 p-6">
-            <NotHere
-              title="Nothing is waiting on you"
-              description="When a case needs you to decide or add something, it appears here."
-              level={2}
-            />
+        {rows.length === 0 && filtered(search) ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm">
+            <p className="text-muted-foreground">No work matches these filters.</p>
+            <Button
+              variant="outline"
+              size="sm"
+              touch
+              onClick={() =>
+                void navigate({
+                  to: ".",
+                  search: ({ due: _d, ask: _a, project: _p, process: _pr, ...rest }: WorkSearch) =>
+                    rest,
+                })
+              }
+            >
+              Clear filters
+            </Button>
           </div>
         ) : (
-          shown.length === 0 &&
-          filtered(search) && (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm">
-              <p className="text-muted-foreground">No work matches these filters.</p>
-              <Button
-                variant="outline"
-                size="sm"
-                touch
-                onClick={() =>
-                  void navigate({
-                    to: ".",
-                    search: ({ due: _d, ask: _a, project: _p, ...rest }: WorkSearch) => rest,
-                  })
-                }
-              >
-                Clear filters
-              </Button>
+          rows.length === 0 && (
+            <div className="flex flex-1 p-6">
+              <NotHere
+                title="Nothing is waiting on you"
+                description="When a case needs you to decide or add something, it appears here."
+                level={2}
+              />
             </div>
           )
         )}

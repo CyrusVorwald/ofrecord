@@ -59,7 +59,7 @@ export const namedAssignment = (
  * sees an open Assignment marked due soon on at least two visits before it is overdue, or on one if
  * they skip a day; a shorter window could pass between visits unseen.
  */
-const DUE_SOON_HOURS = 48;
+export const DUE_SOON_HOURS = 48;
 
 /** Whether an Assignment is open, not overdue at `at`, and due within `DUE_SOON_HOURS` of it. */
 export const dueSoon = (

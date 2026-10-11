@@ -13,6 +13,7 @@ import { type InboxRow, inboxKeeps } from "./inbox";
 import { keys } from "./keys";
 import { type Change, createStore, type DataOf, type Held, type Model, type Store } from "./store";
 import { createSync, type Sync } from "./sync";
+import { assignmentMeets, type WorkParams } from "./work";
 
 // The client store wired to the app (docs/client-architecture.md, The client store): one store and
 // one cursor per query client, the reads that fill it, the lists it keeps current, and the lists
@@ -124,9 +125,7 @@ export function caseMeets(params: Params, row: DataOf<"case">): boolean {
 
 /** Whether a row the store holds still shows in a list: one closed or filtered out leaves it. */
 export function keeps(model: Model, params: Params, row: unknown): boolean {
-  if (model === "assignment") {
-    return (row as DataOf<"assignment">).status === "open";
-  }
+  if (model === "assignment") return assignmentMeets(params, row as DataOf<"assignment">);
   if (model === "case") return caseMeets(params, row as DataOf<"case">);
   if (model === "inbox") return inboxKeeps(params, row as InboxRow);
   return true;
@@ -192,10 +191,34 @@ export function needsRead(
   // A new group joins the inbox through its scope; only a process filter is the server's to judge.
   if (model === "inbox") return !shown && params.process_id !== undefined;
   if (model !== "assignment") return false;
-  const after = change.after as DataOf<"assignment">;
-  const before = change.before as DataOf<"assignment"> | undefined;
+  return assignmentNeedsRead(
+    params,
+    change.before as DataOf<"assignment"> | undefined,
+    change.after as DataOf<"assignment">,
+    shown,
+    me,
+  );
+}
+
+/**
+ * Whether My work must be read again for an assignment the delta changed: one not shown that may
+ * be the reader's and meets the list's filters, which only the server can place in its order; or
+ * one shown that still meets them whose holder changed, or whose deadline moved in a list ordered
+ * by deadline. One that no longer meets them is hidden without a read (`keeps`).
+ */
+function assignmentNeedsRead(
+  params: Params,
+  before: DataOf<"assignment"> | undefined,
+  after: DataOf<"assignment">,
+  shown: boolean,
+  me: string | undefined,
+): boolean {
+  if (!assignmentMeets(params as Partial<WorkParams>, after)) return false;
   if (!shown) return maybeMine(after, me);
-  return after.status === "open" && before !== undefined && whose(before) !== whose(after);
+  if (before === undefined) return false;
+  return (
+    whose(before) !== whose(after) || (params.sort === "due" && before.due_at !== after.due_at)
+  );
 }
 
 const membershipModels = new Set<Model>(["case", "assignment", "inbox"]);

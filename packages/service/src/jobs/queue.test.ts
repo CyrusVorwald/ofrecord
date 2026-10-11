@@ -449,7 +449,7 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     const mine = await h.run<{ items: { requirement_id: string }[] }>(
       "list-assignments",
       "reviewer",
-      { mine: true, overdue: true },
+      { mine: true, due: "overdue" },
     );
     expect(mine.items.map((a) => a.requirement_id)).toContain("budget");
   });

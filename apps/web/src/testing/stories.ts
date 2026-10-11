@@ -759,6 +759,8 @@ export function assignmentRow(
     requirement_id: "approval",
     requirement_name: `Sentinel approval ${n}`,
     requirement_kind: "approval",
+    process_id: PROCESS_ID,
+    process_name: "Sentinel purchase request",
     assignee_actor_id: null,
     assignee_role: "Approver",
     due_at: null,

@@ -15,7 +15,10 @@ import { IN_FLIGHT_RETRY_MS, useCommand } from "./command";
 import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
 import { ECHO_MS } from "./sync";
-import { waitingList } from "./tables";
+import { workList } from "./tables";
+import { workParams } from "./work";
+
+const waitingList = workList(workParams({}));
 
 const approve = { requirement_id: "budget", outcome: "Approve" };
 

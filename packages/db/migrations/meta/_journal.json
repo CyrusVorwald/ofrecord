@@ -372,6 +372,13 @@
       "when": 1791694703177,
       "tag": "0052_followed_notice_email",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1791725730118,
+      "tag": "0053_assignment_opened_index",
+      "breakpoints": true
     }
   ]
 }

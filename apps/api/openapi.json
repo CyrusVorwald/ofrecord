@@ -296,6 +296,12 @@
           "overdue": {
             "type": "boolean"
           },
+          "process_id": {
+            "type": "string"
+          },
+          "process_name": {
+            "type": "string"
+          },
           "project_id": {
             "type": "string"
           },
@@ -351,6 +357,8 @@
           "completed_by_history_id",
           "created_at",
           "updated_at",
+          "process_id",
+          "process_name",
           "ask",
           "facts",
           "since",
@@ -8967,7 +8975,7 @@
     },
     "/api/v1/assignments": {
       "get": {
-        "description": "Assignments: mine, by case, or overdue, by creation or by deadline, 25 at most to a page, the first page saying how many match. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
+        "description": "Assignments: mine, by case, by deadline group (overdue, due soon, or later), requirement name, project, and process, ordered by creation, by deadline, or by when each opened, either way, 25 at most to a page, the first page saying how many match and which requirement names the other filters keep. Each says what its requirement asks of the caller, the case's lead facts, when it opened, when it is due and whether that is within 48 hours, and how many comments on the case the caller has not read, whether the caller may take it from its pool, and who took it. Mine includes the open assignments waiting on a role the caller holds in the case's project, unless the caller may not act on them, as when they already decided or a rule keeps them from deciding, and those waiting on a member whose delegation to the caller is in force, each saying whose it is.",
         "operationId": "list-assignments",
         "parameters": [
           {
@@ -8989,10 +8997,43 @@
           },
           {
             "in": "query",
-            "name": "overdue",
+            "name": "due",
             "required": false,
             "schema": {
-              "type": "boolean"
+              "enum": [
+                "overdue",
+                "due_soon",
+                "later"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "requirement_name",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
             }
           },
           {
@@ -9003,7 +9044,21 @@
               "default": "created",
               "enum": [
                 "created",
-                "due"
+                "due",
+                "opened"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
               ],
               "type": "string"
             }
@@ -9048,6 +9103,15 @@
                             "null"
                           ]
                         },
+                        "requirement_names": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        },
                         "total": {
                           "type": [
                             "integer",
@@ -9058,7 +9122,8 @@
                       "required": [
                         "items",
                         "next_cursor",
-                        "total"
+                        "total",
+                        "requirement_names"
                       ],
                       "type": "object"
                     },

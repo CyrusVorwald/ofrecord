@@ -463,3 +463,18 @@ export const LatestComments: Story = {
     ).toBeTruthy();
   },
 };
+
+/**
+ * The server answers no row for the filters the address names: the list says so and offers to
+ * clear them, rather than saying nothing waits.
+ */
+export const FilteredToNothing: Story = {
+  name: "Filtered to nothing",
+  args: { rows: [], total: 0 },
+  parameters: { url: "/?due=overdue&process=0190a000-0000-7000-8000-0000000000bb" },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("No work matches these filters.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Clear filters" })).toBeVisible();
+    await expect(canvas.queryByText("Nothing is waiting on you")).toBeNull();
+  },
+};
