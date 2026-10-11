@@ -709,7 +709,7 @@ async function afterRecordChange(
   });
 }
 
-const updateRecord = implement(contracts.updateRecord, {
+export const updateRecord = implement(contracts.updateRecord, {
   scope: "handler",
   async handler(ctx, input) {
     // The read takes the Record's lock: values are read then closed then inserted, and the lock

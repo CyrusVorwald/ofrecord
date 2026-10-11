@@ -77,10 +77,11 @@ export const numericAttributeTypes = ["number", "currency", "rating"] as const;
 export const assignmentStatuses = ["open", "completed", "no_longer_needed", "cancelled"] as const;
 
 /**
- * Where a change came from: the web app, an emailed link, the API, the System, an import, or a
- * Check's Decision (A); a call through MCP records `mcp:<client>` beside these (history.ts, `Channel`).
+ * Where a change came from: the web app, an emailed link, the API, the System, an import, a
+ * Check's Decision (A), or the FAC, for a Fact the single audit watch set (2); a call through MCP
+ * records `mcp:<client>` beside these (history.ts, `Channel`).
  */
-export const channels = ["web", "email", "api", "system", "import", "check"] as const;
+export const channels = ["web", "email", "api", "system", "import", "check", "fac"] as const;
 
 /**
  * The permissions a Role grants (docs/tenancy-and-authorization.md, Permissions and

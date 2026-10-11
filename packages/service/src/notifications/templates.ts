@@ -44,11 +44,11 @@ export interface AssignmentNotice extends Addressed {
   escalated?: boolean;
 }
 
-/** A failed job with no acknowledgement raised for it: what could not be done, as a verb phrase. */
+/** A failed job with no acknowledgement raised for it: what failed, as a verb phrase or said whole. */
 export interface FailureNotice extends Addressed {
   kind: "job_failed";
   case?: NoticeCase;
-  failure: { what: string; attempts: number };
+  failure: { what: string; attempts: number } | { said: string };
 }
 
 /**
@@ -151,7 +151,8 @@ export const failureSentence = (what: string, attempts: number): string =>
  */
 function leadOf(c: AssignmentNotice | FailureNotice): string[] {
   if (c.kind === "job_failed") {
-    return [failureSentence(c.failure.what, c.failure.attempts), ERROR_IN_AUDIT_LOG];
+    const f = c.failure;
+    return "said" in f ? [f.said] : [failureSentence(f.what, f.attempts), ERROR_IN_AUDIT_LOG];
   }
   if (c.requirement.raised && c.kind !== "resent")
     return [c.requirement.raised, ACKNOWLEDGE_FAILURE];
@@ -291,8 +292,9 @@ function noticeParts(c: NoticeContent): NoticeParts {
   const k = c.case;
   const heading = k && headingOf(k);
   if (c.kind === "job_failed") {
-    const subject = k ? caseSubject(k) : `OfRecord could not ${c.failure.what}`;
-    return { subject, lead: leadOf(c), heading, facts: [], footer };
+    const f = c.failure;
+    const own = "said" in f ? f.said.slice(0, -1) : `OfRecord could not ${f.what}`;
+    return { subject: k ? caseSubject(k) : own, lead: leadOf(c), heading, facts: [], footer };
   }
   const { name, due, overdue } = c.requirement;
   return {

@@ -20,32 +20,32 @@
       "reason": "T4: the subrecipient demo seed, four subrecipients at the plan's states as the four users, and the seeds holding their notices until one last drain, 3391 lines (+234)"
     },
     "@ofrecord/db": {
-      "lines": 2663,
-      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
+      "lines": 2692,
+      "reason": "P2: project_audit_watches, its grants, policies under project.manage, and owner scope, 2692 lines (+29)"
     },
     "@ofrecord/engine": {
-      "lines": 6743,
-      "reason": "T4 fix: the reviewer reads a concern's finding, the requester's sentence, 6743 lines (+3)"
+      "lines": 6744,
+      "reason": "P2: a change on channel fac reads from the FAC, 6744 lines (+1)"
     },
     "@ofrecord/ports": {
       "lines": 467,
       "reason": "P1: the audit filings port, its errors, and the UEI, day, and shape checks the adapters and the contract share, 467 lines (+44)"
     },
     "@ofrecord/schemas": {
-      "lines": 6166,
-      "reason": "T3: the monthEnd flag on deadlineFrom, 6166 lines (+1)"
+      "lines": 6201,
+      "reason": "P2: update-project-audit-watch and ProjectDetail with the watch inline, its three refusal codes, and the fac channel, 6201 lines (+35)"
     },
     "@ofrecord/service": {
-      "lines": 20937,
-      "reason": "T4 fix: a record reference titles a case by the record it names, one hop, a rename retitling the open cases that reference it; a value check's finding read by the reviewer too, an amount in its currency; a worker's held kinds, 20937 lines (+48)"
+      "lines": 21220,
+      "reason": "P2: the single audit watch, its operation and get-project's field, the daily sweep that tells a missing slug or an id that is not a UEI once, and the party job that sets the FAC's Facts on channel fac through update-record, never over a person's value or clear, the worker's channel, 21220 lines (+283)"
     },
     "@ofrecord/ui": {
       "lines": 3652,
       "reason": "shadcn's toast on Base UI, as shipped, and the loading bar: undo in a toast and Linear's delayed loader (ADR 0013)"
     },
     "@ofrecord/web": {
-      "lines": 25732,
-      "reason": "T4: the new-case page's choice of process, and its fix pass's link back to the choice, its named loader, and the phone row's first requirement beside the process, 25732 lines (+79)"
+      "lines": 25733,
+      "reason": "P2: an Attribute value set from the FAC says so in its history, 25733 lines (+1)"
     },
     "tools": {
       "lines": 1085,

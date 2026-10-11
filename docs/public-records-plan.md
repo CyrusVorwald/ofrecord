@@ -62,15 +62,15 @@ export interface AuditFilingsPort {
 
 New table `project_audit_watches` (`organization_id`, `project_id`, `process_id`, `starts_cases` boolean false, `created_by_actor_id`, `created_at`, `updated_at`), unique on Project, RLS Project-scoped, read by the System in its bound session, UPDATE of `process_id` and `starts_cases` under `project.manage`, DELETE to turn the watch off. `get-project` returns the watch. One operation, `update-project-audit-watch` (tier 2, `project.manage`, confirmed "Change how this project watches single audits."), a soft write audited `settings.changed`. It refuses a deployment that reads no registry and has `starts_cases` off (422 `registry-unavailable`: "This deployment does not read the FAC."), a Process whose Object lacks a slug the watch needs (422 `attribute-missing`: "Audit year needs an attribute with the slug fac_report_id."), and `starts_cases` on a Process whose intake Form carries a `require` Check, since only a person submits past one. Saving the row enqueues the Organization's next sweep.
 
-The slugs are fixed, held by the template's constants and checked at update and again at each run (an archived Attribute or a new Process version fails the job and is raised): on the Audit year, `party`, `entity_type`, `fiscal_year_end`, `federal_expenditures`, `assistance_listings`, `fac_report_id`, `audit_accepted`, `fac_findings` (yes or no, "The FAC lists findings on our listings"); on the Subaward, `party`, `period_of_performance_start`, `period_of_performance_end`, `assistance_listings`. The Subrecipient monitoring plan's T3 carries them, adds `fac_findings`, and gives the Audit required table its row "Federal expenditures not set: yes".
+The slugs are fixed, held by the template's constants and checked at update and again at each sweep (an Object that lacks one, or holds it archived, is told once to the Project's managers, "Audit year needs an attribute with the slug fac_report_id.", and its Project is not read; a Process version cannot remove an Object's Attribute): on the Audit year, `party`, `entity_type`, `fiscal_year_end`, `federal_expenditures`, `assistance_listings`, `fac_report_id`, `audit_accepted`, `fac_findings` (yes or no, "The FAC lists findings on our listings"); on the Subaward, `party`, `period_of_performance_start`, `period_of_performance_end`, `assistance_listings`. The Subrecipient monitoring plan's T3 carries them, adds `fac_findings`, and gives the Audit required table its row "Federal expenditures not set: yes".
 
 A watched Party is one with `external_id` named through `party` by an open Case in the Project. A person opts a Party in by starting its first Audit year Case by hand, which gives the watch its fiscal year end and entity type; a Party whose Cases have all ended leaves the watch.
 
 ### The jobs
 
-- `audit-watch-sweep`, per Organization, keyed by slot, daily at 06:00 UTC (the FAC's day is not stated, and a missed weekly run would double the lag; equal values write nothing, and two calls per Party a day sit far under 1,000 an hour). It skips archived Projects, enqueues one `audit-watch-party` job per Project and watched Party keyed by them and the slot, skips a malformed `external_id` and raises it once, and schedules the next slot while any watch row exists in the Organization; `onFailed` schedules it too.
+- `audit-watch-sweep`, per Organization, keyed by slot, daily at 06:00 UTC and the Organization's minute of that hour from its id (the FAC's day is not stated, and a missed weekly run would double the lag; equal values write nothing, and two calls per Party a day sit far under 1,000 an hour). It skips archived Projects, checks each Project's fixed slugs once, enqueues one `audit-watch-party` job per Project and watched Party keyed by them and the slot, skips a malformed `external_id` and tells the Project's managers once ("The external id of Ferncliff Housing Alliance is not a UEI.", keyed by that value's row, not the slot), and schedules the next slot while any watch row exists in the Organization; `onFailed` schedules it too.
 - `audit-watch-party` reads the watch in one transaction, calls `lookup` outside any transaction with `since` the earliest fiscal year end among the Party's open Audit years (none when `adapters.audit_filings` is `none`), then writes in one more, as the System on channel `fac` (the worker's `transaction` takes a channel). Its `failure` raises to the Project's `project.manage` holders: "Single audit watch failed" while trying to "read the FAC for Ferncliff Housing Alliance".
-- Facts: for each filing whose fiscal year end equals, exactly, an open Audit year Record's `fiscal_year_end` for that Party, it calls `update-record` with `fac_report_id`, `audit_accepted`, `federal_expenditures`, and `fac_findings` (yes when `listingsWithFindings` meets the Record's `assistance_listings`), each only when the Fact is empty or its current value came on channel `fac`; otherwise it writes nothing. A changed `audit_accepted` moves Management decision's deadline through `reevaluate`, recorded "Management decision is now due on 20 November 2026, not 15 November 2026." It never sets Findings on our subaward or Repeat finding, which are a person's judgement at Audit review under 200.332(e)(4); `is_repeat_finding` is not read.
+- Facts: for each filing whose fiscal year end equals, exactly, an open Audit year Record's `fiscal_year_end` for that Party, it calls `update-record` with `fac_report_id`, `audit_accepted`, `federal_expenditures`, and `fac_findings` (yes when `listingsWithFindings` meets the Record's `assistance_listings`), each only when the Fact was never set or its current value came on channel `fac`, so a Fact a person cleared stays clear; otherwise it writes nothing. A changed `audit_accepted` moves Management decision's deadline through `reevaluate`, recorded "Management decision is now due on 20 November 2026, not 15 November 2026." It never sets Findings on our subaward or Repeat finding, which are a person's judgement at Audit review under 200.332(e)(4); `is_repeat_finding` is not read.
 - Starting a Case (P3): when `starts_cases` is on and the Party's latest Audit year's fiscal year end plus 12 months (counted with `monthEnd`) has passed, the job takes `lockTx(tx, "audit-year", "{project}:{party}:{fy}")`, finds no Record with that Party and fiscal year end, and runs the `start-case` handler as the System with the Audit year Form's values: Party; Entity type copied from the latest Audit year; Fiscal year end; Assistance listings as the union of those on the Party's Subaward Records in the Project whose period of performance overlaps the year; Federal expenditures unset, so Audit required is yes and the nine-month clock runs until the FAC or a person fills it. With no overlapping Subaward the start is refused and raised, so nothing is guessed. The history says "System started the case from the FAC." and the timeline "Started by System on 1 July 2027."; the Assignments and notices follow as for any start. Older years with no Record are not back-filled.
 
 ### What never happens
@@ -140,7 +140,7 @@ Each is the reversible choice.
 1. One port for audit filings; SAM.gov exclusions get their own port with v1.5's screening (Left). A discriminated union over registries was two ports in one.
 2. Query-based change data capture: compare and write the difference through `update-record`; no copy of the answer is stored, so no new history table.
 3. The job writes four raw Facts and reads no repeat flag; the port carries no `repeat` field until a reader needs one.
-4. A Fact is written only when empty or last written on channel `fac`; a resubmission never changes `audit_accepted`.
+4. A Fact is written only when never set or last written on channel `fac`, and one a person cleared stays clear, since the System never clears; a resubmission never changes `audit_accepted`.
 5. The System starts a subrecipient's next Audit year when its fiscal year ends, not when a filing appears, so a non-filer's clock runs (the strategy's C1; Principle 2); a timer starts it, not the adapter, and it works on `none`.
 6. Watching begins when a person starts a Party's first Audit year Case and ends when the Party has no open Case; the System never back-fills older years.
 7. Daily at 06:00 UTC.
@@ -183,15 +183,15 @@ Code lines, tests and `testing/` apart, against `tools/size-baseline.json` as th
 | ports | +40 | 0 | 0 | 0 | 0 | +40 |
 | adapter-local | +30 | 0 | 0 | 0 | 0 | +30 |
 | adapter-audit-filings (new) | 0 | 0 | 0 | +120 | 0 | 120 |
-| engine | 0 | +4 | 0 | 0 | 0 | +4 |
-| schemas | 0 | +50 | 0 | 0 | 0 | +50 |
-| db | 0 | +40 | 0 | 0 | 0 | +40 |
-| service | 0 | +260 | +130 | 0 | 0 | +390, raised in P2 after T3's growth |
+| engine | 0 | +1 | 0 | 0 | 0 | +1 |
+| schemas | 0 | +35 | 0 | 0 | 0 | +35 |
+| db | 0 | +29 | 0 | 0 | 0 | +29 |
+| service | 0 | +283 | +130 | 0 | 0 | +413, raised in P2 after T3's growth |
 | api | +40 | 0 | 0 | +30 | 0 | +70 |
-| web | 0 | 0 | 0 | 0 | +120 | +120 |
+| web | 0 | +1 | 0 | 0 | +120 | +121 |
 | tools | +1 | 0 | 0 | 0 | 0 | +1 |
 
-About 870 lines. The new package enters the baseline in P4. Dependencies: none; `tools/tree-baseline.json` is unchanged.
+About 860 lines; the P2 column is as built, the rest as planned. The new package enters the baseline in P4. Dependencies: none; `tools/tree-baseline.json` is unchanged.
 
 ## Risks
 
@@ -200,7 +200,7 @@ About 870 lines. The new package enters the baseline in P4. Dependencies: none; 
 3. An auditee filing under another UEI (`additional_ueis`) is missed; the Party's `external_id` holds one UEI.
 4. A tribe's suppressed audit is absent to an ordinary key; the template's tribal path stays a person's.
 5. A person who starts the year by hand in the same week as the timer gets two Cases; a person closes one (`close-case`, reason "started twice").
-6. A key shared across SaaS: 8 to 12 Parties an Organization, two calls each, daily, reaches 1,000 an hour at about 40 Organizations sweeping in one hour; the sweep spreads Organizations over the hour, and the bulk read is Left.
+6. A key shared across SaaS: 8 to 12 Parties an Organization, two calls each, daily, reaches 1,000 an hour at about 40 Organizations sweeping in one hour; the sweep spreads Organizations over the hour, each at its minute after 06:00 from its id, and the bulk read is Left.
 
 ## Questions for the owner
 

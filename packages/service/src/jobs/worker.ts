@@ -1,3 +1,4 @@
+import type { Channel } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { purgeAbandonedUploads } from "../documents/files.ts";
 import { cleanError } from "../errors.ts";
@@ -66,9 +67,10 @@ export interface WorkerView {
   kinds: Readonly<Record<string, JobKind>>;
   /**
    * Runs `fn` in a transaction of its own as the job's Organization's system Actor, with its
-   * after-commit and rollback work run as the worker runs a handler's.
+   * after-commit and rollback work run as the worker runs a handler's, on `channel`, `system` unless
+   * the job writes what a registry reported, such as the FAC's Facts on `fac` (2).
    */
-  transaction<T>(fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
+  transaction<T>(fn: (ctx: OperationContext) => Promise<T>, channel?: Channel): Promise<T>;
   /**
    * Runs `fn` as `transaction` does, under a session bound to `actor`, never the System's, on the
    * channel of its kind, with the permissions its own grants give it: the Check Actor's decision (A).
@@ -137,7 +139,7 @@ export function createWorker(options: WorkerOptions): Worker {
 
   /**
    * One transaction for a job as `actor`, by default its Organization's system Actor, which holds
-   * every permission, on the channel of its kind; any other Actor holds what its grants give it.
+   * every permission, on the channel of its kind or `channel`; any other Actor holds what its grants give it.
    * After-commit and rollback work run as `runInContext` runs them, the job named as the subject of
    * a failure.
    */
@@ -147,13 +149,14 @@ export function createWorker(options: WorkerOptions): Worker {
     now: Date,
     fn: (ctx: OperationContext) => Promise<T>,
     actor: ActingActor = { id: system.id, kind: "system", displayName: system.displayName },
+    channel: Channel = actor.kind === "check" ? "check" : "system",
   ): Promise<T> =>
     runInContext(
       options,
       {
         session: { organizationId: job.organization_id, actorId: actor.id },
         actor,
-        channel: actor.kind === "check" ? "check" : "system",
+        channel,
       },
       {
         ...(actor.kind === "system" ? { permissions: systemPermissions() } : {}),
@@ -166,7 +169,7 @@ export function createWorker(options: WorkerOptions): Worker {
   /** The view a job's code has of the worker: the kinds it knows and its own transactions. */
   const viewFor = (job: ClaimedJob, system: System, now: Date): WorkerView => ({
     kinds: known,
-    transaction: (fn) => inTransaction(job, system, now, fn),
+    transaction: (fn, channel) => inTransaction(job, system, now, fn, undefined, channel),
     actingAs: (actor, fn) => inTransaction(job, system, now, fn, actor),
   });
 

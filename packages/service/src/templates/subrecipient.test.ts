@@ -7,7 +7,7 @@ import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 import type { Template } from "./index.ts";
-import { singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
+import { auditYearSlugs, singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
 import { subawardMonitoringTemplate } from "./subaward-monitoring.ts";
 
 /**
@@ -59,18 +59,7 @@ it("both templates install the names the engine fixture resolves", () => {
 
 it("each template names the attribute slugs the single audit watch reads, and the policies carry the regulation's text", () => {
   const slugs = (t: Template) => t.object.attributes.map((a) => a.slug);
-  expect(slugs(singleAuditFollowUpTemplate)).toEqual(
-    expect.arrayContaining([
-      "party",
-      "entity_type",
-      "fiscal_year_end",
-      "federal_expenditures",
-      "assistance_listings",
-      "fac_report_id",
-      "audit_accepted",
-      "fac_findings",
-    ]),
-  );
+  expect(slugs(singleAuditFollowUpTemplate)).toEqual(expect.arrayContaining([...auditYearSlugs]));
   // The subrecipient comes first, so it titles each case.
   expect([slugs(singleAuditFollowUpTemplate)[0], slugs(subawardMonitoringTemplate)[0]]).toEqual([
     "party",

@@ -693,10 +693,9 @@ export const sendNotification = defineJobKind({
         kind: "job_failed",
         ...addressed,
         ...(failedOn ? { case: failedOn } : {}),
-        failure: {
-          what: notice.detail.what as string,
-          attempts: notice.detail.attempts as number,
-        },
+        failure: notice.detail.said
+          ? { said: notice.detail.said as string }
+          : { what: notice.detail.what as string, attempts: notice.detail.attempts as number },
       };
     }
     await deliver(ctx, notice, recipient, content, job.attempts);

@@ -40,6 +40,8 @@ const emitsNothing: Record<string, string> = {
   "operation:update-notification-preferences":
     "Notice settings and the time zone are the caller's own, and the answer carries them; no client holds them as a row.",
   "job:send-digests": "A daily summary goes by email; it changes no row a client holds.",
+  "job:audit-watch-sweep":
+    "It queues an `audit-watch-party` job for each watched subrecipient, and each emits what it changed.",
 };
 
 /**

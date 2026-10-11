@@ -1389,9 +1389,15 @@ describe("how the engine writes", () => {
             historySentence(entry, names, "kim"),
             historyStateSentence(entry, names),
           );
+          // The single audit watch's start (2): the System, from the FAC.
+          if (command === "start_case" && channel === "fac" && !variant)
+            rendered.push(
+              historySentence({ ...entry, actor_id: "system", detail: { changes: [] } }, names),
+            );
         }
       }
     }
+    expect(rendered).toContain("System started the case from the FAC.");
     expectWritten(rendered, [
       ...sampleNames,
       ...Object.values(names.requirements),
