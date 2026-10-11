@@ -4,11 +4,19 @@ import { RecordPage } from "@/components/records/record-page";
 import { projectPageStates } from "@/components/shell/page-header";
 import { asOfSearch, recordOptions, useProject } from "@/lib/tables";
 
+/** As of an instant, and `invite`, which opens a Party's invite form (2). */
+const recordSearch = (
+  search: Record<string, unknown>,
+): { as_of?: string | undefined; invite?: true | undefined } => ({
+  ...asOfSearch(search),
+  invite: search.invite === true || search.invite === "" ? true : undefined,
+});
+
 /** One record; one the reader cannot see, or of another object, reads as not found. */
 export const Route = createFileRoute(
   "/_app/projects/$projectSlug/objects/$objectSlug/records/$recordId",
 )({
-  validateSearch: asOfSearch,
+  validateSearch: recordSearch,
   loaderDeps: ({ search }) => ({ asOf: search.as_of }),
   loader: async ({ context: { queryClient, project }, params, deps }) => {
     const object = await loadObject(queryClient, project.id, params.objectSlug);
@@ -19,7 +27,7 @@ export const Route = createFileRoute(
   component: function Page() {
     const project = useProject();
     const { objectSlug, recordId } = Route.useParams();
-    const { as_of } = Route.useSearch();
+    const { as_of, invite } = Route.useSearch();
     // Another instant is another page, so a form open at one never shows at the next.
     return (
       <RecordPage
@@ -28,6 +36,7 @@ export const Route = createFileRoute(
         object={useObject(project, objectSlug)}
         recordId={recordId}
         asOf={as_of}
+        invite={invite === true}
       />
     );
   },

@@ -76,8 +76,7 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     "Agreement approval",
     "Amount obligated",
     "Covers the quarter",
-    // Members, and the label Members read her by.
-    "Avery Admin",
+    // Members but her inviter, and the label Members read her by.
     "Riley Requester",
     "Ada Approver",
     "of Ferncliff Housing Alliance",
@@ -148,16 +147,16 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
       outcome: "Submit",
     });
 
-  it("holds no fact, comment, other requirement, or member's name, and credits a member's file to the organization", async () => {
+  it("holds no fact, comment, other requirement, or member's name but her inviter's, and credits a member's file to the organization", async () => {
     const { link } = await f.linkTo("dana@ferncliff.example");
     const view = await h.service.participantView(link);
+    const org = link.organization.name;
     expect(holds(view)).toEqual([]);
     expect(view).toMatchObject({
-      recipient: {
-        name: "Dana Reyes",
-        whyYouMayAct: "You were invited to act for Ferncliff Housing Alliance.",
-      },
+      recipient: { name: "Dana Reyes" },
       case: { title: "Ferncliff Housing Alliance", processName: "Subaward monitoring" },
+      caseLine: `Subaward monitoring, Case ${view.case.number}`,
+      ask: `${org} asks Ferncliff Housing Alliance for Quarter 2 reports.`,
       requirement: {
         id: REPORTS,
         name: "Quarter 2 reports",
@@ -165,16 +164,27 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
         missing: ["The financial report is missing."],
       },
       returned: null,
+      // In the order asked, the Member's performance report ticking its type.
+      needed: [
+        { slug: "financial-report", missing: true },
+        { slug: "performance-report", missing: false },
+      ],
       evidence: [
         {
           label: "Board minutes-1.txt",
-          added: `Added by ${link.organization.name}.`,
+          typeSlug: "performance-report",
+          when: expect.stringMatching(/^\d{1,2} \w+ \d{4}$/),
+          added: `Added by ${org}.`,
           downloadable: false,
         },
       ],
+      next: `${org} looks at it next. If it needs more, you will get a new email.`,
+      addedYou: `Avery Admin at ${org} added you for Ferncliff Housing Alliance.`,
+      noteHelp: `Anything ${org} should know.`,
       decisions: [],
+      upload: { allowed: true },
     });
-    await expect(h.service.emailLanding(link, "secret")).rejects.toThrow();
+    expect(view).not.toHaveProperty("ready");
     // A case titled by another party's name is headed by its process alone.
     const other = await f.start(f.marrow);
     const heading = await h.sql("system", (tx) => participantHeading(tx, other.id, link.actor.id));
@@ -193,6 +203,9 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     ] as const) {
       await h.service.emailAddEvidence(link, { file: emailFile(text), documentTypeSlug: type });
     }
+    expect((await h.service.participantView(link)).ready).toBe(
+      `Everything asked for is here. Submit sends it to ${link.organization.name}.`,
+    );
     await submit(link);
     const used = await h.service.emailUsedLink({
       organizationId: h.organization.organizationId,
@@ -216,9 +229,8 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
         { about: { check: covers.id }, origin: "named" },
       ],
     });
-    const returned = await h.service.participantView(
-      (await f.linkTo("dana@ferncliff.example")).link,
-    );
+    const again = (await f.linkTo("dana@ferncliff.example")).link;
+    const returned = await h.service.participantView(again);
     expect(holds(returned)).toEqual([]);
     expect(returned.returned).toMatchObject({
       by: "Rowan Reviewer",
@@ -235,6 +247,26 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
       ["quote.txt", undefined],
     ]);
     expect(returned.decisions).toEqual([expect.stringMatching(/^You chose Submit on /)]);
+    // The type the Return asks for again is needed until a newer file of it is here, and chosen.
+    expect(returned.needed.map((t) => [t.slug, t.missing])).toEqual([
+      ["financial-report", false],
+      ["performance-report", true],
+    ]);
+    expect(returned).not.toHaveProperty("ready");
+    expect(returned.upload).toMatchObject({
+      accepts: [{ slug: "performance-report", missing: true }, { slug: "financial-report" }],
+      chosen: "performance-report",
+    });
+    await h.service.emailAddEvidence(again, {
+      file: emailFile("Q2 performance report, whole quarter."),
+      documentTypeSlug: "performance-report",
+    });
+    const replaced = await h.service.participantView(again);
+    expect(replaced.needed.every((t) => !t.missing)).toBe(true);
+    expect(replaced.ready).toBe(
+      `Everything asked for is here. Submit sends it to ${link.organization.name}.`,
+    );
+    expect(replaced.upload).not.toHaveProperty("chosen");
   });
 
   it("shows a condition she is asked to provide without the member who set it or their reason", async () => {
@@ -251,6 +283,10 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     expect(provide.link.requirementId).toBe(`${REVIEW}-condition-1-provide`);
     const view = await h.service.participantView(provide.link);
     expect(holds(view)).toEqual([]);
-    expect(JSON.stringify(view)).not.toMatch(/Rowan Reviewer|Their audit lapsed/);
+    expect(JSON.stringify(view)).not.toMatch(/Rowan Reviewer|Their audit lapsed|Name what/);
+    expect(view.ask).toBe(
+      `${provide.link.organization.name} asks Ferncliff Housing Alliance to meet this condition: Send the signed audit.`,
+    );
+    expect(view.requirement).not.toHaveProperty("hint");
   });
 });

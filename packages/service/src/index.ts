@@ -74,6 +74,7 @@ export { fileSizeText, fileTooLarge } from "./documents/files.ts";
 export type {
   LandingComment,
   LandingView,
+  ParticipantView,
   RejectedLinkView,
   UsedLinkView,
 } from "./email/landing.ts";

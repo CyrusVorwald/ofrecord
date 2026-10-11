@@ -8,6 +8,7 @@ import {
   type LandingView,
   type LinkRejection,
   linkRejectionMessages,
+  type ParticipantView,
   type RejectedLinkView,
   startedSentence,
   type UsedLinkView,
@@ -29,9 +30,12 @@ const policyWithSignOut = pagePolicy.replace(" form-action 'self';", "");
 
 const base = (secret: string) => `/email/${secret}`;
 
-/** Whose page this is: the Organization, and the person the link was sent to when that is shown. */
-const header = (organization: string, recipient?: string) =>
-  html`<header class="flex flex-col gap-0.5 text-sm"><p class="font-medium">${organization}</p>${recipient ? html`<p class="text-muted-foreground">For ${recipient}</p>` : ""}</header>`;
+/**
+ * Whose page this is: the Organization, and the person the link was sent to when that is shown; on
+ * a participant's page, with the way out beside their name, at the top where it is read first.
+ */
+const header = (organization: string, recipient?: string, notYou = false) =>
+  html`<header class="flex flex-col gap-0.5 text-sm"><p class="font-medium">${organization}</p>${recipient ? html`<p class="text-muted-foreground">For ${recipient}${notYou ? " · Not you? Close this page." : ""}</p>` : ""}</header>`;
 
 /** The Case as the page's heading: its title, then its Process, number, and who started it when. */
 const caseHeading = (c: CaseHeading) =>
@@ -486,6 +490,155 @@ ${
     : ""
 }
 ${facts(view.facts)}
+${footer(["Thank you. You can close this page."])}`,
+  );
+}
+
+/** A heading and the muted line under it. */
+const headed = (title: string, line: string) =>
+  html`<div class="flex flex-col gap-1.5">${heading(title)}<p class="text-sm text-pretty text-muted-foreground">${line}</p></div>`;
+
+/** The Return in force: who sent it back and why, then each thing it asks, in their words. */
+function returnedTo(view: ParticipantView) {
+  const r = view.returned;
+  if (!r || (!r.reason && !r.asks.length)) return "";
+  return html`<section class="flex flex-col gap-2">${r.lead ? html`<p class="text-pretty">${r.lead}</p>` : ""}
+${r.reason ? html`<p class="text-pretty wrap-anywhere whitespace-pre-line">${r.reason}</p>` : ""}
+${r.asks.length ? html`<ul class="list-disc space-y-1 pl-5">${r.asks.map((a) => html`<li class="wrap-anywhere">${a.text}</li>`)}</ul>` : ""}</section>`;
+}
+
+/** A file toward the Requirement: its name, a link when it is theirs, then its type and size, when, and who added it. */
+const fileItem = (secret: string, e: ParticipantView["evidence"][number]) =>
+  html`<li class="flex flex-col gap-0.5 wrap-anywhere">${
+    e.downloadable
+      ? html`<a href="${base(secret)}/evidence/${e.id}" class="flex min-h-11 w-fit items-center rounded-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">${e.label}</a>`
+      : html`<span>${e.label}</span>`
+  }<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground">${[e.file, e.version, e.when, e.added].flatMap((x) => (x ? [html`<span>${x}</span>`] : []))}</p></li>`;
+
+/**
+ * What is asked for, as a checklist of the document types, each ticked on the next render once a
+ * current file of it is here, with the files under it; the server ticks it, so the page needs no
+ * script.
+ */
+function neededList(secret: string, view: ParticipantView) {
+  if (!view.needed.length) return "";
+  const files = (slug: string | null) => view.evidence.filter((e) => e.typeSlug === slug);
+  return html`<section class="flex flex-col gap-3"><h2 class="text-lg font-semibold tracking-tight">Asked for</h2>
+<ul class="flex flex-col gap-4">${view.needed.map(
+    (t) =>
+      html`<li class="flex gap-3">${raw(t.missing ? ui.iconUnchecked : ui.iconChecked)}<div class="flex min-w-0 flex-1 flex-col gap-1"><p class="font-medium">${t.name}<span class="sr-only">${t.missing ? ", still needed" : ", added"}</span></p>${
+        files(t.slug).length
+          ? html`<ul class="flex flex-col gap-1">${files(t.slug).map((e) => fileItem(secret, e))}</ul>`
+          : ""
+      }</div></li>`,
+  )}</ul></section>`;
+}
+
+/**
+ * The form to add a file, without a name: the type is asked only when more than one is still
+ * missing, or none is and several are asked for, chosen only when a Return asks for it again, else
+ * it is the one there is, sent as it is. Once nothing is missing it is folded under the checklist,
+ * open again to say why a file was not added, which shows at the file.
+ */
+function participantUpload(secret: string, view: ParticipantView, typed: Typed) {
+  const { upload } = view;
+  const problem = typed.uploadRefusal;
+  if (!upload.allowed || !upload.accepts.length)
+    return problem ? refusal("Not added", problem) : "";
+  const missing = upload.accepts.filter((t) => t.missing);
+  const choices = missing.length ? missing : upload.accepts;
+  const [first] = choices;
+  const form = html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
+<div class="${ui.cardContent} flex flex-col gap-5 text-base">
+${
+  choices.length > 1
+    ? html`<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
+<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug" required data-size="touch" class="${ui.select}">${upload.chosen ? "" : html`<option value="" selected disabled>Choose one</option>`}${choices.map(
+        (t) =>
+          html`<option value="${t.slug}"${t.slug === upload.chosen ? html` selected` : ""}>${t.name}</option>`,
+      )}</select>${raw(ui.selectIcon)}</div></div>`
+    : html`<input type="hidden" name="document_type_slug" value="${first?.slug ?? ""}">`
+}
+<div class="flex flex-col gap-2"><label for="upload-file" class="${ui.label}">${choices.length > 1 ? "File" : (first?.name ?? "File")}, up to ${fileSizeText(upload.maxBytes)}</label>
+${fieldProblem("upload-error", problem)}
+<input id="upload-file" type="file" name="file" required${describedBy("upload-error", problem)} data-size="touch" class="${ui.input}"></div>
+<button type="submit" class="${ui.buttonOutline}">Add file</button>
+</div>
+</form>`;
+  if (missing.length) return form;
+  return html`<details${problem ? html` open` : ""}><summary class="flex min-h-11 w-fit cursor-pointer items-center rounded-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Add or replace a file</summary>
+<div class="mt-3">${form}</div></details>`;
+}
+
+/**
+ * The decision as the participant sees it: once nothing is missing the line that says so, then
+ * the satisfying Outcome's button, then their optional note, which posts with it, and any other
+ * Outcome; a refusal of the note shows at it, any other above the form.
+ */
+function participantDecision(secret: string, view: ParticipantView, typed: Typed) {
+  if (!view.outcomes.length) return "";
+  const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
+  const other = typed.refusal && !missing ? refusal("Not recorded", typed.refusal.message) : "";
+  const button = (o: ParticipantView["outcomes"][number]) =>
+    html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : ui.buttonOutline}">${o.name}</button>`;
+  return html`${other}<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
+<button type="submit" formmethod="dialog" hidden></button>
+${view.evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
+${view.ready ? html`<p class="text-pretty">${view.ready}</p>` : ""}
+${view.outcomes.filter((o) => o.effect === "satisfies").map(button)}
+<div class="mt-3 flex flex-col gap-2"><label for="reason" class="${ui.label}">Note</label>
+<p id="reason-help" class="text-sm text-muted-foreground">${view.noteHelp}</p>
+${fieldProblem("reason-error", missing)}
+<textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>
+${view.outcomes.filter((o) => o.effect !== "satisfies").map(button)}
+</form>`;
+}
+
+/**
+ * An External Participant's page (2; docs/api-surface.md, Emailed pages; `ParticipantView`): who
+ * it is for with the way out, the ask as its heading over the Case, a Return's reason and asks, the
+ * hint and deadline, what is still needed with their files, the upload form, the decision with its
+ * note, and who added them with the link's life. Nothing else, and no Member's name but the
+ * inviter's and the returner's, whoever is signed in on this browser.
+ */
+export function participantPage(
+  c: Context,
+  status: PageStatus,
+  secret: string,
+  view: ParticipantView,
+  typed: Typed = {},
+) {
+  const r = view.requirement;
+  return page(
+    c,
+    status,
+    r.name,
+    html`${header(view.organization.name, view.recipient.name, true)}
+${headed(view.ask, view.caseLine)}
+${returnedTo(view)}
+${r.hint ? html`<p class="text-pretty">${r.hint}</p>` : ""}
+${r.due ? html`<p class="flex flex-wrap items-center gap-2">${r.due}${r.overdue ? html`<span class="${ui.badgeWarning}">Overdue</span>` : ""}</p>` : ""}
+${neededList(secret, view)}
+<div id="upload" class="flex flex-col gap-6">${typed.done === "file" ? alert("success", "File added") : ""}${participantUpload(secret, view, typed)}
+${participantDecision(secret, view, typed)}</div>
+${footer([view.addedYou, view.link.life])}`,
+  );
+}
+
+/**
+ * The page after a participant acts: "Sent", or "Acknowledged" for an acknowledgement, the files
+ * it sent, and what happens next.
+ */
+export function participantDonePage(c: Context, view: ParticipantView) {
+  const title = view.requirement.kind === "acknowledgement" ? "Acknowledged" : "Sent";
+  return page(
+    c,
+    200,
+    title,
+    html`${header(view.organization.name, view.recipient.name, true)}
+${headed(title, view.caseLine)}
+${view.evidence.length ? html`<ul class="flex flex-col gap-1">${view.evidence.map((e) => html`<li class="wrap-anywhere">${e.label}</li>`)}</ul>` : ""}
+<p class="text-pretty">${view.next}</p>
 ${footer(["Thank you. You can close this page."])}`,
   );
 }

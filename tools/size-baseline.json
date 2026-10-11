@@ -16,36 +16,36 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3551,
-      "reason": "EP1: the participant's link resolved under the System session, the profile's external_participant_links, and the email adapter's sender name and Reply-To, 3551 lines (+116 on main's 3435, of which about 90 were on main unrecorded)"
+      "lines": 3668,
+      "reason": "EP2: the participant's page with the upload folded once nothing is missing, its done page, and the checklist's two icons, 3668 lines (+117)"
     },
     "@ofrecord/db": {
-      "lines": 2786,
-      "reason": "EP1: external_participants and the participant's session rule, 2786 lines (+31)"
+      "lines": 2787,
+      "reason": "EP2: case_history's index by actor and time, which reads a participant's last act, 2787 lines (+1)"
     },
     "@ofrecord/engine": {
-      "lines": 7011,
-      "reason": "EP1: the partyAttribute policy's findings and the participant's sentences, 7011 lines (+198)"
+      "lines": 7046,
+      "reason": "EP2: the participant page's sentences and noOneInvited; commandAuthority moved beside the actions list that calls it, 7046 lines (+35)"
     },
     "@ofrecord/ports": {
       "lines": 469,
       "reason": "EP1: the email port's optional sender name and reply address, 469 lines (+2)"
     },
     "@ofrecord/schemas": {
-      "lines": 6588,
-      "reason": "EP1: the partyAttribute policy, the two participant operations, people on a Party's record, 6588 lines (+88)"
+      "lines": 6590,
+      "reason": "EP2: ParticipantRow's last acted and disabled by, and the evaluation's noOneInvited, 6590 lines (+2)"
     },
     "@ofrecord/service": {
-      "lines": 22859,
-      "reason": "EP1: External Participants' identity, eligibility, hosted execution, the allowlisted view, notices, and names, 22859 lines (+756)"
+      "lines": 22966,
+      "reason": "EP2: participantView's ask, checklist with the types a Return asks for again, ready line, and footer; the People row's columns; the case list's short name, 22966 lines (+107)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27527,
-      "reason": "EP1: the editor names the people invited for a Party attribute, 27527 lines (+152, of which about 134 were on main unrecorded)"
+      "lines": 27838,
+      "reason": "EP2: record-people.tsx 262, requirement-detail 32 (the no-one-invited link), the record route and page 9, section 6 (its anchor), inline-confirm 2; stories are not counted, 27838 lines (+311)"
     },
     "tools": {
       "lines": 1085,

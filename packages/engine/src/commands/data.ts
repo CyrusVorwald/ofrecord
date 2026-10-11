@@ -1,6 +1,6 @@
 import type { Refusal } from "@ofrecord/schemas";
 import { sameInstant } from "../dates.ts";
-import { addEvidenceRefusal } from "../evaluate/actions.ts";
+import { addEvidenceRefusal, commandAuthority } from "../evaluate/actions.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { actorName } from "../evaluate/names.ts";
 import { analyze } from "../evaluate/requirements.ts";
@@ -8,7 +8,6 @@ import { refusals, statusPhrase } from "../refusals.ts";
 import type { EvidenceItem } from "../state.ts";
 import {
   type Context,
-  commandAuthority,
   type Handler,
   type Input,
   isRefusal,

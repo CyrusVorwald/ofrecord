@@ -88,6 +88,11 @@ export const RequirementEvaluation = z
     vetoedBy: DecisionRef.optional(),
     /** Who took it from its pool, while it is still to be worked (2). */
     claimedBy: z.string().optional(),
+    /**
+     * While it asks a Party with no one invited (2): the Party's Record and the sentence its
+     * explanation says it in, which the case page links to the Party's people.
+     */
+    noOneInvited: z.object({ partyRecordId: z.string(), sentence: z.string() }).optional(),
     changedBy: z
       .object({
         kind: z.enum(["added", "removed"]),

@@ -71,12 +71,20 @@ async function icon(name: string, classes?: string): Promise<string> {
   return `<svg${attributes(own)} aria-hidden="true">${children.join("")}</svg>`;
 }
 
-/** The icons the pages draw: an alert's, by its variant, and the native select's arrow. */
+/** A checklist line's mark, ticked or not. */
+const checkClasses = {
+  checked: "mt-0.5 size-5 shrink-0 text-success",
+  unchecked: "mt-0.5 size-5 shrink-0 text-muted-foreground",
+};
+
+/** The icons the pages draw: an alert's, by its variant, a checklist's two, and the native select's arrow. */
 async function icons(): Promise<Record<string, string>> {
   return {
     iconAlert: await icon("circle-alert"),
     iconSuccess: await icon("circle-check"),
     iconInfo: await icon("info"),
+    iconChecked: await icon("circle-check", checkClasses.checked),
+    iconUnchecked: await icon("circle", checkClasses.unchecked),
     selectIcon: await icon("chevron-down", nativeSelectIconClasses),
   };
 }
@@ -103,7 +111,7 @@ export async function stylesheet(): Promise<string> {
   });
   const candidates = [
     ...new Scanner({ sources: compiler.sources }).scan(),
-    ...[...Object.values(recipes), nativeSelectIconClasses].flatMap((classes) =>
+    ...[...Object.values(recipes), nativeSelectIconClasses, checkClasses].flatMap((classes) =>
       (typeof classes === "string" ? classes : Object.values(classes).join(" ")).split(" "),
     ),
   ];

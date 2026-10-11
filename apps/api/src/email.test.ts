@@ -6,6 +6,7 @@ import {
   type Person,
   partyFixture,
   purchaseWithChecks,
+  REPORTS,
   sql,
   yesNoCheck,
 } from "@ofrecord/service/testing";
@@ -1074,31 +1075,108 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
 });
 
 /**
- * An External Participant's emailed page (2; docs/api-surface.md, Emailed pages), which EP2 serves:
- * until then their open link answers 404 to the page and to every post, and a used link's page
- * shows the Case and their Decision alone.
+ * An External Participant's emailed page (2; docs/api-surface.md, Emailed pages): their own page,
+ * whoever is signed in on this browser; a file added without a name ticks its type; the decision
+ * records under the System's session as them and answers "Sent"; a comment is refused; only their
+ * own file downloads; and the used link names the Case and their Decision alone.
  */
 describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => {
   let t: TestApp;
   let f: PartyFixture;
   let secret: string;
+  let caseId: string;
+  const upload = (type: string | undefined, text: string) => {
+    const body = new FormData();
+    body.set("file", new File([text], `${text}.txt`, { type: "text/plain" }));
+    if (type) body.set("document_type_slug", type);
+    return t.app.request(`/email/${secret}/evidence`, {
+      method: "POST",
+      headers: { origin: new URL(t.profile.publicUrl).origin },
+      body,
+    });
+  };
+  const page = async (cookie?: string) =>
+    (await t.app.request(`/email/${secret}`, cookie ? { headers: { cookie } } : {})).text();
+
   beforeAll(async () => {
     t = await testApp({ harnessClock: true });
     f = await partyFixture(t.harness);
     await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
-    await f.start(f.ferncliff);
+    caseId = (await f.start(f.ferncliff)).id;
     ({ secret } = await f.linkTo("dana@ferncliff.example"));
   });
   afterAll(async () => {
     await t?.close();
   });
 
-  it("is not found until EP2, to the page and to every post", async () => {
-    expect((await t.app.request(`/email/${secret}`)).status).toBe(404);
-    for (const post of ["decide", "comment", "evidence"]) {
-      expect((await t.postForm(`/email/${secret}/${post}`, [["outcome", "Submit"]])).status).toBe(
-        404,
-      );
+  it("shows her own page, naming no member signed in on the browser but her inviter", async () => {
+    for (const shown of [await page(), await page(await t.cookieFor("reviewer"))]) {
+      expect(shown).toContain("For Dana Reyes · Not you? Close this page.");
+      expect(shown).toContain("asks Ferncliff Housing Alliance for Quarter 2 reports.</h1>");
+      expect(shown).not.toMatch(/Rowan Reviewer|Riley Requester|signed in|Comment|Evidence|>Name</);
+      expect(shown.match(/, still needed</g)).toHaveLength(2);
     }
+  });
+
+  it("ticks a type once its file is added, and records her submission as sent", async () => {
+    const first = await upload("financial-report", "financial");
+    expect(first.status).toBe(303);
+    const after = await page();
+    expect(after.match(/, still needed</g)).toHaveLength(1);
+    // One type is missing, so the form sends it without asking.
+    expect(after).toContain('name="document_type_slug" value="performance-report"');
+    expect((await upload("performance-report", "performance")).status).toBe(303);
+    const ready = await page();
+    expect(ready).toContain("Everything asked for is here. Submit sends it to");
+    // A Member's file is not hers to download.
+    const evidence = [...ready.matchAll(/href="\/email\/[^/]+\/evidence\/([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(evidence).toHaveLength(2);
+    expect((await t.postForm(`/email/${secret}/comment`, [["body", "Hello."]])).status).toBe(403);
+    const fields = [
+      ...ready.matchAll(/<input type="hidden" name="evidence_id" value="([^"]+)">/g),
+    ].map((m): [string, string] => ["evidence_id", m[1] ?? ""]);
+    const sent = await t.postForm(`/email/${secret}/decide`, [
+      ...fields,
+      ["rationale", "Both reports are attached."],
+      ["outcome", "Submit"],
+    ]);
+    expect(sent.status).toBe(200);
+    const done = await sent.text();
+    expect(done).toContain("<title>Sent</title>");
+    expect(done).not.toMatch(/You chose Submit on /);
+    expect(done).toContain("looks at it next. If it needs more, you will get a new email.");
+    expect(done).toContain("financial.txt");
+    const [decided] = await query<{ channel: string; rationale: string }>(
+      t,
+      sql`SELECT channel, rationale FROM decisions WHERE case_id = ${caseId} ORDER BY id DESC LIMIT 1`,
+    );
+    expect(decided).toEqual({ channel: "email", rationale: "Both reports are attached." });
+    expect((await t.app.request(`/email/${secret}`)).status).toBe(410);
+    expect((await t.postForm(`/email/${secret}/decide`, [["outcome", "Submit"]])).status).toBe(409);
+  });
+
+  it("does not serve a file toward another requirement or a member's", async () => {
+    const minutes = await t.harness.seedDocument({
+      name: "Board minutes",
+      typeSlug: "performance-report",
+      projectId: f.projectId,
+      by: "admin",
+    });
+    const c = await f.start(f.ferncliff);
+    const added = await t.harness.run<{ evidence: { id: string }[] }>("add-evidence", "admin", {
+      project_id: f.projectId,
+      case_id: c.id,
+      kind: "document",
+      document_version_id: minutes.versionIds[0],
+      requirement_id: REPORTS,
+    });
+    ({ secret } = await f.linkTo("dana@ferncliff.example"));
+    const shown = await page();
+    expect(shown).toContain("Board minutes-1.txt");
+    expect(shown).toContain("Added by ");
+    const id = added.evidence.at(-1)?.id;
+    expect((await t.app.request(`/email/${secret}/evidence/${id}`)).status).toBe(404);
   });
 });

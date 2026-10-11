@@ -2,13 +2,20 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Clock } from "@ofrecord/ports";
 import type { CheckRunView } from "@ofrecord/schemas";
-import type { LandingView } from "@ofrecord/service";
+import type { LandingView, ParticipantView } from "@ofrecord/service";
 import { escapeHtml } from "@ofrecord/service/testing";
 import { arbitraryValues, coloursOutsideTheme } from "@ofrecord/ui/testing/colours";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { type AuthDeps, bindAuth } from "./auth.ts";
-import { decidedPage, landingPage, rejectionPage, signInPage } from "./email-pages.ts";
+import {
+  decidedPage,
+  landingPage,
+  participantDonePage,
+  participantPage,
+  rejectionPage,
+  signInPage,
+} from "./email-pages.ts";
 import { pageCss } from "./page-style.ts";
 import { notice, pageHeaders } from "./pages.ts";
 
@@ -323,6 +330,140 @@ app.get("/decided", (c) =>
     facts: view.case.facts,
   }),
 );
+const org = "Kettle Basin Community Action Agency";
+const participant: ParticipantView = {
+  link: { id: "l2", life: "This link works once, until 27 October 2026." },
+  recipient: { actorId: "dana", name: "Dana Reyes", email: "dana@ferncliff.example" },
+  organization: { name: org, slug: "kettle" },
+  case: {
+    id: "c4",
+    title: "Ferncliff Housing Alliance",
+    processName: "Subaward monitoring",
+    number: 4,
+  },
+  caseLine: "Subaward monitoring, Case 4",
+  ask: `${org} asks Ferncliff Housing Alliance for Quarter 2 reports.`,
+  requirement: {
+    id: "q2",
+    name: "Quarter 2 reports",
+    kind: "submission",
+    hint: "Add the quarter's financial report and performance report, then submit.",
+    due: "Due on 30 October 2026.",
+    overdue: false,
+    status: "open",
+    missing: ["The financial report is missing.", "The performance report is missing."],
+  },
+  returned: null,
+  needed: [
+    { slug: "financial-report", name: "Financial report", missing: true },
+    { slug: "performance-report", name: "Performance report", missing: true },
+  ],
+  evidence: [],
+  next: `${org} looks at it next. If it needs more, you will get a new email.`,
+  addedYou: `Avery Admin at ${org} added you for Ferncliff Housing Alliance.`,
+  decisions: [],
+  outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
+  noteHelp: `Anything ${org} should know.`,
+  upload: {
+    allowed: true,
+    accepts: [
+      { slug: "financial-report", name: "Financial report", missing: true, replaces: null },
+      { slug: "performance-report", name: "Performance report", missing: true, replaces: null },
+    ],
+    maxBytes: 10 * 1024 * 1024,
+  },
+};
+const files: ParticipantView["evidence"] = [
+  {
+    id: "e1",
+    label: "Q2 financial report",
+    typeSlug: "financial-report",
+    when: "12 September 2026",
+    file: "PDF, 240 KB",
+    downloadable: true,
+  },
+  {
+    id: "e2",
+    label: "performance.pdf",
+    typeSlug: "performance-report",
+    when: "11 September 2026",
+    file: "PDF, 120 KB",
+    added: `Added by ${org}.`,
+    downloadable: false,
+  },
+];
+const ready: ParticipantView = {
+  ...participant,
+  needed: participant.needed.map((t) => ({ ...t, missing: false })),
+  upload: {
+    ...participant.upload,
+    accepts: participant.upload.accepts.map((t) => ({ ...t, missing: false })),
+  },
+  requirement: { ...participant.requirement, missing: [] },
+  evidence: files,
+  ready: `Everything asked for is here. Submit sends it to ${org}.`,
+};
+const oneMissing: ParticipantView = {
+  ...participant,
+  needed: [
+    participant.needed[0],
+    { ...participant.needed[1], missing: false },
+  ] as ParticipantView["needed"],
+  upload: {
+    ...participant.upload,
+    accepts: [
+      participant.upload.accepts[0],
+      { ...participant.upload.accepts[1], missing: false },
+    ] as ParticipantView["upload"]["accepts"],
+  },
+  evidence: [files[1]] as ParticipantView["evidence"],
+};
+const returned: ParticipantView = {
+  ...ready,
+  returned: {
+    by: "Rowan Reviewer",
+    reason: "The performance report covers July only.",
+    lead: "Rowan Reviewer sent this back and asked for 1 thing.",
+    asks: [{ id: "k1", text: "Send a performance report for the whole quarter", sentence: "x" }],
+  },
+};
+app.get("/participant", (c) => participantPage(c, 200, "s", participant));
+app.get("/participant/one-missing", (c) =>
+  participantPage(c, 200, "s", oneMissing, { done: "file" }),
+);
+app.get("/participant/ready", (c) => participantPage(c, 200, "s", ready));
+app.get("/participant/returned", (c) => participantPage(c, 200, "s", returned));
+app.get("/participant/refused", (c) =>
+  participantPage(c, 422, "s", participant, {
+    refusal: { code: "evidence-missing", message: "The financial report is missing." },
+    uploadRefusal: "Choose a file to add.",
+  }),
+);
+app.get("/participant/acknowledge", (c) =>
+  participantPage(c, 200, "s", {
+    ...participant,
+    ask: `${org} asks Ferncliff Housing Alliance to acknowledge Closeout notice.`,
+    requirement: { ...participant.requirement, kind: "acknowledgement", missing: [] },
+    needed: [],
+    upload: { ...participant.upload, accepts: [], allowed: false },
+    outcomes: [{ name: "Acknowledge", effect: "satisfies", rationaleRequired: false }],
+  }),
+);
+app.get("/participant/chosen", (c) =>
+  participantPage(c, 200, "s", {
+    ...participant,
+    upload: { ...participant.upload, chosen: "performance-report" },
+  }),
+);
+app.get("/participant/sent", (c) => participantDonePage(c, ready));
+app.get("/participant/acknowledged", (c) =>
+  participantDonePage(c, {
+    ...ready,
+    requirement: { ...ready.requirement, kind: "acknowledgement" },
+    evidence: [],
+    next: `${org} has your acknowledgement.`,
+  }),
+);
 // The failure page of a sign-in whose cookie is gone reads nothing but the clock.
 bindAuth(app, {
   publicUrl: "http://localhost:3000",
@@ -355,6 +496,15 @@ const paths = [
   "/landing/asks-refused",
   "/landing/asks-stray",
   "/decided",
+  "/participant",
+  "/participant/one-missing",
+  "/participant/ready",
+  "/participant/returned",
+  "/participant/refused",
+  "/participant/acknowledge",
+  "/participant/chosen",
+  "/participant/sent",
+  "/participant/acknowledged",
   "/auth/callback",
 ];
 const text = async (path: string) => (await app.request(path)).text();
@@ -702,5 +852,129 @@ describe("a link that does not open", () => {
     inOrder(expired, ['<p class="font-medium">Acme</p>', ">This link has expired</h1>"]);
     expect(expired).not.toContain("For ");
     expect(await text("/unknown")).not.toContain("<header");
+  });
+});
+
+/** The controls a page offers: its selects, inputs not hidden, textareas, buttons not hidden, and links. */
+const controls = (page: string) =>
+  [
+    ...page.matchAll(
+      /<(select|textarea|a) [^>]*>|<input (?![^>]*type="hidden")[^>]*>|<button (?![^>]*hidden)[^>]*>/g,
+    ),
+  ].map((m) => m[0]);
+
+describe("an External Participant's page", () => {
+  it("reads from who it is for, with the way out, to the ask, the case, the hint, what is needed, the upload, the decision, and who added them", async () => {
+    const page = await text("/participant");
+    inOrder(page, [
+      org,
+      "For Dana Reyes · Not you? Close this page.",
+      `<h1 class="text-2xl leading-tight font-semibold tracking-tight text-balance">${escapeHtml(participant.ask)}</h1>`,
+      "Subaward monitoring, Case 4",
+      escapeHtml("Add the quarter's financial report and performance report, then submit."),
+      "Due on 30 October 2026.",
+      "Asked for",
+      "Financial report",
+      "Performance report",
+      'action="/email/s/evidence"',
+      ">Add file</button>",
+      ">Submit</button>",
+      ">Note</label>",
+      `Anything ${org} should know.`,
+      "Avery Admin at",
+      "This link works once",
+    ]);
+    // Two types missing: the type, the file, Add file, Submit, and the note.
+    expect(controls(page)).toHaveLength(5);
+    expect(page).not.toMatch(/>Name<|Evidence|Comments|Reason|Everything asked for/);
+    expect(page.match(/, still needed</g)).toHaveLength(2);
+    // Two missing and none asked again: no type is chosen for her.
+    expect(page).toContain('required data-size="touch"');
+    expect(page).toContain('<option value="" selected disabled>Choose one</option>');
+    expect(await text("/participant/chosen")).toContain(
+      '<option value="performance-report" selected>',
+    );
+  });
+
+  it("asks no type while one is missing, ticks the type a file is here for, and lists its files", async () => {
+    const page = await text("/participant/one-missing");
+    expect(page).not.toContain("<select");
+    expect(page).toContain(
+      '<input type="hidden" name="document_type_slug" value="financial-report">',
+    );
+    expect(page).toContain(">Financial report, up to 10 MB</label>");
+    expect(controls(page)).toHaveLength(4);
+    inOrder(page, [
+      'Performance report<span class="sr-only">, added',
+      "performance.pdf",
+      `Added by ${org}.`,
+    ]);
+    expect(page).toContain("File added");
+  });
+
+  it("says everything is here above Submit once nothing is missing, the form folded, and links only their own files", async () => {
+    const page = await text("/participant/ready");
+    inOrder(page, [
+      "Q2 financial report",
+      "<details><summary",
+      ">Add or replace a file</summary>",
+      "</details>",
+      ready.ready as string,
+      ">Submit</button>",
+      ">Note</label>",
+    ]);
+    expect(page).toContain('href="/email/s/evidence/e1"');
+    expect(page).not.toContain('href="/email/s/evidence/e2"');
+    expect(page.match(/, added</g)).toHaveLength(2);
+  });
+
+  it("shows a return's reason and its asks under the ask", async () => {
+    inOrder(await text("/participant/returned"), [
+      "Subaward monitoring, Case 4",
+      "Rowan Reviewer sent this back and asked for 1 thing.",
+      "The performance report covers July only.",
+      "Send a performance report for the whole quarter",
+      "Asked for",
+    ]);
+  });
+
+  it("says why a file was not added at the file, and why nothing was recorded above the form", async () => {
+    const page = await text("/participant/refused");
+    expect(page).not.toContain("Not added");
+    inOrder(page, [
+      '<p id="upload-error" class="text-sm font-medium text-destructive">Choose a file to add.</p>',
+      '<input id="upload-file" type="file" name="file" required aria-describedby="upload-error" aria-invalid="true"',
+      "Not recorded",
+      "The financial report is missing.",
+      ">Submit</button>",
+    ]);
+  });
+
+  it("offers an acknowledgement's button and no upload", async () => {
+    const page = await text("/participant/acknowledge");
+    expect(page).toContain(">Acknowledge</button>");
+    expect(page).not.toMatch(/Asked for|Add file|type="file"/);
+  });
+
+  it("is titled Sent after a submission, with the files sent and what happens next", async () => {
+    const page = await text("/participant/sent");
+    inOrder(page, [
+      "<title>Sent</title>",
+      "For Dana Reyes · Not you? Close this page.",
+      ">Sent</h1>",
+      "Q2 financial report",
+      "performance.pdf",
+      escapeHtml(participant.next),
+      "Thank you. You can close this page.",
+    ]);
+    expect(page).not.toMatch(/Decision recorded|You chose|<form/);
+  });
+
+  it("is titled Acknowledged after an acknowledgement, which the organization has", async () => {
+    inOrder(await text("/participant/acknowledged"), [
+      "<title>Acknowledged</title>",
+      ">Acknowledged</h1>",
+      `${org} has your acknowledgement.`,
+    ]);
   });
 });

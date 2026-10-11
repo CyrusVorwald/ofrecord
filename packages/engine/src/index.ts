@@ -37,7 +37,6 @@ export {
   type StoredRun,
   trackRecordSentence,
 } from "./check-sentences.ts";
-export { commandAuthority } from "./commands/context.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { addCalendar, parseDay } from "./dates.ts";
@@ -45,7 +44,7 @@ export { isSatisfying, normalize } from "./definition.ts";
 export { definitionChanges } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
-export { checkOutcome, isPerson } from "./evaluate/actions.ts";
+export { checkOutcome, commandAuthority, isPerson } from "./evaluate/actions.ts";
 /** What a list of delegations says of each, and where it stands now (2). */
 export { delegationSentence, delegationStanding } from "./evaluate/delegations.ts";
 /**
@@ -80,6 +79,7 @@ export {
   inboxReason,
   noticeLead,
   participantNotice,
+  participantPage,
   slugLacked,
   yearNotStarted,
 } from "./notices.ts";

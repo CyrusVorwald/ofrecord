@@ -6,8 +6,6 @@ import type {
   Requirement,
 } from "@ofrecord/schemas";
 import type { DecidingCheck } from "../check-sentences.ts";
-import { type Permission, permissions } from "../evaluate/actions.ts";
-import { actorName } from "../evaluate/names.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
 import type {
@@ -122,42 +120,6 @@ export const stamp = (ctx: Context): { by: string; sequence: number; at: Date } 
   sequence: ctx.sequence,
   at: ctx.now,
 });
-
-/**
- * The permission each command rests on before anything about it is read, with the verb its refusal
- * completes "does not have permission to" with. A decision rests on who is asked, a reassignment
- * on managing assignments or being asked, a claim on being in the pool, and adding a Requirement
- * on `route` or the Requirement's `plannableBy`, so their handlers check those, a non-person first.
- */
-const commandPermissions: Partial<
-  Record<Command | "claim-assignment", readonly [Permission, string]>
-> = {
-  "add-evidence": [permissions.write, "add evidence"],
-  "set-fact": [permissions.write, "change this case"],
-  "remove-requirement": [permissions.route, "remove a requirement"],
-  "waive-requirement": [permissions.waive, "waive a requirement"],
-  "override-veto": [permissions.override, "override a veto"],
-  "reopen-requirement": [permissions.route, "reopen a requirement"],
-  "close-case": [permissions.route, "close this case"],
-  "reopen-case": [permissions.route, "reopen this case"],
-  "migrate-case": [permissions.route, "migrate this case"],
-};
-
-/**
- * The refusal when the Actor lacks the permission a command rests on, or null: `run` checks it
- * before the command's own check, and the service before it reads anything a command's body
- * names, so a caller without it learns nothing more (docs/case-model.md, Execution core).
- */
-export function commandAuthority(
-  ctx: Pick<Context, "actor" | "state">,
-  command: Command | "claim-assignment",
-): Refusal | null {
-  // An External Participant adds evidence by being asked, which `add-evidence`'s own check holds (2).
-  if (command === "add-evidence" && ctx.actor.kind === "external_participant") return null;
-  const [permission, verb] = commandPermissions[command] ?? [];
-  if (!permission || ctx.actor.permissions.includes(permission)) return null;
-  return refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), verb as string);
-}
 
 /** The Requirement on the Case, or the refusal that explains why it is not there. */
 export function requirementOf(

@@ -24,8 +24,14 @@ import { lockTx, uuidArray } from "./sql.ts";
 /** Where a deployment turns participant links off (docs/deployment-profiles.md). */
 const LINKS_OFF = "This deployment sends no links to people outside the organization.";
 
+/** A participant's row, their last act as far as the reader reads the Cases that hold it. */
 const participantColumns = sql`ep.actor_id, a.display_name, ep.email, ep.party_record_id,
-  ep.created_by_actor_id AS invited_by_actor_id, ep.created_at AS invited_at, a.disabled_at`;
+  ep.created_by_actor_id AS invited_by_actor_id, ep.created_at AS invited_at,
+  (SELECT max(h.created_at) FROM case_history h WHERE h.actor_id = ep.actor_id) AS last_acted_at,
+  a.disabled_at,
+  CASE WHEN a.disabled_at IS NOT NULL THEN (SELECT e.actor_id FROM audit_events e
+    WHERE e.kind = 'external_participant.disabled' AND e.subject_id = ep.actor_id
+    ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1) END AS disabled_by_actor_id`;
 
 /** The participants `where` names, as `ParticipantRow`, by when they were invited. */
 const participantRows = (tx: Tx, where: SQL) =>
@@ -101,6 +107,10 @@ async function recorded(
   ]);
 }
 
+/** An address another person holds: 409 with the problem at `email`, where it was typed. */
+const taken = (message: string) =>
+  new ServiceError("conflict", message, { issues: [{ path: ["email"], message }] });
+
 /** Refuses an address a Member holds, naming them, or one invited for another Party, naming it. */
 async function refuseTaken(ctx: OperationContext, email: string, recordId: string) {
   const member = await one<{ display_name: string }>(
@@ -108,9 +118,7 @@ async function refuseTaken(ctx: OperationContext, email: string, recordId: strin
     sql`SELECT a.display_name FROM members m JOIN actors a ON a.id = m.actor_id
          WHERE lower(m.email) = ${email} AND m.status <> 'removed'`,
   );
-  if (member) {
-    throw new ServiceError("conflict", `That address belongs to ${member.display_name}, a member.`);
-  }
+  if (member) throw taken(`That address belongs to ${member.display_name}, a member.`);
   return refuseInvited(ctx.tx, email, recordId);
 }
 
@@ -125,10 +133,7 @@ export async function refuseInvited(tx: Tx, email: string, recordId?: string) {
   );
   if (!invited || invited.party_record_id === recordId) return invited;
   const party = (await participantParties(tx, [invited.actor_id])).get(invited.actor_id);
-  throw new ServiceError(
-    "conflict",
-    `That address is invited for ${party?.name ?? "another party"}.`,
-  );
+  throw taken(`That address is invited for ${party?.name ?? "another party"}.`);
 }
 
 const inviteExternalParticipant = implement(contracts.inviteExternalParticipant, {
@@ -179,7 +184,11 @@ const disableExternalParticipant = implement(contracts.disableExternalParticipan
     await ctx.tx.execute(
       sql`UPDATE actors SET disabled_at = ${ctx.now} WHERE id = ${input.actor_id}`,
     );
-    const row = { ...found, disabled_at: ctx.now.toISOString() };
+    const row = {
+      ...found,
+      disabled_at: ctx.now.toISOString(),
+      disabled_by_actor_id: ctx.actor.id,
+    };
     // Read as the System, which reads every link, so none outlives the person.
     const revoked = await asSystem(ctx.tx, ctx.session, (tx) =>
       rows<{ id: string }>(

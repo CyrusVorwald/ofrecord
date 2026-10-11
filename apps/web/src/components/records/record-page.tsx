@@ -12,16 +12,11 @@ import { textLink } from "@/components/tab-link";
 import { inGroup, useActions } from "@/lib/actions";
 import { useFocusOn } from "@/lib/focus";
 import { formatInstant } from "@/lib/format";
-import {
-  type DataObject,
-  type Project,
-  type RecordRow,
-  recordName,
-  recordOptions,
-} from "@/lib/tables";
+import { type DataObject, type Project, recordName, recordOptions } from "@/lib/tables";
 import { RecordCases } from "./record-cases";
 import { RecordForm, useRecordFields } from "./record-form";
 import { RECORD_HEADING } from "./record-list";
+import { RecordPeople } from "./record-people";
 import { ValueHistory } from "./value-history";
 
 const EDIT = "edit-record";
@@ -31,14 +26,18 @@ export function RecordPage({
   object,
   recordId,
   asOf,
+  invite = false,
 }: {
   project: Project;
   object: DataObject;
   recordId: string;
   asOf: string | undefined;
+  /** Whether a Party's invite form opens with the page (`?invite`). */
+  invite?: boolean;
 }) {
   // Found by the loader, which answers not found for a record the reader cannot see.
-  const record = useSuspenseQuery(recordOptions(recordId, asOf)).data.items[0] as RecordRow;
+  const { items } = useSuspenseQuery(recordOptions(recordId, asOf)).data;
+  const record = items[0] as (typeof items)[number];
   const fields = useRecordFields(object.id);
   const editable = useMayChange(project, object, "update-record") && !asOf;
   const [editing, setEditing] = useState(false);
@@ -107,6 +106,10 @@ export function RecordPage({
               />
             )}
           </Section>
+          {/* The server lists people for a Party's record alone, and for none read as of an instant. */}
+          {record.people && (
+            <RecordPeople recordId={record.id} people={record.people} inviting={invite} />
+          )}
           <Section title="History">
             <ValueHistory recordId={record.id} asOf={asOf} />
           </Section>

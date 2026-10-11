@@ -6,7 +6,7 @@ import type {
 } from "@ofrecord/schemas";
 import { milestoneNode, needsRationale } from "../definition.ts";
 import type { Actor, CaseState, Decision } from "../state.ts";
-import { isActive, isWorkable } from "../status.ts";
+import { isActive, isPending, isWorkable } from "../status.ts";
 import { actionsFor } from "./actions.ts";
 import { satisfyingDecisions } from "./decisions.ts";
 import {
@@ -28,6 +28,7 @@ import {
   whyRequired,
   whyYouMayAct,
 } from "./explain.ts";
+import { noOneInvitedSentence, partyRecordOf } from "./names.ts";
 import { analyze, type CaseAnalysis, type RequirementAnalysis } from "./requirements.ts";
 
 /**
@@ -99,6 +100,9 @@ export function render(
     const changedBy = a.removedBy ?? (a.origin === "added" ? a.addedBy : undefined);
     const waiting = active && isWorkable(a.status) ? waitingOn(a) : [];
     const claimedBy = claimantOf(a, analysis);
+    // The sentence its explanation says while no one is asked, which the case page links (2).
+    const uninvited =
+      active && isPending(a.status) && waiting.length === 0 ? partyRecordOf(a, state) : undefined;
     const acts = actions.filter(
       (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
     );
@@ -140,6 +144,14 @@ export function render(
       }),
       ...(a.decisions.veto ? { vetoedBy: decisionRef(a.decisions.veto) } : {}),
       ...(claimedBy ? { claimedBy } : {}),
+      ...(uninvited
+        ? {
+            noOneInvited: {
+              partyRecordId: uninvited.recordId,
+              sentence: noOneInvitedSentence(uninvited.name),
+            },
+          }
+        : {}),
       ...(a.waiver
         ? {
             waivedBy: {

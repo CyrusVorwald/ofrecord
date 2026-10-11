@@ -4,11 +4,13 @@ import {
   decisionSentence,
   evaluate,
   explanationWithDue,
+  formatDate,
   formatDateTime,
   groupDigits,
   isPending,
   isSatisfying,
   joinNames,
+  participantPage,
   preview,
   requesterSummary,
   returnedLead,
@@ -18,6 +20,7 @@ import type {
   CommentRow,
   EvidenceKind,
   HeldCheck,
+  Requirement,
   RequirementEvaluation,
 } from "@ofrecord/schemas";
 import { mentionIds } from "@ofrecord/schemas/comment-markdown";
@@ -43,7 +46,7 @@ import { heldCheck, holds, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
-import { activeMembers, actorNames } from "../members.ts";
+import { activeMembers, actorNames, inviterOf, participantParties } from "../members.ts";
 import { systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
@@ -226,7 +229,7 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
 }
 
 /** Whom a link's page is to: the link's life, its recipient by their own name, and their Organization. */
-const addressed = (link: ResolvedLink, whyYouMayAct: string | null | undefined) => ({
+const addressed = (link: ResolvedLink, whyYouMayAct?: string | null) => ({
   link: { id: link.id, life: linkLife(link.expiresAt) },
   recipient: {
     actorId: link.actor.id,
@@ -257,9 +260,6 @@ export async function emailLanding(
   secret: string,
   signedInAs: string | undefined,
 ): Promise<LandingView> {
-  // A participant's page is `participantView`, never the Member's (2).
-  if (link.actor.kind === "external_participant")
-    throw new Error("A participant has no Member's page.");
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   return readAs(deps, link, "email-landing", async (ctx) => {
     const { tx, now } = ctx;
@@ -374,23 +374,28 @@ export async function emailLanding(
 
 /**
  * What an External Participant's page shows (2; docs/api-surface.md, Emailed pages), and nothing
- * else: the Organization; the Case by its Record's name where that name is their Party's, else its
- * Process, and its number; the Requirement with its hint, deadline, and what is still needed; a
- * Return's reason and its free-text asks; the current Evidence toward it, a Member's by its file's
- * name and the Organization, and their Decisions on it; the upload form and the decision. No fact,
- * comment, other Requirement, other Evidence, or Member's name but the returner's. EP2's page
- * renders it.
+ * else: the Organization; the ask as the page's heading; the Case by its Process and number; the
+ * Requirement's hint and deadline; a Return's reason and its free-text asks; the document types it
+ * asks for, each with whether one is still missing and the current files of it, a Member's credited
+ * to the Organization; their Decisions on it; the upload form and the decision; who added them. No
+ * fact, comment, other Requirement, other Evidence, or Member's name but the inviter's and the
+ * returner's.
  */
 export interface ParticipantView {
   link: { id: string; life: string };
   /** The recipient by their own name, without their Party. */
-  recipient: { actorId: string; name: string; email: string; whyYouMayAct?: string };
+  recipient: { actorId: string; name: string; email: string };
   organization: { name: string; slug: string };
   case: { id: string; title: string | null; processName: string; number: number };
+  /** "Subaward monitoring, Case 4" */
+  caseLine: string;
+  /** "Kettle Basin Community Action Agency asks Ferncliff Housing Alliance for Quarter 2 reports." */
+  ask: string;
   requirement: {
     id: string;
     name: string;
     kind: string;
+    /** The author's hint; none for a Condition, whose hint was written to its decider. */
     hint?: string;
     due?: string;
     overdue: boolean;
@@ -405,20 +410,33 @@ export interface ParticipantView {
     lead: string | null;
     asks: { id: string; text: string; sentence: string }[];
   } | null;
+  /** The document types asked for, in the order asked, each ticked once a current file of it is here. */
+  needed: { slug: string; name: string; missing: boolean }[];
   /** Their own by their Document's name; a Member's by its file's, with `added` naming the Organization. */
   evidence: {
     id: string;
     label: string;
+    typeSlug: string | null;
+    /** "12 September 2026" */
+    when: string;
     added?: string;
     version?: string;
     file?: string;
     downloadable: boolean;
   }[];
+  /** The line above the satisfying Outcome once every type asked for is here. */
+  ready?: string;
+  /** What happens once they have acted. */
+  next: string;
+  /** "Avery Admin at Kettle Basin Community Action Agency added you for Ferncliff Housing Alliance." */
+  addedYou: string;
   /** "You chose Submit on 12 September 2026.", each of their Decisions on it. */
   decisions: string[];
   outcomes: RequirementEvaluation["outcomes"];
-  reasonHelp: string;
-  upload: LandingView["upload"];
+  /** The help of their optional note, the decision's reason. */
+  noteHelp: string;
+  /** `chosen`: the type a Return asks for again, which the form picks. */
+  upload: LandingView["upload"] & { chosen?: string };
 }
 
 /** The asks a participant can answer: a document or their own words, never a fact or a Check. */
@@ -441,30 +459,44 @@ export async function participantView(
       evaluation.actions.some(
         (a) => a.command === command && a.requirementId === link.requirementId,
       );
+    const organization = link.organization.name;
+    const party = (await participantParties(tx, [link.actor.id])).get(link.actor.id);
+    const heading = await participantHeading(tx, loaded.row.id, link.actor.id);
+    const outcomes = may("decide") ? requirement.outcomes : [];
+    const { returned, reasked } = await returnedTo(tx, loaded, link, requirement.status);
     return {
-      ...addressed(link, requirement.whyYouMayAct),
-      case: { id: loaded.row.id, ...(await participantHeading(tx, loaded.row.id, link.actor.id)) },
-      requirement: {
-        id: requirement.id,
-        name: requirement.name,
-        kind: requirement.kind,
-        ...(spec?.description ? { hint: spec.description } : {}),
-        ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
-        overdue: requirement.overdue,
-        status: requirement.status,
-        missing: requirement.evidence.missing,
-      },
-      returned: await returnedTo(tx, loaded, link, requirement.status),
+      ...addressed(link),
+      case: { id: loaded.row.id, ...heading },
+      caseLine: `${heading.processName}, Case ${heading.number}`,
+      ...askedOf(
+        requirement,
+        spec,
+        outcomes,
+        organization,
+        party && !party.person ? party.name : null,
+        reasked,
+      ),
+      returned,
       evidence: await towardEvidence(tx, loaded, link),
+      next: participantPage.next(organization, requirement.kind === "acknowledgement"),
+      addedYou: participantPage.addedYou(
+        (await inviterOf(tx, link.actor.id))?.display_name ?? null,
+        organization,
+        party?.name ?? null,
+      ),
       decisions: loaded.state.decisions
         .filter((d) => d.requirementId === link.requirementId && d.actorId === link.actor.id)
         .map((d) => decisionSentence({}, d, link.actor.id)),
-      outcomes: may("decide") ? requirement.outcomes : [],
-      reasonHelp: requirement.reasonHelp,
+      outcomes,
+      noteHelp: participantPage.noteHelp(organization),
       upload: {
         allowed: may("add-evidence"),
-        // Without the Document a file would become a Version of, which a Member may have named.
-        accepts: requirement.evidence.accepts.map((t) => ({ ...t, replaces: null })),
+        // Without the Document a file would become a Version of, which a Member may have named;
+        // a type a Return asks for again first, and chosen.
+        accepts: requirement.evidence.accepts
+          .map((t) => ({ ...t, missing: t.missing || reasked.includes(t.slug), replaces: null }))
+          .sort((a, b) => Number(reasked.includes(b.slug)) - Number(reasked.includes(a.slug))),
+        ...(reasked[0] ? { chosen: reasked[0] } : {}),
         maxBytes: EMAIL_UPLOAD_MAX_BYTES,
       },
     };
@@ -472,9 +504,55 @@ export async function participantView(
 }
 
 /**
+ * What the participant's page says is asked: the ask, by what is asked; the Requirement, a
+ * Condition's without its hint, written to its decider; the types asked for in the order asked, so
+ * one ticked keeps its place, a type a Return asks for again still missing; and, once none is
+ * missing, the line above the satisfying Outcome.
+ */
+function askedOf(
+  requirement: RequirementEvaluation,
+  spec: Requirement | undefined,
+  outcomes: RequirementEvaluation["outcomes"],
+  organization: string,
+  party: string | null,
+  reasked: string[],
+): Pick<ParticipantView, "ask" | "requirement" | "needed" | "ready"> {
+  const condition = requirement.origin === "condition";
+  const kind = requirement.kind === "acknowledgement" ? "acknowledgement" : "submission";
+  const order = (spec?.requires?.documents ?? []).map((d) => d.type);
+  const needed = requirement.evidence.accepts
+    .map(({ slug, name, missing }) => ({ slug, name, missing: missing || reasked.includes(slug) }))
+    .sort((a, b) => order.indexOf(a.slug) - order.indexOf(b.slug));
+  const satisfying = outcomes.find((o) => o.effect === "satisfies");
+  return {
+    ask: participantPage.ask({
+      organization,
+      party,
+      requirement: requirement.name,
+      asked: condition ? "condition" : kind,
+    }),
+    requirement: {
+      id: requirement.id,
+      name: requirement.name,
+      kind: requirement.kind,
+      ...(spec?.description && !condition ? { hint: spec.description } : {}),
+      ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
+      overdue: requirement.overdue,
+      status: requirement.status,
+      missing: requirement.evidence.missing,
+    },
+    needed,
+    ...(needed.length && needed.every((t) => !t.missing) && satisfying
+      ? { ready: participantPage.ready(organization, satisfying.name) }
+      : {}),
+  };
+}
+
+/**
  * The current Evidence toward the link's Requirement, which the participant's Decision cites: their
  * own by its Document's name, a Member's by its file's name and the Organization, never the Member
- * (2). Read past the participant's own grants, which hold no read.
+ * (2), each with its type and the day it was added. Read past the participant's own grants, which
+ * hold no read.
  */
 async function towardEvidence(
   tx: Tx,
@@ -492,6 +570,8 @@ async function towardEvidence(
     return {
       id,
       label: (own ? e.document_name : e.original_name) ?? "File",
+      typeSlug: e.document_type_slug,
+      when: formatDate(new Date(e.created_at)),
       ...(own ? {} : { added: addedByOrganization(link.organization.name) }),
       ...(e.version_text ? { version: e.version_text } : {}),
       ...(e.file_text ? { file: e.file_text } : {}),
@@ -500,31 +580,43 @@ async function towardEvidence(
   });
 }
 
-/** The Return in force on the link's Requirement while it is to be worked, with its answerable asks. */
+/**
+ * The Return in force on the link's Requirement while it is to be worked, with its answerable asks,
+ * and the types its asks name that no file added since it answers.
+ */
 async function returnedTo(
   tx: Tx,
   loaded: LoadedCase,
   link: ResolvedLink,
   status: string,
-): Promise<ParticipantView["returned"]> {
+): Promise<{ returned: ParticipantView["returned"]; reasked: string[] }> {
   const { state } = loaded;
-  if (status !== "open" && status !== "blocked") return null;
+  const none = { returned: null, reasked: [] };
+  if (status !== "open" && status !== "blocked") return none;
   const change = state.changes.findLast(
     (c) => c.kind === "returned" && c.requirementId === link.requirementId,
   );
   const decision =
     change?.kind === "returned" ? state.decisions.find((d) => d.id === change.decisionId) : null;
-  if (!decision) return null;
+  if (!decision) return none;
   const by = state.names.actors[decision.deciderId] ?? "Someone";
   const shown = (await returnedAsks(tx, loaded, null, link.actor.id))[link.requirementId];
-  const asks = (shown?.decision_id === decision.id ? shown.asks : [])
-    .filter((a) => answerable(a.about))
-    .map((a) => ({ id: a.id, text: a.text, sentence: a.sentence }));
+  const asked = (shown?.decision_id === decision.id ? shown.asks : []).filter((a) =>
+    answerable(a.about),
+  );
+  const asks = asked.map((a) => ({ id: a.id, text: a.text, sentence: a.sentence }));
+  const newer = (slug: string) =>
+    state.evidence.some((e) => e.documentTypeSlug === slug && e.sequence > decision.sequence);
   return {
-    by,
-    reason: decision.rationale ?? null,
-    lead: asks.length ? returnedLead(by, asks.length) : null,
-    asks,
+    returned: {
+      by,
+      reason: decision.rationale ?? null,
+      lead: asks.length ? returnedLead(by, asks.length) : null,
+      asks,
+    },
+    reasked: asked.flatMap(({ about }) =>
+      "document" in about && !newer(about.document) ? [about.document] : [],
+    ),
   };
 }
 

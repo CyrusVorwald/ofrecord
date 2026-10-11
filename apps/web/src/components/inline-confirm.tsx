@@ -4,13 +4,14 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 
 /**
- * A destructive write confirmed in place: the registry's confirmation, the act, and Cancel, which
- * has focus, as does Escape; the server's refusal, then `errorAction`, shows under it, scrolled
- * into view while focus stays on the act.
+ * A write confirmed in place, destructive unless said otherwise: the confirmation, the act, and
+ * Cancel, which has focus, as does Escape; the server's refusal, then `errorAction`, shows under
+ * it, scrolled into view while focus stays on the act.
  */
 export function InlineConfirm({
   text,
   action,
+  destructive = true,
   pending = false,
   error,
   onConfirm,
@@ -21,6 +22,7 @@ export function InlineConfirm({
 }: {
   text: string;
   action: string;
+  destructive?: boolean;
   pending?: boolean;
   error?: Error | null;
   onConfirm: () => void;
@@ -50,7 +52,7 @@ export function InlineConfirm({
       <p>{text}</p>
       <div className="flex flex-wrap items-center gap-2">
         <CommandButton
-          variant="destructive"
+          variant={destructive ? "destructive" : "default"}
           size="sm"
           pending={pending}
           onClick={onConfirm}

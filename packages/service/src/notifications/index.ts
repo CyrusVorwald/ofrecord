@@ -16,6 +16,7 @@ import { defineJobKind } from "../jobs/define.ts";
 import {
   activeMembers,
   actorNames,
+  inviterOf,
   participantParties,
   type Recipient,
   recipientsIn,
@@ -766,13 +767,7 @@ async function sendToParticipant(
   if (!ctx.defaults.external_participant_links) return "external_off";
   if (!checked || !notice.assignment_id) return "not_eligible";
   const party = (await participantParties(ctx.tx, [recipient.actor_id])).get(recipient.actor_id);
-  const inviter = await one<{ display_name: string; email: string }>(
-    ctx.tx,
-    sql`SELECT a.display_name, m.email FROM external_participants ep
-          JOIN members m ON m.actor_id = ep.created_by_actor_id AND m.status = 'active'
-          JOIN actors a ON a.id = m.actor_id AND a.disabled_at IS NULL
-         WHERE ep.actor_id = ${recipient.actor_id}`,
-  );
+  const inviter = await inviterOf(ctx.tx, recipient.actor_id);
   // One notice to a participant at a time, so two sent at once never both introduce them.
   await lockTx(ctx.tx, "participant-notice", recipient.actor_id);
   const told = await one(

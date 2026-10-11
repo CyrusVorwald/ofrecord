@@ -12,12 +12,14 @@ import { Announcement } from "@/components/announcement";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { Section } from "@/components/section";
 import { Overdue, RequirementStatusBadge } from "@/components/status";
+import { textLink } from "@/components/tab-link";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import { type Act, type CaseSearch, submitting } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
+import { projectList } from "@/lib/tables";
 import { AddFile } from "./add-file";
 import { OwnershipLine } from "./claim-button";
 import { DecisionPanel } from "./decision-panel";
@@ -281,6 +283,41 @@ export function RequirementDetail({
   );
 }
 
+/**
+ * The requirement's explanation as the server says it; while it asks a Party with no one invited,
+ * the sentence that says so links to the Party's people with the invite form open (2).
+ */
+function Explanation({
+  detail,
+  requirement,
+}: {
+  detail: CaseDetail;
+  requirement: RequirementEvaluation;
+}) {
+  const text = requirement.explanation;
+  const uninvited = requirement.noOneInvited;
+  const projectSlug = useQuery(projectList).data?.items.find(
+    (p) => p.id === detail.case.project_id,
+  )?.slug;
+  const at = uninvited ? text.indexOf(uninvited.sentence) : -1;
+  if (!uninvited || at < 0 || !projectSlug) return <p className="text-pretty">{text}</p>;
+  return (
+    <p className="text-pretty">
+      {text.slice(0, at)}
+      <Link
+        to="/projects/$projectSlug/objects/$objectSlug/records/$recordId"
+        params={{ projectSlug, objectSlug: "party", recordId: uninvited.partyRecordId }}
+        search={{ invite: true }}
+        hash="people"
+        className={textLink}
+      >
+        {uninvited.sentence}
+      </Link>
+      {text.slice(at + uninvited.sentence.length)}
+    </p>
+  );
+}
+
 /** Where the requirement stands, why the reader may act, and its deadline, under its name. */
 function Where({
   detail,
@@ -293,7 +330,7 @@ function Where({
 }) {
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <p className="text-pretty">{requirement.explanation}</p>
+      <Explanation detail={detail} requirement={requirement} />
       <CheckedFor detail={detail} requirementId={requirement.id} />
       <CheckNote note={detail.requirement_check_notes[requirement.id]} />
       <ReturnedAsks detail={detail} requirementId={requirement.id} />

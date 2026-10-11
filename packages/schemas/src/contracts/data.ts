@@ -62,7 +62,8 @@ export const RecordRow = z
 
 /**
  * An External Participant invited for a Party's Record (2; docs/api-surface.md, Organization): who
- * invited them and when, and when they were disabled, null while they act by link.
+ * invited them and when; when they last acted on a case the reader reads; and when they were
+ * disabled and by whom, null while they act by link.
  */
 export const ParticipantRow = z
   .object({
@@ -72,7 +73,9 @@ export const ParticipantRow = z
     party_record_id: z.string(),
     invited_by_actor_id: z.string(),
     invited_at: z.string(),
+    last_acted_at: z.string().nullable(),
     disabled_at: z.string().nullable(),
+    disabled_by_actor_id: z.string().nullable(),
   })
   .meta({ id: "ParticipantRow" });
 

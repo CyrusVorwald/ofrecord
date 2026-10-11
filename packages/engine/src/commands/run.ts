@@ -13,6 +13,7 @@ import type {
 } from "@ofrecord/schemas";
 import { sameInstant } from "../dates.ts";
 import { difference } from "../difference.ts";
+import { commandAuthority } from "../evaluate/actions.ts";
 import { render } from "../evaluate/index.ts";
 import { analyze, type CaseAnalysis, type RequirementAnalysis } from "../evaluate/requirements.ts";
 import { reachedMilestones } from "../milestones.ts";
@@ -35,14 +36,7 @@ import type {
   PolicyVersion,
 } from "../state.ts";
 import { isActive, isWorkable } from "../status.ts";
-import {
-  type Applied,
-  type Command,
-  type CommandInput,
-  type Context,
-  commandAuthority,
-  type Handler,
-} from "./context.ts";
+import type { Applied, Command, CommandInput, Context, Handler } from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
 import { decide, reconfirm } from "./decide.ts";
 import { closeCase, migrateCase, reopenCase } from "./lifecycle.ts";
