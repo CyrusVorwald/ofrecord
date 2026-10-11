@@ -1,4 +1,4 @@
-import { integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, updatedAt } from "./columns.ts";
 import { objects } from "./objects.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
@@ -57,5 +57,28 @@ export const processVersions = pgTable(
       c.ref(t.processId, (): Scoped => processes),
       c.unique(t.processId, t.versionNumber),
     ];
+  },
+);
+
+/**
+ * A Project's single audit watch (docs/public-records-plan.md, The setting and the watch): at most
+ * one per Project, naming the Audit year Process whose Records the System keeps from the FAC and
+ * whether it starts each subrecipient's next Audit year. Deleting the row turns the watch off.
+ */
+export const projectAuditWatches = pgTable(
+  "project_audit_watches",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    processId: uuid("process_id").notNull(),
+    startsCases: boolean("starts_cases").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("project_audit_watches", t);
+    return [...c.scoped(), c.ref(t.processId, (): Scoped => processes), c.unique(t.projectId)];
   },
 );

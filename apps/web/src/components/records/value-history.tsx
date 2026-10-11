@@ -13,6 +13,7 @@ const channels: Record<string, string> = {
   email: "By email",
   mcp: "Through an agent",
   import: "Imported",
+  fac: "From the FAC",
 };
 
 // On a phone the links lead the line, so the plain parts wrap below them evenly.

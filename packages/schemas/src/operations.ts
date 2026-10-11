@@ -117,6 +117,13 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation: "Change the check ceiling.",
   },
+  "update-project-audit-watch": {
+    method: "PATCH",
+    path: "/projects/{project_id}/audit-watch",
+    pathFields: ["project_id"],
+    permissions: ["project.manage"],
+    confirmation: "Change how this project watches single audits.",
+  },
   "list-objects": {
     method: "GET",
     path: "/objects",

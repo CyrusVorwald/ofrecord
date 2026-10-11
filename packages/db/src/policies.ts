@@ -101,6 +101,8 @@ const COMMENT_DELETER = `author_actor_id = ${ACTOR} OR ${permitted("project.mana
 const DELEGATOR = `(from_actor_id = ${ACTOR} OR ${permitted("project.assignments.manage")}) AND (${PROJECTS})`;
 /** Making one: the same two, but a manager never names themselves delegate. */
 const DELEGATION_MAKER = `(from_actor_id = ${ACTOR} OR (${permitted("project.assignments.manage")} AND to_actor_id <> ${ACTOR})) AND (${PROJECTS})`;
+/** Whoever manages the row's Project, in a visible Project. */
+const PROJECT_MANAGER = `${permitted("project.manage")} AND (${PROJECTS})`;
 /**
  * An event's subject read as its own row is read, for the kinds whose rows have a reader rule; its
  * writer reads it whatever its subject, so the outbox's insert can return its sequence, and so does
@@ -370,6 +372,15 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(DELEGATION_MAKER),
     update: both(DELEGATOR),
   },
+  /**
+   * A Project's single audit watch is read across its Project, the System's bound session included,
+   * and set, changed, and turned off by whoever manages the Project (2).
+   */
+  project_audit_watches: {
+    insert: write(PROJECT_MANAGER),
+    update: both(PROJECT_MANAGER),
+    delete: read(PROJECT_MANAGER),
+  },
   /** A response is read by its submitter, with the Evidence that cites it, and as a Case's intake. */
   form_responses: {
     select: read(
@@ -483,6 +494,7 @@ export const ownerScopes: Partial<
   document_versions: [["document_id", "documents", "document"]],
   renditions: [["document_version_id", "document_versions", "version"]],
   cases: [["process_id", "processes", "process"]],
+  project_audit_watches: [["process_id", "processes", "process"]],
   case_participants: [["case_id", "cases", "case"]],
   case_history: [["case_id", "cases", "case"]],
   case_requirements: [["case_id", "cases", "case"]],
