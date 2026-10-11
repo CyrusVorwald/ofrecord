@@ -24,7 +24,7 @@ Must keep: evaluation never reads a model; reviews, approvals, waivers, and over
 
 Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reopen-case`, Conditions, delegation, and the reads across Cases shipped in the [Core depth plan](core-depth-plan.md), complete on 2026-10-10. Offices, listed below, wait for a plan of their own.
 
-- External Participants: magic-link portal, server-rendered, themed per Organization; Shares to non-tenants.
+- External Participants: by emailed link first ([External Participants plan](external-participants-plan.md)), then the portal (a session by emailed one-time code, a list of open asks), server-rendered, themed per Organization; Shares to non-tenants.
 - Organization tree with ownership and monitoring edges, Shares, roll-ups; the monitoring isolation test.
 - Case mailboxes: inbound email only to system-owned addresses; never mailbox read scopes on user mailboxes.
 - Escalation on overdue Requirements: an additional Assignment to a named assignment policy after a delay; never a state change.
