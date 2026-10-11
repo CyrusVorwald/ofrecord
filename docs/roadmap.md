@@ -33,7 +33,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Across Cases: a Party's Cases in one view, a Case citing another Case's Decisions as Evidence, and an Audit package over several Cases.
 - Plans and entitlements: Free, Team, and Enterprise, under the rule in `DECISIONS.md` that a plan never gates the record and taking part is free; boundary installs read the offline entitlement file in [Deployment profiles](deployment-profiles.md).
 - Webhooks for every event type, signed, retried; the SSE stream.
-- Public REST with OpenAPI; first MCP release with safety tiers 1 to 4; API tokens intersected with the owner's live grants.
+- Public REST with OpenAPI; first MCP release with safety tiers 1 to 4; API tokens intersected with the owner's live grants. With it, the draft rules of ADR 0017: tier 2 split, Drafts and their page, the channel on every write, the permission rule layers and modes, outside text labelled in tool results.
 - Microsoft Graph document source adapter; Drive and Box by demand.
 - Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`; per Process, what the product saved, from the history: time from open to Decision, deadlines met, and time to export an Audit package.
 - Offices and office authority, delegation, vetoes and override, Conditions, rule tables, claim, `reopen-case`.
@@ -44,6 +44,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Automations: triggers (Requirement opened or overdue, Evidence added, fact changed, schedule, inbound email, webhook), conditions, actions (notify, assign, set fact, add Evidence, request Evidence, call webhook, start Case, decide a submission or acknowledgement only).
 - Agents: goal, bounded tools, Policies to cite, budget; output lands as Evidence at a review a human decides; never a review or approval Decision. Runs retained with the Case, prompts and outputs verbatim. Checks on what is submitted are not Agents and ship earlier, in the assisted submission slice.
 - Model: text completion joins the typed decisions the assisted submission slice ships; adapters run in the API process, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint. A gateway service is weighed when a second consumer arrives or a profile requires one egress point, and holds no task logic (ADR 0009).
+- The assistant (ADR 0017): helps a person with anything the API reaches, as that person, through the MCP tools; drafts what is sensitive; labels its text; unavailable without a text adapter.
 - Knowledge base: Policies and Organization documents indexed; `explain-requirement` and `ask-knowledge-base` answer only with citations.
 - Authoring: `draft-process`, `draft-form`, `draft-report`, `import-tracker` from XLSX or CSV with historic rows as closed Cases and `as_of` history, and open applications gathered offline as new Cases with `channel = import`; a conversational first run. All proposals until saved; saving verifies and records the source.
 - Compliance reporting: Report templates mapping Case data to fields with the Policy satisfied; a Filing is a Case in a Process so its approval is in history; Schedules; failed scheduled reports raise an Assignment. Filings are the only artifact that crosses a deployment.

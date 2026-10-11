@@ -91,7 +91,9 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | Term | Definition |
 |---|---|
 | **Automation** | A deterministic rule: Trigger, Conditions, Actions. Acts as an Actor. |
-| **Agent** | An AI Actor with a goal, a bounded tool set, Policies it must cite, and a budget. |
+| **Agent** | An AI Actor with a goal, a bounded tool set, Policies it must cite, and a budget. Reads only: its output lands as Evidence, and a person or an Automation writes (ADR 0017). |
+| **Assistant** | The AI helper in OfRecord that a Member asks for help (3). It acts as that Member through the same operations an MCP client calls, and is not an Actor: what it does is the Member's act on channel `assistant`. What is sensitive it drafts. Distinct from an Agent, which acts under its own identity ([ADR 0017](adr/0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md)). |
+| **Draft** | An act the assistant, an MCP client, or a REST OAuth client prepared for one person: an operation and its input, held until that person sends it from OfRecord or discards it. Nothing on the record changes until it is sent. It keeps the model's input apart from the person's edits, goes stale when its Case changes, and is never erased (2). Not a Form's or a Process's unsaved draft in an editor, and not what `draft-process` answers, which are kept in the browser or saved by their own operations. |
 | **Review gate** | A review or approval Requirement where Agent output lands as Evidence and a human decides. |
 | **Run** | One execution of an Automation or Agent on one Case. |
 | **Knowledge base** | Policies and Organization documents, indexed for cited answers. |
@@ -112,7 +114,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 | Term | Definition |
 |---|---|
-| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, a Check (A), or the FAC, for a Fact the System set from it (2). Recorded on every Decision. |
+| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, the assistant (3), a Check (A), the System's own (2), or the FAC, for a Fact the System set from it (2). Recorded on every Decision, and on every write that records its Actor. A sent Draft is recorded on the channel it was sent from, with the channel that drafted it. The product says "through the assistant" or the client's name. |
 | **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
 | **Magic link** | A URL bound to one Actor and one Assignment that records one decision and expires; opening it records nothing. The product says 'link'. |
 | **Notification** | A record of one message to one person about one Assignment, comment, decision, or failed job. Every one is listed in their Inbox; email is chosen per kind. The product says "notice". |
