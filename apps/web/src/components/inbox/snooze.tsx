@@ -53,9 +53,13 @@ export function SnoozeItems({
         </DropdownMenuItem>
       )}
       {snoozeOptions(now).map((option) => (
-        <DropdownMenuItem key={option.id} onClick={() => onSnooze(option.until)}>
+        <DropdownMenuItem
+          key={option.id}
+          onClick={() => onSnooze(option.until)}
+          className="whitespace-nowrap"
+        >
           {option.label}
-          <DropdownMenuShortcut className="pl-4 tracking-normal tabular-nums">
+          <DropdownMenuShortcut className="pl-4 tracking-normal whitespace-nowrap tabular-nums">
             {formatSnooze(option.until, now)}
           </DropdownMenuShortcut>
         </DropdownMenuItem>

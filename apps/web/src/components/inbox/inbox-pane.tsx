@@ -250,7 +250,7 @@ function InboxPaneHeader({
               <ClockIcon aria-hidden />
             </DropdownMenuTrigger>
           </Tip>
-          <DropdownMenuContent align="end" className="min-w-60">
+          <DropdownMenuContent align="end" className="w-auto min-w-60">
             <DropdownMenuGroup>
               <SnoozeItems
                 snoozedUntil={row.snoozed_until}
