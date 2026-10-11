@@ -101,6 +101,22 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     expect(unreadOnly).toBeDefined();
   });
 
+  it("marks read and Done a row whose notices are stamped after now", async () => {
+    // A clock that ran ahead stamped the notices an hour after the server's now.
+    const now = h.clock.now();
+    h.clock.set(new Date(now.getTime() + 3_600_000));
+    const c = await h.submittedPurchase({ vendor: "Stamped ahead" });
+    h.clock.set(now);
+    const key = keyOf(c.id);
+    expect((await rowFor("reviewer", c.id))?.unread).toBe(true);
+    await write("mark-inbox-read", "reviewer", { group_keys: [key] });
+    expect((await rowFor("reviewer", c.id))?.unread).toBe(false);
+    // Read again, nothing changes: the mark reached the newest notice.
+    expect((await write("mark-inbox-read", "reviewer", { group_keys: [key] })).groups).toEqual([]);
+    await write("mark-inbox-done", "reviewer", { group_keys: [key] });
+    expect(await rowFor("reviewer", c.id)).toBeUndefined();
+  });
+
   it("marks every row read at once", async () => {
     await h.submittedPurchase({ vendor: "All read" });
     await write("mark-all-inbox-read", "reviewer", {});

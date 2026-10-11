@@ -83,10 +83,14 @@ const getInboxCount = implement(contracts.getInboxCount, {
   },
 });
 
-/** Up to when a mark reaches: the instant named, never past now. */
-const upTo = (ctx: OperationContext, through: string | undefined) => {
-  const asked = through ? new Date(through) : ctx.now;
-  return asked < ctx.now ? asked : ctx.now;
+/**
+ * Up to when a mark on `g` reaches: the instant named, else and at most the later of now and the
+ * group's newest notice, so a notice stamped ahead of this clock can still be read and never loops.
+ */
+const upTo = (ctx: OperationContext, g: Group, through: string | undefined) => {
+  const limit = g.newest > ctx.now ? g.newest : ctx.now;
+  const asked = through ? new Date(through) : limit;
+  return asked < limit ? asked : limit;
 };
 
 /** A write over the caller's groups, answered with each it changed and its marks before. */
@@ -98,7 +102,7 @@ const writing = (
 
 const read = (ctx: OperationContext, through: string | undefined) => (g: Group) => ({
   ...g.marks,
-  read_through: later(g.marks.read_through, upTo(ctx, through)),
+  read_through: later(g.marks.read_through, upTo(ctx, g, through)),
 });
 
 const markInboxRead = implement(contracts.markInboxRead, {
@@ -128,7 +132,7 @@ const markInboxDone = implement(contracts.markInboxDone, {
   handler: (ctx, input) =>
     writing(ctx, input.group_keys, (g) => ({
       ...g.marks,
-      done_through: later(g.marks.done_through, upTo(ctx, input.through)),
+      done_through: later(g.marks.done_through, upTo(ctx, g, input.through)),
     })),
 });
 

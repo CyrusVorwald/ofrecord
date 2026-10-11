@@ -54,7 +54,10 @@ const demoCases = JSON.parse(
 
 const usd = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2 });
 
-/** A movable clock: each case's steps run at their own time, and `null` is the real time. */
+/**
+ * A movable clock: each case's steps run at their own time, and `null` is the real time. It never
+ * runs past the real time, so nothing seeded is stamped in the future.
+ */
 function demoClock() {
   let at: Date | null = null;
   return {
@@ -63,7 +66,7 @@ function demoClock() {
       at = to;
     },
     advance: (ms: number) => {
-      at = new Date((at ?? new Date()).getTime() + ms);
+      at = new Date(Math.min((at ?? new Date()).getTime() + ms, Date.now()));
     },
   };
 }

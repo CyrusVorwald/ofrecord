@@ -163,7 +163,8 @@ const groupKeys = z
 
 /**
  * Up to when: the newest notice the caller was shown, so one that arrived after they looked stays
- * new; now when absent, and never past now.
+ * new; when absent, and at most, the later of now and the group's newest notice, so a notice
+ * stamped ahead of the server's clock can still be read.
  */
 const through = instant.optional();
 

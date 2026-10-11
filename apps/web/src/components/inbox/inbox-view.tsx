@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Announcement } from "@/components/announcement";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { NotHere } from "@/components/empty-states";
@@ -10,6 +10,7 @@ import { selectionMarks } from "@/components/list-rows";
 import { copyLinkAction } from "@/components/row-menu";
 import { selectAction } from "@/components/selection/row-checkbox";
 import type { Pages } from "@/components/show-more";
+import { useDwellRead } from "@/hooks/use-dwell-read";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import { useWide } from "@/hooks/use-wide";
@@ -50,11 +51,6 @@ const INBOX_KEYS = {
   snooze: bind("h"),
   decide: bind("d"),
 };
-
-/** How long a row stays chosen before it is read, so keys pressed in a run read only where they stop. */
-const DWELL_MS = 300;
-/** How long after u the dwell leaves a row unread, as Linear's guard. */
-const UNREAD_GUARD_MS = 500;
 
 /**
  * The rows as the list shows them, held steady as Linear's inbox holds them: ordered as asked,
@@ -475,23 +471,6 @@ function useChoice(shown: InboxRow[], group: string | undefined) {
   });
   const chosen = selected ?? (last.current?.id === group ? last.current : undefined);
   return { selected, chosen };
-}
-
-/**
- * Marks the row chosen read once it has stayed chosen `DWELL_MS`, as Linear's inbox does, through
- * the newest notice it shows; not within `UNREAD_GUARD_MS` of the reader marking it unread.
- */
-function useDwellRead(row: InboxRow | undefined, read: (rows: InboxRow[]) => void) {
-  const mark = useEffectEvent((target: InboxRow) => read([target]));
-  const id = row?.id;
-  const unread = row?.unread ?? false;
-  const markedAt = row?.marked_unread_at;
-  useEffect(() => {
-    if (!row || !unread) return;
-    if (markedAt && Date.now() - Date.parse(markedAt) < UNREAD_GUARD_MS) return;
-    const timer = setTimeout(() => mark(row), DWELL_MS);
-    return () => clearTimeout(timer);
-  }, [id, unread, markedAt]);
 }
 
 /** Reads ahead the cases of the rows within two of the one chosen, else the first rows. */
