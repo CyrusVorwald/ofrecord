@@ -10,6 +10,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
@@ -171,21 +172,22 @@ export function InboxHeader({
         </Tip>
         <DropdownMenuContent className="min-w-60">
           <DropdownMenuGroup>
-            <DropdownMenuItem className="max-md:min-h-11" onClick={onAllRead}>
+            <DropdownMenuItem onClick={onAllRead}>
               Mark all as read
-              <KeyHint bound={menuKeys.allRead} className="ml-auto pl-4 max-md:hidden" />
+              <DropdownMenuShortcut className="pl-4 tracking-normal max-md:hidden">
+                <KeyHint bound={menuKeys.allRead} />
+              </DropdownMenuShortcut>
             </DropdownMenuItem>
-            <DropdownMenuItem className="max-md:min-h-11" onClick={onReadDone}>
+            <DropdownMenuItem onClick={onReadDone}>
               Done for all read
-              <KeyHint bound={menuKeys.readDone} className="ml-auto pl-4 max-md:hidden" />
+              <DropdownMenuShortcut className="pl-4 tracking-normal max-md:hidden">
+                <KeyHint bound={menuKeys.readDone} />
+              </DropdownMenuShortcut>
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem
-              className="max-md:min-h-11"
-              render={<Link to="/settings/notifications" />}
-            >
+            <DropdownMenuItem render={<Link to="/settings/notifications" />}>
               Notification settings
             </DropdownMenuItem>
           </DropdownMenuGroup>
@@ -236,26 +238,20 @@ export function InboxHeader({
               onValueChange={(next: string) => go({ oldest: next === "oldest" ? true : undefined })}
             >
               <DropdownMenuLabel>Ordering</DropdownMenuLabel>
-              <DropdownMenuRadioItem value="newest" className="max-md:min-h-11">
-                Newest
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="oldest" className="max-md:min-h-11">
-                Oldest
-              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="newest">Newest</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="oldest">Oldest</DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuCheckboxItem
                 checked={!!search.snoozed}
                 onCheckedChange={() => toggle("snoozed")}
-                className="max-md:min-h-11"
               >
                 Show snoozed
               </DropdownMenuCheckboxItem>
               <DropdownMenuCheckboxItem
                 checked={!!search.unread_first}
                 onCheckedChange={() => toggle("unread_first")}
-                className="max-md:min-h-11"
               >
                 Show unread first
               </DropdownMenuCheckboxItem>

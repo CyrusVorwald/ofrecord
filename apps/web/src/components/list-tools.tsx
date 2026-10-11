@@ -159,11 +159,9 @@ export function FilterMenu<K extends string>({
           >
             {index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel>{filter.name}</DropdownMenuLabel>
-            <DropdownMenuRadioItem value={ANY} className="max-md:min-h-11">
-              Any
-            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value={ANY}>Any</DropdownMenuRadioItem>
             {filter.values.map((v) => (
-              <DropdownMenuRadioItem key={v.value} value={v.value} className="max-md:min-h-11">
+              <DropdownMenuRadioItem key={v.value} value={v.value}>
                 {v.label}
               </DropdownMenuRadioItem>
             ))}
@@ -173,9 +171,7 @@ export function FilterMenu<K extends string>({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem className="max-md:min-h-11" onClick={clear}>
-                Clear filters
-              </DropdownMenuItem>
+              <DropdownMenuItem onClick={clear}>Clear filters</DropdownMenuItem>
             </DropdownMenuGroup>
           </>
         )}

@@ -4,7 +4,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
@@ -251,7 +250,6 @@ function PaneHeader({
           <DropdownMenuContent align="end" className="min-w-60">
             <DropdownMenuGroup>
               <SnoozeItems
-                Item={DropdownMenuItem}
                 snoozedUntil={row.snoozed_until}
                 onSnooze={controls.onSnooze}
                 onUnsnooze={controls.onUnsnooze}

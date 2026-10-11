@@ -146,7 +146,7 @@ export function WorkTools({
           <DropdownMenuRadioGroup value={order} onValueChange={(next: WorkOrder) => setOrder(next)}>
             <DropdownMenuLabel>Ordering</DropdownMenuLabel>
             {workOrders.map((o) => (
-              <DropdownMenuRadioItem key={o} value={o} className="max-md:min-h-11">
+              <DropdownMenuRadioItem key={o} value={o}>
                 {orderWords[o]}
               </DropdownMenuRadioItem>
             ))}

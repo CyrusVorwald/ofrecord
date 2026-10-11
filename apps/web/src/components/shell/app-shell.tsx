@@ -319,7 +319,7 @@ function ProjectSwitcher({ projects, project }: { projects: Project[]; project: 
         >
           <DropdownMenuLabel>Projects</DropdownMenuLabel>
           {projects.map((p) => (
-            <DropdownMenuRadioItem key={p.id} value={p.slug} className="max-md:min-h-11">
+            <DropdownMenuRadioItem key={p.id} value={p.slug}>
               {p.name}
             </DropdownMenuRadioItem>
           ))}
@@ -375,7 +375,6 @@ function UserMenu({ session, offline }: { session: Session; offline: boolean }) 
           nativeButton
           disabled={offline}
           aria-describedby={offline ? "sign-out-offline" : undefined}
-          className="max-md:min-h-11"
         >
           Sign out
         </DropdownMenuItem>

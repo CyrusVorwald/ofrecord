@@ -5,6 +5,7 @@ import {
   ContextMenuItem,
   ContextMenuLabel,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from "@ofrecord/ui/components/context-menu";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -142,7 +143,7 @@ function MenuItem({
         disabled={disabled}
         variant={action.destructive ? "destructive" : "default"}
         onClick={onChoose}
-        className={cn("max-md:min-h-11", disabled && "data-disabled:opacity-100")}
+        className={cn(disabled && "data-disabled:opacity-100")}
       >
         <span className={cn("flex min-w-0 flex-col", disabled && "text-muted-foreground")}>
           {action.label}
@@ -150,7 +151,11 @@ function MenuItem({
             <span className="text-xs text-pretty">{action.disabledReason}</span>
           )}
         </span>
-        {action.key && <KeyHint bound={action.key} className="ml-auto pl-4 max-md:hidden" />}
+        {action.key && (
+          <ContextMenuShortcut className="pl-4 tracking-normal max-md:hidden">
+            <KeyHint bound={action.key} />
+          </ContextMenuShortcut>
+        )}
       </ContextMenuItem>
     </>
   );

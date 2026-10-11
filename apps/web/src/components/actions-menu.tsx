@@ -65,7 +65,6 @@ export function ActionsMenu({
             {action.destructive && index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem
               variant={action.destructive ? "destructive" : "default"}
-              className="max-md:min-h-11"
               onClick={() => {
                 opening.current = action.opens === true;
                 action.run();

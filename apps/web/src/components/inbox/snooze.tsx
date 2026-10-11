@@ -7,27 +7,23 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@ofrecord/ui/components/dialog";
+import { DropdownMenuItem, DropdownMenuShortcut } from "@ofrecord/ui/components/dropdown-menu";
 import { Input } from "@ofrecord/ui/components/input";
 import { Label } from "@ofrecord/ui/components/label";
-import { type ComponentType, type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 import { two } from "@/lib/format";
 import { formatSnooze, latestSnooze, snoozeOptions } from "@/lib/inbox";
 
-/** A menu's item, as a dropdown and a row's menu each draw one. */
-type Item = ComponentType<{ onClick: () => void; className?: string; children: ReactNode }>;
-
 /**
  * Linear's snooze choices, each with when it ends at its right, then Custom; for a row already
- * snoozed, Unsnooze first, with until when it is snoozed. `Item` is the menu's own item.
+ * snoozed, Unsnooze first, with until when it is snoozed. Items of a dropdown menu.
  */
 export function SnoozeItems({
-  Item,
   snoozedUntil,
   onSnooze,
   onUnsnooze,
   onCustom,
 }: {
-  Item: Item;
   snoozedUntil: string | null;
   onSnooze: (until: Date) => void;
   onUnsnooze: () => void;
@@ -37,26 +33,24 @@ export function SnoozeItems({
   return (
     <>
       {snoozedUntil && (
-        <Item onClick={onUnsnooze} className="max-md:min-h-11">
+        <DropdownMenuItem onClick={onUnsnooze}>
           <span className="flex min-w-0 flex-col">
             Unsnooze
             <span className="text-xs text-muted-foreground">
               Snoozed until {formatSnooze(new Date(snoozedUntil), now)}
             </span>
           </span>
-        </Item>
+        </DropdownMenuItem>
       )}
       {snoozeOptions(now).map((option) => (
-        <Item key={option.id} onClick={() => onSnooze(option.until)} className="max-md:min-h-11">
+        <DropdownMenuItem key={option.id} onClick={() => onSnooze(option.until)}>
           {option.label}
-          <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">
+          <DropdownMenuShortcut className="pl-4 tracking-normal tabular-nums">
             {formatSnooze(option.until, now)}
-          </span>
-        </Item>
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
       ))}
-      <Item onClick={onCustom} className="max-md:min-h-11">
-        Custom…
-      </Item>
+      <DropdownMenuItem onClick={onCustom}>Custom…</DropdownMenuItem>
     </>
   );
 }
