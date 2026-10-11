@@ -1,4 +1,4 @@
-import { stop } from "./text.ts";
+import { formatDate, stop } from "./text.ts";
 
 /** The kinds of notice that ask the reader to work an open Assignment. */
 export type AssignmentNoticeKind = "assigned" | "reassigned" | "returned" | "overdue" | "resent";
@@ -40,3 +40,20 @@ export function noticeLead(
   };
   return leads[kind];
 }
+
+/**
+ * What the single audit watch tells a Project's managers when it did not start a subrecipient's
+ * year (2): no subaward of theirs in the Project covers it, or `start-case` refused it, the refusal
+ * given as the cause. A subrecipient without a name is "a subrecipient".
+ */
+export function yearNotStarted(named: string | null, fiscalYearEnd: Date, cause?: string): string {
+  const subrecipient = named ?? "a subrecipient";
+  const year = formatDate(fiscalYearEnd);
+  return cause
+    ? `The audit year of ${subrecipient} ending ${year} was not started: ${cause}`
+    : `No subaward of ${subrecipient} in this project covers the year ending ${year}, so its audit year was not started.`;
+}
+
+/** What the watch says of an Object it reads that lacks a fixed slug (2); an Object not there is the Subaward. */
+export const slugLacked = (object: string | undefined, slug: string): string =>
+  `${object ?? "Subaward"} needs an attribute with the slug ${slug}.`;

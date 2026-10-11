@@ -12,6 +12,12 @@ export const refusals = {
     code: "check-stale",
     message: "This changed after it was checked. Check it again.",
   }),
+  /** The single audit watch starting cases of a Process past whose intake Checks only a person submits (2). */
+  intakeCheckRequired: (): Refusal => ({
+    code: "intake-check-required",
+    message:
+      "Only a person can start a case of this process, since its intake form has a check set to require.",
+  }),
   ended: (state: string, at: Date): Refusal => ({
     code: "case-ended",
     message: `This case ended on ${formatDate(at)} as ${state}.`,

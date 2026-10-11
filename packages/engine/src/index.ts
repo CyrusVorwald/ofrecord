@@ -71,7 +71,7 @@ export {
   standingSentence,
   startSentence,
 } from "./history-sentence.ts";
-export { type AssignmentNoticeKind, noticeLead } from "./notices.ts";
+export { type AssignmentNoticeKind, noticeLead, slugLacked, yearNotStarted } from "./notices.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason, storedStatus } from "./projections.ts";
 export { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
