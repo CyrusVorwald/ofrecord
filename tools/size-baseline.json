@@ -8,16 +8,16 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 859,
-      "reason": "A2: the fixture adapter for typed decisions (model-fixture.ts), which checks its own answers against the port"
+      "lines": 897,
+      "reason": "P1: the file adapter for audit filings, read on each lookup, refusing a file out of the port's shape, 897 lines (+38)"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3108,
-      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
+      "lines": 3157,
+      "reason": "P1: the profile's audit_filings with its shape rule, the registry allow-list matched on host, the file builder and its variable, 3157 lines (+49)"
     },
     "@ofrecord/db": {
       "lines": 2663,
@@ -28,8 +28,8 @@
       "reason": "T3: deadlineFrom.monthEnd, escalation said in days, and why-it-applies naming the matched rules' inputs, 6740 lines (+12)"
     },
     "@ofrecord/ports": {
-      "lines": 423,
-      "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
+      "lines": 467,
+      "reason": "P1: the audit filings port, its errors, and the UEI, day, and shape checks the adapters and the contract share, 467 lines (+44)"
     },
     "@ofrecord/schemas": {
       "lines": 6166,
@@ -48,8 +48,8 @@
       "reason": "Merge of main into wave 2: main's T2 record field on the intake form and its screens review, with My work's rows known by their address through byRequirement, the assignment kept for snooze, and focus kept on a taken row the store draws anew"
     },
     "tools": {
-      "lines": 1086,
-      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
+      "lines": 1085,
+      "reason": "P1: adapter-contracts maps AuditFilingsPort to its suite, 1085 lines (+1)"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
