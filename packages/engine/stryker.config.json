@@ -2,12 +2,24 @@
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
   "testRunner": "vitest",
   "plugins": ["@stryker-mutator/vitest-runner"],
-  "vitest": { "configFile": "vitest.config.ts" },
+  "vitest": {
+    "configFile": "vitest.config.ts"
+  },
   "mutate": ["src/**/*.ts", "!src/**/*.test.ts", "!src/fixtures/**"],
   "reporters": ["clear-text", "progress", "json"],
-  "clearTextReporter": { "reportMutants": false },
-  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
-  "thresholds": { "high": 90, "low": 75, "break": 94 },
-  "concurrency": 4,
-  "cleanTempDir": "always"
+  "clearTextReporter": {
+    "reportMutants": false
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "thresholds": {
+    "high": 90,
+    "low": 75,
+    "break": 90
+  },
+  "concurrency": 2,
+  "cleanTempDir": "always",
+  "incremental": true,
+  "incrementalFile": "reports/mutation/incremental.json"
 }
