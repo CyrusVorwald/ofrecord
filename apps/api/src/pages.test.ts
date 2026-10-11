@@ -361,7 +361,6 @@ const participant: ParticipantView = {
   evidence: [],
   next: `${org} looks at it next. If it needs more, you will get a new email.`,
   addedYou: `Avery Admin at ${org} added you for Ferncliff Housing Alliance.`,
-  decisions: [],
   outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
   noteHelp: `Anything ${org} should know.`,
   upload: {
@@ -449,6 +448,16 @@ app.get("/participant/acknowledge", (c) =>
     outcomes: [{ name: "Acknowledge", effect: "satisfies", rationaleRequired: false }],
   }),
 );
+// A Condition counts evidence and names no type: every type its Process asks for, none ticked.
+const { hint: _hint, ...conditionRequirement } = participant.requirement;
+app.get("/participant/condition", (c) =>
+  participantPage(c, 200, "s", {
+    ...participant,
+    ask: `${org} asks Ferncliff Housing Alliance to meet this condition: Send the general ledger detail.`,
+    requirement: { ...conditionRequirement, missing: ["1 more piece of evidence is missing."] },
+    needed: [],
+  }),
+);
 app.get("/participant/chosen", (c) =>
   participantPage(c, 200, "s", {
     ...participant,
@@ -502,6 +511,7 @@ const paths = [
   "/participant/returned",
   "/participant/refused",
   "/participant/acknowledge",
+  "/participant/condition",
   "/participant/chosen",
   "/participant/sent",
   "/participant/acknowledged",
@@ -948,6 +958,20 @@ describe("an External Participant's page", () => {
       "The financial report is missing.",
       ">Submit</button>",
     ]);
+  });
+
+  it("asks a condition's type of each its process asks for, and lists no type as needed", async () => {
+    const page = await text("/participant/condition");
+    inOrder(page, [
+      "meet this condition: Send the general ledger detail.",
+      '<select id="upload-type" name="document_type_slug" required',
+      '<option value="" selected disabled>Choose one</option>',
+      '<option value="financial-report">Financial report</option>',
+      '<option value="performance-report">Performance report</option>',
+      ">Add file</button>",
+      ">Submit</button>",
+    ]);
+    expect(page).not.toMatch(/Asked for|still needed/);
   });
 
   it("offers an acknowledgement's button and no upload", async () => {

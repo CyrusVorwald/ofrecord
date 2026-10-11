@@ -15,6 +15,7 @@ import {
   options,
   procedures,
   subrecipient,
+  subrecipientPeople,
   yesNo,
 } from "./subrecipient.ts";
 
@@ -37,18 +38,46 @@ const monitored: Outcome[] = [
   },
 ];
 
-/** Reports for quarter `n`, due 30 days after the quarter ends (200.328(c)), counted from the budget period's start. */
-const reports = (n: number): Requirement => ({
-  id: `q${n}-reports`,
-  name: `Quarter ${n} reports`,
-  kind: "review",
-  satisfiedBy: any,
-  assignment: grantsManager,
-  requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
-  cites: ["cfr-200-328", "cfr-200-329", "cfr-200-332-e", procedures],
-  deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
-  outcomes: accept,
-});
+const bothReports = { documents: [{ type: "financial-report" }, { type: "performance-report" }] };
+/** Overdue reports ask the grants manager 14 days on, who chases them or records what came on paper. */
+const chased = { afterHours: 14 * 24, to: grantsManager };
+const submit: Outcome[] = [{ name: "Submit", effect: "satisfies" }];
+
+/**
+ * Quarter `n`'s reports, the subrecipient's submission by link, due 30 days after the quarter ends
+ * (200.328(c)), counted from the budget period's start; then the grants manager's review, which may
+ * return them with asks and has no deadline of its own, since it comes to them when they arrive.
+ */
+const quarter = (n: number): Requirement[] => [
+  {
+    id: `q${n}-reports`,
+    name: `Quarter ${n} reports`,
+    kind: "submission",
+    description: "Add the quarter's financial report and performance report, then submit.",
+    satisfiedBy: any,
+    assignment: subrecipientPeople,
+    requires: bothReports,
+    cites: ["cfr-200-328", "cfr-200-329", procedures],
+    deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
+    escalation: chased,
+    outcomes: submit,
+  },
+  reviewOf(`q${n}`, `Quarter ${n} review`, ["cfr-200-332-e", procedures]),
+];
+
+/** The grants manager's review of `of`-reports: Accept, or Return to them with asks. */
+function reviewOf(of: string, name: string, cites: string[]): Requirement {
+  return {
+    id: `${of}-review`,
+    name,
+    kind: "review",
+    dependsOn: [`${of}-reports`],
+    satisfiedBy: any,
+    assignment: grantsManager,
+    cites,
+    outcomes: [...accept, { name: "Return", effect: "returns", returns: [`${of}-reports`] }],
+  };
+}
 
 const factors = [
   "level_set",
@@ -195,7 +224,7 @@ const beforeAward: Requirement[] = [
 ];
 
 const monitoring: Requirement[] = [
-  ...[1, 2, 3, 4].map(reports),
+  ...[1, 2, 3, 4].flatMap(quarter),
   {
     id: "desk-review",
     name: "Desk review",
@@ -227,13 +256,17 @@ const closeout: Requirement[] = [
   {
     id: "final-reports",
     name: "Final reports",
-    kind: "review",
+    kind: "submission",
+    description: "Add the final financial report and performance report, then submit.",
     satisfiedBy: any,
-    assignment: grantsManager,
-    cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329"],
+    assignment: subrecipientPeople,
+    requires: bothReports,
+    cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329", procedures],
     deadlineFrom: { fact: "period_of_performance_end", days: 90 },
-    outcomes: accept,
+    escalation: chased,
+    outcomes: submit,
   },
+  reviewOf("final", "Final review", ["cfr-200-344", "cfr-200-332-e", procedures]),
   {
     id: "records-considered",
     name: "Records adjustment considered",
@@ -246,13 +279,13 @@ const closeout: Requirement[] = [
     id: "closeout",
     name: "Closeout",
     kind: "approval",
-    dependsOn: ["final-reports", "records-considered"],
+    dependsOn: ["final-review", "records-considered"],
     satisfiedBy: any,
     assignment: financeDirector,
     cites: ["cfr-200-344"],
     outcomes: [
       { name: "Approve", effect: "satisfies" },
-      { name: "Return", effect: "returns", returns: ["final-reports"] },
+      { name: "Return", effect: "returns", returns: ["final-review"] },
     ],
   },
 ];
@@ -508,12 +541,7 @@ export const subawardMonitoringTemplate = {
   description:
     "A subaward under 2 CFR 200.332, from the subrecipient determination to closeout, monitored as its risk calls for.",
   object: objectOf("Subaward", "Subawards", "subaward", facts),
-  ...installs(definition, [
-    "Subrecipient liaison",
-    "Grants manager",
-    "Program officer",
-    "Finance director",
-  ]),
+  ...installs(definition, ["Grants manager", "Program officer", "Finance director"]),
   form: formOf("subaward", "Subaward", facts),
   process: { slug: "subaward-monitoring", definition },
 } satisfies Template;

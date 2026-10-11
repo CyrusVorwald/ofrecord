@@ -2548,6 +2548,14 @@ describe("how the engine writes", () => {
           requirement: "Quarter 2 reports",
         }),
       ),
+      ...(["assigned", "returned", "overdue", "resent"] as const).map((kind) =>
+        participantNotice.lead(kind, {
+          organization: "Kettle Basin Community Action Agency",
+          party: "Ferncliff Housing Alliance",
+          requirement: "Send the signed audit",
+          condition: true,
+        }),
+      ),
       ...participantNotice.introduction(
         "Avery Admin",
         "Kettle Basin Community Action Agency",
@@ -2583,6 +2591,22 @@ describe("how the engine writes", () => {
     expect(sentences).toContain(
       "Kettle Basin Community Action Agency asks Ferncliff Housing Alliance to meet this condition: Send the signed audit.",
     );
+    expect(sentences).toEqual(
+      expect.arrayContaining([
+        "Kettle Basin Community Action Agency asks you to meet a condition.",
+        "Kettle Basin Community Action Agency sent the condition back and asks for more.",
+        "The condition for Kettle Basin Community Action Agency is overdue.",
+        "Here is a new link for the condition.",
+      ]),
+    );
+    expect(participantNotice.action("Send the signed audit", true)).toBe("Open the condition");
+    expect(
+      participantNotice.subject(
+        "Kettle Basin Community Action Agency",
+        "Send the signed audit",
+        true,
+      ),
+    ).toBe("Kettle Basin Community Action Agency asks you to meet a condition");
     expect(sentences).toContain(
       "Avery Admin at Kettle Basin Community Action Agency added you for Ferncliff Housing Alliance.",
     );

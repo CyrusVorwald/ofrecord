@@ -434,6 +434,7 @@ async function assignmentDrop(
         ? { raised: requirement.changedBy.reason }
         : {}),
       ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
+      ...(requirement.noOneInvited ? { uninvited: requirement.noOneInvited.sentence } : {}),
       // The deadline as the Case page says it.
       ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
       overdue: requirement.overdue,
@@ -755,7 +756,7 @@ const freshLink = (
  * An External Participant's notice (2; docs/api-surface.md, Notices): only of an open Assignment of
  * theirs, and dropped where the deployment sends them no links. It comes from "{Organization} via
  * OfRecord", its replies go to the Member who invited them while they are active, it threads per
- * Requirement, and their first notice introduces who added them.
+ * Requirement, and their first notice introduces who added them, of several at once the one due first.
  */
 async function sendToParticipant(
   ctx: OperationContext,
@@ -768,14 +769,22 @@ async function sendToParticipant(
   if (!checked || !notice.assignment_id) return "not_eligible";
   const party = (await participantParties(ctx.tx, [recipient.actor_id])).get(recipient.actor_id);
   const inviter = await inviterOf(ctx.tx, recipient.actor_id);
-  // One notice to a participant at a time, so two sent at once never both introduce them.
+  // One notice to a participant at a time, so two sent at once never both introduce them. The
+  // introduction rides the one due first among those sent and those still waiting, a deadline
+  // before none, so notices held and sent together introduce on the nearest ask, in any order.
   await lockTx(ctx.tx, "participant-notice", recipient.actor_id);
   const told = await one(
     ctx.tx,
-    sql`SELECT 1 FROM notifications WHERE actor_id = ${recipient.actor_id} AND sent_at IS NOT NULL LIMIT 1`,
+    sql`WITH mine AS (SELECT COALESCE(due_at, 'infinity') AS due FROM assignments WHERE id = ${notice.assignment_id})
+        SELECT 1 FROM notifications n JOIN assignments a ON a.id = n.assignment_id, mine
+         WHERE n.actor_id = ${recipient.actor_id} AND n.id <> ${notice.id}
+           AND (n.sent_at IS NOT NULL OR (n.dropped_at IS NULL AND a.status = 'open'))
+           AND (COALESCE(a.due_at, 'infinity') < mine.due
+             OR (COALESCE(a.due_at, 'infinity') = mine.due AND (n.sent_at IS NOT NULL OR n.id < ${notice.id})))
+         LIMIT 1`,
   );
   const link = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
-  const { name, due, overdue } = checked.requirement;
+  const { name, due, overdue, condition } = checked.requirement;
   const content: ParticipantNotice = {
     kind: notice.kind as ParticipantNotice["kind"],
     recipientName: recipient.display_name,
@@ -786,7 +795,12 @@ async function sendToParticipant(
       introduce: !told,
     },
     case: await participantHeading(ctx.tx, checked.loaded.row.id, recipient.actor_id),
-    requirement: { name, ...(due ? { due } : {}), ...(overdue ? { overdue } : {}) },
+    requirement: {
+      name,
+      ...(due ? { due } : {}),
+      ...(overdue ? { overdue } : {}),
+      ...(condition ? { condition: true } : {}),
+    },
     link: { url: link.url, expiresAt: link.expiresAt },
   };
   await deliver(ctx, notice, recipient, content, attempt, {

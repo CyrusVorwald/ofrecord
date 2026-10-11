@@ -3,7 +3,6 @@
   "roles": {
     "reviewer": "Grants manager",
     "approver": "Finance director",
-    "requester": "Subrecipient liaison",
     "admin": "Program officer"
   },
   "intake": {
@@ -41,12 +40,13 @@
     "desk-review-checklist": "KETTLE BASIN COMMUNITY ACTION AGENCY\nDESK REVIEW CHECKLIST\n\nSubrecipient: {{subrecipient}}\nReviewed by: Rowan Reviewer, Grants manager\nDate: {{dated}}\n\nFinancial reports reconcile to the general ledger: yes.\nA sample of 25 expenditures traced to invoices and approvals: yes, with the exceptions noted in the single audit's open finding.\nDrawdowns match expenditures: yes.\nPerformance reports match the work plan: yes.\n\nThis checklist is fictional sample data for OfRecord development.",
     "notice-to-federal-agency": "KETTLE BASIN COMMUNITY ACTION AGENCY\nNOTICE TO THE FEDERAL AGENCY\n\nTo: U.S. Department of Health and Human Services, Administration for Children and Families\nDate: {{dated}}\n\nUnder 2 CFR 200.332(d), we give notice that we have imposed a specific condition on our subaward to {{subrecipient}} ({{uei}}): monthly financial reports with general ledger detail, following its single audit's repeat finding {{audit_year}}-002.\n\nThis notice is fictional sample data for OfRecord development.",
     "site-visit-report": "KETTLE BASIN COMMUNITY ACTION AGENCY\nSITE VISIT REPORT\n\nSubrecipient: {{subrecipient}}\nUnique entity identifier: {{uei}}\nVisited by: Avery Admin, Program officer\nDate: {{dated}}\n\nA sample of 20 crisis payments was traced to eligibility files and vendor invoices. Each file held income documentation checked by a second person, and each invoice fell within the period its payment covered. The second-person check the corrective action plan describes is in use.\n\nThis report is fictional sample data for OfRecord development.",
-    "fac-submission": "{{subrecipient}}\nSINGLE AUDIT REPORTING PACKAGE, COVER LETTER\nFor the fiscal year ended {{fiscal_year_end}}\nDate: {{dated}}\n\nOur reporting package for this fiscal year was submitted to the Federal Audit Clearinghouse today. A copy is attached for the pass-through entity. We ask that the withheld payments be released once the Clearinghouse accepts it.\n\nThis letter is fictional sample data for OfRecord development."
+    "drawdown-detail": "{{subrecipient}}\nGENERAL LEDGER DETAIL FOR DRAWDOWNS\nBudget period that began {{budget_period_start}}\nDate: {{dated}}\n\nEach drawdown this budget period, with the general ledger entries behind it and the invoices those entries pay, is attached by date. We ask that the withheld payments be released.\n\nThis report is fictional sample data for OfRecord development."
   },
   "subrecipients": [
     {
       "name": "Brindle Creek Food Pantry",
       "uei": "DEMO0000BC01",
+      "participant": { "name": "Marisol Tan", "email": "marisol.tan@brindlecreek.example" },
       "dates": {
         "federal_award_date": { "month": -6 },
         "period_of_performance_start": { "month": -4 },
@@ -122,7 +122,7 @@
             },
             {
               "at": { "month": -1, "days": 18 },
-              "as": "reviewer",
+              "as": "participant",
               "upload": "text:financial-report",
               "vars": { "quarter": "1" },
               "type": "financial-report",
@@ -131,7 +131,7 @@
             },
             {
               "at": { "month": -1, "days": 18 },
-              "as": "reviewer",
+              "as": "participant",
               "upload": "text:performance-report",
               "vars": { "quarter": "1" },
               "type": "performance-report",
@@ -139,9 +139,15 @@
               "to": "q1-reports"
             },
             {
+              "at": { "month": -1, "days": 18 },
+              "as": "participant",
+              "decide": "q1-reports",
+              "outcome": "Submit"
+            },
+            {
               "at": { "month": -1, "days": 22 },
               "as": "reviewer",
-              "decide": "q1-reports",
+              "decide": "q1-review",
               "outcome": "Accept"
             }
           ]
@@ -164,12 +170,13 @@
     {
       "name": "Marrow Hill Senior Services",
       "uei": "DEMO0000MH01",
+      "participant": { "name": "Owen Pruitt", "email": "owen.pruitt@marrowhill.example" },
       "dates": {
-        "federal_award_date": { "latest": "06-30", "monthsBefore": 12, "days": 336 },
-        "period_of_performance_start": { "latest": "06-30", "monthsBefore": 12, "days": 336 },
-        "period_of_performance_end": { "monthEnd": 8 },
-        "budget_period_start": { "month": -3 },
-        "budget_period_end": { "monthEnd": 8 },
+        "federal_award_date": { "month": -17 },
+        "period_of_performance_start": { "month": -17 },
+        "period_of_performance_end": { "monthEnd": 6 },
+        "budget_period_start": { "month": -5 },
+        "budget_period_end": { "monthEnd": 6 },
         "fiscal_year_end": { "latest": "06-30", "monthsBefore": 12 },
         "fac_accepted": { "latest": "06-30", "monthsBefore": 12, "days": 345 }
       },
@@ -250,6 +257,11 @@
               "decide": "agreement-approval",
               "outcome": "Approve",
               "rationale": "Approved at 180,000.00, the amount in the form. Marrow Hill will initial the corrected amount on page 1 of the agreement."
+            },
+            {
+              "at": { "month": -3, "days": 2 },
+              "as": "admin",
+              "disable": true
             }
           ]
         },
@@ -264,12 +276,13 @@
     {
       "name": "Ferncliff Housing Alliance",
       "uei": "DEMO0000FH01",
+      "participant": { "name": "Dana Reyes", "email": "dana.reyes@ferncliff.example" },
       "dates": {
         "federal_award_date": { "latest": "12-31", "monthsBefore": 21, "days": 1 },
         "period_of_performance_start": { "latest": "12-31", "monthsBefore": 21, "days": 1 },
-        "period_of_performance_end": { "monthEnd": 4 },
-        "budget_period_start": { "month": -7 },
-        "budget_period_end": { "monthEnd": 4 },
+        "period_of_performance_end": { "monthEnd": 5 },
+        "budget_period_start": { "month": -6, "days": 2 },
+        "budget_period_end": { "month": 6, "days": 1 },
         "fiscal_year_end": { "latest": "12-31", "monthsBefore": 9 },
         "fac_accepted": { "latest": "12-31", "monthsBefore": 9, "days": 131 },
         "corrective_action_due": { "monthEnd": 2 }
@@ -355,8 +368,8 @@
               "outcome": "Approve"
             },
             {
-              "at": { "month": -4, "days": 20 },
-              "as": "reviewer",
+              "at": { "month": -3, "days": 20 },
+              "as": "participant",
               "upload": "text:financial-report",
               "vars": { "quarter": "1" },
               "type": "financial-report",
@@ -364,8 +377,8 @@
               "to": "q1-reports"
             },
             {
-              "at": { "month": -4, "days": 20 },
-              "as": "reviewer",
+              "at": { "month": -3, "days": 20 },
+              "as": "participant",
               "upload": "text:performance-report",
               "vars": { "quarter": "1" },
               "type": "performance-report",
@@ -373,9 +386,15 @@
               "to": "q1-reports"
             },
             {
-              "at": { "month": -4, "days": 24 },
-              "as": "reviewer",
+              "at": { "month": -3, "days": 20 },
+              "as": "participant",
               "decide": "q1-reports",
+              "outcome": "Submit"
+            },
+            {
+              "at": { "month": -3, "days": 24 },
+              "as": "reviewer",
+              "decide": "q1-review",
               "outcome": "Accept"
             },
             {
@@ -422,8 +441,8 @@
               "condition": "Send a monthly financial report with general ledger detail for every crisis payment until findings {{audit_year}}-002 and {{audit_year}}-003 are corrected"
             },
             {
-              "at": { "month": -1, "days": 15 },
-              "as": "reviewer",
+              "at": { "days": -9 },
+              "as": "participant",
               "upload": "text:financial-report",
               "vars": { "quarter": "2" },
               "type": "financial-report",
@@ -431,8 +450,8 @@
               "to": "q2-reports"
             },
             {
-              "at": { "month": -1, "days": 15 },
-              "as": "reviewer",
+              "at": { "days": -9 },
+              "as": "participant",
               "upload": "text:performance-report",
               "vars": { "quarter": "2" },
               "type": "performance-report",
@@ -440,10 +459,25 @@
               "to": "q2-reports"
             },
             {
-              "at": { "month": -1, "days": 20 },
-              "as": "reviewer",
+              "at": { "days": -9 },
+              "as": "participant",
               "decide": "q2-reports",
-              "outcome": "Accept"
+              "outcome": "Submit"
+            },
+            {
+              "at": { "days": -7 },
+              "as": "reviewer",
+              "decide": "q2-review",
+              "outcome": "Return",
+              "rationale": "The performance report covers July only.",
+              "asks": [
+                { "about": { "document": "performance-report" }, "origin": "named" },
+                {
+                  "about": { "other": true },
+                  "origin": "named",
+                  "text": "Send a performance report for the whole quarter"
+                }
+              ]
             },
             {
               "at": { "days": -5 },
@@ -515,6 +549,7 @@
     {
       "name": "Quillon County Youth Works",
       "uei": "DEMO0000QY01",
+      "participant": { "name": "Jonah Whitlock", "email": "jonah.whitlock@quillonyouth.example" },
       "dates": {
         "federal_award_date": { "month": -6 },
         "period_of_performance_start": { "month": -5 },
@@ -596,7 +631,7 @@
             },
             {
               "at": { "month": -2, "days": 20 },
-              "as": "reviewer",
+              "as": "participant",
               "upload": "text:financial-report",
               "vars": { "quarter": "1" },
               "type": "financial-report",
@@ -605,7 +640,7 @@
             },
             {
               "at": { "month": -2, "days": 20 },
-              "as": "reviewer",
+              "as": "participant",
               "upload": "text:performance-report",
               "vars": { "quarter": "1" },
               "type": "performance-report",
@@ -613,9 +648,15 @@
               "to": "q1-reports"
             },
             {
+              "at": { "month": -2, "days": 20 },
+              "as": "participant",
+              "decide": "q1-reports",
+              "outcome": "Submit"
+            },
+            {
               "at": { "month": -2, "days": 25 },
               "as": "reviewer",
-              "decide": "q1-reports",
+              "decide": "q1-review",
               "outcome": "Accept"
             },
             {
@@ -634,19 +675,19 @@
               "as": "approver",
               "decide": "enforcement",
               "outcome": "Withhold payments",
-              "condition": "Submit the single audit reporting package for the fiscal year ended {{fiscal_year_end}}"
+              "condition": "Send the general ledger detail behind each drawdown since {{budget_period_start}}"
             },
             {
               "at": { "days": -3 },
-              "as": "requester",
-              "upload": "text:fac-submission",
-              "type": "single-audit-reporting-package",
-              "name": "Single audit submission, Quillon County Youth Works",
+              "as": "participant",
+              "upload": "text:drawdown-detail",
+              "type": "financial-report",
+              "name": "General ledger detail for drawdowns, Quillon County Youth Works",
               "to": "enforcement-condition-1-provide"
             },
             {
               "at": { "days": -3 },
-              "as": "requester",
+              "as": "participant",
               "decide": "enforcement-condition-1-provide",
               "outcome": "Submit"
             }

@@ -9,19 +9,20 @@ const realmUsers = [
 ] as const;
 
 /**
- * The development Organization `example`, matching the compose Keycloak realm (dev/keycloak). Each
- * realm user is invited under its realm name and becomes a Member on first sign-in. The purchase
+ * The development Organization `example`, named Example unless `name` says otherwise, matching the
+ * compose Keycloak realm (dev/keycloak). Each realm user is invited under its realm name and
+ * becomes a Member on first sign-in. The purchase
  * request template is installed, and only its Roles are granted on the Purchasing Project, so the
  * requester reads their own cases, an approver is eligible, and the emailed request goes out. Every
  * part is safe to run again: what exists is left alone and what is missing is added, so a run that
  * stopped half way, or an older database, is completed by the next.
  */
-export async function seedDevelopment(service: Service, slug: string) {
+export async function seedDevelopment(service: Service, slug: string, name = "Example") {
   const existing = await service.findOrganization(slug);
   const { organizationId, systemActorId } = existing
     ? { organizationId: existing.id, systemActorId: existing.systemActorId }
     : await service.createOrganization({
-        name: "Example",
+        name,
         slug,
         project: { name: "Purchasing", slug: "purchasing" },
         admin: { email: "admin@example.com", displayName: "Avery Admin" },

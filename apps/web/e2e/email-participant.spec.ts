@@ -1,75 +1,25 @@
-import type { ProcessDefinition } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
-import { type MailpitMessage, magicLink, message, search } from "./support/mailpit.ts";
+import { magicLink, message, search } from "./support/mailpit.ts";
 import { scanStatic } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
-import { cleanUp, grantRole, saveDefinition } from "./support/projects.ts";
+import { cleanUp, grantRole } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
+import { addOnPage, awardedSubaward, emailTo, subawardIntake } from "./support/subaward.ts";
 
 /**
  * An External Participant acts from her emailed link on a phone with JavaScript off (2;
- * docs/external-participants-plan.md, EP2; Acceptance 3): Avery Admin invites Dana Reyes on her
- * Party's page, a case asks her for its quarter's reports, and she adds both and submits from the
- * page her one email opens; Rowan Reviewer returns it asking for the performance report again, and
- * she replaces it and submits from the second. Her pages show what was asked of her and nothing
- * else. Runs in the phone-no-js project.
+ * docs/external-participants-plan.md, EP2 and EP3; Acceptance 3): Avery Admin invites Dana Reyes on
+ * her Party's page, the installed Subaward monitoring template's awarded subaward asks her for each
+ * quarter's reports, and she adds both and submits Quarter 1 reports from the page its email opens;
+ * Rowan Reviewer's Quarter 1 review returns them asking for the performance report again, and she
+ * replaces it and submits from the second. Her pages show what was asked of her and nothing else.
+ * Runs in the phone-no-js project.
  */
-const REPORTS = "determination";
-const REVIEW = "exclusion";
-const usd = (amount: string) => ({ amount, currency: "USD" });
 const choice = (option_id: string) => ({ option_id });
-
-/** The subaward's intake for the Party, its facts what her pages must never show. */
-const intake = (partyId: string) => ({
-  party: { record_id: partyId },
-  federal_award_date: "2026-06-01",
-  period_of_performance_start: "2026-07-01",
-  period_of_performance_end: "2027-06-30",
-  budget_period_start: "2026-07-01",
-  budget_period_end: "2027-06-30",
-  amount_obligated: usd("120000"),
-  total_obligated: usd("120000"),
-  total_committed: usd("240000"),
-  latest_audit: choice("clean"),
-  repeat_finding: choice("no"),
-  fraud_indicators: choice("no"),
-  open_corrective_action: choice("no"),
-  prior_experience: choice("same"),
-  new_personnel_or_systems: choice("no"),
-  federal_monitoring: choice("none known"),
-});
-
-/** Quarter 2 reports asked of the Party's people, and the Exclusion check able to return it with asks. */
-const asking = (current: ProcessDefinition): ProcessDefinition => ({
-  ...current,
-  requirements: current.requirements.map((r) =>
-    r.id === REPORTS
-      ? {
-          ...r,
-          name: "Quarter 2 reports",
-          kind: "submission",
-          description: "Add the quarter's financial report and performance report, then submit.",
-          assignment: { partyAttribute: "party" },
-          requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
-          outcomes: [{ name: "Submit", effect: "satisfies" }],
-        }
-      : r.id === REVIEW
-        ? {
-            ...r,
-            enforcement: "standard",
-            requires: { documents: [] },
-            outcomes: [
-              ...(r.outcomes ?? []),
-              { name: "Return", effect: "returns", returns: [REPORTS] },
-            ],
-          }
-        : r,
-  ),
-});
 
 /** What none of her pages may hold: a fact, another requirement, a heading of the Member's page, a Member but the inviter and the returner. */
 const absent = [
@@ -78,6 +28,8 @@ const absent = [
   "Amount obligated",
   "Exclusion check",
   "Risk assessment",
+  "Quarter 1 review",
+  "Quarter 2 reports",
   "Subaward agreement",
   ">Evidence<",
   ">Comments<",
@@ -124,7 +76,7 @@ test("an external participant adds her reports and submits from her emailed page
           template: "subaward-monitoring",
         });
         await grantRole(admin.ctx, "reviewer@example.com", "Grants manager", project.id);
-        await saveDefinition(admin.ctx, project.id, "subaward-monitoring", asking);
+        await grantRole(admin.ctx, "approver@example.com", "Finance director", project.id);
         return partyNamed(partyName);
       });
 
@@ -161,7 +113,7 @@ test("an external participant adds her reports and submits from her emailed page
     const start = async (partyId: string) => {
       const started = await api(reviewer.ctx).post<{ case: { id: string; number: number } }>(
         `/api/v1/projects/${project.id}/cases`,
-        { process_id: processId, intake_values: intake(partyId) },
+        { process_id: processId, intake_values: subawardIntake(partyId) },
       );
       return { ...started.case, path: `/api/v1/projects/${project.id}/cases/${started.case.id}` };
     };
@@ -185,25 +137,17 @@ test("an external participant adds her reports and submits from her emailed page
       });
       return (await ids()).find((id) => !before.includes(id)) as string;
     };
-    const started = await start(party.id);
+    const started = await awardedSubaward({
+      reviewer: reviewer.ctx,
+      approver: approver.ctx,
+      baseURL: origin,
+      projectId: project.id,
+      partyId: party.id,
+      marker: run,
+    });
     casePath = started.path;
     const caseLine = `Subaward monitoring, Case ${started.number}`;
-
-    /** The newest of `count` emails to Dana, once Mailpit holds them. */
-    const email = async (count: number): Promise<MailpitMessage> => {
-      let found: { ID: string }[] = [];
-      await expect
-        .poll(
-          async () => {
-            found = await search(inbox, `to:${dana}`);
-            return found.length;
-          },
-          { message: `${count} emails to Dana`, ...pollOptions },
-        )
-        .toBe(count);
-      // Mailpit lists the newest first.
-      return message(inbox, (found[0] as { ID: string }).ID);
-    };
+    const subject = `${org} asks for Quarter 1 reports`;
     /** Her page holds none of what it may not, and passes axe in light and dark at 390 px. */
     const judged = async (shown: Page) => {
       const html = await shown.content();
@@ -213,25 +157,23 @@ test("an external participant adds her reports and submits from her emailed page
     const needed = page
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: "Asked for", exact: true }) });
-    const add = async (file: string, type?: string) => {
-      if (type) await page.getByLabel("What is it?").selectOption({ label: type });
-      await page.locator('input[type="file"]').setInputFiles({
-        name: file,
-        mimeType: "application/pdf",
-        buffer: Buffer.from(`%PDF-1.4 ${file} ${run}`),
-      });
-      await page.getByRole("button", { name: "Add file" }).click();
-      await expect(page.getByRole("status")).toContainText("File added");
-    };
+    const add = (file: string, type?: string) => addOnPage(page, file, run, type);
 
     const first =
-      await test.step("one email to Dana from the organization, with the link", async () => {
-        const sent = await email(1);
+      await test.step("an email to Dana from the organization for each quarter, the first introducing her", async () => {
+        const sent = await emailTo(inbox, dana, subject);
         expect(sent.From.Name).toBe(`${org} via OfRecord`);
-        expect(sent.Subject).toBe(`${org} asks for Quarter 2 reports`);
-        expect(sent.Text).toContain(
-          `Avery Admin at ${org} added you as a contact for ${partyName}.`,
+        await expect
+          .poll(async () => (await search(inbox, `to:${dana}`)).map((m) => m.Subject).sort(), {
+            message: "an email for each quarter",
+            ...pollOptions,
+          })
+          .toEqual([1, 2, 3, 4].map((n) => `${org} asks for Quarter ${n} reports`));
+        const all = await Promise.all(
+          (await search(inbox, `to:${dana}`)).map((m) => message(inbox, m.ID)),
         );
+        const introduced = `Avery Admin at ${org} added you as a contact for ${partyName}.`;
+        expect(all.filter((m) => m.Text.includes(introduced))).toHaveLength(1);
         const link = magicLink(sent.Text);
         expect(link, "the email carries her link").toBeTruthy();
         return link as string;
@@ -243,7 +185,7 @@ test("an external participant adds her reports and submits from her emailed page
       const html = await page.content();
       const parts = [
         `For Dana Reyes · Not you? Close this page.`,
-        `${org} asks ${partyName} for Quarter 2 reports.</h1>`,
+        `${org} asks ${partyName} for Quarter 1 reports.</h1>`,
         caseLine,
         "Add the quarter's financial report and performance report, then submit.",
         "Asked for",
@@ -293,7 +235,7 @@ test("an external participant adds her reports and submits from her emailed page
     const second =
       await test.step("Rowan returns it with an ask, and a second email comes", async () => {
         await api(reviewer.ctx).post(`${casePath}/decide`, {
-          requirement_id: REVIEW,
+          requirement_id: "q1-review",
           outcome: "Return",
           rationale: "The performance report covers July only.",
           asks: [
@@ -305,7 +247,7 @@ test("an external participant adds her reports and submits from her emailed page
             },
           ],
         });
-        const link = magicLink((await email(2)).Text);
+        const link = magicLink((await emailTo(inbox, dana, subject, 2)).Text);
         expect(link).toBeTruthy();
         expect(link).not.toBe(first);
         return link as string;

@@ -163,6 +163,9 @@ const notices: Record<string, NoticeContent> = {
   "participant-overdue": participant("overdue", {
     requirement: { name: "Quarter 2 reports", due: "It was due on 29 June 2026.", overdue: true },
   }),
+  "participant-condition": participant("assigned", {
+    requirement: { name: "Send the signed audit", condition: true },
+  }),
   "participant-untitled-no-inviter": participant("resent", {
     participant: { party: "Ferncliff Housing Alliance", inviter: null, introduce: true },
     case: { title: null, processName: "Subaward monitoring", number: 4 },

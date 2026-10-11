@@ -5,8 +5,14 @@ import {
 } from "@ofrecord/engine/fixtures/subrecipient";
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
-import { subawardIntake } from "../testing/participants.ts";
+import {
+  createHarness,
+  fails,
+  type Harness,
+  hasDatabase,
+  refusedWith,
+} from "../testing/harness.ts";
+import { emailFile, subawardIntake } from "../testing/participants.ts";
 import type { Template } from "./index.ts";
 import { auditYearSlugs, singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
 import { subawardMonitoringTemplate } from "./subaward-monitoring.ts";
@@ -52,6 +58,7 @@ it("both templates install the names the engine fixture resolves", () => {
       slug,
       name,
       type,
+      ...(type === "record_reference" ? { party: true } : {}),
     })),
     members: [],
     documentTypes: once(ts.flatMap((t) => t.documentTypes)),
@@ -137,7 +144,6 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     }
     await h.grantRole("reviewer", "Grants manager");
     await h.grantRole("approver", "Finance director");
-    await h.grantRole("requester", "Subrecipient liaison");
     const created = await h.run<{ id: string }>("create-record", "admin", {
       object_id: h.organization.partyObjectId,
       values: { name: "Ferncliff Housing Alliance", external_id: "DEMO0000FH01" },
@@ -158,13 +164,9 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
         )
       ).flatMap((p) => p.items.map((i) => i.name));
     const roles = await names("list-roles");
-    for (const role of [
-      "Subrecipient liaison",
-      "Grants manager",
-      "Program officer",
-      "Finance director",
-    ])
+    for (const role of ["Grants manager", "Program officer", "Finance director"])
       expect(roles.filter((r) => r === role)).toEqual([role]);
+    expect(roles).not.toContain("Subrecipient liaison");
     const types = await names("list-document-types");
     expect(types.filter((t) => t === "Subaward agreement")).toEqual(["Subaward agreement"]);
     expect(types).toEqual(
@@ -277,9 +279,172 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
         ),
       ],
     ]);
-    expect((await requirement(c.id, "specific-conditions-condition-1-provide"))?.waitingOn).toEqual(
-      [h.people.requester.id],
+    // It asks the subrecipient's people, of whom Ferncliff has none yet.
+    expect(await requirement(c.id, "specific-conditions-condition-1-provide")).toMatchObject({
+      waitingOn: [],
+      noOneInvited: {
+        partyRecordId: party,
+        sentence: "No one at Ferncliff Housing Alliance is invited.",
+      },
+    });
+  });
+
+  /** A subaward of `partyId` awarded: the five before award decided by the grants manager and the finance director. */
+  const awarded = async (partyId: string) => {
+    const { case: c } = await subaward({ party: { record_id: partyId } });
+    await h.decide("reviewer", c.id, "determination", "Subaward");
+    await bind(c.id, "exclusion", "sam-exclusion-record");
+    await h.decide("reviewer", c.id, "exclusion", "Not excluded");
+    await bind(c.id, "risk", "risk-assessment-memo");
+    await h.decide("reviewer", c.id, "risk", "Accept");
+    await bind(c.id, "agreement", "subaward-agreement");
+    await h.decide("reviewer", c.id, "agreement", "Submit");
+    await h.decide("approver", c.id, "agreement-approval", "Approve");
+    return c;
+  };
+
+  it("a subaward whose subrecipient has no one invited waits on no one for its reports, and says so", async () => {
+    const marrow = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Marrow Hill Senior Services", kind: choice("organization") },
+    });
+    const c = await awarded(marrow.id);
+    expect(await requirement(c.id, "q1-reports")).toMatchObject({
+      status: "open",
+      waitingOn: [],
+      noOneInvited: {
+        partyRecordId: marrow.id,
+        sentence: "No one at Marrow Hill Senior Services is invited.",
+      },
+    });
+    expect((await read(c.id)).evaluation.headline).toBe(
+      "No one at Marrow Hill Senior Services is invited.",
     );
+  });
+
+  it("the subrecipient's person sends Quarter 1 reports from her link, and the review then asks the grants manager", async () => {
+    const quillon = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Quillon County Youth Works", kind: choice("organization") },
+    });
+    const jonah = await h.run<{ actor_id: string }>("invite-external-participant", "admin", {
+      record_id: quillon.id,
+      email: "jonah@quillon.example",
+      display_name: "Jonah Whitlock",
+    });
+    const c = await awarded(quillon.id);
+    expect((await requirement(c.id, "q1-reports"))?.waitingOn).toEqual([jonah.actor_id]);
+    await h.drain();
+    const asked = h.ports.email.sent.filter(
+      (m) =>
+        m.to.some((t) => t.address === "jonah@quillon.example") &&
+        m.subject.endsWith("asks for Quarter 1 reports"),
+    );
+    expect(asked).toHaveLength(1);
+    const opened = await h.service.resolveMagicLink(h.linkIn(asked[0] as (typeof asked)[number]));
+    if (!opened.ok) throw new Error(`The link did not open: ${opened.reason}`);
+    const { link } = opened;
+    for (const type of ["financial-report", "performance-report"])
+      await h.service.emailAddEvidence(link, {
+        file: emailFile(`Q1 ${type}.`),
+        documentTypeSlug: type,
+      });
+    await h.service.execute(
+      "decide",
+      { session: link.session, actor: link.actor, channel: "email", magicLink: { id: link.id } },
+      { project_id: projectId, case_id: c.id, requirement_id: "q1-reports", outcome: "Submit" },
+    );
+    expect((await requirement(c.id, "q1-reports"))?.status).toBe("satisfied");
+    expect((await requirement(c.id, "q1-review"))?.waitingOn).toEqual([h.people.reviewer.id]);
+
+    // Payments withheld: the corrective action asks him too, by an email that names it the
+    // condition, and his page takes a file of any type the subaward asks for.
+    await h.run("add-requirement", "approver", {
+      project_id: projectId,
+      case_id: c.id,
+      requirement_id: "enforcement",
+      reason: "The single audit is overdue.",
+    });
+    await h.decide("approver", c.id, "enforcement", "Withhold payments", {
+      condition_text: "Send the general ledger detail for each drawdown",
+    });
+    await h.drain();
+    const condition = h.ports.email.sent.find(
+      (m) =>
+        m.to.some((t) => t.address === "jonah@quillon.example") &&
+        m.subject.endsWith("asks you to meet a condition"),
+    );
+    expect(condition?.text).toContain(`Org ${h.slug} asks you to meet a condition.`);
+    expect(condition?.text).toContain("Open the condition");
+    const page = await h.service.resolveMagicLink(h.linkIn(condition as (typeof asked)[number]));
+    if (!page.ok) throw new Error(`The link did not open: ${page.reason}`);
+    const provide = "enforcement-condition-1-provide";
+    expect(page.link.requirementId).toBe(provide);
+    const view = await h.service.participantView(page.link);
+    expect(view.upload.allowed).toBe(true);
+    expect(view.needed).toEqual([]);
+    const offered = view.upload.accepts.map((t) => t.name);
+    expect(offered).toContain("Financial report");
+    expect(offered).not.toContain("Single audit reporting package");
+    await expect(
+      h.service.emailAddEvidence(page.link, {
+        file: emailFile("Our reporting package went to the FAC today."),
+        documentTypeSlug: "single-audit-reporting-package",
+      }),
+    ).rejects.toSatisfy(refusedWith("type-not-needed"));
+    await h.service.emailAddEvidence(page.link, {
+      file: emailFile("The general ledger entries behind each drawdown."),
+      documentTypeSlug: "financial-report",
+    });
+    await h.service.execute(
+      "decide",
+      {
+        session: page.link.session,
+        actor: page.link.actor,
+        channel: "email",
+        magicLink: { id: page.link.id },
+      },
+      { project_id: projectId, case_id: c.id, requirement_id: provide, outcome: "Submit" },
+    );
+    expect((await requirement(c.id, "enforcement-condition-1-verify"))?.waitingOn).toEqual([
+      h.people.approver.id,
+    ]);
+  });
+
+  it("escalated with no one invited, the grants manager records what came on paper: adds the reports, submits, and accepts the review", async () => {
+    const marrow = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Marrow Hill Senior Services", kind: choice("organization") },
+    });
+    const c = await awarded(marrow.id);
+    const due = (await requirement(c.id, "q1-reports"))?.dueOn as string;
+    const today = h.clock.now();
+    h.clock.set(new Date(Date.parse(due) + 16 * 86_400_000));
+    await h.drain();
+    expect((await requirement(c.id, "q1-reports"))?.waitingOn).toEqual([h.people.reviewer.id]);
+    // His notice says why it came to him.
+    const escalated = (await h.mailTo("reviewer")).find((m) =>
+      m.text.startsWith("Quarter 1 reports is overdue and was escalated to you."),
+    );
+    expect(escalated?.text).toContain("No one at Marrow Hill Senior Services is invited.");
+    await bind(c.id, "q1-reports", "financial-report");
+    await bind(c.id, "q1-reports", "performance-report");
+    await h.decide("reviewer", c.id, "q1-reports", "Submit");
+    expect((await requirement(c.id, "q1-review"))?.waitingOn).toEqual([h.people.reviewer.id]);
+    await h.decide("reviewer", c.id, "q1-review", "Accept");
+    expect((await requirement(c.id, "q1-review"))?.status).toBe("satisfied");
+    // The submission is his by name, so the record shows he reviewed what he sent.
+    const history = await h.run<{ items: HistoryEntryPublic[] }>("get-case-history", "admin", {
+      project_id: projectId,
+      case_id: c.id,
+    });
+    expect(history.items.map((e) => e.sentence)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^Rowan Reviewer chose Submit on Quarter 1 reports/),
+        expect.stringMatching(/^Rowan Reviewer chose Accept on Quarter 1 review/),
+      ]),
+    );
+    h.clock.set(today);
   });
 
   it("a changed risk factor makes site visit apply, and the change is on the timeline", async () => {
