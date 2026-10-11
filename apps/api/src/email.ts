@@ -213,6 +213,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   const opened = async (c: Context): Promise<Opened | { page: Response }> => {
     const secret = c.req.param("link") ?? "";
     const resolved = await service.resolveMagicLink(secret);
+    // An External Participant's page is EP2's; until then their open link is not found (2).
+    if (resolved.ok && resolved.link.actor.kind === "external_participant") {
+      return { page: await rejectionPage(c, secret, "unknown") };
+    }
     if (resolved.ok) return { secret, link: resolved.link, signedIn: await callerFrom(c, deps) };
     if (resolved.organizationId) {
       await service.recordLinkRejection({ ...resolved, organizationId: resolved.organizationId });

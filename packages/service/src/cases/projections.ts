@@ -373,13 +373,13 @@ async function reportFor(
  * transaction writes them last.
  */
 export async function repairProjections(
-  ctx: Pick<OperationContext, "tx" | "emit">,
+  ctx: Pick<OperationContext, "tx" | "emit" | "defaults">,
   scope: Scope,
   caseId: string,
   options: { skipActorId?: string } = {},
 ): Promise<ProjectionReport> {
   const { tx } = ctx;
-  const loaded = await loadCase({ tx, now: scope.now }, { caseId, forUpdate: true });
+  const loaded = await loadCase({ ...ctx, now: scope.now }, { caseId, forUpdate: true });
   // The stored title is a projection too: an Attribute archived since no longer titles the case.
   const retitled = await retitleCases(tx, loaded.row.record_id, sql`id = ${caseId}`);
   const rowsAt = { ...scope, now: await repairInstant(tx, caseId, scope.now) };

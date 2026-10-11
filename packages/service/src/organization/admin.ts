@@ -7,6 +7,7 @@ import { type AuditKind, audit } from "../audit/log.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { pagedRows } from "../pagination.ts";
+import { refuseInvited } from "../participants.ts";
 import { activeGrants, asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -199,6 +200,9 @@ const inviteMember = implement(contracts.inviteMember, {
     const grants = await checkedGrants(ctx, input.grants, (i) => ["grants", i, "project_id"]);
     const scope = scopeOf(ctx);
     await lockAdministrators(ctx);
+    // An address invited for a Party cannot be a Member's too (2).
+    await lockTx(ctx.tx, "participants", ctx.session.organizationId);
+    await refuseInvited(ctx.tx, input.email.toLowerCase());
     const existing = await one<{ id: string; status: string; display_name: string }>(
       ctx.tx,
       sql`SELECT m.id, m.status, a.display_name FROM members m JOIN actors a ON a.id = m.actor_id

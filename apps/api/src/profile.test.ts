@@ -5,7 +5,7 @@ import { isPortError } from "@ofrecord/ports";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
 import { loadProfile } from "./profile.ts";
-import { allowedModelService, parseProfileFile, shapes } from "./profile-file.ts";
+import { allowedModelService, parseProfileFile, participantLinks, shapes } from "./profile-file.ts";
 
 const env = { OFRECORD_DATA_DIR: "" };
 
@@ -33,6 +33,7 @@ describe("profile loader", () => {
       checks_timeout_ms: 2000,
       checks_sample_rate: 0.1,
       checks_organization_default: "profile",
+      external_participant_links: true,
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
@@ -87,6 +88,39 @@ describe("profile loader", () => {
       ttlSeconds: 1,
     });
     expect(upload.url.startsWith("http://localhost:3100/storage/o/f?")).toBe(true);
+  });
+
+  it("lets External Participants act by link in each shape as its default says, or as the file sets (2)", async () => {
+    const dev = JSON.parse(
+      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
+    );
+    const { identity_external: _, ...unset } = dev.adapters;
+    const links = (shape: string, identity_external?: string) =>
+      participantLinks(
+        parseProfileFile(
+          JSON.stringify({
+            ...dev,
+            profile: shape,
+            shape,
+            adapters: {
+              ...unset,
+              model_decisions: "none",
+              audit_filings: "none",
+              ...(identity_external ? { identity_external } : {}),
+            },
+          }),
+          `${shape}.json`,
+        ),
+      );
+    expect(Object.keys(shapes).map((shape) => [shape, links(shape)])).toEqual([
+      ["dev", true],
+      ["saas", true],
+      ["state-local", true],
+      ["federal-civilian", false],
+      ["il5", false],
+    ]);
+    expect(links("federal-civilian", "magic-link")).toBe(true);
+    expect(links("saas", "none")).toBe(false);
   });
 
   it("refuses an unknown profile name", async () => {

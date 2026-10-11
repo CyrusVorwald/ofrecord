@@ -2,7 +2,7 @@ import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
 import { isServiceError } from "../errors.ts";
-import { type ActiveMember, activeMembers } from "../members.ts";
+import { activeMembers, type Recipient } from "../members.ts";
 import { activeGrants } from "../permissions.ts";
 import { refuseArchived } from "../projects.ts";
 import { inSavepoint } from "../registry/context.ts";
@@ -53,7 +53,7 @@ interface FailedJob {
 async function caseRecipients(
   ctx: OperationContext,
   c: { created_by_actor_id: string; project_id: string },
-): Promise<{ recipients: ActiveMember[]; assignees: ActiveMember[] }> {
+): Promise<{ recipients: Recipient[]; assignees: Recipient[] }> {
   const starter = await activeMembers(ctx.tx, [c.created_by_actor_id]);
   const grants = await rows<{ actor_id: string; manages: boolean; completes: boolean }>(
     ctx.tx,
@@ -80,7 +80,7 @@ export async function raiseFailedJob(
   input: { job: FailedJob; auditEventId: string; subject: FailedJobSubject },
 ): Promise<void> {
   const { job, auditEventId, subject } = input;
-  let recipients: ActiveMember[] = [];
+  let recipients: Recipient[] = [];
   let projectId: string | null = subject.projectId ?? null;
   if (subject.caseId) {
     const c = await one<{

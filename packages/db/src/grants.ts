@@ -36,12 +36,15 @@ export const tableGrants = {
     update: ["next_case_number", "name", "archived_at"],
     delete: false,
   },
-  actors: { policy: "actors", update: [], delete: false },
+  /** `disabled_at` of an External Participant (2), whom disabling stops and inviting again brings back. */
+  actors: { policy: "actors", update: ["disabled_at"], delete: false },
   members: {
     policy: "home",
     update: ["idp_issuer", "idp_subject", "status", "time_zone"],
     delete: false,
   },
+  /** An External Participant's address and Party (2), inserted once and never changed. */
+  external_participants: { policy: "home", update: [], delete: false },
   roles: { policy: "organization", update: [], delete: false },
   /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */
   role_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },

@@ -1,5 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import {
+  type Actor,
   addFileRefusal,
   type CaseState,
   type CommandInput,
@@ -279,7 +280,7 @@ async function mapUploadedEvidence(
 ): Promise<Mapped> {
   if (!prepared) throw new Error("The upload was not read before the transaction.");
   const originalName = fileName(b.original_name);
-  const target = fileTarget(loaded.state, b.requirement_id, b.document_type_slug);
+  const target = fileTarget(loaded.state, b.requirement_id, b.document_type_slug, ctx.actor);
   if ("code" in target) throw refused(target);
   const upload = { fileId: b.file_id, documentId: null };
   const { key } = await pendingUpload(ctx, upload, { confirm: true });
@@ -423,6 +424,7 @@ async function mapAddRequirement(
     loaded.projectId,
     [requirement],
     loaded.row.created_by_actor_id,
+    { facts: loaded.state.facts, links: ctx.defaults.external_participant_links },
   );
   return {
     input: {
@@ -512,6 +514,7 @@ async function mapMigrateCase(
     loaded.projectId,
     definition.requirements,
     loaded.row.created_by_actor_id,
+    { facts: loaded.state.facts, links: ctx.defaults.external_participant_links },
   );
   return {
     input: { command: "migrate-case", definition },
@@ -536,6 +539,7 @@ function withEligibility(
     ...state,
     eligibility: merge(state.eligibility, resolved.eligibility),
     escalationEligibility: merge(state.escalationEligibility, resolved.escalationEligibility),
+    names: { ...state.names, parties: { ...state.names.parties, ...resolved.parties } },
   };
 }
 
@@ -663,7 +667,7 @@ async function withoutEntry(
     skipActorId: ctx.actor.id,
   });
   // Read again under the lock this command holds, so the answer names the new version.
-  const moved = await loadCase({ tx: ctx.tx, now }, { caseId: loaded.row.id });
+  const moved = await loadCase({ ...ctx, now }, { caseId: loaded.row.id });
   return unchangedAnswer({ ctx, loaded: moved, now, difference: result.difference });
 }
 
@@ -760,7 +764,7 @@ export async function runCaseCommand(
   });
   // The command's own snapshot: read back in its transaction, under the Case lock it holds, as
   // `get-case` would read it once this commits.
-  const after = await loadCase({ tx: ctx.tx, now }, { caseId: loaded.row.id });
+  const after = await loadCase({ ...ctx, now }, { caseId: loaded.row.id });
   return {
     ...(await caseDetail(ctx, { loaded: after, asOf: null, at: now })),
     history_id: historyId,
@@ -840,17 +844,21 @@ function commandOperation<N extends CaseCommandName>(
 
 type DecideBody = z.output<typeof commandBodies.decide>;
 
-/** The engine's `decide` for a body: every channel cites every current item on the Case (docs/api-surface.md). */
+/**
+ * The engine's `decide` for a body: every channel cites every current item on the Case
+ * (docs/api-surface.md), but an External Participant the items toward their Requirement (2).
+ */
 const decideInput = (
   state: CaseState,
   b: DecideBody,
+  actor: Pick<Actor, "id" | "kind">,
 ): Extract<CommandInput, { command: "decide" }> => ({
   command: "decide",
   requirementId: b.requirement_id,
   decisionId: uuidv7(),
   outcome: b.outcome,
   ...(b.rationale ? { rationale: b.rationale } : {}),
-  evidenceIds: decisionEvidenceIds(state),
+  evidenceIds: decisionEvidenceIds(state, { actor, requirementId: b.requirement_id }),
   ...(b.evidence_ids ? { shownEvidenceIds: b.evidence_ids } : {}),
   ...(b.on_behalf_of ? { onBehalfOf: b.on_behalf_of } : {}),
   ...(b.condition_text ? { conditionText: b.condition_text } : {}),
@@ -878,7 +886,7 @@ export const caseCommands = {
       vars.requirement = requirementName(loaded, b.requirement_id);
       vars.outcome = b.outcome;
       if (ctx.dryRun) vars.overrides = await overridesConfirmed(ctx.tx, b.check_overrides);
-      const input = decideInput(loaded.state, b);
+      const input = decideInput(loaded.state, b, ctx.actor);
       const asks = await asksForDecide(ctx, loaded, b, input);
       // Who a Condition the decision sets asks, resolved as for a Requirement written inline (2).
       const set = conditionRequirementsOf(
@@ -892,6 +900,7 @@ export const caseCommands = {
         loaded.projectId,
         set,
         loaded.row.created_by_actor_id,
+        { facts: loaded.state.facts, links: ctx.defaults.external_participant_links },
       );
       const state = withEligibility(loaded.state, resolved, false);
       return { input, state, ...(asks ? { asks } : {}), confirmationVars: vars };
@@ -908,7 +917,7 @@ export const caseCommands = {
           const actor = actorFor(ctx, input.project_id);
           const accepted =
             !commandAuthority({ state: loaded.state, actor }, "decide") &&
-            preview(loaded.state, decideInput(loaded.state, input), actor, ctx.now).ok;
+            preview(loaded.state, decideInput(loaded.state, input, actor), actor, ctx.now).ok;
           return accepted ? submitScope(input, loaded.state) : null;
         });
       },

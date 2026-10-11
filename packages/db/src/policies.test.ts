@@ -197,6 +197,8 @@ const reviewedWidenings: Record<string, string> = {
     "The home class deletes nothing; an Organization deletes its in-flight and expired responses.",
   "project_audit_watches.delete":
     "The project class deletes nothing; turning a single audit watch off deletes its row, by whoever manages the Project.",
+  "check_runs.insert":
+    "The System Actor writes the Check runs of an External Participant's upload, recorded as theirs, under its own session (2).",
   "audit_packages.select":
     "A package's requester reads it in a visible Project whatever Cases they read; a package of several has no own-Case branch.",
 };

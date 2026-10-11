@@ -14,6 +14,7 @@ import {
   type Person,
   refusedWith,
 } from "../testing/harness.ts";
+import { emailFile, type PartyFixture, partyFixture, REPORTS } from "../testing/participants.ts";
 
 /**
  * Attaching a file from the emailed page (docs/api-surface.md, Emailed pages): the file becomes a
@@ -88,6 +89,15 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     return found;
   };
 
+  /** A Document's name as stored. */
+  const documentName = (id: string) =>
+    h.sql(
+      "admin",
+      async (tx) =>
+        (await rows<{ name: string }>(tx, sql`SELECT name FROM documents WHERE id = ${id}`))[0]
+          ?.name,
+    );
+
   /** The Document Evidence toward a Requirement, oldest first, with what superseded each. */
   const boundToward = (caseId: string, requirementId: string) =>
     h.sql("admin", (tx) =>
@@ -108,21 +118,6 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
              ORDER BY e.id`,
       ),
     );
-
-  const file = (text: string, contentType = "text/plain", originalName = "quote.txt") => {
-    const bytes = new TextEncoder().encode(text);
-    return {
-      body: new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(bytes);
-          controller.close();
-        },
-      }),
-      contentType,
-      sizeBytes: bytes.byteLength,
-      originalName,
-    };
-  };
 
   const linkUsed = async (id: string) =>
     (
@@ -154,11 +149,11 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     expect(before.requirement.missing).toContain("The quote is missing.");
 
     const added = await h.service.emailAddEvidence(link, {
-      file: file("Quote: six laptops, 700."),
+      file: emailFile("Quote: six laptops, 700."),
       documentTypeSlug: "quote",
       name: "Laptop quote",
     });
-    expect(added.name).toBe("Laptop quote");
+    expect(await documentName(added.documentId)).toBe("Laptop quote");
 
     const version = await h.sql(
       "admin",
@@ -234,7 +229,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
 
     // The link still records the decision.
     await h.service.emailAddEvidence(link, {
-      file: file("Why we need them.", "text/plain", "why.txt"),
+      file: emailFile("Why we need them.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
     const decided = await h.service.execute(
@@ -269,7 +264,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     const { link } = await linkFor(started.case.id, "documents", "reviewer");
     const objects = h.ports.storage.objects.size;
     await expect(
-      h.service.emailAddEvidence(link, { file: file("A quote."), documentTypeSlug: "quote" }),
+      h.service.emailAddEvidence(link, { file: emailFile("A quote."), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy(
       (e) =>
         refusedWith("not-eligible")(e) &&
@@ -286,7 +281,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     const pending = (await pendingOf()).length;
     await expect(
       h.service.emailAddEvidence(link, {
-        file: file("A budget."),
+        file: emailFile("A budget."),
         documentTypeSlug: "budget",
       }),
     ).rejects.toSatisfy(
@@ -301,10 +296,10 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
   it("adds a file named with a tab and 300 characters under its name as the product stores it", async () => {
     const { link } = await submissionLink();
     const added = await h.service.emailAddEvidence(link, {
-      file: file("Quote with a long name.", "text/plain", `quote\t${"q".repeat(300)}.txt`),
+      file: emailFile("Quote with a long name.", "text/plain", `quote\t${"q".repeat(300)}.txt`),
       documentTypeSlug: "quote",
     });
-    expect(added.name).toBe(`quote${"q".repeat(246)}.txt`);
+    expect(await documentName(added.documentId)).toBe(`quote${"q".repeat(246)}.txt`);
   });
 
   it("reads the file with no lock on the Case, so a decision on the Case waits for nothing", async () => {
@@ -319,7 +314,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     let decided: string;
     try {
       adding = h.service.emailAddEvidence(link, {
-        file: file("Quote read slowly."),
+        file: emailFile("Quote read slowly."),
         documentTypeSlug: "quote",
       });
       await extracting.promise;
@@ -353,9 +348,12 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
 
   it("refuses the add when the link is used while the file is read, and keeps nothing", async () => {
     const { link } = await submissionLink();
-    await h.service.emailAddEvidence(link, { file: file("Quote."), documentTypeSlug: "quote" });
     await h.service.emailAddEvidence(link, {
-      file: file("Justification.", "text/plain", "why.txt"),
+      file: emailFile("Quote."),
+      documentTypeSlug: "quote",
+    });
+    await h.service.emailAddEvidence(link, {
+      file: emailFile("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
     const evidence = () =>
@@ -371,7 +369,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     let adding: Promise<unknown> = Promise.resolve();
     try {
       adding = h.service.emailAddEvidence(link, {
-        file: file("Quote, revised."),
+        file: emailFile("Quote, revised."),
         documentTypeSlug: "quote",
       });
       await extracting.promise;
@@ -402,12 +400,12 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     const caseId = started.case.id;
     const first = await linkFor(caseId);
     const quote = await h.service.emailAddEvidence(first.link, {
-      file: file("Quote: 700."),
+      file: emailFile("Quote: 700."),
       documentTypeSlug: "quote",
       name: "Desk quote",
     });
     await h.service.emailAddEvidence(first.link, {
-      file: file("Why we need desks.", "text/plain", "why.txt"),
+      file: emailFile("Why we need desks.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
     await h.service.execute(
@@ -445,12 +443,12 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
 
     const second = await linkFor(caseId);
     const newer = await h.service.emailAddEvidence(second.link, {
-      file: file("Quote: 650 after all."),
+      file: emailFile("Quote: 650 after all."),
       documentTypeSlug: "quote",
       name: "Ignored for a newer version",
     });
     expect(newer.documentId).toBe(quote.documentId);
-    expect(newer.name).toBe("Desk quote");
+    expect(await documentName(newer.documentId)).toBe("Desk quote");
     const bound = await boundToward(caseId, "documents");
     const quotes = bound.filter((b) => b.document_id === quote.documentId);
     expect(quotes.map((b) => [b.version_number, b.superseded_by])).toEqual([
@@ -491,7 +489,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     });
     const { link } = await linkFor(caseId, "two-quotes");
     const attach = (text: string) =>
-      h.service.emailAddEvidence(link, { file: file(text), documentTypeSlug: "quote" });
+      h.service.emailAddEvidence(link, { file: emailFile(text), documentTypeSlug: "quote" });
     const one = await attach("First quote.");
     const two = await attach("Second quote.");
     expect(two.documentId).not.toBe(one.documentId);
@@ -516,13 +514,13 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     const objects = h.ports.storage.objects.size;
     await expect(
       h.service.emailAddEvidence(link, {
-        file: { ...file("x"), sizeBytes: 0 },
+        file: { ...emailFile("x"), sizeBytes: 0 },
         documentTypeSlug: "quote",
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     await expect(
       h.service.emailAddEvidence(link, {
-        file: { ...file("x"), sizeBytes: EMAIL_UPLOAD_MAX_BYTES + 1 },
+        file: { ...emailFile("x"), sizeBytes: EMAIL_UPLOAD_MAX_BYTES + 1 },
         documentTypeSlug: "quote",
       }),
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
@@ -537,7 +535,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     try {
       await expect(
         h.service.emailAddEvidence(link, {
-          file: file("Unreadable quote."),
+          file: emailFile("Unreadable quote."),
           documentTypeSlug: "quote",
         }),
       ).rejects.toThrow();
@@ -557,11 +555,11 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
   it("refuses through a link that was already used, and audits the rejection", async () => {
     const { link } = await submissionLink();
     await h.service.emailAddEvidence(link, {
-      file: file("Quote."),
+      file: emailFile("Quote."),
       documentTypeSlug: "quote",
     });
     await h.service.emailAddEvidence(link, {
-      file: file("Justification.", "text/plain", "why.txt"),
+      file: emailFile("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
     await h.service.execute(
@@ -575,7 +573,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       },
     );
     await expect(
-      h.service.emailAddEvidence(link, { file: file("Late."), documentTypeSlug: "quote" }),
+      h.service.emailAddEvidence(link, { file: emailFile("Late."), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy(
       (e) => isServiceError(e, "conflict") && e.details.link_rejection === "used",
     );
@@ -602,7 +600,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     );
     const { link, secret } = await submissionLink();
     const added = await h.service.emailAddEvidence(link, {
-      file: file("Quote from Northwind."),
+      file: emailFile("Quote from Northwind."),
       documentTypeSlug: "quote",
     });
     const runs = () =>
@@ -640,11 +638,11 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
 
     h.useModel({});
     await h.service.emailAddEvidence(link, {
-      file: file("Justification.", "text/plain", "why.txt"),
+      file: emailFile("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
     await h.service.emailAddEvidence(link, {
-      file: file("Quote from Acme."),
+      file: emailFile("Quote from Acme."),
       documentTypeSlug: "quote",
     });
     expect(await runs()).toHaveLength(1);
@@ -652,3 +650,237 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
     h.useModel(scriptedModel());
   });
 });
+
+/**
+ * An External Participant's link (2; docs/tenancy-and-authorization.md, Actors): resolved, read, and
+ * acted on under the Organization's System session with the participant recorded as actor, under the
+ * real policies; adding a file rests on being asked, never on `project.write`.
+ */
+describe.skipIf(!hasDatabase())(
+  "an External Participant adding files and submitting by link",
+  () => {
+    let h: Harness;
+    let f: PartyFixture;
+    let dana: { actor_id: string };
+    let caseId: string;
+    let performance: { documentId: string; evidenceId: string };
+    beforeAll(async () => {
+      h = await createHarness();
+      f = await partyFixture(h);
+      dana = await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+      caseId = (await f.start(f.ferncliff)).id;
+    });
+    afterAll(async () => {
+      await h.close();
+    });
+
+    const history = () =>
+      h.sql("system", (tx) =>
+        rows<{
+          command: string;
+          actor_id: string;
+          subject_actor_id: string;
+          authority: string;
+          channel: string;
+        }>(
+          tx,
+          sql`SELECT command, actor_id, subject_actor_id, authority, channel FROM case_history
+             WHERE case_id = ${caseId} AND actor_id = ${dana.actor_id} ORDER BY sequence`,
+        ),
+      );
+
+    it("adds files by eligibility, recorded as theirs under the System, and submits citing those toward her Requirement", async () => {
+      const { link } = await f.linkTo("dana@ferncliff.example");
+      expect(link.session).toEqual({
+        organizationId: h.organization.organizationId,
+        actorId: h.organization.systemActorId,
+      });
+      expect(link.actor).toEqual({
+        id: dana.actor_id,
+        kind: "external_participant",
+        displayName: "Dana Reyes",
+      });
+      expect(link.email).toBe("dana@ferncliff.example");
+      // A Member's file of the same type toward the same Requirement, bound on another Case too.
+      const theirs = await h.seedDocument({
+        name: "Agreement",
+        typeSlug: "financial-report",
+        projectId: f.projectId,
+        by: "admin",
+      });
+      const elsewhere = (await f.start(f.marrow)).id;
+      const bind = (case_id: string) =>
+        h.run<{ history_id: string; evidence: { id: string; history_id: string }[] }>(
+          "add-evidence",
+          "admin",
+          {
+            project_id: f.projectId,
+            case_id,
+            kind: "document",
+            document_version_id: theirs.versionIds[0],
+            requirement_id: REPORTS,
+          },
+        );
+      await bind(elsewhere);
+      const added = await bind(caseId);
+      const member = added.evidence.find((e) => e.history_id === added.history_id)?.id as string;
+      const financial = await h.service.emailAddEvidence(link, {
+        file: emailFile("Quarter 2 financial report."),
+        documentTypeSlug: "financial-report",
+      });
+      // Hers starts its own Document: the Member's is never hers to version, nor the other Case's stale.
+      expect(financial.documentId).not.toBe(theirs.documentId);
+      const stale = await h.sql("system", (tx) =>
+        rows(
+          tx,
+          sql`SELECT 1 FROM events WHERE type = 'document_version.stale' AND case_id = ${elsewhere}`,
+        ),
+      );
+      expect(stale).toEqual([]);
+      performance = await h.service.emailAddEvidence(link, {
+        file: emailFile("Quarter 2 performance report."),
+        documentTypeSlug: "performance-report",
+      });
+      expect(await history()).toEqual([
+        expect.objectContaining({
+          command: "add_evidence",
+          subject_actor_id: h.organization.systemActorId,
+          authority: "eligibility",
+          channel: "email",
+        }),
+        expect.objectContaining({
+          command: "add_evidence",
+          subject_actor_id: h.organization.systemActorId,
+          authority: "eligibility",
+          channel: "email",
+        }),
+      ]);
+      await h.service.execute("decide", f.callerOf(link), {
+        project_id: f.projectId,
+        case_id: caseId,
+        requirement_id: REPORTS,
+        outcome: "Submit",
+        evidence_ids: [member, financial.evidenceId, performance.evidenceId],
+      });
+      const decided = await h.sql("system", (tx) =>
+        rows<{ evidence_ids: string[]; actor_display_name_snapshot: string; channel: string }>(
+          tx,
+          sql`SELECT evidence_ids, actor_display_name_snapshot, channel FROM decisions WHERE case_id = ${caseId} AND actor_id = ${dana.actor_id}`,
+        ),
+      );
+      expect(decided).toEqual([
+        {
+          evidence_ids: [member, financial.evidenceId, performance.evidenceId],
+          actor_display_name_snapshot: "Dana Reyes",
+          channel: "email",
+        },
+      ]);
+      expect((await history()).at(-1)).toMatchObject({
+        command: "decide",
+        actor_id: dana.actor_id,
+        subject_actor_id: h.organization.systemActorId,
+        authority: "eligibility",
+        channel: "email",
+      });
+      // Her own inbox has no row: she has none.
+      const inbox = await h.sql("system", (tx) =>
+        rows(tx, sql`SELECT 1 FROM inbox_states WHERE actor_id = ${dana.actor_id}`),
+      );
+      expect(inbox).toEqual([]);
+    });
+
+    it("resubmits after a return with asks, under the real policies", async () => {
+      await h.decide("reviewer", caseId, "exclusion", "Return", {
+        rationale: "The performance report covers July only.",
+        asks: [
+          {
+            about: { other: true },
+            origin: "named",
+            text: "Send a performance report for the whole quarter",
+          },
+        ],
+      });
+      const { link } = await f.linkTo("dana@ferncliff.example");
+      const view = await h.service.participantView(link);
+      expect(view.returned).toMatchObject({
+        by: "Rowan Reviewer",
+        reason: "The performance report covers July only.",
+        asks: [{ text: "Send a performance report for the whole quarter" }],
+      });
+      const again = await h.service.emailAddEvidence(link, {
+        file: emailFile("Quarter 2 performance report, July to September."),
+        documentTypeSlug: "performance-report",
+      });
+      // A resubmission versions her own Document, which supersedes her first file.
+      expect(again.documentId).toBe(performance.documentId);
+      const shown = (await h.service.participantView(link)).evidence.map((e) => e.id);
+      expect(shown).toContain(again.evidenceId);
+      expect(shown).not.toContain(performance.evidenceId);
+      await h.service.execute("decide", f.callerOf(link), {
+        project_id: f.projectId,
+        case_id: caseId,
+        requirement_id: REPORTS,
+        outcome: "Submit",
+        evidence_ids: shown,
+      });
+      const runs = await h.sql("system", (tx) =>
+        rows<{ created_by_actor_id: string }>(
+          tx,
+          sql`SELECT created_by_actor_id FROM check_runs WHERE case_id = ${caseId} AND created_by_actor_id = ${dana.actor_id}`,
+        ),
+      );
+      // The resubmission's run against her ask is hers, written under the System's session.
+      expect(runs.length).toBeGreaterThan(0);
+    });
+
+    it("refuses a comment, and a download of anything she did not add toward her Requirement", async () => {
+      const asked = await f.start(f.ferncliff);
+      const { link } = await f.linkTo("dana@ferncliff.example");
+      expect(link.caseId).toBe(asked.id);
+      await expect(h.service.emailComment(link, { body: "Here you go." })).rejects.toSatisfy((e) =>
+        isServiceError(e, "not_permitted"),
+      );
+      const other = await h.seedDocument({
+        name: "Exclusion record",
+        typeSlug: "sam-exclusion-record",
+        projectId: f.projectId,
+        by: "admin",
+      });
+      const bound = await h.run<{
+        history_id: string;
+        evidence: { id: string; history_id: string }[];
+      }>("add-evidence", "admin", {
+        project_id: f.projectId,
+        case_id: asked.id,
+        kind: "document",
+        document_version_id: other.versionIds[0],
+        requirement_id: "exclusion",
+      });
+      const item = bound.evidence.find((e) => e.history_id === bound.history_id);
+      expect(await h.service.emailEvidenceUrl(link, item?.id ?? "")).toBeNull();
+      const own = await h.service.emailAddEvidence(link, {
+        file: emailFile("Q2 financial report."),
+        documentTypeSlug: "financial-report",
+      });
+      expect(await h.service.emailEvidenceUrl(link, own.evidenceId)).toMatch(
+        /^memory:\/\/download\//,
+      );
+    });
+
+    it("refuses a post once she is disabled: the link no longer works", async () => {
+      const asked = await f.start(f.ferncliff);
+      const { link } = await f.linkTo("dana@ferncliff.example");
+      expect(link.caseId).toBe(asked.id);
+      await h.run("disable-external-participant", "admin", { actor_id: dana.actor_id });
+      await expect(
+        h.service.emailAddEvidence(link, {
+          file: emailFile("Late."),
+          documentTypeSlug: "financial-report",
+        }),
+      ).rejects.toSatisfy(
+        (e) => isServiceError(e, "not_permitted") && e.details.link_rejection === "revoked",
+      );
+      await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+    });
+  },
+);

@@ -37,6 +37,7 @@ import {
   reprojectOpenCases,
 } from "../jobs/kinds/rebuild-projections.ts";
 import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
+import { peopleOf } from "../participants.ts";
 import { asSystem } from "../permissions.ts";
 import { mayDefine, refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -558,7 +559,14 @@ export async function recordsByIds(ctx: OperationContext, ids: readonly string[]
 const getRecordsByIds = implement(contracts.getRecordsByIds, {
   scope: "handler",
   async handler(ctx, input) {
-    return { items: await recordsByIds(ctx, input.ids, input.as_of) };
+    const items = await recordsByIds(ctx, input.ids, input.as_of);
+    // A Party's Record lists the people invited for it now, so not on a read as of an instant (2).
+    if (input.as_of) return { items };
+    const people = await peopleOf(
+      ctx.tx,
+      items.map((r) => r.id),
+    );
+    return { items: items.map((r) => (people.has(r.id) ? { ...r, people: people.get(r.id) } : r)) };
   },
 });
 

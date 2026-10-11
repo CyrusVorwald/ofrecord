@@ -1,4 +1,5 @@
-import { boolean, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, pgTable, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { archivedAt, createdAt, id, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
@@ -45,5 +46,39 @@ export const records = pgTable(
   (t) => {
     const c = constraints("records", t);
     return [...c.scoped(), c.ref(t.objectId, (): Scoped => objects), c.index(t.objectId)];
+  },
+);
+
+/**
+ * An External Participant (2): a person at a Party, invited by email, whose Actor of kind
+ * `external_participant` carries the display name, as a Member's does. Inserted once and never
+ * changed; inviting the address again enables the Actor and disabling sets `actors.disabled_at`. A
+ * trigger in 0054 refuses any other kind of Actor and any Record but one of the Organization's
+ * built-in Party Object.
+ */
+export const externalParticipants = pgTable(
+  "external_participants",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    email: text("email").notNull(),
+    partyRecordId: uuid("party_record_id").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("external_participants", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.actorId),
+      c.ref(t.partyRecordId, (): Scoped => records, { name: "party_record_id" }),
+      c.unique(t.actorId),
+      uniqueIndex("external_participants_organization_id_email_unique").on(
+        t.organizationId,
+        sql`lower(${t.email})`,
+      ),
+      c.index(t.partyRecordId),
+    ];
   },
 );

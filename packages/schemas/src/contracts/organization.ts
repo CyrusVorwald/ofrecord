@@ -5,6 +5,7 @@ import { idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
 import { checksCeilings } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
+import { ParticipantRow } from "./data.ts";
 
 /** A Member's standing: invited until first sign-in, active, or removed. */
 export const memberStatuses = ["invited", "active", "removed"] as const;
@@ -290,6 +291,47 @@ export const removeMember = contract({
     "Removes a member and revokes their roles; their history stays theirs. Refused when it would leave no active member who can manage members.",
 });
 
+/** Invites a person at a Party to act by link (2; docs/tenancy-and-authorization.md, Administration). */
+export const inviteExternalParticipant = contract({
+  name: "invite-external-participant",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/records/{record_id}/participants",
+  input: z.object({
+    record_id: rowId,
+    email: z.email("Enter an email address.").max(320),
+    display_name: named(),
+  }),
+  output: ParticipantRow,
+  status: 201,
+  permissions: ["org.members.manage"],
+  // A party is the organization's and names no project.
+  archived: "allowed",
+  confirmation: "Invite {email}.",
+  description:
+    "Invites a person at a party by email to act by link on what cases ask of them; it sends nothing until a case asks them. The same address for the same party brings them back. An address invited for another party, or a member's, answers 409.",
+});
+
+export const disableExternalParticipant = contract({
+  name: "disable-external-participant",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/participants/{actor_id}/disable",
+  input: z.object({ actor_id: rowId }),
+  output: ParticipantRow,
+  permissions: ["org.members.manage"],
+  archived: "allowed",
+  confirmation:
+    "Disable this person. Their links stop working, and what open cases asked of them waits on no one until someone else is invited.",
+  destructive: true,
+  description:
+    "Disables a person invited for a party: their links stop working, and what open cases asked of them waits on no one until someone else is invited. Inviting the address again brings them back.",
+});
+
 export const listRoleGrants = contract({
   name: "list-role-grants",
   group: "organization",
@@ -427,6 +469,8 @@ export const organizationContracts = [
   listRoleGrants,
   grantRole,
   revokeRole,
+  inviteExternalParticipant,
+  disableExternalParticipant,
   getOrganizationSettings,
   updateOrganizationSettings,
   updateProjectAuditWatch,

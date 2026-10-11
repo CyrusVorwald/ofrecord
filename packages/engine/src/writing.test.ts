@@ -30,8 +30,10 @@ import { consequence, difference } from "./difference.ts";
 import { delegationSentence } from "./evaluate/delegations.ts";
 import { decisionSentence, dueText, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
+import { addedByOrganization, participantLabel } from "./evaluate/names.ts";
 import { findings } from "./findings.ts";
 import { check, checkReferences, environment, withChecks } from "./fixtures/checks.ts";
+import { participants, partyCase, partyReports } from "./fixtures/participants.ts";
 import {
   names,
   purchaseRequest,
@@ -72,7 +74,13 @@ import {
   startSentence,
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
-import { inboxReason, noticeLead, slugLacked, yearNotStarted } from "./notices.ts";
+import {
+  inboxReason,
+  noticeLead,
+  participantNotice,
+  slugLacked,
+  yearNotStarted,
+} from "./notices.ts";
 import { caseChanged, intakeDiffers, refusals, statusPhrase } from "./refusals.ts";
 import {
   ASKS_LINE,
@@ -192,6 +200,13 @@ describe("how the engine writes", () => {
       findings.noFinal(),
       findings.neverSatisfies(r.name, "r"),
       findings.nonHumanJudgement(r.name, "approval", "r"),
+      findings.partyAttributeJudgement(r.name, name.attribute, "r", "review"),
+      findings.partyAttributeNotParty(r.name, name.attribute, "r"),
+      findings.partyAttributeVerifier(r.name, name.attribute, "r", name.outcome),
+      findings.partyAttributeSatisfaction(r.name, name.attribute, "r"),
+      findings.partyAttributeSignIn(r.name, name.attribute, "r"),
+      findings.partyAttributeHeldCheck(r.name, name.attribute, "r", name.check),
+      findings.partyAttributeEscalation(r.name, name.attribute, "r"),
       findings.duplicateDocumentRole(r.name, name.other, "r"),
       findings.sodSelfReference(r.name, "r"),
       findings.sodUnordered({ requirement: r, other: o }),
@@ -273,6 +288,13 @@ describe("how the engine writes", () => {
       ["no-final", "blocking", [], [], []],
       ["never-satisfies", "blocking", ["r"], [], []],
       ["non-human-judgement", "blocking", ["r"], [], []],
+      ["party-attribute-judgement", "blocking", ["r"], [], []],
+      ["party-attribute-not-party", "blocking", ["r"], [], []],
+      ["party-attribute-verifier", "blocking", ["r"], [], []],
+      ["party-attribute-satisfaction", "blocking", ["r"], [], []],
+      ["party-attribute-sign-in", "blocking", ["r"], [], []],
+      ["party-attribute-held-check", "blocking", ["r"], [], []],
+      ["party-attribute-escalation", "blocking", ["r"], [], []],
       ["duplicate-document-role", "blocking", ["r"], [], []],
       ["sod-self-reference", "blocking", ["r"], [], []],
       ["sod-unordered", "warning", ["r", "o"], [], []],
@@ -2493,6 +2515,64 @@ describe("how the engine writes", () => {
       ...definitionNames(withCondition({ closure: true })),
       "Sam Lee",
       "Kim Chen",
+    ]);
+  });
+
+  it("writes the sentences of External Participants by the rules (2)", () => {
+    const now = new Date(Date.UTC(2026, 8, 2, 10));
+    const { dana, rowan } = participants;
+    const asked = evaluate(partyCase(), now, dana, "dana");
+    const nobody = evaluate(
+      partyCase({ facts: { party: "marrow" }, eligibility: { "q2-reports": [], "q2-review": [] } }),
+      now,
+      rowan,
+      "rowan",
+    );
+    const reports = (e: typeof asked) => e.requirements.find((r) => r.id === "q2-reports");
+    const sentences = [
+      reports(asked)?.whyYouMayAct as string,
+      reports(nobody)?.explanation as string,
+      nobody.headline as string,
+      ...nobody.blockers,
+      definitionSentences(partyReports, {
+        policies: [],
+        attributes: [{ slug: "party", name: "Subrecipient", type: "record_reference" }],
+        documentTypes: [],
+      }).requirements["q2-reports"] as string,
+      `Waiting on ${participantLabel("Dana Reyes", "Ferncliff Housing Alliance")}.`,
+      ...(["assigned", "reassigned", "returned", "overdue", "resent"] as const).map((kind) =>
+        participantNotice.lead(kind, {
+          organization: "Kettle Basin Community Action Agency",
+          party: "Ferncliff Housing Alliance",
+          requirement: "Quarter 2 reports",
+        }),
+      ),
+      ...participantNotice.introduction(
+        "Avery Admin",
+        "Kettle Basin Community Action Agency",
+        "Ferncliff Housing Alliance",
+      ),
+      ...participantNotice.introduction(
+        null,
+        "Kettle Basin Community Action Agency",
+        "Ferncliff Housing Alliance",
+      ),
+      addedByOrganization("Kettle Basin Community Action Agency"),
+      participantNotice.replies("Avery Admin", "Kettle Basin Community Action Agency"),
+      participantNotice.replies(null, "Kettle Basin Community Action Agency"),
+    ];
+    expect(sentences).toContain("You were invited to act for Ferncliff Housing Alliance.");
+    expect(sentences).toContain("No one at Marrow Hill Senior Services is invited.");
+    expectWritten(sentences, [
+      "Ferncliff Housing Alliance",
+      "Marrow Hill Senior Services",
+      "Quarter 2 reports",
+      "Quarter 2 review",
+      "Subrecipient",
+      "Dana Reyes",
+      "Reviewed",
+      "Kettle Basin Community Action Agency",
+      "Avery Admin",
     ]);
   });
 

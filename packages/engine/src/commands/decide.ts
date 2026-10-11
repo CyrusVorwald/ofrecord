@@ -4,6 +4,7 @@ import { isSatisfying, needsRationale } from "../definition.ts";
 import { checkOutcome, decideRefusal, decisionAuthority } from "../evaluate/actions.ts";
 import { conditionRequirements } from "../evaluate/conditions.ts";
 import { currentOf } from "../evaluate/decisions.ts";
+import { citableBy } from "../evaluate/evidence.ts";
 import { actorName, requirementName, waitsFor } from "../evaluate/names.ts";
 import { policiesInForce } from "../evaluate/policies.ts";
 import { type RequirementAnalysis, requirementSpecOf } from "../evaluate/requirements.ts";
@@ -39,7 +40,8 @@ function gate(ctx: Context, a: RequirementAnalysis, verb: string): Refusal | nul
 function citedRefusal(ctx: Context<Input<"decide">>, a: RequirementAnalysis): Refusal | null {
   const { byId, superseded } = ctx.analysis.evidence;
   const shown = ctx.input.shownEvidenceIds;
-  const current = ctx.state.evidence.filter((e) => !superseded.has(e.id));
+  const theirs = citableBy(ctx.actor, a.id);
+  const current = ctx.state.evidence.filter((e) => !superseded.has(e.id) && theirs(e));
   if (shown && (shown.length !== current.length || current.some((e) => !shown.includes(e.id))))
     return refusals.evidenceReplaced(a.spec.name);
   for (const id of ctx.input.evidenceIds ?? []) {

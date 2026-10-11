@@ -40,6 +40,7 @@ import {
   emailLanding,
   emailRejectedLink,
   emailUsedLink,
+  participantView,
 } from "./email/landing.ts";
 import { eventsAfter, newestEventSequence, resumable } from "./events.ts";
 import { formOperations } from "./forms/index.ts";
@@ -159,7 +160,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
         resumable(db, session, input),
     },
     /** The link an emailed secret names, or why it does not open. Reads only. */
-    resolveMagicLink: (secret: string) => resolveMagicLink(db, secret, clock.now()),
+    resolveMagicLink: (secret: string) =>
+      resolveMagicLink(db, secret, clock.now(), options.defaults),
     /** Audits a link that did not open, under its Organization; call it only when the Organization is known. */
     recordLinkRejection: (input: {
       organizationId: string;
@@ -170,6 +172,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     /** The emailed page for a link that opened; `signedInAs` is the Actor of a session cookie, if any. */
     emailLanding: (link: ResolvedLink, secret: string, signedInAs?: string) =>
       emailLanding(options, link, secret, signedInAs),
+    /** What an External Participant's link shows them, and nothing else (2; `ParticipantView`). */
+    participantView: (link: ResolvedLink) => participantView(options, link),
     /** The Case and the Decision a used link recorded, for its recipient (`UsedLinkView`). */
     emailUsedLink: (used: Parameters<typeof emailUsedLink>[1]) => emailUsedLink(options, used),
     /** What the page of a link that did not open shows beside its heading (`RejectedLinkView`). */

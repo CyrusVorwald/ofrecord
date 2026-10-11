@@ -9,17 +9,23 @@ import { z } from "zod";
 import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
-import { caseFacts, readCaseHeading } from "../cases/summary.ts";
+import { caseFacts, participantHeading, readCaseHeading } from "../cases/summary.ts";
 import { commentNow } from "../comments/reads.ts";
 import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { type ActiveMember, activeMembers, actorNames, membersIn } from "../members.ts";
+import {
+  activeMembers,
+  actorNames,
+  participantParties,
+  type Recipient,
+  recipientsIn,
+} from "../members.ts";
 import { asActor, asSystem, holds, systemActorOf } from "../permissions.ts";
 import { writeEvents } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
-import { jsonb, uuidArray } from "../sql.ts";
+import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { modesOf } from "./preferences.ts";
 import {
   type Addressed,
@@ -31,6 +37,7 @@ import {
   type InvitationNotice,
   type NoticeCase,
   type NoticeContent,
+  type ParticipantNotice,
   renderNotice,
 } from "./templates.ts";
 
@@ -378,20 +385,23 @@ async function assignmentDrop(
   | { drop: DropReason }
   | {
       projectId: string;
+      caseRequirementId: string;
+      loaded: LoadedCase;
       requirements: Evaluation["requirements"];
-      content: Pick<AssignmentNotice, "case" | "requirement">;
+      requirement: AssignmentNotice["requirement"];
     }
 > {
   const assignment = await one<{
     status: string;
     assignee_actor_id: string | null;
+    case_requirement_id: string;
     requirement_id: string;
     project_id: string;
     case_id: string;
     final_state: string | null;
   }>(
     ctx.tx,
-    sql`SELECT a.status, a.assignee_actor_id, cr.requirement_id, a.project_id, a.case_id, c.final_state
+    sql`SELECT a.status, a.assignee_actor_id, a.case_requirement_id, cr.requirement_id, a.project_id, a.case_id, c.final_state
           FROM assignments a
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
           JOIN cases c ON c.id = a.case_id
@@ -413,20 +423,19 @@ async function assignmentDrop(
   if (!requirement || !asked || !mayComplete) return { drop: "not_eligible" };
   return {
     projectId: assignment.project_id,
+    caseRequirementId: assignment.case_requirement_id,
+    loaded,
     requirements,
-    content: {
-      case: await noticeCase(ctx.tx, loaded, notice.actor_id),
-      requirement: {
-        name: requirement.name,
-        // A raised acknowledgement's addition recorded the failure as its reason (raise.ts).
-        ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
-          ? { raised: requirement.changedBy.reason }
-          : {}),
-        ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
-        // The deadline as the Case page says it.
-        ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
-        overdue: requirement.overdue,
-      },
+    requirement: {
+      name: requirement.name,
+      // A raised acknowledgement's addition recorded the failure as its reason (raise.ts).
+      ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
+        ? { raised: requirement.changedBy.reason }
+        : {}),
+      ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
+      // The deadline as the Case page says it.
+      ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
+      overdue: requirement.overdue,
     },
   };
 }
@@ -569,7 +578,7 @@ async function commentContent(
 }
 
 /** The Organization's sign-in for the recipient, their address filled in, then `returnTo` if any. */
-function signInLink(publicUrl: string, recipient: ActiveMember, returnTo?: string): string {
+function signInLink(publicUrl: string, recipient: Recipient, returnTo?: string): string {
   const query = new URLSearchParams({
     organization: recipient.organization_slug,
     login_hint: recipient.email,
@@ -592,7 +601,7 @@ export const managerDrop = async (ctx: OperationContext, notice: NoticeRow) =>
 async function organizationContent(
   ctx: OperationContext,
   notice: NoticeRow,
-  recipient: ActiveMember,
+  recipient: Recipient,
   addressed: Addressed,
 ): Promise<InvitationNotice | CeilingNotice | undefined> {
   if (notice.kind === "checks_ceiling_raised") {
@@ -637,7 +646,7 @@ const digestLine = (c: Extract<CaseNoticeRead, { content: unknown }>["content"])
 async function digestContent(
   ctx: OperationContext,
   notice: NoticeRow,
-  recipient: ActiveMember,
+  recipient: Recipient,
   addressed: Addressed,
 ): Promise<{ drop: DropReason } | { content: DigestNotice }> {
   const covered = await rows<NoticeRow>(
@@ -691,17 +700,23 @@ async function digestContent(
   };
 }
 
-/** Sends the rendered notice through the email port and records it sent, by the provider's id. */
+/**
+ * Sends the rendered notice through the email port and records it sent, by the provider's id. A
+ * notice threads with its Case's, or with `mail.thread`; `mail` also carries a participant's sender
+ * name and reply address (2).
+ */
 async function deliver(
   ctx: OperationContext,
   notice: NoticeRow,
-  recipient: ActiveMember,
+  recipient: Recipient,
   content: NoticeContent,
   attempt: number,
+  mail: { thread?: string; fromName?: string; replyTo?: { address: string; name: string } } = {},
 ): Promise<void> {
   const rendered = renderNotice(content);
   const host = hostOf(ctx.publicUrl);
-  const thread = notice.case_id ? `<case-${notice.case_id}@${host}>` : undefined;
+  const about = mail.thread ?? (notice.case_id ? `case-${notice.case_id}` : undefined);
+  const thread = about ? `<${about}@${host}>` : undefined;
   const sent = await ctx.ports.email.send({
     to: [{ address: recipient.email, name: headerText(recipient.display_name) }],
     ...rendered,
@@ -710,10 +725,81 @@ async function deliver(
       "Message-ID": `<${notice.id}.${attempt}@${host}>`,
       ...(thread ? { References: thread, "In-Reply-To": thread } : {}),
     },
+    ...(mail.fromName ? { fromName: headerText(mail.fromName) } : {}),
+    ...(mail.replyTo
+      ? { replyTo: { address: mail.replyTo.address, name: headerText(mail.replyTo.name) } }
+      : {}),
   });
   await ctx.tx.execute(
     sql`UPDATE notifications SET sent_at = ${ctx.now}, provider_message_id = ${sent.providerMessageId} WHERE id = ${notice.id}`,
   );
+}
+
+/** The link an Assignment's notice carries, minted for its recipient as the notice is sent. */
+const freshLink = (
+  ctx: OperationContext,
+  notice: NoticeRow,
+  assignmentId: string,
+  projectId: string,
+) =>
+  issueMagicLink(ctx.tx, scopeOf(ctx), {
+    actorId: notice.actor_id,
+    assignmentId,
+    projectId,
+    publicUrl: ctx.publicUrl,
+    notificationId: notice.id,
+  });
+
+/**
+ * An External Participant's notice (2; docs/api-surface.md, Notices): only of an open Assignment of
+ * theirs, and dropped where the deployment sends them no links. It comes from "{Organization} via
+ * OfRecord", its replies go to the Member who invited them while they are active, it threads per
+ * Requirement, and their first notice introduces who added them.
+ */
+async function sendToParticipant(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  recipient: Recipient,
+  checked: Exclude<Awaited<ReturnType<typeof assignmentDrop>>, { drop: DropReason }> | undefined,
+  attempt: number,
+): Promise<DropReason | undefined> {
+  if (!ctx.defaults.external_participant_links) return "external_off";
+  if (!checked || !notice.assignment_id) return "not_eligible";
+  const party = (await participantParties(ctx.tx, [recipient.actor_id])).get(recipient.actor_id);
+  const inviter = await one<{ display_name: string; email: string }>(
+    ctx.tx,
+    sql`SELECT a.display_name, m.email FROM external_participants ep
+          JOIN members m ON m.actor_id = ep.created_by_actor_id AND m.status = 'active'
+          JOIN actors a ON a.id = m.actor_id AND a.disabled_at IS NULL
+         WHERE ep.actor_id = ${recipient.actor_id}`,
+  );
+  // One notice to a participant at a time, so two sent at once never both introduce them.
+  await lockTx(ctx.tx, "participant-notice", recipient.actor_id);
+  const told = await one(
+    ctx.tx,
+    sql`SELECT 1 FROM notifications WHERE actor_id = ${recipient.actor_id} AND sent_at IS NOT NULL LIMIT 1`,
+  );
+  const link = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
+  const { name, due, overdue } = checked.requirement;
+  const content: ParticipantNotice = {
+    kind: notice.kind as ParticipantNotice["kind"],
+    recipientName: recipient.display_name,
+    organizationName: recipient.organization,
+    participant: {
+      party: party?.name ?? null,
+      inviter: inviter?.display_name ?? null,
+      introduce: !told,
+    },
+    case: await participantHeading(ctx.tx, checked.loaded.row.id, recipient.actor_id),
+    requirement: { name, ...(due ? { due } : {}), ...(overdue ? { overdue } : {}) },
+    link: { url: link.url, expiresAt: link.expiresAt },
+  };
+  await deliver(ctx, notice, recipient, content, attempt, {
+    thread: `requirement-${checked.caseRequirementId}`,
+    fromName: `${recipient.organization} via OfRecord`,
+    ...(inviter ? { replyTo: { address: inviter.email, name: inviter.display_name } } : {}),
+  });
+  return undefined;
 }
 
 /** Sends a summary to its recipient while they are an active Member, else drops it. */
@@ -732,7 +818,7 @@ async function sendDigest(ctx: OperationContext, notice: NoticeRow, attempt: num
     );
     return;
   }
-  await deliver(ctx, notice, recipient as ActiveMember, built.content, attempt);
+  await deliver(ctx, notice, recipient as Recipient, built.content, attempt);
 }
 
 /**
@@ -775,12 +861,17 @@ export const sendNotification = defineJobKind({
         ? await noticeCase(ctx.tx, await loadCase(ctx, { caseId: notice.case_id }), notice.actor_id)
         : undefined;
     // An invited Member who signed in before the job ran is active and is still invited.
-    const [recipient] = await membersIn(
+    const [recipient] = await recipientsIn(
       ctx.tx,
       [notice.actor_id],
       notice.kind === "invited" ? ["invited", "active"] : ["active"],
+      true,
     );
     if (!recipient) return drop("no_email");
+    if (recipient.kind === "external_participant") {
+      const dropped = await sendToParticipant(ctx, notice, recipient, checked, job.attempts);
+      return dropped ? drop(dropped) : undefined;
+    }
     const addressed = {
       recipientName: recipient.display_name,
       organizationName: recipient.organization,
@@ -797,19 +888,14 @@ export const sendNotification = defineJobKind({
         link: { url: signInLink(ctx.publicUrl, recipient, commented.page) },
       };
     } else if (checked && notice.assignment_id && notice.kind !== "job_failed") {
-      const link = await issueMagicLink(ctx.tx, scopeOf(ctx), {
-        actorId: notice.actor_id,
-        assignmentId: notice.assignment_id,
-        projectId: checked.projectId,
-        publicUrl: ctx.publicUrl,
-        notificationId: notice.id,
-      });
+      const link = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
       const returned = await returnedContent(ctx, notice, checked.requirements);
       content = {
         // An Assignment's notice, as the database's check holds: no comment kind names one.
         kind: notice.kind as AssignmentNotice["kind"],
         ...addressed,
-        ...checked.content,
+        case: await noticeCase(ctx.tx, checked.loaded, notice.actor_id),
+        requirement: checked.requirement,
         link: { url: link.url, expiresAt: link.expiresAt },
         ...(returned ? { returned } : {}),
         ...(notice.detail.escalated === true ? { escalated: true } : {}),

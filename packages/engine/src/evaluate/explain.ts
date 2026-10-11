@@ -37,6 +37,8 @@ import {
   dependencyNames,
   milestoneName,
   nameOrId,
+  noOneInvitedSentence,
+  partyOf,
   requirementName,
   waitsFor,
 } from "./names.ts";
@@ -291,10 +293,15 @@ const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): 
     actors: state.names.actors,
   });
 
-/** "Waiting on Sam Lee and Ada Approver."; to Ada Approver as the reader, "Waiting on you and Sam Lee." */
+/**
+ * "Waiting on Sam Lee and Ada Approver."; to Ada Approver as the reader, "Waiting on you and Sam
+ * Lee."; asking a Party with no one invited, "No one at Ferncliff Housing Alliance is invited." (2)
+ */
 function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string): string {
   const who = whoIsAsked(a, state, reader);
-  return who ? `Waiting on ${who}.` : `${capitalize(NO_ONE_ABLE)} this.`;
+  if (who) return `Waiting on ${who}.`;
+  const party = partyOf(a, state);
+  return party ? noOneInvitedSentence(party) : `${capitalize(NO_ONE_ABLE)} this.`;
 }
 
 /**
@@ -324,6 +331,8 @@ export function whyYouMayAct(
     return `This requirement was escalated to you on ${formatDate(a.escalated.at)}.`;
   }
   const policy = a.spec.assignment;
+  const party = partyOf(a, state);
+  if (party) return `You were invited to act for ${party}.`;
   if ("members" in policy) return "You are named on this requirement.";
   if ("role" in policy) {
     return state.names.project
@@ -359,19 +368,25 @@ export function headline(
     : [];
   const groups = new Map<string, string[]>();
   const nobody: string[] = [];
+  const uninvited = new Set<string>();
   // The reader's own turn leads.
   const mine = (a: RequirementAnalysis) => Number(waitingOnYou.includes(a.id));
   for (const a of [...pending].sort((x, y) => mine(y) - mine(x))) {
     const who = whoIsAsked(a, state, reader);
+    const party = who ? undefined : partyOf(a, state);
     if (who) groups.set(who, [...(groups.get(who) ?? []), a.spec.name]);
+    else if (party) uninvited.add(party);
     else nobody.push(a.spec.name);
   }
   const ordered = [...groups];
+  // With no one to wait on, each Party with no one invited is said, and then what no one can act on.
+  const unattended = [
+    ...[...uninvited].map(noOneInvitedSentence),
+    ...(nobody.length ? [`${capitalize(NO_ONE_ABLE)} ${joinNames(nobody)}.`] : []),
+  ];
   const text = ordered.length
     ? `Waiting on ${joinNames(ordered.map(([who, names], i) => `${i ? "on " : ""}${who} for ${joinNames(names)}`))}.`
-    : nobody.length
-      ? `${capitalize(NO_ONE_ABLE)} ${joinNames(nobody)}.`
-      : null;
+    : unattended.join(" ") || null;
   return { headline: text, waitingOnYou };
 }
 
@@ -589,7 +604,9 @@ function standing(
     return `was vetoed by ${vetoer(a.decisions.veto, state, reader)}`;
   if (a.status !== "open") return statusPhrase[a.status];
   const who = whoIsAsked(a, state, reader);
-  return who && `is waiting on ${who}`;
+  if (who) return `is waiting on ${who}`;
+  const party = partyOf(a, state);
+  return party ? `waits on no one, since no one at ${party} is invited` : null;
 }
 
 /** A Condition stands as its owner's Requirement while the verifier's waits for it (2). */

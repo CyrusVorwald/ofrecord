@@ -18,6 +18,7 @@ import {
 } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
+import { labelled } from "../members.ts";
 import {
   type AttributeDef,
   attributesOfObject,
@@ -25,11 +26,12 @@ import {
   effectiveValues,
   toLiteral,
 } from "../records/values.ts";
+import type { ServiceDefaults } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
 import { caseRowAsOf } from "./as-of.ts";
 import { RequirementCatalog } from "./catalog.ts";
-import { delegationStands, resolveEligibility } from "./eligibility.ts";
+import { delegationStands, type PartyFacts, resolveEligibility } from "./eligibility.ts";
 import { caseColumns, historyColumns, historyCutAt } from "./rows.ts";
 
 /**
@@ -69,8 +71,12 @@ interface HistoryRow {
 }
 
 export async function loadCase(
-  /** The transaction, and the clock's instant the Project's delegations are read at, unless `asOf`. */
-  { tx, now }: { tx: Tx; now: Date },
+  /**
+   * The transaction, the clock's instant the Project's delegations are read at, unless `asOf`, and
+   * the deployment's defaults, without participant links asking no Party's people (2); a read
+   * outside an operation, as a projection report, passes none and reads them as on.
+   */
+  { tx, now, defaults }: { tx: Tx; now: Date; defaults?: ServiceDefaults | undefined },
   input: {
     caseId: string;
     projectId?: string;
@@ -157,6 +163,7 @@ export async function loadCase(
     definition,
     attributes,
     changes,
+    { facts, links: defaults?.external_participant_links ?? true },
     documentNames,
     input.names,
   );
@@ -310,9 +317,10 @@ async function readEvidence(
     form_response_id: string | null;
     form_id: string | null;
     form_slug: string | null;
+    added_by: string;
   }>(
     tx,
-    sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
+    sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, h.actor_id AS added_by, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
                d.document_type_slug, ${currentVersionAt(sql`d`, asOf)} AS document_current_version_id, d.name AS document_name,
                d.archived_at IS NOT NULL AS document_archived, dv.source_changed_at, e.form_response_id, fv.form_id, f.slug AS form_slug
           FROM evidence e
@@ -350,6 +358,7 @@ async function readEvidence(
       ...(e.form_id ? { formId: e.form_id } : {}),
       ...(e.form_slug ? { formSlug: e.form_slug } : {}),
       ...(e.form_response_id ? { formResponseId: e.form_response_id } : {}),
+      addedBy: e.added_by,
     };
   });
   return { evidence, documentNames };
@@ -359,7 +368,8 @@ async function readEvidence(
  * What the engine reads beside a Case's own rows: the Requirements of the definition with those
  * added to it, the Policies they cite, who is eligible for each and whom each one's escalation
  * names, and the names its sentences use.
- * `starterId` is the Actor who started the Case, whom a Role pool asks as one who can read it.
+ * `starterId` is the Actor who started the Case, whom a Role pool asks as one who can read it, and
+ * `party` its values now, by which a `partyAttribute` policy finds its Party (2).
  */
 export async function engineContext(
   tx: Tx,
@@ -368,16 +378,18 @@ export async function engineContext(
   definition: ProcessDefinition,
   attributes: AttributeDef[],
   added: readonly Change[],
+  party: PartyFacts,
   documentNames: Record<string, string> = {},
   organization?: OrganizationNames,
 ) {
   const requirements = RequirementCatalog.of(definition, added).all();
   const policies = await loadPolicies(tx, projectId, requirements);
-  const { eligibility, plannable, escalationEligibility } = await resolveEligibility(
+  const { eligibility, plannable, escalationEligibility, parties } = await resolveEligibility(
     tx,
     projectId,
     requirements,
     starterId,
+    party,
   );
   const shared = organization ?? (await organizationNames(tx));
   const project = shared.projects[projectId];
@@ -388,6 +400,7 @@ export async function engineContext(
     documents: documentNames,
     forms: await formNames(tx, projectId, requirements),
     ...(project ? { project } : {}),
+    ...(Object.keys(parties).length ? { parties } : {}),
   };
   return { requirements, policies, eligibility, plannable, escalationEligibility, names };
 }
@@ -500,7 +513,7 @@ export async function organizationNames(tx: Tx): Promise<OrganizationNames> {
     Object.fromEntries(found.map((f) => [f.id, f.name]));
   return {
     projects: byId(await rows(tx, sql`SELECT id, name FROM projects`)),
-    actors: byId(await rows(tx, sql`SELECT id, display_name AS name FROM actors`)),
+    actors: await labelled(tx, await rows(tx, sql`SELECT id, display_name, kind FROM actors`)),
     documentTypes: byId(await rows(tx, sql`SELECT slug AS id, name FROM document_types`)),
   };
 }

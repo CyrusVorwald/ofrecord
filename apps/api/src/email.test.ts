@@ -2,7 +2,9 @@ import type { OutboundEmail } from "@ofrecord/ports";
 import type { ResolvedLink } from "@ofrecord/service";
 import {
   escapeHtml,
+  type PartyFixture,
   type Person,
+  partyFixture,
   purchaseWithChecks,
   sql,
   yesNoCheck,
@@ -1068,5 +1070,35 @@ describe.skipIf(!hasDatabase())("the emailed Return's asks", () => {
     expect(shown).toContain(">The quote is not signed.</textarea>");
     // Nothing was recorded: the newest decision is still the review's.
     expect((await asksOf(caseId))[0]?.outcome).not.toBe("Return");
+  });
+});
+
+/**
+ * An External Participant's emailed page (2; docs/api-surface.md, Emailed pages), which EP2 serves:
+ * until then their open link answers 404 to the page and to every post, and a used link's page
+ * shows the Case and their Decision alone.
+ */
+describe.skipIf(!hasDatabase())("an External Participant's emailed page", () => {
+  let t: TestApp;
+  let f: PartyFixture;
+  let secret: string;
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    f = await partyFixture(t.harness);
+    await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+    await f.start(f.ferncliff);
+    ({ secret } = await f.linkTo("dana@ferncliff.example"));
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  it("is not found until EP2, to the page and to every post", async () => {
+    expect((await t.app.request(`/email/${secret}`)).status).toBe(404);
+    for (const post of ["decide", "comment", "evidence"]) {
+      expect((await t.postForm(`/email/${secret}/${post}`, [["outcome", "Submit"]])).status).toBe(
+        404,
+      );
+    }
   });
 });

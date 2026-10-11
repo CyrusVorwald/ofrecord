@@ -23,6 +23,8 @@ export const auditKinds = [
   "audit_package.generated",
   "member.invited",
   "member.removed",
+  "external_participant.invited",
+  "external_participant.disabled",
   "role.granted",
   "role.revoked",
   "delegation.created",

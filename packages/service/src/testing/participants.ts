@@ -1,0 +1,191 @@
+import type { OutboundEmail } from "@ofrecord/ports";
+import type { ParticipantRow, ProcessDefinition, Requirement } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import type { z } from "zod";
+import type { ResolvedLink } from "../auth/magic-links.ts";
+import type { CallerContext } from "../registry/definition.ts";
+import { rows } from "../session/index.ts";
+import type { Harness } from "./harness.ts";
+
+/**
+ * A Project that asks a Party's External Participants (2; docs/external-participants-plan.md): the
+ * Subaward monitoring template with its first Requirement made Quarter 2 reports, a submission by the
+ * people invited for Subrecipient, and its Exclusion check, the Grants manager's, able to return it
+ * with asks. Ferncliff Housing Alliance and Marrow Hill Senior Services are its Parties; the reviewer
+ * is the Grants manager and the approver the Finance director.
+ */
+export interface PartyFixture {
+  projectId: string;
+  processId: string;
+  ferncliff: string;
+  marrow: string;
+  invite(
+    recordId: string,
+    email: string,
+    displayName: string,
+  ): Promise<z.output<typeof ParticipantRow>>;
+  /** Starts a subaward of the Party as the reviewer. */
+  start(party: string): Promise<{ id: string; number: number; record_id: string }>;
+  /** The messages sent to an address, oldest first. */
+  mailTo(address: string): OutboundEmail[];
+  /** The newest emailed link to an address, opened. */
+  linkTo(address: string): Promise<{ message: OutboundEmail; secret: string; link: ResolvedLink }>;
+  /** The caller a link's page and posts run as. */
+  callerOf(link: ResolvedLink): CallerContext;
+}
+
+export const REPORTS = "determination";
+export const REVIEW = "exclusion";
+
+const usd = (amount: string) => ({ amount, currency: "USD" });
+const choice = (option_id: string) => ({ option_id });
+
+/** A Subaward monitoring intake for the Party at low risk, its budget period from 1 July 2026. */
+export const subawardIntake = (partyId: string) => ({
+  party: { record_id: partyId },
+  federal_award_date: "2026-06-01",
+  period_of_performance_start: "2026-07-01",
+  period_of_performance_end: "2027-06-30",
+  budget_period_start: "2026-07-01",
+  budget_period_end: "2027-06-30",
+  amount_obligated: usd("120000"),
+  total_obligated: usd("120000"),
+  total_committed: usd("240000"),
+  latest_audit: choice("clean"),
+  repeat_finding: choice("no"),
+  fraud_indicators: choice("no"),
+  open_corrective_action: choice("no"),
+  prior_experience: choice("same"),
+  new_personnel_or_systems: choice("no"),
+  federal_monitoring: choice("none known"),
+});
+
+/** A file as the emailed page sends one. */
+export const emailFile = (text: string, contentType = "text/plain", originalName = "quote.txt") => {
+  const bytes = new TextEncoder().encode(text);
+  return {
+    body: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    }),
+    contentType,
+    sizeBytes: bytes.byteLength,
+    originalName,
+  };
+};
+
+/** `patches` changes Requirements by id, as Quarter 2 reports with a deadline and an escalation. */
+export async function partyFixture(
+  h: Harness,
+  patches: Record<string, Partial<Requirement>> = {},
+): Promise<PartyFixture> {
+  const projectId = h.organization.projectId;
+  const enabled = await h.run<{ process: { id: string } }>("enable-template", "admin", {
+    project_id: projectId,
+    template: "subaward-monitoring",
+  });
+  const processId = enabled.process.id;
+  await h.grantRole("reviewer", "Grants manager");
+  await h.grantRole("approver", "Finance director");
+  const current = await h.run<{ current_version: { id: string; definition: ProcessDefinition } }>(
+    "get-process",
+    "admin",
+    { project_id: projectId, process_id: processId },
+  );
+  const { definition } = current.current_version;
+  await h.run("save-process-version", "admin", {
+    project_id: projectId,
+    process_id: processId,
+    base_version_id: current.current_version.id,
+    definition: {
+      ...definition,
+      requirements: definition.requirements.map((r) => ({
+        ...r,
+        ...(r.id === REPORTS
+          ? {
+              name: "Quarter 2 reports",
+              kind: "submission",
+              description:
+                "Add the quarter's financial report and performance report, then submit.",
+              assignment: { partyAttribute: "party" },
+              requires: {
+                documents: [{ type: "financial-report" }, { type: "performance-report" }],
+              },
+              outcomes: [{ name: "Submit", effect: "satisfies" }],
+            }
+          : r.id === REVIEW
+            ? {
+                outcomes: [
+                  ...(r.outcomes ?? []),
+                  { name: "Return", effect: "returns", returns: [REPORTS] },
+                ],
+              }
+            : {}),
+        ...patches[r.id],
+      })),
+    },
+  });
+  const party = async (name: string, kind = "organization") =>
+    (
+      await h.run<{ id: string }>("create-record", "admin", {
+        object_id: h.organization.partyObjectId,
+        values: { name, kind: choice(kind) },
+      })
+    ).id;
+  const ferncliff = await party("Ferncliff Housing Alliance");
+  const marrow = await party("Marrow Hill Senior Services");
+  const mailTo = (address: string) =>
+    h.ports.email.sent.filter((m) => m.to.some((t) => t.address === address));
+  return {
+    projectId,
+    processId,
+    ferncliff,
+    marrow,
+    invite: (recordId, email, displayName) =>
+      h.run("invite-external-participant", "admin", {
+        record_id: recordId,
+        email,
+        display_name: displayName,
+      }),
+    start: async (partyId) =>
+      (
+        await h.run<{ case: { id: string; number: number; record_id: string } }>(
+          "start-case",
+          "reviewer",
+          {
+            project_id: projectId,
+            process_id: processId,
+            intake_values: subawardIntake(partyId),
+          },
+        )
+      ).case,
+    mailTo,
+    async linkTo(address) {
+      await h.drain();
+      const message = mailTo(address).at(-1);
+      if (!message) throw new Error(`No message reached ${address}.`);
+      const secret = h.linkIn(message);
+      const resolved = await h.service.resolveMagicLink(secret);
+      if (!resolved.ok)
+        throw new Error(`The link to ${address} does not open: ${resolved.reason}.`);
+      return { message, secret, link: resolved.link };
+    },
+    callerOf: (link) => ({
+      session: link.session,
+      actor: link.actor,
+      channel: "email",
+      magicLink: { id: link.id },
+    }),
+  };
+}
+
+/** The notices recorded for an Actor, as the System reads them: kind, drop reason, sent. */
+export const noticesOf = (h: Harness, actorId: string) =>
+  h.sql("system", (tx) =>
+    rows<{ id: string; kind: string; drop_reason: string | null; sent_at: Date | null }>(
+      tx,
+      sql`SELECT id, kind, drop_reason, sent_at FROM notifications WHERE actor_id = ${actorId} ORDER BY created_at, id`,
+    ),
+  );

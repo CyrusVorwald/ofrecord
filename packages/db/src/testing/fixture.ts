@@ -128,6 +128,8 @@ export interface OrgFixture<P extends ProjectFixture[] = ProjectFixture[]> {
   partyNameAttributeId: string;
   partyRecordId: string;
   partyNameValueId: string;
+  /** An External Participant invited for the Party's Record by the Admin (2). */
+  participantActorId: string;
   closedValueId: string;
   documentTypeSlug: string;
   formId: string;
@@ -195,12 +197,62 @@ export async function seed(client: Queryable): Promise<Fixture> {
   const [b1, b2] = b.projects;
   if (!a1 || !b1 || !b2) throw new Error("The fixture was not seeded in full.");
   const limited = await seedLimitedMember(client, rows, b, b1);
+  await seedParticipantRows(client, rows, a, a1);
   await recordParticipants(client, rows, [a.id, b.id]);
   return {
     rows,
     A: { ...a, projects: [a1] },
     B: { ...b, projects: [b1, b2], limited },
   };
+}
+
+/**
+ * The External Participant's own rows on A's Case, which a session bound to their Actor still never
+ * reads (2): an Assignment, its link, its notice, and a check run the System wrote for them.
+ */
+async function seedParticipantRows(
+  client: Queryable,
+  rows: SeededRow[],
+  org: OrgFixture,
+  project: ProjectFixture,
+) {
+  const pat = org.participantActorId;
+  const base = { organization_id: org.id, project_id: project.id, created_by_actor_id: pat };
+  await seeding(client, rows, org.admin, async (s) => {
+    const assignmentId = await s.insert("assignments", {
+      id: uuidv7(),
+      case_id: project.caseId,
+      case_requirement_id: project.caseRequirementId,
+      assignee_actor_id: pat,
+      status: "open",
+      ...base,
+    });
+    await s.insert("magic_links", {
+      id: uuidv7(),
+      token_hash: uuidv7(),
+      actor_id: pat,
+      assignment_id: assignmentId,
+      expires_at: new Date(Date.now() + 3_600_000),
+      ...base,
+    });
+    await s.insert("notifications", {
+      id: uuidv7(),
+      case_id: project.caseId,
+      assignment_id: assignmentId,
+      actor_id: pat,
+      kind: "assigned",
+      key: `assigned:${assignmentId}:${pat}`,
+      ...base,
+    });
+  });
+  await seeding(client, rows, { organizationId: org.id, actorId: org.systemActorId }, (s) =>
+    s.insert(
+      "check_runs",
+      rowOf.checkRun({ id: org.id, adminActorId: pat }, project, {
+        case_id: project.caseId,
+      }) as SeedRow,
+    ),
+  );
 }
 
 /** An Actor of kind `member` and its active Member, named after `handle`. */
@@ -790,6 +842,19 @@ async function seedOrganization(
       channel: "web",
       ...base,
     });
+    const participantActorId = await s.insert("actors", {
+      id: uuidv7(),
+      kind: "external_participant",
+      display_name: "Pat Participant",
+      ...base,
+    });
+    await s.insert("external_participants", {
+      id: uuidv7(),
+      actor_id: participantActorId,
+      email: `pat@party-${slug}.example`,
+      party_record_id: partyRecordId,
+      ...base,
+    });
     const closedValueId = await s.insert("attribute_values", {
       id: uuidv7(),
       project_id: null,
@@ -948,6 +1013,7 @@ async function seedOrganization(
       partyNameAttributeId,
       partyRecordId,
       partyNameValueId,
+      participantActorId,
       closedValueId,
       documentTypeSlug,
       formId,

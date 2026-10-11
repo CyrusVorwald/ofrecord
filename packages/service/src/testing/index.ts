@@ -12,3 +12,4 @@ export {
 } from "./audit-scenario.ts";
 export { bindQuote, purchaseWithChecks, quoteTotal, yesNoCheck } from "./checks.ts";
 export { createHarness, type Harness, type Person } from "./harness.ts";
+export { type PartyFixture, partyFixture } from "./participants.ts";

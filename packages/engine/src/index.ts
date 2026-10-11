@@ -7,6 +7,7 @@ export { conditionRequirementsOf } from "./commands/decide.ts";
 
 import {
   analyzeEvidence,
+  citableBy,
   type DocumentTarget,
   documentTarget,
   type StaleReason,
@@ -58,6 +59,8 @@ export {
   waitingOnPhrase,
 } from "./evaluate/explain.ts";
 export { asks, evaluate } from "./evaluate/index.ts";
+/** How an External Participant is named, and how their page credits a Member's file (2). */
+export { addedByOrganization, participantLabel } from "./evaluate/names.ts";
 export { dueAtOf, endOf } from "./evaluate/requirements.ts";
 export {
   type HistoryNameFields,
@@ -76,6 +79,7 @@ export {
   type InboxReasonKind,
   inboxReason,
   noticeLead,
+  participantNotice,
   slugLacked,
   yearNotStarted,
 } from "./notices.ts";
@@ -120,15 +124,20 @@ export function assignments(state: CaseState, now: Date): Assignment[] {
 /**
  * Every current Evidence item on a Case, which a decision cites in every channel (docs/api-surface
  * .md, `decide`): each item no later one supersedes, those bound toward no Requirement first, then
- * by Requirement in the Case's order, each group in the order the items were added.
+ * by Requirement in the Case's order, each group in the order the items were added. An External
+ * Participant deciding `requirementId` cites the items toward it, which their page shows (2).
  */
-export function decisionEvidenceIds(state: CaseState): string[] {
+export function decisionEvidenceIds(
+  state: CaseState,
+  by?: { actor: Pick<Actor, "id" | "kind">; requirementId: string },
+): string[] {
   const s = ordered(state);
   const superseded = analyzeEvidence(s).superseded;
   const rank = new Map(requirementOrder(s).map((id, i) => [id, i + 1]));
   const rankOf = (id: string | undefined) => (id ? (rank.get(id) ?? rank.size + 1) : 0);
+  const shown = by ? citableBy(by.actor, by.requirementId) : () => true;
   return s.evidence
-    .filter((e) => !superseded.has(e.id))
+    .filter((e) => !superseded.has(e.id) && shown(e))
     .sort((a, b) => rankOf(a.requirementId) - rankOf(b.requirementId))
     .map((e) => e.id);
 }
@@ -141,12 +150,13 @@ export function fileTarget(
   state: CaseState,
   requirementId: string,
   type: string,
+  by?: Pick<Actor, "id" | "kind">,
 ): DocumentTarget | Refusal {
   const s = ordered(state);
   const requirement = requirementSpecOf(s)(requirementId);
   if (!requirement) return refusals.unknownRequirement();
   return (
-    documentTarget(requirement, analyzeEvidence(s), s, type) ??
+    documentTarget(requirement, analyzeEvidence(s), s, type, by) ??
     refusals.typeNotNeeded(requirement.name, s.names.documentTypes[type])
   );
 }

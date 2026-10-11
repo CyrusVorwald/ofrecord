@@ -1,0 +1,230 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import type { CaseDetail } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rows } from "./session/index.ts";
+import { asOwner, createHarness, fails, type Harness, hasDatabase } from "./testing/harness.ts";
+import { type PartyFixture, partyFixture, REPORTS } from "./testing/participants.ts";
+
+/**
+ * Inviting and disabling External Participants (2; docs/tenancy-and-authorization.md,
+ * Administration; docs/api-surface.md, Organization), and the repair each enqueues.
+ */
+describe.skipIf(!hasDatabase())("external participants", () => {
+  let h: Harness;
+  let f: PartyFixture;
+  beforeAll(async () => {
+    h = await createHarness();
+    f = await partyFixture(h);
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const waitingOn = async (caseId: string) =>
+    (
+      await h.run<CaseDetail>("get-case", "reviewer", { project_id: f.projectId, case_id: caseId })
+    ).evaluation.requirements.find((r) => r.id === REPORTS);
+  const openAssignees = (caseId: string) =>
+    h.sql("system", async (tx) =>
+      (
+        await rows<{ assignee_actor_id: string }>(
+          tx,
+          sql`SELECT a.assignee_actor_id FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+               WHERE a.case_id = ${caseId} AND cr.requirement_id = ${REPORTS} AND a.status = 'open'
+               ORDER BY a.assignee_actor_id`,
+        )
+      ).map((a) => a.assignee_actor_id),
+    );
+
+  it("invites a person for a party, sends nothing, audits it, and repairs the cases that name the party", async () => {
+    const c = await f.start(f.ferncliff);
+    expect((await waitingOn(c.id))?.explanation).toContain(
+      "No one at Ferncliff Housing Alliance is invited.",
+    );
+    const sentBefore = h.ports.email.sent.length;
+    const dana = await f.invite(f.ferncliff, "Dana@Ferncliff.example", "Dana Reyes");
+    expect(dana).toMatchObject({
+      display_name: "Dana Reyes",
+      email: "Dana@Ferncliff.example",
+      party_record_id: f.ferncliff,
+      invited_by_actor_id: h.people.admin.id,
+      disabled_at: null,
+    });
+    expect(h.ports.email.sent.length).toBe(sentBefore);
+    expect(await h.auditDetails("external_participant.invited", dana.actor_id)).toEqual([
+      { party_record_id: f.ferncliff, email: "Dana@Ferncliff.example", returning: false },
+    ]);
+    // The repair asks her; her first ask is her first email.
+    await h.drain();
+    expect(await openAssignees(c.id)).toEqual([dana.actor_id]);
+    expect((await waitingOn(c.id))?.explanation).toContain(
+      "Waiting on Dana Reyes of Ferncliff Housing Alliance.",
+    );
+    expect(f.mailTo("Dana@Ferncliff.example")).toHaveLength(1);
+    // Inviting her again changes nothing and audits nothing.
+    const again = await f.invite(f.ferncliff, "dana@ferncliff.example", "D. Reyes");
+    expect(again).toEqual(dana);
+    expect(await h.auditDetails("external_participant.invited", dana.actor_id)).toHaveLength(1);
+  });
+
+  it("refuses an address invited for another party, or a member's, naming them", async () => {
+    await f.invite(f.ferncliff, "theo@ferncliff.example", "Theo Marsh");
+    await fails(
+      f.invite(f.marrow, "THEO@ferncliff.example", "Theo Marsh"),
+      "conflict",
+      "That address is invited for Ferncliff Housing Alliance.",
+    );
+    await fails(
+      f.invite(f.marrow, "reviewer@example.com", "Rowan"),
+      "conflict",
+      "That address belongs to Rowan Reviewer, a member.",
+    );
+    await fails(f.invite(h.organization.projectId, "x@y.example", "X"), "not_found");
+    // Nor may a participant's address become a Member's, nor anyone be invited for an archived party.
+    await fails(
+      h.run("invite-member", "admin", {
+        email: "theo@ferncliff.example",
+        display_name: "Theo Marsh",
+        grants: [{ role_id: h.organization.roles.Contributor, project_id: null }],
+      }),
+      "conflict",
+      "That address is invited for Ferncliff Housing Alliance.",
+    );
+    const larkspur = await h.run<{ id: string }>("create-record", "admin", {
+      object_id: h.organization.partyObjectId,
+      values: { name: "Larkspur Food Bank" },
+    });
+    await asOwner(
+      h,
+      ["records", "objects"],
+      sql`UPDATE records SET archived_at = now() WHERE id = ${larkspur.id}`,
+    );
+    await fails(
+      f.invite(larkspur.id, "ida@larkspur.example", "Ida Moss"),
+      "invalid",
+      "Larkspur Food Bank is archived.",
+    );
+  });
+
+  it("lists a party's people on its record", async () => {
+    const { items } = await h.run<{ items: { id: string; people?: unknown[] }[] }>(
+      "get-records-by-ids",
+      "reviewer",
+      { ids: [f.ferncliff, f.marrow] },
+    );
+    const people = (id: string) =>
+      (items.find((r) => r.id === id)?.people ?? []) as { display_name: string }[];
+    expect(people(f.ferncliff).map((p) => p.display_name)).toEqual(["Dana Reyes", "Theo Marsh"]);
+    expect(people(f.marrow)).toEqual([]);
+    // Read as of an instant, a record lists no one: the people are as invited now.
+    const past = await h.run<{ items: object[] }>("get-records-by-ids", "reviewer", {
+      ids: [f.ferncliff],
+      as_of: h.clock.now().toISOString(),
+    });
+    expect(past.items[0]).not.toHaveProperty("people");
+  });
+
+  it("disables a person: their links are revoked, the repair closes their assignments, and inviting again brings them back", async () => {
+    const owen = await f.invite(f.marrow, "owen@marrow.example", "Owen Pruitt");
+    const c = await f.start(f.marrow);
+    const { link, secret } = await f.linkTo("owen@marrow.example");
+    expect(await openAssignees(c.id)).toEqual([owen.actor_id]);
+    const disabled = await h.run<{ disabled_at: string | null }>(
+      "disable-external-participant",
+      "admin",
+      { actor_id: owen.actor_id },
+    );
+    expect(disabled.disabled_at).not.toBeNull();
+    const [audited] = await h.auditDetails<{ revoked_link_ids: string[] }>(
+      "external_participant.disabled",
+      owen.actor_id,
+    );
+    expect(audited?.revoked_link_ids).toContain(link.id);
+    expect(await h.service.resolveMagicLink(secret)).toMatchObject({
+      ok: false,
+      reason: "revoked",
+    });
+    await h.drain();
+    expect(await openAssignees(c.id)).toEqual([]);
+    expect((await waitingOn(c.id))?.explanation).toContain(
+      "No one at Marrow Hill Senior Services is invited.",
+    );
+    // Disabling again answers the same; inviting again brings the same Actor back and asks them.
+    expect(
+      await h.run("disable-external-participant", "admin", { actor_id: owen.actor_id }),
+    ).toEqual(disabled);
+    const back = await f.invite(f.marrow, "owen@marrow.example", "Someone Else");
+    expect(back).toMatchObject({
+      actor_id: owen.actor_id,
+      display_name: "Owen Pruitt",
+      disabled_at: null,
+    });
+    expect(await h.auditDetails("external_participant.invited", owen.actor_id)).toEqual([
+      expect.objectContaining({ returning: false }),
+      expect.objectContaining({ returning: true }),
+    ]);
+    await h.drain();
+    expect(await openAssignees(c.id)).toEqual([owen.actor_id]);
+  });
+
+  it("only an administrator invites or disables", async () => {
+    await fails(
+      h.run("invite-external-participant", "reviewer", {
+        record_id: f.marrow,
+        email: "kim@marrow.example",
+        display_name: "Kim",
+      }),
+      "not_permitted",
+    );
+  });
+});
+
+describe.skipIf(!hasDatabase())("external participants where links are off", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness({ defaults: { external_participant_links: false } });
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("refuses an invitation, asks no one invited before, says so, and escalates", async () => {
+    const f = await partyFixture(h, {
+      [REPORTS]: {
+        deadlineHours: 24,
+        escalation: { afterHours: 24, to: { role: "Grants manager" } },
+      },
+    });
+    await fails(
+      f.invite(f.ferncliff, "jonah@ferncliff.example", "Jonah Whitlock"),
+      "invalid",
+      "This deployment sends no links to people outside the organization.",
+    );
+    // Someone invited while links were on.
+    const [org, admin, dana] = [h.organization.organizationId, h.people.admin.id, uuidv7()];
+    await h.sql("admin", async (tx) => {
+      await tx.execute(sql`INSERT INTO actors (id, organization_id, kind, display_name, created_by_actor_id)
+          VALUES (${dana}, ${org}, 'external_participant', 'Dana Reyes', ${admin})`);
+      await tx.execute(sql`INSERT INTO external_participants (id, organization_id, actor_id, email, party_record_id, created_at, created_by_actor_id)
+          VALUES (${uuidv7()}, ${org}, ${dana}, 'dana@ferncliff.example', ${f.ferncliff}, now(), ${admin})`);
+    });
+    const c = await f.start(f.ferncliff);
+    const reports = async () =>
+      (
+        await h.run<CaseDetail>("get-case", "reviewer", { project_id: f.projectId, case_id: c.id })
+      ).evaluation.requirements.find((r) => r.id === REPORTS);
+    const before = await reports();
+    expect(before?.explanation).toContain("No one at Ferncliff Housing Alliance is invited.");
+    h.clock.set(new Date(new Date(before?.dueAt as string).getTime() + 24 * 3_600_000 + 60_000));
+    await h.drain();
+    const open = await h.sql("system", (tx) =>
+      rows<{ assignee_actor_id: string | null; assignee_role: string | null }>(
+        tx,
+        sql`SELECT a.assignee_actor_id, a.assignee_role FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
+             WHERE a.case_id = ${c.id} AND cr.requirement_id = ${REPORTS} AND a.status = 'open'`,
+      ),
+    );
+    expect(open).toEqual([{ assignee_actor_id: null, assignee_role: "Grants manager" }]);
+  });
+});

@@ -211,7 +211,12 @@ async function generateAuditPackageJob(
   for (const caseId of read.caseIds) {
     bundles.push(
       await worker.transaction((ctx) =>
-        buildBundle(ctx.tx, { caseId, projectId: row.project_id, asOf: row.as_of }),
+        buildBundle(ctx.tx, {
+          caseId,
+          projectId: row.project_id,
+          asOf: row.as_of,
+          defaults: ctx.defaults,
+        }),
       ),
     );
   }

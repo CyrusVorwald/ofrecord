@@ -26,7 +26,10 @@ export async function resolveReferences(
   );
   const attributes = await rows<References["attributes"][number]>(
     tx,
-    sql`SELECT slug, name, type, is_multi_value AS "multiValue" FROM attributes
+    sql`SELECT slug, name, type, is_multi_value AS "multiValue",
+               type = 'record_reference' AND config->>'object_id' IN (
+                 SELECT id::text FROM objects WHERE slug = 'party' AND is_builtin AND project_id IS NULL) AS party
+          FROM attributes
          WHERE archived_at IS NULL AND (object_id = ${scope.objectId} OR process_id = ${scope.processId ?? null}::uuid)`,
   );
   const members = await rows<{ email: string }>(

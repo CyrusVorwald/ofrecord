@@ -10,6 +10,7 @@ import { repairProjections } from "../cases/projections.ts";
 import { enqueue } from "../jobs/queue.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, noticeIdOf } from "../testing/harness.ts";
+import { noticesOf, type PartyFixture, partyFixture } from "../testing/participants.ts";
 import { sendDigests } from "./digest.ts";
 import { createNotice, SEND_NOTIFICATION_JOB } from "./index.ts";
 
@@ -692,6 +693,73 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("has a test above for every reason a notice can be dropped", () => {
-    expect([...droppedFor].sort()).toEqual([...notificationDropReasons].sort());
+    // An External Participant's own, where links are off, is tested with their notices below.
+    const own = notificationDropReasons.filter((r) => r !== "external_off");
+    expect([...droppedFor].sort()).toEqual([...own].sort());
+  });
+});
+
+/**
+ * An External Participant's notices (2; docs/api-surface.md, Notices): only an Assignment's, under
+ * their page's allowlist, from "{Organization} via OfRecord" with replies to who invited them,
+ * threaded per Requirement; dropped once they are disabled, and where the deployment sends them no
+ * links.
+ */
+describe.skipIf(!hasDatabase())("an External Participant's notices", () => {
+  let h: Harness;
+  let f: PartyFixture;
+  let dana: { actor_id: string };
+  beforeAll(async () => {
+    h = await createHarness();
+    f = await partyFixture(h);
+    dana = await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("tells them what is asked, with a link and nothing else", async () => {
+    await f.start(f.ferncliff);
+    const { message, link } = await f.linkTo("dana@ferncliff.example");
+    expect(link.actor.id).toBe(dana.actor_id);
+    expect(message.subject).toBe(`Org ${h.slug} asks for Quarter 2 reports`);
+    expect(message.fromName).toBe(`Org ${h.slug} via OfRecord`);
+    expect(message.replyTo).toEqual({ address: "admin@example.com", name: "Avery Admin" });
+    expect(message.headers?.References).toMatch(/^<requirement-[0-9a-f-]{36}@localhost:3000>$/);
+    expect(message.text).toContain(
+      `Avery Admin at Org ${h.slug} added you as a contact for Ferncliff Housing Alliance.`,
+    );
+    // No fact, requester, or other Requirement reaches them.
+    for (const absent of ["120,000", "Rowan Reviewer", "Started by", "Exclusion check", "Amount"]) {
+      expect(message.text).not.toContain(absent);
+    }
+    // The introduction comes once.
+    await f.start(f.ferncliff);
+    const second = await f.linkTo("dana@ferncliff.example");
+    expect(second.message.text).not.toContain("added you as a contact");
+  });
+
+  it("drops a notice once they are disabled, and where links are off", async () => {
+    await f.start(f.ferncliff);
+    await h.run("disable-external-participant", "admin", { actor_id: dana.actor_id });
+    await h.drain();
+    expect((await noticesOf(h, dana.actor_id)).at(-1)).toMatchObject({
+      drop_reason: "not_eligible",
+    });
+    await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+    await h.drain();
+    const told = f.mailTo("dana@ferncliff.example").length;
+    await f.start(f.ferncliff);
+    // Links turned off before her notice is sent: it is dropped so.
+    h.deps.defaults.external_participant_links = false;
+    try {
+      await h.drain();
+    } finally {
+      h.deps.defaults.external_participant_links = true;
+    }
+    expect((await noticesOf(h, dana.actor_id)).at(-1)).toMatchObject({
+      drop_reason: "external_off",
+    });
+    expect(f.mailTo("dana@ferncliff.example")).toHaveLength(told);
   });
 });

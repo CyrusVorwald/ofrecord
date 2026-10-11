@@ -24,6 +24,7 @@ import {
   allowedRegistryService,
   type ProfileFile,
   parseProfileFile,
+  participantLinks,
   shapes,
 } from "./profile-file.ts";
 
@@ -271,9 +272,10 @@ export async function loadProfile({
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
   const auditFilings = await buildAuditFilings(l);
-  // identity_external, email_in, logs, and model_text select nothing in Phase 1: magic links are
-  // built in the service, inbound mail is Phase 2, logs go to stdout, and no AI feature ships yet.
-  // Every identity_external the schema allows is built in, so only the other three can refuse.
+  // identity_external, email_in, logs, and model_text select no adapter in Phase 1: magic links are
+  // built in the service, and identity_external only turns External Participants' links on or off
+  // (`external_participant_links`); inbound mail is Phase 2, logs go to stdout, and no AI feature
+  // ships yet. Every identity_external the schema allows is built in, so only the other three refuse.
   await nothingBuilt("email_in", spec.adapters.email_in, ["mailpit", "none"]);
   await nothingBuilt("logs", spec.adapters.logs, ["stdout"]);
   await nothingBuilt("model_text", spec.adapters.model_text, ["none"]);
@@ -297,6 +299,7 @@ export async function loadProfile({
       ...spec.defaults,
       checks_ceiling: spec.defaults.checks_ceiling ?? shape.checks_ceiling,
       checks_organization_default: shape.organization_default,
+      external_participant_links: participantLinks(spec),
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     databaseUrl: l.settings.DATABASE_URL,

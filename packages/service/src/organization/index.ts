@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound } from "../errors.ts";
 import { pagedRows } from "../pagination.ts";
+import { participantOperations } from "../participants.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
 import { uuidArray, visibleProject } from "../sql.ts";
@@ -113,6 +114,7 @@ export const organizationOperations = [
   listProjects,
   getProject,
   ...adminOperations,
+  ...participantOperations,
   ...settingsOperations,
   ...auditWatchOperations,
 ];

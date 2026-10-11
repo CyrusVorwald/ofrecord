@@ -104,6 +104,21 @@ export const operations = {
     permissions: ["project.manage"],
     confirmation: "Revoke this role.",
   },
+  "invite-external-participant": {
+    method: "POST",
+    path: "/records/{record_id}/participants",
+    pathFields: ["record_id"],
+    permissions: ["org.members.manage"],
+    confirmation: "Invite {email}.",
+  },
+  "disable-external-participant": {
+    method: "POST",
+    path: "/participants/{actor_id}/disable",
+    pathFields: ["actor_id"],
+    permissions: ["org.members.manage"],
+    confirmation:
+      "Disable this person. Their links stop working, and what open cases asked of them waits on no one until someone else is invited.",
+  },
   "get-organization-settings": {
     method: "GET",
     path: "/organization/settings",

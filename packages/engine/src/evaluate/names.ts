@@ -1,3 +1,4 @@
+import type { CaseState } from "../state.ts";
 import { theMilestone } from "../text.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
@@ -36,3 +37,35 @@ export function waitsFor(analysis: CaseAnalysis, a: RequirementAnalysis): string
     ),
   ];
 }
+
+/**
+ * How an External Participant is named on a Member's surface (2; docs/case-model.md, Evaluation):
+ * "Dana Reyes of Ferncliff Housing Alliance", or the display name alone when the Party is a person
+ * or bears the same name. The service names every participant in `names.actors` by it, so the
+ * headline, history, My work, and the Audit package agree.
+ */
+export const participantLabel = (
+  displayName: string,
+  partyName: string | null,
+  partyIsPerson = false,
+): string =>
+  !partyName || partyIsPerson || partyName === displayName
+    ? displayName
+    : `${displayName} of ${partyName}`;
+
+/**
+ * The Party a Requirement asks the people of (2): the display name of the Record its policy's
+ * Attribute names now, while its policy is in force; undefined otherwise.
+ */
+export function partyOf(a: RequirementAnalysis, state: CaseState): string | undefined {
+  const policy = a.spec.assignment;
+  if (!("partyAttribute" in policy) || a.reassignment?.actorIds) return undefined;
+  const id = state.facts[policy.partyAttribute];
+  return typeof id === "string" ? state.names.parties?.[id] : undefined;
+}
+
+/** "No one at Ferncliff Housing Alliance is invited." (2) */
+export const noOneInvitedSentence = (party: string): string => `No one at ${party} is invited.`;
+
+/** A Member's file on a participant's page, by the Organization and never the Member (2). */
+export const addedByOrganization = (organization: string): string => `Added by ${organization}.`;

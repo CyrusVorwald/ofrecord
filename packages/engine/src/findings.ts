@@ -28,6 +28,19 @@ const onCheck =
     ...(c.requirement ? { requirementIds: [c.requirement.id] } : {}),
   });
 
+/** A blocking finding on a Requirement that asks the people invited for a Party Attribute (2). */
+const onParty =
+  <A extends unknown[]>(
+    code: string,
+    say: (requirement: string, attribute: string, ...a: A) => string,
+  ) =>
+  (requirement: string, attribute: string, id: string, ...a: A): Finding => ({
+    code,
+    level: "blocking",
+    message: say(requirement, attribute, ...a),
+    requirementIds: [id],
+  });
+
 /** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findings = {
   dependencyCycle: (a: string, b: string, ids: string[]): Finding => ({
@@ -77,6 +90,39 @@ export const findings = {
     message: `${requirement} is ${withArticle(kind)}, so it must be decided by a person.`,
     requirementIds: [id],
   }),
+  /** A Party's people may submit or acknowledge only (2; docs/process-definition.md, Verification). */
+  partyAttributeJudgement: onParty(
+    "party-attribute-judgement",
+    (r, a, kind: string) =>
+      `${r} is ${withArticle(kind)}, so it cannot ask the people invited for ${a}.`,
+  ),
+  partyAttributeNotParty: onParty(
+    "party-attribute-not-party",
+    (r, a) => `${r} asks the people invited for ${a}, but ${a} does not name a party.`,
+  ),
+  partyAttributeVerifier: onParty(
+    "party-attribute-verifier",
+    (r, a, outcome: string) =>
+      `${outcome} on ${r} has the people invited for ${a} verify its condition, which someone in the organization must do.`,
+  ),
+  partyAttributeSatisfaction: onParty(
+    "party-attribute-satisfaction",
+    (r, a) => `${r} asks the people invited for ${a}, so one of them must be enough to satisfy it.`,
+  ),
+  partyAttributeSignIn: onParty(
+    "party-attribute-sign-in",
+    (r, a) => `${r} requires sign-in, which the people invited for ${a} never do.`,
+  ),
+  partyAttributeHeldCheck: onParty(
+    "party-attribute-held-check",
+    (r, a, check: string) =>
+      `${r} asks the people invited for ${a}, who see no checks, so ${check} may only advise.`,
+  ),
+  partyAttributeEscalation: onParty(
+    "party-attribute-escalation",
+    (r, a) =>
+      `${r} escalates to the people invited for ${a}, but an escalation asks someone in the organization.`,
+  ),
   duplicateDocumentRole: (requirement: string, type: string, id: string): Finding => ({
     code: "duplicate-document-role",
     level: "blocking",

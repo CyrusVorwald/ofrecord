@@ -22,6 +22,7 @@ const adapterNames = {
 } as const;
 
 type ModelDecisions = (typeof adapterNames.model_decisions)[number];
+type IdentityExternal = (typeof adapterNames.identity_external)[number];
 type AuditFilings = (typeof adapterNames.audit_filings)[number];
 
 /**
@@ -64,6 +65,18 @@ export const shapes = {
   }
 >;
 type Shape = keyof typeof shapes;
+
+/**
+ * Per shape, External Participants' links when the file leaves `identity_external` out (2;
+ * docs/deployment-profiles.md): off where an approving agency must turn them on.
+ */
+const identityExternalShapes: Record<Shape, IdentityExternal> = {
+  dev: "magic-link",
+  saas: "magic-link",
+  "state-local": "magic-link",
+  "federal-civilian": "none",
+  il5: "none",
+};
 
 /**
  * Per shape, the audit filings adapters a profile may select: a boundary calls nothing outside it,
@@ -110,7 +123,7 @@ const profileFileSchema = z
     organization_mode: z.enum(["multi-tree", "single-tree"]),
     adapters: z.strictObject({
       identity: z.enum(adapterNames.identity),
-      identity_external: z.enum(adapterNames.identity_external),
+      identity_external: z.enum(adapterNames.identity_external).optional(),
       email_out: z.enum(adapterNames.email_out),
       email_in: z.enum(adapterNames.email_in),
       storage: z.enum(adapterNames.storage),
@@ -189,6 +202,13 @@ export function allowedRegistryService(spec: ProfileFile, used: z.infer<typeof r
   if (!spec.allowed_services.audit_filings.some((e) => e.host === used.host))
     throw new Error(`Profile ${spec.profile} does not list ${used.adapter} at ${used.host}.`);
 }
+
+/**
+ * Whether External Participants act by link (2; docs/deployment-profiles.md): the file's
+ * `identity_external`, or its shape's when it leaves it out.
+ */
+export const participantLinks = (spec: ProfileFile): boolean =>
+  (spec.adapters.identity_external ?? identityExternalShapes[spec.shape]) === "magic-link";
 
 /** Parses a profile file, naming the file, the field, and the allowed values on failure. */
 export function parseProfileFile(text: string, fileName: string): ProfileFile {

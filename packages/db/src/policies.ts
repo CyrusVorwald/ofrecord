@@ -149,12 +149,16 @@ const classPolicies = {
     ),
     insert: write(`id = ${ORGANIZATION} AND system_actor_id = ${ACTOR}`),
   },
-  /** `actors`: the raw Organization setting, because the session binding is derived from it. */
+  /**
+   * `actors`: the raw Organization setting, because the session binding is derived from it; only an
+   * External Participant is updated, in its home Organization, to disable it or bring it back (2).
+   */
   actors: {
     select: read(`organization_id = ${ORGANIZATION}`),
     insert: write(
       `organization_id = ${ORGANIZATION} AND (${HOME} OR (id = ${ACTOR} AND id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION})))`,
     ),
+    update: both(`kind = 'external_participant' AND (${HOME})`),
   },
   /** The bound session's home Organization, never a set function. */
   home: { select: read(HOME), insert: write(HOME), update: both(HOME) },
@@ -188,12 +192,13 @@ const classPolicies = {
   },
   /**
    * `pending_uploads`: its creator in its home Organization, inserting only into a visible Project
-   * or none; the worker reads and deletes expired rows, confirmed or not, across Organizations.
+   * or none, or the System Actor, which reserves an External Participant's upload under its own
+   * session (2); the worker reads and deletes expired rows, confirmed or not, across Organizations.
    */
   creator_or_worker: {
-    select: read(`(${CREATOR}) OR (${WORKER_EXPIRED})`),
-    insert: write(`${CREATOR} AND (project_id IS NULL OR ${PROJECTS})`),
-    update: both(CREATOR),
+    select: read(`(${CREATOR}) OR (${SYSTEM_ACTOR}) OR (${WORKER_EXPIRED})`),
+    insert: write(`((${CREATOR}) OR (${SYSTEM_ACTOR})) AND (project_id IS NULL OR ${PROJECTS})`),
+    update: both(`(${CREATOR}) OR (${SYSTEM_ACTOR})`),
     delete: read(WORKER_EXPIRED),
   },
 } satisfies Record<string, TablePolicies>;
@@ -380,13 +385,14 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   /**
    * A run with a Case is read as its Case is; a run without one by the Actor who asked for it alone,
    * whatever else they read, so a run is written as the session's Actor only
-   * (docs/assisted-submission.md, The run record).
+   * (docs/assisted-submission.md, The run record), or as the System Actor, which runs an External
+   * Participant's Checks under its own session (2).
    */
   check_runs: {
     select: read(
       `(case_id IS NOT NULL AND (${READ_ALL}) AND (${PROJECTS})) OR ((${OWN}) AND (${PROJECTS})) OR (case_id IS NULL AND ${CREATED} AND (${PROJECTS}))`,
     ),
-    insert: write(`${CREATED} AND (${PROJECTS})`),
+    insert: write(`(${CREATED} OR (${SYSTEM_ACTOR})) AND (${PROJECTS})`),
   },
   /**
    * A package is read with its Case, and by its requester whatever Cases they read; one of several

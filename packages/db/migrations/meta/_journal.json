@@ -379,6 +379,13 @@
       "when": 1791725730118,
       "tag": "0053_assignment_opened_index",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1791728213226,
+      "tag": "0054_external_participants",
+      "breakpoints": true
     }
   ]
 }

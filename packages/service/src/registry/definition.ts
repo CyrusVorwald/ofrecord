@@ -28,6 +28,12 @@ export interface ServiceDefaults {
   checks_timeout_ms: number;
   /** The share of items a `decide` Check leaves to a person at least, below any Check's own (A). */
   checks_sample_rate: number;
+  /**
+   * Whether External Participants act by link (2): the profile's `identity_external` is
+   * `magic-link`. Off, invitations are refused, their links answer as no longer working, and their
+   * notices are dropped (docs/deployment-profiles.md).
+   */
+  external_participant_links: boolean;
 }
 
 /** What the service runs on: the database, the ports, the clock, the profile's defaults, and its public origin. */

@@ -103,6 +103,7 @@ export async function execute(
         if (caller.magicLink) {
           // Used before the command runs, in its transaction: a refusal rolls the use back too.
           await consumeMagicLink(ctx.tx, scopeOf(ctx), {
+            session: ctx.session,
             linkId: caller.magicLink.id,
             signedInAs: caller.magicLink.signedInAs,
             caseId: String(input.case_id),
