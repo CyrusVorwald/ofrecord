@@ -134,6 +134,63 @@ test("deciding from the pane sends, then keeps the row, read", async ({
   await expect(unreadDot(row)).toHaveCount(0);
 });
 
+test("a row newly chosen opens its pane at its top, not where the last was scrolled", async ({
+  page,
+  person,
+  origin,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  // A case the approver already approved: nothing waits on them, so its pane opens at its top.
+  const decided = await driveToApproval({
+    requester: (await person("requester")).ctx,
+    reviewer: (await person("reviewer")).ctx,
+    marker: `${atApproval.run}s`,
+    baseURL: origin,
+  });
+  await api(atApproval.approver.ctx).post(`${decided.casePath}/decide`, {
+    requirement_id: "approval",
+    outcome: "Approve",
+  });
+  // The approver's own comments, no notice to them, make its pane taller than the window.
+  for (let i = 1; i <= 12; i++)
+    await api(atApproval.approver.ctx).post("/api/v1/comments", {
+      case_id: decided.caseId,
+      body: `Checked line ${i} of the quote against the contract.`,
+    });
+  await onlyInboxOn(page, { titled: atApproval.run });
+  await page.goto("/inbox");
+  const pane = (n: number) => page.getByRole("region", { name: `Case ${n}` });
+  // The pane's scrolling box, the nearest ancestor of the case that scrolls.
+  const scroller = (n: number) =>
+    pane(n).evaluateHandle((el) => {
+      let at: Element | null = el;
+      while (at && getComputedStyle(at).overflowY !== "auto") at = at.parentElement;
+      return at as HTMLElement;
+    });
+  const top = async (n: number) => (await scroller(n)).evaluate((el) => el.scrollTop);
+  // Each read once, so the second choice of the decided case opens from what is already read.
+  await noticeRow(page, decided.caseNumber).click();
+  await expect(pane(decided.caseNumber).getByText("Checked line 12 of the quote")).toBeAttached();
+  await noticeRow(page, atApproval.caseNumber).click();
+  await expect(
+    pane(atApproval.caseNumber).getByRole("button", { name: "Approve", exact: true }),
+  ).toBeVisible();
+  // Once the pane has brought its decision into view, the reader scrolls it to the bottom.
+  await page.waitForTimeout(400);
+  await (await scroller(atApproval.caseNumber)).evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  expect(await top(atApproval.caseNumber)).toBeGreaterThan(0);
+  await noticeRow(page, decided.caseNumber).click();
+  await expect(pane(decided.caseNumber)).toBeVisible();
+  await expect(pane(decided.caseNumber).getByText("Checked line 12 of the quote")).toBeAttached();
+  await page.waitForTimeout(400);
+  const box = await scroller(decided.caseNumber);
+  expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect(await top(decided.caseNumber)).toBe(0);
+});
+
 test("unread only says when nothing is unread, with a way to show all", async ({
   page,
   atApproval,

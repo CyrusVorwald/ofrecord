@@ -178,7 +178,11 @@ export function WorkView({
         />
       </div>
       {split && (
-        <div className="max-xl:hidden xl:flex xl:min-w-0 xl:flex-1 xl:flex-col xl:overflow-y-auto">
+        // Keyed by the row, so a row newly chosen opens at its own top, not where the last was scrolled.
+        <div
+          key={chosen?.id ?? "none"}
+          className="max-xl:hidden xl:flex xl:min-w-0 xl:flex-1 xl:flex-col xl:overflow-y-auto"
+        >
           <WorkPane
             chosen={chosen && { row: chosen, projectSlug: slugOf(chosen), gone: !selected }}
             missing={search.case !== undefined && !chosen}
