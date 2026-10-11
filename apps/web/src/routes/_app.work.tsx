@@ -8,7 +8,7 @@ import { WorkTools } from "@/components/work/work-tools";
 import { WorkView } from "@/components/work/work-view";
 import { caseOptions } from "@/lib/case";
 import { useStoredRows } from "@/lib/replica";
-import { inbox, projectList } from "@/lib/tables";
+import { projectList, waitingList } from "@/lib/tables";
 import { validateWorkSearch, type WorkPatch, type WorkSearch } from "@/lib/work";
 
 /**
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_app/work")({
   validateSearch: validateWorkSearch,
   // The case of the row chosen is read beside it, once the row is known.
   loader: async ({ context: { queryClient }, location }) => {
-    const work = await queryClient.ensureInfiniteQueryData(inbox);
+    const work = await queryClient.ensureInfiniteQueryData(waitingList);
     const search = location.search as WorkSearch;
     const row = work.pages
       .flatMap((page) => page.items)
@@ -45,7 +45,7 @@ const set = (search: WorkPatch): WorkSearch =>
   Object.fromEntries(Object.entries(search).filter(([, value]) => value !== undefined));
 
 function WorkPage() {
-  const work = useSuspenseInfiniteQuery(inbox);
+  const work = useSuspenseInfiniteQuery(waitingList);
   const projects = useSuspenseQuery(projectList).data.items;
   const search = Route.useSearch();
   const navigate = useNavigate();

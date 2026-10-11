@@ -1,0 +1,220 @@
+import { type InboxNoticeKind, inboxNoticeKinds } from "@ofrecord/schemas/lists";
+import type { Input, Output } from "./api";
+
+// The Inbox (docs/client-architecture.md, The Inbox), as Linear's is beside My issues: what
+// happened that involves the reader, one row per case. Pure, so the page, the store, and their
+// tests share it.
+
+export type InboxRow = Output<"list-inbox">["items"][number];
+export type InboxNotice = InboxRow["main"];
+type Params = Partial<Omit<Input<"list-inbox">, "cursor">>;
+
+/** The Inbox's filters, as Filter sets them: a kind of notice, who caused one, a process. */
+export interface InboxFilters {
+  kind?: InboxNoticeKind;
+  from?: string;
+  process?: string;
+}
+
+/**
+ * The Inbox's search: the row chosen to show beside the list from 1280 px, by its group; the
+ * filters; and what Display and Show unread only set, each left out at its default.
+ */
+export interface InboxSearch extends InboxFilters {
+  group?: string;
+  unread?: true;
+  oldest?: true;
+  snoozed?: true;
+  unread_first?: true;
+}
+
+/** A change to the Inbox's search: what it names set, what it names undefined unset. */
+export type InboxPatch = { [K in keyof InboxSearch]?: InboxSearch[K] | undefined };
+
+const named = (value: unknown): value is string => typeof value === "string" && value !== "";
+const on = (value: unknown) => value === true || value === "true" || value === 1 || value === "1";
+const GROUP = /^(case|notice):[0-9a-f-]{36}$/;
+
+/** Reads the Inbox's search, each part left out when it names nothing it may be. */
+export function validateInboxSearch(search: Record<string, unknown>): InboxSearch {
+  const { group, kind, from, process } = search;
+  return {
+    ...(named(group) && GROUP.test(group) ? { group } : {}),
+    ...(inboxNoticeKinds.includes(kind as InboxNoticeKind)
+      ? { kind: kind as InboxNoticeKind }
+      : {}),
+    ...(named(from) ? { from } : {}),
+    ...(named(process) ? { process } : {}),
+    ...(on(search.unread) ? { unread: true as const } : {}),
+    ...(on(search.oldest) ? { oldest: true as const } : {}),
+    ...(on(search.snoozed) ? { snoozed: true as const } : {}),
+    ...(on(search.unread_first) ? { unread_first: true as const } : {}),
+  };
+}
+
+/** Whether any filter is set. */
+export const filtered = (search: InboxPatch) =>
+  search.kind !== undefined || search.from !== undefined || search.process !== undefined;
+
+/** The read `search` asks for: `list-inbox`'s input, less the row chosen. */
+export const inboxParams = (search: InboxSearch) => ({
+  ...(search.unread ? { unread_only: true } : {}),
+  ...(search.snoozed ? { snoozed: "include" as const } : {}),
+  ...(search.kind ? { kinds: [search.kind] } : {}),
+  ...(search.from ? { from_actor_id: search.from } : {}),
+  ...(search.process ? { process_id: search.process } : {}),
+  ...(search.oldest ? { order: "oldest" as const } : {}),
+  ...(search.unread_first ? { unread_first: true } : {}),
+  limit: 50,
+});
+
+/** What makes one list of the Inbox another: what it reads, and its order. */
+export const listKeyOf = (search: InboxSearch) =>
+  JSON.stringify([
+    search.unread,
+    search.kind,
+    search.from,
+    search.process,
+    search.oldest,
+    search.snoozed,
+    search.unread_first,
+  ]);
+
+/** A row's notices, the one it shows first. */
+export const noticesOf = (row: InboxRow): InboxNotice[] => [row.main, ...row.others];
+
+/**
+ * Whether a row the store holds still shows in a list read with `params`: not Done; snoozed only
+ * where the list shows snoozed rows; and of the kind and from whom the filters name. Unread only
+ * is the list's own (`stableRows`), and only the server can say a row is of a process.
+ */
+export function inboxKeeps(params: Params, row: InboxRow): boolean {
+  if (row.done) return false;
+  const snoozed = row.snoozed_until !== null;
+  if (params.snoozed === "only" ? !snoozed : params.snoozed !== "include" && snoozed) return false;
+  const notices = noticesOf(row);
+  if (params.kinds?.length && !notices.some((n) => params.kinds?.includes(n.kind))) return false;
+  if (params.from_actor_id && !notices.some((n) => n.actor?.id === params.from_actor_id))
+    return false;
+  return true;
+}
+
+/**
+ * The rows in the order asked: newest first by when each last came into the inbox, or oldest
+ * first; with `unreadFirst`, those first seen unread lead (`unread` says which).
+ */
+export function orderInbox(
+  rows: InboxRow[],
+  search: Pick<InboxSearch, "oldest" | "unread_first">,
+  unread: (row: InboxRow) => boolean = (row) => row.unread,
+): InboxRow[] {
+  const sign = search.oldest ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    if (search.unread_first && unread(a) !== unread(b)) return unread(a) ? -1 : 1;
+    return (
+      sign * a.moved_to_inbox_at.localeCompare(b.moved_to_inbox_at) || a.id.localeCompare(b.id)
+    );
+  });
+}
+
+/**
+ * Whether each row was unread when the list first showed it, held for as long as the list is the
+ * same one, as Linear's inbox holds it: a row read since keeps its place, and keeps showing with
+ * Show unread only on. `seen` is updated in place.
+ */
+export function snapshotRead(rows: InboxRow[], seen: Map<string, boolean>): Map<string, boolean> {
+  for (const row of rows) if (!seen.has(row.id)) seen.set(row.id, row.unread);
+  return seen;
+}
+
+/** The rows a list shows: with Show unread only, those first seen unread, read since or not. */
+export const stableRows = (
+  rows: InboxRow[],
+  unreadOnly: boolean,
+  seen: ReadonlyMap<string, boolean>,
+): InboxRow[] => (unreadOnly ? rows.filter((row) => seen.get(row.id) ?? row.unread) : rows);
+
+/** The newest notice of a row, which a read or Done marks through, so one after it stays new. */
+export const newestOf = (row: InboxRow): string =>
+  noticesOf(row).reduce((a, n) => (n.created_at > a ? n.created_at : a), row.main.created_at);
+
+/** The comment a row is about, which the pane scrolls to and outlines; none for a decision's. */
+export const anchorOf = (row: InboxRow): string | undefined => row.main.comment_id ?? undefined;
+
+/** The requirement a row is about: its main notice's, else another's; none for a comment's. */
+export const requirementOf = (row: InboxRow): string | undefined =>
+  row.main.requirement?.id ?? row.others.find((n) => n.requirement)?.requirement?.id;
+
+/** One snooze choice: how it reads, and when it ends. */
+export interface SnoozeOption {
+  id: string;
+  label: string;
+  until: Date;
+}
+
+const at = (base: Date, days: number, hour: number) => {
+  const d = new Date(base);
+  d.setDate(d.getDate() + days);
+  d.setHours(hour, 0, 0, 0);
+  return d;
+};
+
+/**
+ * Linear's snooze choices at `now`, in the reader's time: an hour, three hours, this evening at
+ * 18:00 while that is an hour away or more, tomorrow at 9:00, next Monday at 9:00, and a month on
+ * at 9:00.
+ */
+export function snoozeOptions(now: Date): SnoozeOption[] {
+  const hour = 3_600_000;
+  const evening = at(now, 0, 18);
+  const monday = at(now, (8 - now.getDay()) % 7 || 7, 9);
+  const month = new Date(now);
+  month.setMonth(month.getMonth() + 1);
+  month.setHours(9, 0, 0, 0);
+  return [
+    { id: "hour", label: "An hour from now", until: new Date(now.getTime() + hour) },
+    { id: "three-hours", label: "In 3 hours", until: new Date(now.getTime() + 3 * hour) },
+    ...(evening.getTime() - now.getTime() >= hour
+      ? [{ id: "evening", label: "This evening", until: evening }]
+      : []),
+    { id: "tomorrow", label: "Tomorrow", until: at(now, 1, 9) },
+    { id: "next-week", label: "Next week", until: monday },
+    { id: "month", label: "A month from now", until: month },
+  ];
+}
+
+const snoozeDay = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+const snoozeTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** When a snooze ends, as its choice shows it: "Mon 12 Oct, 09:00", or the time alone today. */
+export function formatSnooze(until: Date, now: Date = new Date()): string {
+  const today = until.toDateString() === now.toDateString();
+  const time = snoozeTime.format(until);
+  return today ? time : `${snoozeDay.format(until).replace(",", "")}, ${time}`;
+}
+
+/** The latest a custom snooze may end: a year on, as Linear's date picker allows. */
+export const latestSnooze = (now: Date) => {
+  const d = new Date(now);
+  d.setFullYear(d.getFullYear() + 1);
+  return d;
+};
+
+/** How many groups `rows` would add to the unread count were each read (`-`) or unread (`+`). */
+export const unreadIn = (rows: InboxRow[]) =>
+  rows.filter((row) => row.unread && row.snoozed_until === null).length;
+
+/**
+ * The row to go to once the row `id` leaves: the next in the order shown, else the one before it;
+ * none when no other is left.
+ */
+export function nextRow<T extends { id: string }>(shown: T[], ids: ReadonlySet<string>) {
+  const at = shown.findIndex((row) => ids.has(row.id));
+  if (at === -1) return undefined;
+  const left = (row: T) => !ids.has(row.id);
+  return shown.slice(at + 1).find(left) ?? shown.slice(0, at).findLast(left);
+}

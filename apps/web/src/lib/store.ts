@@ -43,14 +43,17 @@ const models = [
   "record",
   "document",
   "view",
+  "inbox",
   "case_detail",
 ] as const satisfies readonly Model[];
 
-/** Where a whole list of a model's rows is held: a subject's comments, a Project's Views. */
+/** Where a whole list of a model's rows is held: a subject's comments, a Project's Views, the inbox. */
 export function scopeOf(model: Model, data: unknown): string | null {
   const row = data as Record<string, string | null>;
   if (model === "comment") return row.case_id ? `case:${row.case_id}` : `record:${row.record_id}`;
   if (model === "view") return `project:${row.project_id}`;
+  // The reader's inbox is one list whatever its filters: a new group joins whichever is shown.
+  if (model === "inbox") return "inbox";
   return null;
 }
 

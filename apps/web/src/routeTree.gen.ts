@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
+import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppWorkRouteImport } from './routes/_app.work'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
@@ -44,6 +45,11 @@ const AppRoute = AppRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -191,6 +197,7 @@ const AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/inbox': typeof AppInboxRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/work': typeof AppWorkRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
@@ -218,6 +225,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
 }
 export interface FileRoutesByTo {
+  '/inbox': typeof AppInboxRoute
   '/work': typeof AppWorkRoute
   '/': typeof AppIndexRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
@@ -247,6 +255,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/_app/inbox': typeof AppInboxRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/work': typeof AppWorkRoute
   '/_app/': typeof AppIndexRoute
@@ -278,6 +287,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/inbox'
     | '/settings'
     | '/work'
     | '/projects/$projectSlug'
@@ -305,6 +315,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/processes/$processSlug/versions/$number'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/inbox'
     | '/work'
     | '/'
     | '/projects/$projectSlug'
@@ -333,6 +344,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/_app/inbox'
     | '/_app/settings'
     | '/_app/work'
     | '/_app/'
@@ -379,6 +391,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -640,6 +659,7 @@ const AppProjectsProjectSlugRouteWithChildren =
   )
 
 interface AppRouteChildren {
+  AppInboxRoute: typeof AppInboxRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppWorkRoute: typeof AppWorkRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -647,6 +667,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppInboxRoute: AppInboxRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppWorkRoute: AppWorkRoute,
   AppIndexRoute: AppIndexRoute,

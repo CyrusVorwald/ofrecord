@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { apiFetch } from "./api";
+import { type InboxRow, inboxKeeps } from "./inbox";
 import { keys } from "./keys";
 import { type Change, createStore, type DataOf, type Held, type Model, type Store } from "./store";
 import { createSync, type Sync } from "./sync";
@@ -127,6 +128,7 @@ export function keeps(model: Model, params: Params, row: unknown): boolean {
     return (row as DataOf<"assignment">).status === "open";
   }
   if (model === "case") return caseMeets(params, row as DataOf<"case">);
+  if (model === "inbox") return inboxKeeps(params, row as InboxRow);
   return true;
 }
 
@@ -187,6 +189,8 @@ export function needsRead(
       change.after as DataOf<"case">,
       shown,
     );
+  // A new group joins the inbox through its scope; only a process filter is the server's to judge.
+  if (model === "inbox") return !shown && params.process_id !== undefined;
   if (model !== "assignment") return false;
   const after = change.after as DataOf<"assignment">;
   const before = change.before as DataOf<"assignment"> | undefined;
@@ -194,7 +198,7 @@ export function needsRead(
   return after.status === "open" && before !== undefined && whose(before) !== whose(after);
 }
 
-const membershipModels = new Set<Model>(["case", "assignment"]);
+const membershipModels = new Set<Model>(["case", "assignment", "inbox"]);
 
 /** Reads again each list a change may have joined or moved within, as the server orders it. */
 function readMembership(queryClient: QueryClient, changes: Change[], entrants: SyncRow[]) {
@@ -274,7 +278,13 @@ export function overlay<T extends { id: string }>(
   if (options.scope) {
     const shown = new Set(rows.map((row) => row.id));
     const joined = held
-      .filter((row) => !shown.has(row.id) && row.scope === options.scope && row.data)
+      .filter(
+        (row) =>
+          !shown.has(row.id) &&
+          row.scope === options.scope &&
+          row.data &&
+          keeps(model, params, row.data),
+      )
       .map((row) => row.data as unknown as T)
       .sort((a, b) => byCreation(a, b));
     out.push(...joined);

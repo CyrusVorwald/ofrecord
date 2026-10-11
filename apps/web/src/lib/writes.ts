@@ -20,7 +20,7 @@ import { say } from "./toasts";
 // cache and, for a replicated model, in the store, and undone there if the server refuses it.
 
 /** The models a soft write changes in the store before the server answers (ADR 0003). */
-type SoftModel = "comment" | "view";
+type SoftModel = "comment" | "view" | "inbox";
 
 /** The changes a soft write makes in the store as it is sent. */
 export interface StoreEdits<M extends SoftModel> {
@@ -29,11 +29,19 @@ export interface StoreEdits<M extends SoftModel> {
   remove: (id: string) => void;
 }
 
-/** A soft write's change in the store, for a replicated model. */
-interface StoreEdit<I> {
-  model: SoftModel;
-  edit: (edits: StoreEdits<SoftModel>, input: I) => void;
-}
+/** A soft write's change in the store, for a replicated model, typed by that model. */
+type StoreEdit<I> = {
+  [M in SoftModel]: { model: M; edit: (edits: StoreEdits<M>, input: I) => void };
+}[SoftModel];
+
+/** Makes a write's store edits, whichever model it names. */
+const applyEdit = <I>(queryClient: QueryClient, store: StoreEdit<I>, input: I) =>
+  editStore(
+    queryClient,
+    store.model as SoftModel,
+    store.edit as (edits: StoreEdits<SoftModel>, input: I) => void,
+    input,
+  );
 
 /**
  * What a write did as it was sent, given to its callbacks as their context: the store's rows it
@@ -185,7 +193,7 @@ export function useWrite<N extends OperationName, T = never>(
           (page) => page && { ...page, items: items(page.items, input) },
         );
       }
-      const applied = store ? editStore(queryClient, store.model, store.edit, input) : unapplied();
+      const applied = store ? applyEdit(queryClient, store, input) : unapplied();
       return { ...applied, rows };
     },
     onSuccess: (output, { input }, context) => {
@@ -381,7 +389,7 @@ export function useHeldWrite<N extends OperationName>(
     const key = keyOf(idOf(input));
     // One key for the send however it goes, so a page restored after an unload sends it once.
     const idempotencyKey = uuidv7();
-    const applied = store ? editStore(queryClient, store.model, store.edit, input) : unapplied();
+    const applied = store ? applyEdit(queryClient, store, input) : unapplied();
     setHeld(key, { state: "held" });
     unloading.set(key, () => {
       // Nothing is left to show a refusal on.

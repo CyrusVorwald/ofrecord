@@ -36,7 +36,7 @@ function useViewWrite<N extends Write>(
     patch: { queryKey, items: patch },
     store: {
       model: "view",
-      edit: edit as (store: StoreEdits<"comment" | "view">, input: Input<N>) => void,
+      edit,
     },
     // What the View was before the write: the store's row where it held one, else the list's.
     undo: (input, output, { before, rows }) => {

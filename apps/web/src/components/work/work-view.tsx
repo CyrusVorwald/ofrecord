@@ -8,7 +8,7 @@ import { Announcement } from "@/components/announcement";
 import {
   AssignmentList,
   type Selection,
-  useInboxOrder,
+  useWorkOrder,
   workRowId,
 } from "@/components/assignment-list";
 import { NotHere } from "@/components/empty-states";
@@ -59,7 +59,7 @@ export function WorkView({
   const projects = useSuspenseQuery(projectList).data.items;
   const search = useSearch({ strict: false, select: validateWorkSearch });
   const { due, ask, project, order } = search;
-  const shown = useInboxOrder(
+  const shown = useWorkOrder(
     useMemo(
       () => orderRows(filterRows(byRequirement(rows), { due, ask, project }), order),
       [rows, due, ask, project, order],

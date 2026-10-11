@@ -95,19 +95,19 @@ test("a project address the reader cannot see keeps the shell, a way back, and p
     await openSidebar(page);
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(main.getByRole("link", { name: "Back to my work" })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Back to inbox" })).toBeVisible();
     expect(await axe(page)).toEqual([]);
   }
 });
 
-test("signed in, an unknown address offers the way to My work", async ({ page, signedIn }) => {
+test("signed in, an unknown address offers the way to the Inbox", async ({ page, signedIn }) => {
   await signedIn("requester");
   const answer = await page.goto(`/no-such-page-${marker()}`);
   expect(answer?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
-  await page.getByRole("link", { name: "Go to my work" }).click();
-  await expect(page).toHaveURL(/\/work$/);
-  await expect(page.getByRole("heading", { name: "My work" })).toBeAttached();
+  await page.getByRole("link", { name: "Go to inbox" }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByRole("heading", { name: "Inbox" })).toBeAttached();
 });
 
 test("on a phone the sheet's menus take the touch size", async ({ page, signedIn }, testInfo) => {

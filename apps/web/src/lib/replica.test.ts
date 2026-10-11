@@ -5,7 +5,7 @@ import { assignmentRow, caseRow, comment, PROJECT_ID } from "@/testing/stories";
 import { caseMeets, hold, keeps, needsRead, overlay, replicaOf } from "./replica";
 import type { Held } from "./store";
 import { PULL_MS } from "./sync";
-import { cases, inbox } from "./tables";
+import { cases, waitingList } from "./tables";
 
 const one = caseRow(1);
 const params = { project_id: PROJECT_ID };
@@ -157,7 +157,7 @@ describe("replicaOf", () => {
     hold(
       queryClient,
       options.queryKey,
-      inbox === options ? "assignment" : "case",
+      waitingList === options ? "assignment" : "case",
       items.map((data) => ({ id: data.id, data })) as never,
       at,
     );

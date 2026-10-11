@@ -3,10 +3,10 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { NotHere } from "@/components/empty-states";
 import { mayRun, useSession } from "@/lib/session";
 
-/** Where a signed-in person starts: what waits on them, or with no open project, the way to one. */
+/** Where a signed-in person starts: their Inbox, or with no open project, the way to one. */
 export const Route = createFileRoute("/_app/")({
   beforeLoad: ({ context: { projects } }) => {
-    if (projects.some((p) => !p.archived_at)) throw redirect({ to: "/work" });
+    if (projects.some((p) => !p.archived_at)) throw redirect({ to: "/inbox" });
   },
   component: Start,
 });

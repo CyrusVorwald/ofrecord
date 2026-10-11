@@ -139,6 +139,14 @@ export function GlobalKeys({ project }: { project: Project | undefined }) {
           run: () => {},
         },
         {
+          id: "go-inbox",
+          label: "Go to Inbox",
+          key: GO_KEYS.inbox,
+          scope: "global",
+          kind: "navigate",
+          run: () => navigate({ to: "/inbox" }).then(arrive),
+        },
+        {
           id: "go-work",
           label: "Go to My work",
           key: GO_KEYS.work,

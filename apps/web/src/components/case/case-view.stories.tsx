@@ -418,6 +418,7 @@ export const FromThePalette: Story = {
       "Open Approval",
       "Open Laptop quoteSentinel file 1.",
       "Open Why we need laptopsSentinel file 2.",
+      "Inbox",
       "My work",
       "Notifications",
       "Sign out",

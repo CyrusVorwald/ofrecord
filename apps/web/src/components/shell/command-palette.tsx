@@ -237,6 +237,7 @@ function usePlace() {
   const matchRoute = useMatchRoute();
   return {
     onWork: useMatch({ from: "/_app/work", shouldThrow: false }) !== undefined,
+    onInbox: useMatch({ from: "/_app/inbox", shouldThrow: false }) !== undefined,
     list: useMatch({ from: "/_app/projects/$projectSlug/cases/", shouldThrow: false }),
     onNew: !!matchRoute({ to: "/projects/$projectSlug/cases/new" }),
     onSettings: !!matchRoute({ to: "/settings", fuzzy: true }),
@@ -335,6 +336,9 @@ function builtInGroups({
       value: "Go to",
       icon: ArrowRightIcon,
       items: [
+        ...(place.onInbox
+          ? []
+          : [goes("inbox", "Inbox", go({ to: "/inbox" }), { hint: GO_KEYS.inbox })]),
         ...(place.onWork
           ? []
           : [goes("work", "My work", go({ to: "/work" }), { hint: GO_KEYS.work })]),

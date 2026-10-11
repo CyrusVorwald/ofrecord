@@ -36,16 +36,16 @@
       "reason": "Wave 3: the inbox's operations, reason sentences, and contracts (ADR 0015)"
     },
     "@ofrecord/service": {
-      "lines": 20666,
-      "reason": "Wave 3: the inbox's operations, reason sentences, and contracts (ADR 0015)"
+      "lines": 20744,
+      "reason": "decided and commented notices gain email templates and a setting"
     },
     "@ofrecord/ui": {
       "lines": 3652,
       "reason": "shadcn's toast on Base UI, as shipped, and the loading bar: undo in a toast and Linear's delayed loader (ADR 0013)"
     },
     "@ofrecord/web": {
-      "lines": 24976,
-      "reason": "Wave 3: the inbox's operations, reason sentences, and contracts (ADR 0015)"
+      "lines": 27038,
+      "reason": "the Inbox: its route, list, pane, header tools, snooze, writes, and read rules (Wave 3, Linear's Inbox)"
     },
     "tools": {
       "lines": 1086,

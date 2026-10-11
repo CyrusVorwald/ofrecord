@@ -346,14 +346,37 @@ async function discuss(d: Demo, c: DemoCase, caseId: string, n: number) {
     );
 }
 
+/**
+ * What reaches the approver's inbox beyond what asks them to act: on every third case they follow
+ * from the start, as an approver watching a large purchase would, so its reviews reach them as
+ * decisions; and after they decide, the requester answers, a comment on a case they follow.
+ */
+async function follow(d: Demo, c: DemoCase, caseId: string, n: number) {
+  if (n % 3 !== 0 || c.path === "draft") return;
+  await run(d, "approver", "follow-case", { project_id: d.projectId, case_id: caseId });
+}
+
+const thanks: Partial<Record<Path, string>> = {
+  approved: "Thanks. I have sent the purchase order.",
+  rejected: "Understood. I will bring it back with next year's budget.",
+  returned: "I will add the sites to the justification today.",
+};
+
+async function answerDecision(d: Demo, c: DemoCase, caseId: string, n: number) {
+  const said = thanks[c.path];
+  if (said && n % 2 === 0) await comment(d, "requester", caseId, said);
+}
+
 async function demoCase(d: Demo, c: DemoCase, n: number) {
   d.clock.set(new Date(Date.now() - c.daysAgo * DAY));
   const { caseId, justification } = await startCase(d, c, n);
+  await follow(d, c, caseId, n);
   if (c.path === "withdrawn") return close(d, caseId, "The training was moved to next year.");
   if (!justification || c.path === "attached") return discuss(d, c, caseId, n);
   await decide(d, "requester", caseId, "documents", "Submit");
   await advance(d, c, caseId, justification);
   await discuss(d, c, caseId, n);
+  await answerDecision(d, c, caseId, n);
 }
 
 /** The purchase request Process on the Purchasing Project, as the seed installs it. */

@@ -85,9 +85,9 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "project.changed": () => [keys.lists("projects")],
   // The ceiling in force is in the settings and in every check of a process's draft (A).
   "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],
-  // The reader's own inbox (ADR 0015), which no screen reads yet.
-  "notification.created": () => [],
-  "inbox_state.changed": () => [],
+  // The reader's own inbox (ADR 0015): the store holds its rows; the badge is read again.
+  "notification.created": () => [keys.inboxCount()],
+  "inbox_state.changed": () => [keys.inboxCount()],
 };
 
 /** A change to the case itself also changes what its commands would do. */

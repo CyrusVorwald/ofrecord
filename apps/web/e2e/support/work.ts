@@ -10,9 +10,9 @@ export const inboxRow = (page: Page, caseNumber: number) =>
     .getByRole("link")
     .filter({ hasText: byCase(caseNumber) });
 
-/** My work's row for a case under Comments: one the reader follows with nothing waiting on them. */
-export const commentsRow = (page: Page, caseNumber: number) =>
+/** The Inbox's row for a case, by its number. */
+export const noticeRow = (page: Page, caseNumber: number) =>
   page
-    .getByRole("list", { name: "Comments" })
+    .getByRole("region", { name: "Notices" })
     .getByRole("link")
     .filter({ hasText: byCase(caseNumber) });

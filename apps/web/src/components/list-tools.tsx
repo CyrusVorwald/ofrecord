@@ -1,0 +1,185 @@
+import { Button } from "@ofrecord/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@ofrecord/ui/components/dropdown-menu";
+import { Tip } from "@ofrecord/ui/components/tip";
+import { ListFilterIcon, XIcon } from "lucide-react";
+import { type Action, bind, inGroup } from "@/lib/actions";
+import { focusShown } from "@/lib/focus";
+
+// The tools a list's header has, as Linear's do: Filter, a round icon whose menu sets each filter,
+// and each filter set as a chip that clears it. My work and the Inbox share them.
+
+/** The key that opens Filter, as Linear's f does, from anywhere but a field, a dialog, or a menu. */
+const FILTER_KEY = bind("f");
+
+/** What none chosen reads as in a filter's menu. */
+const ANY = "";
+
+/** One filter a list offers: its key in the address, its name, and its values. */
+export interface ListFilter<K extends string> {
+  key: K;
+  name: string;
+  values: { value: string; label: string }[];
+}
+
+/**
+ * What a list's tools offer the keys and the palette: f opens Filter, `filterId`; each filter's
+ * values under "Filter and display", then `display`, the list's own order and display choices.
+ */
+export function filterActions<K extends string>(
+  filters: ListFilter<K>[],
+  chosenOf: (key: K) => string | undefined,
+  set: (key: K, value: string) => void,
+  filterId: string,
+  display: Omit<Action, "group" | "scope" | "kind">[],
+): Action[] {
+  return [
+    {
+      id: filterId,
+      label: "Filter",
+      key: FILTER_KEY,
+      scope: "page",
+      kind: "focus",
+      opens: true,
+      run: () => document.getElementById(filterId)?.click(),
+    },
+    ...inGroup("Filter and display", [
+      ...filters.flatMap((filter) =>
+        filter.values.map((v) => ({
+          id: `filter-${filter.key}-${v.value}`,
+          label: `${filter.name}: ${v.label}`,
+          current: chosenOf(filter.key) === v.value,
+          keywords: ["filter"],
+          kind: "soft" as const,
+          run: () => set(filter.key, v.value),
+        })),
+      ),
+      ...display.map((item) => ({ ...item, kind: "soft" as const })),
+    ]),
+  ];
+}
+
+/** A round icon control of a list's header, 28 px, 44 px on a phone. */
+export const headerIcon = "rounded-full text-muted-foreground";
+
+/**
+ * Each filter set, as a chip with its name and value, which clears it and returns focus to
+ * Filter, `filterId`.
+ */
+export function FilterChips<K extends string>({
+  filters,
+  chosenOf,
+  set,
+  filterId,
+}: {
+  filters: ListFilter<K>[];
+  chosenOf: (key: K) => string | undefined;
+  set: (key: K, value: string | undefined) => void;
+  filterId: string;
+}) {
+  return filters
+    .filter((filter) => chosenOf(filter.key) !== undefined)
+    .map((filter) => {
+      const label = filter.values.find((v) => v.value === chosenOf(filter.key))?.label;
+      return (
+        <span
+          key={filter.key}
+          className="flex h-7 shrink-0 items-center gap-1 rounded-full border pl-2.5 text-xs max-md:hidden"
+        >
+          <span className="text-muted-foreground">{filter.name}</span>
+          {label}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="rounded-full"
+            aria-label={`Clear ${filter.name.toLowerCase()}`}
+            onClick={() => {
+              set(filter.key, undefined);
+              focusShown(document.getElementById(filterId));
+            }}
+          >
+            <XIcon aria-hidden />
+          </Button>
+        </span>
+      );
+    });
+}
+
+/** Filter's menu: each filter a group of choices, Any first, and Clear filters once any is set. */
+export function FilterMenu<K extends string>({
+  id,
+  filters,
+  chosenOf,
+  set,
+  clear,
+  any,
+}: {
+  id: string;
+  filters: ListFilter<K>[];
+  chosenOf: (key: K) => string | undefined;
+  set: (key: K, value: string | undefined) => void;
+  clear: () => void;
+  /** Whether any filter is set. */
+  any: boolean;
+}) {
+  return (
+    <DropdownMenu>
+      <Tip label="Filter" shortcut={FILTER_KEY.display}>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              id={id}
+              variant="ghost"
+              size="icon-sm"
+              touch
+              aria-label={any ? "Filter, filters set" : "Filter"}
+              aria-keyshortcuts={FILTER_KEY.aria}
+              className={headerIcon}
+            />
+          }
+        >
+          <ListFilterIcon aria-hidden />
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="end" className="min-w-52">
+        {filters.map((filter, index) => (
+          <DropdownMenuRadioGroup
+            key={filter.key}
+            value={chosenOf(filter.key) ?? ANY}
+            onValueChange={(value: string) => set(filter.key, value === ANY ? undefined : value)}
+          >
+            {index > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel>{filter.name}</DropdownMenuLabel>
+            <DropdownMenuRadioItem value={ANY} className="max-md:min-h-11">
+              Any
+            </DropdownMenuRadioItem>
+            {filter.values.map((v) => (
+              <DropdownMenuRadioItem key={v.value} value={v.value} className="max-md:min-h-11">
+                {v.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        ))}
+        {any && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem className="max-md:min-h-11" onClick={clear}>
+                Clear filters
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

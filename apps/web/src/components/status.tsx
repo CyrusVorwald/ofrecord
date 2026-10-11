@@ -85,6 +85,26 @@ export const CaseStateBadge = ({ state }: { state: FinalState | null }) => (
   <Status mark={caseMarks[state ?? "active"]} label={caseStateLabels[state ?? "active"]} />
 );
 
+/** A case's state as its glyph alone, 14 px, as Linear ends an inbox row; its name to a screen reader. */
+export function CaseStateGlyph({ state }: { state: FinalState | "active" }) {
+  const mark = caseMarks[state];
+  const Glyph = mark.glyph;
+  return (
+    <span className="flex shrink-0">
+      <Glyph
+        aria-hidden
+        className={cn(
+          "size-3.5",
+          mark.tone === "neutral" || mark.tone === "quiet"
+            ? "text-muted-foreground"
+            : glyphColours[mark.tone],
+        )}
+      />
+      <span className="sr-only">{caseStateLabels[state]}</span>
+    </span>
+  );
+}
+
 export const Overdue = () => (
   <span
     data-tone="warning"

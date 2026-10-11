@@ -11,7 +11,7 @@ import { type StreamStatus, subscribeToEvents } from "@/lib/events";
 import { useReportTimeZone } from "@/lib/notifications";
 import { useOnline } from "@/lib/online";
 import { isSignedOut, sessionOptions, useSession, useSessionEnded } from "@/lib/session";
-import { actorDirectory, projectList, waitingCount } from "@/lib/tables";
+import { actorDirectory, inboxCount, projectList, waitingCount } from "@/lib/tables";
 
 /** Every signed-in page, rendered in the browser, with the session, Projects, and event stream. */
 export const Route = createFileRoute("/_app")({
@@ -43,8 +43,8 @@ export const Route = createFileRoute("/_app")({
           title="Not found"
           description="This page does not exist, or you cannot see it."
           action={
-            <Link to="/work" className={buttonVariants({ variant: "outline", touch: true })}>
-              Back to my work
+            <Link to="/inbox" className={buttonVariants({ variant: "outline", touch: true })}>
+              Back to inbox
             </Link>
           }
         />
@@ -62,6 +62,7 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
   const open = projects.filter((p) => !p.archived_at);
   const { projectSlug } = useParams({ strict: false });
   const waiting = useQuery(waitingCount).data ?? undefined;
+  const unread = useQuery(inboxCount).data;
   const [stream, setStream] = useState<StreamStatus>("open");
   const online = useOnline();
   const sessionEnded = useSessionEnded();
@@ -74,6 +75,7 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
       projects={open}
       project={projects.find((p) => p.slug === projectSlug) ?? open[0]}
       waiting={waiting}
+      unread={unread}
       connection={
         sessionEnded
           ? "signed-out"

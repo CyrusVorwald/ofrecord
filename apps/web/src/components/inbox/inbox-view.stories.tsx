@@ -1,0 +1,217 @@
+import { SidebarProvider } from "@ofrecord/ui/components/sidebar";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import type { InboxNotice, InboxRow } from "@/lib/inbox";
+import { keys } from "@/lib/keys";
+import { commentList } from "@/lib/tables";
+import { json } from "@/testing/fixtures";
+import {
+  CASE_ID,
+  caseQueries,
+  comment,
+  mockApi,
+  PROJECT_ID,
+  page,
+  people,
+  previews,
+  projectsQuery,
+  storyCase,
+} from "@/testing/stories";
+import { InboxView } from "./inbox-view";
+
+const notice = (fields: Partial<InboxNotice> = {}): InboxNotice => ({
+  id: "0190a000-0000-7000-8000-0000000f0001",
+  kind: "mentioned",
+  created_at: "2026-09-26T15:01:00.000Z",
+  unread: true,
+  actor: { id: people.rowan.id, name: people.rowan.name, kind: "member" },
+  reason: "Sentinel Rowan Reviewer mentioned you.",
+  excerpt: null,
+  comment_id: null,
+  requirement: null,
+  assignment_id: null,
+  outcome: null,
+  ...fields,
+});
+
+const OTHER = "0190a000-0000-7000-8000-000000000002";
+const row = (fields: Partial<InboxRow> & Pick<InboxRow, "id">): InboxRow => ({
+  case: {
+    id: CASE_ID,
+    project_id: PROJECT_ID,
+    number: 12,
+    title: "Laptops for the design team",
+    process_name: "Purchase request",
+    state: "active",
+    overdue: false,
+  },
+  main: notice(),
+  others: [],
+  unread: true,
+  done: false,
+  snoozed_until: null,
+  moved_to_inbox_at: "2026-09-26T15:01:00.000Z",
+  marked_unread_at: null,
+  ...fields,
+});
+
+const mention = row({
+  id: `case:${CASE_ID}`,
+  main: notice({ comment_id: comment(1).id }),
+});
+const decided = row({
+  id: `case:${OTHER}`,
+  case: {
+    ...(mention.case as NonNullable<InboxRow["case"]>),
+    id: OTHER,
+    number: 13,
+    state: "approved",
+    title: "Desks for the annex",
+  },
+  main: notice({
+    kind: "decided",
+    unread: false,
+    reason: "Sentinel Rowan Reviewer chose Approve.",
+  }),
+  unread: false,
+  moved_to_inbox_at: "2026-09-25T15:01:00.000Z",
+});
+const snoozed = row({
+  id: "case:0190a000-0000-7000-8000-000000000003",
+  case: {
+    ...(mention.case as NonNullable<InboxRow["case"]>),
+    id: "0190a000-0000-7000-8000-000000000003",
+    number: 14,
+    title: "Chairs",
+  },
+  snoozed_until: "2026-10-30T09:00:00.000Z",
+  moved_to_inbox_at: "2026-09-24T15:01:00.000Z",
+});
+const failed = row({
+  id: "notice:0190a000-0000-7000-8000-0000000f0009",
+  case: null,
+  main: notice({
+    kind: "job_failed",
+    actor: null,
+    reason: "Sentinel OfRecord could not read a file.",
+  }),
+  moved_to_inbox_at: "2026-09-23T15:01:00.000Z",
+});
+const rows = [mention, decided, snoozed, failed];
+const pages = { hasNextPage: false, isFetchingNextPage: false, fetchNextPage: () => {} };
+
+const meta = {
+  title: "Inbox/Split",
+  component: InboxView,
+  parameters: {
+    layout: "fullscreen",
+    queries: [
+      projectsQuery(),
+      ...caseQueries(),
+      [keys.inboxCount(), 3],
+      [keys.caseDetail(CASE_ID), storyCase()],
+      [
+        commentList({ case_id: CASE_ID }).queryKey,
+        { ...page([comment(1), comment(2)]), read_through: null },
+      ],
+    ],
+  },
+  globals: { viewport: { value: "wide" } },
+  args: { rows, search: {}, more: pages },
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [/^POST .*\/inbox\//, () => json(200, { groups: [] })],
+      [/^POST .*\/read$/, () => json(200, {})],
+    ]),
+  decorators: [
+    (Story) => (
+      <SidebarProvider>
+        <main id="main" tabIndex={-1} className="flex h-svh flex-1 flex-col">
+          <Story />
+        </main>
+      </SidebarProvider>
+    ),
+  ],
+} satisfies Meta<typeof InboxView>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const links = (canvas: ReturnType<typeof within>) =>
+  within(canvas.getByRole("region", { name: "Notices" })).getAllByRole("link");
+
+/**
+ * Each row two lines with no control on it, at rest or under the pointer: the unread dot, the
+ * case's number and title, muted once read, the engine's reason; a snoozed row says until when, and
+ * a notice about no case names itself. The pane counts what is unread.
+ */
+export const Loaded: Story = {
+  play: async ({ canvas }) => {
+    const [first, read, sleeping, system] = links(canvas) as HTMLElement[];
+    await expect(within(first as HTMLElement).getByRole("img", { name: "Unread" })).toBeVisible();
+    await expect(first).toHaveTextContent("Sentinel Rowan Reviewer mentioned you.");
+    await expect(within(read as HTMLElement).queryByRole("img", { name: "Unread" })).toBeNull();
+    await expect(read).toHaveTextContent("Approved");
+    await expect(sleeping).toHaveTextContent(/Snoozed until/);
+    await expect(system).toHaveTextContent("Sentinel OfRecord could not read a file.");
+    await userEvent.hover(first as HTMLElement);
+    for (const link of links(canvas))
+      await expect(within(link).queryAllByRole("button")).toHaveLength(0);
+    await expect(canvas.getByText("3 unread notices")).toBeVisible();
+  },
+};
+
+/**
+ * The row the address chooses shows beside the list with a header bar of Follow, Snooze, and Done,
+ * at the comment it is about, outlined in the accent.
+ */
+export const Selected: Story = {
+  args: { search: { group: mention.id } },
+  parameters: { url: `/?group=${encodeURIComponent(mention.id)}` },
+  play: async ({ canvas }) => {
+    const pane = within(await canvas.findByRole("region", { name: "Case 12" }));
+    await expect(links(canvas)[0]).toHaveAttribute("aria-current", "page");
+    for (const name of ["Follow", "Snooze", "Done"])
+      await expect(await pane.findByRole("button", { name })).toBeVisible();
+    const [outlined, other] = await pane.findAllByRole("article", {
+      name: "Comment by Rowan Reviewer",
+    });
+    await waitFor(() => expect(outlined?.className).toMatch(/ring-brand/));
+    await expect(other?.className).not.toMatch(/ring-brand/);
+  },
+};
+
+/** Nothing in the inbox at all. */
+export const NoNotices: Story = {
+  name: "No notices",
+  args: { rows: [] },
+  parameters: { queries: [projectsQuery(), ...caseQueries(), [keys.inboxCount(), 0]] },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "No notices" })).toBeVisible();
+    await expect(canvas.getByText("No unread notices")).toBeVisible();
+  },
+};
+
+/** Unread only, with nothing unread: a way to show them all. */
+export const NoUnread: Story = {
+  name: "No unread notices",
+  args: { rows: [], search: { unread: true } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "No unread notices" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Show all" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Show unread only" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  },
+};
+
+/** A filter that keeps nothing: a way to clear it. */
+export const NoMatching: Story = {
+  name: "No matching notices",
+  args: { rows: [], search: { kind: "overdue" } },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "No matching notices" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Clear filters" })).toBeVisible();
+  },
+};

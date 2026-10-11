@@ -65,6 +65,8 @@ export function CommentFeed({
   commentsError,
   more,
   readOnly = false,
+  outlined,
+  seen = true,
 }: {
   place: CommentPlace;
   history?: HistoryPages;
@@ -77,6 +79,13 @@ export function CommentFeed({
   /** Reads the next page of history. */
   more?: ReactNode;
   readOnly?: boolean;
+  /**
+   * The comment a notice is about, as the Inbox's pane shows it: scrolled to once shown and kept
+   * outlined in the accent, as Linear outlines the comment, without taking focus from the list.
+   */
+  outlined?: string | undefined;
+  /** Whether the comments count as seen, which holds back their read mark until they do. */
+  seen?: boolean;
 }) {
   const mayComment = useMayComment(place.projectId) && !readOnly;
   const { actor } = useSession();
@@ -110,6 +119,7 @@ export function CommentFeed({
       comment={comment}
       mayComment={mayComment}
       highlighted={anchor.highlighted === comment.id}
+      outlined={outlined === comment.id}
       editing={editing === comment.id}
       onEdit={() => setEditing(comment.id)}
       onEditEnd={() => setEditing(null)}
@@ -129,7 +139,9 @@ export function CommentFeed({
       .filter((c) => !c.pending && c.author_actor_id !== actor.id)
       .reduce<string | undefined>((a, c) => (later(c.created_at, a) ? c.created_at : a), undefined),
     readThrough,
+    seen,
   );
+  useOutlinedInView(outlined);
   // The marker as the feed first read it, so the "New" rule stays where it was for the visit.
   const [since, setSince] = useState(readThrough);
   if (since === undefined && readThrough !== undefined) setSince(readThrough);
@@ -201,6 +213,32 @@ export function CommentFeed({
   );
 }
 
+/** Scrolls the comment `id` into the middle of its pane once it shows, once for each comment. */
+function useOutlinedInView(id: string | undefined) {
+  const done = useRef<string>(undefined);
+  useEffect(() => {
+    if (!id || done.current === id) return;
+    const element = document.getElementById(rowId(id));
+    if (!element) return;
+    done.current = id;
+    centreInScroller(element);
+  });
+}
+
+/**
+ * Scrolls `element` to the middle of the region that scrolls it, and only that region, so a pane
+ * beside a list moves while the page around it, whose overflow is hidden, stays put.
+ */
+function centreInScroller(element: HTMLElement) {
+  let scroller = element.parentElement;
+  while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY))
+    scroller = scroller.parentElement;
+  if (!scroller) return;
+  const box = element.getBoundingClientRect();
+  const frame = scroller.getBoundingClientRect();
+  scroller.scrollTop += box.top - frame.top - (frame.height - box.height) / 2;
+}
+
 /** A comment linked by `#comment-{id}` (docs/client-architecture.md, Comments). */
 function useCommentAnchor(comments: Comment[], history: HistoryPages) {
   const hash = useLocation({ select: (location) => location.hash });
@@ -247,6 +285,7 @@ function CommentRow({
   comment,
   mayComment,
   highlighted,
+  outlined = false,
   editing,
   onEdit,
   onEditEnd,
@@ -258,6 +297,8 @@ function CommentRow({
   comment: Comment;
   mayComment: boolean;
   highlighted: boolean;
+  /** Outlined in the accent: the comment a notice is about. */
+  outlined?: boolean;
   editing: boolean;
   onEdit: () => void;
   onEditEnd: () => void;
@@ -310,7 +351,7 @@ function CommentRow({
           aria-label={`Comment by ${name}`}
           className={cn(
             "group/comment -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 outline-none transition-colors duration-1000 focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none",
-            { "bg-muted": highlighted },
+            { "bg-muted": highlighted, "-mx-3 px-3 py-2 ring-1 ring-brand": outlined },
           )}
         />
       }

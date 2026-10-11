@@ -36,6 +36,36 @@ export async function onlyWorkOn(page: Page, caseIds: string | string[]) {
 }
 
 /**
+ * Shows the Inbox with only the groups of `caseIds`, as `onlyWorkOn` does for My work: its list
+ * read, and the groups the change feed brings, so the rows other tests leave in the reader's
+ * inbox, now or as they run beside this one, stay out of the way.
+ */
+export async function onlyInboxOn(page: Page, caseIds: string | string[] | { titled: string }) {
+  const ids = new Set(typeof caseIds === "object" && "titled" in caseIds ? [] : [caseIds].flat());
+  const titled = typeof caseIds === "object" && "titled" in caseIds ? caseIds.titled : undefined;
+  const ours = (row: { case: { id: string; title?: string } | null }) =>
+    !!row.case && (titled ? !!row.case.title?.includes(titled) : ids.has(row.case.id));
+  await page.route(/\/api\/v1\/inbox(\?|$)/, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as {
+      items: { case: { id: string; title?: string } | null }[];
+    };
+    return route.fulfill({
+      response: answer,
+      json: { ...body, items: body.items.filter(ours), next_cursor: null },
+    });
+  });
+  await page.route(/\/api\/v1\/sync\/delta/, async (route) => {
+    const answer = await route.fetch();
+    const body = (await answer.json()) as {
+      rows: { model: string; data: { case: { id: string; title?: string } | null } | null }[];
+    };
+    const kept = body.rows.filter((row) => row.model !== "inbox" || !row.data || ours(row.data));
+    return route.fulfill({ response: answer, json: { ...body, rows: kept } });
+  });
+}
+
+/**
  * The cases the case page's tests start from, each driven through the API by the people the dev
  * seed grants Roles to, with the page signed in as the one who decides next: a case at its
  * Approval, open to the approver, and one at its two reviews, open to the reviewer. Every session

@@ -1,0 +1,202 @@
+import { api } from "./support/api.ts";
+import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
+import { axe, openSidebar, phone, toast } from "./support/page.ts";
+import { driveToApproval, driveToReviews } from "./support/purchase.ts";
+import { noticeRow } from "./support/work.ts";
+
+// The Inbox against the running app (docs/client-architecture.md, The Inbox): what happened that
+// involves the approver, one row per case, beside the case it is about.
+
+const unreadDot = (row: ReturnType<typeof noticeRow>) => row.getByRole("img", { name: "Unread" });
+
+test("the Inbox is the first page and opens what a notice is about", async ({
+  page,
+  atApproval,
+}) => {
+  await onlyInboxOn(page, atApproval.caseId);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/inbox$/);
+  const row = noticeRow(page, atApproval.caseNumber);
+  // The engine's reason, and the dot while it is unread.
+  await expect(row).toContainText("Approval is waiting on you.");
+  await expect(unreadDot(row)).toBeVisible();
+  await openSidebar(page);
+  await expect(page.getByRole("navigation", { name: "Main" })).toContainText(/\d+ unread/);
+  await page.keyboard.press("Escape");
+  expect(await axe(page)).toEqual([]);
+  await row.click();
+  if (phone(page)) {
+    await expect(page).toHaveURL(
+      `/projects/purchasing/cases/${atApproval.caseId}?requirement=approval`,
+    );
+    return;
+  }
+  // From 1280 px it is chosen beside the list, at its requirement, and read after a moment.
+  await expect(page).toHaveURL(/\/inbox\?group=case%3A/);
+  const pane = page.getByRole("region", { name: `Case ${atApproval.caseNumber}` });
+  await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Approve", exact: true })).toBeInViewport();
+  await expect(unreadDot(row)).toHaveCount(0);
+  // u marks it unread again, and the moment does not read it back.
+  await page.keyboard.press("u");
+  await expect(unreadDot(row)).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(unreadDot(row)).toBeVisible();
+  // Escape lets it go; the pane counts what is unread.
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByText(/^(\d+ unread notices?|No unread notices)$/)).toBeVisible();
+});
+
+test("a mention opens at its comment, outlined; e marks it done and z brings it back", async ({
+  page,
+  person,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  const requester = await person("requester");
+  const note = `Is the quote current ${atApproval.run}?`;
+  await api(requester.ctx).post("/api/v1/comments", {
+    case_id: atApproval.caseId,
+    body: `@[Ada Approver](actor:${atApproval.approver.actorId}) ${note}`,
+  });
+  await onlyInboxOn(page, atApproval.caseId);
+  await page.goto("/inbox");
+  const row = noticeRow(page, atApproval.caseNumber);
+  // A mention leads the group.
+  await expect(row).toContainText("Riley Requester mentioned you:");
+  await expect(row).toContainText(note);
+  await row.click();
+  const comment = page
+    .getByRole("region", { name: `Case ${atApproval.caseNumber}` })
+    .getByRole("article", { name: "Comment by Riley Requester" });
+  await expect(comment).toContainText(note);
+  await expect(comment).toBeInViewport();
+  await expect(comment).toHaveClass(/ring-brand/);
+
+  await page.keyboard.press("e");
+  await expect(row).toHaveCount(0);
+  await expect(toast(page, "Marked done")).toBeVisible();
+  // The pane says what is left, never empty under the reader.
+  await expect(page.getByText(/unread notices?$|^No unread notices$/)).toBeVisible();
+  await page.keyboard.press("z");
+  await expect(row).toBeVisible();
+});
+
+test("a new notice arrives at the top as it happens, and the badge counts it", async ({
+  page,
+  person,
+  origin,
+  atApproval,
+}) => {
+  const marked = `${atApproval.run}n`;
+  // Both cases carry the run's marker in their titles.
+  await onlyInboxOn(page, { titled: atApproval.run });
+  await page.goto("/inbox");
+  await expect(noticeRow(page, atApproval.caseNumber)).toBeVisible();
+  await openSidebar(page);
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const before = Number((await nav.getByText(/\d+ unread/).textContent())?.match(/\d+/)?.[0]);
+  await page.keyboard.press("Escape");
+  const requester = (await person("requester")).ctx;
+  const next = await driveToApproval({
+    requester,
+    reviewer: (await person("reviewer")).ctx,
+    marker: marked,
+    baseURL: origin,
+  });
+  const arrived = noticeRow(page, next.caseNumber);
+  await expect(arrived).toBeVisible();
+  await expect(page.getByRole("region", { name: "Notices" }).getByRole("link").first()).toHaveText(
+    new RegExp(`Case ${next.caseNumber}(?!\\d)`),
+  );
+  await openSidebar(page);
+  await expect(nav.getByText(/\d+ unread/)).not.toHaveText(`${before} unread`);
+});
+
+test("deciding from the pane sends, then keeps the row, read", async ({
+  page,
+  atApproval,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
+  await onlyInboxOn(page, atApproval.caseId);
+  await page.goto("/inbox");
+  const row = noticeRow(page, atApproval.caseNumber);
+  await row.click();
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  // The dry run's confirmation says what it will do before it is pressed.
+  await expect(approve).toHaveAccessibleDescription(/\S/);
+  await page.keyboard.press("d");
+  await expect(approve).toBeFocused();
+  await approve.click();
+  await expect(approve).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await expect(unreadDot(row)).toHaveCount(0);
+});
+
+test("unread only says when nothing is unread, with a way to show all", async ({
+  page,
+  atApproval,
+}) => {
+  const groupKey = `case:${atApproval.caseId}`;
+  await api(atApproval.approver.ctx).post("/api/v1/inbox/read", { group_keys: [groupKey] });
+  await onlyInboxOn(page, atApproval.caseId);
+  await page.goto("/inbox?unread=1");
+  await expect(page.getByRole("heading", { name: "No unread notices" })).toBeVisible();
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect(noticeRow(page, atApproval.caseNumber)).toBeVisible();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await page.goto("/inbox?kind=overdue");
+  await expect(page.getByRole("heading", { name: "No matching notices" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(noticeRow(page, atApproval.caseNumber)).toBeVisible();
+});
+
+test("a followed case's comments reach the Inbox, and open at the reply", async ({
+  page,
+  person,
+  origin,
+  signedIn,
+}) => {
+  const approver = await signedIn("approver");
+  const requester = await person("requester");
+  const run = marker();
+  // At its reviews nothing waits on the approver, who follows it by commenting.
+  const driven = await driveToReviews({ requester: requester.ctx, marker: run, baseURL: origin });
+  const asked = await api(approver.ctx).post<{ id: string }>("/api/v1/comments", {
+    case_id: driven.caseId,
+    body: `Which quote is current ${run}?`,
+  });
+  const answer = `The second one ${run}.`;
+  await api(requester.ctx).post("/api/v1/comments", {
+    case_id: driven.caseId,
+    parent_comment_id: asked.id,
+    body: answer,
+  });
+  await onlyInboxOn(page, driven.caseId);
+  await page.goto("/inbox");
+  const row = noticeRow(page, driven.caseNumber);
+  await expect(row).toContainText(`Riley Requester replied to your comment: ${answer}`);
+  await row.press("Enter");
+  if (phone(page)) {
+    await expect(page).toHaveURL(
+      new RegExp(`/projects/purchasing/cases/${driven.caseId}\\?tab=history#comment-`),
+    );
+    await expect(page.getByText(answer)).toBeVisible();
+    return;
+  }
+  const reply = page
+    .getByRole("region", { name: `Case ${driven.caseNumber}` })
+    .getByRole("article", { name: "Comment by Riley Requester" });
+  await expect(reply).toContainText(answer);
+  await expect(reply).toHaveClass(/ring-brand/);
+});
+
+test("a failing inbox read says so in the page", async ({ page, signedIn }) => {
+  await signedIn("approver");
+  await page.route(/\/api\/v1\/inbox(\?|$)/, (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: "{}" }),
+  );
+  await page.goto("/inbox");
+  await expect(page.getByText("Your inbox could not be loaded")).toBeVisible();
+});

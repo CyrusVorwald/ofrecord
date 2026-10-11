@@ -15,7 +15,7 @@ import { IN_FLIGHT_RETRY_MS, useCommand } from "./command";
 import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
 import { ECHO_MS } from "./sync";
-import { inbox } from "./tables";
+import { waitingList } from "./tables";
 
 const approve = { requirement_id: "budget", outcome: "Approve" };
 
@@ -274,12 +274,18 @@ describe("useCommand settles on its echo", () => {
   function holdMyWork() {
     queryClient
       .getQueryCache()
-      .build(queryClient, inbox as never)
+      .build(queryClient, waitingList as never)
       .setData({
         pages: [{ items: [inboxRow], next_cursor: null, total: 1 }],
         pageParams: [undefined],
       });
-    hold(queryClient, inbox.queryKey, "assignment", [{ id: inboxRow.id, data: inboxRow }], "10");
+    hold(
+      queryClient,
+      waitingList.queryKey,
+      "assignment",
+      [{ id: inboxRow.id, data: inboxRow }],
+      "10",
+    );
   }
   const decided = {
     events: [],
@@ -319,7 +325,7 @@ describe("useCommand settles on its echo", () => {
       "completed",
     );
     // The store moved the row; My work is not read again.
-    expect(invalidated(inbox.queryKey)).toBe(false);
+    expect(invalidated(waitingList.queryKey)).toBe(false);
   });
 
   it("reads the lists only the server can judge again when its change does not arrive in time", async () => {
@@ -338,11 +344,11 @@ describe("useCommand settles on its echo", () => {
     });
     expect(result.current.isPending).toBe(false);
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
-    expect(invalidated(inbox.queryKey)).toBe(false);
+    expect(invalidated(waitingList.queryKey)).toBe(false);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(ECHO_MS);
     });
-    expect(invalidated(inbox.queryKey)).toBe(true);
+    expect(invalidated(waitingList.queryKey)).toBe(true);
   });
 });
 

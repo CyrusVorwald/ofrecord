@@ -17,10 +17,10 @@ test("a signed-in member lands in the app shell", async ({ page, signedIn }) => 
   await watchPolicy(page);
 
   const response = await page.goto("/");
-  // The first page is what waits on the reader, in the shell.
-  await expect(page).toHaveURL(/\/work$/);
+  // The first page is the Inbox, in the shell.
+  await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByRole("main")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeAttached();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeAttached();
 
   // Hydration proves the scripts ran under the policy: the root layout marks it in an effect.
   await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");

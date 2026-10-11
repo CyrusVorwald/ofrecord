@@ -2,13 +2,14 @@ import type { Page } from "@playwright/test";
 import { uuidv7 } from "../src/lib/ids.ts";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
-import { expect, marker, test } from "./support/fixtures.ts";
+import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
 import { type MailpitMessage, message, search } from "./support/mailpit.ts";
 import { sendWaitingNotices } from "./support/notices.ts";
 import { axe, dismiss, toast } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp } from "./support/projects.ts";
 import { driveToReviews, startPurchase } from "./support/purchase.ts";
+import { noticeRow } from "./support/work.ts";
 
 // Comments on a case's History, between the admin and the requester, each on their own page: what
 // one posts shows on the other's page as it is posted, a reply nests under its comment, a deletion
@@ -313,8 +314,7 @@ test("a comment the requester has not read marks their case until they open it",
   const admin = await person("admin");
   const run = marker();
   const requester = await signedIn("requester");
-  // At its reviews nothing waits on the requester. My work no longer lists such a case under
-  // Comments: the Inbox will (Wave 3 Track I), and this test then opens it from there.
+  // At its reviews nothing waits on the requester; the Inbox lists the reply, and opens it.
   const driven = await driveToReviews({ requester: requester.ctx, marker: run, baseURL: origin });
   try {
     // The admin answers the requester's own comment, which is not unread to them.
@@ -351,6 +351,15 @@ test("a comment the requester has not read marks their case until they open it",
     await page.goto(list);
     await expect(row()).toBeVisible();
     await expect(row()).not.toHaveAccessibleName(/Unread comments/);
+
+    // 4. The Inbox lists the reply, read since the case was opened, and opens at it.
+    await onlyInboxOn(page, driven.caseId);
+    await page.goto("/inbox");
+    const notice = noticeRow(page, driven.caseNumber);
+    await expect(notice).toContainText(`Avery Admin replied to your comment: ${note}`);
+    await expect(notice.getByRole("img", { name: "Unread" })).toHaveCount(0);
+    await notice.click();
+    await expect(page.getByText(note)).toBeVisible();
   } finally {
     await cleanUp(admin.ctx, driven.casePath);
   }

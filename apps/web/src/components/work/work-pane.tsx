@@ -127,14 +127,8 @@ type CaseProps = {
  * its decision's confirmation, and a read of it already under way carries on.
  */
 function PaneCase(props: CaseProps) {
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    const later = setTimeout(() => setSettled(true), SETTLE_MS);
-    return () => clearTimeout(later);
-  }, []);
   const { row } = props.chosen;
-  const options = caseOptions(row.project_id, row.case_id);
-  const state = useCachedState<CaseDetail>(options.queryKey);
+  const { settled, options, state } = useSettledCase(row.project_id, row.case_id);
   return (
     <>
       {settled && <Read options={options} />}
@@ -147,8 +141,53 @@ function PaneCase(props: CaseProps) {
   );
 }
 
+/**
+ * A pane's case: as the cache holds it, heard without asking; `settled` once it has stayed shown
+ * `SETTLE_MS`, when the pane reads it (`Read`) and shows its decision.
+ */
+export function useSettledCase(projectId: string, caseId: string) {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const later = setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => clearTimeout(later);
+  }, []);
+  const options = caseOptions(projectId, caseId);
+  return { settled, options, state: useCachedState<CaseDetail>(options.queryKey) };
+}
+
+/**
+ * Once the case is `shown` and `focusTurn` asks, puts focus on the decision, or on the
+ * requirement's name when there is none, then calls `onFocused`.
+ */
+export function useFocusTurn(focusTurn: boolean, shown: boolean, onFocused: () => void) {
+  useEffect(() => {
+    if (!focusTurn || !shown) return;
+    onFocused();
+    if (document.getElementById(DECISION)) focusDecision();
+    else focusShown(document.getElementById(REQUIREMENT_HEADING));
+  }, [focusTurn, shown, onFocused]);
+}
+
+/** A pane's case title, then its heading's facts, or their outline while it is read. */
+export function PaneHeading({ title, detail }: { title: string; detail: CaseDetail | undefined }) {
+  return (
+    <>
+      <p className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">{title}</p>
+      {detail ? (
+        <Facts
+          facts={detail.facts
+            .slice(0, HEADING_FACTS)
+            .map((fact): [string, string] => [fact.label, fact.text])}
+        />
+      ) : (
+        <PaneSkeleton />
+      )}
+    </>
+  );
+}
+
 /** Reads `options` while shown, and cancels the read when no longer shown before it answers. */
-function Read({ options }: { options: ReturnType<typeof caseOptions> }) {
+export function Read({ options }: { options: ReturnType<typeof caseOptions> }) {
   useQuery(options);
   return null;
 }
@@ -193,12 +232,7 @@ function PaneBody({
   const found = detail?.evidence.find((item) => item.id === fileId);
   const file = found && canOpen(found) ? found : undefined;
   const closeFile = () => void navigate({ to: ".", search: ({ file: _file, ...prev }) => prev });
-  useEffect(() => {
-    if (!focusTurn || !shown) return;
-    onFocused();
-    if (document.getElementById(DECISION)) focusDecision();
-    else focusShown(document.getElementById(REQUIREMENT_HEADING));
-  }, [focusTurn, shown, onFocused]);
+  useFocusTurn(focusTurn, shown, onFocused);
   const section = useRef<HTMLElement>(null);
   useDecisionInView(shown, section);
 
@@ -217,18 +251,7 @@ function PaneBody({
         )}
         <div className={cn("flex flex-col gap-6", file && "hidden")}>
           {notice}
-          <p className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">
-            {detail?.title ?? row.case_title}
-          </p>
-          {detail ? (
-            <Facts
-              facts={detail.facts
-                .slice(0, HEADING_FACTS)
-                .map((fact): [string, string] => [fact.label, fact.text])}
-            />
-          ) : (
-            <PaneSkeleton />
-          )}
+          <PaneHeading title={detail?.title ?? row.case_title} detail={detail} />
         </div>
         {detail && live && requirement && (
           <div
@@ -278,7 +301,7 @@ const READER_MOVES = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
  * is about; and again as the case's later parts, its comments, arrive above it, for a moment or
  * until the reader scrolls, types, or presses there themselves.
  */
-function useDecisionInView(shown: boolean, section: RefObject<HTMLElement | null>) {
+export function useDecisionInView(shown: boolean, section: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const decision = document.getElementById(DECISION);
     const body = section.current;

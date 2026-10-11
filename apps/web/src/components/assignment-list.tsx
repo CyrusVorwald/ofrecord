@@ -50,11 +50,11 @@ const deadlineNames: Record<Deadline, string> = {
  * My work's assignments in the order shown, kept as they are read again: by deadline in its groups,
  * or in `order` without them.
  */
-export function useInboxOrder(rows: AssignmentListItem[], order: WorkOrder = "deadline") {
+export function useWorkOrder(rows: AssignmentListItem[], order: WorkOrder = "deadline") {
   const entry = useLocation({ select: (location) => location.state.__TSR_key });
-  return useSteadyOrder(rows, `inbox:${order}`, {
+  return useSteadyOrder(rows, `work:${order}`, {
     groupOf: order === "deadline" ? deadlineOf : undefined,
-    memory: `inbox@${entry}`,
+    memory: `work@${entry}`,
   });
 }
 

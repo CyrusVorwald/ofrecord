@@ -111,6 +111,15 @@ describe("an action's key", () => {
     expect(answers(bind("t"), chord("t", false, true))).toBe(false);
   });
 
+  it("answers an Alt key by its place, and a key without Alt never under it", () => {
+    const allRead = bind("u", { alt: true });
+    const under = { key: "¨", shift: false, mod: false, alt: true, code: "KeyU", noControl: true };
+    expect(answers(allRead, under)).toBe(true);
+    expect(answers(bind("u"), under)).toBe(false);
+    expect(answers(allRead, chord("u"))).toBe(false);
+    expect(allRead.aria).toBe("Alt+U");
+  });
+
   it("answers a sequence only after its keys, and the key alone only without them", () => {
     expect(answers(GO_KEYS.work, chord("w"))).toBe(false);
     expect(answers(GO_KEYS.work, chord("w"), ["g"])).toBe(true);
@@ -136,7 +145,24 @@ describe("an action's key", () => {
       key: "z",
       mod: true,
     });
-    expect(chordOf({ ...base, key: "z", altKey: true, target: document.body })).toBeUndefined();
+    // Alt with a letter is the page's, read by the key's place (macOS types a dead key under it);
+    // Alt with anything else, or with Cmd, is not.
+    expect(
+      chordOf({ ...base, key: "Dead", code: "KeyU", altKey: true, target: document.body }),
+    ).toMatchObject({ alt: true, code: "KeyU" });
+    expect(
+      chordOf({
+        ...base,
+        key: "z",
+        code: "KeyZ",
+        altKey: true,
+        metaKey: true,
+        target: document.body,
+      }),
+    ).toBeUndefined();
+    expect(
+      chordOf({ ...base, key: "ArrowUp", code: "ArrowUp", altKey: true, target: document.body }),
+    ).toBeUndefined();
     // Cmd with Z in a field is the field's own undo.
     expect(chordOf({ ...base, key: "z", metaKey: true, target: field })).toBeUndefined();
     expect(chordOf({ ...base, key: "?", target: field })).toBeUndefined();

@@ -212,12 +212,26 @@ export const templateList = (projectId: string) =>
   readUnder("templates", "list-templates", { project_id: projectId });
 
 /** What waits on the reader across every Project: overdue first, then by deadline, then oldest. */
-export const inbox = assignments.infiniteListOptions({ mine: true, sort: "due" });
+export const waitingList = assignments.infiniteListOptions({ mine: true, sort: "due" });
 /** How many wait on the reader, from the smallest page of the same list, for the sidebar. */
 export const waitingCount = queryOptions({
   queryKey: keys.waitingCount(),
   queryFn: async ({ signal }) =>
     (await apiFetch("list-assignments", { mine: true, limit: 1 }, { signal })).total,
+});
+
+/**
+ * The reader's Inbox (ADR 0015), page by page and replicated: a group's state follows the delta,
+ * and a new group joins whichever list is shown through the store's one `inbox` scope.
+ */
+export const inboxGroups = defineCollection("inbox", "list-inbox", {
+  model: "inbox",
+  scope: () => "inbox",
+});
+/** How many inbox groups are unread, not snoozed, and not Done: the badge beside Inbox. */
+export const inboxCount = queryOptions({
+  queryKey: keys.inboxCount(),
+  queryFn: async ({ signal }) => (await apiFetch("get-inbox-count", {}, { signal })).unread,
 });
 
 /** The Organization's Actor directory, read whole; reads name Actors by bare id (DECISIONS.md). */

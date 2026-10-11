@@ -99,6 +99,7 @@ export function defineCollection<L extends OperationName>(
           if (replicated)
             hold(client, queryKey, replicated.model, rowsOf(next.items), at, {
               replace: pageParam === undefined,
+              scope: replicated.scope?.(params) ?? null,
             });
           return next;
         },

@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+import {
+  anchorOf,
+  formatSnooze,
+  type InboxNotice,
+  type InboxRow,
+  inboxKeeps,
+  inboxParams,
+  listKeyOf,
+  newestOf,
+  nextRow,
+  orderInbox,
+  requirementOf,
+  snapshotRead,
+  snoozeOptions,
+  stableRows,
+  unreadIn,
+  validateInboxSearch,
+} from "./inbox";
+
+const notice = (over: Partial<InboxNotice> = {}): InboxNotice => ({
+  id: "n1",
+  kind: "mentioned",
+  created_at: "2026-10-10T10:00:00.000Z",
+  unread: true,
+  actor: { id: "a1", name: "Riley Requester", kind: "member" },
+  reason: "Riley Requester mentioned you: is this right?",
+  excerpt: "is this right?",
+  comment_id: null,
+  requirement: null,
+  assignment_id: null,
+  outcome: null,
+  ...over,
+});
+
+const GROUP = "case:019a0000-0000-7000-8000-000000000001";
+const row = (id: string, over: Partial<InboxRow> = {}): InboxRow => ({
+  id,
+  case: {
+    id: "c1",
+    project_id: "p1",
+    number: 1,
+    title: "Atlas Fleet Services",
+    process_name: "Purchase request",
+    state: "active",
+    overdue: false,
+  },
+  main: notice(),
+  others: [],
+  unread: true,
+  done: false,
+  snoozed_until: null,
+  moved_to_inbox_at: "2026-10-10T10:00:00.000Z",
+  marked_unread_at: null,
+  ...over,
+});
+
+describe("the Inbox's search", () => {
+  it("keeps what it may be and drops the rest", () => {
+    expect(
+      validateInboxSearch({
+        group: GROUP,
+        kind: "mentioned",
+        from: "a1",
+        unread: "1",
+        oldest: "true",
+        snoozed: "nope",
+        order: "sideways",
+      }),
+    ).toEqual({ group: GROUP, kind: "mentioned", from: "a1", unread: true, oldest: true });
+    expect(validateInboxSearch({ group: "nope", kind: "digest" })).toEqual({});
+  });
+
+  it("reads the server's list from it, and the same list for the same choices", () => {
+    expect(inboxParams({ unread: true, oldest: true, snoozed: true, kind: "decided" })).toEqual({
+      unread_only: true,
+      order: "oldest",
+      snoozed: "include",
+      kinds: ["decided"],
+      limit: 50,
+    });
+    expect(listKeyOf({ group: GROUP, unread: true })).toBe(listKeyOf({ unread: true }));
+    expect(listKeyOf({ unread: true })).not.toBe(listKeyOf({}));
+  });
+});
+
+describe("which rows the store keeps in a list", () => {
+  it("drops a Done row, and a snoozed one unless snoozed rows are shown", () => {
+    expect(inboxKeeps({}, row(GROUP))).toBe(true);
+    expect(inboxKeeps({}, row(GROUP, { done: true }))).toBe(false);
+    const snoozed = row(GROUP, { snoozed_until: "2026-10-11T09:00:00.000Z" });
+    expect(inboxKeeps({}, snoozed)).toBe(false);
+    expect(inboxKeeps({ snoozed: "include" }, snoozed)).toBe(true);
+    expect(inboxKeeps({ snoozed: "only" }, row(GROUP))).toBe(false);
+  });
+
+  it("judges the kind and who caused it by every notice of the row", () => {
+    const two = row(GROUP, { others: [notice({ kind: "decided", actor: null })] });
+    expect(inboxKeeps({ kinds: ["decided"] }, two)).toBe(true);
+    expect(inboxKeeps({ kinds: ["overdue"] }, two)).toBe(false);
+    expect(inboxKeeps({ from_actor_id: "a1" }, two)).toBe(true);
+    expect(inboxKeeps({ from_actor_id: "a2" }, two)).toBe(false);
+  });
+});
+
+describe("the order shown", () => {
+  const older = row("a", { moved_to_inbox_at: "2026-10-09T00:00:00.000Z", unread: false });
+  const newer = row("b", { moved_to_inbox_at: "2026-10-10T00:00:00.000Z" });
+
+  it("is newest first, oldest first when asked, and unread first by the state first seen", () => {
+    expect(orderInbox([older, newer], {}).map((r) => r.id)).toEqual(["b", "a"]);
+    expect(orderInbox([newer, older], { oldest: true }).map((r) => r.id)).toEqual(["a", "b"]);
+    const seen = new Map([
+      ["a", true],
+      ["b", false],
+    ]);
+    expect(
+      orderInbox([older, newer], { unread_first: true }, (r) => seen.get(r.id) ?? r.unread).map(
+        (r) => r.id,
+      ),
+    ).toEqual(["a", "b"]);
+  });
+
+  it("holds a row read since it was first seen in an unread-only list", () => {
+    const seen = snapshotRead([newer], new Map());
+    const read = { ...newer, unread: false };
+    expect(stableRows([read], true, seen)).toEqual([read]);
+    expect(stableRows([read], true, new Map())).toEqual([]);
+    expect(stableRows([read], false, new Map())).toEqual([read]);
+    // A row first seen stays as first seen.
+    expect(snapshotRead([read], seen).get("b")).toBe(true);
+  });
+});
+
+describe("what a row is about", () => {
+  it("names its newest notice, its comment, and its requirement", () => {
+    const r = row(GROUP, {
+      main: notice({ comment_id: "m1" }),
+      others: [
+        notice({
+          id: "n2",
+          kind: "decided",
+          created_at: "2026-10-10T12:00:00.000Z",
+          requirement: { id: "approval", name: "Approval" },
+        }),
+      ],
+    });
+    expect(newestOf(r)).toBe("2026-10-10T12:00:00.000Z");
+    expect(anchorOf(r)).toBe("m1");
+    expect(requirementOf(r)).toBe("approval");
+    expect(anchorOf(row(GROUP))).toBeUndefined();
+  });
+
+  it("counts the unread groups a write moves, not snoozed ones", () => {
+    expect(
+      unreadIn([
+        row("a"),
+        row("b", { unread: false }),
+        row("c", { snoozed_until: "2026-10-11T09:00:00.000Z" }),
+      ]),
+    ).toBe(1);
+  });
+
+  it("goes on to the next row, else the one before", () => {
+    const rows = [row("a"), row("b"), row("c")];
+    expect(nextRow(rows, new Set(["b"]))?.id).toBe("c");
+    expect(nextRow(rows, new Set(["c"]))?.id).toBe("b");
+    expect(nextRow(rows, new Set(["a", "b", "c"]))).toBeUndefined();
+  });
+});
+
+describe("snooze choices", () => {
+  it("offers this evening only while 18:00 is an hour away, and next Monday at 9:00", () => {
+    const morning = new Date(2026, 9, 8, 10, 0); // a Thursday
+    const ids = snoozeOptions(morning).map((o) => o.id);
+    expect(ids).toEqual(["hour", "three-hours", "evening", "tomorrow", "next-week", "month"]);
+    const evening = snoozeOptions(new Date(2026, 9, 8, 17, 30)).map((o) => o.id);
+    expect(evening).not.toContain("evening");
+    const monday = snoozeOptions(morning).find((o) => o.id === "next-week")?.until;
+    expect(monday?.getDay()).toBe(1);
+    expect(monday?.getHours()).toBe(9);
+    const fromMonday = snoozeOptions(new Date(2026, 9, 12, 10, 0)).find(
+      (o) => o.id === "next-week",
+    );
+    expect(fromMonday?.until.getDate()).toBe(19);
+  });
+
+  it("says the time alone today, else the day too", () => {
+    const now = new Date(2026, 9, 8, 10, 0);
+    expect(formatSnooze(new Date(2026, 9, 8, 18, 0), now)).toBe("18:00");
+    expect(formatSnooze(new Date(2026, 9, 9, 9, 0), now)).toBe("Fri 9 Oct, 09:00");
+  });
+});

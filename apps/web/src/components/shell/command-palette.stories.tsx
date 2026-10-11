@@ -161,6 +161,7 @@ export const Opens: Story = {
       "Open Budget review",
       "Open Legal review",
       "Open Laptop quote",
+      "Inbox",
       "My work",
       "Cases in Purchasing",
       "Notifications",
@@ -253,10 +254,10 @@ export const Keys: Story = {
     await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
     for (const key of ["{ArrowDown}", "{ArrowDown}", "{ArrowDown}"]) await userEvent.keyboard(key);
-    await waitFor(() => expect(highlighted()).toBe("My work"));
-    for (let n = 0; n < 12; n++) await userEvent.keyboard("{ArrowDown}");
+    await waitFor(() => expect(highlighted()).toBe("Inbox"));
+    for (let n = 0; n < 13; n++) await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Sign out"));
-    for (let n = 0; n < 9; n++) await userEvent.keyboard("{ArrowUp}");
+    for (let n = 0; n < 10; n++) await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(highlighted()).toBe("Open Laptop quote"));
     await userEvent.keyboard("{Enter}");
     await closed();

@@ -26,9 +26,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     <main className="mx-auto flex max-w-md flex-col gap-2 p-6 pt-16 text-sm">
       <h1 className="text-base font-medium">Not found</h1>
       <p className="text-muted-foreground">There is no page at this address.</p>
-      {/* My work, or signing in first for a reader with no session. */}
+      {/* The Inbox, or signing in first for a reader with no session. */}
       <Link to="/" className={cn(textLink, "self-start")}>
-        Go to my work
+        Go to inbox
       </Link>
     </main>
   ),

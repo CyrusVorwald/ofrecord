@@ -87,7 +87,14 @@ export const WithObjects: Story = {
   play: async ({ canvas }) => {
     const nav = within(await canvas.findByRole("navigation", { name: "Main" }));
     const links = nav.getAllByRole("link").map((l) => l.textContent);
-    await expect(links).toEqual(["My work", "Cases", "Parties", "Purchase requests", "Settings"]);
+    await expect(links).toEqual([
+      "Inbox",
+      "My work",
+      "Cases",
+      "Parties",
+      "Purchase requests",
+      "Settings",
+    ]);
     await expect(nav.getByRole("link", { name: "Parties" })).toHaveAttribute(
       "href",
       "/projects/purchasing/objects/party",

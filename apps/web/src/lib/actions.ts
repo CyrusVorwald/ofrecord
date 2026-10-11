@@ -31,6 +31,8 @@ export interface ActionKey {
   key: string;
   shift?: boolean;
   mod?: boolean;
+  /** Held with Alt (Option), matched by the key's place, since macOS types a dead key under Option. */
+  alt?: boolean;
   sequence?: string[];
   fromNoControl?: boolean;
   local?: boolean;
@@ -76,16 +78,17 @@ const NAMES: Record<string, string> = {
 };
 
 /** The keys held with a key, as the page shows them and as `aria-keyshortcuts` names them. */
-function heldKeys({ shift, mod }: Pick<Partial<ActionKey>, "shift" | "mod">) {
+function heldKeys({ shift, mod, alt }: Pick<Partial<ActionKey>, "shift" | "mod" | "alt">) {
   const ctrl = mod
     ? apple
       ? { shown: "⌘", aria: "Meta+" }
       : { shown: "Ctrl ", aria: "Control+" }
     : undefined;
   const sh = shift ? { shown: apple ? "⇧" : "Shift ", aria: "Shift+" } : undefined;
+  const opt = alt ? { shown: apple ? "⌥" : "Alt ", aria: "Alt+" } : undefined;
   return {
-    shown: `${ctrl?.shown ?? ""}${sh?.shown ?? ""}`,
-    aria: `${ctrl?.aria ?? ""}${sh?.aria ?? ""}`,
+    shown: `${ctrl?.shown ?? ""}${opt?.shown ?? ""}${sh?.shown ?? ""}`,
+    aria: `${ctrl?.aria ?? ""}${opt?.aria ?? ""}${sh?.aria ?? ""}`,
   };
 }
 
@@ -103,8 +106,9 @@ export function bind(key: string, options: Omit<Partial<ActionKey>, "key"> = {})
   };
 }
 
-/** G then W goes to My work, and G then C to the cases of the Project shown, as in Linear. */
+/** G then I goes to the Inbox, G then W to My work, and G then C to the cases of the Project shown, as in Linear. */
 export const GO_KEYS = {
+  inbox: bind("i", { sequence: ["g"] }),
   work: bind("w", { sequence: ["g"] }),
   cases: bind("c", { sequence: ["g"] }),
 };
@@ -156,13 +160,16 @@ export interface Chord {
   shift: boolean;
   /** Held with Ctrl or Cmd. */
   mod: boolean;
+  /** Held with Alt, and where on the keyboard the key is (`KeyboardEvent.code`), which Alt keys match. */
+  alt?: boolean;
+  code?: string;
   noControl: boolean;
 }
 
 type PressedKey = Pick<
   KeyboardEvent,
   "key" | "defaultPrevented" | "altKey" | "ctrlKey" | "metaKey" | "shiftKey" | "isComposing"
-> & { target: EventTarget | null };
+> & { target: EventTarget | null; code?: string };
 
 /** Where keys belong to something else: a field, a dialog, a menu, a list box, or what is inert. */
 const FENCED =
@@ -171,9 +178,14 @@ const FENCED =
 const elementOf = (target: EventTarget | null) =>
   typeof Element !== "undefined" && target instanceof Element ? target : null;
 
-/** A press something else already took, held with Alt, or composing text. */
+/**
+ * A press something else already took, or composing text; or held with Alt and Ctrl or Cmd
+ * together, which the system and the browser keep (Alt with a letter alone is the page's: ⌥U).
+ */
 const heldOrTaken = (event: PressedKey) =>
-  event.defaultPrevented || event.altKey || event.isComposing;
+  event.defaultPrevented ||
+  event.isComposing ||
+  (event.altKey && (event.ctrlKey || event.metaKey || !/^Key[A-Z]$/.test(event.code ?? "")));
 
 /**
  * No control: the page's body, its content, or a heading that takes focus to be read from (a
@@ -198,6 +210,7 @@ export function chordOf(event: PressedKey): Chord | undefined {
     key: menu ? "F10" : event.key,
     shift: menu || event.shiftKey,
     mod: event.ctrlKey || event.metaKey,
+    ...(event.altKey ? { alt: true, code: event.code } : {}),
     noControl: noControl(target),
   };
 }
@@ -207,7 +220,9 @@ const sameKeys = (a: readonly string[], b: readonly string[]) =>
 
 /** Whether `key` is the one pressed, after the keys `typed` before it. */
 export function answers(key: ActionKey, chord: Chord, typed: readonly string[] = []) {
-  if (key.local || key.key !== chord.key || !!key.mod !== chord.mod) return false;
+  if (key.local || !!key.alt !== !!chord.alt) return false;
+  if (key.alt) return chord.code === `Key${key.key.toUpperCase()}` && !!key.shift === chord.shift;
+  if (key.key !== chord.key || !!key.mod !== chord.mod) return false;
   const exact = /^[a-z]$/i.test(key.key) || key.key.length > 1;
   if (exact && !!key.shift !== chord.shift) return false;
   if (key.fromNoControl && !chord.noControl) return false;

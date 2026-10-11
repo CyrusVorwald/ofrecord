@@ -30,12 +30,13 @@ import {
   ChevronsUpDownIcon,
   FileTextIcon,
   InboxIcon,
+  ListChecksIcon,
   ListIcon,
   type LucideIcon,
   SettingsIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { SignInAgain } from "@/components/error-message";
 import { Toaster } from "@/components/toaster";
@@ -62,6 +63,7 @@ export function AppShell({
   projects,
   project,
   waiting,
+  unread,
   connection,
   children,
 }: {
@@ -71,6 +73,8 @@ export function AppShell({
   project: Project | undefined;
   /** How many assignments wait on the reader, once read. */
   waiting: number | undefined;
+  /** How many inbox groups are unread, once read. */
+  unread?: number | undefined;
   connection: Connection;
   children: ReactNode;
 }) {
@@ -83,6 +87,8 @@ export function AppShell({
   return (
     <SidebarProvider
       className="md:h-svh"
+      // 224 px, as Linear's sidebar is about 222, so the list and its pane have the room.
+      style={{ "--sidebar-width": "14rem" } as CSSProperties}
       open={file ? openBeside : open}
       onOpenChange={(next) => (file ? setOpenBeside(next) : setOpen(next))}
     >
@@ -114,10 +120,19 @@ export function AppShell({
           </SidebarHeader>
           <SidebarContent>
             <nav aria-label="Main">
-              <MyWork waiting={waiting} />
+              <SidebarGroup>
+                <SidebarMenu>
+                  <Inbox unread={unread} />
+                  <MyWork waiting={waiting} />
+                </SidebarMenu>
+              </SidebarGroup>
               {project && <ProjectNav projects={projects} project={project} />}
               {seesSettings(session) && (
-                <NavItem to="/settings" label="Settings" icon={SettingsIcon} />
+                <SidebarGroup>
+                  <SidebarMenu>
+                    <NavItem to="/settings" label="Settings" icon={SettingsIcon} />
+                  </SidebarMenu>
+                </SidebarGroup>
               )}
             </nav>
           </SidebarContent>
@@ -156,12 +171,26 @@ function CloseSheet() {
   );
 }
 
-/** What waits on the reader, with its count; quiet when nothing does. */
+/** The Inbox, with how many of its groups are unread in the accent, as Linear's badge; quiet at none. */
+function Inbox({ unread }: { unread: number | undefined }) {
+  return (
+    <NavItem to="/inbox" label="Inbox" icon={InboxIcon}>
+      {unread !== undefined && unread > 0 && (
+        <SidebarMenuBadge className="text-brand max-md:top-3!">
+          {unread}
+          <span className="sr-only"> unread</span>
+        </SidebarMenuBadge>
+      )}
+    </NavItem>
+  );
+}
+
+/** What waits on the reader, with its count, muted beside the Inbox's; quiet when nothing does. */
 function MyWork({ waiting }: { waiting: number | undefined }) {
   return (
-    <NavItem to="/work" label="My work" icon={InboxIcon}>
+    <NavItem to="/work" label="My work" icon={ListChecksIcon}>
       {waiting !== undefined && waiting > 0 && (
-        <SidebarMenuBadge className="text-brand max-md:top-3!">
+        <SidebarMenuBadge className="text-muted-foreground max-md:top-3!">
           {waiting}
           <span className="sr-only"> waiting</span>
         </SidebarMenuBadge>
@@ -170,14 +199,14 @@ function MyWork({ waiting }: { waiting: number | undefined }) {
   );
 }
 
-/** One place in the main navigation, marked while the page shown is under it; a process's is under Settings. */
+/** One place in the main navigation, in a menu of its group, marked while the page shown is under it; a process's is under Settings. */
 function NavItem({
   to,
   label,
   icon: Icon,
   children,
 }: {
-  to: "/work" | "/settings";
+  to: "/inbox" | "/work" | "/settings";
   label: string;
   icon: LucideIcon;
   children?: ReactNode;
@@ -185,32 +214,28 @@ function NavItem({
   const matchRoute = useMatchRoute();
   const { setOpenMobile } = useSidebar();
   return (
-    <SidebarGroup>
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <SidebarMenuButton
-            render={<Link to={to} />}
-            isActive={
-              !!matchRoute({ to, fuzzy: true }) ||
-              (to === "/settings" &&
-                (
-                  [
-                    "/projects/$projectSlug/processes/$processSlug",
-                    "/projects/$projectSlug/forms/$formSlug",
-                    "/projects/$projectSlug/policies/$policySlug",
-                  ] as const
-                ).some((page) => !!matchRoute({ to: page, fuzzy: true })))
-            }
-            onClick={() => setOpenMobile(false)}
-            className="max-md:h-11"
-          >
-            <Icon aria-hidden />
-            {label}
-          </SidebarMenuButton>
-          {children}
-        </SidebarMenuItem>
-      </SidebarMenu>
-    </SidebarGroup>
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        render={<Link to={to} />}
+        isActive={
+          !!matchRoute({ to, fuzzy: true }) ||
+          (to === "/settings" &&
+            (
+              [
+                "/projects/$projectSlug/processes/$processSlug",
+                "/projects/$projectSlug/forms/$formSlug",
+                "/projects/$projectSlug/policies/$policySlug",
+              ] as const
+            ).some((page) => !!matchRoute({ to: page, fuzzy: true })))
+        }
+        onClick={() => setOpenMobile(false)}
+        className="max-md:h-11"
+      >
+        <Icon aria-hidden />
+        {label}
+      </SidebarMenuButton>
+      {children}
+    </SidebarMenuItem>
   );
 }
 
