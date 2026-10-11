@@ -20,6 +20,7 @@ import { OwnershipLine } from "@/components/case/claim-button";
 import { DecisionContext } from "@/components/case/decision-context";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
+import { CaseNumber, caseLabel } from "@/components/case-number";
 import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
 import { Facts } from "@/components/facts";
@@ -28,6 +29,7 @@ import { textLink } from "@/components/tab-link";
 import { caseOptions } from "@/lib/case";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
+import type { ProjectKey } from "@/lib/project-key";
 
 // Loaded when a document first opens in the pane, as on the case page.
 const DocumentViewer = lazy(() =>
@@ -38,6 +40,8 @@ const DocumentViewer = lazy(() =>
 export interface PaneRow {
   row: AssignmentListItem;
   projectSlug: string;
+  /** Its Project's key, when the reader sees several. */
+  project: ProjectKey | undefined;
   /** No longer waiting on the reader, gone from the list by another's hand. */
   gone: boolean;
 }
@@ -241,7 +245,7 @@ function PaneBody({
   return (
     <section
       ref={section}
-      aria-label={`Case ${row.case_number}`}
+      aria-label={caseLabel(row.case_number, chosen.project)}
       className={cn("flex flex-col", file && "min-h-0 flex-1")}
     >
       <WorkPaneHeader
@@ -340,11 +344,11 @@ function WorkPaneHeader({
   detail: CaseDetail | undefined;
   requirement: RequirementEvaluation | undefined;
 }) {
-  const { row, projectSlug } = chosen;
+  const { row, projectSlug, project } = chosen;
   return (
     <PaneHeader
       crumbs={[
-        { label: `Case ${row.case_number}`, className: "tabular-nums" },
+        { label: <CaseNumber number={row.case_number} project={project} /> },
         ...(detail ? [{ label: detail.process_name }] : []),
       ]}
     >

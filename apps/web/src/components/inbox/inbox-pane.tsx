@@ -15,6 +15,7 @@ import { BellIcon, BellOffIcon, CheckIcon, ClockIcon, InboxIcon } from "lucide-r
 import { useRef, useState } from "react";
 import { Comments } from "@/components/case/comments";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
+import { CaseNumber, caseLabel } from "@/components/case-number";
 import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
 import { headerToggle } from "@/components/list-tools";
@@ -31,6 +32,7 @@ import type { ActionKey } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
 import { anchorOf, type InboxRow, requirementOf } from "@/lib/inbox";
 import { keys } from "@/lib/keys";
+import type { ProjectKey } from "@/lib/project-key";
 import { useSeenIdle } from "@/lib/read-marker";
 import type { Project } from "@/lib/tables";
 import { useUndoableWrite } from "@/lib/writes";
@@ -60,6 +62,7 @@ export interface PaneControls {
 export function InboxPane({
   row,
   projects,
+  projectKeyMap,
   unread,
   controls,
   focusTurn,
@@ -68,6 +71,8 @@ export function InboxPane({
 }: {
   row: InboxRow | undefined;
   projects: Project[];
+  /** Each Project's key by its id, when the reader sees several. */
+  projectKeyMap: ReadonlyMap<string, ProjectKey>;
   unread: number;
   controls: PaneControls;
   focusTurn: boolean;
@@ -93,6 +98,7 @@ export function InboxPane({
       key={row.id}
       row={{ ...row, case: theCase }}
       slug={slug}
+      project={projectKeyMap.get(theCase.project_id)}
       controls={controls}
       focusTurn={focusTurn}
       onFocused={onFocused}
@@ -127,6 +133,7 @@ function NoticePane({ row, controls }: { row: InboxRow; controls: PaneControls }
 function PaneCase({
   row,
   slug,
+  project,
   controls,
   focusTurn,
   onFocused,
@@ -134,6 +141,7 @@ function PaneCase({
 }: {
   row: CaseRow;
   slug: string;
+  project: ProjectKey | undefined;
   controls: PaneControls;
   focusTurn: boolean;
   onFocused: () => void;
@@ -157,7 +165,11 @@ function PaneCase({
     params: { projectSlug: slug, caseId: row.case.id },
   } as const;
   return (
-    <section ref={section} aria-label={`Case ${row.case.number}`} className="flex flex-col">
+    <section
+      ref={section}
+      aria-label={caseLabel(row.case.number, project)}
+      className="flex flex-col"
+    >
       {settled && <Read options={options} />}
       <InboxPaneHeader
         row={row}
@@ -165,7 +177,7 @@ function PaneCase({
         detail={detail}
         crumbs={[
           {
-            label: `Case ${row.case.number}`,
+            label: <CaseNumber number={row.case.number} project={project} />,
             link: (
               <Link {...caseLink} search={requirement ? { requirement: requirement.id } : {}} />
             ),
@@ -176,7 +188,11 @@ function PaneCase({
         ]}
       />
       {state?.status === "error" && !detail ? (
-        <LoadError what={`Case ${row.case.number}`} error={state.error} className="md:px-6" />
+        <LoadError
+          what={caseLabel(row.case.number, project)}
+          error={state.error}
+          className="md:px-6"
+        />
       ) : (
         <div className="flex max-w-2xl flex-col gap-6 px-6 py-6">
           <PaneHeading title={detail?.title ?? row.case.title} detail={detail} />

@@ -1,6 +1,7 @@
 import { api } from "./support/api.ts";
 import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
 import { axe, openSidebar, phone, toast } from "./support/page.ts";
+import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { driveToApproval, driveToReviews } from "./support/purchase.ts";
 import { chooseAndReadTop, longVendor, noticeRow, paneScroller } from "./support/work.ts";
 
@@ -256,4 +257,40 @@ test("a failing inbox read says so in the page", async ({ page, signedIn }) => {
   );
   await page.goto("/inbox");
   await expect(page.getByText("Your inbox could not be loaded")).toBeVisible();
+});
+
+test("to a reader in two projects, a row and its pane name the case's project by its key", async ({
+  page,
+  person,
+  atApproval,
+}) => {
+  const admin = await person("admin");
+  const name = `Elsewhere ${atApproval.run}`;
+  const { id, slug } = await projectWithTemplate(admin.ctx, name);
+  try {
+    await grantRole(admin.ctx, "approver@example.com", "Approver", id);
+    await onlyInboxOn(page, atApproval.caseId);
+    await page.goto("/inbox");
+    const row = noticeRow(page, atApproval.caseNumber);
+    // The key leads the number, quiet, with the project's name as its tooltip; a screen reader
+    // hears the number and the project's name.
+    const key = row.getByTitle("Purchasing", { exact: true });
+    await expect(key).toHaveText("PUR");
+    await expect(key).toHaveAttribute("aria-hidden", "true");
+    await expect(row).toHaveAccessibleName(
+      new RegExp(`^Unread\\s*Case ${atApproval.caseNumber}\\s+in Purchasing\\b`),
+    );
+    expect(await axe(page)).toEqual([]);
+    if (phone(page)) return;
+    await row.click();
+    const pane = page.getByRole("region", {
+      name: `Case ${atApproval.caseNumber} in Purchasing`,
+      exact: true,
+    });
+    await expect(
+      pane.getByRole("link", { name: `Case ${atApproval.caseNumber} in Purchasing` }),
+    ).toContainText("PUR");
+  } finally {
+    await cleanUp(admin.ctx, undefined, slug);
+  }
 });

@@ -6,6 +6,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import { claimAction, OwnerMark, useClaim } from "@/components/case/claim-button";
 import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
+import { CaseNumber, caseLabel } from "@/components/case-number";
 import { ErrorMessage } from "@/components/error-message";
 import {
   DueCell,
@@ -32,6 +33,7 @@ import type { CaseSearch } from "@/lib/case";
 import { focusShown, useFocusKept } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
+import { type ProjectKey, projectKeys } from "@/lib/project-key";
 import { useSession } from "@/lib/session";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
 import {
@@ -78,8 +80,9 @@ export interface Selection {
 /**
  * What waits on the reader, `rows` in the order shown, under "Waiting on you", as Linear's My
  * issues lists them: each row two lines with no control on it, at rest or under the pointer. The
- * first says what it is, the case's number and its title in full, whose it is beside the title on
- * a delegator's row (2) and its Project when the reader sees several, then the taker's mark once
+ * first says what it is, the case's number, led by its Project's key when the reader sees several
+ * as the Inbox's rows are, and its title in full, whose it is beside the title on a delegator's
+ * row (2), then the taker's mark once
  * someone took it and how long it has waited; the second says why it is here, what the requirement
  * asks and the case's first fact, then its deadline when it has one. By deadline, Overdue, Due soon,
  * and Later each lead under a heading when more than one is present. Arrow keys or j and k move
@@ -101,6 +104,7 @@ export function AssignmentList({
   selection?: Selection | undefined;
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
+  const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
   const [announcement, setAnnouncement] = useState("");
   // Where focus returns once a take or a release is applied, as the store may draw the row anew.
   const keepFocus = useFocusKept();
@@ -204,7 +208,7 @@ export function AssignmentList({
                   link={{ ...target(row), ...itemProps(row.id) }}
                   run={selectionRun(picked.ids, order, row.id)}
                   picked={picked}
-                  project={projectName(projects, row)}
+                  project={projectKeyMap.get(row.project_id)}
                   onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     keepFocus(workRowId(row.id));
@@ -256,9 +260,6 @@ type RowTarget =
 type CaseRow = { project_id: string; case_id: string };
 const projectOf = (projects: Project[], row: CaseRow) =>
   projects.find((p) => p.id === row.project_id);
-/** The row's Project by name, when the reader sees several. */
-const projectName = (projects: Project[], row: CaseRow) =>
-  projects.length > 1 ? projectOf(projects, row)?.name : undefined;
 const caseTarget = (projects: Project[], row: CaseRow, search: CaseSearch): WorkTarget => ({
   to: "/projects/$projectSlug/cases/$caseId",
   params: { projectSlug: projectOf(projects, row)?.slug ?? "", caseId: row.case_id },
@@ -286,7 +287,7 @@ function AssignmentRow({
   link: RowLink;
   run: SelectionRun | undefined;
   picked: RowSelection;
-  project: string | undefined;
+  project: ProjectKey | undefined;
   onClaimed: (result: CaseDetail) => void;
 }) {
   const nameOf = useActorNames();
@@ -305,7 +306,7 @@ function AssignmentRow({
   const onBehalfOf = row.on_behalf_of ? `For ${nameOf(row.on_behalf_of) ?? "Unknown"}` : undefined;
   return (
     <RowMenu
-      label={`Case ${row.case_number}`}
+      label={caseLabel(row.case_number, project)}
       actions={[...actions.slice(0, -1), ...own, ...actions.slice(-1)]}
       render={<li data-active={link["data-active"]} className="flex flex-col" />}
     >
@@ -321,16 +322,15 @@ function AssignmentRow({
       >
         <RowContent>
           <RowTitle>
-            <span className="shrink-0 text-muted-foreground tabular-nums">
-              Case {row.case_number}
-            </span>
+            <CaseNumber
+              number={row.case_number}
+              project={project}
+              className="text-muted-foreground"
+            />
             <span className="flex min-w-0 flex-1 items-baseline gap-2">
               <span className="min-w-0 truncate font-medium">{row.case_title}</span>
-              {(onBehalfOf || project) && (
-                <span className="max-w-1/2 shrink-0 truncate">
-                  {onBehalfOf && <span className="font-medium">{onBehalfOf} </span>}
-                  {project && <span className="text-muted-foreground">{project}</span>}
-                </span>
+              {onBehalfOf && (
+                <span className="max-w-1/2 shrink-0 truncate font-medium">{onBehalfOf}</span>
               )}
             </span>
           </RowTitle>

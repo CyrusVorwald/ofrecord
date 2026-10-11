@@ -17,6 +17,7 @@ import { useWide } from "@/hooks/use-wide";
 import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { caseOptions } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
+import { projectKeys } from "@/lib/project-key";
 import { projectList } from "@/lib/tables";
 import {
   around,
@@ -55,6 +56,7 @@ export function WorkView({
   const wide = useWide();
   const navigate = useNavigate();
   const projects = useSuspenseQuery(projectList).data.items;
+  const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
   const search = useSearch({ strict: false, select: validateWorkSearch });
   const { order } = search;
   // The server filtered and ordered the rows; the order is held steady as they are read again.
@@ -180,7 +182,14 @@ export function WorkView({
           className="max-xl:hidden xl:flex xl:min-w-0 xl:flex-1 xl:flex-col xl:overflow-y-auto"
         >
           <WorkPane
-            chosen={chosen && { row: chosen, projectSlug: slugOf(chosen), gone: !selected }}
+            chosen={
+              chosen && {
+                row: chosen,
+                projectSlug: slugOf(chosen),
+                project: projectKeyMap.get(chosen.project_id),
+                gone: !selected,
+              }
+            }
             missing={search.case !== undefined && !chosen}
             onNext={following && (() => void goTo(following))}
             onDecided={onDecided}

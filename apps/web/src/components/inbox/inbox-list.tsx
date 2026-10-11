@@ -17,6 +17,7 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+import { CaseNumber, caseLabel } from "@/components/case-number";
 import {
   ListGroup,
   ListRow,
@@ -36,6 +37,7 @@ import type { Action } from "@/lib/actions";
 import type { CaseSearch } from "@/lib/case";
 import { formatSnooze, type InboxNotice, type InboxRow } from "@/lib/inbox";
 import { initialsOf } from "@/lib/owner";
+import type { ProjectKey } from "@/lib/project-key";
 
 /** The id of the Inbox's row for a group. */
 export const inboxRowId = (group: string) => `inbox-${group}`;
@@ -106,12 +108,14 @@ export type InboxRowLink =
 /**
  * The Inbox's rows in the order shown, as Linear's Inbox lists them: each two lines, 55 px, with
  * no control on it at rest or under the pointer. Who caused its notice on the left; then the
- * unread dot, the case's number and title, muted once read, and the case's state at the end; under
+ * unread dot, the case's number, led by its Project's key when the reader sees several, and its
+ * title, muted once read, and the case's state at the end; under
  * it the engine's reason and how long ago, and for a snoozed row, until when. Each row's menu
  * holds what its keys do.
  */
 export function InboxList({
   rows,
+  projectKeyMap,
   more,
   chosen,
   linkOf,
@@ -122,6 +126,8 @@ export function InboxList({
   onMore,
 }: {
   rows: InboxRow[];
+  /** Each Project's key by its id, when the reader sees several. */
+  projectKeyMap: ReadonlyMap<string, ProjectKey>;
   more?: Pages | undefined;
   chosen: string | undefined;
   linkOf: (row: InboxRow) => InboxRowLink;
@@ -137,10 +143,11 @@ export function InboxList({
       <ListGroup name="Notices" titled={false} layout="inset">
         {rows.map((row) => {
           const props = itemProps(row.id);
+          const project = row.case ? projectKeyMap.get(row.case.project_id) : undefined;
           return (
             <RowMenu
               key={row.id}
-              label={row.case ? `Case ${row.case.number}` : "Notice"}
+              label={row.case ? caseLabel(row.case.number, project) : "Notice"}
               actions={actionsOf(row)}
               render={<li data-active={props["data-active"]} className="flex flex-col" />}
             >
@@ -160,7 +167,7 @@ export function InboxList({
                 <ItemMedia>
                   <NoticeMark notice={row.main} />
                 </ItemMedia>
-                <InboxRowLines row={row} />
+                <InboxRowLines row={row} project={project} />
               </ListRow>
             </RowMenu>
           );
@@ -175,7 +182,7 @@ export function InboxList({
  * A row's lines: what it is about and why it is here, and until when it is snoozed; at their ends
  * the case's state over how long ago.
  */
-function InboxRowLines({ row }: { row: InboxRow }) {
+function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | undefined }) {
   const read = !row.unread;
   return (
     <>
@@ -190,7 +197,7 @@ function InboxRowLines({ row }: { row: InboxRow }) {
           >
             {row.case ? (
               <>
-                <span className="shrink-0 tabular-nums">Case {row.case.number}</span>
+                <CaseNumber number={row.case.number} project={project} />
                 <span className="min-w-0 truncate">{row.case.title}</span>
               </>
             ) : (

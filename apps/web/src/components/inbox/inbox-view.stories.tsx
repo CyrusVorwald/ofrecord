@@ -9,6 +9,7 @@ import {
   CASE_ID,
   caseQueries,
   comment,
+  grants,
   mockApi,
   PROJECT_ID,
   page,
@@ -154,6 +155,9 @@ export const Loaded: Story = {
     await expect(read).toHaveTextContent("Approved");
     await expect(sleeping).toHaveTextContent(/Snoozed until/);
     await expect(system).toHaveTextContent("Sentinel OfRecord could not read a file.");
+    // With one Project the number stands alone: no key, and its name is not said.
+    await expect(first).toHaveAccessibleName(/^Unread\s*Case 12\s*Laptops/);
+    await expect(within(first as HTMLElement).queryByTitle("Purchasing")).toBeNull();
     await userEvent.hover(first as HTMLElement);
     for (const link of links(canvas))
       await expect(within(link).queryAllByRole("button")).toHaveLength(0);
@@ -183,6 +187,54 @@ export const Selected: Story = {
     });
     await waitFor(() => expect(outlined?.className).toMatch(/ring-brand/));
     await expect(other?.className).not.toMatch(/ring-brand/);
+  },
+};
+
+/**
+ * A reader who sees several Projects reads each case's number led by its Project's key, muted, with
+ * the Project's name as its tooltip, as Linear leads an issue's number with its team's key; a
+ * screen reader hears the number and the Project's name. The pane's crumb says the same.
+ */
+export const SeveralProjects: Story = {
+  name: "Several projects",
+  args: {
+    rows: [
+      mention,
+      row({
+        id: "case:0190a000-0000-7000-8000-000000000004",
+        case: {
+          ...(mention.case as NonNullable<InboxRow["case"]>),
+          id: "0190a000-0000-7000-8000-000000000004",
+          project_id: grants.id,
+          title: "Site visit for the youth works subaward",
+        },
+      }),
+    ],
+    search: { group: mention.id },
+  },
+  parameters: {
+    url: `/?group=${encodeURIComponent(mention.id)}`,
+    queries: [
+      projectsQuery(grants),
+      ...caseQueries(),
+      [keys.inboxCount(), 2],
+      [keys.caseDetail(CASE_ID), storyCase()],
+      [
+        commentList({ case_id: CASE_ID }).queryKey,
+        { ...page([comment(1), comment(2)]), read_through: null },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    const [here, there] = links(canvas) as [HTMLElement, HTMLElement];
+    await expect(within(here).getByTitle("Purchasing")).toHaveTextContent("PUR");
+    await expect(within(there).getByTitle("Sentinel grants")).toHaveTextContent("SG");
+    await expect(here).toHaveAccessibleName(/^Unread\s*Case 12\s*in Purchasing/);
+    await expect(there).toHaveAccessibleName(/^Unread\s*Case 12\s*in Sentinel grants/);
+    const pane = within(await canvas.findByRole("region", { name: "Case 12 in Purchasing" }));
+    await expect(pane.getByRole("link", { name: "Case 12 in Purchasing" })).toHaveTextContent(
+      "PUR",
+    );
   },
 };
 

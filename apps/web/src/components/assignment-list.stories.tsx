@@ -424,14 +424,19 @@ export const MoreToShow: Story = {
   },
 };
 
-/** Someone in several Projects sees which each case is in. */
+/**
+ * Someone in several Projects sees which each case is in, its number led by the Project's key as
+ * the Inbox's rows are, with the Project's name as its tooltip and to a screen reader.
+ */
 export const SeveralProjects: Story = {
   name: "Several projects",
   parameters: { queries: [projectsQuery(grants), ...caseQueries()] },
   args: { rows: [assignmentRow(41), assignmentRow(42, { project_id: grants.id })] },
   play: async ({ canvas }) => {
-    const [, second] = canvas.getAllByRole("link");
-    await expect(second).toHaveTextContent("Sentinel grants");
+    const [first, second] = canvas.getAllByRole("link") as [HTMLElement, HTMLElement];
+    await expect(within(first).getByTitle("Purchasing")).toHaveTextContent("PUR");
+    await expect(within(second).getByTitle("Sentinel grants")).toHaveTextContent("SG");
+    await expect(second).toHaveAccessibleName(/Case 42\s*in Sentinel grants/);
     await expect(second).toHaveAttribute("href", expect.stringContaining("/projects/grants/"));
   },
 };

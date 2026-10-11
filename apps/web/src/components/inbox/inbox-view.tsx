@@ -31,6 +31,7 @@ import {
   stableRows,
 } from "@/lib/inbox";
 import { useInboxWrites } from "@/lib/inbox-writes";
+import { projectKeys } from "@/lib/project-key";
 import { replicaOf } from "@/lib/replica";
 import { inboxCount, projectList } from "@/lib/tables";
 import { undoLatest, useMayUndo } from "@/lib/toasts";
@@ -112,6 +113,7 @@ export function InboxView({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const projects = useSuspenseQuery(projectList).data.items;
+  const projectKeyMap = useMemo(() => projectKeys(projects), [projects]);
   const unread = useQuery(inboxCount).data ?? 0;
   const shown = useStableInbox(rows, search);
   const go = useCallback(
@@ -371,6 +373,7 @@ export function InboxView({
           <EmptyList shown={shown.length} more={more.hasNextPage} search={search} go={go} />
           <InboxList
             rows={shown}
+            projectKeyMap={projectKeyMap}
             more={more}
             chosen={wide ? selected?.id : undefined}
             linkOf={linkOf}
@@ -390,6 +393,7 @@ export function InboxView({
         <InboxPane
           row={chosen}
           projects={projects}
+          projectKeyMap={projectKeyMap}
           unread={unread}
           controls={{
             onDone: () => chosen && done([chosen]),
