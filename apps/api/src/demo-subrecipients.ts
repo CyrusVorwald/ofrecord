@@ -5,6 +5,7 @@ import {
   DAY,
   type Demo,
   drain,
+  grantRoles,
   HOUR,
   type InProject,
   type Person,
@@ -214,14 +215,7 @@ async function project(d: Demo, found: string | undefined): Promise<Omit<Seeding
     const enabled = await run(d, "admin", "enable-template", { project_id: projectId, template });
     processes[template] = (enabled.process as { id: string }).id;
   }
-  const roles = await items(d, "list-roles", {});
-  const session = d.people.admin.session;
-  for (const [person, role] of Object.entries(seed.roles)) {
-    const member = await d.service.findMemberByEmail(session, `${person}@example.com`);
-    const roleId = roles.find((r) => r.name === role)?.id;
-    if (!member || !roleId) throw new Error(`${person}@example.com cannot be granted ${role}.`);
-    await d.service.ensureRoleGrants(session, member.id, [{ roleId, projectId }]);
-  }
+  await grantRoles(d, projectId, Object.entries(seed.roles) as [Person, string][]);
   return { ...d, projectId, processes };
 }
 

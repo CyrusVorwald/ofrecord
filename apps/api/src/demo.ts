@@ -9,6 +9,7 @@ import {
   type Demo,
   demoClock,
   drain,
+  grantRoles,
   HOUR,
   type InProject,
   type People,
@@ -60,7 +61,17 @@ interface DemoCase {
   /** Days before now the case was started. */
   daysAgo: number;
   urgent?: boolean;
+  /** Once at Approval, the administrator asks the approver for a sign-off due in 24 hours. */
+  signOff?: true;
+  /** Who files it and answers for its documents: the requester unless named. */
+  filer?: Person;
+  /** On a Return, what the decider says; the sites when absent. */
+  returnReason?: string;
 }
+
+const filerOf = (c: DemoCase): Person => c.filer ?? "requester";
+/** Who decides Approval: the approver, or on a case they filed themselves, the administrator. */
+const approverOf = (c: DemoCase): Person => (c.filer === "approver" ? "admin" : "approver");
 
 /** The cases, kept with the other development data; the first is the marker a second run looks for. */
 const demoCases = JSON.parse(
@@ -81,8 +92,8 @@ const quoteText = (c: DemoCase, n: number) =>
 const justificationText = (c: DemoCase) =>
   `Justification: ${c.reason.toLowerCase()}\n\n${c.reason} from ${c.vendor}. The quote is attached, and the cost is within this year's ${c.category} budget line.`;
 
-async function attach(d: Purchases, caseId: string, versionId: string) {
-  await run(d, "requester", "add-evidence", {
+async function attach(d: Purchases, caseId: string, versionId: string, by: Person) {
+  await run(d, by, "add-evidence", {
     project_id: d.projectId,
     case_id: caseId,
     kind: "document",
@@ -132,7 +143,8 @@ const mention = (d: Purchases, person: Person) =>
 
 /** Starts the case and, unless it stays a bare draft, attaches its quote and justification. */
 async function startCase(d: Purchases, c: DemoCase, n: number) {
-  const started = await run(d, "requester", "start-case", {
+  const by = filerOf(c);
+  const started = await run(d, by, "start-case", {
     project_id: d.projectId,
     process_id: d.processId,
     intake_values: {
@@ -147,15 +159,16 @@ async function startCase(d: Purchases, c: DemoCase, n: number) {
   await drain(d);
   if (c.path === "draft") return { caseId, justification: null };
   d.clock.advance(2 * HOUR);
-  const quote = await uploadDocument(d, "quote", `Quote from ${c.vendor}`, quoteText(c, n));
+  const quote = await uploadDocument(d, "quote", `Quote from ${c.vendor}`, quoteText(c, n), by);
   const justification = await uploadDocument(
     d,
     "justification",
     `Justification`,
     justificationText(c),
+    by,
   );
-  await attach(d, caseId, quote.versionId);
-  await attach(d, caseId, justification.versionId);
+  await attach(d, caseId, quote.versionId, by);
+  await attach(d, caseId, justification.versionId, by);
   return { caseId, justification };
 }
 
@@ -187,8 +200,8 @@ async function returnAndMaybeResubmit(
   caseId: string,
   justification: { documentId: string },
 ) {
-  await decide(d, "approver", caseId, "approval", "Return", {
-    rationale: "The justification does not say which sites are covered.",
+  await decide(d, approverOf(c), caseId, "approval", "Return", {
+    rationale: c.returnReason ?? "The justification does not say which sites are covered.",
     asks: RETURN_ASKS,
   });
   if (c.path !== "resubmitted") return;
@@ -198,8 +211,9 @@ async function returnAndMaybeResubmit(
     justification.documentId,
     "Justification",
     `${justificationText(c)}\n\nThe work covers the main office and the annex.`,
+    filerOf(c),
   );
-  await attach(d, caseId, revised.versionId);
+  await attach(d, caseId, revised.versionId, filerOf(c));
   await decide(d, "requester", caseId, "documents", "Submit");
   await reviews(d, c, caseId, "both");
 }
@@ -210,6 +224,7 @@ const afterApprovalPaths: Path[] = ["approval", "approved", "rejected", "returne
 async function advance(
   d: Purchases,
   c: DemoCase,
+  n: number,
   caseId: string,
   justification: { documentId: string },
 ) {
@@ -217,7 +232,10 @@ async function advance(
   if (c.path === "legal") return reviews(d, c, caseId, "budget");
   if (c.path === "cancelled") return close(d, caseId, "The annex lease was not renewed.");
   await reviews(d, c, caseId, "both");
-  if (c.path === "approved") return decide(d, "approver", caseId, "approval", "Approve");
+  if (c.signOff) await expedite(d, caseId);
+  // The administrator, an approver too, decides every third approval, so not every decision is one person's.
+  if (c.path === "approved")
+    return decide(d, n % 3 === 0 ? "admin" : "approver", caseId, "approval", "Approve");
   if (c.path === "rejected")
     return decide(d, "approver", caseId, "approval", "Reject", {
       rationale: "Not funded this year; bring it back with next year's budget.",
@@ -225,6 +243,36 @@ async function advance(
   if (c.path === "returned" || c.path === "resubmitted")
     return returnAndMaybeResubmit(d, c, caseId, justification);
 }
+
+/** Adds a requirement written for this case alone, as the administrator, who may route cases. */
+async function addRequirement(
+  d: Purchases,
+  caseId: string,
+  reason: string,
+  requirement: Record<string, unknown>,
+) {
+  d.clock.advance(2 * HOUR);
+  await run(d, "admin", "add-requirement", {
+    project_id: d.projectId,
+    case_id: caseId,
+    reason,
+    requirement: { kind: "review", satisfiedBy: { any: true }, ...requirement },
+  });
+  await drain(d);
+}
+
+/**
+ * An urgent purchase the administrator asks the approver to sign off within 24 hours: on the demo
+ * clock the deadline passes days before now, so the deadline job, run at the real time when the
+ * seed ends, tells the approver it is overdue.
+ */
+const expedite = (d: Purchases, caseId: string) =>
+  addRequirement(d, caseId, "Urgent: the vendor holds this price only until the end of the week.", {
+    id: "expedited-sign-off",
+    name: "Expedited sign-off",
+    assignment: { role: "Approver" },
+    deadlineHours: 24,
+  });
 
 async function close(d: Purchases, caseId: string, reason: string) {
   d.clock.advance(5 * HOUR);
@@ -252,6 +300,14 @@ async function discuss(d: Purchases, c: DemoCase, caseId: string, n: number) {
     );
     await comment(d, "requester", caseId, "We asked three vendors; this was the lowest.", asked);
   }
+  // The administrator presses for a decision on some, so the approver hears from them too.
+  if (n % 5 === 3 && c.path === "approval")
+    await comment(
+      d,
+      "admin",
+      caseId,
+      `${mention(d, "approver")}, procurement wants this settled before the quarter closes.`,
+    );
   if (c.amount >= LEGAL_FROM && n % 5 === 0)
     await comment(
       d,
@@ -279,7 +335,10 @@ const thanks: Partial<Record<Path, string>> = {
 
 async function answerDecision(d: Purchases, c: DemoCase, caseId: string, n: number) {
   const said = thanks[c.path];
-  if (said && n % 2 === 0) await comment(d, "requester", caseId, said);
+  if (said && n % 2 === 0 && !c.filer) await comment(d, "requester", caseId, said);
+  // The reviewer notes the budget line on others, so the comments are not all the requester's.
+  else if (c.path === "approved")
+    await comment(d, "reviewer", caseId, "Logged against this year's budget line.");
 }
 
 async function demoCase(d: Purchases, c: DemoCase, n: number) {
@@ -288,19 +347,20 @@ async function demoCase(d: Purchases, c: DemoCase, n: number) {
   await follow(d, c, caseId, n);
   if (c.path === "withdrawn") return close(d, caseId, "The training was moved to next year.");
   if (!justification || c.path === "attached") return discuss(d, c, caseId, n);
-  await decide(d, "requester", caseId, "documents", "Submit");
-  await advance(d, c, caseId, justification);
-  await discuss(d, c, caseId, n);
+  await decide(d, filerOf(c), caseId, "documents", "Submit");
+  await advance(d, c, n, caseId, justification);
+  // The conversation is the Purchasing team's; a case of the approver's own has none.
+  if (!c.filer) await discuss(d, c, caseId, n);
   await answerDecision(d, c, caseId, n);
 }
 
-/** The purchase request Process on the Purchasing Project, as the seed installs it. */
-async function purchasing(service: Service, admin: People["admin"]) {
-  const projects = (await service.execute("list-projects", admin, {})).body as {
-    items: { id: string }[];
+/** The purchase request Process on the Project `slug`, the seed's Purchasing unless named. */
+async function purchasing(service: Service, admin: People["admin"], slug = "purchasing") {
+  const projects = (await service.execute("list-projects", admin, { limit: 200 })).body as {
+    items: { id: string; slug: string }[];
   };
-  const project = projects.items[0];
-  if (!project) throw new Error("The organization has no project.");
+  const project = projects.items.find((p) => p.slug === slug);
+  if (!project) throw new Error(`The organization has no project ${slug}.`);
   const processes = (await service.execute("list-processes", admin, { project_id: project.id }))
     .body as { items: { id: string; name: string }[] };
   const process = processes.items.find((p) => p.name === "Purchase request");
@@ -319,8 +379,67 @@ async function seedPurchases(demo: Demo) {
   const { projectId, processId } = await purchasing(demo.service, demo.people.admin);
   if (await alreadyThere(demo.service, demo.people.admin, projectId)) return 0;
   const d: Purchases = { ...demo, projectId, processId };
+  // The administrator approves as well, so not every decision and comment the approver hears of
+  // is one person's.
+  await grantRoles(d, projectId, [["admin", "Approver"]]);
   for (const [n, c] of demoCases.entries()) await demoCase(d, c, n);
-  return demoCases.length;
+  return demoCases.length + (await seedOwnPurchases(demo));
+}
+
+/**
+ * The approver's own purchases, filed in the Finance office Project, where they request and the
+ * administrator approves: the administrator returns both, so the approver's inbox holds a Return.
+ */
+const ownPurchases: DemoCase[] = [
+  {
+    vendor: "Wrenfield Ergonomics",
+    amount: 2400,
+    category: "equipment",
+    reason: "Monitor arms and footrests for the finance team",
+    path: "returned",
+    daysAgo: 4,
+    filer: "approver",
+    returnReason: "Over 2,000 the policy asks for three quotes; attach the other two.",
+  },
+  {
+    vendor: "Larkspur Learning",
+    amount: 3800,
+    category: "services",
+    reason: "Grant accounting course for two analysts",
+    path: "returned",
+    daysAgo: 2,
+    filer: "approver",
+    returnReason: "Say which grant pays for this; the training line is spent for the year.",
+  },
+];
+
+async function seedOwnPurchases(demo: Demo) {
+  const projects = (await run(demo, "admin", "list-projects", { limit: 200 })).items as {
+    slug: string;
+  }[];
+  if (!projects.some((p) => p.slug === "finance-office")) {
+    const made = await run(demo, "admin", "create-project", {
+      name: "Finance office",
+      slug: "finance-office",
+    });
+    await run(demo, "admin", "enable-template", {
+      project_id: made.id,
+      template: "purchase-request",
+    });
+  }
+  const { projectId, processId } = await purchasing(
+    demo.service,
+    demo.people.admin,
+    "finance-office",
+  );
+  await grantRoles(demo, projectId, [
+    ["approver", "Requester"],
+    ["reviewer", "Finance"],
+    ["admin", "Approver"],
+  ]);
+  const d: Purchases = { ...demo, projectId, processId };
+  for (const [n, c] of ownPurchases.entries()) await demoCase(d, c, demoCases.length + n);
+  return ownPurchases.length;
 }
 
 if (import.meta.main) {

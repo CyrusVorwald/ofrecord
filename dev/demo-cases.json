@@ -22,7 +22,8 @@
     "reason": "Records retention review for the regional offices",
     "path": "approval",
     "daysAgo": 15,
-    "urgent": true
+    "urgent": true,
+    "signOff": true
   },
   {
     "vendor": "Atlas Fleet Services",
@@ -62,7 +63,8 @@
     "category": "software",
     "reason": "Three year case archive storage subscription",
     "path": "approval",
-    "daysAgo": 18
+    "daysAgo": 18,
+    "signOff": true
   },
   {
     "vendor": "Pinecrest Furniture",

@@ -150,3 +150,18 @@ export async function addVersion(
   await drain(d);
   return { documentId, versionId: confirmed.id as string };
 }
+
+/** Grants each person the Role named in a Project; a grant already in force stays as it is. */
+export async function grantRoles(d: Demo, projectId: string, grants: [Person, string][]) {
+  const roles = (await run(d, "admin", "list-roles", { limit: 200 })).items as {
+    id: string;
+    name: string;
+  }[];
+  const session = d.people.admin.session;
+  for (const [person, role] of grants) {
+    const member = await d.service.findMemberByEmail(session, `${person}@example.com`);
+    const roleId = roles.find((r) => r.name === role)?.id;
+    if (!member || !roleId) throw new Error(`${person}@example.com cannot be granted ${role}.`);
+    await d.service.ensureRoleGrants(session, member.id, [{ roleId, projectId }]);
+  }
+}
