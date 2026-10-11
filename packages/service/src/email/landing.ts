@@ -1,4 +1,5 @@
 import {
+  addedByOrganization,
   decisionEvidenceIds,
   decisionSentence,
   evaluate,
@@ -10,6 +11,7 @@ import {
   joinNames,
   preview,
   requesterSummary,
+  returnedLead,
 } from "@ofrecord/engine";
 import type {
   CheckRunView,
@@ -23,22 +25,29 @@ import { threads } from "@ofrecord/schemas/comment-text";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { linkLife, type Resolved, type ResolvedLink } from "../auth/magic-links.ts";
+import { linkLife, linkSession, type Resolved, type ResolvedLink } from "../auth/magic-links.ts";
 import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
-import { type CaseHeading, caseFacts, readCaseHeading } from "../cases/summary.ts";
+import {
+  type CaseHeading,
+  caseFacts,
+  participantHeading,
+  readCaseHeading,
+} from "../cases/summary.ts";
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
+import { returnedAsks } from "../checks/asks-standing.ts";
 import { heldCheck, holds, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
 import { activeMembers, actorNames } from "../members.ts";
+import { systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
-import { one, rows, type Tx, withSession } from "../session/index.ts";
+import { type BoundSession, one, rows, type Tx, withSession } from "../session/index.ts";
 import { isUuid } from "../text.ts";
 
 /**
@@ -216,6 +225,18 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
   };
 }
 
+/** Whom a link's page is to: the link's life, its recipient by their own name, and their Organization. */
+const addressed = (link: ResolvedLink, whyYouMayAct: string | null | undefined) => ({
+  link: { id: link.id, life: linkLife(link.expiresAt) },
+  recipient: {
+    actorId: link.actor.id,
+    name: link.actor.displayName,
+    email: link.email,
+    ...(whyYouMayAct ? { whyYouMayAct } : {}),
+  },
+  organization: { name: link.organization.name, slug: link.organization.slug },
+});
+
 /** The link's own Actor on channel email, reading under the link's session. */
 const readAs = <T>(
   deps: ServiceDeps,
@@ -236,6 +257,9 @@ export async function emailLanding(
   secret: string,
   signedInAs: string | undefined,
 ): Promise<LandingView> {
+  // A participant's page is `participantView`, never the Member's (2).
+  if (link.actor.kind === "external_participant")
+    throw new Error("A participant has no Member's page.");
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   return readAs(deps, link, "email-landing", async (ctx) => {
     const { tx, now } = ctx;
@@ -286,14 +310,7 @@ export async function emailLanding(
       login_hint: link.email,
     });
     return {
-      link: { id: link.id, life: linkLife(link.expiresAt) },
-      recipient: {
-        actorId: link.actor.id,
-        name: link.actor.displayName,
-        email: link.email,
-        ...(requirement.whyYouMayAct ? { whyYouMayAct: requirement.whyYouMayAct } : {}),
-      },
-      organization: { name: link.organization.name, slug: link.organization.slug },
+      ...addressed(link, requirement.whyYouMayAct),
       case: {
         id: loaded.row.id,
         ...heading,
@@ -353,6 +370,162 @@ export async function emailLanding(
       },
     };
   });
+}
+
+/**
+ * What an External Participant's page shows (2; docs/api-surface.md, Emailed pages), and nothing
+ * else: the Organization; the Case by its Record's name where that name is their Party's, else its
+ * Process, and its number; the Requirement with its hint, deadline, and what is still needed; a
+ * Return's reason and its free-text asks; the current Evidence toward it, a Member's by its file's
+ * name and the Organization, and their Decisions on it; the upload form and the decision. No fact,
+ * comment, other Requirement, other Evidence, or Member's name but the returner's. EP2's page
+ * renders it.
+ */
+export interface ParticipantView {
+  link: { id: string; life: string };
+  /** The recipient by their own name, without their Party. */
+  recipient: { actorId: string; name: string; email: string; whyYouMayAct?: string };
+  organization: { name: string; slug: string };
+  case: { id: string; title: string | null; processName: string; number: number };
+  requirement: {
+    id: string;
+    name: string;
+    kind: string;
+    hint?: string;
+    due?: string;
+    overdue: boolean;
+    status: string;
+    /** The engine's sentences for what is still missing. */
+    missing: string[];
+  };
+  /** The Return in force: who returned it, why, and the asks a participant can answer. */
+  returned: {
+    by: string;
+    reason: string | null;
+    lead: string | null;
+    asks: { id: string; text: string; sentence: string }[];
+  } | null;
+  /** Their own by their Document's name; a Member's by its file's, with `added` naming the Organization. */
+  evidence: {
+    id: string;
+    label: string;
+    added?: string;
+    version?: string;
+    file?: string;
+    downloadable: boolean;
+  }[];
+  /** "You chose Submit on 12 September 2026.", each of their Decisions on it. */
+  decisions: string[];
+  outcomes: RequirementEvaluation["outcomes"];
+  reasonHelp: string;
+  upload: LandingView["upload"];
+}
+
+/** The asks a participant can answer: a document or their own words, never a fact or a Check. */
+const answerable = (about: { [k: string]: unknown }) => "document" in about || "other" in about;
+
+export async function participantView(
+  deps: ServiceDeps,
+  link: ResolvedLink,
+): Promise<ParticipantView> {
+  return readAs(deps, link, "email-participant", async (ctx) => {
+    const { tx, now } = ctx;
+    const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
+    const evaluation = evaluate(loaded.state, now, actorFor(ctx, link.projectId), link.actor.id);
+    const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
+    if (!requirement) throw new Error("The link's requirement is not on its case.");
+    const spec = RequirementCatalog.of(loaded.definition, loaded.state.changes).spec(
+      link.requirementId,
+    );
+    const may = (command: string) =>
+      evaluation.actions.some(
+        (a) => a.command === command && a.requirementId === link.requirementId,
+      );
+    return {
+      ...addressed(link, requirement.whyYouMayAct),
+      case: { id: loaded.row.id, ...(await participantHeading(tx, loaded.row.id, link.actor.id)) },
+      requirement: {
+        id: requirement.id,
+        name: requirement.name,
+        kind: requirement.kind,
+        ...(spec?.description ? { hint: spec.description } : {}),
+        ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
+        overdue: requirement.overdue,
+        status: requirement.status,
+        missing: requirement.evidence.missing,
+      },
+      returned: await returnedTo(tx, loaded, link, requirement.status),
+      evidence: await towardEvidence(tx, loaded, link),
+      decisions: loaded.state.decisions
+        .filter((d) => d.requirementId === link.requirementId && d.actorId === link.actor.id)
+        .map((d) => decisionSentence({}, d, link.actor.id)),
+      outcomes: may("decide") ? requirement.outcomes : [],
+      reasonHelp: requirement.reasonHelp,
+      upload: {
+        allowed: may("add-evidence"),
+        // Without the Document a file would become a Version of, which a Member may have named.
+        accepts: requirement.evidence.accepts.map((t) => ({ ...t, replaces: null })),
+        maxBytes: EMAIL_UPLOAD_MAX_BYTES,
+      },
+    };
+  });
+}
+
+/**
+ * The current Evidence toward the link's Requirement, which the participant's Decision cites: their
+ * own by its Document's name, a Member's by its file's name and the Organization, never the Member
+ * (2). Read past the participant's own grants, which hold no read.
+ */
+async function towardEvidence(
+  tx: Tx,
+  loaded: LoadedCase,
+  link: ResolvedLink,
+): Promise<ParticipantView["evidence"]> {
+  const read = { tx, permissions: systemPermissions() };
+  const items = await evidenceItems(read, { caseId: link.caseId, state: loaded.state, asOf: null });
+  const byId = new Map(items.map((e) => [e.id, e]));
+  const toward = { actor: link.actor, requirementId: link.requirementId };
+  return decisionEvidenceIds(loaded.state, toward).flatMap((id) => {
+    const e = byId.get(id);
+    if (!e) return [];
+    const own = loaded.state.evidence.some((x) => x.id === id && x.addedBy === link.actor.id);
+    return {
+      id,
+      label: (own ? e.document_name : e.original_name) ?? "File",
+      ...(own ? {} : { added: addedByOrganization(link.organization.name) }),
+      ...(e.version_text ? { version: e.version_text } : {}),
+      ...(e.file_text ? { file: e.file_text } : {}),
+      downloadable: own && e.document_id !== null,
+    };
+  });
+}
+
+/** The Return in force on the link's Requirement while it is to be worked, with its answerable asks. */
+async function returnedTo(
+  tx: Tx,
+  loaded: LoadedCase,
+  link: ResolvedLink,
+  status: string,
+): Promise<ParticipantView["returned"]> {
+  const { state } = loaded;
+  if (status !== "open" && status !== "blocked") return null;
+  const change = state.changes.findLast(
+    (c) => c.kind === "returned" && c.requirementId === link.requirementId,
+  );
+  const decision =
+    change?.kind === "returned" ? state.decisions.find((d) => d.id === change.decisionId) : null;
+  if (!decision) return null;
+  const by = state.names.actors[decision.deciderId] ?? "Someone";
+  const shown = (await returnedAsks(tx, loaded, null, link.actor.id))[link.requirementId];
+  const asks = (shown?.decision_id === decision.id ? shown.asks : [])
+    .filter((a) => answerable(a.about))
+    .map((a) => ({ id: a.id, text: a.text, sentence: a.sentence }));
+  return {
+    by,
+    reason: decision.rationale ?? null,
+    lead: asks.length ? returnedLead(by, asks.length) : null,
+    asks,
+  };
 }
 
 /** The Checks of the link's Requirement when it is a submission, read only. */
@@ -480,6 +653,11 @@ export async function emailUsedLink(
   used: { organizationId: string; actorId: string; linkId: string },
 ): Promise<UsedLinkView | undefined> {
   const { actorId } = used;
+  const bound = await linkSession(deps.db, {
+    organization_id: used.organizationId,
+    actor_id: actorId,
+  });
+  if (bound?.kind === "external_participant") return participantUsedLink(deps, used, bound.session);
   const session = { organizationId: used.organizationId, actorId };
   const [member] = await withSession(deps.db, session, (tx) => activeMembers(tx, [actorId]));
   if (!member) return undefined;
@@ -542,6 +720,53 @@ export async function emailUsedLink(
 }
 
 /**
+ * A participant's used link (2): the Case's name and number and the Decision it recorded, read
+ * under the System's session, and nothing else, as the participant's page allowlists it.
+ */
+async function participantUsedLink(
+  deps: ServiceDeps,
+  used: { actorId: string; linkId: string },
+  session: BoundSession,
+): Promise<UsedLinkView | undefined> {
+  return withSession(deps.db, session, async (tx) => {
+    // The Decision recorded when the link was used: its entry's instant is never earlier.
+    const target = await one<{
+      case_id: string;
+      display_name: string;
+      outcome: string | null;
+      occurred_at: Date | null;
+    }>(
+      tx,
+      sql`SELECT a.case_id, x.display_name, d.outcome, d.occurred_at FROM magic_links l
+            JOIN assignments a ON a.id = l.assignment_id JOIN actors x ON x.id = l.actor_id
+            LEFT JOIN LATERAL (SELECT outcome, occurred_at FROM decisions
+                WHERE case_requirement_id = a.case_requirement_id AND actor_id = l.actor_id AND occurred_at >= l.used_at
+                ORDER BY occurred_at, id LIMIT 1) d ON true
+           WHERE l.id = ${used.linkId} AND l.used_at IS NOT NULL`,
+    );
+    if (!target) return undefined;
+    const heading = await participantHeading(tx, target.case_id, used.actorId);
+    const line = `${heading.processName}, Case ${heading.number}`;
+    const { outcome, occurred_at: at } = target;
+    return {
+      recipient: target.display_name,
+      case: { ...heading, title: heading.title ?? line, untitled: !heading.title, started: "" },
+      next: { open: [] },
+      facts: [],
+      ...(outcome && at
+        ? {
+            decided: decisionSentence(
+              {},
+              { actorId: used.actorId, deciderId: used.actorId, outcome, at: new Date(at) },
+              used.actorId,
+            ),
+          }
+        : {}),
+    };
+  });
+}
+
+/**
  * What the page of a link that does not open shows beside its heading: the Organization the link
  * belongs to, and for a used link only, `UsedLinkView`. The holder of a used link is its recipient,
  * and the page already says it was used; an expired or revoked link shows nothing more. Nothing for
@@ -576,13 +801,20 @@ export async function emailEvidenceUrl(
   evidenceId: string,
 ): Promise<string | null> {
   if (!isUuid(evidenceId)) return null;
+  // A participant downloads only what they added toward the link's Requirement (2).
+  const own =
+    link.actor.kind === "external_participant"
+      ? sql`AND h.actor_id = ${link.actor.id} AND cr.requirement_id = ${link.requirementId}`
+      : sql``;
   return readAs(deps, link, "email-evidence-url", async (ctx) => {
     const bound = await one<{ file_id: string }>(
       ctx.tx,
       sql`SELECT dv.file_id
             FROM evidence e
             JOIN document_versions dv ON dv.id = e.document_version_id
-           WHERE e.id = ${evidenceId} AND e.case_id = ${link.caseId} AND e.kind = 'document'`,
+            JOIN case_history h ON h.id = e.history_id
+            LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
+           WHERE e.id = ${evidenceId} AND e.case_id = ${link.caseId} AND e.kind = 'document' ${own}`,
     );
     return bound ? ((await signedFile(ctx, bound.file_id))?.url ?? null) : null;
   });

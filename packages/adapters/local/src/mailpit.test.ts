@@ -38,6 +38,33 @@ describe("mailpit email", () => {
     });
   });
 
+  it("sends under the name a message gives, on the same address, with its reply address (2)", async () => {
+    let sent: unknown;
+    const fake = (async (_input: string | URL | Request, init?: RequestInit) => {
+      sent = JSON.parse(init?.body as string);
+      return Response.json({ ID: "x" });
+    }) as typeof fetch;
+    await mailpitEmail({
+      url: "http://mail.test",
+      from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
+      fetch: fake,
+    }).send({
+      to: [{ address: "dana@ferncliff.example" }],
+      subject: "s",
+      text: "t",
+      html: "h",
+      fromName: "Kettle Basin Community Action Agency via OfRecord",
+      replyTo: { address: "avery@kettle.example", name: "Avery Admin" },
+    });
+    expect(sent).toMatchObject({
+      From: {
+        Email: "no-reply@ofrecord.local",
+        Name: "Kettle Basin Community Action Agency via OfRecord",
+      },
+      ReplyTo: [{ Email: "avery@kettle.example", Name: "Avery Admin" }],
+    });
+  });
+
   it("refuses a failed send, an unreachable service, and an empty recipient list", async () => {
     const failing = (async () =>
       new Response("no", { status: 500, statusText: "Broken" })) as typeof fetch;

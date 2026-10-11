@@ -75,7 +75,7 @@ relationships: |-
   share:S1#attribute_recipient@organization:P#member[attribute_scope:{"visible_attribute_ids":["a1","a2"]}]
   case:C2caseA#share@share:S1
   case_requirement:C2caseA/review#visible_to@share:S1
-  // Share S2: C2 shares Case A to External Participant ep1; review is visible and actable
+  // Share S2, after the portal: C2 shares Case A to External Participant ep1; review is visible and actable
   share:S2#case@case:C2caseA
   share:S2#recipient@external_participant:ep1
   case:C2caseA#share@share:S2
@@ -89,6 +89,10 @@ relationships: |-
   case_requirement:C1caseA/approve#eligible_human@member:pviewer
   case_requirement:C1caseA/intake#case@case:C1caseA
   case_requirement:C1caseA/intake#eligible_machine@agent:bot
+  comment:C1cmtA#case@case:C1caseA
+
+  // External Participant ep2 by link alone, before any Share: an open Assignment of the intake submission names them (2)
+  case_requirement:C1caseA/intake#asked@external_participant:ep2
 
   // API token in C1proj with read only
   api_token:T1#owner@member:padmin
@@ -116,6 +120,8 @@ assertions:
     # Eligibility and tokens
     - "case_requirement:C1caseA/approve#decide_judgement@member:padmin"
     - "case_requirement:C1caseA/intake#decide_submission@agent:bot"
+    # A participant by link decides the submission they are asked on (2)
+    - "case_requirement:C1caseA/intake#decide_submission@external_participant:ep2"
     # Waiver and route authority flow from the owning Project, never from a Share
     - "case_requirement:C1caseA/approve#waive@member:padmin"
     - "case_requirement:C1caseA/approve#reopen@member:padmin"
@@ -138,6 +144,11 @@ assertions:
     # External Participant sees nothing beyond the Share
     - "case:C2caseB#read@external_participant:ep1"
     - "case_requirement:C2caseA/documents#view@external_participant:ep1"
+    # A participant by link reads no Case, decides no judgement, and reads no comment (2)
+    - "case:C1caseA#read@external_participant:ep2"
+    - "case_requirement:C1caseA/intake#decide_judgement@external_participant:ep2"
+    - "case_requirement:C1caseA/approve#decide_submission@external_participant:ep2"
+    - "comment:C1cmtA#read@external_participant:ep2"
     # Eligible but lacking the completion permission
     - "case_requirement:C1caseA/approve#decide_judgement@member:pviewer"
     # A machine never decides a judgement

@@ -260,10 +260,20 @@ describe("ProcessDefinition", () => {
     ]);
   });
 
+  it("accepts a Party's people as an assignment policy, by its Attribute's slug (2)", () => {
+    expect(
+      ProcessDefinition.safeParse(withRequirement({ assignment: { partyAttribute: "party" } }))
+        .success,
+    ).toBe(true);
+    const empty = ProcessDefinition.safeParse(
+      withRequirement({ assignment: { partyAttribute: "" } }),
+    );
+    expect(empty.error?.issues.map((i) => i.message)).toContain("Choose a party attribute.");
+  });
+
   it.each([
     ["eachOffice", withRequirement({ satisfiedBy: { eachOffice: true } })],
     ["offices", withRequirement({ assignment: { offices: ["x"] } })],
-    ["partyAttribute", withRequirement({ assignment: { partyAttribute: "owner" } })],
     ["table", withRequirement({ assignment: { table: "t" } })],
     ["agent", withRequirement({ assignment: { agent: "bot" } })],
     ["any applicability", withRequirement({ appliesWhen: { any: [] } })],

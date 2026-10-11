@@ -1,9 +1,13 @@
+import { participantLabel } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
+import { recordDisplayNames } from "./records/display-name.ts";
 import { rows, type Tx } from "./session/index.ts";
 import { textArray, uuidArray } from "./sql.ts";
 
-/** A Member who can be told something: in one of the statuses asked for, with an enabled Actor. */
-export interface ActiveMember {
+/** Whom a notice can reach: a Member in one of the statuses asked for, with an enabled Actor. */
+export interface Recipient {
+  /** A Member, or where asked for an External Participant (2), who is told by link alone. */
+  kind: "member" | "external_participant";
   actor_id: string;
   email: string;
   display_name: string;
@@ -13,44 +17,115 @@ export interface ActiveMember {
   organization_slug: string;
 }
 
-/** The Members with enabled Actors among `actorIds` whose status is one of `statuses`, ordered by Actor. */
-export const membersIn = (
+/**
+ * Whom a notice may reach among `actorIds`, ordered by Actor: the Members with enabled Actors whose
+ * status is one of `statuses`, and with `participants` the enabled External Participants (2).
+ */
+export const recipientsIn = (
   tx: Tx,
   actorIds: readonly string[],
   statuses: readonly ("active" | "invited")[],
-): Promise<ActiveMember[]> =>
+  participants: boolean,
+): Promise<Recipient[]> =>
   actorIds.length === 0
     ? Promise.resolve([])
-    : rows<ActiveMember>(
+    : rows<Recipient>(
         tx,
-        sql`SELECT m.actor_id, m.email, a.display_name, o.name AS organization, o.slug AS organization_slug
+        sql`SELECT 'member' AS kind, m.actor_id, m.email, a.display_name, o.name AS organization, o.slug AS organization_slug
               FROM members m
               JOIN actors a ON a.id = m.actor_id
               JOIN organizations o ON o.id = m.organization_id
              WHERE m.status = ANY(${textArray(statuses)}) AND a.disabled_at IS NULL
                AND m.actor_id = ANY(${uuidArray(actorIds)})
-             ORDER BY m.actor_id`,
+            UNION ALL
+            SELECT 'external_participant', ep.actor_id, ep.email, a.display_name, o.name, o.slug
+              FROM external_participants ep
+              JOIN actors a ON a.id = ep.actor_id
+              JOIN organizations o ON o.id = ep.organization_id
+             WHERE ${participants}::boolean AND a.disabled_at IS NULL
+               AND ep.actor_id = ANY(${uuidArray(actorIds)})
+             ORDER BY actor_id`,
       );
 
 /**
  * The active Members with enabled Actors among `actorIds`. The one definition of "still here" that
  * emailed links, notices, and raised failures share.
  */
-export const activeMembers = (tx: Tx, actorIds: readonly string[]): Promise<ActiveMember[]> =>
-  membersIn(tx, actorIds, ["active"]);
+export const activeMembers = (tx: Tx, actorIds: readonly string[]): Promise<Recipient[]> =>
+  recipientsIn(tx, actorIds, ["active"], false);
 
-/** Actors' display names by id, as the engine's sentences take them. */
+/** Actors' display names by id, as the engine's sentences take them; an External Participant's with their Party. */
 export const actorNames = async (
   tx: Tx,
   actorIds: readonly string[],
 ): Promise<Record<string, string>> =>
   actorIds.length === 0
     ? {}
-    : Object.fromEntries(
-        (
-          await rows<{ id: string; display_name: string }>(
-            tx,
-            sql`SELECT id, display_name FROM actors WHERE id = ANY(${uuidArray(actorIds)})`,
-          )
-        ).map((a) => [a.id, a.display_name]),
+    : labelled(
+        tx,
+        await rows<NamedActor>(
+          tx,
+          sql`SELECT id, display_name, kind FROM actors WHERE id = ANY(${uuidArray(actorIds)})`,
+        ),
       );
+
+/** An Actor as its name is read. */
+export interface NamedActor {
+  id: string;
+  display_name: string;
+  kind: string;
+}
+
+/**
+ * Each Actor's name by id, an External Participant's as the engine's `participantLabel` gives it
+ * (2): "Dana Reyes of Ferncliff Housing Alliance", the name alone where the Party is a person or
+ * bears it, so every surface a Member reads names them alike.
+ */
+export async function labelled(
+  tx: Tx,
+  actors: readonly NamedActor[],
+): Promise<Record<string, string>> {
+  const parties = await participantParties(
+    tx,
+    actors.filter((a) => a.kind === "external_participant").map((a) => a.id),
+  );
+  return Object.fromEntries(
+    actors.map((a) => {
+      const party = parties.get(a.id);
+      return [
+        a.id,
+        party ? participantLabel(a.display_name, party.name, party.person) : a.display_name,
+      ];
+    }),
+  );
+}
+
+/**
+ * The Party each External Participant among `actorIds` is invited for: its Record, its display
+ * name now, and whether its Kind is a person.
+ */
+export async function participantParties(
+  tx: Tx,
+  actorIds: readonly string[],
+): Promise<Map<string, { recordId: string; name: string | null; person: boolean }>> {
+  if (actorIds.length === 0) return new Map();
+  const found = await rows<{ actor_id: string; party_record_id: string; person: boolean }>(
+    tx,
+    sql`SELECT ep.actor_id, ep.party_record_id,
+               EXISTS (SELECT 1 FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
+                        WHERE v.record_id = ep.party_record_id AND a.slug = 'kind' AND a.is_builtin
+                          AND v.active_until IS NULL AND v.value->>'option_id' = 'person') AS person
+          FROM external_participants ep WHERE ep.actor_id = ANY(${uuidArray(actorIds)})`,
+  );
+  const names = await recordDisplayNames(
+    tx,
+    found.map((f) => ({ record_id: f.party_record_id, number: 0 })),
+    null,
+  );
+  return new Map(
+    found.map((f) => [
+      f.actor_id,
+      { recordId: f.party_record_id, name: names.text(f.party_record_id), person: f.person },
+    ]),
+  );
+}

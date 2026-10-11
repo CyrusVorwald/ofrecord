@@ -51,18 +51,13 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
   const documentTypeSlugs = references.documentTypes.map((d) => d.slug);
   const requirementIds = new Set(n.order);
   const milestoneIds = new Set(n.milestones.keys());
-  const knownMembers = new Set(references.members.map(memberKey));
   const d = n.definition;
   if (!references.forms.includes(d.intake)) out.push(findings.unknownReference(d.name, d.intake));
   for (const r of n.requirements.values()) {
     const miss = (name: string) => out.push(findings.unknownReference(r.name, name, r.id));
     for (const dep of r.dependsOn ?? [])
       if (!requirementIds.has(dep) && !milestoneIds.has(dep)) miss(dep);
-    if ("role" in r.assignment && !references.roles.includes(r.assignment.role))
-      miss(r.assignment.role);
-    if ("members" in r.assignment) {
-      for (const m of r.assignment.members) if (!knownMembers.has(memberKey(m))) miss(m);
-    }
+    for (const x of unknownNamed(r.assignment, references)) miss(x);
     for (const p of r.cites ?? []) if (!policySlugs.includes(p)) miss(p);
     for (const doc of r.requires?.documents ?? [])
       if (!documentTypeSlugs.includes(doc.type)) miss(doc.type);
@@ -145,6 +140,7 @@ function requirementFindings(
     seen.add(key);
   }
   out.push(
+    ...partyFindings(r, n, references),
     ...deadlineFindings(r, references),
     ...escalationFindings(r, references),
     ...conditionFindings(r, n, references),
@@ -203,6 +199,54 @@ function tableFindings(t: RuleTable, references: References): Finding[] {
   ];
 }
 
+/**
+ * What asking a Party's people needs (2; docs/process-definition.md, Verification): an Attribute that
+ * names a Party, for the Requirement or a Condition's owner, never a Condition's verifier; and for the
+ * Requirement, a submission or acknowledgement any one of them settles, with neither a sign-in nor a
+ * Check that holds the submit, since they never sign in and their page shows no Check.
+ */
+function partyFindings(r: NormalizedRequirement, n: Normalized, references: References): Finding[] {
+  const conditions = r.outcomes.flatMap((o) => (o.condition ? [{ o, c: o.condition }] : []));
+  const out = [
+    ...[r.assignment, ...conditions.map(({ c }) => c.owner)].flatMap((p) => {
+      const a = "partyAttribute" in p ? attributeOf(references, p.partyAttribute) : undefined;
+      return a && !a.party ? [findings.partyAttributeNotParty(r.name, a.name, r.id)] : [];
+    }),
+    ...conditions.flatMap(({ o, c }) =>
+      "partyAttribute" in c.verifier
+        ? [
+            findings.partyAttributeVerifier(
+              r.name,
+              attributeName(c.verifier.partyAttribute, references),
+              r.id,
+              o.name,
+            ),
+          ]
+        : [],
+    ),
+  ];
+  if (!("partyAttribute" in r.assignment)) return out;
+  const name = attributeName(r.assignment.partyAttribute, references);
+  const asked = r.requires?.documents?.map((d) => d.type) ?? [];
+  const held = [
+    ...(r.checks ?? []),
+    ...(n.definition.documentTypes ?? []).flatMap((t) => (asked.includes(t.type) ? t.checks : [])),
+  ].filter((c) => c.setting !== "advise");
+  return [
+    ...out,
+    ...(r.kind === "review" || r.kind === "approval"
+      ? [findings.partyAttributeJudgement(r.name, name, r.id, r.kind)]
+      : []),
+    ...("any" in r.satisfiedBy ? [] : [findings.partyAttributeSatisfaction(r.name, name, r.id)]),
+    ...(r.requireSignIn ? [findings.partyAttributeSignIn(r.name, name, r.id)] : []),
+    ...held.map((c) => findings.partyAttributeHeldCheck(r.name, name, r.id, c.name)),
+  ];
+}
+
+/** The name of the Attribute a slug names, or the slug. */
+const attributeName = (slug: string, references: References): string =>
+  attributeOf(references, slug)?.name ?? slug;
+
 /** What a deadline counted from a fact needs: a `date` Attribute that exists, months or days, and no second deadline. */
 function deadlineFindings(r: NormalizedRequirement, references: References): Finding[] {
   const from = r.deadlineFrom;
@@ -221,10 +265,11 @@ function deadlineFindings(r: NormalizedRequirement, references: References): Fin
 }
 
 /** Whom an assignment policy names, compared as verification matches members: without regard to case. */
-const policyKey = (p: NormalizedRequirement["assignment"]): string =>
-  "role" in p
-    ? `role:${p.role}`
-    : `members:${[...new Set(p.members.map(memberKey))].sort(byCodeUnit)}`;
+const policyKey = (p: NormalizedRequirement["assignment"]): string => {
+  if ("role" in p) return `role:${p.role}`;
+  if ("partyAttribute" in p) return `party:${p.partyAttribute}`;
+  return `members:${[...new Set(p.members.map(memberKey))].sort(byCodeUnit)}`;
+};
 
 /** What an escalation needs: a deadline, a rule anyone it adds can decide under, and new people who exist. */
 function escalationFindings(r: NormalizedRequirement, references: References): Finding[] {
@@ -235,6 +280,12 @@ function escalationFindings(r: NormalizedRequirement, references: References): F
     out.push(findings.escalationWithoutDeadline(r.name, r.id));
   if ("all" in r.satisfiedBy) out.push(findings.escalationUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.escalationToSame(r.name, r.id));
+  if ("partyAttribute" in to) {
+    out.push(
+      findings.partyAttributeEscalation(r.name, attributeName(to.partyAttribute, references), r.id),
+    );
+    return out;
+  }
   for (const x of unknownNamed(to, references))
     out.push(findings.unknownReference(r.name, x, r.id));
   if (("role" in to ? [to.role] : to.members).length === 0)
@@ -269,8 +320,11 @@ function conditionFindings(
 /** The Role or the Members an assignment policy names that do not exist. */
 function unknownNamed(policy: NormalizedRequirement["assignment"], references: References) {
   if ("role" in policy) return references.roles.includes(policy.role) ? [] : [policy.role];
+  if ("partyAttribute" in policy)
+    return attributeOf(references, policy.partyAttribute) ? [] : [policy.partyAttribute];
   const known = new Set(references.members.map(memberKey));
-  return policy.members.filter((m) => !known.has(memberKey(m)));
+  // Phase 3 policies, an agent or an automation, name neither.
+  return (policy.members ?? []).filter((m) => !known.has(memberKey(m)));
 }
 
 /** The other Requirements a separation-of-duties rule names, leaving out itself and unknown ids. */

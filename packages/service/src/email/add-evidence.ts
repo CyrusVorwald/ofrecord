@@ -57,8 +57,6 @@ interface EmailAdded {
   documentId: string;
   documentVersionId: string;
   evidenceId: string;
-  /** The Document's name, for the page's notice. */
-  name: string;
 }
 
 /** Refuses a type the Requirement does not name, before any bytes are stored. */
@@ -80,6 +78,7 @@ export const checkEmailLink = (
   signedInAs: string | undefined,
 ) =>
   checkMagicLink(ctx.tx, scopeOf(ctx), {
+    session: ctx.session,
     linkId: link.id,
     signedInAs,
     caseId: link.caseId,
@@ -102,7 +101,8 @@ export async function emailAddEvidence(
 
   const reserved = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
     const checked = await check(ctx);
-    ctx.require("project.write", link.projectId);
+    // A participant adds by being asked, which add-evidence's own check holds them to (2).
+    if (link.actor.kind !== "external_participant") ctx.require("project.write", link.projectId);
     await requireType(ctx, checked.spec, slug);
     return reservePendingUpload(ctx, {
       documentId: null,
@@ -131,19 +131,18 @@ export async function emailAddEvidence(
       },
       prepared: stored,
     });
+    // Read by its entry, not from the answer, which names Documents only to a reader of the
+    // Project: a participant adds under the System's session with no read of their own (2).
     const added =
-      "history_id" in answer
-        ? answer.evidence.find((e) => e.history_id === answer.history_id)
-        : null;
-    if (!added?.document_id || !added.document_version_id || !added.document_name) {
-      throw new Error("The added file is not on the case.");
-    }
-    return {
-      documentId: added.document_id,
-      documentVersionId: added.document_version_id,
-      evidenceId: added.id,
-      name: added.document_name,
-    };
+      "history_id" in answer && answer.history_id
+        ? await one<EmailAdded>(
+            ctx.tx,
+            sql`SELECT e.id AS "evidenceId", dv.document_id AS "documentId", e.document_version_id AS "documentVersionId"
+                  FROM evidence e JOIN document_versions dv ON dv.id = e.document_version_id WHERE e.history_id = ${answer.history_id}`,
+          )
+        : undefined;
+    if (!added) throw new Error("The added file is not on the case.");
+    return added;
   });
   await checkUpload(executor, caller, link, recorded.documentVersionId).catch((error: unknown) =>
     console.error("The added file's checks did not run.", cleanError(error)),

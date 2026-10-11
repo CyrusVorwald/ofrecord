@@ -245,6 +245,8 @@ const AuditActor = z.strictObject({
   organization: IdName,
   /** Role names held at `as_of`, sorted. */
   roles_as_of: z.array(z.string()),
+  /** An External Participant's Party, its Record and display name now (2). */
+  party: IdName.optional(),
 });
 
 const AuditPolicyVersion = z.strictObject({

@@ -107,7 +107,10 @@ export function addEvidenceRefusal(
   actor: Actor,
   state: CaseState,
 ): Refusal | null {
-  if (a.asked.includes(actor.id) || actor.permissions.includes(permissions.route)) return null;
+  // Managing the route lets a Member add evidence toward any Requirement; never a participant (2).
+  const routes =
+    actor.kind !== "external_participant" && actor.permissions.includes(permissions.route);
+  if (a.asked.includes(actor.id) || routes) return null;
   const name = actorName(state.names.actors, actor.id);
   return refusals.notEligible(name, `add evidence toward ${a.spec.name}`);
 }

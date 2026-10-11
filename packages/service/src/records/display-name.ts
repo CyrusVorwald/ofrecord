@@ -84,6 +84,8 @@ export async function recordDisplayNames(
     text: (recordId: string) => string | null;
     /** The id of the Attribute whose value titles the Record, if one does. */
     attribute: (recordId: string) => string | undefined;
+    /** The Record a reference that titles the Record names, if one does. */
+    reference: (recordId: string) => string | null;
   }
 > {
   const byRecord = await titleValues(
@@ -99,6 +101,7 @@ export async function recordDisplayNames(
   return Object.assign(titleOf, {
     text: (recordId: string) => recordText(byRecord.get(recordId) ?? [], named),
     attribute: (recordId: string) => titleValue(byRecord.get(recordId) ?? [])?.attribute_id,
+    reference: (recordId: string) => referenced(titleValue(byRecord.get(recordId) ?? [])?.value),
   });
 }
 

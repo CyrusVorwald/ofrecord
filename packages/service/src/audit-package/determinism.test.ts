@@ -9,6 +9,7 @@ import { loadCase } from "../cases/load-state.ts";
 import { rows } from "../session/index.ts";
 import { type AuditScenario, auditScenario, readZip } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { emailFile, type PartyFixture, partyFixture, REPORTS } from "../testing/participants.ts";
 import { buildBundle, packageBundle } from "./bundle.ts";
 import { assemblePackage } from "./job.ts";
 
@@ -824,5 +825,62 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       (await bundleAt(started.case.id, asOf, project.id)).cases[0]?.record.display_name;
     expect(await recordName(titled)).toBe("Contoso");
     expect(await recordName(untitled)).toBe(`Case ${started.case.number}`);
+  });
+});
+
+/**
+ * A Case an External Participant submitted on (2; docs/audit-package.md, Actors): the same bytes
+ * twice, the Decision's snapshot their name alone, and the Actors section naming their Party.
+ */
+describe.skipIf(!hasDatabase())("audit package determinism with an External Participant", () => {
+  let h: Harness;
+  let f: PartyFixture;
+  beforeAll(async () => {
+    h = await createHarness();
+    f = await partyFixture(h);
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("gives the same bytes twice and names the participant's party", async () => {
+    await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+    const c = await f.start(f.ferncliff);
+    const { link } = await f.linkTo("dana@ferncliff.example");
+    for (const [type, text] of [
+      ["financial-report", "Financial."],
+      ["performance-report", "Performance."],
+    ] as const) {
+      await h.service.emailAddEvidence(link, { file: emailFile(text), documentTypeSlug: type });
+    }
+    await h.service.execute("decide", f.callerOf(link), {
+      project_id: f.projectId,
+      case_id: c.id,
+      requirement_id: REPORTS,
+      outcome: "Submit",
+    });
+    h.clock.advance(MINUTE);
+    const at = h.clock.now();
+    const bundle = () =>
+      h.sql("admin", (tx) => buildBundle(tx, { caseId: c.id, projectId: f.projectId, asOf: at }));
+    const assemble = async () =>
+      assemblePackage({
+        bundle: await bundle(),
+        formats: ["json", "pdf", "csv"],
+        generatedAt: at,
+        generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
+        pdfRenderer: h.ports.staticPdf,
+      });
+    const [first, second] = [await assemble(), await assemble()];
+    expect(Buffer.from(second.zip).equals(Buffer.from(first.zip))).toBe(true);
+    const actor = (await bundle()).actors.find((a) => a.kind === "external_participant");
+    expect(actor).toMatchObject({
+      display_name: "Dana Reyes",
+      party: { id: f.ferncliff, name: "Ferncliff Housing Alliance" },
+    });
+    expect(first.html).toContain("External participant for Ferncliff Housing Alliance");
+    expect(first.csv["csv/actors.csv"]?.split("\r\n")[0]).toMatch(/,party$/);
+    const decision = (await bundle()).cases[0]?.decisions.find((d) => d.actor_id === actor?.id);
+    expect(decision?.actor_display_name_snapshot).toBe("Dana Reyes");
   });
 });

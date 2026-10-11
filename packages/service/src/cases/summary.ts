@@ -79,6 +79,31 @@ export async function readCaseHeading(
   return { ...heading, untitled: text === null, started: startSentence(names, by, started_at) };
 }
 
+/**
+ * The Case as an External Participant reads it (2): by its Record's name where that name is their
+ * own Party's, the Record a reference titling it names, else by its Process alone, and its number.
+ */
+export async function participantHeading(
+  tx: Tx,
+  caseId: string,
+  actorId: string,
+): Promise<{ title: string | null; processName: string; number: number }> {
+  const c = await one<{ record_id: string; number: number; process_name: string; party: string }>(
+    tx,
+    sql`SELECT c.record_id, c.number, p.name AS process_name, ep.party_record_id AS party
+          FROM cases c JOIN processes p ON p.id = c.process_id JOIN external_participants ep ON ep.actor_id = ${actorId}
+         WHERE c.id = ${caseId}`,
+  );
+  if (!c) throw notFound("That case was not found.");
+  const names = await recordDisplayNames(tx, [c], null);
+  const own = names.reference(c.record_id) === c.party;
+  return {
+    title: own ? names.text(c.record_id) : null,
+    processName: c.process_name,
+    number: c.number,
+  };
+}
+
 /** "Purchase request, Case 12. Started by Riley Requester on 1 October 2026." */
 export const startedSentence = (c: CaseHeading): string =>
   `${c.processName}, Case ${c.number}. ${c.started}`;

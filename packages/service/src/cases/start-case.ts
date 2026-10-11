@@ -294,6 +294,7 @@ async function start(
     definition,
     attributes,
     [],
+    { facts, links: ctx.defaults.external_participant_links },
   );
   const actor = actorFor(ctx, input.project_id);
   const started = engineStart(

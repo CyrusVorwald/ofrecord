@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type HistoryEntry, isPending, type Result, storedStatus } from "@ofrecord/engine";
-import type { Evaluation, StoredReturnAsk } from "@ofrecord/schemas";
+import type { ActorKind, Evaluation, StoredReturnAsk } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { decidingRequirementIds } from "../checks/ceiling.ts";
@@ -13,7 +13,7 @@ import { deadline } from "../jobs/kinds/deadline.ts";
 import { enqueueAll } from "../jobs/queue.ts";
 import { noticeDecided } from "../notifications/follow.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
-import type { OperationContext } from "../registry/definition.ts";
+import type { ActingActor, OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { exactlyOne, rows, type Tx } from "../session/index.ts";
@@ -102,7 +102,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
     requirementRowIds,
   );
   if (result.decision)
-    await insertDecision(w, result, ctx.actor.displayName, {
+    await insertDecision(w, result, ctx.actor, {
       checkRunIds: result.decision.authority === "check" ? (input.checks?.runIds ?? []) : [],
       asks: input.asks ?? [],
     });
@@ -135,7 +135,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
     skipActorId: w.scope.actorId,
     sendAfterOf: heldWhile(result.after, deciding, input.now),
   });
-  if (result.decision) await noticeDecision(w, result);
+  if (result.decision) await noticeDecision(w, result, input.ctx.actor.kind);
   await enqueueAll(w.tx, w.scope, decideAfter(w, result, deciding));
   await deadline.enqueueAll(w.tx, w.scope, deadlinePayloads(w, result.timers), {
     runAt: (p) => new Date(p.due_at),
@@ -152,11 +152,14 @@ const decidedRequirement = (out: Result, requirementId: string) =>
 
 /**
  * Tells the Case's followers of the Decision, in their inbox, and marks the decider's own group of
- * the Case read: they have just acted on it (ADR 0016).
+ * the Case read: they have just acted on it (ADR 0016). An External Participant has no inbox, and
+ * acts under the System's session, which may write no row of theirs (2).
  */
-async function noticeDecision(w: Writer, out: Result): Promise<void> {
+async function noticeDecision(w: Writer, out: Result, kind: ActorKind): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
-  await readCaseGroup(w.tx, w.scope, w.caseId, { sparing: false });
+  if (kind !== "external_participant") {
+    await readCaseGroup(w.tx, w.scope, w.caseId, { sparing: false });
+  }
   await noticeDecided(w.tx, w.scope, {
     projectId: w.projectId,
     caseId: w.caseId,
@@ -351,17 +354,18 @@ async function upsertCaseRequirements(
 async function insertDecision(
   w: Writer,
   out: Result,
-  actorDisplayName: string,
+  actor: Pick<ActingActor, "kind" | "displayName">,
   { checkRunIds, asks }: { checkRunIds: string[]; asks: StoredReturnAsk[] },
 ): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
   const requirement = decidedRequirement(out, d.requirementId);
+  // An External Participant's snapshot is their name alone; the Audit package shows their Party (2).
   await w.tx.execute(
     sql`INSERT INTO decisions (id, organization_id, project_id, case_id, case_requirement_id, history_id, requirement_name_snapshot, outcome, effect,
           actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, channel, rationale, evidence_ids, policy_version_ids, due_at_snapshot,
           reconfirms_decision_id, check_run_ids, asks, occurred_at, created_by_actor_id)
         VALUES (${d.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(d.requirementId)}, ${w.historyId}, ${requirement?.name ?? d.requirementId}, ${d.outcome}, ${d.effect},
-          ${d.actorId}, ${out.state.names.actors[d.actorId] ?? actorDisplayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
+          ${d.actorId}, ${(actor.kind !== "external_participant" && out.state.names.actors[d.actorId]) || actor.displayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
           ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null},
           ${uuidArray(checkRunIds)}, ${jsonb(asks)}, ${w.scope.now}, ${w.scope.actorId})`,
   );

@@ -2,6 +2,7 @@ import type { Refusal } from "@ofrecord/schemas";
 import { sameInstant } from "../dates.ts";
 import { addEvidenceRefusal } from "../evaluate/actions.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
+import { actorName } from "../evaluate/names.ts";
 import { analyze } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { EvidenceItem } from "../state.ts";
@@ -30,7 +31,12 @@ export function addEvidenceDenied(
   requirementId: string | undefined,
 ): Refusal | null {
   const denied = commandAuthority(ctx, "add-evidence");
-  if (denied || !requirementId) return denied;
+  if (denied) return denied;
+  // An External Participant adds evidence only toward a Requirement they are asked on (2).
+  if (!requirementId)
+    return ctx.actor.kind === "external_participant"
+      ? refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), "add evidence")
+      : null;
   const a = requirementOf(ctx, requirementId);
   if (isRefusal(a)) return a;
   if (!a.applies) return refusals.evidenceTargetClosed(a.spec.name, statusPhrase[a.status]);
@@ -54,11 +60,18 @@ export const addEvidence: Handler<Input<"add-evidence">> = {
   },
   apply(ctx) {
     const { command: _, evidenceId, ...rest } = ctx.input;
-    const item: EvidenceItem = { id: evidenceId, sequence: ctx.sequence, at: ctx.now, ...rest };
+    const item: EvidenceItem = {
+      id: evidenceId,
+      sequence: ctx.sequence,
+      at: ctx.now,
+      ...rest,
+      addedBy: ctx.actor.id,
+    };
     const superseded = replaced(ctx);
     return {
       state: { ...ctx.state, evidence: [...ctx.state.evidence, item], lastSequence: ctx.sequence },
-      authority: "project.write",
+      // An External Participant's rests on being asked (2).
+      authority: ctx.actor.kind === "external_participant" ? "eligibility" : "project.write",
       ...(ctx.input.requirementId ? { requirementId: ctx.input.requirementId } : {}),
       evidence: item,
       ...(superseded ? { supersedesEvidenceId: superseded.id } : {}),

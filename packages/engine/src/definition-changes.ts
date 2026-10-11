@@ -95,7 +95,7 @@ export function definitionChanges(
       const r = q.name;
       if (p.kind !== q.kind) out.push(`${r} is now ${withArticle(q.kind)}.`);
       if (!same(p.assignment, q.assignment))
-        out.push(`${r} is now asked of ${askedWords(q) || "no one"}.`);
+        out.push(`${r} is now asked of ${askedWords(q, attributes) || "no one"}.`);
       if (!same(p.satisfiedBy, q.satisfiedBy)) out.push(`${r} now needs ${decisionsNeeded(q)}.`);
       delta(r, p.dependsOn, q.dependsOn, ["now waits for", "no longer waits for"]);
       if (!same(p.appliesWhen, q.appliesWhen))
@@ -123,7 +123,11 @@ export function definitionChanges(
             : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${hours ? p.deadlineHours : dueWas}`}.`,
         );
       if (!same(p.escalation, q.escalation))
-        out.push(q.escalation ? `${r} is now ${escalationWords(q)}.` : `${r} no longer escalates.`);
+        out.push(
+          q.escalation
+            ? `${r} is now ${escalationWords(q, attributes)}.`
+            : `${r} no longer escalates.`,
+        );
       const [bound, binds] = [p.enforcement ?? "standard", q.enforcement ?? "standard"];
       if (bound !== binds)
         out.push(binds === "standard" ? `${r} is no longer ${bound}.` : `${r} is now ${binds}.`);

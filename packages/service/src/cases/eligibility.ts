@@ -1,9 +1,10 @@
-import { memberKey } from "@ofrecord/engine";
+import { type CaseState, memberKey } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { activeGrants, readAllCases } from "../permissions.ts";
+import { recordDisplayNames } from "../records/display-name.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { textArray } from "../sql.ts";
+import { textArray, uuidArray } from "../sql.ts";
 
 /** Whether the Actor holds what `what` asks of a grant in force, in the Project or across the Organization. */
 const holds = (actor: SQL, projectId: SQL, what: SQL) =>
@@ -96,17 +97,21 @@ export const caseReaders = (caseId: string): SQL => {
  * Eligibility); whom each one's escalation names, who the engine decides by `now` join
  * (docs/process-definition.md, Deadlines); and who besides `project.route` may add each
  * discretionary one, the holders of a Role its `plannableBy` names, whom the one predicate a Role
- * pool asks by resolves (docs/case-model.md, Authority).
+ * pool asks by resolves (docs/case-model.md, Authority). A `partyAttribute` policy asks the enabled
+ * External Participants of the Party the Case's facts name now, or no one where the deployment
+ * sends them no links (2), and `parties` names each such Party, for the engine's sentences.
  */
 export async function resolveEligibility(
   tx: Tx,
   projectId: string,
   requirements: Requirement[],
   starterId: string,
+  party: PartyFacts,
 ): Promise<{
   eligibility: Record<string, string[]>;
   plannable: Record<string, string[]>;
   escalationEligibility: Record<string, string[]>;
+  parties: Record<string, string>;
 }> {
   const planned = requirements.filter((r) => r.discretionary && r.plannableBy?.length);
   const escalated = requirements.flatMap((r) =>
@@ -137,19 +142,74 @@ export async function resolveEligibility(
       )
     : [];
   const byEmail = new Map(members.map((m) => [m.email, m.actor_id]));
+  const { invitedFor, parties } = await partyPeople(tx, policies, party);
   const asks = (policy: Requirement["assignment"]) =>
     "role" in policy
       ? holding([policy.role])
-      : [
-          ...new Set(
-            policy.members
-              .map((e) => byEmail.get(memberKey(e)))
-              .filter((id): id is string => id !== undefined),
-          ),
-        ].sort();
+      : "partyAttribute" in policy
+        ? invitedFor(policy.partyAttribute)
+        : [
+            ...new Set(
+              policy.members
+                .map((e) => byEmail.get(memberKey(e)))
+                .filter((id): id is string => id !== undefined),
+            ),
+          ].sort();
   return {
     eligibility: Object.fromEntries(requirements.map((r) => [r.id, asks(r.assignment)])),
     plannable: Object.fromEntries(planned.map((r) => [r.id, holding(r.plannableBy ?? [])])),
     escalationEligibility: Object.fromEntries(escalated.map((e) => [e.id, asks(e.policy)])),
+    parties,
+  };
+}
+
+/** A Case's values now, which name a `partyAttribute` policy's Party, and whether links reach its people (2). */
+export interface PartyFacts {
+  facts: CaseState["facts"];
+  links: boolean;
+}
+
+/**
+ * The enabled External Participants of the Party each `partyAttribute` policy's fact names, sorted,
+ * none where `links` is off, and the display name of each such Party (2; docs/process-definition.md,
+ * assignment policies).
+ */
+async function partyPeople(
+  tx: Tx,
+  policies: readonly Requirement["assignment"][],
+  { facts, links }: PartyFacts,
+) {
+  const partyOf = (slug: string) => {
+    const id = facts[slug];
+    return typeof id === "string" ? id : undefined;
+  };
+  const ids = [
+    ...new Set(policies.flatMap((p) => ("partyAttribute" in p ? [partyOf(p.partyAttribute)] : []))),
+  ].filter((id): id is string => id !== undefined);
+  const invited =
+    ids.length && links
+      ? await rows<{ party_record_id: string; actor_id: string }>(
+          tx,
+          sql`SELECT ep.party_record_id, ep.actor_id FROM external_participants ep JOIN actors a ON a.id = ep.actor_id
+             WHERE a.disabled_at IS NULL AND ep.party_record_id = ANY(${uuidArray(ids)})`,
+        )
+      : [];
+  const names = await recordDisplayNames(
+    tx,
+    ids.map((id) => ({ record_id: id, number: 0 })),
+    null,
+  );
+  return {
+    invitedFor: (slug: string) =>
+      invited
+        .filter((i) => i.party_record_id === partyOf(slug))
+        .map((i) => i.actor_id)
+        .sort(),
+    parties: Object.fromEntries(
+      ids.flatMap((id) => {
+        const name = names.text(id);
+        return name ? [[id, name]] : [];
+      }),
+    ),
   };
 }

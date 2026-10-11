@@ -1,6 +1,6 @@
 import type { staleReasons } from "@ofrecord/schemas";
 import type { NormalizedRequirement } from "../definition.ts";
-import type { CaseState, EvidenceItem, Names } from "../state.ts";
+import type { Actor, CaseState, EvidenceItem, Names } from "../state.ts";
 import { capitalize, count, documentAsk, lower, typeName } from "../text.ts";
 
 /** Evidence supersession, staleness, and document requirement matching (docs/documents.md). */
@@ -190,14 +190,16 @@ export interface DocumentTarget {
  * Where a file of a document type goes toward a Requirement (docs/documents.md, Versions on
  * Cases): a new Document in the first entry of its type still short, in that entry's role; when
  * none is, a new Version of the most recent Document not archived bound in the first entry's role,
- * in the earlier binding's own role so the new one supersedes it. Null when the Requirement does
- * not ask for the type.
+ * in the earlier binding's own role so the new one supersedes it. An External Participant's file
+ * versions only a Document they added toward it, so a Member's is never theirs to replace (2). Null
+ * when the Requirement does not ask for the type.
  */
 export function documentTarget(
   requirement: NormalizedRequirement,
   analysis: EvidenceAnalysis,
   state: CaseState,
   type: string,
+  by?: Pick<Actor, "id" | "kind">,
 ): DocumentTarget | null {
   const entries = requirement.requires?.documents?.filter((e) => e.type === type) ?? [];
   const [first] = entries;
@@ -210,7 +212,7 @@ export function documentTarget(
     ? undefined
     : matching(first, current)
         .reverse()
-        .find((e) => e.documentId && !e.documentArchived);
+        .find((e) => e.documentId && !e.documentArchived && versionable(by, e.addedBy));
   if (!existing?.documentId) {
     const entry = short ?? first;
     return entry.role ? { role: entry.role } : {};
@@ -246,3 +248,16 @@ export function staleSentence(
     ? `${label} changed at its source after it was ${added}.`
     : `${label} changed after it was ${added}.`;
 }
+
+/** Whether `actor` may version a Document `addedBy` added: anyone but a participant, who versions their own (2). */
+const versionable = (actor: Pick<Actor, "id" | "kind"> | undefined, addedBy: string | undefined) =>
+  actor?.kind !== "external_participant" || addedBy === actor.id;
+
+/**
+ * Whether a decision by `actor` on `requirementId` cites the item: every current item for anyone but
+ * an External Participant, who cites the items toward it, which their page shows (2).
+ */
+export const citableBy =
+  (actor: Pick<Actor, "id" | "kind">, requirementId: string) =>
+  (e: EvidenceItem): boolean =>
+    actor.kind !== "external_participant" || e.requirementId === requirementId;

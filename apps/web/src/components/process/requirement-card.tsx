@@ -152,10 +152,7 @@ function OpenRequirement({
           )}
         </Select>
       ) : (
-        <div className="flex flex-col gap-1">
-          <Facts facts={[["Who is asked", r.assignment.members.join(", ")]]} />
-          <p className="text-muted-foreground">Edited through the API.</p>
-        </div>
+        <Unedited label="Who is asked" policy={r.assignment} editing={editing} />
       )}
       <Select
         id={fieldId(id, "satisfiedBy")}
@@ -392,23 +389,44 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
           {count("days", "Days after")}
         </>
       )}
-      {due && <Escalation id={id} requirement={r} problems={problems} update={update} />}
+      {due && (
+        <Escalation id={id} requirement={r} editing={editing} problems={problems} update={update} />
+      )}
     </>
   );
 }
 
+/** Whom a policy the editor does not edit asks: its members, or the people invited for a Party attribute, by its name (2). */
+function Unedited({
+  label,
+  policy,
+  editing,
+}: {
+  label: string;
+  policy: Exclude<Requirement["assignment"], { role: string }>;
+  editing: Editing;
+}) {
+  const attributes = useSuspenseQuery(
+    attributeList({ object_id: editing.objectId, process_id: editing.processId }),
+  ).data.items;
+  const asked =
+    "partyAttribute" in policy
+      ? `The people invited for ${attributes.find((a) => a.slug === policy.partyAttribute)?.name ?? policy.partyAttribute}`
+      : policy.members.join(", ");
+  return (
+    <div className="flex flex-col gap-1">
+      <Facts facts={[[label, asked]]} />
+      <p className="text-muted-foreground">Edited through the API.</p>
+    </div>
+  );
+}
+
 /** Whom a requirement with a deadline escalates to, a role, and how many hours after it is overdue. */
-function Escalation({ id, requirement: r, problems, update }: Omit<FieldsProps, "editing">) {
+function Escalation({ id, requirement: r, editing, problems, update }: FieldsProps) {
   const roles = useSuspenseQuery(roleList).data.items.map((role) => role.name);
   const escalation = r.escalation;
   const to = escalation?.to;
-  if (to && "members" in to)
-    return (
-      <div className="flex flex-col gap-1">
-        <Facts facts={[["Escalate to", to.members.join(", ")]]} />
-        <p className="text-muted-foreground">Edited through the API.</p>
-      </div>
-    );
+  if (to && !("role" in to)) return <Unedited label="Escalate to" policy={to} editing={editing} />;
   return (
     <>
       <Select

@@ -124,6 +124,8 @@ const AssignmentPolicy = z.union(
   [
     z.strictObject({ role: z.string().min(1, "Choose a role.") }),
     z.strictObject({ members: z.array(z.string().min(1, "Enter a member's email.")) }),
+    /** The External Participants of the Party a `record_reference` Attribute names (2). */
+    z.strictObject({ partyAttribute: z.string().min(1, "Choose a party attribute.") }),
   ],
   { error: "Choose a role." },
 );

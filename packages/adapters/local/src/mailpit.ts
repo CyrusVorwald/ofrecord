@@ -42,7 +42,8 @@ export function mailpitEmail({ url, from, fetch: fetchFn = fetch }: MailpitOptio
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          From: address(from),
+          From: address(message.fromName ? { ...from, name: message.fromName } : from),
+          ...(message.replyTo ? { ReplyTo: [address(message.replyTo)] } : {}),
           To: message.to.map(address),
           Subject: message.subject,
           Text: message.text,

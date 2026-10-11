@@ -175,7 +175,7 @@ export function expectedVisible(
       case "files":
         return home(r) && (created(r) || fileReferences.some((t) => named(t, "file_id", r.id)));
       case "creator_or_worker":
-        return home(r) && created(r);
+        return home(r) && (created(r) || me === systemActorId);
       default:
         throw new Error(`unknown policy class ${p satisfies never}`);
     }

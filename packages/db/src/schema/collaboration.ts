@@ -274,6 +274,8 @@ export const notificationDropReasons = [
   "read",
   "preference",
   "digested",
+  /** An External Participant's notice where the deployment sends them no links (2). */
+  "external_off",
 ] as const;
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;

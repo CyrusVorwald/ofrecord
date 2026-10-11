@@ -19,13 +19,24 @@ import {
   withArticle,
 } from "./text.ts";
 
-/** Whom an assignment policy asks: "anyone with the Legal role", or its members; "" for none. */
-const policyWords = (policy: Requirement["assignment"], conjunction: string): string =>
-  "role" in policy ? `anyone with the ${policy.role} role` : joinNames(policy.members, conjunction);
+/**
+ * Whom an assignment policy asks: "anyone with the Legal role", its members, or a Party's people,
+ * "the people invited for Subrecipient" (2); "" for none.
+ */
+const policyWords = (
+  policy: Requirement["assignment"],
+  conjunction: string,
+  attributes: Record<string, string>,
+): string => {
+  if ("role" in policy) return `anyone with the ${policy.role} role`;
+  if ("partyAttribute" in policy)
+    return `the people invited for ${attributes[policy.partyAttribute] ?? policy.partyAttribute}`;
+  return joinNames(policy.members, conjunction);
+};
 
 /** Whom a requirement asks: "anyone with the Legal role", or its members; "" for none. */
-export const askedWords = (r: Requirement): string =>
-  policyWords(r.assignment, "all" in r.satisfiedBy ? "and" : "or");
+export const askedWords = (r: Requirement, attributes: Record<string, string>): string =>
+  policyWords(r.assignment, "all" in r.satisfiedBy ? "and" : "or", attributes);
 
 /**
  * A requirement's deadline after "due": "within 72 hours", or from a fact "6 months after Audit
@@ -52,9 +63,12 @@ export function deadlineWords(
  * "escalated to anyone with the Finance lead role 36 hours after it is overdue", in days when the
  * hours are whole days, "30 days after"; undefined for none.
  */
-export const escalationWords = ({ escalation }: Requirement): string | undefined =>
+export const escalationWords = (
+  { escalation }: Requirement,
+  attributes: Record<string, string>,
+): string | undefined =>
   escalation &&
-  `escalated to ${policyWords(escalation.to, "or") || "no one"} ${escalation.afterHours % 24 ? count(escalation.afterHours, "hour") : count(escalation.afterHours / 24, "day")} after it is overdue`;
+  `escalated to ${policyWords(escalation.to, "or", attributes) || "no one"} ${escalation.afterHours % 24 ? count(escalation.afterHours, "hour") : count(escalation.afterHours / 24, "day")} after it is overdue`;
 
 /** Who may add a discretionary requirement besides route holders: "anyone with the Buyer or Requester role". */
 export const plannedBy = (roles: string[]): string =>
@@ -122,7 +136,7 @@ const parts = (names: SentenceNames, ids: string[], conjunction?: string) =>
 
 /** What a requirement is, after its name: "an approval by anyone with the Approver role, after Budget review". */
 export function requirementClauses(r: Requirement, names: SentenceNames): string {
-  const who = askedWords(r);
+  const who = askedWords(r, names.attributes);
   const several =
     "all" in r.satisfiedBy || ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > 1);
   const asked = [
@@ -145,7 +159,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     r.distinctFrom?.length &&
       `by someone other than whoever decided ${parts(names, r.distinctFrom, "or")}`,
     deadlineWords(r, names.attributes) && `due ${deadlineWords(r, names.attributes)}`,
-    escalationWords(r),
+    escalationWords(r, names.attributes),
     r.enforcement !== "standard" && r.enforcement,
     r.discretionary && discretionaryClause(r.plannableBy),
   ]

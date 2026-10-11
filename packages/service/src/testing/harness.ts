@@ -296,6 +296,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       checks_organization_default: "profile",
       checks_timeout_ms: 2000,
       checks_sample_rate: 0.1,
+      external_participant_links: true,
       ...options.defaults,
     },
     publicUrl,

@@ -382,6 +382,10 @@ export function bundleCsvFiles(
         col("kind", (a) => a.kind),
         col("organization", (a) => a.organization.name),
         col("roles_as_of", (a) => a.roles_as_of),
+        // An External Participant's Party (2), when some Actor is one, so a package keeps its bytes.
+        ...(bundle.actors.some((a) => a.party)
+          ? [col<Actor>("party", (a) => a.party?.name ?? null)]
+          : []),
       ],
       bundle.actors,
     ),

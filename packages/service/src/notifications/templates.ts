@@ -1,4 +1,4 @@
-import { inboxReason, noticeLead } from "@ofrecord/engine";
+import { inboxReason, noticeLead, participantNotice } from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import { linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
@@ -49,6 +49,21 @@ export interface AssignmentNotice extends Addressed {
   returned?: { byName: string; fromName: string; rationale?: string };
   /** Opened by the Requirement's escalation, which the lead says. */
   escalated?: boolean;
+}
+
+/**
+ * A notice to an External Participant of what a Case asks of them (2; docs/api-surface.md,
+ * Notices), under their page's allowlist: the Organization, the Case by its name and number, what is
+ * asked and by when, and the link; no Member's name but the one who invited them, no other
+ * Requirement, no requester, and no fact. Their first notice introduces who added them.
+ */
+export interface ParticipantNotice extends Addressed {
+  kind: AssignmentNotice["kind"];
+  participant: { party: string | null; inviter: string | null; introduce: boolean };
+  /** The Record's name only where it is the Party's, else the Process and number alone. */
+  case: { title: string | null; processName: string; number: number };
+  requirement: { name: string; due?: string; overdue?: boolean };
+  link: { url: string; expiresAt: Date };
 }
 
 /** A failed job with no acknowledgement raised for it: what failed, as a verb phrase or said whole. */
@@ -124,6 +139,7 @@ export interface DigestNotice extends Addressed {
 
 export type NoticeContent =
   | AssignmentNotice
+  | ParticipantNotice
   | FailureNotice
   | InvitationNotice
   | CommentNotice
@@ -262,6 +278,30 @@ const ceilingLead = ({ from, to, organizationName }: CeilingNotice) => {
   ];
 };
 
+/**
+ * A participant's parts (2): the asker and the ask as the subject, every word an authored name; the
+ * introduction on their first notice, then the ask; the Case by its name and number; the link; and
+ * where a reply goes.
+ */
+function participantParts(c: ParticipantNotice, footer: string[]): NoticeParts {
+  const { party, inviter, introduce } = c.participant;
+  const org = c.organizationName;
+  const { name, due, overdue } = c.requirement;
+  const line = `${c.case.processName}, Case ${c.case.number}`;
+  return {
+    subject: participantNotice.subject(org, name),
+    lead: [
+      ...(introduce ? participantNotice.introduction(inviter, org, party) : []),
+      participantNotice.lead(c.kind, { organization: org, party, requirement: name }),
+    ],
+    due: due ? { sentence: due, overdue: overdue === true } : undefined,
+    heading: { title: c.case.title ?? line, started: c.case.title ? line : "" },
+    facts: [],
+    action: { label: `Open ${name}`, url: c.link.url, life: linkLife(c.link.expiresAt) },
+    footer: footer.toSpliced(1, 0, participantNotice.replies(inviter, org)),
+  };
+}
+
 /** An invitation's parts: from its inviter, or to the administrator an operator's Organization invites. */
 function invitationParts(c: InvitationNotice, footer: string[]): NoticeParts {
   const invited = `${c.inviterName} invited you to ${c.organizationName}`;
@@ -308,6 +348,7 @@ function noticeParts(c: NoticeContent): NoticeParts {
     `Not ${c.recipientName}? Please ignore this email.`,
     `Sent by OfRecord for ${c.organizationName}.`,
   ];
+  if ("participant" in c) return participantParts(c, footer);
   if (c.kind === "digest") return digestParts(c, footer);
   if (c.kind === "invited") return invitationParts(c, footer);
   if (c.kind === "checks_ceiling_raised") {

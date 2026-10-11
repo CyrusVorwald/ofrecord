@@ -138,9 +138,10 @@ definition case_requirement {
   relation actable_by: share              // share_requirements where actable
   relation eligible_human: member | external_participant | project_role#holds
   relation eligible_machine: agent | automation                  // written only on submission and acknowledgement Requirements
+  relation asked: external_participant    // by link alone: an open Assignment of a submission or acknowledgement names them (2)
   permission view     = case->read_owned + visible_to->recipient    // recipients see only scoped Requirements
   permission decide_judgement  = eligible_human & (case->complete_assignments + actable_by->recipient)   // review, approval
-  permission decide_submission = decide_judgement + eligible_machine                                    // submission, acknowledgement
+  permission decide_submission = decide_judgement + eligible_machine + asked                            // submission, acknowledgement
   permission waive    = case->waive
   permission reopen   = case->route
 }

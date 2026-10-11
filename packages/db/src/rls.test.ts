@@ -172,8 +172,14 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     const withheld = tableConfig(table)
       .columns.map((c) => c.name)
       .filter((c) => !updateColumns.includes(c));
+    // Of actors, only an External Participant's row is updated (2).
     const rowId = () => {
-      const row = fx.rows.find((r) => r.table === table && r.organizationId === fx.A.id);
+      const row = fx.rows.find(
+        (r) =>
+          r.table === table &&
+          r.organizationId === fx.A.id &&
+          (table !== "actors" || r.values.kind === "external_participant"),
+      );
       if (!row) throw new Error(`no fixture row for ${table}`);
       return row.id;
     };
@@ -209,6 +215,130 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       );
       expect([1, "23514"]).toContain(outcome);
     });
+  });
+
+  /**
+   * An External Participant never holds a session of their own: the System's acts for them
+   * (docs/tenancy-and-authorization.md, Actors). A session bound to their Actor binds no home, since
+   * `session_organization_id()` is null for them, so it reads the Organization row and the Actors'
+   * names and nothing else, and writes nothing.
+   */
+  describe("a session bound to an External Participant's own Actor (2)", () => {
+    const participant = () => ({ actorId: fx.A.participantActorId, organizationId: fx.A.id });
+    const actorsOfA = () =>
+      fx.rows
+        .filter((r) => r.table === "actors" && r.organizationId === fx.A.id)
+        .map((r) => r.id)
+        .sort();
+
+    it.each(tableNames)(
+      "reads nothing of %s but the Organization row and Actors' names",
+      async (table) => {
+        const seen = (await as(participant()).ids(table)).sort();
+        const expected =
+          table === "organizations" ? [fx.A.id] : table === "actors" ? actorsOfA() : [];
+        if (table === "actors") expect(seen).toEqual(expect.arrayContaining(expected));
+        else expect(seen).toEqual(expected);
+        if (table === "actors") {
+          const kinds = await as(participant()).rows<{ organization_id: string }>(
+            "SELECT DISTINCT organization_id FROM actors",
+          );
+          expect(kinds).toEqual([{ organization_id: fx.A.id }]);
+        }
+      },
+    );
+
+    it("binds no home Organization, while its Admin's session binds one", async () => {
+      const home = (session: { actorId: string; organizationId: string }) =>
+        as(session).one<{ id: string | null }>("SELECT session_organization_id() AS id");
+      expect(await home(participant())).toEqual({ id: null });
+      expect(await home(fx.A.admin)).toEqual({ id: fx.A.id });
+    });
+
+    it("writes nothing, its own audit event or Actor included", async () => {
+      const s = as(participant());
+      expect(
+        await s.insert("audit_events", {
+          id: uuidv7(),
+          organization_id: fx.A.id,
+          kind: "magic_link.rejected",
+          actor_id: fx.A.participantActorId,
+          channel: "email",
+          subject_kind: "magic_link",
+          subject_id: uuidv7(),
+          detail: {},
+          created_by_actor_id: fx.A.participantActorId,
+        }),
+      ).toBe("42501");
+      expect(await s.updater("actors", fx.A.participantActorId)("disabled_at = now()")).toBeNull();
+      expect(
+        await as(fx.A.admin).one<{ disabled_at: Date | null }>(
+          "SELECT disabled_at FROM actors WHERE id = $1",
+          [fx.A.participantActorId],
+        ),
+      ).toEqual({ disabled_at: null });
+    });
+  });
+
+  it("lets an Admin disable an External Participant and bring them back, and no other Actor", async () => {
+    const admin = as(fx.A.admin);
+    const disabledAt = (id: string) =>
+      admin.one<{ disabled_at: Date | null }>("SELECT disabled_at FROM actors WHERE id = $1", [id]);
+    await admin.query("UPDATE actors SET disabled_at = now() WHERE id = $1", [
+      fx.A.participantActorId,
+    ]);
+    expect((await disabledAt(fx.A.participantActorId)).disabled_at).not.toBeNull();
+    await admin.query("UPDATE actors SET disabled_at = NULL WHERE id = $1", [
+      fx.A.participantActorId,
+    ]);
+    expect(await disabledAt(fx.A.participantActorId)).toEqual({ disabled_at: null });
+    const member = await admin.query("UPDATE actors SET disabled_at = now() WHERE id = $1", [
+      fx.A.adminActorId,
+    ]);
+    expect(member.rowCount).toBe(0);
+    expect(await admin.updater("actors", fx.A.participantActorId)("display_name = 'x'")).toBe(
+      "42501",
+    );
+    expect(
+      await as(fx.B.admin).query("UPDATE actors SET disabled_at = now() WHERE id = $1", [
+        fx.A.participantActorId,
+      ]),
+    ).toMatchObject({ rowCount: 0 });
+  });
+
+  it("invites an External Participant only as such an Actor, for a Record of the Party Object", async () => {
+    const admin = as(fx.A.admin);
+    const row = (actorId: string, recordId: string) => ({
+      id: uuidv7(),
+      organization_id: fx.A.id,
+      actor_id: actorId,
+      email: `${uuidv7()}@party.example`,
+      party_record_id: recordId,
+      created_by_actor_id: fx.A.adminActorId,
+    });
+    const [project] = fx.A.projects;
+    expect(
+      await admin.insert("external_participants", row(fx.A.adminActorId, fx.A.partyRecordId)),
+    ).toBe("23514");
+    const other = uuidv7();
+    await admin.insert("actors", {
+      id: other,
+      organization_id: fx.A.id,
+      kind: "external_participant",
+      display_name: "Other",
+      created_by_actor_id: fx.A.adminActorId,
+    });
+    expect(await admin.insert("external_participants", row(other, project.recordId))).toBe("23514");
+    expect(
+      await admin.insert("external_participants", {
+        ...row(other, fx.A.partyRecordId),
+        email: `PAT@party-${fx.A.slug}.example`,
+      }),
+    ).toBe("23505");
+    // Another Organization's Admin finds neither, and is refused either way.
+    expect(["42501", "23514"]).toContain(
+      await as(fx.B.admin).insert("external_participants", row(other, fx.A.partyRecordId)),
+    );
   });
 
   it("shows a mismatched pair only the Organization row, and lets it change nothing", async () => {

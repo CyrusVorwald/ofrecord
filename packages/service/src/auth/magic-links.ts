@@ -7,7 +7,6 @@ import { audit } from "../audit/log.ts";
 import { loadRequirementSpec } from "../cases/catalog.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { ServiceError } from "../errors.ts";
-import { activeMembers } from "../members.ts";
 import { systemActorOf } from "../permissions.ts";
 import type { ActingActor, ServiceDefaults } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
@@ -157,38 +156,79 @@ const assignmentTarget = (tx: Tx, assignmentId: string) =>
   );
 
 /**
- * The link a secret names, or why it does not open. The row is found by its hash alone before any
- * Actor is bound; the page then binds the link's Actor and checks the Member is active, the Actor
- * enabled, and the Assignment visible and open. Reads only.
+ * The session a link's page and commands run under (docs/tenancy-and-authorization.md, Actors), with
+ * the kind of the Actor it names, read on the raw Organization setting before any session: the
+ * link's own Member, or for an External Participant, who never holds a session of their own, the
+ * owning Organization's System with the participant recorded as actor (2).
  */
-export async function resolveMagicLink(db: Db, secret: string, now: Date): Promise<Resolved> {
+export const linkSession = (db: Db, row: { organization_id: string; actor_id: string }) =>
+  withSession(db, { organizationId: row.organization_id }, async (tx) => {
+    const organizationId = row.organization_id;
+    const actor = await one<{ kind: string }>(
+      tx,
+      sql`SELECT kind FROM actors WHERE id = ${row.actor_id}`,
+    );
+    if (actor?.kind !== "external_participant") {
+      return { session: { organizationId, actorId: row.actor_id }, kind: actor?.kind };
+    }
+    const system = await systemActorOf(tx, organizationId);
+    return system && { session: { organizationId, actorId: system.id }, kind: actor.kind };
+  });
+
+/** The recipient a link names, still here: an active Member, or an enabled participant where links are on. */
+const recipientOf = (tx: Tx, actorId: string, links: boolean) =>
+  one<{ kind: "member" | "external_participant"; email: string; display_name: string }>(
+    tx,
+    sql`SELECT a.kind, COALESCE(m.email, ep.email) AS email, a.display_name FROM actors a
+          LEFT JOIN members m ON m.actor_id = a.id AND m.status = 'active'
+          LEFT JOIN external_participants ep ON ep.actor_id = a.id
+         WHERE a.id = ${actorId} AND a.disabled_at IS NULL
+           AND (m.id IS NOT NULL OR (ep.id IS NOT NULL AND ${links}::boolean))`,
+  );
+
+/**
+ * The link a secret names, or why it does not open. The row is found by its hash alone before any
+ * Actor is bound; the page then binds the link's session and checks the Member is active or the
+ * participant enabled, the Actor enabled, and the Assignment visible and open. A participant's
+ * link where `external_participant_links` is off no longer works (2). Reads only.
+ */
+export async function resolveMagicLink(
+  db: Db,
+  secret: string,
+  now: Date,
+  defaults: Pick<ServiceDefaults, "external_participant_links">,
+): Promise<Resolved> {
   const row = await linkBySecret(db, secret);
   if (!row) return { ok: false, reason: "unknown" };
   const known = { organizationId: row.organization_id, linkId: row.id, actorId: row.actor_id };
   if (row.used_at) return { ok: false, reason: "used", ...known };
   if (row.revoked_at) return { ok: false, reason: "revoked", ...known };
   if (row.expires_at.getTime() <= now.getTime()) return { ok: false, reason: "expired", ...known };
-  const session: BoundSession = { organizationId: row.organization_id, actorId: row.actor_id };
-  const found = await withSession(db, session, async (tx) => {
-    const [member] = await activeMembers(tx, [row.actor_id]);
-    if (!member) return undefined;
-    const target = await assignmentTarget(tx, row.assignment_id);
-    return target?.status === "open" ? { ...target, ...member } : undefined;
-  });
-  // A removed Member, a disabled Actor, a lost grant, or a closed Assignment: the link no longer works.
-  if (!found) return { ok: false, reason: "revoked", ...known };
+  const session = (await linkSession(db, row))?.session;
+  const found =
+    session &&
+    (await withSession(db, session, async (tx) => {
+      const recipient = await recipientOf(tx, row.actor_id, defaults.external_participant_links);
+      const organization = await one<{ slug: string; name: string }>(
+        tx,
+        sql`SELECT slug, name FROM organizations WHERE id = ${row.organization_id}`,
+      );
+      const target = await assignmentTarget(tx, row.assignment_id);
+      return recipient && organization && target?.status === "open"
+        ? { ...target, ...recipient, organization }
+        : undefined;
+    }));
+  // A removed Member, a disabled participant or Actor, links turned off, a lost grant, or a closed
+  // Assignment: the link no longer works.
+  if (!session || !found) return { ok: false, reason: "revoked", ...known };
   return {
     ok: true,
     link: {
       id: row.id,
       session,
-      actor: { id: row.actor_id, kind: "member", displayName: found.display_name },
+      actor: { id: row.actor_id, kind: found.kind, displayName: found.display_name },
       email: found.email,
-      organization: {
-        id: row.organization_id,
-        slug: found.organization_slug,
-        name: found.organization,
-      },
+      organization: { id: row.organization_id, ...found.organization },
       assignmentId: row.assignment_id,
       projectId: found.project_id,
       caseId: found.case_id,
@@ -234,10 +274,12 @@ export async function recordLinkRejection(
 
 /**
  * The error a decision through a rejected link answers with; the rejection is audited once it has
- * rolled back. A link already used answers a conflict, since the loser of two posts at once lands
- * here; every other reason is not permitted.
+ * rolled back, under the session the post ran under, the System's for a participant (2). A link
+ * already used answers a conflict, since the loser of two posts at once lands here; every other
+ * reason is not permitted.
  */
 function rejected(
+  session: BoundSession,
   scope: Scope,
   channel: string,
   linkId: string,
@@ -249,7 +291,7 @@ function rejected(
     { link_rejection: reason },
   );
   error.afterRollback = (runIn) =>
-    runIn({ organizationId: scope.organizationId, actorId: scope.actorId }, async (tx) => {
+    runIn(session, async (tx) => {
       await audit(tx, scope, {
         kind: "magic_link.rejected",
         actorId: scope.actorId,
@@ -287,6 +329,8 @@ export async function checkMagicLink(
   tx: Tx,
   scope: Scope,
   input: {
+    /** The session the post runs under, which audits a refusal. */
+    session: BoundSession;
     linkId: string;
     signedInAs: string | undefined;
     caseId: string;
@@ -301,13 +345,15 @@ export async function checkMagicLink(
     sql`SELECT ${linkColumns} FROM magic_links WHERE id = ${input.linkId} FOR UPDATE`,
   );
   const reject = (reason: Exclude<LinkRejection, "unknown">) =>
-    rejected(scope, input.channel, input.linkId, reason);
+    rejected(input.session, scope, input.channel, input.linkId, reason);
   if (!row || row.actor_id !== scope.actorId) throw reject("revoked");
   if (row.used_at) throw reject("used");
   if (row.revoked_at) throw reject("revoked");
   if (row.expires_at.getTime() <= scope.now.getTime()) throw reject("expired");
-  // A removed Member's or disabled Actor's link stops working (docs/security.md, magic links).
-  if ((await activeMembers(tx, [row.actor_id])).length === 0) throw reject("revoked");
+  // A removed Member's, disabled participant's, or disabled Actor's link stops working
+  // (docs/security.md, magic links), and a participant's where links are off.
+  const recipient = await recipientOf(tx, row.actor_id, input.defaults.external_participant_links);
+  if (!recipient) throw reject("revoked");
   const target = await assignmentTarget(tx, row.assignment_id);
   if (
     target?.status !== "open" ||
@@ -317,7 +363,8 @@ export async function checkMagicLink(
     throw reject("revoked");
   }
   const spec = await loadRequirementSpec(tx, target.case_requirement_id);
-  if (requiresSignIn(input.defaults, spec)) {
+  // A participant has no sign-in to require: the floor governs Members (2).
+  if (recipient.kind === "member" && requiresSignIn(input.defaults, spec)) {
     if (input.signedInAs === undefined) throw reject("sign_in_required");
     if (input.signedInAs !== row.actor_id) throw reject("wrong_actor");
   }

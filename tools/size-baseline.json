@@ -8,44 +8,44 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 900,
-      "reason": "T4: the fixture adapter stores a broken answer as a run that could not run, 900 lines (+3)"
+      "lines": 901,
+      "reason": "EP1: Mailpit sends a participant's notice under the organization's name with its reply address, 901 lines (+1)"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3435,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "lines": 3551,
+      "reason": "EP1: the participant's link resolved under the System session, the profile's external_participant_links, and the email adapter's sender name and Reply-To, 3551 lines (+116 on main's 3435, of which about 90 were on main unrecorded)"
     },
     "@ofrecord/db": {
-      "lines": 2755,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "lines": 2786,
+      "reason": "EP1: external_participants and the participant's session rule, 2786 lines (+31)"
     },
     "@ofrecord/engine": {
-      "lines": 6813,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "lines": 7011,
+      "reason": "EP1: the partyAttribute policy's findings and the participant's sentences, 7011 lines (+198)"
     },
     "@ofrecord/ports": {
-      "lines": 467,
-      "reason": "P1: the audit filings port, its errors, and the UEI, day, and shape checks the adapters and the contract share, 467 lines (+44)"
+      "lines": 469,
+      "reason": "EP1: the email port's optional sender name and reply address, 469 lines (+2)"
     },
     "@ofrecord/schemas": {
-      "lines": 6500,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "lines": 6588,
+      "reason": "EP1: the partyAttribute policy, the two participant operations, people on a Party's record, 6588 lines (+88)"
     },
     "@ofrecord/service": {
-      "lines": 22103,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "lines": 22859,
+      "reason": "EP1: External Participants' identity, eligibility, hosted execution, the allowlisted view, notices, and names, 22859 lines (+756)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27375,
-      "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
+      "lines": 27527,
+      "reason": "EP1: the editor names the people invited for a Party attribute, 27527 lines (+152, of which about 134 were on main unrecorded)"
     },
     "tools": {
       "lines": 1085,

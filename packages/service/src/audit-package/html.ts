@@ -574,7 +574,7 @@ ${table(
     row([
       e(a.display_name),
       e(a.display_name_snapshots.join(", ") || "Same"),
-      e(words(a.kind)),
+      e(a.party ? `${words(a.kind)} for ${a.party.name}` : words(a.kind)),
       e(a.organization.name),
       e(a.roles_as_of.join(", ") || "None"),
     ]),

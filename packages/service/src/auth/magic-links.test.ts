@@ -8,6 +8,7 @@ import { runAs } from "../registry/execute.ts";
 import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, isNotPermitted } from "../testing/harness.ts";
+import { emailFile, type PartyFixture, partyFixture, REPORTS } from "../testing/participants.ts";
 import {
   checkMagicLink,
   type ResolvedLink,
@@ -107,7 +108,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
   it("expires after thirty days while its Assignment is open, and the rejection is audited", async () => {
     const { secret, link } = await approvalLink();
     const later = new Date(link.expiresAt.getTime() + 1);
-    const resolved = await resolveMagicLink(h.db, secret, later);
+    const resolved = await resolveMagicLink(h.db, secret, later, h.deps.defaults);
     expect(resolved).toMatchObject({ ok: false, reason: "expired", linkId: link.id });
     if (resolved.ok || !resolved.organizationId) throw new Error("expected a known rejection");
     await recordLinkRejection(h.db, {
@@ -161,6 +162,7 @@ describe.skipIf(!hasDatabase())("emailed links", () => {
     const check = () =>
       runAs(h.deps, caller, "test", (ctx) =>
         checkMagicLink(ctx.tx, scopeOf(ctx), {
+          session: ctx.session,
           linkId: link.id,
           signedInAs: undefined,
           caseId: link.caseId,
@@ -525,5 +527,73 @@ describe.skipIf(!hasDatabase())("emailed links under a sign-in floor", () => {
         case_id: link.caseId,
       }),
     ).rejects.toSatisfy(isNotPermitted);
+  });
+});
+
+/**
+ * An External Participant's link (2; docs/tenancy-and-authorization.md, Actors): resolved under the
+ * owning Organization's System session with the participant recorded as actor, needing no sign-in
+ * whatever the profile floor, and answering as no longer working where the deployment sends them no
+ * links.
+ */
+describe.skipIf(!hasDatabase())("an External Participant's link", () => {
+  let h: Harness;
+  let f: PartyFixture;
+  let dana: { actor_id: string };
+  beforeAll(async () => {
+    // The floor binds Members only.
+    h = await createHarness({ defaults: { require_sign_in_for_decisions: true } });
+    f = await partyFixture(h);
+    dana = await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const rejections = (actorId: string) =>
+    h.sql("system", (tx) =>
+      rows<{ detail: { reason: string }; created_by_actor_id: string; actor_id: string | null }>(
+        tx,
+        sql`SELECT detail, created_by_actor_id, actor_id FROM audit_events
+             WHERE kind = 'magic_link.rejected' AND actor_id = ${actorId} ORDER BY occurred_at, id`,
+      ),
+    );
+
+  it("opens under the System's session as the participant, and decides without a sign-in", async () => {
+    const c = await f.start(f.ferncliff);
+    const { link } = await f.linkTo("dana@ferncliff.example");
+    expect(link).toMatchObject({
+      session: {
+        organizationId: h.organization.organizationId,
+        actorId: h.organization.systemActorId,
+      },
+      actor: { id: dana.actor_id, kind: "external_participant", displayName: "Dana Reyes" },
+      email: "dana@ferncliff.example",
+      caseId: c.id,
+      requirementId: REPORTS,
+      organization: { slug: h.slug },
+    });
+    for (const [type, text] of [
+      ["financial-report", "Financial."],
+      ["performance-report", "Performance."],
+    ] as const) {
+      await h.service.emailAddEvidence(link, { file: emailFile(text), documentTypeSlug: type });
+    }
+    await decideBy(h, link, "Submit");
+    // A second post loses: refused, audited under the System's session as hers.
+    const second = await decideBy(h, link, "Submit").catch((e: unknown) => e);
+    expect(isServiceError(second, "conflict")).toBe(true);
+    expect(await rejections(dana.actor_id)).toEqual([
+      { detail: { reason: "used" }, created_by_actor_id: dana.actor_id, actor_id: dana.actor_id },
+    ]);
+  });
+
+  it("no longer works where the deployment sends participants no links", async () => {
+    await f.start(f.ferncliff);
+    const { secret } = await f.linkTo("dana@ferncliff.example");
+    const off = await resolveMagicLink(h.db, secret, h.clock.now(), {
+      external_participant_links: false,
+    });
+    expect(off).toMatchObject({ ok: false, reason: "revoked", actorId: dana.actor_id });
   });
 });

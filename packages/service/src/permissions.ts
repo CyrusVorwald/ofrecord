@@ -117,14 +117,19 @@ const permissionFor = (projectId: string | null, access: RowAccess): string | nu
 };
 
 export async function effectivePermissions(tx: Tx, actorId: string): Promise<EffectivePermissions> {
-  // The Check Actor holds its permissions through actor grants (A).
+  // The Check Actor holds its permissions through actor grants (A); an enabled External Participant
+  // completes Assignments in each Project where an open one names them, and holds nothing else (2).
   const grants = await rows<{ project_id: string | null; permissions: string[] }>(
     tx,
     sql`SELECT g.project_id, g.permissions FROM ${activeGrants}
          WHERE g.actor_id = ${actorId} AND g.member_status = 'active'
         UNION ALL
         SELECT ag.project_id, ARRAY[ag.permission] FROM actor_grants ag JOIN actors a ON a.id = ag.actor_id AND a.kind = 'check'
-         WHERE ag.actor_id = ${actorId} AND ag.revoked_at IS NULL`,
+         WHERE ag.actor_id = ${actorId} AND ag.revoked_at IS NULL
+        UNION ALL
+        SELECT DISTINCT s.project_id, ARRAY['project.assignments.complete'] FROM assignments s
+          JOIN actors a ON a.id = s.assignee_actor_id AND a.kind = 'external_participant' AND a.disabled_at IS NULL
+         WHERE s.assignee_actor_id = ${actorId} AND s.status = 'open'`,
   );
   const organization = new Set<string>();
   const byProject = new Map<string, Set<string>>();

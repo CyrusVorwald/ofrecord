@@ -152,6 +152,8 @@ export function commandAuthority(
   ctx: Pick<Context, "actor" | "state">,
   command: Command | "claim-assignment",
 ): Refusal | null {
+  // An External Participant adds evidence by being asked, which `add-evidence`'s own check holds (2).
+  if (command === "add-evidence" && ctx.actor.kind === "external_participant") return null;
   const [permission, verb] = commandPermissions[command] ?? [];
   if (!permission || ctx.actor.permissions.includes(permission)) return null;
   return refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), verb as string);

@@ -6,6 +6,7 @@ import {
 import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import { subawardIntake } from "../testing/participants.ts";
 import type { Template } from "./index.ts";
 import { auditYearSlugs, singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
 import { subawardMonitoringTemplate } from "./subaward-monitoring.ts";
@@ -92,7 +93,6 @@ it("each template names the attribute slugs the single audit watch reads, and th
 });
 
 type Values = Record<string, unknown>;
-const usd = (amount: string) => ({ amount, currency: "USD" });
 const choice = (option_id: string) => ({ option_id });
 
 describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
@@ -113,25 +113,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     });
   /** A subaward of the Party at low risk, its budget period from 1 July 2026. */
   const subaward = (values: Values = {}) =>
-    start("subaward-monitoring", {
-      party: { record_id: party },
-      federal_award_date: "2026-06-01",
-      period_of_performance_start: "2026-07-01",
-      period_of_performance_end: "2027-06-30",
-      budget_period_start: "2026-07-01",
-      budget_period_end: "2027-06-30",
-      amount_obligated: usd("120000"),
-      total_obligated: usd("120000"),
-      total_committed: usd("240000"),
-      latest_audit: choice("clean"),
-      repeat_finding: choice("no"),
-      fraud_indicators: choice("no"),
-      open_corrective_action: choice("no"),
-      prior_experience: choice("same"),
-      new_personnel_or_systems: choice("no"),
-      federal_monitoring: choice("none known"),
-      ...values,
-    });
+    start("subaward-monitoring", { ...subawardIntake(party), ...values });
   const bind = async (caseId: string, requirementId: string, typeSlug: string) => {
     const { versionIds } = await h.seedDocument({ name: typeSlug, typeSlug, projectId });
     await h.run("add-evidence", "reviewer", {

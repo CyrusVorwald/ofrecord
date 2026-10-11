@@ -9,6 +9,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import { attributeUses, definitionSentences } from "./definition-sentences.ts";
 import { findings } from "./findings.ts";
+import { check } from "./fixtures/checks.ts";
 import {
   purchaseRequest,
   references,
@@ -320,6 +321,101 @@ describe("verify", () => {
       assignment: {} as unknown as Requirement["assignment"],
     });
     expect(messages(unknown, "non-human-judgement")).toEqual([]);
+  });
+
+  it("refuses a Party's people anything but a submission or acknowledgement any one of them settles (2)", () => {
+    const refs = {
+      ...references,
+      attributes: [
+        { slug: "party", name: "Subrecipient", type: "record_reference" as const, party: true },
+        { slug: "vendor", name: "Vendor", type: "text" as const },
+      ],
+    };
+    const codes = (definition: ProcessDefinition) =>
+      verify(definition, refs)
+        .findings.filter((f) => f.code.startsWith("party-attribute"))
+        .map((f) => [f.code, f.level, f.message]);
+    const asking = (patch: Partial<Requirement>) =>
+      withRequirement("documents", { assignment: { partyAttribute: "party" }, ...patch });
+    expect(codes(asking({}))).toEqual([]);
+    expect(codes(asking({ kind: "review" }))).toEqual([
+      [
+        "party-attribute-judgement",
+        "blocking",
+        "Quote and justification is a review, so it cannot ask the people invited for Subrecipient.",
+      ],
+    ]);
+    expect(codes(asking({ assignment: { partyAttribute: "vendor" } }))).toEqual([
+      [
+        "party-attribute-not-party",
+        "blocking",
+        "Quote and justification asks the people invited for Vendor, but Vendor does not name a party.",
+      ],
+    ]);
+    expect(codes(asking({ satisfiedBy: { atLeast: 2 } }))).toEqual([
+      [
+        "party-attribute-satisfaction",
+        "blocking",
+        "Quote and justification asks the people invited for Subrecipient, so one of them must be enough to satisfy it.",
+      ],
+    ]);
+    expect(codes(asking({ requireSignIn: true }))).toEqual([
+      [
+        "party-attribute-sign-in",
+        "blocking",
+        "Quote and justification requires sign-in, which the people invited for Subrecipient never do.",
+      ],
+    ]);
+    const held = (setting: "advise" | "require") =>
+      asking({ checks: [check("c", "Signed by an officer", { setting })] });
+    expect(codes(held("advise"))).toEqual([]);
+    expect(codes(held("require"))).toEqual([
+      [
+        "party-attribute-held-check",
+        "blocking",
+        "Quote and justification asks the people invited for Subrecipient, who see no checks, so Signed by an officer may only advise.",
+      ],
+    ]);
+    expect(
+      verify(asking({ assignment: { partyAttribute: "nowhere" } }), refs).findings.find(
+        (f) => f.code === "unknown-reference",
+      )?.message,
+    ).toBe("Quote and justification refers to nowhere, which does not exist.");
+    const escalated = withRequirement("budget", {
+      deadlineHours: 48,
+      escalation: { afterHours: 24, to: { partyAttribute: "party" } },
+    });
+    expect(codes(escalated)).toEqual([
+      [
+        "party-attribute-escalation",
+        "blocking",
+        "Budget review escalates to the people invited for Subrecipient, but an escalation asks someone in the organization.",
+      ],
+    ]);
+    const verified = withRequirement("legal", {
+      outcomes: [
+        {
+          name: "Approve with conditions",
+          effect: "satisfies_with_condition",
+          condition: {
+            text: "Name it.",
+            owner: { partyAttribute: "party" },
+            verifier: { partyAttribute: "party" },
+            blocks: { closure: true },
+          },
+        },
+      ],
+    });
+    expect(codes(verified)).toEqual([
+      [
+        "party-attribute-verifier",
+        "blocking",
+        "Approve with conditions on Legal review has the people invited for Subrecipient verify its condition, which someone in the organization must do.",
+      ],
+    ]);
+    expect(definitionSentences(asking({}), refs).requirements.documents).toMatch(
+      /^Quote and justification: a submission by the people invited for Subrecipient,/,
+    );
   });
 
   it("duplicate-document-role", () => {

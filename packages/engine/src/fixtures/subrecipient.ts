@@ -666,7 +666,7 @@ const policies: PolicyVersion[] = subrecipientReferences.policies.map(({ slug, n
 }));
 
 /** Each Role's holders, as the service resolves a policy naming it. */
-const roleOf = (policy: { role: string } | { members: string[] }) =>
+const roleOf = (policy: Requirement["assignment"]) =>
   "role" in policy ? (holders[policy.role] ?? []) : [];
 
 /**

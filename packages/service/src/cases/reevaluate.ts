@@ -1,9 +1,12 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type Fact, historyCommand, run } from "@ofrecord/engine";
 import type { OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
+import { RequirementCatalog } from "./catalog.ts";
 import { entryInstant } from "./instant.ts";
 import { loadCase } from "./load-state.ts";
 import { persistResult } from "./persist.ts";
+import { repairProjections } from "./projections.ts";
 
 /**
  * Re-evaluates one Case after its Record's values changed (docs/case-model.md, `reevaluate`), in a
@@ -11,7 +14,8 @@ import { persistResult } from "./persist.ts";
  * in the order the change named them, with their values before it, as literals; the state carries them and the command brings the values
  * the Case reads now. An ended Case, or one that reads none of them, is left alone; a re-evaluation
  * that changes nothing writes nothing, and one the engine refuses fails the job, which is recorded
- * and raised.
+ * and raised. A change of the Attribute a `partyAttribute` policy reads asks the new Party's people
+ * even so, by the repair, which closes the earlier Party's Assignments (2).
  */
 export async function reevaluateCase(
   ctx: OperationContext,
@@ -38,7 +42,15 @@ export async function reevaluateCase(
     now,
   );
   if (!result.ok) throw new Error(`The re-evaluation was refused: ${result.refusal.message}`);
-  if (!result.changed) return;
+  if (!result.changed) {
+    const asksParty = RequirementCatalog.of(loaded.definition, loaded.state.changes)
+      .all()
+      .some(
+        (r) => "partyAttribute" in r.assignment && relevant.includes(r.assignment.partyAttribute),
+      );
+    if (asksParty) await repairProjections(ctx, scopeOf(ctx), caseId);
+    return;
+  }
   await persistResult({
     ctx,
     loaded,

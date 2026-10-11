@@ -26,7 +26,7 @@ Entities, key fields, ownership, and the rules that make Attribute values and th
 | `project_audit_watches` | `project_id` (unique), `process_id`, `starts_cases` (the System starts a subrecipient's next Audit year when its fiscal year ends; false) | project | 2 |
 | `actors` | `organization_id`, `kind` (`member` \| `external_participant` \| `agent` \| `automation` \| `api_token` \| `system`; `check` is A), `display_name`, `disabled_at` | org | 1 |
 | `members` | `actor_id`, `email`, `idp_issuer`, `idp_subject`, `status` (`invited` \| `active` \| `removed`), `time_zone` (the IANA zone the Member's browser reported or they chose, by which their daily summary comes at 08:00; null until known, read as UTC; 2) | org | 1 |
-| `external_participants` | `actor_id`, `email`, `party_record_id`, `display_name` | org | 2 |
+| `external_participants` | `actor_id` (unique), `email` (unique per Organization without regard to case), `party_record_id` (a Record of the built-in Party Object, a trigger refusing any other and any Actor not of kind `external_participant`); the display name is on `actors`, as a Member's is; inserted once and never changed; disabling sets `actors.disabled_at` | org | 2 |
 | `api_tokens` | `actor_id`, `token_hash`, `permissions[]`, `project_ids[]`, `expires_at`, `revoked_at` | org | 2 |
 | `roles` | `organization_id`, `name`, `permissions[]`, `is_builtin` | org | 1 |
 | `role_grants` | `member_id`, `role_id`, `organization_id` (the Organization granted in; the Member's own, or an owned descendant), `project_id` (null = Organization-wide), `revoked_at` (set once; a later grant is a new row) | org (+project) | 1 |
@@ -231,7 +231,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `case_participants`, `audit_package_cases` (2), `*_versions` except `document_versions` (`comment_versions` among them) | yes | yes | no | no |
+| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `case_participants`, `audit_package_cases` (2), `external_participants` (2), `*_versions` except `document_versions` (`comment_versions` among them) | yes | yes | no | no |
 | `document_versions` | yes | yes | `status`, `failure_reason`, forward only, `ready_at` once with the move to `ready`, and `source_changed_at` once, by trigger | no |
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |
@@ -246,10 +246,11 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `views` | shared rows and own rows | own rows; shared only with `project.write` or `project.definitions.manage` | `name`, `process_id`, `definition`, `definition_schema_version`, `is_shared`: own rows, and shared ones with `project.definitions.manage`; sharing, or changing a shared one as its owner, needs `project.write` | as update |
 | `jobs` | yes | yes | `run_at`, `locked_at`, `locked_by`, `attempts`, `last_error`, `completed_at` | completed rows |
 | `idempotency_keys` | yes | yes | `state`, `status`, `response`, in flight to completed once | own in-flight rows and expired rows |
-| `pending_uploads` | its creator, or the worker for expired rows | its creator, into a visible Project or none | `confirmed_at` once, by trigger | expired rows, by the worker |
+| `pending_uploads` | its creator, the System Actor, which uploads for an External Participant (2), or the worker for expired rows | its creator or the System Actor, into a visible Project or none | `confirmed_at` once, by trigger | expired rows, by the worker |
 | `check_runs` (A) | rows with a Case, and own rows without one | yes | `case_id`, once, from null only, by trigger | no |
 | `audit_packages` | yes | yes | `status`, `failure_reason`, `file_id`, `package_hash`, `manifest_hash`, `generator_version`, `generated_at`, queued to ready or failed once, by trigger | no |
-| `organizations`, `actors`, `roles`, `document_types` | yes | yes | no | no |
+| `organizations`, `roles`, `document_types` | yes | yes | no | no |
+| `actors` | yes | yes | `disabled_at` of an External Participant (2) | no |
 | `role_grants` | yes | yes | `revoked_at`, once, from null only, by trigger | no |
 | `delegations` (2) | in a visible Project | one's own `from_actor_id`, or with `project.assignments.manage` to someone else | `revoked_at`, once, from null only, never before the row was made, by trigger, by the delegator or with `project.assignments.manage` | no |
 | `actor_grants` (A) | yes | yes | `revoked_at`, once, from null only, by trigger | no |

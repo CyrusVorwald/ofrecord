@@ -36,6 +36,8 @@ export interface EvidenceItem {
   sourceChanged?: true;
   /** Set when the Document is archived, so a new file is not made its next Version. */
   documentArchived?: true;
+  /** The Actor who added it: an External Participant's file versions only their own Document (2). */
+  addedBy?: string;
   formId?: string;
   /** The Form's slug, which `requires.forms` names (2). */
   formSlug?: string;
@@ -111,6 +113,8 @@ export interface Names {
   forms: Record<string, string>;
   /** The Case's Project, which "You hold the Approver role in Purchasing." names. */
   project?: string;
+  /** The Party Records a Requirement's `partyAttribute` names, by id, their display names (2). */
+  parties?: Record<string, string>;
 }
 
 export interface CaseState {
@@ -150,8 +154,17 @@ export interface References {
   roles: string[];
   forms: string[];
   policies: { slug: string; name: string }[];
-  /** `multiValue`: the Attribute holds several values, which a Check compares as a list. */
-  attributes: { slug: string; name: string; type: AttributeTypeName; multiValue?: boolean }[];
+  /**
+   * `multiValue`: the Attribute holds several values, which a Check compares as a list; `party`: a
+   * `record_reference` to the built-in Party Object, which `partyAttribute` names (2).
+   */
+  attributes: {
+    slug: string;
+    name: string;
+    type: AttributeTypeName;
+    multiValue?: boolean;
+    party?: boolean;
+  }[];
   members: string[];
   documentTypes: { slug: string; name: string }[];
   /** What the Check findings need about the deployment; absent, no Check runs. */

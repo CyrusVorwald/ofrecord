@@ -12,6 +12,7 @@ import {
   type InvitationNotice,
   type NoticeCase,
   type NoticeContent,
+  type ParticipantNotice,
   renderNotice,
 } from "./templates.ts";
 
@@ -136,7 +137,36 @@ const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
 const raised = failureSentence("track the deadline for Approval", 3);
 const toRequester = { recipientName: "Riley Requester" };
 
+/** An External Participant's notices (2): Dana Reyes, invited for Ferncliff Housing Alliance by Avery Admin. */
+const participant = (
+  kind: ParticipantNotice["kind"],
+  extra: Partial<ParticipantNotice> = {},
+): ParticipantNotice => ({
+  kind,
+  recipientName: "Dana Reyes",
+  organizationName: "Kettle Basin Community Action Agency",
+  participant: { party: "Ferncliff Housing Alliance", inviter: "Avery Admin", introduce: false },
+  case: { title: "Ferncliff Housing Alliance", processName: "Subaward monitoring", number: 4 },
+  requirement: {
+    name: "Quarter 2 reports",
+    due: "It is due on 29 June 2026.",
+    overdue: false,
+  },
+  link,
+  ...extra,
+});
+
 const notices: Record<string, NoticeContent> = {
+  "participant-first": participant("assigned", {
+    participant: { party: "Ferncliff Housing Alliance", inviter: "Avery Admin", introduce: true },
+  }),
+  "participant-overdue": participant("overdue", {
+    requirement: { name: "Quarter 2 reports", due: "It was due on 29 June 2026.", overdue: true },
+  }),
+  "participant-untitled-no-inviter": participant("resent", {
+    participant: { party: "Ferncliff Housing Alliance", inviter: null, introduce: true },
+    case: { title: null, processName: "Subaward monitoring", number: 4 },
+  }),
   assigned: assignment("assigned"),
   reassigned: assignment("reassigned"),
   returned: assignment("returned", {
@@ -210,6 +240,7 @@ const notices: Record<string, NoticeContent> = {
 };
 /** The eight distinct shapes of the HTML; every kind's text is committed. */
 const htmlShapes = new Set([
+  "participant-first",
   "digest",
   "assigned",
   "returned-without-reason",
@@ -276,6 +307,23 @@ describe("notice templates", () => {
       );
     });
   }
+
+  it("tells a participant only what is asked of them, from their organization's name (2)", () => {
+    const { subject, text } = renderNotice(notices["participant-first"] as NoticeContent);
+    expect(subject).toBe("Kettle Basin Community Action Agency asks for Quarter 2 reports");
+    expect(text).toContain(
+      "Avery Admin at Kettle Basin Community Action Agency added you as a contact for Ferncliff Housing Alliance.",
+    );
+    expect(text).toContain("Replies go to Avery Admin at Kettle Basin Community Action Agency.");
+    expect(renderNotice(notices["participant-overdue"] as NoticeContent).text).not.toContain(
+      "added you as a contact",
+    );
+    const alone = renderNotice(notices["participant-untitled-no-inviter"] as NoticeContent).text;
+    expect(alone).toContain(
+      "Kettle Basin Community Action Agency added you as a contact for Ferncliff Housing Alliance.",
+    );
+    expect(alone).toContain("Do not reply to this email; use the link.");
+  });
 
   it("names the case's process and number in the subject, never its title", () => {
     const typed = { ...onCase, title: "Laptops\r\nBcc: x (Case 12)" };

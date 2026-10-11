@@ -29,11 +29,13 @@ import {
 } from "../checks/views.ts";
 import { commentsAsOf, commentVersionsAsOf } from "../comments/reads.ts";
 import { notFound } from "../errors.ts";
+import { participantParties } from "../members.ts";
 import { grantsInForce } from "../permissions.ts";
 import { citedVersions } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import { recordValueHistory } from "../records/index.ts";
 import { type AttributeDef, valueTexter } from "../records/values.ts";
+import type { ServiceDefaults } from "../registry/definition.ts";
 import { serialize } from "../serialize.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
@@ -51,6 +53,8 @@ interface BuildInput {
   caseId: string;
   projectId: string;
   asOf: Date;
+  /** The deployment's, whose participant links decide whom a Party's Requirement asks (2). */
+  defaults?: ServiceDefaults;
 }
 
 /** Orders by each key in turn: numbers numerically, strings by code unit, null first. */
@@ -485,6 +489,10 @@ async function bundleActors(
     tx,
     sql`SELECT id, display_name, kind FROM actors WHERE id = ANY(${uuidArray([...actorIds])})`,
   );
+  const parties = await participantParties(
+    tx,
+    actorRows.filter((a) => a.kind === "external_participant").map((a) => a.id),
+  );
   const roleRows = await rows<{ actor_id: string; name: string }>(
     tx,
     sql`SELECT g.actor_id, g.role AS name FROM ${grantsInForce(context.asOf)}
@@ -501,9 +509,14 @@ async function bundleActors(
       roles_as_of: [
         ...new Set(roleRows.filter((r) => r.actor_id === a.id).map((r) => r.name)),
       ].sort(byCodeUnit),
+      ...partyOf(parties.get(a.id)),
     }))
     .sort(byActorName);
 }
+
+/** An External Participant's Party as the Actors section names it (2). */
+const partyOf = (party: { recordId: string; name: string | null } | undefined) =>
+  party ? { party: { id: party.recordId, name: party.name ?? "A party" } } : {};
 
 /** The names other than its own that an Actor's Decisions recorded, once each. */
 export const namesRecorded = (
@@ -690,7 +703,10 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   await lockForRead(tx, input);
 
   const asOf = input.asOf;
-  const loaded = await loadCase({ tx, now: asOf }, { ...input, withHistory: true });
+  const loaded = await loadCase(
+    { tx, now: asOf, defaults: input.defaults },
+    { ...input, withHistory: true },
+  );
   const row = loaded.row;
   const lastSequence = loaded.state.lastSequence;
   const { organization, project, process, object } = await loadHeading(

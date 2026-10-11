@@ -60,6 +60,27 @@ export const RecordRow = z
   })
   .meta({ id: "RecordRow" });
 
+/**
+ * An External Participant invited for a Party's Record (2; docs/api-surface.md, Organization): who
+ * invited them and when, and when they were disabled, null while they act by link.
+ */
+export const ParticipantRow = z
+  .object({
+    actor_id: z.string(),
+    display_name: z.string(),
+    email: z.string(),
+    party_record_id: z.string(),
+    invited_by_actor_id: z.string(),
+    invited_at: z.string(),
+    disabled_at: z.string().nullable(),
+  })
+  .meta({ id: "ParticipantRow" });
+
+/** A Record by id, a Party's with the people invited for it (2). */
+const RecordWithPeople = RecordRow.extend({
+  people: z.array(ParticipantRow).optional(),
+}).meta({ id: "RecordWithPeople" });
+
 export const ValueRow = z
   .object({
     id: z.string(),
@@ -252,9 +273,10 @@ export const getRecordsByIds = contract({
   method: "POST",
   path: "/records/by-ids",
   input: z.object({ ids: z.array(rowId).min(1).max(200), as_of: optionalInstant }),
-  output: z.object({ items: z.array(RecordRow) }),
+  output: z.object({ items: z.array(RecordWithPeople) }),
   permissions: ["project.read"],
-  description: "Records by id, with their values; ids the caller cannot see are left out.",
+  description:
+    "Records by id, with their values; ids the caller cannot see are left out. A party's record lists the people invited for it.",
 });
 
 export const getRecordHistory = contract({

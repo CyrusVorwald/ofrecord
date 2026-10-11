@@ -41,6 +41,40 @@ export function noticeLead(
   return leads[kind];
 }
 
+/**
+ * What a notice to an External Participant says (2; docs/api-surface.md, Notices), naming only the
+ * Organization, their Party, and what is asked of them, never a Member or another Requirement: the
+ * subject, "Kettle Basin Community Action Agency asks for Quarter 2 reports", the lead by kind, the
+ * introduction their first notice carries, and where replies go.
+ */
+export const participantNotice = {
+  subject: (organization: string, requirement: string): string =>
+    `${organization} asks for ${requirement}`,
+  lead(
+    kind: AssignmentNoticeKind,
+    input: { organization: string; party: string | null; requirement: string },
+  ): string {
+    const { organization, requirement } = input;
+    const asks = `${organization} asks ${input.party ?? "you"} for ${requirement}.`;
+    const leads: Record<AssignmentNoticeKind, string> = {
+      assigned: asks,
+      reassigned: asks,
+      returned: `${organization} sent ${requirement} back and asks for more.`,
+      overdue: `${requirement} for ${organization} is overdue.`,
+      resent: `Here is a new link for ${requirement}.`,
+    };
+    return leads[kind];
+  },
+  introduction: (inviter: string | null, organization: string, party: string | null): string[] => [
+    `${inviter ? `${inviter} at ${organization}` : organization} added you as a contact${party ? ` for ${party}` : ""}.`,
+    "You never sign in: each email brings a link to what is asked of you.",
+  ],
+  replies: (inviter: string | null, organization: string): string =>
+    inviter
+      ? `Replies go to ${inviter} at ${organization}.`
+      : "Do not reply to this email; use the link.",
+};
+
 /** The kinds of notice the inbox lists, as `inboxReason` words them. */
 export type InboxReasonKind =
   | "assigned"
