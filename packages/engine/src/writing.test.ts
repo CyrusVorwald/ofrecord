@@ -78,6 +78,7 @@ import {
   inboxReason,
   noticeLead,
   participantNotice,
+  participantPage,
   slugLacked,
   yearNotStarted,
 } from "./notices.ts";
@@ -2560,7 +2561,37 @@ describe("how the engine writes", () => {
       addedByOrganization("Kettle Basin Community Action Agency"),
       participantNotice.replies("Avery Admin", "Kettle Basin Community Action Agency"),
       participantNotice.replies(null, "Kettle Basin Community Action Agency"),
+      ...(["submission", "condition", "acknowledgement"] as const).map((asked) =>
+        participantPage.ask({
+          organization: "Kettle Basin Community Action Agency",
+          party: "Ferncliff Housing Alliance",
+          requirement: asked === "condition" ? "Send the signed audit" : "Quarter 2 reports",
+          asked,
+        }),
+      ),
+      participantPage.ready("Kettle Basin Community Action Agency", "Submit"),
+      participantPage.next("Kettle Basin Community Action Agency", false),
+      participantPage.next("Kettle Basin Community Action Agency", true),
+      participantPage.addedYou(
+        "Avery Admin",
+        "Kettle Basin Community Action Agency",
+        "Ferncliff Housing Alliance",
+      ),
+      participantPage.addedYou(null, "Kettle Basin Community Action Agency", null),
+      participantPage.noteHelp("Kettle Basin Community Action Agency"),
     ];
+    expect(sentences).toContain(
+      "Kettle Basin Community Action Agency asks Ferncliff Housing Alliance to meet this condition: Send the signed audit.",
+    );
+    expect(sentences).toContain(
+      "Avery Admin at Kettle Basin Community Action Agency added you for Ferncliff Housing Alliance.",
+    );
+    expect(sentences).toContain("Kettle Basin Community Action Agency has your acknowledgement.");
+    expect(reports(nobody)?.noOneInvited).toEqual({
+      partyRecordId: "marrow",
+      sentence: "No one at Marrow Hill Senior Services is invited.",
+    });
+    expect(reports(asked)?.noOneInvited).toBeUndefined();
     expect(sentences).toContain("You were invited to act for Ferncliff Housing Alliance.");
     expect(sentences).toContain("No one at Marrow Hill Senior Services is invited.");
     expectWritten(sentences, [
@@ -2573,6 +2604,7 @@ describe("how the engine writes", () => {
       "Reviewed",
       "Kettle Basin Community Action Agency",
       "Avery Admin",
+      "Send the signed audit",
     ]);
   });
 

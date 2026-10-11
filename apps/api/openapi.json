@@ -5977,6 +5977,12 @@
               "null"
             ]
           },
+          "disabled_by_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "display_name": {
             "type": "string"
           },
@@ -5989,6 +5995,12 @@
           "invited_by_actor_id": {
             "type": "string"
           },
+          "last_acted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "party_record_id": {
             "type": "string"
           }
@@ -6000,7 +6012,9 @@
           "party_record_id",
           "invited_by_actor_id",
           "invited_at",
-          "disabled_at"
+          "last_acted_at",
+          "disabled_at",
+          "disabled_by_actor_id"
         ],
         "type": "object"
       },
@@ -7354,6 +7368,21 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "noOneInvited": {
+            "properties": {
+              "partyRecordId": {
+                "type": "string"
+              },
+              "sentence": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "partyRecordId",
+              "sentence"
+            ],
+            "type": "object"
           },
           "origin": {
             "enum": [
@@ -18615,7 +18644,7 @@
     },
     "/api/v1/participants/{actor_id}/disable": {
       "post": {
-        "description": "Disables a person invited for a party: their links stop working, and what open cases asked of them waits on no one until someone else is invited. Inviting the address again brings them back.",
+        "description": "Disables a person invited for a party: their links stop working, and no open case asks them again. Inviting the address again brings them back.",
         "operationId": "disable-external-participant",
         "parameters": [
           {
@@ -18768,7 +18797,7 @@
         "tags": [
           "organization"
         ],
-        "x-ofrecord-confirmation": "Disable this person. Their links stop working, and what open cases asked of them waits on no one until someone else is invited.",
+        "x-ofrecord-confirmation": "Disable this person. Their links stop working, and no open case asks them again.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-tier": 2
@@ -33542,7 +33571,7 @@
         "tags": [
           "organization"
         ],
-        "x-ofrecord-confirmation": "Invite {email}.",
+        "x-ofrecord-confirmation": "Each open case that asks for their party asks them by email.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-tier": 2
       }

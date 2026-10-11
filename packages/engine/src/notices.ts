@@ -75,6 +75,38 @@ export const participantNotice = {
       : "Do not reply to this email; use the link.",
 };
 
+/**
+ * What an External Participant's emailed page says (2; docs/api-surface.md, Emailed pages), naming
+ * only the Organization, their Party, and what is asked: the ask as the page's heading, by what is
+ * asked, a submission, a Condition to meet (its text the decider's), or an acknowledgement; the line
+ * above Submit once nothing is missing; what happens after; who added them; and the note's help.
+ */
+export const participantPage = {
+  ask(input: {
+    organization: string;
+    party: string | null;
+    requirement: string;
+    asked: "submission" | "condition" | "acknowledgement";
+  }): string {
+    const { organization, requirement } = input;
+    const whom = input.party ?? "you";
+    if (input.asked === "condition")
+      return `${organization} asks ${whom} to meet this condition: ${stop(requirement)}`;
+    if (input.asked === "acknowledgement")
+      return `${organization} asks ${whom} to acknowledge ${requirement}.`;
+    return participantNotice.lead("assigned", input);
+  },
+  ready: (organization: string, outcome: string): string =>
+    `Everything asked for is here. ${outcome} sends it to ${organization}.`,
+  next: (organization: string, acknowledged: boolean): string =>
+    acknowledged
+      ? `${organization} has your acknowledgement.`
+      : `${organization} looks at it next. If it needs more, you will get a new email.`,
+  addedYou: (inviter: string | null, organization: string, party: string | null): string =>
+    `${inviter ? `${inviter} at ${organization}` : organization} added you${party ? ` for ${party}` : ""}.`,
+  noteHelp: (organization: string): string => `Anything ${organization} should know.`,
+};
+
 /** The kinds of notice the inbox lists, as `inboxReason` words them. */
 export type InboxReasonKind =
   | "assigned"

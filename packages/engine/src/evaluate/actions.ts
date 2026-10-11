@@ -1,4 +1,5 @@
 import type { Action, Authority, Refusal } from "@ofrecord/schemas";
+import type { CommandInput } from "../commands/context.ts";
 import { isSatisfying } from "../definition.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
@@ -18,7 +19,43 @@ export const permissions = {
   waive: "project.waive",
   write: "project.write",
 } as const;
-export type Permission = (typeof permissions)[keyof typeof permissions];
+type Permission = (typeof permissions)[keyof typeof permissions];
+
+/**
+ * The permission each command rests on before anything about it is read, with the verb its refusal
+ * completes "does not have permission to" with. A decision rests on who is asked, a reassignment
+ * on managing assignments or being asked, a claim on being in the pool, and adding a Requirement
+ * on `route` or the Requirement's `plannableBy`, so their handlers check those, a non-person first.
+ */
+const commandPermissions: Partial<
+  Record<CommandInput["command"] | "claim-assignment", readonly [Permission, string]>
+> = {
+  "add-evidence": [permissions.write, "add evidence"],
+  "set-fact": [permissions.write, "change this case"],
+  "remove-requirement": [permissions.route, "remove a requirement"],
+  "waive-requirement": [permissions.waive, "waive a requirement"],
+  "override-veto": [permissions.override, "override a veto"],
+  "reopen-requirement": [permissions.route, "reopen a requirement"],
+  "close-case": [permissions.route, "close this case"],
+  "reopen-case": [permissions.route, "reopen this case"],
+  "migrate-case": [permissions.route, "migrate this case"],
+};
+
+/**
+ * The refusal when the Actor lacks the permission a command rests on, or null: `run` checks it
+ * before the command's own check, and the service before it reads anything a command's body
+ * names, so a caller without it learns nothing more (docs/case-model.md, Execution core).
+ */
+export function commandAuthority(
+  ctx: { actor: Actor; state: CaseState },
+  command: CommandInput["command"] | "claim-assignment",
+): Refusal | null {
+  // An External Participant adds evidence by being asked, which `add-evidence`'s own check holds (2).
+  if (command === "add-evidence" && ctx.actor.kind === "external_participant") return null;
+  const [permission, verb] = commandPermissions[command] ?? [];
+  if (!permission || ctx.actor.permissions.includes(permission)) return null;
+  return refusals.permission(actorName(ctx.state.names.actors, ctx.actor.id), verb as string);
+}
 
 /** Whether the Actor may add this discretionary Requirement: `route`, or a Role its `plannableBy` names. */
 export const mayPlan = (state: CaseState, actor: Actor, requirementId: string): boolean =>
@@ -295,7 +332,7 @@ export function actionsFor(
     if (
       isWorkable(a.status) &&
       a.spec.requires?.documents?.length &&
-      has(permissions.write) &&
+      commandAuthority({ actor, state }, "add-evidence") === null &&
       addEvidenceRefusal(a, actor, state) === null
     ) {
       out.push({ command: "add-evidence", requirementId: id });

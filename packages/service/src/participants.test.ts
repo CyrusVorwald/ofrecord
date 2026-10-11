@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "./session/index.ts";
 import { asOwner, createHarness, fails, type Harness, hasDatabase } from "./testing/harness.ts";
-import { type PartyFixture, partyFixture, REPORTS } from "./testing/participants.ts";
+import { emailFile, type PartyFixture, partyFixture, REPORTS } from "./testing/participants.ts";
 
 /**
  * Inviting and disabling External Participants (2; docs/tenancy-and-authorization.md,
@@ -49,7 +49,9 @@ describe.skipIf(!hasDatabase())("external participants", () => {
       email: "Dana@Ferncliff.example",
       party_record_id: f.ferncliff,
       invited_by_actor_id: h.people.admin.id,
+      last_acted_at: null,
       disabled_at: null,
+      disabled_by_actor_id: null,
     });
     expect(h.ports.email.sent.length).toBe(sentBefore);
     expect(await h.auditDetails("external_participant.invited", dana.actor_id)).toEqual([
@@ -62,6 +64,12 @@ describe.skipIf(!hasDatabase())("external participants", () => {
       "Waiting on Dana Reyes of Ferncliff Housing Alliance.",
     );
     expect(f.mailTo("Dana@Ferncliff.example")).toHaveLength(1);
+    // A list row titled by her Party names her alone; its sentences keep the Party.
+    const listed = await h.run<{
+      items: { id: string; summary: { open_requirements: { id: string; waiting_on: string }[] } }[];
+    }>("list-cases", "reviewer", { project_id: f.projectId });
+    const row = listed.items.find((r) => r.id === c.id)?.summary.open_requirements;
+    expect(row?.find((r) => r.id === REPORTS)?.waiting_on).toBe("waiting on Dana Reyes");
     // Inviting her again changes nothing and audits nothing.
     const again = await f.invite(f.ferncliff, "dana@ferncliff.example", "D. Reyes");
     expect(again).toEqual(dana);
@@ -130,12 +138,20 @@ describe.skipIf(!hasDatabase())("external participants", () => {
     const c = await f.start(f.marrow);
     const { link, secret } = await f.linkTo("owen@marrow.example");
     expect(await openAssignees(c.id)).toEqual([owen.actor_id]);
+    await h.service.emailAddEvidence(link, {
+      file: emailFile("Q2."),
+      documentTypeSlug: "financial-report",
+    });
     const disabled = await h.run<{ disabled_at: string | null }>(
       "disable-external-participant",
       "admin",
       { actor_id: owen.actor_id },
     );
     expect(disabled.disabled_at).not.toBeNull();
+    expect(disabled).toMatchObject({
+      disabled_by_actor_id: h.people.admin.id,
+      last_acted_at: expect.any(String),
+    });
     const [audited] = await h.auditDetails<{ revoked_link_ids: string[] }>(
       "external_participant.disabled",
       owen.actor_id,

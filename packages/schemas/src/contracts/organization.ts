@@ -309,7 +309,7 @@ export const inviteExternalParticipant = contract({
   permissions: ["org.members.manage"],
   // A party is the organization's and names no project.
   archived: "allowed",
-  confirmation: "Invite {email}.",
+  confirmation: "Each open case that asks for their party asks them by email.",
   description:
     "Invites a person at a party by email to act by link on what cases ask of them; it sends nothing until a case asks them. The same address for the same party brings them back. An address invited for another party, or a member's, answers 409.",
 });
@@ -325,11 +325,10 @@ export const disableExternalParticipant = contract({
   output: ParticipantRow,
   permissions: ["org.members.manage"],
   archived: "allowed",
-  confirmation:
-    "Disable this person. Their links stop working, and what open cases asked of them waits on no one until someone else is invited.",
+  confirmation: "Disable this person. Their links stop working, and no open case asks them again.",
   destructive: true,
   description:
-    "Disables a person invited for a party: their links stop working, and what open cases asked of them waits on no one until someone else is invited. Inviting the address again brings them back.",
+    "Disables a person invited for a party: their links stop working, and no open case asks them again. Inviting the address again brings them back.",
 });
 
 export const listRoleGrants = contract({

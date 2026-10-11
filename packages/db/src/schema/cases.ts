@@ -187,6 +187,8 @@ export const caseHistory = pgTable(
        * orders by it, so it is read for every row the list keeps, not only those shown.
        */
       c.index(t.caseId, t.createdAt, t.sequence),
+      /** A participant's latest entry, the People row's "Last acted" (2). */
+      c.index(t.actorId, t.createdAt),
       /** Keys are per Actor and Organization (docs/api-surface.md). */
       uniqueIndex("case_history_idempotency_key_unique")
         .on(t.organizationId, t.actorId, t.idempotencyKey)

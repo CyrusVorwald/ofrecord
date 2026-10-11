@@ -109,7 +109,7 @@ export const operations = {
     path: "/records/{record_id}/participants",
     pathFields: ["record_id"],
     permissions: ["org.members.manage"],
-    confirmation: "Invite {email}.",
+    confirmation: "Each open case that asks for their party asks them by email.",
   },
   "disable-external-participant": {
     method: "POST",
@@ -117,7 +117,7 @@ export const operations = {
     pathFields: ["actor_id"],
     permissions: ["org.members.manage"],
     confirmation:
-      "Disable this person. Their links stop working, and what open cases asked of them waits on no one until someone else is invited.",
+      "Disable this person. Their links stop working, and no open case asks them again.",
   },
   "get-organization-settings": {
     method: "GET",

@@ -8,6 +8,7 @@ import {
   explanationWithDue,
   type HistoryNameFields,
   joinNames,
+  participantLabel,
   refusals,
   waitingOnPhrase,
 } from "@ofrecord/engine";
@@ -33,7 +34,7 @@ import { checksOfType } from "../checks/sources.ts";
 import { decideNotes } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
-import { actorNames } from "../members.ts";
+import { actorNames, participantParties } from "../members.ts";
 import {
   idKey,
   instantKey,
@@ -287,6 +288,19 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
   // The Actors the page's requirements wait on, named in one read for every row.
   const named = [...new Set(found.flatMap((c) => c.open_requirements.flatMap((q) => q.actor_ids)))];
   const actors = await actorNames(ctx.tx, named);
+  const parties = await participantParties(ctx.tx, named);
+  // A participant by their name alone where the row's title already names their Party (2).
+  const namesFor = (title: string | null) => {
+    const shown = [...parties].filter(([, p]) => p.name !== null && p.name === title);
+    return shown.length
+      ? {
+          ...actors,
+          ...Object.fromEntries(
+            shown.map(([id, p]) => [id, participantLabel(p.displayName, null)]),
+          ),
+        }
+      : actors;
+  };
   return found.map(({ process_name, active_stages, open_requirements, overdue, ...row }) => {
     const definition = definitions.get(row.process_version_id);
     const order = new Map(definition?.requirements.map((r, n) => [r.id, n]));
@@ -308,7 +322,7 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
           role: q.roles.length ? joinNames([...q.roles].sort(byCodeUnit), "or") : null,
           poolAsksReader: q.waiting_on_you,
           reader: ctx.actor.id,
-          actors,
+          actors: namesFor(row.title),
         }),
       };
     });

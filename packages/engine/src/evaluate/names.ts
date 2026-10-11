@@ -58,10 +58,19 @@ export const participantLabel = (
  * Attribute names now, while its policy is in force; undefined otherwise.
  */
 export function partyOf(a: RequirementAnalysis, state: CaseState): string | undefined {
+  return partyRecordOf(a, state)?.name;
+}
+
+/** The Record and display name of the Party a Requirement asks the people of, as `partyOf`. */
+export function partyRecordOf(
+  a: RequirementAnalysis,
+  state: CaseState,
+): { recordId: string; name: string } | undefined {
   const policy = a.spec.assignment;
   if (!("partyAttribute" in policy) || a.reassignment?.actorIds) return undefined;
   const id = state.facts[policy.partyAttribute];
-  return typeof id === "string" ? state.names.parties?.[id] : undefined;
+  const name = typeof id === "string" ? state.names.parties?.[id] : undefined;
+  return typeof id === "string" && name ? { recordId: id, name } : undefined;
 }
 
 /** "No one at Ferncliff Housing Alliance is invited." (2) */

@@ -28,6 +28,10 @@ describe("an External Participant", () => {
     // A Member's add rests on project.write as before.
     const byRowan = run(partyCase(), upload("e2", "financial-report", "q2-reports"), rowan, now);
     expect(byRowan.ok && byRowan.entry.authority).toBe("project.write");
+    // Their page offers it from the actions, as the command allows it, and nothing toward the case.
+    expect(
+      evaluate(partyCase(), now, dana, "dana").actions.filter((a) => a.command === "add-evidence"),
+    ).toEqual([{ command: "add-evidence", requirementId: "q2-reports" }]);
   });
 
   it("adds nothing toward a Requirement they are not asked on, nor toward the case", () => {

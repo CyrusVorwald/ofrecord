@@ -1,7 +1,7 @@
 import { participantLabel } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { recordDisplayNames } from "./records/display-name.ts";
-import { rows, type Tx } from "./session/index.ts";
+import { one, rows, type Tx } from "./session/index.ts";
 import { textArray, uuidArray } from "./sql.ts";
 
 /** Whom a notice can reach: a Member in one of the statuses asked for, with an enabled Actor. */
@@ -102,20 +102,28 @@ export async function labelled(
 
 /**
  * The Party each External Participant among `actorIds` is invited for: its Record, its display
- * name now, and whether its Kind is a person.
+ * name now, and whether its Kind is a person; and the participant's own display name.
  */
 export async function participantParties(
   tx: Tx,
   actorIds: readonly string[],
-): Promise<Map<string, { recordId: string; name: string | null; person: boolean }>> {
+): Promise<
+  Map<string, { recordId: string; name: string | null; person: boolean; displayName: string }>
+> {
   if (actorIds.length === 0) return new Map();
-  const found = await rows<{ actor_id: string; party_record_id: string; person: boolean }>(
+  const found = await rows<{
+    actor_id: string;
+    party_record_id: string;
+    person: boolean;
+    display_name: string;
+  }>(
     tx,
-    sql`SELECT ep.actor_id, ep.party_record_id,
+    sql`SELECT ep.actor_id, ep.party_record_id, a.display_name,
                EXISTS (SELECT 1 FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
                         WHERE v.record_id = ep.party_record_id AND a.slug = 'kind' AND a.is_builtin
                           AND v.active_until IS NULL AND v.value->>'option_id' = 'person') AS person
-          FROM external_participants ep WHERE ep.actor_id = ANY(${uuidArray(actorIds)})`,
+          FROM external_participants ep JOIN actors a ON a.id = ep.actor_id
+         WHERE ep.actor_id = ANY(${uuidArray(actorIds)})`,
   );
   const names = await recordDisplayNames(
     tx,
@@ -125,7 +133,22 @@ export async function participantParties(
   return new Map(
     found.map((f) => [
       f.actor_id,
-      { recordId: f.party_record_id, name: names.text(f.party_record_id), person: f.person },
+      {
+        recordId: f.party_record_id,
+        name: names.text(f.party_record_id),
+        person: f.person,
+        displayName: f.display_name,
+      },
     ]),
   );
 }
+
+/** The Member who invited an External Participant, while they are an active Member; null after. */
+export const inviterOf = (tx: Tx, actorId: string) =>
+  one<{ display_name: string; email: string }>(
+    tx,
+    sql`SELECT a.display_name, m.email FROM external_participants ep
+          JOIN members m ON m.actor_id = ep.created_by_actor_id AND m.status = 'active'
+          JOIN actors a ON a.id = m.actor_id AND a.disabled_at IS NULL
+         WHERE ep.actor_id = ${actorId}`,
+  );

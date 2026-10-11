@@ -4,6 +4,7 @@ import { notifyManager, useSuspenseQuery } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { caseOptions } from "@/lib/case";
 import { keys } from "@/lib/keys";
+import { projectList } from "@/lib/tables";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   assignmentRow,
@@ -13,8 +14,11 @@ import {
   evidence,
   mockApi,
   PROJECT_ID,
+  page,
   people,
   previews,
+  purchasing,
+  recordId,
   requirementOf,
   storyCase,
 } from "@/testing/stories";
@@ -468,5 +472,34 @@ export const InMyWork: Story = {
     await expect(canvas.getByRole("heading", { level: 2, name: "Budget review" })).toBeVisible();
     await expect(canvas.queryByRole("link", { name: "Close" })).toBeNull();
     await expect(canvas.queryByRole("button", { name: /actions/i })).toBeNull();
+  },
+};
+
+/**
+ * While it asks a party with no one invited, the engine's sentence that says so links to the
+ * party's people with the invite form open (2); the rest of the explanation reads as it is.
+ */
+export const NoOneInvited: Story = {
+  name: "No one invited",
+  parameters: {
+    queries: [...caseQueries(), [projectList.queryKey, page([purchasing()])]],
+  },
+  args: {
+    requirement: requirementOf(detail, "budget", {
+      explanation: "Sentinel no one at Ferncliff is invited. Sentinel due soon.",
+      noOneInvited: {
+        partyRecordId: recordId(7),
+        sentence: "Sentinel no one at Ferncliff is invited.",
+      },
+    }),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("link", { name: "Sentinel no one at Ferncliff is invited." }),
+    ).toHaveAttribute(
+      "href",
+      `/projects/purchasing/objects/party/records/${recordId(7)}?invite=true#people`,
+    );
+    await expect(canvas.getByText(/Sentinel due soon\./)).toBeVisible();
   },
 };

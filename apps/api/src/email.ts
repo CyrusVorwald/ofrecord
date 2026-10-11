@@ -22,6 +22,8 @@ import {
   decidedPage,
   type GivenReason,
   landingPage,
+  participantDonePage,
+  participantPage,
   rejectionPage,
   signInPage,
   type Typed,
@@ -164,6 +166,9 @@ function refusedDecision(
   };
 }
 
+/** Whether the link is an External Participant's, whose pages are their own (2). */
+const participating = ({ link }: Opened) => link.actor.kind === "external_participant";
+
 const signedInName = ({ link, signedIn }: Opened) =>
   signedIn && signedIn.actor.id !== link.actor.id ? signedIn.actor.displayName : undefined;
 
@@ -213,10 +218,6 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   const opened = async (c: Context): Promise<Opened | { page: Response }> => {
     const secret = c.req.param("link") ?? "";
     const resolved = await service.resolveMagicLink(secret);
-    // An External Participant's page is EP2's; until then their open link is not found (2).
-    if (resolved.ok && resolved.link.actor.kind === "external_participant") {
-      return { page: await rejectionPage(c, secret, "unknown") };
-    }
     if (resolved.ok) return { secret, link: resolved.link, signedIn: await callerFrom(c, deps) };
     if (resolved.organizationId) {
       await service.recordLinkRejection({ ...resolved, organizationId: resolved.organizationId });
@@ -226,16 +227,21 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     return { page: await rejectionPage(c, secret, resolved.reason, used, shown) };
   };
 
-  /** The emailed page again, with what the post left to show (docs/product-principles.md, 5: one screen). */
+  /**
+   * The emailed page again, with what the post left to show (docs/product-principles.md, 5: one
+   * screen); an External Participant's is their own, which names no one signed in here (2).
+   */
   const again = async (c: Context, status: PageStatus, o: Opened, typed: Typed) =>
-    landingPage(
-      c,
-      status,
-      o.secret,
-      await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id),
-      typed,
-      signedInName(o),
-    );
+    participating(o)
+      ? participantPage(c, status, o.secret, await service.participantView(o.link), typed)
+      : landingPage(
+          c,
+          status,
+          o.secret,
+          await service.emailLanding(o.link, o.secret, o.signedIn?.actor.id),
+          typed,
+          signedInName(o),
+        );
 
   /**
    * The page for a post the link itself refused: another post used it first, it needs the
@@ -284,6 +290,9 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   email.get("/:link", async (c) => {
     const o = await opened(c);
     if ("page" in o) return o.page;
+    const done = c.req.query("done");
+    const typed: Typed = done === "comment" || done === "file" ? { done } : {};
+    if (participating(o)) return again(c, 200, o, typed);
     const { secret, link, signedIn } = o;
     const view = await service.emailLanding(link, secret, signedIn?.actor.id);
     if (view.signIn.required && !view.signIn.satisfied) {
@@ -294,8 +303,6 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         actorId: link.actor.id,
       });
     }
-    const done = c.req.query("done");
-    const typed: Typed = done === "comment" || done === "file" ? { done } : {};
     return landingPage(c, 200, secret, view, typed, signedInName(o));
   });
 
@@ -313,6 +320,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       );
     }
     const overrides = reasonsSent(fields);
+    // What the participant's page showed, for the page after: the link is used once this records.
+    const viewed = participating(o) ? await service.participantView(link) : undefined;
     try {
       await service.execute(
         "decide",
@@ -326,6 +335,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     }
     // The decision is recorded: a page that cannot be shown must not say it was not.
     try {
+      if (viewed) return participantDonePage(c, viewed);
       const shown = await service.emailUsedLink({
         organizationId: link.organization.id,
         actorId: link.actor.id,
