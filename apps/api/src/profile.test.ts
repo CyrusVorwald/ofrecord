@@ -65,7 +65,8 @@ describe("profile loader", () => {
       uei: "DEMO0000FH01",
       since: "2025-01-01",
     });
-    expect(filings?.map((f) => f.reportId)).toEqual(["2025-12-DEMO-0000417"]);
+    // The dev file names the sample's UEIs with no filings; the demo renders its own.
+    expect(filings).toEqual([]);
   });
 
   it("prefers environment secrets and settings over the dev defaults", async () => {

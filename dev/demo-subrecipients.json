@@ -165,13 +165,24 @@
       "name": "Marrow Hill Senior Services",
       "uei": "DEMO0000MH01",
       "dates": {
-        "federal_award_date": { "month": -4 },
-        "period_of_performance_start": { "month": -3 },
+        "federal_award_date": { "latest": "06-30", "monthsBefore": 12, "days": 336 },
+        "period_of_performance_start": { "latest": "06-30", "monthsBefore": 12, "days": 336 },
         "period_of_performance_end": { "monthEnd": 8 },
         "budget_period_start": { "month": -3 },
         "budget_period_end": { "monthEnd": 8 },
-        "fiscal_year_end": { "monthEnd": -2 }
+        "fiscal_year_end": { "latest": "06-30", "monthsBefore": 12 },
+        "fac_accepted": { "latest": "06-30", "monthsBefore": 12, "days": 345 }
       },
+      "filings": [
+        {
+          "reportId": "{{audit_year}}-06-DEMO-0000288",
+          "fiscalYearEnd": "{{fiscal_year_end}}",
+          "acceptedOn": "{{fac_accepted}}",
+          "entityType": "non-profit",
+          "federalExpenditures": 1600000,
+          "listingsWithFindings": []
+        }
+      ],
       "cases": [
         {
           "process": "subaward-monitoring",
@@ -245,7 +256,7 @@
         {
           "process": "single-audit-follow-up",
           "at": { "month": -1, "days": 3 },
-          "values": { "federal_expenditures": { "amount": "1600000.00", "currency": "USD" } },
+          "values": {},
           "steps": []
         }
       ]
@@ -254,15 +265,25 @@
       "name": "Ferncliff Housing Alliance",
       "uei": "DEMO0000FH01",
       "dates": {
-        "federal_award_date": { "month": -8 },
-        "period_of_performance_start": { "month": -7 },
+        "federal_award_date": { "latest": "12-31", "monthsBefore": 21, "days": 1 },
+        "period_of_performance_start": { "latest": "12-31", "monthsBefore": 21, "days": 1 },
         "period_of_performance_end": { "monthEnd": 4 },
         "budget_period_start": { "month": -7 },
         "budget_period_end": { "monthEnd": 4 },
-        "fiscal_year_end": { "monthEnd": -9 },
-        "audit_accepted": { "days": -152 },
+        "fiscal_year_end": { "latest": "12-31", "monthsBefore": 9 },
+        "fac_accepted": { "latest": "12-31", "monthsBefore": 9, "days": 131 },
         "corrective_action_due": { "monthEnd": 2 }
       },
+      "filings": [
+        {
+          "reportId": "{{audit_year}}-12-DEMO-0000417",
+          "fiscalYearEnd": "{{fiscal_year_end}}",
+          "acceptedOn": "{{fac_accepted}}",
+          "entityType": "non-profit",
+          "federalExpenditures": 2900000,
+          "listingsWithFindings": ["93.568"]
+        }
+      ],
       "cases": [
         {
           "process": "subaward-monitoring",
@@ -453,7 +474,10 @@
             {
               "at": { "days": -152 },
               "as": "reviewer",
-              "set": { "audit_accepted": "{{audit_accepted}}" }
+              "set": {
+                "audit_accepted": "{{fac_accepted}}",
+                "fac_report_id": "{{audit_year}}-12-DEMO-0000417"
+              }
             },
             {
               "at": { "days": -152 },
@@ -466,7 +490,8 @@
               "as": "reviewer",
               "set": {
                 "findings_on_subaward": { "option_id": "yes" },
-                "repeat_finding": { "option_id": "yes" }
+                "repeat_finding": { "option_id": "yes" },
+                "fac_findings": { "option_id": "yes" }
               }
             },
             {

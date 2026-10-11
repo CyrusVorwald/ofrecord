@@ -16,16 +16,16 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3391,
-      "reason": "T4: the subrecipient demo seed, four subrecipients at the plan's states as the four users, and the seeds holding their notices until one last drain, 3391 lines (+234)"
+      "lines": 3420,
+      "reason": "P3: the demo's filings, the seed rendering the FAC's answers from fiscal year ends anchored to the first of a month, turning the watch on with starts_cases, and the demo writing .data/audit-filings.json from one now before the profile loads, 3420 lines (+29)"
     },
     "@ofrecord/db": {
       "lines": 2692,
       "reason": "P2: project_audit_watches, its grants, policies under project.manage, and owner scope, 2692 lines (+29)"
     },
     "@ofrecord/engine": {
-      "lines": 6744,
-      "reason": "P2: a change on channel fac reads from the FAC, 6744 lines (+1)"
+      "lines": 6758,
+      "reason": "P3: the sentences for a year the watch did not start, for want of a subaward or with start-case's refusal as its cause, for an Object that lacks a fixed slug, and the refusal of starts_cases past a require intake check, 6758 lines (+14)"
     },
     "@ofrecord/ports": {
       "lines": 467,
@@ -36,8 +36,8 @@
       "reason": "P2: update-project-audit-watch and ProjectDetail with the watch inline, its three refusal codes, and the fac channel, 6201 lines (+35)"
     },
     "@ofrecord/service": {
-      "lines": 21220,
-      "reason": "P2: the single audit watch, its operation and get-project's field, the daily sweep that tells a missing slug or an id that is not a UEI once, and the party job that sets the FAC's Facts on channel fac through update-record, never over a person's value or clear, the worker's channel, 21220 lines (+283)"
+      "lines": 21326,
+      "reason": "P3: the yearly start, the party job's first transaction starting a subrecipient's year just ended as the System on its own channel when its fiscal year ends, under a lock with an existence check, its listings from the overlapping Subawards of the Project's Subaward Object, a refusal or no Subaward told once with its cause while the job goes on to the FAC's Facts, the Subaward's fixed slugs in the setting's and the sweep's check, and the sweep watching a Party any open case names, 21326 lines (+106)"
     },
     "@ofrecord/ui": {
       "lines": 3652,

@@ -21,12 +21,20 @@ import {
  * from the run's now, so each case's state holds whenever the demo runs; a document's `{{name}}`
  * is that day, the subrecipient's name or UEI, `audit_year` and `prior_audit_year` from its fiscal
  * year end, or `dated`, the day it was uploaded. A second run finds the Project's cases and stops.
+ * The Project watches single audits and starts each subrecipient's next audit year; the watch's
+ * first sweep is due when the seed ends, and reads the FAC's answers `renderAuditFilings` writes.
  */
 
-/** A day counted from now: the first or last of a month from now's, or now, then moved by days. */
+/**
+ * A day counted from now: the first or last of a month from now's, or now; or the latest day of the
+ * year at `latest` ("06-30") on or before the first of the month `monthsBefore` months before now's,
+ * so a fiscal year end moves once a year, on the first of a month, not each month; then moved by days.
+ */
 interface When {
   month?: number;
   monthEnd?: number;
+  latest?: string;
+  monthsBefore?: number;
   days?: number;
 }
 
@@ -42,6 +50,8 @@ interface Subrecipient {
   uei: string;
   /** The days its facts and documents name. */
   dates: Record<string, When>;
+  /** What the FAC answers for its UEI, in the audit filings port's shape, with `{{name}}` days. */
+  filings?: Record<string, unknown>[];
   cases: { process: string; at: When; values: Record<string, unknown>; steps: Step[] }[];
 }
 
@@ -56,6 +66,13 @@ const seed = JSON.parse(readFileSync(resolve(dev, "demo-subrecipients.json"), "u
   subrecipients: Subrecipient[];
 };
 
+/** The latest `MM-DD` on or before the bound. */
+function latestOn(bound: number, monthDay: string): number {
+  const [month, day] = monthDay.split("-").map(Number) as [number, number];
+  const year = new Date(bound).getUTCFullYear();
+  return Date.UTC(Date.UTC(year, month - 1, day) <= bound ? year : year - 1, month - 1, day);
+}
+
 function dayOf(now: Date, w: When): Date {
   const [year, month] = [now.getUTCFullYear(), now.getUTCMonth()];
   const base =
@@ -63,7 +80,9 @@ function dayOf(now: Date, w: When): Date {
       ? Date.UTC(year, month + w.month, 1)
       : w.monthEnd !== undefined
         ? Date.UTC(year, month + w.monthEnd + 1, 0)
-        : Date.UTC(year, month, now.getUTCDate());
+        : w.latest !== undefined
+          ? latestOn(Date.UTC(year, month - (w.monthsBefore ?? 0), 1), w.latest)
+          : Date.UTC(year, month, now.getUTCDate());
   return new Date(base + (w.days ?? 0) * DAY);
 }
 
@@ -93,8 +112,21 @@ function tokensOf(s: Subrecipient, now: Date): Tokens {
   };
 }
 
-const valuesOf = (values: Record<string, unknown>, t: Tokens) =>
-  JSON.parse(fill(JSON.stringify(values), t, iso)) as Record<string, unknown>;
+const valuesOf = <T = Record<string, unknown>>(values: T, t: Tokens) =>
+  JSON.parse(fill(JSON.stringify(values), t, iso)) as T;
+
+/**
+ * The `file` adapter's audit filings for the demo, each subrecipient's from its own fiscal year
+ * end: what the FAC answers for the four UEIs as of `now`, changing on 1 July and 1 October only.
+ */
+export const renderAuditFilings = (now: Date) =>
+  `${JSON.stringify(
+    Object.fromEntries(
+      seed.subrecipients.map((s) => [s.uei, valuesOf(s.filings ?? [], tokensOf(s, now))]),
+    ),
+    null,
+    2,
+  )}\n`;
 
 interface Seeding extends InProject {
   now: Date;
@@ -210,10 +242,11 @@ async function parties(d: InProject) {
 
 /**
  * Seeds the subrecipients unless the Project has cases, on a clock a day before the earliest case,
- * so the Project and the Parties come before the cases that use them; answers how many it added.
+ * so the Project and the Parties come before the cases that use them, then the Program officer
+ * turns the single audit watch on, starting cases, the day before `now`, so its first sweep is due
+ * by `now`; answers how many cases it added.
  */
-export async function seedSubrecipients(demo: Demo) {
-  const now = new Date();
+export async function seedSubrecipients(demo: Demo, now: Date) {
   const found = (await items(demo, "list-projects", {})).find((p) => p.slug === seed.project.slug);
   if (found && (await items(demo, "list-cases", { project_id: found.id })).length > 0) return 0;
   const starts = seed.subrecipients.flatMap((s) => s.cases.map((c) => dayOf(now, c.at).getTime()));
@@ -228,5 +261,10 @@ export async function seedSubrecipients(demo: Demo) {
       made += 1;
     }
   }
+  d.clock.set(new Date(now.getTime() - 25 * HOUR));
+  await run(d, "admin", "update-project-audit-watch", {
+    project_id: d.projectId,
+    audit_watch: { process_id: d.processes["single-audit-follow-up"], starts_cases: true },
+  });
   return made;
 }

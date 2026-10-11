@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { createDb } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
 import {
@@ -16,7 +16,8 @@ import {
   run,
   uploadDocument,
 } from "./demo-common.ts";
-import { seedSubrecipients } from "./demo-subrecipients.ts";
+import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
+import { repoRoot } from "./env.ts";
 import { loadProfile, serviceFor } from "./profile.ts";
 import { seedDevelopment } from "./seed.ts";
 
@@ -26,7 +27,9 @@ import { seedDevelopment } from "./seed.ts";
  * point of the process, written through the service as the people themselves. Each case runs on a
  * clock set back to when it started, so ages differ and a Budget review left open past its 72 hours
  * is overdue. A second run finds the first vendor's case and stops. Then the subrecipients
- * (demo-subrecipients.ts).
+ * (demo-subrecipients.ts), with the FAC's answers for them written first to
+ * `.data/audit-filings.json`, which the demo reads, and a server started for it reads when
+ * `OFRECORD_AUDIT_FILINGS_FILE` names it.
  */
 
 interface Purchases extends InProject {
@@ -298,7 +301,13 @@ async function seedPurchases(demo: Demo) {
 }
 
 if (import.meta.main) {
-  const profile = await loadProfile();
+  const filings = resolve(repoRoot, ".data/audit-filings.json");
+  mkdirSync(dirname(filings), { recursive: true });
+  const now = new Date();
+  writeFileSync(filings, renderAuditFilings(now));
+  const profile = await loadProfile({
+    env: { ...process.env, OFRECORD_AUDIT_FILINGS_FILE: filings },
+  });
   if (profile.name !== "dev") throw new Error("The demo data is for the dev profile only.");
   const slug = profile.defaultOrganizationSlug;
   if (!slug) throw new Error("The demo needs OFRECORD_ORGANIZATION, the slug to seed.");
@@ -310,9 +319,10 @@ if (import.meta.main) {
     const people = await activate(service, slug);
     const worker = service.worker({ id: "demo", concurrency: 8, hold: ["send-notification"] });
     const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };
-    const made = [await seedPurchases(demo), await seedSubrecipients(demo)];
-    // Back to the real time: the deadlines that passed while the cases waited now fire, and the
-    // notices held go out, those of Assignments closed since dropped.
+    const made = [await seedPurchases(demo), await seedSubrecipients(demo, now)];
+    // Back to the real time: the deadlines that passed while the cases waited now fire, the single
+    // audit watch's first sweep runs, and the notices held go out, those of Assignments closed
+    // since dropped.
     clock.set(null);
     await drain({ worker: service.worker({ id: "demo-notices", concurrency: 8 }) });
     console.log(

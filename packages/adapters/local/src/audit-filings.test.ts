@@ -6,7 +6,7 @@ import { auditFilingsContract } from "@ofrecord/ports/testing";
 import { afterAll, describe, expect, it } from "vitest";
 import { fileAuditFilings } from "./audit-filings.ts";
 
-const devFile = join(import.meta.dirname, "../../../../dev/audit-filings.json");
+const fixture = join(import.meta.dirname, "fixtures/audit-filings.json");
 const dir = await mkdtemp(join(tmpdir(), "ofrecord-audit-filings-"));
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
@@ -17,7 +17,7 @@ async function file(name: string, text: string) {
   return path;
 }
 
-/** Ferncliff Housing Alliance, as dev/audit-filings.json holds it. */
+/** Ferncliff Housing Alliance, as the fixture holds it. */
 const ferncliff = [
   {
     reportId: "2025-12-DEMO-0000417",
@@ -38,7 +38,7 @@ const ferncliff = [
 ];
 
 auditFilingsContract("file", async () => ({
-  port: fileAuditFilings({ path: devFile }),
+  port: fileAuditFilings({ path: fixture }),
   broken: fileAuditFilings({ path: await file("broken.json", "{ not json") }),
   known: { uei: "DEMO0000FH01", filings: ferncliff },
   unknown: "DEMO0000ZZ99",

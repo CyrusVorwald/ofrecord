@@ -1,6 +1,6 @@
 # ADR 0011: Public registries are read by polled ports and written as the System's own changes
 
-**Status:** Accepted.
+**Status:** Accepted. Amended by ADR 0015 on the start's channel.
 
 ## Context
 

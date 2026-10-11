@@ -1,15 +1,19 @@
 import { canonical } from "@ofrecord/engine";
 import { type AuditFiling, isUei, PortError } from "@ofrecord/ports";
-import type { HistoryEntryPublic, ProcessDefinition } from "@ofrecord/schemas";
+import type { CaseDetail, HistoryEntryPublic, ProcessDefinition } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildBundle } from "../audit-package/bundle.ts";
+import { readCaseHeading } from "../cases/summary.ts";
 import { rows } from "../session/index.ts";
+import { lockTx } from "../sql.ts";
 import { asOwner, createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import { auditWatchParty } from "./audit-watch.ts";
 
 /**
- * The single audit watch (docs/public-records-plan.md, P2; acceptance rows R2, R3, R4, R7): the
- * setting, the daily sweep, and the Facts the System sets from the FAC on channel `fac`.
+ * The single audit watch (docs/public-records-plan.md, P2 and P3; acceptance rows R2 to R7): the
+ * setting, the daily sweep, the Facts the System sets from the FAC on channel `fac`, and the
+ * subrecipient's next Audit year the System starts when its fiscal year ends.
  */
 type Values = Record<string, unknown>;
 const choice = (option_id: string) => ({ option_id });
@@ -342,6 +346,10 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
       project_id: other.id,
       template: "single-audit-follow-up",
     });
+    await h.run("enable-template", "admin", {
+      project_id: other.id,
+      template: "subaward-monitoring",
+    });
     const process = await h.run<{
       current_version: { id: string; definition: ProcessDefinition };
     }>("get-process", "admin", { project_id: other.id, process_id: enabled.process.id });
@@ -498,5 +506,314 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     expect(await pendingSweeps()).toBe(1);
     await nextSweep();
     expect(await pendingSweeps()).toBe(0);
+  });
+  describe("the yearly start", () => {
+    let yearsAt: string;
+    let yearProcess: string;
+    let subawardObject: string;
+    const hand = async (partyId: string, fiscal_year_end: string, entity = "nonprofit") =>
+      (
+        await h.run<{ case: { id: string; record_id: string } }>("start-case", "admin", {
+          project_id: yearsAt,
+          process_id: yearProcess,
+          intake_values: {
+            party: { record_id: partyId },
+            entity_type: choice(entity),
+            fiscal_year_end,
+            assistance_listings: "93.568",
+          },
+        })
+      ).case;
+    /** A Subaward of the subrecipient over its period of performance, naming its listings. */
+    const subaward = (partyId: string, from: string, to: string, listings: string) =>
+      h.run("create-record", "admin", {
+        object_id: subawardObject,
+        values: {
+          party: { record_id: partyId },
+          federal_award_date: from,
+          period_of_performance_start: from,
+          period_of_performance_end: to,
+          budget_period_start: from,
+          budget_period_end: to,
+          amount_obligated: { amount: "100000.00", currency: "USD" },
+          total_obligated: { amount: "100000.00", currency: "USD" },
+          total_committed: { amount: "100000.00", currency: "USD" },
+          assistance_listings: listings,
+          latest_audit: choice("clean"),
+          repeat_finding: choice("no"),
+          fraud_indicators: choice("no"),
+          open_corrective_action: choice("no"),
+          prior_experience: choice("same"),
+          new_personnel_or_systems: choice("no"),
+          federal_monitoring: choice("none known"),
+        },
+      });
+    /** A subrecipient with an Audit year a person started, the 30 June 2026 one by default. */
+    const subrecipient = async (name: string, uei: string, years = ["2026-06-30"]) => {
+      const id = await party(name, uei);
+      for (const fy of years) await hand(id, fy);
+      return id;
+    };
+    const yearsOf = async (partyId: string) =>
+      (
+        await h.run<{ items: { id: string; number: number }[] }>("list-cases", "admin", {
+          project_id: yearsAt,
+          party_record_id: partyId,
+        })
+      ).items;
+    const startsWatch = (starts_cases: boolean) =>
+      watch({ process_id: yearProcess, starts_cases }, yearsAt);
+    /** The advisory locks this database's sessions wait on. */
+    const waiting = async () =>
+      (await count(
+        sql`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+              AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
+      )) ?? 0;
+    /**
+     * Runs `jobs` party jobs of the subrecipient, days apart and all due now, as when a sweep runs
+     * late, while this test holds its year ending 30 June 2027: each reads the years first, and
+     * once all wait on the year, `meanwhile` runs and the year is let go.
+     */
+    const whileHeld = async (
+      id: string,
+      uei: string,
+      jobs: number,
+      meanwhile: () => Promise<unknown> = async () => {},
+    ) => {
+      const payload = { project_id: yearsAt, party_id: id, uei };
+      await h.sql("admin", async (tx) => {
+        const runAt = h.clock.now();
+        for (let day = 0; day < jobs; day++) {
+          const now = new Date(runAt.getTime() + day * 86_400_000);
+          const scope = {
+            organizationId: h.organization.organizationId,
+            actorId: h.people.admin.id,
+            now,
+          };
+          await auditWatchParty.enqueue(tx, scope, payload, { runAt });
+        }
+      });
+      const held = await h.sql("admin", async (tx) => {
+        await lockTx(tx, "audit-year", `${yearsAt}:${id}:2027-06-30`);
+        const run = h.worker.runOnce();
+        for (let i = 0; i < 200 && (await waiting()) < jobs; i++)
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        const waited = await waiting();
+        await meanwhile();
+        return { run, waited };
+      });
+      expect(held.waited).toBe(jobs);
+      await held.run;
+    };
+
+    beforeAll(async () => {
+      // A year ending 30 June 2026 is followed by one ending 30 June 2027, which has passed by the
+      // first sweep after this, at the Organization's minute after 06:00 UTC on 1 July 2027.
+      h.clock.set(new Date("2027-06-30T12:00:00Z"));
+      yearsAt = (await h.run<{ id: string }>("create-project", "admin", { name: "Yearly starts" }))
+        .id;
+      yearProcess = (
+        await h.run<{ process: { id: string } }>("enable-template", "admin", {
+          project_id: yearsAt,
+          template: "single-audit-follow-up",
+        })
+      ).process.id;
+      await h.grantRole("reviewer", "Grants manager", yearsAt);
+      await fails(
+        startsWatch(true),
+        "attribute-missing",
+        "Subaward needs an attribute with the slug party.",
+      );
+      await h.run("enable-template", "admin", {
+        project_id: yearsAt,
+        template: "subaward-monitoring",
+      });
+      const objects = await h.run<{ items: { id: string; slug: string }[] }>(
+        "list-objects",
+        "admin",
+        { project_id: yearsAt },
+      );
+      subawardObject = objects.items.find((o) => o.slug === "subaward")?.id as string;
+      await startsWatch(true);
+    });
+
+    it("a fiscal year that ended starts one case, with its clock and no filing, and the next run starts none", async () => {
+      const id = await party("Wren Hollow Clinic", "DEMO0000WH01");
+      await hand(id, "2026-06-30", "government");
+      await subaward(id, "2026-01-01", "2026-12-31", "Low-Income Home Energy Assistance, 93.568");
+      await subaward(
+        id,
+        "2027-03-01",
+        "2028-02-29",
+        "Community Services Block Grant, 93.569; 93.568",
+      );
+      await subaward(id, "2025-07-01", "2026-06-30", "Child and Adult Care Food Program, 10.558");
+      await nextSweep();
+      const [started, ...rest] = (await yearsOf(id)).sort((x, y) => y.number - x.number);
+      expect(rest).toHaveLength(1);
+      const c = await h.run<CaseDetail>("get-case", "admin", {
+        project_id: yearsAt,
+        case_id: started?.id,
+      });
+      const system = h.organization.systemActorId;
+      expect(
+        (await values(c.case.record_id)).map((v) => [
+          v.slug,
+          v.value,
+          v.channel,
+          v.created_by_actor_id,
+        ]),
+      ).toEqual([
+        ["assistance_listings", "93.568, 93.569", "system", system],
+        ["entity_type", choice("government"), "system", system],
+        ["fiscal_year_end", "2027-06-30", "system", system],
+        ["party", expect.anything(), "system", system],
+      ]);
+      const history = await h.run<{ items: HistoryEntryPublic[] }>("get-case-history", "admin", {
+        project_id: yearsAt,
+        case_id: c.case.id,
+      });
+      expect(history.items[0]?.sentence).toBe("System started the case.");
+      const heading = await h.sql("admin", (tx) => readCaseHeading(tx, c.case.id));
+      expect(heading.started).toBe("Started by System on 1 July 2027.");
+      // No filing and no Federal expenditures: a single audit is expected and its clock runs (R5).
+      expect(c.evaluation.requirements.find((r) => r.id === "audit-obtained")).toMatchObject({
+        status: "open",
+        dueOn: "2028-03-31",
+      });
+      await nextSweep();
+      expect(await yearsOf(id)).toHaveLength(2);
+    });
+
+    it("a year a person started by hand while the job waited is not started again", async () => {
+      const id = await subrecipient("Ostrey Mutual Aid", "DEMO0000OM01");
+      await subaward(id, "2026-01-01", "2027-12-31", "93.568");
+      await whileHeld(id, "DEMO0000OM01", 1, () => hand(id, "2027-06-30"));
+      expect(await yearsOf(id)).toHaveLength(2);
+    });
+
+    it("a latest year three years old starts the most recent ended year only", async () => {
+      const id = await subrecipient("Quarry Lane Housing", "DEMO0000QL01", ["2024-06-30"]);
+      await subaward(id, "2026-07-01", "2027-12-31", "93.568");
+      await nextSweep();
+      await nextSweep();
+      const years = await h.sql("admin", (tx) =>
+        rows<{ fy: string; channel: string }>(
+          tx,
+          sql`SELECT v.value #>> '{}' AS fy, v.channel FROM cases c
+                JOIN attribute_values v ON v.record_id = c.record_id AND v.active_until IS NULL
+                JOIN attributes a ON a.id = v.attribute_id AND a.slug = 'fiscal_year_end'
+                JOIN attribute_values pv ON pv.record_id = c.record_id AND pv.reference_record_id = ${id}
+               ORDER BY 1`,
+        ),
+      );
+      expect(years).toEqual([
+        { fy: "2024-06-30", channel: "api" },
+        { fy: "2027-06-30", channel: "system" },
+      ]);
+    });
+
+    it("starts_cases off starts nothing", async () => {
+      const id = await subrecipient("Pellam Ridge Housing", "DEMO0000PR01");
+      await subaward(id, "2026-01-01", "2027-12-31", "93.568");
+      await startsWatch(false);
+      try {
+        await nextSweep();
+      } finally {
+        await startsWatch(true);
+      }
+      expect(await yearsOf(id)).toHaveLength(1);
+    });
+
+    it("an older year with no record starts nothing", async () => {
+      const id = await subrecipient("Tamsin Fields Pantry", "DEMO0000TF01", [
+        "2025-06-30",
+        "2027-06-30",
+      ]);
+      await subaward(id, "2025-01-01", "2027-12-31", "93.568");
+      await nextSweep();
+      expect(await yearsOf(id)).toHaveLength(2);
+    });
+
+    it("a party with no overlapping subaward starts nothing and is raised once", async () => {
+      const id = await subrecipient("Ferncliff Housing Alliance", "DEMO0000FH02");
+      await subaward(id, "2027-07-01", "2028-06-30", "93.568");
+      await nextSweep();
+      await nextSweep();
+      expect(await yearsOf(id)).toHaveLength(1);
+      const said =
+        "No subaward of Ferncliff Housing Alliance in this project covers the year ending 30 June 2027, so its audit year was not started.";
+      const told = await h.sql("admin", (tx) =>
+        rows<{ actor_id: string }>(
+          tx,
+          sql`SELECT actor_id FROM notifications WHERE detail->>'said' = ${said}`,
+        ),
+      );
+      expect(told).toEqual([{ actor_id: h.people.admin.id }]);
+      expect((await h.mailTo("admin")).map((m) => m.text.split("\n")[0])).toContain(said);
+    });
+
+    it("the start works on none", async () => {
+      const id = await subrecipient("Vossen Creek Shelter", "DEMO0000VC01");
+      await subaward(id, "2026-01-01", "2027-12-31", "93.568");
+      const port = h.deps.ports.auditFilings;
+      delete h.deps.ports.auditFilings;
+      try {
+        await nextSweep();
+      } finally {
+        if (port) h.deps.ports.auditFilings = port;
+      }
+      expect(await yearsOf(id)).toHaveLength(2);
+    });
+
+    it("a year is started once when two sweeps overlap", async () => {
+      const id = await subrecipient("Yarrow Bend Youth Center", "DEMO0000YB01");
+      await subaward(id, "2026-01-01", "2027-12-31", "93.568");
+      await whileHeld(id, "DEMO0000YB01", 2);
+      expect(await yearsOf(id)).toHaveLength(2);
+    });
+
+    it("a start refused for a require check added after the watch is told once, and the FAC still read", async () => {
+      const id = await subrecipient("Ferncliff Housing Alliance", "DEMO0000FH03");
+      await subaward(id, "2026-01-01", "2027-12-31", "93.568");
+      answers.DEMO0000FH03 = [filing("2026-06-30")];
+      const process = await h.run<{
+        current_version: { id: string; definition: ProcessDefinition };
+      }>("get-process", "admin", { project_id: yearsAt, process_id: yearProcess });
+      const { definition } = process.current_version;
+      const check = {
+        id: "year-named",
+        name: "Year named",
+        question: "Does the answer name a fiscal year?",
+        answer: { type: "yes_no" },
+        reads: [{ field: "fiscal_year_end" }],
+        setting: "require",
+      };
+      await h.run("save-process-version", "admin", {
+        project_id: yearsAt,
+        process_id: yearProcess,
+        base_version_id: process.current_version.id,
+        definition: { ...definition, forms: [{ form: definition.intake, checks: [check] }] },
+      });
+      await nextSweep();
+      await nextSweep();
+      const [year, ...more] = await yearsOf(id);
+      expect(more).toEqual([]);
+      const c = await h.run<CaseDetail>("get-case", "admin", {
+        project_id: yearsAt,
+        case_id: year?.id,
+      });
+      expect(await heldValue(c.case.record_id, "fac_report_id")).toMatchObject({
+        value: "2026-06-30-DEMO-0000417",
+        channel: "fac",
+      });
+      const said =
+        "The audit year of Ferncliff Housing Alliance ending 30 June 2027 was not started: Only a person can start a case of this process, since its intake form has a check set to require.";
+      expect(
+        await count(
+          sql`SELECT count(*)::int AS n FROM notifications WHERE detail->>'said' = ${said}`,
+        ),
+      ).toBe(1);
+    });
   });
 });

@@ -1,12 +1,11 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { canonical } from "@ofrecord/engine";
+import { canonical, refusals } from "@ofrecord/engine";
 import type { ProcessDefinition, ProjectDetail } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound, refused } from "../errors.ts";
-import { missingSlug, scheduleAuditWatch } from "../records/audit-watch.ts";
-import { attributesOfObject } from "../records/values.ts";
+import { intakeRequires, lackedSlug, scheduleAuditWatch } from "../records/audit-watch.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, type Tx } from "../session/index.ts";
@@ -32,8 +31,8 @@ export async function projectDetail(
 
 /**
  * Refuses a watch the deployment or the Process cannot keep: no registry while it starts no cases,
- * an Object without a fixed slug, or starts on a Process whose intake Form has a `require` Check,
- * since only a person submits past one.
+ * an Object without a fixed slug, the Subaward's too where it starts cases, or starts on a Process
+ * whose intake Form has a `require` Check, since only a person submits past one.
  */
 async function refuseWatch(ctx: OperationContext, projectId: string, watch: Watch) {
   if (!ctx.ports.auditFilings && !watch.starts_cases)
@@ -48,20 +47,10 @@ async function refuseWatch(ctx: OperationContext, projectId: string, watch: Watc
          WHERE p.id = ${watch.process_id} AND p.project_id = ${projectId} AND p.archived_at IS NULL`,
   );
   if (!process) throw notFound("That process was not found.");
-  const missing = missingSlug(await attributesOfObject(ctx.tx, process.object_id));
-  if (missing)
-    throw refused({
-      code: "attribute-missing",
-      message: `${process.name} needs an attribute with the slug ${missing}.`,
-    });
-  const { forms, intake } = process.definition;
-  const held = forms?.find((f) => f.form === intake)?.checks.some((c) => c.setting === "require");
-  if (watch.starts_cases && held)
-    throw refused({
-      code: "intake-check-required",
-      message:
-        "Only a person can start a case of this process, since its intake form has a check set to require.",
-    });
+  const lacked = await lackedSlug(ctx.tx, projectId, process, watch.starts_cases);
+  if (lacked) throw refused({ code: "attribute-missing", message: lacked.said });
+  if (watch.starts_cases && intakeRequires(process.definition))
+    throw refused(refusals.intakeCheckRequired());
 }
 
 const updateProjectAuditWatch = implement(contracts.updateProjectAuditWatch, {

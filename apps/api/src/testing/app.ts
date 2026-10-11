@@ -40,11 +40,14 @@ export interface TestAppOptions extends Pick<AppOptions, "streamTiming"> {
    * of the harness's static one. Close the app to stop the browser.
    */
   realPdf?: true;
+  /** The `file` adapter's audit filings, in place of dev/audit-filings.json. */
+  auditFilings?: string;
 }
 
 export async function testApp({
   harnessClock,
   realPdf,
+  auditFilings,
   ...options
 }: TestAppOptions = {}): Promise<TestApp> {
   const dataDir = await mkdtemp(join(tmpdir(), "ofrecord-api-"));
@@ -54,6 +57,7 @@ export async function testApp({
       OFRECORD_DATA_DIR: dataDir,
       OFRECORD_DOCUMENTS_DIR: dataDir,
       CHROMIUM_PATH: process.env.CHROMIUM_PATH,
+      ...(auditFilings ? { OFRECORD_AUDIT_FILINGS_FILE: auditFilings } : {}),
     },
   });
   // Emailed links carry the app's own origin, the one its csrf check accepts.
