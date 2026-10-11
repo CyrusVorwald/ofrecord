@@ -110,7 +110,6 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
     ).process.id;
     await h.grantRole("reviewer", "Grants manager");
     await h.grantRole("approver", "Finance director");
-    await h.grantRole("requester", "Subrecipient liaison");
     h.deps.ports.auditFilings = {
       async lookup({ uei, since }) {
         if (!isUei(uei)) throw new PortError("invalid_input", "That is not a UEI.");

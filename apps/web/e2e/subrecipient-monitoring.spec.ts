@@ -1,17 +1,31 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
-import { expect, marker, test } from "./support/fixtures.ts";
+import { requireService } from "./support/env.ts";
+import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
+import { magicLink } from "./support/mailpit.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, grantRole } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
+import { addOnPage, awardedSubaward, emailTo } from "./support/subaward.ts";
+import { inboxRow } from "./support/work.ts";
 
 // The subrecipient monitoring templates against the running app (docs/subrecipient-monitoring-
 // plan.md, T3), in a project of the test's own: both enabled on the project's page, a subaward
 // started naming its subrecipient through the intake's Party field with a repeat finding, its site
 // visit explained by the rule and the policies, and the subrecipient's page packaging its cases;
 // then (T4) an audit year started from the new case page's choice of process, its management
-// decision's due sentence, and a sustained finding holding Resolved until its verifier accepts.
+// decision's due sentence, and a sustained finding holding Resolved until its verifier accepts,
+// the subrecipient's person providing its corrective action from her link; then (External
+// Participants plan, EP3) her returned Quarter 2 reports sent again from her phone, the review in
+// the grants manager's work, her Party's People, and a Party with no one invited saying so.
+
+/** The inbox the participants' emails reach; the tests that read it skip without one outside CI. */
+const mailpit = () => {
+  const url = requireService("MAILPIT_URL");
+  test.skip(!url, "MAILPIT_URL is not set, so there is no inbox to read the email from.");
+  return url as string;
+};
 
 /** Long enough for a render that waits its turn behind the other tests' packages. */
 const READY_MS = 120_000;
@@ -135,17 +149,15 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
 
 test("an audit year starts from the choice of process, its management decision reads its due sentence, and a sustained finding holds resolved until verified", async ({
   page,
+  browser,
   person,
   signedIn,
   origin,
 }) => {
   test.setTimeout(240_000);
+  const inbox = mailpit();
   const admin = await signedIn("admin");
-  const [reviewer, approver, requester] = [
-    await person("reviewer"),
-    await person("approver"),
-    await person("requester"),
-  ];
+  const [reviewer, approver] = [await person("reviewer"), await person("approver")];
   const calls = api(admin.ctx);
   const run = marker();
   const { id: projectId, slug } = await calls.post<{ id: string; slug: string }>(
@@ -159,7 +171,6 @@ test("an audit year starts from the choice of process, its management decision r
     for (const [email, role] of [
       ["reviewer@example.com", "Grants manager"],
       ["approver@example.com", "Finance director"],
-      ["requester@example.com", "Subrecipient liaison"],
     ] as const)
       await grantRole(admin.ctx, email, role, projectId);
     const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
@@ -169,6 +180,11 @@ test("an audit year starts from the choice of process, its management decision r
     const party = await calls.post<{ id: string }>("/api/v1/records", {
       object_id: objects.items.find((o) => o.slug === "party")?.id,
       values: { name: subrecipient, external_id: "DEMO0000FH01" },
+    });
+    const dana = `dana-${run}@ferncliff.example`;
+    await calls.post(`/api/v1/records/${party.id}/participants`, {
+      email: dana,
+      display_name: "Dana Reyes",
     });
     const processes = await calls.get<ListPage<{ id: string; slug: string }>>(
       `/api/v1/projects/${projectId}/processes`,
@@ -298,9 +314,24 @@ test("an audit year starts from the choice of process, its management decision r
     expect(held.evaluation.milestones.find((m) => m.id === "resolved")?.blockedBy).toEqual([
       "management-decision-condition-1-verify",
     ]);
-    const provide = "management-decision-condition-1-provide";
-    await file(requester, "financial-report", provide, `Corrective action ${run}`);
-    await decide(requester, provide, "Submit");
+    // The subrecipient's person provides the corrective action from the page her email opens.
+    const org = (await calls.get<{ organization: { name: string } }>("/api/v1/whoami")).organization
+      .name;
+    const asked = await emailTo(inbox, dana, `${org} asks you to meet a condition`);
+    const theirs = await browser.newContext();
+    try {
+      const hers = await theirs.newPage();
+      await hers.goto(magicLink(asked.Text) as string);
+      await expect(hers.getByRole("heading", { level: 1 })).toHaveText(
+        `${org} asks ${subrecipient} to meet this condition: ${condition}.`,
+      );
+      // The year asks for three types; the corrective action plan rides in the reporting package.
+      await addOnPage(hers, "corrective-action-plan.pdf", run, "Single audit reporting package");
+      await hers.getByRole("button", { name: "Submit" }).click();
+      await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");
+    } finally {
+      await theirs.close();
+    }
     expect((await read()).case.final_state).toBeNull();
 
     // The page says what Resolved waits for, as the engine words it for the grants manager.
@@ -318,6 +349,134 @@ test("an audit year starts from the choice of process, its management decision r
     await verify.getByRole("button", { name: "Accept" }).click();
     await expect(verify.getByText("Satisfied", { exact: true })).toBeVisible();
     await expect.poll(async () => (await read()).case.final_state).toBe("approved");
+  } finally {
+    for (const path of started) await cleanUp(admin.ctx, path);
+    await cleanUp(admin.ctx, undefined, slug);
+  }
+});
+
+test("the subrecipient's person sends returned reports again from her phone, the grants manager's work shows the review, and a party with no one invited says so", async ({
+  page,
+  browser,
+  person,
+  signedIn,
+  origin,
+}) => {
+  test.setTimeout(300_000);
+  const inbox = mailpit();
+  const admin = await signedIn("admin");
+  const [reviewer, approver] = [await person("reviewer"), await person("approver")];
+  const calls = api(admin.ctx);
+  const run = marker();
+  const { id: projectId, slug } = await calls.post<{ id: string; slug: string }>(
+    "/api/v1/projects",
+    { name: `Participants ${run}` },
+  );
+  const started: string[] = [];
+  try {
+    await calls.post(`/api/v1/projects/${projectId}/enable-template`, {
+      template: "subaward-monitoring",
+    });
+    await grantRole(admin.ctx, "reviewer@example.com", "Grants manager", projectId);
+    await grantRole(admin.ctx, "approver@example.com", "Finance director", projectId);
+    const org = (await calls.get<{ organization: { name: string } }>("/api/v1/whoami")).organization
+      .name;
+    const objects = await calls.get<ListPage<{ id: string; slug: string }>>(
+      `/api/v1/objects?project_id=${projectId}`,
+    );
+    const partyNamed = (name: string) =>
+      calls.post<{ id: string }>("/api/v1/records", {
+        object_id: objects.items.find((o) => o.slug === "party")?.id,
+        values: { name, kind: { option_id: "organization" } },
+      });
+    const ferncliffName = `Ferncliff Housing Alliance ${run}`;
+    const marrowName = `Marrow Hill Senior Services ${run}`;
+    const [ferncliff, marrow] = [await partyNamed(ferncliffName), await partyNamed(marrowName)];
+    const dana = `dana-${run}@ferncliff.example`;
+    await calls.post(`/api/v1/records/${ferncliff.id}/participants`, {
+      email: dana,
+      display_name: "Dana Reyes",
+    });
+    const award = (partyId: string) =>
+      awardedSubaward({
+        reviewer: reviewer.ctx,
+        approver: approver.ctx,
+        baseURL: origin,
+        projectId,
+        partyId,
+        marker: run,
+      });
+    const subaward = await award(ferncliff.id);
+    started.push(subaward.path);
+    const subject = `${org} asks for Quarter 2 reports`;
+
+    // Dana sends Quarter 2 reports from her phone, as the page her email opens shows them.
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+      const hers = await phone.newPage();
+      await hers.goto(magicLink((await emailTo(inbox, dana, subject)).Text) as string);
+      await addOnPage(hers, "financial.pdf", run, "Financial report");
+      await addOnPage(hers, "performance-july.pdf", run);
+      await hers.getByRole("button", { name: "Submit" }).click();
+      await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");
+
+      // The review waits in Rowan Reviewer's work.
+      await signedIn("reviewer");
+      await onlyWorkOn(page, subaward.id);
+      await page.goto("/work");
+      await expect(inboxRow(page, subaward.number)).toContainText("Quarter 2 review");
+      expect(await axe(page)).toEqual([]);
+      await api(reviewer.ctx).post(`${subaward.path}/decide`, {
+        requirement_id: "q2-review",
+        outcome: "Return",
+        rationale: "The performance report covers July only.",
+        asks: [
+          { about: { document: "performance-report" }, origin: "named" },
+          {
+            about: { other: true },
+            origin: "named",
+            text: "Send a performance report for the whole quarter",
+          },
+        ],
+      });
+
+      // Her new link: the reason, the ask, her two files, then the report for the whole quarter.
+      await hers.goto(magicLink((await emailTo(inbox, dana, subject, 2)).Text) as string);
+      await expect(hers.getByText("The performance report covers July only.")).toBeVisible();
+      await expect(hers.getByText("Send a performance report for the whole quarter")).toBeVisible();
+      const asked = hers
+        .locator("section")
+        .filter({ has: hers.getByRole("heading", { name: "Asked for", exact: true }) });
+      for (const file of ["financial.pdf", "performance-july.pdf"])
+        await expect(asked.getByRole("link", { name: file })).toBeVisible();
+      await addOnPage(hers, "performance-quarter.pdf", run);
+      await hers.getByRole("button", { name: "Submit" }).click();
+      await expect(hers.getByRole("heading", { level: 1 })).toHaveText("Sent");
+    } finally {
+      await phone.close();
+    }
+
+    // Ferncliff's page lists Dana among its People.
+    await signedIn("admin");
+    await page.goto(`/projects/${slug}/objects/party/records/${ferncliff.id}`);
+    const people = page.getByRole("region", { name: /^People/ });
+    await expect(people.getByRole("listitem")).toContainText(`Dana Reyes${dana}`);
+    expect(await axe(page)).toEqual([]);
+
+    // Marrow Hill has no one invited: its Quarter 1 reports say so, linking to its People.
+    const unasked = await award(marrow.id);
+    started.push(unasked.path);
+    await page.goto(`/projects/${slug}/cases/${unasked.id}?requirement=q1-reports`);
+    await page
+      .getByRole("link", { name: `No one at ${marrowName} is invited.`, exact: true })
+      .click();
+    await expect(page).toHaveURL(
+      new RegExp(`/objects/party/records/${marrow.id}\\?invite=true#people$`),
+    );
+    await expect(
+      page.getByRole("region", { name: /^People/ }).getByRole("textbox", { name: "Email" }),
+    ).toBeVisible();
+    expect(await axe(page)).toEqual([]);
   } finally {
     for (const path of started) await cleanUp(admin.ctx, path);
     await cleanUp(admin.ctx, undefined, slug);

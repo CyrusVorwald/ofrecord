@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CaseDetail } from "@ofrecord/schemas";
+import { readZip } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type Demo, drain } from "./demo-common.ts";
 import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
@@ -87,17 +88,45 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
         .items.length;
     return [listed.items.length, versions];
   }
-  /**
-   * A subrecipient's cases by process slug, read whole, each titled by the subrecipient; the year
-   * the System started is `started`.
-   */
-  async function casesOf(name: string, count = 2) {
+  /** A subrecipient's Party Record, by its name. */
+  async function partyNamed(name: string) {
     const records = await run<{ items: { id: string; title: string; object_id: string }[] }>(
       "list-records",
       { object_id: t.harness.organization.partyObjectId, limit: 200 },
     );
     const party = records.items.filter((r) => r.title === name);
     expect(party).toHaveLength(1);
+    return party;
+  }
+  /** The people invited for a subrecipient, as its page lists them. */
+  async function peopleOf(name: string) {
+    const [party] = await partyNamed(name);
+    const read = await run<{
+      items: {
+        people?: {
+          actor_id: string;
+          display_name: string;
+          email: string;
+          disabled_at: string | null;
+        }[];
+      }[];
+    }>("get-records-by-ids", { ids: [party?.id] });
+    return read.items[0]?.people ?? [];
+  }
+  /** The one person invited for a subrecipient, enabled or not. */
+  const personAt = async (name: string) => (await peopleOf(name))[0];
+  /** What reached an address: each message's sender, subject, and first line. */
+  const mailOf = (address: string) =>
+    t.harness.ports.email.sent
+      .filter((m) => m.to.some((x) => x.address === address))
+      .map((m) => [m.fromName, m.subject, m.text.split("\n")[0]]);
+
+  /**
+   * A subrecipient's cases by process slug, read whole, each titled by the subrecipient; the year
+   * the System started is `started`.
+   */
+  async function casesOf(name: string, count = 2) {
+    const party = await partyNamed(name);
     const listed = await run<{ items: { id: string; title: string }[] }>("list-cases", {
       project_id: projectId,
       party_record_id: party[0]?.id,
@@ -256,12 +285,51 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     const sent = await Promise.all(people.map((p) => t.harness.mailTo(p)));
     expect(Object.fromEntries(people.map((p, i) => [p, sent[i]?.length]))).toEqual({
       // Marrow Hill's year, its single audit in the FAC but not yet obtained, is overdue and
-      // escalated; its next year, which the System started, waits on the grants manager.
-      reviewer: 17,
+      // escalated; its next year, which the System started, waits on the grants manager; so do
+      // Marrow Hill's Quarter 1 reports, escalated with no one invited.
+      reviewer: 6,
       approver: 4,
-      requester: 1,
+      requester: 0,
       admin: 2,
     });
+    // Each participant's open asks, from the organization, the first introducing who added them.
+    const org = (await run<{ organization: { name: string } }>("whoami", {})).organization.name;
+    const from = `${org} via OfRecord`;
+    const marisol = mailOf("marisol.tan@brindlecreek.example");
+    expect(marisol.map(([sender, subject]) => [sender, subject]).sort()).toEqual([
+      [from, `${org} asks for Quarter 2 reports`],
+      [from, `${org} asks for Quarter 3 reports`],
+      [from, `${org} asks for Quarter 4 reports`],
+    ]);
+    // The introduction rides each one's nearest ask, whatever order the held notices went in.
+    const introduced = (address: string) =>
+      mailOf(address).flatMap(([, subject, first]) =>
+        first?.startsWith("Avery Admin at") ? [[subject, first]] : [],
+      );
+    expect(introduced("marisol.tan@brindlecreek.example")).toEqual([
+      [
+        `${org} asks for Quarter 2 reports`,
+        `Avery Admin at ${org} added you as a contact for Brindle Creek Food Pantry.`,
+      ],
+    ]);
+    // Dana's returned Quarter 2 reports: a new link, saying they came back, and her introduction.
+    expect(introduced("dana.reyes@ferncliff.example").map(([subject]) => subject)).toEqual([
+      `${org} asks for Quarter 2 reports`,
+    ]);
+    const returned = t.harness.ports.email.sent.find(
+      (m) =>
+        m.to.some((x) => x.address === "dana.reyes@ferncliff.example") &&
+        m.subject === `${org} asks for Quarter 2 reports`,
+    );
+    expect(returned?.text).toContain(`${org} sent Quarter 2 reports back and asks for more.`);
+    expect(mailOf("owen.pruitt@marrowhill.example")).toEqual([]);
+    expect(
+      [
+        "marisol.tan@brindlecreek.example",
+        "dana.reyes@ferncliff.example",
+        "jonah.whitlock@quillonyouth.example",
+      ].map((a) => mailOf(a).length),
+    ).toEqual([3, 4, 3]);
   });
 
   it("the agreement amount check raises a concern on Marrow Hill", async () => {
@@ -281,12 +349,38 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
   });
 
   it("the demo seed leaves the four subrecipients as the plan's table says", async () => {
+    // One person invited for each, by Avery Admin; Owen Pruitt since disabled.
+    const reviewer = t.harness.people.reviewer.id;
+    const invited = await Promise.all(
+      [
+        "Brindle Creek Food Pantry",
+        "Marrow Hill Senior Services",
+        "Ferncliff Housing Alliance",
+        "Quillon County Youth Works",
+      ].map(personAt),
+    );
+    expect(invited.map((p) => [p?.display_name, p?.disabled_at !== null])).toEqual([
+      ["Marisol Tan", false],
+      ["Owen Pruitt", true],
+      ["Dana Reyes", false],
+      ["Jonah Whitlock", false],
+    ]);
+    const [marisol, , dana, jonah] = invited.map((p) => p?.actor_id);
+
     const brindle = await casesOf("Brindle Creek Food Pantry");
     expect(level(brindle["subaward-monitoring"])).toBe("low");
-    expect(requirement(brindle["subaward-monitoring"], "q1-reports")?.status).toBe("satisfied");
+    expect(requirement(brindle["subaward-monitoring"], "q1-review")?.status).toBe("satisfied");
+    const q1 = brindle["subaward-monitoring"]?.evidence.filter(
+      (e) => e.requirement_id === "q1-reports",
+    );
+    expect(q1?.map((e) => [e.channel, e.created_by_actor_id])).toEqual([
+      ["email", marisol],
+      ["email", marisol],
+    ]);
     expect(requirement(brindle["subaward-monitoring"], "q2-reports")).toMatchObject({
       status: "open",
       overdue: false,
+      waitingOn: [marisol],
     });
     expect(requirement(brindle["subaward-monitoring"], "desk-review")?.status).toBe(
       "not_applicable",
@@ -306,6 +400,17 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       /rule 10 matched/,
     );
     expect(requirement(marrow["subaward-monitoring"], "site-visit")?.status).toBe("not_applicable");
+    // No one at Marrow Hill is invited, and 14 days after its Quarter 1 reports were due the grants manager is asked.
+    const unsent = requirement(marrow["subaward-monitoring"], "q1-reports");
+    expect(unsent).toMatchObject({
+      status: "open",
+      overdue: true,
+      waitingOn: [reviewer],
+      noOneInvited: { sentence: "No one at Marrow Hill Senior Services is invited." },
+    });
+    expect(unsent?.explanation).toContain(
+      "Waiting on Rowan Reviewer. No one at Marrow Hill Senior Services is invited.",
+    );
 
     const ferncliff = await casesOf("Ferncliff Housing Alliance");
     const site = requirement(ferncliff["subaward-monitoring"], "site-visit");
@@ -318,7 +423,19 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     expect(
       requirement(ferncliff["subaward-monitoring"], "specific-conditions-condition-1-provide")
         ?.waitingOn,
-    ).toEqual([t.harness.people.requester.id]);
+    ).toEqual([dana]);
+    // Dana's Quarter 2 reports, returned by Rowan with his reason and asks, wait on her again.
+    expect(requirement(ferncliff["subaward-monitoring"], "q2-reports")).toMatchObject({
+      status: "open",
+      overdue: false,
+      waitingOn: [dana],
+    });
+    const returned = ferncliff["subaward-monitoring"]?.returned_asks["q2-reports"];
+    expect(returned?.reason).toBe("The performance report covers July only.");
+    expect(returned?.asks.map((a) => a.text)).toEqual([
+      "Replace the performance report.",
+      "Send a performance report for the whole quarter",
+    ]);
     const year = ferncliff["single-audit-follow-up"];
     expect(year?.facts.find((f) => f.slug === "repeat_finding")?.text).toBe("Yes");
     const auditPackage = year?.evidence.find((e) => e.requirement_id === "audit-obtained");
@@ -363,13 +480,86 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       [
         "open",
         expect.stringMatching(
-          /^Ada Approver set the condition Submit the single audit reporting package for the fiscal year ended \d{1,2} \w+ \d{4} on Enforcement review on .*\./,
+          /^Ada Approver set the condition Send the general ledger detail behind each drawdown since \d{1,2} \w+ \d{4} on Enforcement review on .*\./,
         ),
       ],
     ]);
     expect(
       requirement(quillon["subaward-monitoring"], "enforcement-condition-1-verify")?.waitingOn,
     ).toEqual([t.harness.people.approver.id]);
+    // Jonah Whitlock provided the corrective action from his page.
+    expect(
+      quillon["subaward-monitoring"]?.evidence
+        .filter((e) => e.requirement_id === "enforcement-condition-1-provide")
+        .map((e) => [e.channel, e.created_by_actor_id]),
+    ).toEqual([["email", jonah]]);
+  });
+
+  it("the Audit package over Ferncliff's cases names Dana Reyes with her Party", async () => {
+    const ferncliff = await casesOf("Ferncliff Housing Alliance");
+    const asked = await run<{ id: string }>("generate-cases-audit-package", {
+      project_id: projectId,
+      case_ids: Object.values(ferncliff).map((c) => c.case.id),
+      formats: ["json"],
+    });
+    await t.harness.drain();
+    const row = await run<{ status: string; download_url: string }>("get-audit-package", {
+      project_id: projectId,
+      audit_package_id: asked.id,
+    });
+    expect(row.status).toBe("ready");
+    // The memory adapter's address names the key: memory://download/{key}.
+    const key = new URL(row.download_url).pathname.slice(1);
+    const zip = t.harness.ports.storage.objects.get(key)?.bytes ?? new Uint8Array();
+    const json = readZip(zip).find((e) => e.path === "package.json")?.data;
+    const bundle = JSON.parse(new TextDecoder().decode(json)) as {
+      actors: { display_name: string; party?: { name: string } }[];
+    };
+    expect(bundle.actors.find((a) => a.display_name === "Dana Reyes")?.party?.name).toBe(
+      "Ferncliff Housing Alliance",
+    );
+  });
+});
+
+describe.skipIf(!hasDatabase())("the subrecipient demo seed on a 31st", () => {
+  let s: Awaited<ReturnType<typeof seeded>>;
+  beforeAll(async () => {
+    s = await seeded(new Date("2026-10-31T12:00:00Z"));
+  }, 600_000);
+  afterAll(async () => {
+    await s.close();
+  });
+
+  it("leaves Ferncliff's returned Quarter 2 reports not yet due and Marrow Hill's escalated, its award before its budget period", async () => {
+    const listed = await s.run<{ items: { id: string }[] }>("list-cases", {
+      project_id: s.projectId,
+      limit: 50,
+    });
+    const read = await Promise.all(
+      listed.items.map((c) =>
+        s.run<CaseDetail>("get-case", { project_id: s.projectId, case_id: c.id }),
+      ),
+    );
+    const subaward = (name: string) =>
+      read.find(
+        (c) => c.title === name && c.evaluation.requirements.some((r) => r.id === "q1-reports"),
+      );
+    const of = (name: string, id: string) =>
+      subaward(name)?.evaluation.requirements.find((r) => r.id === id);
+    expect(of("Ferncliff Housing Alliance", "q2-reports")).toMatchObject({
+      status: "open",
+      overdue: false,
+    });
+    expect(of("Marrow Hill Senior Services", "q1-reports")).toMatchObject({
+      overdue: true,
+      waitingOn: [s.t.harness.people.reviewer.id],
+    });
+    const day = (slug: string) =>
+      Date.parse(
+        subaward("Marrow Hill Senior Services")?.facts.find((f) => f.slug === slug)?.text ?? "",
+      );
+    expect(day("federal_award_date")).toBeLessThanOrEqual(day("budget_period_start"));
+    expect(day("period_of_performance_start")).toBeLessThanOrEqual(day("budget_period_start"));
   });
 });
 

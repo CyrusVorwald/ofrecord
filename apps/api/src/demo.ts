@@ -457,7 +457,8 @@ if (import.meta.main) {
   const { db, pool } = createDb(profile.databaseUrl);
   try {
     const service = serviceFor({ ...profile, ports: { ...profile.ports, clock } }, db);
-    await seedDevelopment(service, slug);
+    // On a new database the Organization is the pass-through the subrecipients' notices come from.
+    await seedDevelopment(service, slug, "Kettle Basin Community Action Agency");
     const people = await activate(service, slug);
     const worker = service.worker({ id: "demo", concurrency: 8, hold: ["send-notification"] });
     const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };

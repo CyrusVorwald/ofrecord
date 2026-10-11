@@ -54,15 +54,10 @@ export const participantLabel = (
     : `${displayName} of ${partyName}`;
 
 /**
- * The Party a Requirement asks the people of (2): the display name of the Record its policy's
- * Attribute names now, while its policy is in force; undefined otherwise.
+ * The Party a Requirement asks the people of (2): the Record its policy's Attribute names now, with
+ * its display name, while its policy is in force; undefined otherwise.
  */
-export function partyOf(a: RequirementAnalysis, state: CaseState): string | undefined {
-  return partyRecordOf(a, state)?.name;
-}
-
-/** The Record and display name of the Party a Requirement asks the people of, as `partyOf`. */
-export function partyRecordOf(
+export function partyOf(
   a: RequirementAnalysis,
   state: CaseState,
 ): { recordId: string; name: string } | undefined {
@@ -72,6 +67,13 @@ export function partyRecordOf(
   const name = typeof id === "string" ? state.names.parties?.[id] : undefined;
   return typeof id === "string" && name ? { recordId: id, name } : undefined;
 }
+
+/**
+ * The Party a Requirement asks while no one of it is invited, whether or not its escalation has
+ * since asked someone in the organization (2).
+ */
+export const uninvitedPartyOf = (a: RequirementAnalysis, state: CaseState) =>
+  (state.eligibility[a.id] ?? []).length === 0 ? partyOf(a, state) : undefined;
 
 /** "No one at Ferncliff Housing Alliance is invited." (2) */
 export const noOneInvitedSentence = (party: string): string => `No one at ${party} is invited.`;

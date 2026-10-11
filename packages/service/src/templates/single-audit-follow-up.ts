@@ -323,7 +323,7 @@ export const singleAuditFollowUpTemplate = {
   description:
     "A subrecipient's fiscal year: its single audit obtained and reviewed, and its findings decided under 2 CFR 200.521.",
   object: objectOf("Audit year", "Audit years", "audit-year", facts),
-  ...installs(definition, ["Subrecipient liaison", "Grants manager", "Finance director"]),
+  ...installs(definition, ["Grants manager", "Finance director"]),
   form: formOf("audit-year", "Audit year", facts),
   process: { slug: "single-audit-follow-up", definition },
 } satisfies Template;

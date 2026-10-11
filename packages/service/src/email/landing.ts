@@ -291,7 +291,11 @@ export async function emailLanding(
     const required = requiresSignIn(deps.defaults, spec);
     const signInSatisfied = !required || signedInAs === link.actor.id;
 
-    const missingTypes = requirement.evidence.accepts.filter((t) => t.missing).map((t) => t.name);
+    // The types it names still missing; a Condition's count says itself among `missing`.
+    const asked = new Set(spec?.requires?.documents?.map((d) => d.type));
+    const missingTypes = requirement.evidence.accepts
+      .filter((t) => t.missing && asked.has(t.slug))
+      .map((t) => t.name);
     const upload = {
       allowed:
         signInSatisfied &&
@@ -430,8 +434,6 @@ export interface ParticipantView {
   next: string;
   /** "Avery Admin at Kettle Basin Community Action Agency added you for Ferncliff Housing Alliance." */
   addedYou: string;
-  /** "You chose Submit on 12 September 2026.", each of their Decisions on it. */
-  decisions: string[];
   outcomes: RequirementEvaluation["outcomes"];
   /** The help of their optional note, the decision's reason. */
   noteHelp: string;
@@ -484,9 +486,6 @@ export async function participantView(
         organization,
         party?.name ?? null,
       ),
-      decisions: loaded.state.decisions
-        .filter((d) => d.requirementId === link.requirementId && d.actorId === link.actor.id)
-        .map((d) => decisionSentence({}, d, link.actor.id)),
       outcomes,
       noteHelp: participantPage.noteHelp(organization),
       upload: {
@@ -521,6 +520,7 @@ function askedOf(
   const kind = requirement.kind === "acknowledgement" ? "acknowledgement" : "submission";
   const order = (spec?.requires?.documents ?? []).map((d) => d.type);
   const needed = requirement.evidence.accepts
+    .filter(({ slug }) => order.includes(slug))
     .map(({ slug, name, missing }) => ({ slug, name, missing: missing || reasked.includes(slug) }))
     .sort((a, b) => order.indexOf(a.slug) - order.indexOf(b.slug));
   const satisfying = outcomes.find((o) => o.effect === "satisfies");

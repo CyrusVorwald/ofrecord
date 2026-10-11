@@ -16,16 +16,16 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3668,
-      "reason": "EP2: the participant's page with the upload folded once nothing is missing, its done page, and the checklist's two icons, 3668 lines (+117)"
+      "lines": 3758,
+      "reason": "EP3: the demo's participant invited per subrecipient, acting from their page through asParticipant with one link per Requirement, Owen disabled, the Return with asks, and the dev Organization named for the pass-through when the demo creates it, 3758 lines (+90)"
     },
     "@ofrecord/db": {
       "lines": 2787,
       "reason": "EP2: case_history's index by actor and time, which reads a participant's last act, 2787 lines (+1)"
     },
     "@ofrecord/engine": {
-      "lines": 7046,
-      "reason": "EP2: the participant page's sentences and noOneInvited; commandAuthority moved beside the actions list that calls it, 7046 lines (+35)"
+      "lines": 7069,
+      "reason": "EP3: the no-one-invited sentence kept once the escalation asks, a Requirement counting evidence taking a file of the types its Process definition asks for, and a Condition's notice to a participant naming it the condition, 7069 lines (+23)"
     },
     "@ofrecord/ports": {
       "lines": 469,
@@ -36,8 +36,8 @@
       "reason": "EP2: ParticipantRow's last acted and disabled by, and the evaluation's noOneInvited, 6590 lines (+2)"
     },
     "@ofrecord/service": {
-      "lines": 22966,
-      "reason": "EP2: participantView's ask, checklist with the types a Return asks for again, ready line, and footer; the People row's columns; the case list's short name, 22966 lines (+107)"
+      "lines": 23046,
+      "reason": "EP3: the quarterly and final reports as the subrecipient's submissions with the grants manager's reviews, the liaison Role gone, a Condition's file by the engine's rule, the introduction on the ask due first, the escalation saying no one is invited, linkForOpenAssignment for the demo narrowed to participants, ParticipantView.decisions deleted, 23046 lines (+80)"
     },
     "@ofrecord/ui": {
       "lines": 3951,

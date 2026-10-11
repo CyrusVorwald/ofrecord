@@ -10,6 +10,7 @@ import {
   subrecipientCase,
   upload,
 } from "./fixtures/subrecipient.ts";
+import { fileTarget } from "./index.ts";
 import type { Actor, CaseState, Fact } from "./state.ts";
 
 /**
@@ -52,7 +53,7 @@ const low: Record<string, Fact> = {
 };
 const subaward = (facts: Record<string, Fact> = {}) =>
   subrecipientCase(subawardMonitoring, { ...low, ...facts });
-const { rowan, ada, riley, avery } = people;
+const { rowan, ada, dana, avery } = people;
 /** Awarded: the five before award decided. */
 const awarded = (state = subaward()) =>
   chain(state, [
@@ -65,18 +66,22 @@ const awarded = (state = subaward()) =>
     [decide("agreement", "Submit"), rowan],
     [decide("agreement-approval", "Approve"), ada],
   ]);
+/** Reports `of` sent by Dana Reyes and accepted by the grants manager. */
+const reported = (of: string): [CommandInput, Actor][] => [
+  [upload(`${of}-reports`, "financial-report"), dana],
+  [upload(`${of}-reports`, "performance-report"), dana],
+  [decide(`${of}-reports`, "Submit"), dana],
+  [decide(`${of}-review`, "Accept"), rowan],
+];
 /** Monitored and closed out, from an awarded subaward at low. */
 const closedOut = (state: CaseState) =>
   chain(state, [
-    ...[1, 2, 3, 4].flatMap((q): [CommandInput, Actor][] => [
-      [upload(`q${q}-reports`, "financial-report"), rowan],
-      [upload(`q${q}-reports`, "performance-report"), rowan],
-      [decide(`q${q}-reports`, "Accept"), rowan],
-    ]),
-    [decide("final-reports", "Accept"), rowan],
+    ...["q1", "q2", "q3", "q4", "final"].flatMap(reported),
     [decide("records-considered", "Acknowledge"), ada],
     [decide("closeout", "Approve"), ada],
   ]);
+const requirementOf = (state: CaseState, id: string, day: string) =>
+  evaluate(state, when(day), rowan, "rowan").requirements.find((r) => r.id === id);
 
 describe("subaward monitoring", () => {
   it("a material weakness makes site visit apply, naming rule 4", () => {
@@ -114,15 +119,66 @@ describe("subaward monitoring", () => {
     expect(excluded.ended).toMatchObject({ state: "rejected" });
   });
 
-  it("a grants manager imposes a specific condition, which stays open until verified, and a requester cannot", () => {
+  it("asks the subrecipient's people for each quarter's reports, then the grants manager for the review", () => {
+    const start = awarded().state;
+    expect(requirementOf(start, "q1-reports", "2026-10-01")).toMatchObject({
+      status: "open",
+      waitingOn: ["dana"],
+      dueSentence: "It is due on 30 October 2026, 3 months and 29 days after Budget period start.",
+    });
+    expect(requirementOf(start, "q1-review", "2026-10-01")?.status).toBe("blocked");
+    const sent = chain(start, reported("q1").slice(0, 3));
+    expect(requirementOf(sent.state, "q1-review", "2026-10-01")?.waitingOn).toEqual(["rowan"]);
+    // Dana Reyes may not review her own reports.
+    expect(refusal(sent.state, decide("q1-review", "Accept"), dana)).toBe(
+      "Dana Reyes of Ferncliff Housing Alliance may not decide Quarter 1 review because they are not among the people asked.",
+    );
+  });
+
+  it("a Return reopens the reports and asks the subrecipient's people again", () => {
+    const sent = chain(awarded().state, reported("q2").slice(0, 3));
+    const returned = ok(
+      sent.state,
+      decide("q2-review", "Return", { rationale: "The performance report covers July only." }),
+      rowan,
+    );
+    expect([statusOf(returned, "q2-reports"), statusOf(returned, "q2-review")]).toEqual([
+      "open",
+      "blocked",
+    ]);
+    expect(requirementOf(returned.state, "q2-reports", "2026-10-02")?.waitingOn).toEqual(["dana"]);
+  });
+
+  it("a Party with no one invited waits on no one and says so, and the escalation asks the grants manager", () => {
+    const nobody = awarded(subaward({ party: "marrow" })).state;
+    const before = evaluate(nobody, when("2026-10-02"), rowan, "rowan");
+    expect(before.headline).toBe("No one at Marrow Hill Senior Services is invited.");
+    expect(before.requirements.find((r) => r.id === "q1-reports")).toMatchObject({
+      waitingOn: [],
+      noOneInvited: {
+        partyRecordId: "marrow",
+        sentence: "No one at Marrow Hill Senior Services is invited.",
+      },
+    });
+    // Due on 30 October 2026, escalated 14 days after: the grants manager is asked, and the case still says why.
+    expect(requirementOf(nobody, "q1-reports", "2026-11-13")?.waitingOn).toEqual([]);
+    const escalated = requirementOf(nobody, "q1-reports", "2026-11-15");
+    expect(escalated?.waitingOn).toEqual(["rowan"]);
+    expect(escalated?.explanation).toContain(
+      "Waiting on you. No one at Marrow Hill Senior Services is invited.",
+    );
+    expect(escalated?.noOneInvited?.partyRecordId).toBe("marrow");
+  });
+
+  it("a grants manager imposes a specific condition, which stays open until verified, and the subrecipient cannot", () => {
     const add: CommandInput = {
       command: "add-requirement",
       requirementId: "specific-conditions",
       reason: "Late reports.",
     };
     const start = awarded().state;
-    expect(refusal(start, add, riley)).toBe(
-      "Riley Requester does not have permission to add Specific conditions.",
+    expect(refusal(start, add, dana)).toBe(
+      "Dana Reyes of Ferncliff Housing Alliance does not have permission to add Specific conditions.",
     );
     const imposed = chain(start, [
       [add, rowan],
@@ -133,12 +189,14 @@ describe("subaward monitoring", () => {
     const provide = "specific-conditions-condition-1-provide";
     const verify = "specific-conditions-condition-1-verify";
     expect([statusOf(imposed, provide), statusOf(imposed, verify)]).toEqual(["open", "blocked"]);
+    // The condition asks the subrecipient's people, as its reports do.
+    expect(requirementOf(imposed.state, provide, "2026-10-02")?.waitingOn).toEqual(["dana"]);
     const done = closedOut(imposed.state);
     expect(milestone(done, "closed-out")?.blockedBy).toEqual([verify]);
     expect(done.ended).toBeUndefined();
     const verified = chain(done.state, [
-      [upload(provide, "financial-report"), riley],
-      [decide(provide, "Submit"), riley],
+      [upload(provide, "financial-report"), dana],
+      [decide(provide, "Submit"), dana],
       [decide(verify, "Accept"), rowan],
     ]);
     expect(verified.ended).toMatchObject({ state: "approved" });
@@ -155,9 +213,35 @@ describe("subaward monitoring", () => {
     const verify = "enforcement-condition-1-verify";
     const done = closedOut(held.state);
     expect(milestone(done, "closed-out")?.blockedBy).toEqual([verify]);
+    // The subrecipient's person provides it from their page with a file of any type the subaward asks for.
+    expect(fileTarget(done.state, provide, "financial-report", dana)).toEqual({});
+    expect(fileTarget(done.state, provide, "single-audit-reporting-package", dana)).toMatchObject({
+      code: "type-not-needed",
+    });
+    const seen = evaluate(done.state, when("2026-10-01"), dana, "dana");
+    expect(seen.actions.filter((a) => a.command === "add-evidence")).toEqual([
+      { command: "add-evidence", requirementId: provide },
+    ]);
+    expect(
+      seen.requirements
+        .find((r) => r.id === provide)
+        ?.evidence.accepts.map((t) => [t.name, t.missing]),
+    ).toEqual(
+      [
+        "Desk review checklist",
+        "Financial report",
+        "Notice of specific conditions",
+        "Notice to the Federal agency",
+        "Performance report",
+        "Risk assessment memo",
+        "SAM.gov exclusion record",
+        "Site visit report",
+        "Subaward agreement",
+      ].map((name) => [name, true]),
+    );
     const provided = chain(done.state, [
-      [upload(provide, "financial-report"), riley],
-      [decide(provide, "Submit"), riley],
+      [upload(provide, "financial-report"), dana],
+      [decide(provide, "Submit"), dana],
     ]);
     // Only the finance director verifies it.
     expect(refusal(provided.state, decide(verify, "Accept"), rowan)).toBe(
@@ -277,8 +361,8 @@ describe("single audit follow-up", () => {
     expect(milestone(sustained, "resolved")?.blockedBy).toEqual([verify]);
     expect(sustained.ended).toBeUndefined();
     const verified = chain(sustained.state, [
-      [upload(provide, "single-audit-reporting-package"), riley],
-      [decide(provide, "Submit"), riley],
+      [upload(provide, "single-audit-reporting-package"), dana],
+      [decide(provide, "Submit"), dana],
       [decide(verify, "Accept"), rowan],
     ]);
     expect(verified.ended).toMatchObject({ state: "approved" });

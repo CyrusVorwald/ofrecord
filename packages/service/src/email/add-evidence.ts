@@ -1,9 +1,9 @@
-import { refusals } from "@ofrecord/engine";
-import type { Requirement } from "@ofrecord/schemas";
+import { fileTarget } from "@ofrecord/engine";
 import { EMAIL_UPLOAD_MAX_BYTES } from "@ofrecord/schemas/limits";
 import { sql } from "drizzle-orm";
 import { checkMagicLink, type ResolvedLink } from "../auth/magic-links.ts";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
+import { loadCase } from "../cases/load-state.ts";
 import { checksCeilingInForce } from "../checks/ceiling.ts";
 import { planRuns } from "../checks/inputs.ts";
 import { runPlanned } from "../checks/operations.ts";
@@ -59,15 +59,11 @@ interface EmailAdded {
   evidenceId: string;
 }
 
-/** Refuses a type the Requirement does not name, before any bytes are stored. */
-async function requireType(ctx: OperationContext, spec: Requirement | undefined, slug: string) {
-  if (!spec) throw refused(refusals.unknownRequirement());
-  if (spec.requires?.documents?.some((e) => e.type === slug)) return;
-  const type = await one<{ name: string }>(
-    ctx.tx,
-    sql`SELECT name FROM document_types WHERE slug = ${slug}`,
-  );
-  throw refused(refusals.typeNotNeeded(spec.name, type?.name));
+/** Refuses a type the Requirement does not take, by the engine's rule, before any bytes are stored. */
+async function requireType(ctx: OperationContext, link: ResolvedLink, slug: string) {
+  const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
+  const target = fileTarget(loaded.state, link.requirementId, slug, link.actor);
+  if ("code" in target) throw refused(target);
 }
 
 /** The link a post from the emailed page acts under, checked and left unused, on channel email. */
@@ -100,10 +96,10 @@ export async function emailAddEvidence(
   const check = (ctx: OperationContext) => checkEmailLink(ctx, executor, link, input.signedInAs);
 
   const reserved = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
-    const checked = await check(ctx);
+    await check(ctx);
     // A participant adds by being asked, which add-evidence's own check holds them to (2).
     if (link.actor.kind !== "external_participant") ctx.require("project.write", link.projectId);
-    await requireType(ctx, checked.spec, slug);
+    await requireType(ctx, link, slug);
     return reservePendingUpload(ctx, {
       documentId: null,
       projectId: link.projectId,

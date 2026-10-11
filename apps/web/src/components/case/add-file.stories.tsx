@@ -193,6 +193,44 @@ export const TypeGone: Story = {
   },
 };
 
+/**
+ * A condition counts evidence and names no type, so the requirement accepts each type its process
+ * asks for, and the file goes as the type chosen.
+ */
+export const OnACondition: Story = {
+  name: "On a condition",
+  beforeEach: recording,
+  args: {
+    requirement: requirementOf(detail, "documents", {
+      status: "open",
+      origin: "condition",
+      evidence: {
+        needs: ["at least 1 piece of evidence"],
+        missing: ["1 more piece of evidence is missing."],
+        stale: [],
+        superseded: [],
+        accepts: [
+          { slug: "financial-report", name: "Financial report", missing: true, replaces: null },
+          { slug: "performance-report", name: "Performance report", missing: true, replaces: null },
+        ],
+      },
+    }),
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "What is it?" }),
+      "performance-report",
+    );
+    await choose(canvasElement, userEvent);
+    await userEvent.click(canvas.getByRole("button", { name: "Add file" }));
+    await waitFor(() =>
+      expect(sentBodies).toEqual([
+        expect.objectContaining({ document_type_slug: "performance-report" }),
+      ]),
+    );
+  },
+};
+
 /** Another file chosen after a name is typed keeps the typed name. */
 export const NameKept: Story = {
   name: "Name kept",

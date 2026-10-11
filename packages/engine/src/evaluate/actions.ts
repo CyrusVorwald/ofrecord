@@ -331,7 +331,7 @@ export function actionsFor(
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
     if (
       isWorkable(a.status) &&
-      a.spec.requires?.documents?.length &&
+      (a.spec.requires?.documents?.length || a.spec.requires?.evidence) &&
       commandAuthority({ actor, state }, "add-evidence") === null &&
       addEvidenceRefusal(a, actor, state) === null
     ) {

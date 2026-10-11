@@ -2,6 +2,7 @@ import { auditOperations } from "./audit/index.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
 import {
   type LinkRejection,
+  linkForOpenAssignment,
   type Resolved,
   type ResolvedLink,
   recordLinkRejection,
@@ -160,6 +161,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       resumable: (session: BoundSession, input: { after: number; events: number; since: Date }) =>
         resumable(db, session, input),
     },
+    /** A link's secret for a participant's open Assignment, sent nowhere: the demo seed acts through it. */
+    linkForOpenAssignment: (input: Parameters<typeof linkForOpenAssignment>[3]) =>
+      linkForOpenAssignment(db, clock.now(), options, input),
     /** The link an emailed secret names, or why it does not open. Reads only. */
     resolveMagicLink: (secret: string) =>
       resolveMagicLink(db, secret, clock.now(), options.defaults),

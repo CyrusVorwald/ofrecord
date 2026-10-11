@@ -145,6 +145,9 @@ export function requirementEvidence(
     }
   }
   const minimum = requirement.requires?.evidence?.min;
+  // One that counts evidence and names no type takes any its Process definition asks for (docs/documents.md).
+  for (const slug of untypedTypes(requirement, state))
+    types.set(slug, current.length < (minimum ?? 0));
   if (minimum) {
     needs.push(`at least ${count(minimum, "piece of evidence", "pieces of evidence")}`);
     if (current.length < minimum) {
@@ -181,6 +184,25 @@ export function requirementEvidence(
   return { needs, missing, accepts, short, stale, superseded, complete: missing.length === 0 };
 }
 
+/**
+ * The types a Requirement that counts evidence and names none takes, as a Condition's does: each
+ * its Process definition asks for anywhere, by name; none for one that names a type.
+ */
+const untypedTypes = (requirement: NormalizedRequirement, state: CaseState): string[] =>
+  requirement.requires?.evidence && !requirement.requires.documents?.length
+    ? [
+        ...new Set(
+          state.definition.requirements.flatMap(
+            (r) => r.requires?.documents?.map((d) => d.type) ?? [],
+          ),
+        ),
+      ].sort((a, b) =>
+        typeName(state.names.documentTypes, a).localeCompare(
+          typeName(state.names.documentTypes, b),
+        ),
+      )
+    : [];
+
 export interface DocumentTarget {
   role?: string;
   replaces?: { documentId: string; name: string };
@@ -191,8 +213,9 @@ export interface DocumentTarget {
  * Cases): a new Document in the first entry of its type still short, in that entry's role; when
  * none is, a new Version of the most recent Document not archived bound in the first entry's role,
  * in the earlier binding's own role so the new one supersedes it. An External Participant's file
- * versions only a Document they added toward it, so a Member's is never theirs to replace (2). Null
- * when the Requirement does not ask for the type.
+ * versions only a Document they added toward it, so a Member's is never theirs to replace (2). One
+ * that counts evidence and names no type, as a Condition's does, takes a new Document of any type its
+ * Process definition asks for. Null when the Requirement does not take the type.
  */
 export function documentTarget(
   requirement: NormalizedRequirement,
@@ -203,7 +226,7 @@ export function documentTarget(
 ): DocumentTarget | null {
   const entries = requirement.requires?.documents?.filter((e) => e.type === type) ?? [];
   const [first] = entries;
-  if (!first) return null;
+  if (!first) return untypedTypes(requirement, state).includes(type) ? {} : null;
   const current = state.evidence.filter(
     (e) => e.requirementId === requirement.id && !analysis.superseded.has(e.id),
   );

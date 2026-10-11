@@ -41,6 +41,8 @@ export interface AssignmentNotice extends Addressed {
     raised?: string;
     /** For a Requirement of a Condition (2), its `whyRequired`: who set it, and to the owner the hint. */
     condition?: string;
+    /** Escalated from a Party with no one invited, the engine's sentence saying so (2). */
+    uninvited?: string;
     /** Its deadline as the Case page says it (`dueSentence`). */
     due?: string;
     overdue?: boolean;
@@ -62,7 +64,8 @@ export interface ParticipantNotice extends Addressed {
   participant: { party: string | null; inviter: string | null; introduce: boolean };
   /** The Record's name only where it is the Party's, else the Process and number alone. */
   case: { title: string | null; processName: string; number: number };
-  requirement: { name: string; due?: string; overdue?: boolean };
+  /** `condition`: a Condition to meet, its name the text its decider wrote. */
+  requirement: { name: string; due?: string; overdue?: boolean; condition?: true };
   link: { url: string; expiresAt: Date };
 }
 
@@ -202,7 +205,8 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
     returned: c.returned,
     escalated: c.escalated,
   });
-  return c.requirement.condition ? [...lead, c.requirement.condition] : lead;
+  const { condition, uninvited } = c.requirement;
+  return [...lead, ...(condition ? [condition] : []), ...(uninvited ? [uninvited] : [])];
 }
 
 /** A notice's parts in reading order, each plain text. */
@@ -286,18 +290,27 @@ const ceilingLead = ({ from, to, organizationName }: CeilingNotice) => {
 function participantParts(c: ParticipantNotice, footer: string[]): NoticeParts {
   const { party, inviter, introduce } = c.participant;
   const org = c.organizationName;
-  const { name, due, overdue } = c.requirement;
+  const { name, due, overdue, condition } = c.requirement;
   const line = `${c.case.processName}, Case ${c.case.number}`;
   return {
-    subject: participantNotice.subject(org, name),
+    subject: participantNotice.subject(org, name, condition),
     lead: [
       ...(introduce ? participantNotice.introduction(inviter, org, party) : []),
-      participantNotice.lead(c.kind, { organization: org, party, requirement: name }),
+      participantNotice.lead(c.kind, {
+        organization: org,
+        party,
+        requirement: name,
+        condition: condition === true,
+      }),
     ],
     due: due ? { sentence: due, overdue: overdue === true } : undefined,
     heading: { title: c.case.title ?? line, started: c.case.title ? line : "" },
     facts: [],
-    action: { label: `Open ${name}`, url: c.link.url, life: linkLife(c.link.expiresAt) },
+    action: {
+      label: participantNotice.action(name, condition),
+      url: c.link.url,
+      life: linkLife(c.link.expiresAt),
+    },
     footer: footer.toSpliced(1, 0, participantNotice.replies(inviter, org)),
   };
 }

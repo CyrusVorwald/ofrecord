@@ -40,6 +40,7 @@ import {
   noOneInvitedSentence,
   partyOf,
   requirementName,
+  uninvitedPartyOf,
   waitsFor,
 } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
@@ -295,13 +296,15 @@ const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): 
 
 /**
  * "Waiting on Sam Lee and Ada Approver."; to Ada Approver as the reader, "Waiting on you and Sam
- * Lee."; asking a Party with no one invited, "No one at Ferncliff Housing Alliance is invited." (2)
+ * Lee."; asking a Party with no one invited, "No one at Ferncliff Housing Alliance is invited.",
+ * after "Waiting on Rowan Reviewer." once its escalation asks them (2).
  */
 function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string): string {
   const who = whoIsAsked(a, state, reader);
-  if (who) return `Waiting on ${who}.`;
-  const party = partyOf(a, state);
-  return party ? noOneInvitedSentence(party) : `${capitalize(NO_ONE_ABLE)} this.`;
+  const party = uninvitedPartyOf(a, state);
+  const none = party ? noOneInvitedSentence(party.name) : undefined;
+  if (who) return none ? `Waiting on ${who}. ${none}` : `Waiting on ${who}.`;
+  return none ?? `${capitalize(NO_ONE_ABLE)} this.`;
 }
 
 /**
@@ -331,7 +334,7 @@ export function whyYouMayAct(
     return `This requirement was escalated to you on ${formatDate(a.escalated.at)}.`;
   }
   const policy = a.spec.assignment;
-  const party = partyOf(a, state);
+  const party = partyOf(a, state)?.name;
   if (party) return `You were invited to act for ${party}.`;
   if ("members" in policy) return "You are named on this requirement.";
   if ("role" in policy) {
@@ -373,7 +376,7 @@ export function headline(
   const mine = (a: RequirementAnalysis) => Number(waitingOnYou.includes(a.id));
   for (const a of [...pending].sort((x, y) => mine(y) - mine(x))) {
     const who = whoIsAsked(a, state, reader);
-    const party = who ? undefined : partyOf(a, state);
+    const party = who ? undefined : partyOf(a, state)?.name;
     if (who) groups.set(who, [...(groups.get(who) ?? []), a.spec.name]);
     else if (party) uninvited.add(party);
     else nobody.push(a.spec.name);
@@ -605,7 +608,7 @@ function standing(
   if (a.status !== "open") return statusPhrase[a.status];
   const who = whoIsAsked(a, state, reader);
   if (who) return `is waiting on ${who}`;
-  const party = partyOf(a, state);
+  const party = partyOf(a, state)?.name;
   return party ? `waits on no one, since no one at ${party} is invited` : null;
 }
 
