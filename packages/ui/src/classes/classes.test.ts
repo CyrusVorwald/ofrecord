@@ -27,6 +27,7 @@ const shipped: Record<string, string[]> = {
   dialog: ["max-w-[calc(100%-2rem)]"],
   "dropdown-menu": ["min-w-[96px]"],
   item: ["ring-[3px]"],
+  toggle: ["ring-[3px]", "rounded-[min(var(--radius-md),12px)]", "text-[0.8rem]"],
   "input-group": [
     "rounded-[calc(var(--radius)-5px)]",
     "ml-[-0.3rem]",

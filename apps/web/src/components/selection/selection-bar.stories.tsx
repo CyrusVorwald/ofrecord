@@ -66,6 +66,11 @@ export const SelectionBar: Story = {
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label") ?? b.textContent);
     await expect(names).toEqual(["TakeT", "Copy links", "Decide on 2…D", "Clear the selection"]);
+    // The count, the actions, and Clear, set apart by shadcn's vertical separators.
+    const separators = bar().getAllByRole("separator");
+    await expect(separators).toHaveLength(2);
+    for (const separator of separators)
+      await expect(separator).toHaveAttribute("aria-orientation", "vertical");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Selected rows" })).toBeNull());
     await expect(selected(canvas)).toEqual([false, false, false]);

@@ -1,5 +1,6 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Kbd } from "@ofrecord/ui/components/kbd";
+import { Separator } from "@ofrecord/ui/components/separator";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { XIcon } from "lucide-react";
 import { useEffect, useId } from "react";
@@ -64,11 +65,17 @@ export function SelectionBar({
           >
             {count} selected
           </p>
-          <span aria-hidden className="mx-1 h-5 w-px bg-border max-md:hidden" />
+          <Separator
+            orientation="vertical"
+            className="mx-1 data-vertical:h-5 data-vertical:self-center max-md:hidden"
+          />
           {actions.map((action) => (
             <BarButton key={action.id} action={action} describedBy={`${id}-${action.id}`} />
           ))}
-          <span aria-hidden className="mx-1 h-5 w-px bg-border max-md:hidden" />
+          <Separator
+            orientation="vertical"
+            className="mx-1 data-vertical:h-5 data-vertical:self-center max-md:hidden"
+          />
           <Tip label="Clear the selection" shortcut="Esc">
             <Button
               variant="ghost"

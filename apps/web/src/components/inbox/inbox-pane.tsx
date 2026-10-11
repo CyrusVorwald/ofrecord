@@ -7,6 +7,8 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
+import { Toggle } from "@ofrecord/ui/components/toggle";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { BellIcon, BellOffIcon, CheckIcon, ClockIcon, InboxIcon } from "lucide-react";
@@ -15,6 +17,7 @@ import { Comments } from "@/components/case/comments";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
 import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
+import { headerToggle } from "@/components/list-tools";
 import { textLink } from "@/components/tab-link";
 import {
   PaneHeading,
@@ -321,20 +324,18 @@ function FollowButton({ detail }: { detail: CaseDetail }) {
           : "Follow: its decisions and comments reach your inbox"
       }
     >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        touch
+      <Toggle
         aria-label={label}
-        aria-pressed={following}
-        onClick={() => {
-          setFollowing(!following);
-          (following ? unfollow : follow).mutate(body);
+        pressed={following}
+        onPressedChange={(next: boolean) => {
+          setFollowing(next);
+          (next ? follow : unfollow).mutate(body);
         }}
-        className="rounded-full text-muted-foreground"
+        // The bell's glyph says which; no tint at rest, as Linear's subscribe bell has none.
+        className={cn(headerToggle, "aria-pressed:bg-transparent aria-pressed:hover:bg-muted")}
       >
         <Icon aria-hidden />
-      </Button>
+      </Toggle>
     </Tip>
   );
 }

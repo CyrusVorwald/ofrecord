@@ -1,3 +1,4 @@
+import { Badge } from "@ofrecord/ui/components/badge";
 import { Button } from "@ofrecord/ui/components/button";
 import {
   DropdownMenu,
@@ -11,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
 import { Tip } from "@ofrecord/ui/components/tip";
+import { cn } from "@ofrecord/ui/lib/utils";
 import { ListFilterIcon, XIcon } from "lucide-react";
 import { type Action, bind, inGroup } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
@@ -71,6 +73,9 @@ export function filterActions<K extends string>(
 /** A round icon control of a list's header, 28 px, 44 px on a phone. */
 export const headerIcon = "rounded-full text-muted-foreground";
 
+/** A round icon `Toggle` of a header, as `headerIcon` draws a button: 28 px, 44 px on a phone. */
+export const headerToggle = cn(headerIcon, "size-7 min-w-7 px-0 max-md:size-11");
+
 /**
  * Each filter set, as a chip with its name and value, which clears it and returns focus to
  * Filter, `filterId`.
@@ -91,9 +96,10 @@ export function FilterChips<K extends string>({
     .map((filter) => {
       const label = filter.values.find((v) => v.value === chosenOf(filter.key))?.label;
       return (
-        <span
+        <Badge
           key={filter.key}
-          className="flex h-7 shrink-0 items-center gap-1 rounded-full border pl-2.5 text-xs max-md:hidden"
+          variant="outline"
+          className="h-7 gap-1 rounded-full pr-0 pl-2.5 font-normal max-md:hidden"
         >
           <span className="text-muted-foreground">{filter.name}</span>
           {label}
@@ -109,7 +115,7 @@ export function FilterChips<K extends string>({
           >
             <XIcon aria-hidden />
           </Button>
-        </span>
+        </Badge>
       );
     });
 }

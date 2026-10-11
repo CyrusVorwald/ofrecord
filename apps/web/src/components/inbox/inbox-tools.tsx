@@ -15,6 +15,7 @@ import {
 } from "@ofrecord/ui/components/dropdown-menu";
 import { SidebarTrigger } from "@ofrecord/ui/components/sidebar";
 import { Tip } from "@ofrecord/ui/components/tip";
+import { Toggle } from "@ofrecord/ui/components/toggle";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { EllipsisIcon, MailOpenIcon, SlidersHorizontalIcon } from "lucide-react";
@@ -24,6 +25,7 @@ import {
   FilterMenu,
   filterActions,
   headerIcon,
+  headerToggle,
   type ListFilter,
 } from "@/components/list-tools";
 import { PaletteButton } from "@/components/shell/command-palette";
@@ -196,17 +198,14 @@ export function InboxHeader({
       <div className="ml-auto flex min-w-0 items-center gap-1">
         <FilterChips filters={filters} chosenOf={chosenOf} set={set} filterId={FILTER} />
         <Tip label={search.unread ? "Show all notices" : "Show unread only"}>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            touch
+          <Toggle
             aria-label="Show unread only"
-            aria-pressed={!!search.unread}
-            onClick={() => toggle("unread")}
-            className={headerIcon}
+            pressed={!!search.unread}
+            onPressedChange={() => toggle("unread")}
+            className={headerToggle}
           >
             <MailOpenIcon aria-hidden />
-          </Button>
+          </Toggle>
         </Tip>
         <FilterMenu
           id={FILTER}
