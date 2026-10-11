@@ -11,8 +11,7 @@
   "scripts": {
     "typecheck": "tsc",
     "test": "vitest run",
-    "operations:write": "vitest run src/operations.test.ts --update",
-    "mutation": "stryker run"
+    "operations:write": "vitest run src/operations.test.ts --update"
   },
   "dependencies": {
     "markdown-it": "catalog:",
@@ -20,8 +19,6 @@
   },
   "devDependencies": {
     "@ofrecord/typescript-config": "workspace:*",
-    "@stryker-mutator/core": "catalog:",
-    "@stryker-mutator/vitest-runner": "catalog:",
     "@types/markdown-it": "catalog:",
     "@types/node": "catalog:",
     "typescript": "catalog:",

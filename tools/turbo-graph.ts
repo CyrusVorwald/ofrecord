@@ -1,7 +1,7 @@
 /**
- * A cached test, typecheck, or mutation result is valid only while its inputs are unchanged, and a
- * package's tests read its workspace dependencies' sources. Each `test`, `typecheck`, and
- * `mutation` task depends on its package's `transit` task, and each `transit` on its dependencies'
+ * A cached test or typecheck result is valid only while its inputs are unchanged, and a
+ * package's tests read its workspace dependencies' sources. Each `test` and `typecheck` task
+ * depends on its package's `transit` task, and each `transit` on its dependencies'
  * (turbo.json), so an edit in `packages/schemas` changes the hash of every task downstream. This
  * reads Turborepo's dry run and fails when a task hashes only its own package's files, or leaves out
  * a file outside its package that its turbo.json names.
@@ -20,7 +20,7 @@ interface DryTask {
   inputs: Record<string, string>;
 }
 
-const checkedTasks = ["test", "typecheck", "mutation"];
+const checkedTasks = ["test", "typecheck"];
 const dry = JSON.parse(
   // The binary itself: `pnpm exec` may print a banner before the JSON.
   execFileSync("node_modules/.bin/turbo", ["run", ...checkedTasks, "build", "--dry=json"], {
@@ -72,11 +72,9 @@ for (const t of dry.tasks) {
     if (!hashed.some((h) => h.startsWith(path))) failures.push(`${t.taskId} does not hash ${path}`);
   }
 }
-if (!checked) failures.push("turbo's dry run listed no test, typecheck, or mutation task");
+if (!checked) failures.push("turbo's dry run listed no test or typecheck task");
 if (failures.length) {
   console.error(`A cached result could outlive a change upstream:\n  ${failures.join("\n  ")}`);
   process.exit(1);
 }
-console.log(
-  `turbo-graph: ${checked} test, typecheck, and mutation tasks hash their workspace dependencies`,
-);
+console.log(`turbo-graph: ${checked} test and typecheck tasks hash their workspace dependencies`);

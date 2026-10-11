@@ -978,12 +978,6 @@ importers:
       '@ofrecord/typescript-config':
         specifier: workspace:*
         version: link:../typescript-config
-      '@stryker-mutator/core':
-        specifier: 'catalog:'
-        version: 10.0.0(@types/node@24.13.4)
-      '@stryker-mutator/vitest-runner':
-        specifier: 'catalog:'
-        version: 10.0.0(@stryker-mutator/core@10.0.0(@types/node@24.13.4))(vitest@4.1.11)
       '@types/markdown-it':
         specifier: 'catalog:'
         version: 14.2.0
