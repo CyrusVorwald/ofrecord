@@ -79,20 +79,26 @@ export const Rows: Story = {
   },
 };
 
-/** At 1280 px a row is one line, 36 px tall, its columns at one place down the list. */
-export const DenseRowWide: Story = {
-  name: "Dense row, wide",
+/**
+ * At 1280 px a row is two lines, about 54 px, as Linear's Inbox rows are: the number and title on
+ * the first, at one place down the list, the ask on the second under them; no dividers between.
+ */
+export const TwoLineRowWide: Story = {
+  name: "Two-line row, wide",
   globals: wide,
   play: async ({ canvas }) => {
     const links = canvas.getAllByRole("link");
     for (const link of links) {
-      await expect(link.getBoundingClientRect().height).toBeLessThanOrEqual(36);
+      const { height } = link.getBoundingClientRect();
+      await expect(height).toBeGreaterThanOrEqual(50);
+      await expect(height).toBeLessThanOrEqual(56);
     }
     const left = (link: HTMLElement, text: RegExp) =>
       within(link).getByText(text).getBoundingClientRect().left;
     const [first, second] = links as [HTMLElement, HTMLElement];
     await expect(left(first, /^Sentinel case title/)).toBe(left(second, /^Sentinel case title/));
-    await expect(left(first, /^Sentinel decide/)).toBe(left(second, /^Sentinel decide/));
+    await expect(left(first, /^Case 32/)).toBe(left(first, /^Sentinel decide/));
+    await expect(getComputedStyle(first).borderBottomWidth).toBe("0px");
   },
 };
 
@@ -176,78 +182,53 @@ const owners = [
 ];
 const answered = commandApi(never, () => json(200, commandResult(storyCase())));
 const headline = storyCase().evaluation.headline as string;
-const pool = "Anyone with the Approver role";
 
 /**
- * Before the case's number each row shows whose it is: a dashed circle for a pool anyone with its
- * role may take, the reader's initials in the accent once they took it, another's initials once
- * they did, and nothing on an assignment that names its person, whose room is kept so the numbers
- * and titles line up. Only a pool and the reader's own open a menu; another's is a named image.
+ * Whose a row is shows only once someone took it, as Linear shows an assignee: the reader's initials
+ * in the accent, another's initials; a pool no one took and an assignment that names its person
+ * show nothing. No row holds a control, so its age stays in view wherever the pointer is.
  */
-export const OwnerSlotStates: Story = {
-  name: "Owner slot states",
+export const OwnerMarks: Story = {
+  name: "Owner marks",
   globals: wide,
   args: { rows: owners },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.unhover(canvas.getAllByRole("link")[0] as HTMLElement);
     const items = canvas.getAllByRole("listitem") as HTMLElement[];
     const [poolRow, mine, theirs, direct] = items.map((item) => within(item));
-    const take = poolRow?.getByRole("button", { name: pool }) as HTMLElement;
-    await expect(take).toHaveAttribute("aria-haspopup", "menu");
-    await expect(take).toHaveAttribute("aria-keyshortcuts", "T");
-    await expect(take.querySelector(".border-dashed")).not.toBeNull();
-    const yours = mine?.getByRole("button", { name: "Taken by you" }) as HTMLElement;
+    await expect(poolRow?.queryByRole("img", { name: /^(Anyone|Taken)/ })).toBeNull();
+    const yours = mine?.getByRole("img", { name: "Taken by you" }) as HTMLElement;
     await expect(yours).toHaveTextContent("AA");
     await expect(yours.querySelector(".bg-brand")).not.toBeNull();
-    await expect(yours).toHaveAttribute("aria-keyshortcuts", "Shift+T");
     await expect(theirs?.getByRole("img", { name: "Taken by Rowan Reviewer" })).toHaveTextContent(
       "RR",
     );
-    const others = (row: typeof theirs) => row?.queryAllByRole("button");
-    await expect(others(theirs)).toEqual([]);
-    await expect(others(direct)).toEqual([]);
-    await expect(direct?.queryByRole("img")).toBeNull();
-    // One column: the controls at one place, and the numbers and titles at one place after them.
-    const left = (element: Element | null | undefined) => element?.getBoundingClientRect().left;
-    const slots = [take, yours, theirs?.getByRole("img", { name: /^Taken by/ })];
-    await expect(new Set(slots.map((slot) => left(slot?.parentElement))).size).toBe(1);
-    for (const text of [/^Case 3\d/, /^Sentinel case title/]) {
-      const lefts = items.map((item) => left(within(item).getByText(text)));
-      await expect(new Set(lefts).size).toBe(1);
-      await expect(lefts[0]).toBeGreaterThan(left(take) ?? 0);
+    await expect(direct?.queryByRole("img", { name: /^Taken/ })).toBeNull();
+    for (const item of items) {
+      await expect(within(item).queryAllByRole("button")).toEqual([]);
+      await expect(within(item).queryAllByRole("checkbox")).toEqual([]);
+      await expect(within(item).getByText(/^Waiting since/).parentElement).toBeVisible();
     }
-    // The controls take none of the link's width, and its age stays in view.
-    const [first] = canvas.getAllByRole("link") as HTMLElement[];
-    await expect(first?.getBoundingClientRect().height).toBeLessThanOrEqual(36);
-    await expect(
-      within(first as HTMLElement).getByText(/^Waiting since/).parentElement,
-    ).toBeVisible();
   },
 };
 
 /**
- * The slot's menu holds the one thing the reader may do: Take on a pool, sent on its choice with
- * nothing confirmed first, announcing whom the case then waits on; Release on their own.
+ * Under the pointer a row is only tinted: no control appears on it and nothing on it gives way, so
+ * its age and its owner's mark stay shown.
  */
-export const TakeFromTheSlotMenu: Story = {
-  name: "Take from the slot menu",
-  args: { rows: owners.slice(0, 2) },
-  beforeEach: answered,
+export const NothingOnHover: Story = {
+  name: "Nothing on hover",
+  globals: wide,
+  args: { rows: owners },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: pool }));
-    const menu = within(await screen.findByRole("menu"));
-    await waitFor(() => expect(menu.getByText(pool)).toBeVisible());
-    const take = menu.getByRole("menuitem", { name: /^Take/ });
-    await expect(take).toHaveTextContent("TakeT");
-    await userEvent.click(take);
-    await waitFor(() => expect(posted).toHaveLength(1));
-    await expect(posted[0]).toMatchObject({ requirement_id: "approval" });
-    await expect(posted[0]).not.toHaveProperty("release");
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent(headline));
-    await userEvent.click(canvas.getByRole("button", { name: "Taken by you" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: /^Release/ }));
-    await waitFor(() => expect(posted).toHaveLength(2));
-    await expect(posted[1]).toMatchObject({ requirement_id: "approval", release: true });
-    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    const second = canvas.getAllByRole("link")[1] as HTMLElement;
+    await userEvent.hover(second);
+    const item = within(second.closest("li") as HTMLElement);
+    await expect(item.queryAllByRole("button")).toEqual([]);
+    await expect(item.queryAllByRole("checkbox")).toEqual([]);
+    await expect(item.getByRole("img", { name: "Taken by you" })).toBeVisible();
+    await expect(item.getByText(/^Waiting since/).parentElement).toBeVisible();
+    await userEvent.unhover(second);
   },
 };
 
@@ -314,8 +295,8 @@ export const TakeFromThePalette: Story = {
 };
 
 /**
- * Offline, no row says so: the slot still opens its menu, where Take is disabled and the one
- * sentence says why, and nothing lies over a row's link.
+ * Offline, no row says so: its menu's Take is disabled and says why, and nothing lies over a row's
+ * link.
  */
 export const Offline: Story = {
   globals: wide,
@@ -324,7 +305,8 @@ export const Offline: Story = {
   play: async ({ canvas, userEvent }) => {
     const sentence = /You are offline/;
     await expect(canvas.queryByText(sentence)).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: pool }));
+    const [first] = canvas.getAllByRole("link") as HTMLElement[];
+    await userEvent.pointer({ keys: "[MouseRight]", target: first as HTMLElement });
     const menu = within(await screen.findByRole("menu"));
     await expect(menu.getByRole("menuitem", { name: /^Take/ })).toHaveAttribute(
       "aria-disabled",
@@ -333,35 +315,14 @@ export const Offline: Story = {
     await expect(screen.getAllByText(sentence)).toHaveLength(1);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    // Once the trigger's tip has gone with its focus, each row's title is its link's to press.
-    (document.activeElement as HTMLElement | null)?.blur();
-    await waitFor(() => {
-      for (const link of canvas.getAllByRole("link")) {
-        const box = within(link)
-          .getByText(/^Sentinel case title/)
-          .getBoundingClientRect();
-        expect(
-          link.contains(document.elementFromPoint(box.left + 4, box.top + box.height / 2)),
-        ).toBe(true);
-      }
-    });
-  },
-};
-
-/** On a phone the slot is a 44 px target before the row, and the page does not scroll sideways. */
-export const PhoneSlotIsATapTarget: Story = {
-  name: "Phone slot is a tap target",
-  globals: phone,
-  args: { rows: owners },
-  play: async ({ canvas }) => {
-    for (const name of [pool, "Taken by you"]) {
-      const box = canvas.getByRole("button", { name }).getBoundingClientRect();
-      await expect(box.width).toBeGreaterThanOrEqual(44);
-      await expect(box.height).toBeGreaterThanOrEqual(44);
+    for (const link of canvas.getAllByRole("link")) {
+      const box = within(link)
+        .getByText(/^Sentinel case title/)
+        .getBoundingClientRect();
+      await expect(
+        link.contains(document.elementFromPoint(box.left + 4, box.top + box.height / 2)),
+      ).toBe(true);
     }
-    const [first, , , last] = canvas.getAllByRole("link") as HTMLElement[];
-    await expect(first?.getBoundingClientRect().left).toBe(last?.getBoundingClientRect().left);
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   },
 };
 
@@ -396,25 +357,48 @@ export const GroupedByDeadline: Story = {
   },
 };
 
-/** The unread comments on an assigned case mark its row, not a row of their own. */
-export const UnreadOnAnAssignment: Story = {
-  name: "Unread on an assignment",
-  args: {
-    rows: [
-      assignmentRow(35, { unread_comments: 2 }),
-      // A second assignment on the same case leaves the mark to the first.
-      assignmentRow(36, {
-        case_id: assignmentRow(35).case_id,
-        case_number: 35,
-        unread_comments: 2,
-      }),
-    ],
-  },
+/** Unread comments are the Inbox's: My work marks no row for them and lists no Comments. */
+export const NoUnreadMarks: Story = {
+  name: "No unread marks",
+  args: { rows: [assignmentRow(35, { unread_comments: 2 })] },
   play: async ({ canvas }) => {
-    const [first, second] = canvas.getAllByRole("link") as HTMLElement[];
-    await expect(within(first as HTMLElement).getByRole("img", { name: "2 unread" })).toBeVisible();
-    await expect(within(second as HTMLElement).queryByRole("img")).toBeNull();
+    await expect(canvas.queryByRole("img", { name: /unread/ })).toBeNull();
     await expect(canvas.queryByRole("list", { name: "Comments" })).toBeNull();
+  },
+};
+
+/**
+ * Selected rows, by x and Shift with J, or a press with Shift, read as one tinted block, rounded
+ * at its ends, with no checkbox; the bar shows from two. A press with Shift selects no text.
+ */
+export const SelectedRows: Story = {
+  name: "Selected rows",
+  globals: wide,
+  args: { rows: owners },
+  play: async ({ canvas, userEvent }) => {
+    const links = canvas.getAllByRole("link") as HTMLElement[];
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("x");
+    await expect(links[0]).toHaveAttribute("data-selected");
+    await expect(screen.queryByRole("region", { name: "Selected rows" })).toBeNull();
+    await userEvent.keyboard("{Shift>}J{/Shift}");
+    await expect(links[1]).toHaveAttribute("data-selected");
+    await expect(links[0]).toHaveAttribute("data-first-selected");
+    await expect(links[0]).not.toHaveAttribute("data-last-selected");
+    await expect(links[1]).toHaveAttribute("data-last-selected");
+    await expect(links[1]).toHaveAttribute("data-active");
+    await expect(screen.getByRole("region", { name: "Selected rows" })).toHaveTextContent(
+      "2 selected",
+    );
+    await userEvent.keyboard("{Shift>}");
+    await userEvent.click(links[3] as HTMLElement);
+    await userEvent.keyboard("{/Shift}");
+    for (const link of links) await expect(link).toHaveAttribute("data-selected");
+    await expect(links[1]).not.toHaveAttribute("data-last-selected");
+    await expect(window.getSelection()?.toString() ?? "").toBe("");
+    await expect(canvas.queryAllByRole("checkbox")).toEqual([]);
+    // Left selected, so axe reads the tinted block and its muted text.
   },
 };
 
@@ -518,7 +502,7 @@ const menuItems = async () => {
 
 /**
  * A row's menu, by Shift with F10 on the current row or a right press on any: open it, its
- * decision, take or release it with its keys, and copy its link. Take sends on its choice, as t
+ * decision, take or release it with its key, and copy its link. Take sends on its choice, as t
  * does; Escape closes the menu and leaves the row in focus.
  */
 export const ContextMenuOnARow: Story = {
@@ -541,7 +525,10 @@ export const ContextMenuOnARow: Story = {
         "Copy link",
       ]),
     );
-    await expect(within(screen.getByRole("menu")).getByText("Case 34")).toBeVisible();
+    // The menu settles once open; its label is hidden while it opens.
+    await waitFor(() =>
+      expect(within(screen.getByRole("menu")).getByText("Case 34")).toBeVisible(),
+    );
     await userEvent.click(screen.getByRole("menuitem", { name: /^Take/ }));
     await waitFor(() => expect(posted).toHaveLength(1));
     await expect(posted[0]).not.toHaveProperty("release");

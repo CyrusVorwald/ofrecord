@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
  */
 const theme = readFileSync(new URL("../styles/theme.css", import.meta.url), "utf8");
 const tokens = new Set([...theme.matchAll(/--color-([\w-]+):/g)].map((m) => m[1]));
+/** The type sizes the theme adds to Tailwind's, `text-row`, which name a size and not a colour. */
+const sizes = new Set([...theme.matchAll(/--text-([a-z\d]+):/g)].map((m) => m[1]));
 
 /** What follows a colour prefix without naming a colour: sizes, sides, widths, and keywords. */
 const notColour =
@@ -27,7 +29,9 @@ export function coloursOutsideTheme(source: string): string[] {
           c,
         )?.[1],
     )
-    .filter((v): v is string => v !== undefined && !notColour.test(v) && !tokens.has(v));
+    .filter(
+      (v): v is string => v !== undefined && !notColour.test(v) && !tokens.has(v) && !sizes.has(v),
+    );
 }
 
 /** Classes whose value is written in brackets, `h-[42px]` or `[color:red]`, rather than a token. */

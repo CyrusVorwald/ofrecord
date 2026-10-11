@@ -77,7 +77,7 @@ export const Stacked: Story = {
       lines={[
         { title: "Link copied" },
         { title: "View deleted", undo: () => {} },
-        { title: "Snoozed Case 12 until tomorrow, 09:00.", undo: () => {} },
+        { title: "Took 3 cases.", undo: () => {} },
       ]}
     />
   ),

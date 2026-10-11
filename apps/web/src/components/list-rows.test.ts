@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupRuns } from "./list-rows";
+import { groupRuns, selectionMarks } from "./list-rows";
 
 describe("groupRuns", () => {
   const key = (row: { group: string }) => row.group;
@@ -23,5 +23,42 @@ describe("groupRuns", () => {
 
   it("has no runs for no rows", () => {
     expect(groupRuns([], key)).toEqual([]);
+  });
+});
+
+describe("selectionMarks", () => {
+  const order = ["a", "b", "c", "d", "e"];
+
+  it("marks a run of selected rows at either end, so they draw as one block", () => {
+    const selected = new Set(["b", "c", "d"]);
+    expect(selectionMarks(selected, order, "b")).toEqual({
+      "data-selected": "true",
+      "data-first-selected": "",
+      "data-last-selected": undefined,
+    });
+    expect(selectionMarks(selected, order, "c")).toEqual({
+      "data-selected": "true",
+      "data-first-selected": undefined,
+      "data-last-selected": undefined,
+    });
+    expect(selectionMarks(selected, order, "d")).toEqual({
+      "data-selected": "true",
+      "data-first-selected": undefined,
+      "data-last-selected": "",
+    });
+  });
+
+  it("makes a lone selected row both ends, at the list's ends too", () => {
+    const selected = new Set(["a", "c", "e"]);
+    for (const id of ["a", "c", "e"])
+      expect(selectionMarks(selected, order, id)).toEqual({
+        "data-selected": "true",
+        "data-first-selected": "",
+        "data-last-selected": "",
+      });
+  });
+
+  it("marks nothing on a row not selected", () => {
+    expect(selectionMarks(new Set(["a"]), order, "b")).toEqual({});
   });
 });

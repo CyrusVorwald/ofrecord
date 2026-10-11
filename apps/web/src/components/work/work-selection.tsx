@@ -2,7 +2,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { claimKeys } from "@/components/case/claim-button";
 import { OFFLINE_REASON } from "@/components/command-button";
-import { SelectedRows } from "@/components/selection/selected-rows";
+import { decideOn, SelectedRows } from "@/components/selection/selected-rows";
 import { type BarAction, barAction } from "@/components/selection/selection-bar";
 import type { RowSelection } from "@/hooks/use-list-navigation";
 import {
@@ -117,10 +117,11 @@ const waitingFor = (busy: boolean, online: boolean) =>
 
 /**
  * The rows selected on My work and what may be done to all of them (docs/client-architecture.md,
- * Selection and bulk actions): Take, Release; Copy links; and Decide on N, which opens the bulk decide panel. Each is in the
- * registry, so the single row's key, ranked under it, and the palette act on the rows selected.
- * A write goes per row, four at a time, said in one toast with how many changed and why any could
- * not, whose Undo reverses those that changed; the selection stays, but for the rows that left.
+ * Selection and bulk actions): Take, Release, Copy links, and Decide on N, which opens the bulk
+ * decide panel. Each is in the registry, so the single row's key, ranked under it, and the palette
+ * act on the rows selected; the bar shows once two or more are. A write goes per row, four at a
+ * time, said in one toast with how many changed and why any could not, whose Undo reverses those
+ * that changed; the selection stays, but for the rows that left.
  */
 export function WorkSelection({
   rows,
@@ -137,7 +138,6 @@ export function WorkSelection({
   const picked = rows.filter((row) => selection.ids.has(row.id));
   const { busy, run } = useBulkRun();
   const waits = waitingFor(busy, useOnline());
-  const [menu, setMenu] = useState<string | undefined>(undefined);
   const of = (sorted: Sorted<Row>) =>
     waits ? { enabled: false, disabledReason: waits } : availability(sorted, picked.length);
   const sorted = (reasonOf: (row: Row) => string | undefined) =>
@@ -182,18 +182,14 @@ export function WorkSelection({
           run(release, verbs.release, claimEach(queryClient, true), claimEach(queryClient, false)),
       }),
     );
-  const deciding = decide.ok.length
-    ? { rows: () => picked.map(bulkRowOf), reason: decide.skipped[0]?.reason }
-    : undefined;
   return (
     <SelectedRows
       selection={selection}
       count={picked.length}
+      minimum={2}
       actions={actions}
       links={() => picked.map(hrefOf)}
-      decide={deciding}
-      menu={menu}
-      onMenu={setMenu}
+      decide={decideOn(decide, picked, bulkRowOf)}
     />
   );
 }

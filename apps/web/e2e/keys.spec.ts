@@ -44,7 +44,8 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
     .getByRole("region", { name: "Waiting on you" })
     .getByRole("listitem")
     .filter({ hasText: new RegExp(`Case ${atApproval.caseNumber}(?!\\d)`) });
-  await expect(row.getByRole("button", { name: "Anyone with the Approver role" })).toBeVisible();
+  await expect(link).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(0);
 
   await link.click({ button: "right" });
   const menu = page.getByRole("menu");
@@ -62,7 +63,7 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
     menu.getByRole("menuitem", { name: /^Take/ }).click(),
   ]);
   expect(answer.status()).toBe(200);
-  await expect(row.getByRole("button", { name: "Taken by you" })).toBeVisible();
+  await expect(row.getByRole("img", { name: "Taken by you" })).toBeVisible();
 
   // From the keyboard: the menu key on the row in focus.
   await link.focus();

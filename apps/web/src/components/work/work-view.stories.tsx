@@ -81,7 +81,7 @@ const meta = {
     queries: [projectsQuery(), ...caseQueries(), ...caseSeeds],
   },
   globals: { viewport: { value: "wide" } },
-  args: { rows, comments: { rows: [], total: 0 } },
+  args: { rows, total: rows.length },
   beforeEach: () => mockApi([previews]),
   decorators: [
     (Story) => (
@@ -99,11 +99,19 @@ const links = (canvas: ReturnType<typeof within>) =>
 const pane = (canvas: ReturnType<typeof within>, n: number) =>
   canvas.findByRole("region", { name: `Case ${n}` });
 
-/** Nothing is chosen on arrival: the pane asks for a row, and no row is current. */
+/**
+ * Nothing is chosen on arrival: the pane says in its centre how many wait, and no row is current.
+ */
 export const NothingSelected: Story = {
   name: "Nothing selected",
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Choose a row to see its decision.")).toBeVisible();
+    const count = canvas.getByText("3 waiting on you");
+    await expect(count).toBeVisible();
+    const box = count.getBoundingClientRect();
+    const column = (count.closest(".justify-center") as HTMLElement).getBoundingClientRect();
+    await expect(
+      Math.abs(box.top + box.height / 2 - (column.top + column.height / 2)),
+    ).toBeLessThan(60);
     for (const link of links(canvas)) await expect(link).not.toHaveAttribute("aria-current");
     await expect(links(canvas)[0]).toHaveAttribute("href", choose(first));
   },
@@ -130,6 +138,26 @@ export const Selected: Story = {
     await expect(shown.queryByRole("link", { name: "Close" })).toBeNull();
     await expect(shown.queryByRole("button", { name: /actions/i })).toBeNull();
     await expect(await shown.findByText("Sentinel confirm Approve.")).toBeVisible();
+  },
+};
+
+/**
+ * The pane has a header bar, Linear's: the case's number and process, then the way to the case;
+ * once shown, the decision is in view, scrolled to under the case's facts and evidence.
+ */
+export const PaneLandsOnTheDecision: Story = {
+  name: "Pane lands on the decision",
+  parameters: { url: choose(first) },
+  play: async ({ canvas }) => {
+    const shown = within(await pane(canvas, 32));
+    await expect(await shown.findByText("Sentinel confirm Approve.")).toBeVisible();
+    const decision = document.getElementById("decision") as HTMLElement;
+    await waitFor(() =>
+      expect(decision.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight),
+    );
+    await expect(decision.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    const header = shown.getByText("Case 32").parentElement?.parentElement as HTMLElement;
+    await expect(within(header).getByRole("link", { name: "Open case" })).toBeVisible();
   },
 };
 
@@ -293,7 +321,7 @@ export const NarrowNavigates: Story = {
       "href",
       `/projects/purchasing/cases/${first.case_id}?requirement=approval`,
     );
-    await expect(canvas.getByText("Choose a row to see its decision.")).not.toBeVisible();
+    await expect(canvas.getByText("3 waiting on you")).not.toBeVisible();
   },
 };
 

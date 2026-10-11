@@ -7,8 +7,9 @@ import type { SignedIn } from "./support/session.ts";
 import { inboxRow } from "./support/work.ts";
 
 // Selecting rows of My work and acting on all of them at once (docs/client-architecture.md,
-// Selection and bulk actions): rows taken and released, and N separate decisions confirmed in
-// one panel, one of them refused for a change underneath and left selected.
+// Selection and bulk actions): rows selected as one tinted block with no checkbox, a take and a
+// release in one toast each, and N separate decisions confirmed in one panel, one of them refused
+// for a change underneath and left selected.
 
 interface Fixtures {
   person: (username: string) => Promise<SignedIn>;
@@ -33,32 +34,59 @@ async function threeAtApproval({ person, signedIn, origin }: Fixtures) {
   return { approver, cases };
 }
 
-/** The row's checkbox, beside its link in the row. */
-const checkboxOf = (row: Locator) => row.locator("xpath=..").getByRole("checkbox");
+/** Whether a row's link is drawn selected, in the tinted block. */
+const expectSelected = (row: Locator) => expect(row).toHaveAttribute("data-selected", "true");
 
 /**
- * Selects `rows`: with X on each in turn from the keyboard; on a phone, the first from its menu by
- * a long press, then each other by its checkbox, which shows once any row is selected.
+ * Selects `rows`: with X on each in turn from the keyboard; on a phone, each from its menu by a
+ * long press.
  */
 async function select(page: Page, rows: Locator[]) {
-  if (phone(page)) {
-    const [first, ...rest] = rows as [Locator, ...Locator[]];
-    await first.click({ button: "right" });
-    await page
-      .getByRole("menu")
-      .getByRole("menuitem", { name: /^Select/ })
-      .click();
-    for (const row of rest) await checkboxOf(row).click();
-  } else {
-    for (const row of rows) {
+  for (const row of rows) {
+    if (phone(page)) {
+      await row.click({ button: "right" });
+      await page
+        .getByRole("menu")
+        .getByRole("menuitem", { name: /^Select/ })
+        .click();
+    } else {
       await row.focus();
       await page.keyboard.press("x");
     }
   }
-  for (const row of rows) await expect(checkboxOf(row)).toBeChecked();
+  for (const row of rows) await expectSelected(row);
 }
 
 const bar = (page: Page) => page.getByRole("region", { name: "Selected rows" });
+
+test("a press with Shift extends the selection to a row, selects no text, and draws no checkbox", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "A phone selects by a long press.");
+  const { cases } = await threeAtApproval({ person, signedIn, origin });
+  await onlyWorkOn(
+    page,
+    cases.map((c) => c.caseId),
+  );
+  await page.goto("/work");
+  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
+  for (const row of rows) await expect(row).toBeVisible();
+  const [first, , last] = rows as [Locator, Locator, Locator];
+  await first.focus();
+  await page.keyboard.press("x");
+  await expect(bar(page)).toHaveCount(0);
+  await last.click({ modifiers: ["Shift"] });
+  for (const row of rows) await expectSelected(row);
+  await expect(bar(page)).toContainText("3 selected");
+  expect(await page.evaluate(() => window.getSelection()?.toString() ?? "")).toBe("");
+  await expect(
+    page.getByRole("region", { name: "Waiting on you" }).getByRole("checkbox"),
+  ).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+});
 
 test("rows taken stay selected, as Linear's do, so Release can follow on the same rows", async ({
   page,
@@ -78,9 +106,9 @@ test("rows taken stay selected, as Linear's do, so Release can follow on the sam
   await bar(page).getByRole("button", { name: /^Take/ }).click();
   await expect(toast(page, "Took 3 cases.")).toBeVisible();
   // Each row's assignment is new once taken; the selection holds the rows by what waits.
-  await expect(page.getByRole("button", { name: "Taken by you" })).toHaveCount(3);
+  await expect(page.getByRole("img", { name: "Taken by you" })).toHaveCount(3);
   await expect(bar(page)).toContainText("3 selected");
-  for (const row of rows) await expect(checkboxOf(row)).toBeChecked();
+  for (const row of rows) await expectSelected(row);
   await bar(page)
     .getByRole("button", { name: /^Release/ })
     .click();
@@ -206,6 +234,7 @@ test("a case changed underneath is refused with what changed, and stays selected
   await expect(rows[0] as Locator).toHaveCount(0);
   await expect(rows[2] as Locator).toHaveCount(0);
   await expect(rows[1] as Locator).toBeVisible();
-  await expect(checkboxOf(rows[1] as Locator)).toBeChecked();
-  await expect(bar(page)).toContainText("1 selected");
+  await expectSelected(rows[1] as Locator);
+  // One row selected is only tinted: the bar shows from two.
+  await expect(bar(page)).toHaveCount(0);
 });

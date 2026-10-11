@@ -108,12 +108,11 @@ function caseChanged(event: Event): QueryKey[] {
   return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.lists("record-cases")];
 }
 /**
- * A comment's row, and the unread counts of the case's row and My work's, reach the store; the
- * cases followed with comments unread, and a comment's earlier bodies, are read again.
+ * A comment's row, and the unread counts of the case's row and My work's, reach the store; a
+ * comment's earlier bodies are read again.
  */
 function commentChanged(event: Event): QueryKey[] {
-  if (event.case_id)
-    return [keys.underCase(event.case_id, "comment-versions"), keys.lists("unread-cases")];
+  if (event.case_id) return [keys.underCase(event.case_id, "comment-versions")];
   const record = (event.payload as { record_id?: unknown }).record_id;
   return typeof record === "string" ? [keys.lists("comment-versions", { record_id: record })] : [];
 }

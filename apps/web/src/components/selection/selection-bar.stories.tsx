@@ -2,14 +2,23 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { AssignmentList } from "@/components/assignment-list";
 import { Toaster } from "@/components/toaster";
-import { assignmentRow, caseQueries, projectsQuery } from "@/testing/stories";
+import { commandResult, json } from "@/testing/fixtures";
+import {
+  assignmentRow,
+  caseQueries,
+  commandApi,
+  never,
+  posted,
+  projectsQuery,
+  storyCase,
+} from "@/testing/stories";
 
 // Selecting rows of My work and acting on all of them (docs/client-architecture.md, Selection and
 // bulk actions).
 
 const rows = [
-  assignmentRow(32),
-  assignmentRow(33),
+  assignmentRow(32, { claimable: true }),
+  assignmentRow(33, { claimable: true }),
   assignmentRow(34, { overdue: true, due_at: "2026-09-30T09:00:00.000Z" }),
 ];
 
@@ -18,6 +27,7 @@ const meta = {
   component: AssignmentList,
   parameters: { layout: "fullscreen", queries: [projectsQuery(), ...caseQueries()] },
   args: { rows },
+  beforeEach: commandApi(never, () => json(200, commandResult(storyCase()))),
   decorators: [
     (Story) => (
       <main className="flex min-h-svh flex-col">
@@ -32,10 +42,12 @@ type Story = StoryObj<typeof meta>;
 
 const wide = { viewport: { value: "wide" } };
 const bar = () => within(screen.getByRole("region", { name: "Selected rows" }));
+const selected = (canvas: ReturnType<typeof within>) =>
+  canvas.getAllByRole("link").map((link: HTMLElement) => link.hasAttribute("data-selected"));
 
 /**
- * X selects the current row and Shift with J extends to the next; the bar says how many, offers
- * what applies to all, and Escape clears it.
+ * X selects the current row, with no bar for one; Shift with J extends to the next, and the bar
+ * says how many and offers what applies to all; Escape clears it.
  */
 export const SelectionBar: Story = {
   name: "Selection bar",
@@ -45,16 +57,42 @@ export const SelectionBar: Story = {
     await expect(screen.queryByRole("region", { name: "Selected rows" })).toBeNull();
     await userEvent.keyboard("j");
     await userEvent.keyboard("x");
+    await expect(selected(canvas)).toEqual([true, false, false]);
+    await expect(screen.queryByRole("region", { name: "Selected rows" })).toBeNull();
     await userEvent.keyboard("{Shift>}J{/Shift}");
     await expect(await screen.findByText("2 selected")).toBeVisible();
-    await expect(canvas.getByRole("checkbox", { name: /^Select Case 32/ })).toBeChecked();
-    await expect(canvas.getByRole("checkbox", { name: /^Select Case 33/ })).toBeChecked();
-    await expect(canvas.getByRole("checkbox", { name: /^Select Case 34/ })).not.toBeChecked();
+    await expect(selected(canvas)).toEqual([true, true, false]);
     const names = bar()
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label") ?? b.textContent);
-    await expect(names).toEqual(["Copy links", "Decide on 2…D", "Clear the selection"]);
+    await expect(names).toEqual(["TakeT", "Copy links", "Decide on 2…D", "Clear the selection"]);
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Selected rows" })).toBeNull());
+    await expect(selected(canvas)).toEqual([false, false, false]);
+  },
+};
+
+/**
+ * Taking every row: the one no pool holds is left, said in one toast with why; the selection stays
+ * as it was, as Linear's does.
+ */
+export const BulkTakeResults: Story = {
+  name: "Bulk take results",
+  globals: wide,
+  play: async ({ canvas, userEvent }) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("{Meta>}a{/Meta}");
+    await expect(await screen.findByText("3 selected")).toBeVisible();
+    const take = bar().getByRole("button", { name: /^Take/ });
+    await expect(take).toHaveAccessibleDescription(
+      "2 of 3. Case 34 is not in a pool you may take from.",
+    );
+    await userEvent.click(take);
+    await within(screen.getByRole("region", { name: "Notifications" })).findByRole("dialog", {
+      name: "Took 2 cases. 1 could not be taken: Case 34 is not in a pool you may take from.",
+    });
+    await expect(posted).toHaveLength(2);
+    await expect(selected(canvas)).toEqual([true, true, true]);
   },
 };

@@ -47,6 +47,11 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  /* A list row's text, between xs and sm, as Linear's rows set titles: 13 px on a 16 px line. */
+  --text-row: 0.8125rem;
+  --text-row--line-height: 1rem;
+  /* The list column beside a pane, as My work's and the Inbox's (Linear's is 474 px). */
+  --container-list: 29.5rem;
 }
 
 :root {

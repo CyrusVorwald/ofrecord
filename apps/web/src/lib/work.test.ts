@@ -2,10 +2,13 @@ import type { AssignmentListItem } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import {
   around,
-  assignmentOf,
   byRequirement,
+  deadlineOf,
+  filtered,
+  filterRows,
   isSelected,
   nextAfter,
+  orderRows,
   selectionOf,
   validateWorkSearch,
 } from "./work";
@@ -42,13 +45,19 @@ describe("My work's search", () => {
     expect(validateWorkSearch({ file: "e1" })).toEqual({});
   });
 
-  it("reads the snoozed view alone, with nothing chosen", () => {
+  it("reads the list's filters and order, with or without a row chosen", () => {
     expect(
-      validateWorkSearch({ view: "snoozed", case: "c1", requirement: "approval", file: "e1" }),
-    ).toEqual({
-      view: "snoozed",
+      validateWorkSearch({ due: "overdue", ask: "Approval", project: "p1", order: "newest" }),
+    ).toEqual({ due: "overdue", ask: "Approval", project: "p1", order: "newest" });
+    expect(validateWorkSearch({ case: "c1", requirement: "approval", due: "soon" })).toEqual({
+      case: "c1",
+      requirement: "approval",
+      due: "soon",
     });
-    expect(validateWorkSearch({ view: "later" })).toEqual({});
+    // What names nothing it may be is left out, the deadline order among them, as it is the default.
+    expect(
+      validateWorkSearch({ due: "tomorrow", ask: "", order: "deadline", view: "snoozed" }),
+    ).toEqual({});
   });
 
   it("chooses a row by its case and requirement", () => {
@@ -113,15 +122,53 @@ describe("My work's rows", () => {
     ]);
   });
 
-  it("keeps the assignment a row shows, for the writes that name it", () => {
-    const [shownRow] = byRequirement([row("a1", "budget")]);
-    expect(shownRow && assignmentOf(shownRow)).toBe("a1");
-    expect(assignmentOf(row("a2", "legal"))).toBe("a2");
-  });
-
   it("knows a row by its address, so the assignment a take makes is the same row", () => {
     expect(byRequirement([row("a1", "budget")])[0]?.id).toBe(
       byRequirement([row("a9", "budget")])[0]?.id,
     );
+  });
+});
+
+describe("My work's filters and order", () => {
+  const row = (id: string, more: Partial<AssignmentListItem> = {}): AssignmentListItem =>
+    ({
+      id,
+      project_id: "p1",
+      requirement_name: "Approval",
+      overdue: false,
+      due_soon: false,
+      since: "2026-10-01T00:00:00.000Z",
+      ...more,
+    }) as AssignmentListItem;
+  const late = row("late", { overdue: true, since: "2026-10-03T00:00:00.000Z" });
+  const soon = row("soon", { due_soon: true, requirement_name: "Review" });
+  const later = row("later", { project_id: "p2", since: "2026-10-02T00:00:00.000Z" });
+  const all = [late, soon, later];
+
+  it("puts each row in one deadline group, overdue before due soon", () => {
+    expect(all.map(deadlineOf)).toEqual(["overdue", "soon", "later"]);
+    expect(deadlineOf({ overdue: true, due_soon: true })).toBe("overdue");
+  });
+
+  it("keeps the rows every filter set keeps, in the order given", () => {
+    expect(ids(filterRows(all, {}))).toEqual(["late", "soon", "later"]);
+    expect(ids(filterRows(all, { due: "soon" }))).toEqual(["soon"]);
+    expect(ids(filterRows(all, { ask: "Approval" }))).toEqual(["late", "later"]);
+    expect(ids(filterRows(all, { ask: "Approval", project: "p2" }))).toEqual(["later"]);
+    expect(ids(filterRows(all, { due: "overdue", project: "p2" }))).toEqual([]);
+  });
+
+  it("says whether any filter is set", () => {
+    expect(filtered({})).toBe(false);
+    expect(filtered({ due: undefined, order: "newest" })).toBe(false);
+    expect(filtered({ project: "p1" })).toBe(true);
+  });
+
+  it("orders by deadline as given, else by how long each has waited", () => {
+    expect(ids(orderRows(all))).toEqual(["late", "soon", "later"]);
+    expect(ids(orderRows(all, "waiting"))).toEqual(["soon", "later", "late"]);
+    expect(ids(orderRows(all, "newest"))).toEqual(["late", "later", "soon"]);
+    // The rows given are left as they were.
+    expect(ids(all)).toEqual(["late", "soon", "later"]);
   });
 });

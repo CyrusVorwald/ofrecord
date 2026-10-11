@@ -1,15 +1,25 @@
-import type { AssignmentListItem, CaseDetail, UnreadCaseRow } from "@ofrecord/schemas";
+import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { type ReactNode, useMemo, useRef, useState } from "react";
-import { claimAction, OwnerSlot, useClaim } from "@/components/case/claim-button";
+import { type ReactNode, useMemo, useState } from "react";
+import { claimAction, OwnerMark, useClaim } from "@/components/case/claim-button";
 import { DECIDE_KEY, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING } from "@/components/case/requirement-detail";
 import { ErrorMessage } from "@/components/error-message";
-import { DueCell, groupRuns, ListGroup, RowAge, rowLine, UnreadMark } from "@/components/list-rows";
+import {
+  DueCell,
+  groupRuns,
+  ListGroup,
+  RowAge,
+  rowReasonLine,
+  rowTitleLine,
+  rowTwoLine,
+  selectionMarks,
+  shiftExtends,
+} from "@/components/list-rows";
 import { copyLinkAction, RowMenu } from "@/components/row-menu";
-import { RowCheckbox, selectAction } from "@/components/selection/row-checkbox";
+import { selectAction } from "@/components/selection/row-checkbox";
 import { type Pages, ShowMore } from "@/components/show-more";
 import { Overdue } from "@/components/status";
 import { type RowSelection, useListNavigation } from "@/hooks/use-list-navigation";
@@ -21,31 +31,35 @@ import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
-import { selectionOf, type WorkSearch } from "@/lib/work";
+import {
+  type Deadline,
+  deadlineOf,
+  selectionOf,
+  type WorkOrder,
+  type WorkSearch,
+} from "@/lib/work";
 import { WorkSelection } from "./work/work-selection";
 
-type Deadline = "overdue" | "soon" | "later";
 const deadlineNames: Record<Deadline, string> = {
   overdue: "Overdue",
   soon: "Due soon",
   later: "Later",
 };
-/** Which of My work's groups an assignment falls in, by the server's `overdue` and `due_soon`. */
-const deadlineOf = (row: AssignmentListItem): Deadline => {
-  if (row.overdue) return "overdue";
-  return row.due_soon ? "soon" : "later";
-};
 
-/** My work's assignments in the order shown, its groups' order, kept as they are read again. */
-export function useInboxOrder(rows: AssignmentListItem[]) {
+/**
+ * My work's assignments in the order shown, kept as they are read again: by deadline in its groups,
+ * or in `order` without them.
+ */
+export function useInboxOrder(rows: AssignmentListItem[], order: WorkOrder = "deadline") {
   const entry = useLocation({ select: (location) => location.state.__TSR_key });
-  return useSteadyOrder(rows, "inbox", { groupOf: deadlineOf, memory: `inbox@${entry}` });
+  return useSteadyOrder(rows, `inbox:${order}`, {
+    groupOf: order === "deadline" ? deadlineOf : undefined,
+    memory: `inbox@${entry}`,
+  });
 }
 
-/** The id of My work's row for an assignment, or for a case under Comments. */
+/** The id of My work's row for an assignment. */
 export const workRowId = (id: string) => `work-${id}`;
-/** The id of the owner control on an assignment's row. */
-const ownerSlotId = (id: string) => `owner-${id}`;
 
 /**
  * From 1280 px, the row chosen to show beside the list: a row's link chooses it in place of the
@@ -59,28 +73,28 @@ export interface Selection {
 }
 
 /**
- * What waits on the reader, `rows` in the order shown, to choose what to open first, under "Waiting
- * on you": each row the comments on the case they have not read, the case's number, its title and
- * its Project when the reader sees several, what the requirement asks, the case's first fact, the
- * deadline, and how long it has waited. Overdue, Due soon, and Later each lead under a heading when
- * more than one is present. The cases with `comments` the reader has not read and nothing waiting
- * on them follow. Arrow keys or j and k move through the rows of both as one list, Enter opens a
- * row, and each Show more leaves focus on the first row it reads. With a `selection`, an
- * assignment's row chooses it rather than opening its case. A delegator's row the reader may decide
- * for them (2) names whose it is beside the title. Before the case's number, each pool's row shows
- * whose it is (2): the pool's, the reader's, or another's who took it, its menu reached by Tab from
- * the row; it and t on the current row take, Shift with T releases, and once applied whom the case
- * waits on is announced and the cursor follows the row that now asks the reader.
+ * What waits on the reader, `rows` in the order shown, under "Waiting on you", as Linear's My
+ * issues lists them: each row two lines with no control on it, at rest or under the pointer. The
+ * first says what it is, the case's number and its title in full, whose it is beside the title on
+ * a delegator's row (2) and its Project when the reader sees several, then the taker's mark once
+ * someone took it and how long it has waited; the second says why it is here, what the requirement
+ * asks and the case's first fact, then its deadline when it has one. By deadline, Overdue, Due soon,
+ * and Later each lead under a heading when more than one is present. Arrow keys or j and k move
+ * through the rows, Enter opens a row, x, Shift with a press or with J or K, and Cmd with A select
+ * them, and each Show more leaves focus on the first row it reads. With a `selection`, a row
+ * chooses it rather than opening its case. t on the current row takes it from its pool and Shift
+ * with T releases it, as its menu does; once applied, whom the case waits on is announced.
  */
 export function AssignmentList({
   rows: shown,
   more,
-  comments,
+  grouped = true,
   selection,
 }: {
   rows: AssignmentListItem[];
   more?: Pages | undefined;
-  comments?: { rows: UnreadCaseRow[]; total: number; more?: Pages };
+  /** Under the deadline headings, as the rows are ordered by deadline. */
+  grouped?: boolean;
   selection?: Selection | undefined;
 }) {
   const projects = useSuspenseQuery(projectList).data.items;
@@ -89,26 +103,20 @@ export function AssignmentList({
   const keepFocus = useFocusKept();
   const target = (row: AssignmentListItem): RowTarget =>
     selection
-      ? { to: ".", search: selectionOf(row), replace: true, resetScroll: false }
+      ? { to: ".", search: keepList(selectionOf(row)), replace: true, resetScroll: false }
       : caseTarget(projects, row, { requirement: row.requirement_id });
   const navigate = useNavigate();
-  // Only the assignments may be selected, to act on together; a case under Comments may not.
-  const assignments = useMemo(() => new Set(shown.map((row) => row.id)), [shown]);
+  const order = useMemo(() => shown.map((row) => row.id), [shown]);
   const {
     itemProps,
     focusFirstLoaded,
     selection: picked,
-  } = useListNavigation(
-    [...shown.map((row) => row.id), ...(comments?.rows.map((row) => row.case_id) ?? [])],
-    selection?.onOpen,
-    more?.isFetchingNextPage || comments?.more?.isFetchingNextPage,
-    {
-      primary: true,
-      onMove: selection?.onMove,
-      at: selection?.selected,
-      selectable: (id) => assignments.has(id),
-    },
-  );
+  } = useListNavigation(order, selection?.onOpen, more?.isFetchingNextPage, {
+    primary: true,
+    onMove: selection?.onMove,
+    at: selection?.selected,
+    selectable: true,
+  });
   const openCase = async (row: AssignmentListItem) => {
     await navigate(caseTarget(projects, row, { requirement: row.requirement_id }));
     focusShown(document.getElementById(REQUIREMENT_HEADING));
@@ -127,7 +135,6 @@ export function AssignmentList({
               row.ask ?? "",
               `Case ${row.case_number}`,
               ...row.facts.map((fact) => fact.text),
-              ...(row.unread_comments > 0 ? ["unread"] : []),
             ],
             run: () => openCase(row),
           })),
@@ -171,31 +178,36 @@ export function AssignmentList({
       router.buildLocation(caseTarget(projects, row, { requirement: row.requirement_id })).href,
     ),
   ];
-  const groups = groupRuns(shown, deadlineOf);
-  const unreadOn = firstOfEachCase(shown);
+  const groups = grouped
+    ? groupRuns(shown, deadlineOf)
+    : [{ key: "all", rows: shown }].filter((group) => group.rows.length > 0);
 
   return (
     <>
       {(shown.length > 0 || more?.hasNextPage) && (
-        <section aria-label="Waiting on you">
+        <section aria-label="Waiting on you" className="pb-2">
           {groups.map((group) => (
             <ListGroup
               key={group.key}
-              name={deadlineNames[group.key as Deadline]}
+              name={deadlineNames[group.key as Deadline] ?? "Waiting on you"}
               titled={groups.length > 1}
+              inset
             >
               {group.rows.map((row) => (
                 <AssignmentRow
                   key={row.id}
                   row={row}
                   actions={rowActions(row)}
-                  link={{ ...target(row), ...itemProps(row.id) }}
+                  link={{
+                    ...target(row),
+                    ...itemProps(row.id),
+                    ...selectionMarks(picked.ids, order, row.id),
+                  }}
                   picked={picked}
-                  unread={unreadOn.has(row.id) ? row.unread_comments : 0}
                   project={projectName(projects, row)}
-                  onClaimed={(result, returnTo) => {
+                  onClaimed={(result) => {
                     setAnnouncement(result.evaluation.headline ?? "");
-                    keepFocus(returnTo);
+                    keepFocus(workRowId(row.id));
                   }}
                 />
               ))}
@@ -207,9 +219,6 @@ export function AssignmentList({
       <p role="status" className="sr-only">
         {announcement}
       </p>
-      {comments && (
-        <UnreadCases {...comments} projects={projects} item={itemProps} onMore={focusFirstLoaded} />
-      )}
       <WorkSelection
         rows={shown}
         selection={picked}
@@ -221,82 +230,13 @@ export function AssignmentList({
   );
 }
 
-/** The assignments that carry their case's unread comments: the first shown of each case. */
-function firstOfEachCase(rows: AssignmentListItem[]) {
-  const first = new Map<string, string>();
-  for (const row of rows) if (!first.has(row.case_id)) first.set(row.case_id, row.id);
-  return new Set(first.values());
-}
-
-/** My work's Comments, the cases nothing waits on the reader for, its rows in the list `item` gives them a place in. */
-function UnreadCases({
-  rows,
-  total,
-  projects,
-  more,
-  item,
-  onMore,
-}: {
-  rows: UnreadCaseRow[];
-  total: number;
-  projects: Project[];
-  more?: Pages | undefined;
-  item: ReturnType<typeof useListNavigation>["itemProps"];
-  onMore: () => void;
-}) {
-  const nameOf = useActorNames();
-  const target = (row: UnreadCaseRow) => caseTarget(projects, row, { tab: "history" });
-  const navigate = useNavigate();
-  useActions(
-    useMemo(
-      () =>
-        inGroup(
-          "Comments",
-          rows.map((row) => ({
-            id: `comments:${row.case_id}`,
-            label: `Comments on Case ${row.number}`,
-            detail: row.title,
-            keywords: ["unread", "comment", row.title],
-            run: () => navigate(target(row)),
-          })),
-        ),
-      [rows, projects, navigate],
-    ),
-  );
-  const router = useRouter();
-  if (rows.length === 0) return null;
-  return (
-    <>
-      <ListGroup name="Comments" titled count={total}>
-        {rows.map((row) => (
-          <WorkRow
-            key={row.case_id}
-            id={workRowId(row.case_id)}
-            actions={[
-              {
-                id: "open",
-                label: "Open",
-                scope: "row",
-                kind: "navigate",
-                run: () => document.getElementById(workRowId(row.case_id))?.click(),
-              },
-              copyLinkAction(router.buildLocation(target(row)).href),
-            ]}
-            link={{ ...target(row), ...item(row.case_id) }}
-            unread={row.unread}
-            number={row.number}
-            title={row.title}
-            project={projectName(projects, row)}
-            ask={`last by ${nameOf(row.last_author_actor_id) ?? "Unknown"}`}
-            due={<span className={cells.due} />}
-            age={<RowAge at={row.last_comment_at} label="on" className={cells.age} />}
-          />
-        ))}
-      </ListGroup>
-      <ShowMore pages={more} onMore={onMore} variant="ghost" />
-    </>
-  );
-}
+/** A row chosen in place keeps the list's filters and order in the address. */
+const keepList =
+  (chosen: Pick<WorkSearch, "case" | "requirement">) =>
+  ({ case: _case, requirement: _requirement, file: _file, ...list }: WorkSearch): WorkSearch => ({
+    ...list,
+    ...chosen,
+  });
 
 type WorkTarget = {
   to: "/projects/$projectSlug/cases/$caseId";
@@ -304,7 +244,14 @@ type WorkTarget = {
   search: CaseSearch;
 };
 /** A row's link: to its case, or, beside the list, choosing it in place. */
-type RowTarget = WorkTarget | { to: "."; search: WorkSearch; replace: true; resetScroll: false };
+type RowTarget =
+  | WorkTarget
+  | {
+      to: ".";
+      search: (prev: WorkSearch) => WorkSearch;
+      replace: true;
+      resetScroll: false;
+    };
 
 type CaseRow = { project_id: string; case_id: string };
 const projectOf = (projects: Project[], row: CaseRow) =>
@@ -318,61 +265,20 @@ const caseTarget = (projects: Project[], row: CaseRow, search: CaseSearch): Work
   search,
 });
 
-/**
- * The columns' places: from 768 px in one line, as the row lists them; on a phone, two lines, the
- * mark, the title, the deadline, and the age first, then the case's number and what it asks, after
- * the owner's column.
- */
-const cells = {
-  mark: "max-md:order-1 max-md:empty:hidden md:w-8",
-  /** From 768 px the owner's room in the row, which its control lies over; every row keeps it. */
-  owner: "w-6 shrink-0 max-md:hidden",
-  number: "w-20 shrink-0 text-muted-foreground tabular-nums max-md:order-5 max-md:w-auto",
-  title: "flex min-w-0 flex-1 items-baseline gap-2 max-md:order-2",
-  ask: "min-w-0 truncate text-muted-foreground max-md:order-6 max-md:flex-1 md:w-48 md:shrink-0 md:@max-2xl:hidden",
-  fact: "w-28 shrink-0 truncate text-right text-muted-foreground tabular-nums max-md:hidden @max-3xl:hidden",
-  due: "w-24 max-md:order-3 max-md:w-auto max-md:empty:hidden",
-  age: "w-8 text-right max-md:order-4 max-md:w-auto",
-  /** From 768 px, the unread mark hides where the row's checkbox shows over it. */
-  marksGiveWay:
-    "md:group-hover/row:invisible md:group-focus-within/row:invisible md:group-data-active/row:invisible md:group-has-data-selecting/row:invisible",
-  /** From 768 px, the age hides where the row's trailing control shows over it. */
-  agesGiveWay:
-    "md:*:group-hover/row:invisible md:*:group-focus-within/row:invisible md:*:group-data-active/row:invisible",
-};
+type RowLink = RowTarget &
+  ReturnType<ReturnType<typeof useListNavigation>["itemProps"]> &
+  ReturnType<typeof selectionMarks>;
 
 /**
- * The row's trailing control: from 768 px over the age at the row's right end (its 1 rem padding),
- * seen only while the row is current, hovered, or holds focus; on a phone, a 44 px column after the
- * link, always seen, as there is no pointer or key to say which row.
- */
-const trailingControl =
-  "flex shrink-0 items-center justify-center max-md:size-11 md:absolute md:inset-y-0 md:right-4 md:opacity-0 md:group-hover/row:opacity-100 md:group-focus-within/row:opacity-100 md:group-data-active/row:opacity-100 md:has-aria-expanded:opacity-100";
-
-/**
- * The checkbox: from 768 px over the unread mark's column, after the row's 1 rem padding; on a
- * phone, a 44 px column before the owner's.
- */
-const checkControl = "max-md:order-first md:absolute md:inset-y-0 md:left-4 md:w-8";
-
-/**
- * The owner's control: from 768 px over the owner's room, after the mark's column and the row's
- * padding (1 rem, 2 rem, and a 0.75 rem gap: 3.75 rem); on a phone, a 44 px column before the
- * link, kept empty on a row no one takes so the rows line up.
- */
-const ownerControl =
-  "flex shrink-0 items-center justify-center max-md:order-first max-md:ml-1 max-md:size-11 md:absolute md:inset-y-0 md:left-15 md:w-6";
-
-/**
- * An assignment's row: its columns, and before its number whose it is (2), with the menu that takes
- * or releases it; t and Shift with T do the same while it is the list's current row.
+ * An assignment's row, as `AssignmentList` draws it; under it any problem taking or releasing it
+ * met. Its menu takes or releases it where the reader may, as t and Shift with T do while it is the
+ * list's current row.
  */
 function AssignmentRow({
   row,
   actions,
   link,
   picked,
-  unread,
   project,
   onClaimed,
 }: {
@@ -380,191 +286,86 @@ function AssignmentRow({
   actions: Action[];
   link: RowLink;
   picked: RowSelection;
-  unread: number;
   project: string | undefined;
-  /** Applied, with the id of the control focus returns to: the owner's, else the row's. */
-  onClaimed: (result: CaseDetail, returnTo: string) => void;
+  onClaimed: (result: CaseDetail) => void;
 }) {
   const nameOf = useActorNames();
   const owner = rowOwner(row, useSession().actor.id);
-  // Sent from the owner's menu, focus returns to the owner's control; by key, a row menu, or the
-  // palette, to the row.
-  const returnTo = useRef(workRowId(row.id));
-  const sent = useClaim(
+  const claim = useClaim(
     { projectId: row.project_id, caseId: row.case_id, requirementId: row.requirement_id },
-    (result) => onClaimed(result, returnTo.current),
+    onClaimed,
   );
-  const noting = (send: () => undefined) => (): undefined => {
-    const slot = document.getElementById(ownerSlotId(row.id));
-    returnTo.current =
-      slot?.getAttribute("aria-expanded") === "true" ? ownerSlotId(row.id) : workRowId(row.id);
-    return send();
-  };
-  const claim = { ...sent, take: noting(sent.take), release: noting(sent.release) };
-  const action = owner?.action;
   const online = useOnline();
+  const action = owner?.action;
   // Before the row's last action, its link: taking or releasing.
   const own = action
-    ? [
-        claimAction(
-          action,
-          claim,
-          "row",
-          () => document.getElementById(ownerSlotId(row.id)),
-          online,
-        ),
-      ]
+    ? [claimAction(action, claim, "row", () => document.getElementById(workRowId(row.id)), online)]
     : [];
   const fact = row.facts[0];
-  return (
-    <WorkRow
-      id={workRowId(row.id)}
-      actions={[...actions.slice(0, -1), ...own, ...actions.slice(-1)]}
-      link={link}
-      unread={unread}
-      number={row.case_number}
-      title={row.case_title}
-      project={project}
-      onBehalfOf={row.on_behalf_of ? `For ${nameOf(row.on_behalf_of) ?? "Unknown"}` : undefined}
-      ask={row.ask ?? row.requirement_name}
-      fact={
-        fact && (
-          <>
-            <span className="sr-only">{fact.label}: </span>
-            {fact.text}
-          </>
-        )
-      }
-      due={
-        <DueCell
-          overdue={row.overdue}
-          dueAt={row.due_at}
-          sentence={row.due_sentence}
-          className={cells.due}
-        />
-      }
-      age={<RowAge at={row.since} label="Waiting since" className={cells.age} />}
-      check={
-        <RowCheckbox
-          label={`Select Case ${row.case_number}, ${row.requirement_name}`}
-          checked={picked.ids.has(row.id)}
-          selecting={picked.ids.size > 0}
-          tabIndex={link.tabIndex}
-          onToggle={(range) => picked.toggle(row.id, range)}
-          className={checkControl}
-        />
-      }
-      owner={
-        owner && (
-          <OwnerSlot
-            id={ownerSlotId(row.id)}
-            owner={owner}
-            claim={claim}
-            tabIndex={link.tabIndex}
-          />
-        )
-      }
-      problem={claim.error && <ErrorMessage error={claim.error} />}
-    />
-  );
-}
-
-type RowLink = RowTarget & ReturnType<ReturnType<typeof useListNavigation>["itemProps"]>;
-
-/**
- * A row of My work, its columns in `cells`' places, the owner's control over its room, and under it
- * any `problem` taking or releasing it met.
- */
-function WorkRow({
-  id,
-  actions,
-  link,
-  unread,
-  number,
-  title,
-  project,
-  onBehalfOf,
-  ask,
-  fact,
-  due,
-  age,
-  check,
-  owner,
-  trailing,
-  problem,
-}: {
-  id: string;
-  actions: Action[];
-  link: RowLink;
-  unread: number;
-  number: number;
-  title: string;
-  project?: string | undefined;
-  /** Whose the row is, on a delegator's (2). */
-  onBehalfOf?: string | undefined;
-  ask: string;
-  fact?: ReactNode;
-  due: ReactNode;
-  age: ReactNode;
-  /** The row's checkbox, over its unread mark from 768 px, which gives way to it. */
-  check?: ReactNode;
-  owner?: ReactNode;
-  /** A control over the row's right end from 768 px, where the age gives way to it while the row is current, hovered, or holds focus; after the row on a phone. */
-  trailing?: ReactNode;
-  problem?: ReactNode;
-}) {
+  const onBehalfOf = row.on_behalf_of ? `For ${nameOf(row.on_behalf_of) ?? "Unknown"}` : undefined;
   return (
     <RowMenu
-      label={`Case ${number}`}
-      actions={actions}
-      render={
-        <li
-          data-active={link["data-active"]}
-          className="group/row relative max-md:flex max-md:flex-wrap max-md:items-center"
-        />
-      }
+      label={`Case ${row.case_number}`}
+      actions={[...actions.slice(0, -1), ...own, ...actions.slice(-1)]}
+      render={<li data-active={link["data-active"]} className="flex flex-col" />}
     >
       <Link
         {...link}
-        id={id}
-        className={cn(
-          rowLine,
-          "@container min-w-0 flex-1 flex-wrap gap-y-0.5 group-hover/row:bg-muted/50 max-md:gap-x-2 max-md:pl-1 md:flex-nowrap",
-        )}
+        {...shiftExtends(() => picked.toggle(row.id, true))}
+        id={workRowId(row.id)}
+        className={rowTwoLine}
       >
-        <UnreadMark count={unread} className={cn(cells.mark, check && cells.marksGiveWay)} />
-        <span aria-hidden className={cells.owner} />
-        <span className={cells.number}>
-          Case {number}
-          <span aria-hidden className="md:hidden">
-            {" "}
-            ·
+        <span className={rowTitleLine}>
+          <span className="shrink-0 text-muted-foreground tabular-nums">
+            Case {row.case_number}
+          </span>
+          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="min-w-0 truncate font-medium">{row.case_title}</span>
+            {(onBehalfOf || project) && (
+              <span className="max-w-1/2 shrink-0 truncate">
+                {onBehalfOf && <span className="font-medium">{onBehalfOf} </span>}
+                {project && <span className="text-muted-foreground">{project}</span>}
+              </span>
+            )}
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            <OwnerMark owner={owner} />
+            <RowAge at={row.since} label="Waiting since" />
           </span>
         </span>
-        <span className={cells.title}>
-          <span className="min-w-0 truncate font-medium">{title}</span>
-          {(onBehalfOf || project) && (
-            <span className="max-w-1/2 shrink-0 truncate">
-              {onBehalfOf && <span className="font-medium">{onBehalfOf} </span>}
-              {project && <span className="text-muted-foreground">{project}</span>}
-            </span>
-          )}
+        <span className={rowReasonLine}>
+          {/* Positioned, so the fact's words to a screen reader are clipped with the line. */}
+          <span className="relative min-w-0 flex-1 truncate">
+            {row.ask ?? row.requirement_name}
+            {fact && (
+              <>
+                <span aria-hidden> · </span>
+                <span className="sr-only">, {fact.label}: </span>
+                <span className="tabular-nums">{fact.text}</span>
+              </>
+            )}
+          </span>
+          <Due row={row} />
         </span>
-        <span className={cells.ask}>{ask}</span>
-        <span className={cells.fact}>{fact}</span>
-        {due}
-        <span className={cn("contents", trailing && cells.agesGiveWay)}>{age}</span>
-        {/* On a phone, the end of the first line. */}
-        <span aria-hidden className="order-4 basis-full md:hidden" />
       </Link>
-      {check}
-      {owner ? (
-        <div className={ownerControl}>{owner}</div>
-      ) : (
-        <span aria-hidden className={cn(ownerControl, "md:hidden")} />
+      {claim.error && (
+        <div className="px-3 pb-2">
+          <ErrorMessage error={claim.error} />
+        </div>
       )}
-      {trailing && <div className={trailingControl}>{trailing}</div>}
-      {problem && <div className="basis-full px-4 pb-2">{problem}</div>}
     </RowMenu>
+  );
+}
+
+/** The deadline, at the end of the row's second line, only when it has one. */
+function Due({ row }: { row: AssignmentListItem }): ReactNode {
+  if (!row.overdue && !row.due_at) return null;
+  return (
+    <DueCell
+      overdue={row.overdue}
+      dueAt={row.due_at}
+      sentence={row.due_sentence}
+      className={cn(row.overdue && "text-foreground")}
+    />
   );
 }

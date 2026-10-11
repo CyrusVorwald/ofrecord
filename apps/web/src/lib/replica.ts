@@ -124,8 +124,7 @@ export function caseMeets(params: Params, row: DataOf<"case">): boolean {
 /** Whether a row the store holds still shows in a list: one closed or filtered out leaves it. */
 export function keeps(model: Model, params: Params, row: unknown): boolean {
   if (model === "assignment") {
-    const assignment = row as DataOf<"assignment">;
-    return assignment.status === "open";
+    return (row as DataOf<"assignment">).status === "open";
   }
   if (model === "case") return caseMeets(params, row as DataOf<"case">);
   return true;

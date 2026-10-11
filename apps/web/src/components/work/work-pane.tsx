@@ -1,11 +1,22 @@
-import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
+import type { AssignmentListItem, CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { hashKey, type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect, useState, useSyncExternalStore } from "react";
+import { InboxIcon } from "lucide-react";
+import {
+  lazy,
+  type ReactNode,
+  type RefObject,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { HEADING_FACTS } from "@/components/case/case-view";
+import { OwnershipLine } from "@/components/case/claim-button";
 import { DecisionContext } from "@/components/case/decision-context";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
@@ -30,12 +41,16 @@ export interface PaneRow {
 }
 
 /**
- * Beside My work's list from 1280 px, the row chosen: its case's number, process, and title, the
- * heading's facts, a link to the case, then its requirement with the decision, as the case page
- * shows it, whom the case waits on and its latest comments above the decision. A document of its
- * evidence opens in the pane in the summary's place, with the decision held under it. Read when chosen, each case afresh; while it is read, its outline. A row
+ * Beside My work's list from 1280 px, the row chosen, as Linear's pane shows an issue: a header bar
+ * held at the top, the case's number and process on the left and on the right whose it is with
+ * Take or Release (2) and the way to the case; then its title, the heading's facts, and its
+ * requirement with the decision, as the case page shows it, whom the case waits on and its latest
+ * comments above the decision. Once shown, the pane scrolls the decision into view, what the row
+ * was chosen for. A document of its evidence opens in the pane in the summary's place, with the
+ * decision held under it. Read when chosen, each case afresh; while it is read, its outline. A row
  * gone from the list says so, with `onNext` to go on. `focusTurn` puts focus on the decision, or on
- * the requirement's name when there is none, once it shows, then calls `onFocused`.
+ * the requirement's name when there is none, once it shows, then calls `onFocused`. With nothing
+ * chosen, it says in its centre how many wait, `waiting`.
  */
 export function WorkPane({
   chosen,
@@ -45,6 +60,7 @@ export function WorkPane({
   onClose,
   focusTurn,
   onFocused,
+  waiting,
 }: {
   chosen: PaneRow | undefined;
   /** A row the address names that the list does not hold. */
@@ -54,16 +70,16 @@ export function WorkPane({
   onClose: () => void;
   focusTurn: boolean;
   onFocused: () => void;
+  waiting: number;
 }) {
   const notice = (chosen?.gone || missing) && <GoneNotice onNext={onNext} />;
   if (!chosen) {
-    return (
-      <div className="flex flex-col gap-4 px-6 py-6">
-        {notice || (
-          <p className="pt-24 text-center text-sm text-muted-foreground">
-            Choose a row to see its decision.
-          </p>
-        )}
+    return notice ? (
+      <div className="flex flex-col gap-4 px-6 py-6">{notice}</div>
+    ) : (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
+        <InboxIcon aria-hidden className="size-12 stroke-1 opacity-60" />
+        <p>{waiting > 0 ? `${waiting} waiting on you` : "Nothing is waiting on you"}</p>
       </div>
     );
   }
@@ -183,94 +199,143 @@ function PaneBody({
     if (document.getElementById(DECISION)) focusDecision();
     else focusShown(document.getElementById(REQUIREMENT_HEADING));
   }, [focusTurn, shown, onFocused]);
+  const section = useRef<HTMLElement>(null);
+  useDecisionInView(shown, section);
 
   return (
     <section
+      ref={section}
       aria-label={`Case ${row.case_number}`}
-      className={cn("flex flex-col", file ? "min-h-0 flex-1" : "max-w-2xl gap-6 px-6 py-6")}
+      className={cn("flex flex-col", file && "min-h-0 flex-1")}
     >
-      {file && detail && (
-        <Suspense fallback={null}>
-          <DocumentViewer detail={detail} item={file} />
-        </Suspense>
-      )}
-      <div className={cn("flex flex-col gap-6", file && "hidden")}>
-        {notice}
-        <PaneHeading chosen={chosen} detail={detail} />
-        {detail ? (
-          <Facts
-            facts={detail.facts
-              .slice(0, HEADING_FACTS)
-              .map((fact): [string, string] => [fact.label, fact.text])}
-          />
-        ) : (
-          <PaneSkeleton />
+      <PaneHeader chosen={chosen} detail={detail} requirement={live ? requirement : undefined} />
+      <div className={cn("flex flex-col", file ? "min-h-0 flex-1" : "max-w-2xl gap-6 px-6 py-6")}>
+        {file && detail && (
+          <Suspense fallback={null}>
+            <DocumentViewer detail={detail} item={file} />
+          </Suspense>
+        )}
+        <div className={cn("flex flex-col gap-6", file && "hidden")}>
+          {notice}
+          <p className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">
+            {detail?.title ?? row.case_title}
+          </p>
+          {detail ? (
+            <Facts
+              facts={detail.facts
+                .slice(0, HEADING_FACTS)
+                .map((fact): [string, string] => [fact.label, fact.text])}
+            />
+          ) : (
+            <PaneSkeleton />
+          )}
+        </div>
+        {detail && live && requirement && (
+          <div
+            className={
+              file ? "max-h-1/2 shrink-0 overflow-y-auto border-t px-6 py-4" : "border-t pt-6"
+            }
+          >
+            <RequirementDetail
+              key={requirement.id}
+              detail={detail}
+              requirement={requirement}
+              menu={false}
+              ownership={false}
+              decisionOnly={!!file}
+              context={
+                <DecisionContext
+                  detail={detail}
+                  requirementId={requirement.id}
+                  history={(label) => (
+                    <Link
+                      to="/projects/$projectSlug/cases/$caseId"
+                      params={{ projectSlug, caseId: row.case_id }}
+                      search={{ tab: "history" }}
+                      className={textLink}
+                    >
+                      {label}
+                    </Link>
+                  )}
+                />
+              }
+              onDecided={onDecided}
+              onClose={file ? closeFile : onClose}
+            />
+          </div>
         )}
       </div>
-      {detail && live && requirement && (
-        <div
-          className={
-            file ? "max-h-1/2 shrink-0 overflow-y-auto border-t px-6 py-4" : "border-t pt-6"
-          }
-        >
-          <RequirementDetail
-            key={requirement.id}
-            detail={detail}
-            requirement={requirement}
-            menu={false}
-            decisionOnly={!!file}
-            context={
-              <DecisionContext
-                detail={detail}
-                requirementId={requirement.id}
-                history={(label) => (
-                  <Link
-                    to="/projects/$projectSlug/cases/$caseId"
-                    params={{ projectSlug, caseId: row.case_id }}
-                    search={{ tab: "history" }}
-                    className={textLink}
-                  >
-                    {label}
-                  </Link>
-                )}
-              />
-            }
-            onDecided={onDecided}
-            onClose={file ? closeFile : onClose}
-          />
-        </div>
-      )}
     </section>
   );
 }
 
-/** The case's number, process, and title, with the way to its page. */
-function PaneHeading({ chosen, detail }: { chosen: PaneRow; detail: CaseDetail | undefined }) {
+/** How long the pane keeps its decision in view as the case's later parts arrive above it. */
+const SETTLING_MS = 2000;
+const READER_MOVES = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+/**
+ * Once the case is `shown`, scrolls its decision into view, as Linear's pane lands on what the row
+ * is about; and again as the case's later parts, its comments, arrive above it, for a moment or
+ * until the reader scrolls, types, or presses there themselves.
+ */
+function useDecisionInView(shown: boolean, section: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const decision = document.getElementById(DECISION);
+    const body = section.current;
+    if (!shown || !decision || !body) return;
+    const bring = () => decision.scrollIntoView?.({ block: "nearest" });
+    bring();
+    const observer = new ResizeObserver(bring);
+    observer.observe(body);
+    const stop = () => observer.disconnect();
+    const timer = setTimeout(stop, SETTLING_MS);
+    for (const type of READER_MOVES) body.addEventListener(type, stop, { passive: true });
+    return () => {
+      stop();
+      clearTimeout(timer);
+      for (const type of READER_MOVES) body.removeEventListener(type, stop);
+    };
+  }, [shown, section]);
+}
+
+/**
+ * The pane's header bar, held at its top: the case's number and process; on the right, once the
+ * requirement shows, whose it is with Take or Release, and the way to the case.
+ */
+function PaneHeader({
+  chosen,
+  detail,
+  requirement,
+}: {
+  chosen: PaneRow;
+  detail: CaseDetail | undefined;
+  requirement: RequirementEvaluation | undefined;
+}) {
   const { row, projectSlug } = chosen;
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
-        <p className="flex min-w-0 gap-2">
-          <span className="tabular-nums">Case {row.case_number}</span>
-          {detail && (
-            <>
-              <span aria-hidden>·</span>
-              <span className="truncate">{detail.process_name}</span>
-            </>
-          )}
-        </p>
+    <div className="sticky top-0 z-10 flex h-12 shrink-0 items-center justify-between gap-3 border-b bg-background px-6 text-sm">
+      <p className="flex min-w-0 gap-2 text-muted-foreground">
+        <span className="shrink-0 tabular-nums">Case {row.case_number}</span>
+        {detail && (
+          <>
+            <span aria-hidden>·</span>
+            <span className="truncate">{detail.process_name}</span>
+          </>
+        )}
+      </p>
+      <div className="flex shrink-0 items-center gap-3">
+        {detail && requirement && (
+          <OwnershipLine detail={detail} requirement={requirement} onDone={() => {}} compact />
+        )}
         <Link
           to="/projects/$projectSlug/cases/$caseId"
           params={{ projectSlug, caseId: row.case_id }}
           search={{ requirement: row.requirement_id }}
-          className={`${textLink} shrink-0 text-foreground`}
+          className={`${textLink} text-foreground`}
         >
           Open case
         </Link>
       </div>
-      <p className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">
-        {detail?.title ?? row.case_title}
-      </p>
     </div>
   );
 }

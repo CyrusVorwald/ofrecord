@@ -30,7 +30,6 @@ import {
   recordOptions,
   records,
   templateList,
-  unreadCases,
 } from "./tables";
 
 const caseId = "case-1";
@@ -60,7 +59,7 @@ const caseChanged = [theCase, previews, projectProcesses, everyRecordsCases];
 const assignmentChanged = [...caseChanged, keys.waitingCount()];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
-const commentChanged = [keys.underCase(caseId, "comment-versions"), keys.lists("unread-cases")];
+const commentChanged = [keys.underCase(caseId, "comment-versions")];
 
 const administration = ["member.changed", "role_grant.changed", "project.changed"] as const;
 
@@ -253,10 +252,10 @@ describe("invalidationsFor", () => {
     expect(invalidationsFor(message("comment.created", false))).toEqual([]);
   });
 
-  it("reaches My work's comments from a comment, and leaves the case lists to the store", () => {
+  it("reaches a comment's earlier bodies, and leaves the case lists to the store", () => {
     const marked = invalidationsFor(message("comment.created"));
     const reaches = (read: QueryKey) => marked.some((key) => partialMatchKey(read, key));
-    expect(reaches(unreadCases.queryKey)).toBe(true);
+    expect(reaches(keys.underCase(caseId, "comment-versions"))).toBe(true);
     expect(reaches(keys.list("cases", { project_id: projectId, limit: 50 }, "pages"))).toBe(false);
   });
 
