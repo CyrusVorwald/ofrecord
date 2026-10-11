@@ -79,7 +79,7 @@ export const getSyncDelta = contract({
   tier: 1,
   method: "GET",
   path: "/sync/delta",
-  input: z.object({ after: syncId, limit: limitUpTo(500, 200) }),
+  input: z.strictObject({ after: syncId, limit: limitUpTo(500, 200) }),
   output: z.object({
     events: z.array(SyncEvent),
     rows: z.array(SyncRow),

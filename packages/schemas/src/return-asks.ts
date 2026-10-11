@@ -39,7 +39,7 @@ export type StoredReturnAsk = z.infer<typeof StoredReturnAsk>;
  * it was suggested, and the reviewer's words for one of their own only.
  */
 export const NewReturnAsk = z
-  .object(
+  .strictObject(
     {
       about: ReturnAskAbout,
       origin: z.enum(origins),

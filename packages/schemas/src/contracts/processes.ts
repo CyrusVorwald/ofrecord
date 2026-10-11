@@ -60,7 +60,7 @@ export const listProcesses = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/processes",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     /** Only the processes a case can start under: not archived, with a current version. */
     startable: queryBoolean,
@@ -79,7 +79,7 @@ export const getProcess = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/processes/{process_id}",
-  input: z.object({ project_id: rowId, process_id: rowId }),
+  input: z.strictObject({ project_id: rowId, process_id: rowId }),
   output: z.object({
     process: ProcessRow,
     current_version: ProcessVersionRow.nullable(),
@@ -102,7 +102,7 @@ export const listProcessVersions = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/processes/{process_id}/versions",
-  input: z.object({ project_id: rowId, process_id: rowId, ...pageInput }),
+  input: z.strictObject({ project_id: rowId, process_id: rowId, ...pageInput }),
   output: page(ProcessVersionListItem),
   permissions: ["project.read"],
   description: "Every version a process has had, newest first.",
@@ -115,7 +115,7 @@ export const getProcessVersion = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/process-versions/{process_version_id}",
-  input: z.object({ project_id: rowId, process_version_id: rowId }),
+  input: z.strictObject({ project_id: rowId, process_version_id: rowId }),
   output: ProcessVersionRow,
   permissions: ["project.read"],
   description: "One process version.",
@@ -128,7 +128,7 @@ export const checkProcess = contract({
   tier: 1,
   method: "POST",
   path: "/projects/{project_id}/process-check",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     object_id: rowId,
     process_id: rowId.optional(),
@@ -155,7 +155,7 @@ export const createProcess = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/processes",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     object_id: rowId,
     name: named(),
@@ -176,7 +176,7 @@ export const saveProcessVersion = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/processes/{process_id}/versions",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     process_id: rowId,
     definition: NewProcessDefinition,
@@ -221,7 +221,7 @@ export const listTemplates = contract({
   tier: 1,
   method: "GET",
   path: "/templates",
-  input: z.object({ project_id: rowId.optional() }),
+  input: z.strictObject({ project_id: rowId.optional() }),
   output: z.object({ items: z.array(TemplateSummary) }),
   permissions: ["org.definitions.manage"],
   description:
@@ -235,7 +235,7 @@ export const enableTemplate = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/enable-template",
-  input: z.object({ project_id: rowId, template: z.string() }),
+  input: z.strictObject({ project_id: rowId, template: z.string() }),
   output: z.object({
     template: z.string(),
     object_id: z.string(),
@@ -292,7 +292,7 @@ export const getProcessHealth = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/processes/{process_id}/health",
-  input: z.object({ project_id: rowId, process_id: rowId, as_of: optionalInstant }),
+  input: z.strictObject({ project_id: rowId, process_id: rowId, as_of: optionalInstant }),
   output: z.object({
     process_id: z.string(),
     process_name: z.string(),

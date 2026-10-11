@@ -1,0 +1,62 @@
+import { z } from "zod";
+import { contract } from "../registry.ts";
+
+const apiVersion = z.string().meta({ description: "An API version: the date of its release." });
+
+/** One operation the deployment serves, with the API version it arrived in. */
+const MetaOperation = z.object({
+  name: z.string(),
+  since: apiVersion,
+  /** Set once the operation is deprecated: from when, when it stops, and what replaces it. */
+  deprecation: z
+    .object({
+      since: apiVersion,
+      sunset: z.string().nullable(),
+      replacement: z.string().nullable(),
+    })
+    .nullable(),
+});
+
+/**
+ * What a deployment serves (ADR 0019, section 7; docs/api-surface.md, API versions): its build, its
+ * API versions, its operations, what it and the caller's organization make available that no API
+ * version expresses, and the MCP toolsets it offers.
+ */
+const MetaOutput = z
+  .object({
+    release: z.string(),
+    api_versions: z.object({
+      served: z.array(z.object({ version: apiVersion, breaking: z.boolean() })),
+      newest: apiVersion,
+      oldest: apiVersion,
+    }),
+    operations: z.array(MetaOperation),
+    features: z.object({
+      /** A model adapter answers typed decisions, so Checks can run. */
+      model_decisions: z.boolean(),
+      /** Replies by email reach the organization. */
+      inbound_mail: z.boolean(),
+      webhooks: z.boolean(),
+      mcp: z.boolean(),
+      /** The profile lets an MCP client take tier 4 operations. */
+      mcp_tier4_enabled: z.boolean(),
+    }),
+    toolsets: z.array(z.object({ name: z.string(), operations: z.array(z.string()) })),
+  })
+  .meta({ id: "MetaOutput" });
+
+export const getMeta = contract({
+  name: "get-meta",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/meta",
+  input: z.strictObject({}),
+  output: MetaOutput,
+  permissions: [],
+  description:
+    "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment and the organization make available, and the MCP toolsets offered.",
+});
+
+export const metaContracts = [getMeta] as const;

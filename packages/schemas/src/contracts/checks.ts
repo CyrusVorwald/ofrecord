@@ -164,7 +164,7 @@ export const runChecks = contract({
   method: "POST",
   path: "/projects/{project_id}/check-runs",
   input: z
-    .object({
+    .strictObject({
       project_id: rowId,
       process_id: rowId.optional(),
       /** The slug of a Form the Process's checks are attached to. */
@@ -203,7 +203,7 @@ export const listCheckRuns = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/check-runs",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     case_id: rowId.optional(),
     requirement_id: z.string().min(1).optional(),
@@ -227,7 +227,7 @@ export const getCheckRun = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/check-runs/{check_run_id}",
-  input: z.object({ project_id: rowId, check_run_id: rowId, as_of: optionalInstant }),
+  input: z.strictObject({ project_id: rowId, check_run_id: rowId, as_of: optionalInstant }),
   output: CheckRunView,
   permissions: ["project.read"],
   description: "One check run with what it read, what the model answered, and its sentences.",
@@ -245,7 +245,7 @@ export const suggestReturnAsks = contract({
   tier: 1,
   method: "POST",
   path: "/projects/{project_id}/cases/{case_id}/return-asks",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     case_id: rowId,
     requirement_id: z.string().min(1),
@@ -361,7 +361,7 @@ export const getCheckAccuracy = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/processes/{process_id}/check-accuracy",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     process_id: rowId,
     check_id: z.string().min(1).optional(),

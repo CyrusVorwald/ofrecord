@@ -97,6 +97,8 @@ const schemasOwned: Record<string, string> = {
   addressParts:
     "An address's parts in the order it is written, which the service and the web read; a value stores them as JSON.",
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",
+  apiVersions:
+    "The API versions this deployment serves (ADR 0019); the API resolves a request's against it, and nothing stores them yet.",
   assignmentDueGroups:
     "The deadline groups list-assignments filters by, derived from a deadline on read; nothing stores them.",
   inboxNoticeKinds:

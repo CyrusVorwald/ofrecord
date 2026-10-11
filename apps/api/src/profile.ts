@@ -39,6 +39,8 @@ export interface Profile {
   defaults: ServiceDefaults & ProfileFile["defaults"];
   /** Where the browser reaches the app; signed URLs, the sign-in callback, and emailed links are built on it. */
   publicUrl: string;
+  /** The build this process runs (`OFRECORD_RELEASE`). */
+  release: string;
   databaseUrl: string;
   /** The Organization a sign-in falls back to when the request names none; required for a single tree. */
   defaultOrganizationSlug: string | undefined;
@@ -302,6 +304,7 @@ export async function loadProfile({
       external_participant_links: participantLinks(spec),
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
+    release: l.settings.OFRECORD_RELEASE,
     databaseUrl: l.settings.DATABASE_URL,
     defaultOrganizationSlug: l.settings.OFRECORD_ORGANIZATION,
     ports,
@@ -316,4 +319,5 @@ export const serviceFor = (profile: Profile, db: Db) =>
     ports: profile.ports,
     defaults: profile.defaults,
     publicUrl: profile.publicUrl,
+    release: profile.release,
   });

@@ -33,6 +33,7 @@ describe("registry binding", async () => {
     >;
     security?: unknown[];
     "x-ofrecord-tier"?: number;
+    "x-ofrecord-since"?: string;
     "x-ofrecord-tier-by-requirement-kind"?: boolean;
     "x-ofrecord-confirmation"?: string;
   };
@@ -94,8 +95,14 @@ describe("registry binding", async () => {
       }
       const success = entry.responses[String(op.status ?? 200)];
       expect(success, `${op.name} answers ${op.status ?? 200}`).toBeTruthy();
-      expect(Object.keys(success?.headers ?? {})).toEqual(["X-Request-Id", "Idempotent-Replayed"]);
-      for (const status of ["400", "401", "404"]) {
+      expect(Object.keys(success?.headers ?? {})).toEqual([
+        "X-Request-Id",
+        "OfRecord-Api-Version",
+        "OfRecord-Release",
+        "Idempotent-Replayed",
+      ]);
+      // Every operation can be asked for an API version this deployment no longer serves.
+      for (const status of ["400", "401", "404", "410"]) {
         expect(entry.responses[status], `${op.name} ${status}`).toBeTruthy();
       }
       // A read answers no conflict and refuses only what it declares; every write can meet both.
@@ -108,6 +115,7 @@ describe("registry binding", async () => {
       expect(entry["x-ofrecord-confirmation"], op.name).toBe(op.confirmation);
       expect(entry.security).toEqual([{ session: [] }]);
       expect(entry["x-ofrecord-tier"]).toBe(op.tier);
+      expect(entry["x-ofrecord-since"]).toBe(op.since ?? "2026-10-11");
       expect(entry["x-ofrecord-tier-by-requirement-kind"]).toBe(
         op.tierByRequirementKind ? true : undefined,
       );
@@ -120,7 +128,7 @@ describe("registry binding", async () => {
 
   it("promises a read only the errors a read can answer", () => {
     const view = documented.find((d) => d.id === "get-view")?.op as Documented;
-    expect(Object.keys(view.responses).sort()).toEqual(["200", "400", "401", "403", "404"]);
+    expect(Object.keys(view.responses).sort()).toEqual(["200", "400", "401", "403", "404", "410"]);
     const whoami = documented.find((d) => d.id === "whoami")?.op as Documented;
     expect(whoami.responses["403"]).toBeUndefined();
   });

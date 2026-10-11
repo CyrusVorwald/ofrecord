@@ -125,7 +125,7 @@ export const listObjects = contract({
   tier: 1,
   method: "GET",
   path: "/objects",
-  input: z.object({ project_id: nullableProject, ...pageInput }),
+  input: z.strictObject({ project_id: nullableProject, ...pageInput }),
   output: page(ObjectRow),
   permissions: ["project.read"],
   description: "The objects the caller can see: organization-level ones and those of a project.",
@@ -139,7 +139,7 @@ export const listAttributeDefinitions = contract({
   method: "GET",
   path: "/attributes",
   input: z
-    .object({ object_id: rowId.optional(), process_id: rowId.optional(), ...pageInput })
+    .strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...pageInput })
     .refine(
       (v) => v.object_id !== undefined || v.process_id !== undefined,
       "Name an object or a process.",
@@ -156,7 +156,7 @@ export const createObject = contract({
   tier: 2,
   method: "POST",
   path: "/objects",
-  input: z.object({
+  input: z.strictObject({
     project_id: nullableProject,
     name: named(),
     plural_name: named("plural name"),
@@ -177,7 +177,7 @@ export const updateObject = contract({
   tier: 2,
   method: "PATCH",
   path: "/objects/{object_id}",
-  input: z.object({
+  input: z.strictObject({
     object_id: rowId,
     name: named().optional(),
     plural_name: named("plural name").optional(),
@@ -197,7 +197,7 @@ export const createAttribute = contract({
   method: "POST",
   path: "/attributes",
   input: z
-    .object({ object_id: rowId.optional(), process_id: rowId.optional(), ...attributeBody })
+    .strictObject({ object_id: rowId.optional(), process_id: rowId.optional(), ...attributeBody })
     .refine(
       (v) => (v.object_id === undefined) !== (v.process_id === undefined),
       "Name an object or a process.",
@@ -217,7 +217,7 @@ export const updateAttribute = contract({
   tier: 2,
   method: "PATCH",
   path: "/attributes/{attribute_id}",
-  input: z.object({
+  input: z.strictObject({
     attribute_id: rowId,
     name: named().optional(),
     is_required: z.boolean().optional(),
@@ -240,7 +240,7 @@ export const archiveAttribute = contract({
   tier: 2,
   method: "POST",
   path: "/attributes/{attribute_id}/archive",
-  input: z.object({ attribute_id: rowId }),
+  input: z.strictObject({ attribute_id: rowId }),
   output: AttributeRow,
   permissions: ["project.definitions.manage"],
   confirmation: "Archive the attribute. Its values stay readable.",
@@ -257,7 +257,7 @@ export const listRecords = contract({
   tier: 1,
   method: "GET",
   path: "/records",
-  input: z.object({
+  input: z.strictObject({
     object_id: rowId,
     project_id: nullableProject,
     as_of: optionalInstant,
@@ -275,7 +275,7 @@ export const getRecordsByIds = contract({
   tier: 1,
   method: "POST",
   path: "/records/by-ids",
-  input: z.object({ ids: z.array(rowId).min(1).max(200), as_of: optionalInstant }),
+  input: z.strictObject({ ids: z.array(rowId).min(1).max(200), as_of: optionalInstant }),
   output: z.object({ items: z.array(RecordWithPeople) }),
   permissions: ["project.read"],
   description:
@@ -289,7 +289,7 @@ export const getRecordHistory = contract({
   tier: 1,
   method: "GET",
   path: "/records/{record_id}/history",
-  input: z.object({ record_id: rowId, as_of: optionalInstant, ...pageInput }),
+  input: z.strictObject({ record_id: rowId, as_of: optionalInstant, ...pageInput }),
   output: page(ValueRow),
   permissions: ["project.read"],
   description:
@@ -303,7 +303,7 @@ export const listRecordCases = contract({
   tier: 1,
   method: "GET",
   path: "/records/{record_id}/cases",
-  input: z.object({ record_id: rowId, ...pageInput }),
+  input: z.strictObject({ record_id: rowId, ...pageInput }),
   output: countedPage(CaseListItem).extend({
     /** On the first page, each Project the cases are in, with how many, in the order the rows run. */
     projects: z
@@ -322,7 +322,7 @@ export const createRecord = contract({
   tier: 2,
   method: "POST",
   path: "/records",
-  input: z.object({
+  input: z.strictObject({
     object_id: rowId,
     values: z.record(z.string(), z.unknown()).default({}),
   }),
@@ -341,7 +341,7 @@ export const updateRecord = contract({
   tier: 2,
   method: "PATCH",
   path: "/records/{record_id}",
-  input: z.object({ record_id: rowId, values: z.record(z.string(), z.unknown()) }),
+  input: z.strictObject({ record_id: rowId, values: z.record(z.string(), z.unknown()) }),
   output: RecordRow,
   permissions: ["project.write"],
   confirmation: "Change the record's values. Earlier values are kept.",

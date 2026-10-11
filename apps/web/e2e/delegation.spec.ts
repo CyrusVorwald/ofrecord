@@ -87,6 +87,26 @@ test("an approver delegates approvals in settings, and the delegate decides for 
       await row.getByRole("link").click();
     });
 
+    await test.step("a misspelled on_behalf_of is refused, never recorded as Rowan's own approval", async () => {
+      const ada = await api(approver.ctx).get<{ actor: { id: string } }>("/api/v1/whoami");
+      const history = async () =>
+        (await api(admin.ctx).get<ListPage<HistoryEntryPublic>>(`${casePath}/history?limit=200`))
+          .items.length;
+      const before = await history();
+      const answer = await reviewer.ctx.post(`${casePath}/decide`, {
+        data: { requirement_id: "approval", outcome: "Approve", on_behalf_ofx: ada.actor.id },
+      });
+      expect(answer.status()).toBe(400);
+      expect(await answer.json()).toMatchObject({
+        error: {
+          code: "invalid",
+          message: "This request has a field OfRecord does not accept: on_behalf_ofx.",
+        },
+        issues: [{ path: ["on_behalf_ofx"], message: "OfRecord does not know this field." }],
+      });
+      expect(await history()).toBe(before);
+    });
+
     await test.step("Rowan decides it for Ada, and the history records both", async () => {
       const approval = page.getByRole("region", { name: "Approval" });
       await expect(

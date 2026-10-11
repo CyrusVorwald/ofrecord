@@ -34,6 +34,8 @@ const devDefaults = {
 export const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   OFRECORD_PUBLIC_URL: z.url(),
+  /** The build, answered in `OfRecord-Release` and by `get-meta`; the image sets it, and unset is `development`. */
+  OFRECORD_RELEASE: z.string().min(1).default("development"),
   /** The Organization sign-in uses when the request names none: the one tree of a single-tree install. */
   OFRECORD_ORGANIZATION: z.string().min(1).optional(),
   OFRECORD_DATA_DIR: dir,

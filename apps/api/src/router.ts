@@ -13,16 +13,18 @@ export const honoPath = (path: string) => `${API_BASE}${path.replace(/\{([a-z_]+
 export const inputShape = (op: OperationDefinition): Record<string, z.ZodType> =>
   op.input instanceof z.ZodObject ? (op.input.shape as Record<string, z.ZodType>) : {};
 
+/**
+ * The query string as the operation's input: a list field takes every value, any other key its
+ * first. A key the contract does not name is passed on too, so the contract refuses it as it would
+ * in a body (ADR 0019); `dry_run` is how the request runs, not input.
+ */
 function queryInput(c: Context, op: OperationDefinition): Record<string, unknown> {
+  const shape = inputShape(op);
   const out: Record<string, unknown> = {};
-  for (const [key, schema] of Object.entries(inputShape(op))) {
-    if (unwrapped(schema) instanceof z.ZodArray) {
-      const values = c.req.queries(key);
-      if (values?.length) out[key] = values;
-    } else {
-      const value = c.req.query(key);
-      if (value !== undefined) out[key] = value;
-    }
+  for (const [key, values] of Object.entries(c.req.queries())) {
+    if (key === "dry_run" || !values.length) continue;
+    const schema = shape[key];
+    out[key] = schema && unwrapped(schema) instanceof z.ZodArray ? values : values[0];
   }
   return out;
 }

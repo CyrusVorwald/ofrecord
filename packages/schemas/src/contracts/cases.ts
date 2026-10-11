@@ -311,7 +311,7 @@ export const listCases = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     ...caseFilters,
     /** The Cases running under one Process version; not a View's filter. */
@@ -340,7 +340,7 @@ export const getCase = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}",
-  input: z.object({ project_id: rowId, case_id: rowId, as_of: optionalInstant }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId, as_of: optionalInstant }),
   output: CaseDetail,
   permissions: ["project.read"],
   description:
@@ -354,7 +354,7 @@ export const explainCase = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}/explain",
-  input: z.object({ project_id: rowId, case_id: rowId }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId }),
   output: z.object({
     blockers: z.array(z.string()),
     requirements: z.array(
@@ -384,7 +384,12 @@ export const getCaseHistory = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}/history",
-  input: z.object({ project_id: rowId, case_id: rowId, as_of: optionalInstant, ...pageInput }),
+  input: z.strictObject({
+    project_id: rowId,
+    case_id: rowId,
+    as_of: optionalInstant,
+    ...pageInput,
+  }),
   output: page(HistoryEntryPublic),
   permissions: ["project.read"],
   description: "Every command applied to the case, in order.",
@@ -397,7 +402,7 @@ export const listCaseReaders = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}/readers",
-  input: z.object({ project_id: rowId, case_id: rowId, ...pageInput }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId, ...pageInput }),
   output: page(z.object({ actor_id: z.string(), display_name: z.string() })),
   permissions: ["project.read"],
   description:

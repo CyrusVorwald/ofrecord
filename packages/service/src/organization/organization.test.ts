@@ -60,6 +60,26 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
+  it("get-meta says what the deployment serves to any member", async () => {
+    const meta = await h.run<{
+      release: string;
+      api_versions: { newest: string; oldest: string; served: unknown[] };
+      operations: { name: string; since: string }[];
+      features: { mcp_tier4_enabled: boolean; model_decisions: boolean };
+      toolsets: unknown[];
+    }>("get-meta", "requester", {});
+    expect(meta.release).toBe("development");
+    expect(meta.api_versions).toEqual({
+      served: [{ version: "2026-10-11", breaking: false }],
+      newest: "2026-10-11",
+      oldest: "2026-10-11",
+    });
+    expect(meta.operations.map((o) => o.name)).toContain("get-meta");
+    expect(meta.operations.every((o) => o.since === "2026-10-11")).toBe(true);
+    expect(typeof meta.features.model_decisions).toBe("boolean");
+    expect(meta.toolsets).toEqual([]);
+  });
+
   it("whoami names the actor, the organization, and the permissions held", async () => {
     const me = await h.run<{
       actor: { id: string; display_name: string };

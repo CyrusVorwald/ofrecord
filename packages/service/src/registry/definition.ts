@@ -44,6 +44,8 @@ export interface ServiceDeps {
   defaults: ServiceDefaults;
   /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
   publicUrl: string;
+  /** The build this process runs (`OFRECORD_RELEASE`), as `get-meta` and `OfRecord-Release` name it. */
+  release?: string;
   /**
    * Told how many events each committed transaction of an operation or a job wrote; the tests'
    * emit-coverage check listens (registry-coverage.test.ts), and nothing else does.
@@ -76,6 +78,8 @@ export interface OperationContext extends CallerContext {
   defaults: ServiceDefaults;
   /** The public origin emailed links point at (`OFRECORD_PUBLIC_URL`). */
   publicUrl: string;
+  /** The build this process runs; `development` when none is named. */
+  release: string;
   /** Effective permissions of the acting Actor; see permissions.ts. */
   permissions: EffectivePermissions;
   /**

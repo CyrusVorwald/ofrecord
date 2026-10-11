@@ -57,15 +57,37 @@ export class ServiceError extends Error {
 export const notFound = (what = "That was not found.") => new ServiceError("not_found", what);
 export const invalid = (message: string, issues?: readonly Issue[]) =>
   new ServiceError("invalid", message, issues === undefined ? {} : { issues });
-/** A body the contract refuses, each issue as the contract's Issue names it. */
-export const invalidRequest = (error: z.ZodError) =>
-  invalid(
-    "The request is not valid.",
-    error.issues.map(({ path, message }) => ({
-      path: path.map((p) => (typeof p === "symbol" ? String(p) : p)),
-      message,
-    })),
+type IssuePath = (string | number)[];
+const issuePath = (path: PropertyKey[]): IssuePath =>
+  path.map((p) => (typeof p === "symbol" ? String(p) : p));
+
+/** What an issue says at a field the contract does not name (ADR 0019, section 10). */
+const UNKNOWN_FIELD = "OfRecord does not know this field.";
+
+/**
+ * A body the contract refuses, each issue as the contract's Issue names it. Every contract input is
+ * strict, so a field it does not name is refused rather than dropped (ADR 0019): each such field is
+ * an issue of its own at its path, and the message names them, since a misspelled field is the
+ * likeliest cause of whatever else the request lacks.
+ */
+export function invalidRequest(error: z.ZodError) {
+  const issues = error.issues.flatMap(({ code, path, message, ...rest }): Issue[] =>
+    code === "unrecognized_keys"
+      ? (rest as { keys: string[] }).keys.map((key) => ({
+          path: [...issuePath(path), key],
+          // A contract may say why it refuses a field, as the notice preferences do.
+          message: message.startsWith("Unrecognized key") ? UNKNOWN_FIELD : message,
+        }))
+      : [{ path: issuePath(path), message }],
   );
+  const unknown = issues.filter((i) => i.message === UNKNOWN_FIELD).map((i) => i.path.join("."));
+  return invalid(
+    unknown.length === 0
+      ? "The request is not valid."
+      : `This request has ${unknown.length === 1 ? "a field" : "fields"} OfRecord does not accept: ${unknown.join(", ")}.`,
+    issues,
+  );
+}
 const typeSentences: Record<string, string> = {
   int: "Enter a whole number.",
   number: "Enter a number.",

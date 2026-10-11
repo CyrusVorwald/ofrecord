@@ -139,6 +139,12 @@ export const operations = {
     permissions: ["project.manage"],
     confirmation: "Change how this project watches single audits.",
   },
+  "get-meta": {
+    method: "GET",
+    path: "/meta",
+    pathFields: [],
+    permissions: [],
+  },
   "list-objects": {
     method: "GET",
     path: "/objects",

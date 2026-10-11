@@ -68,7 +68,7 @@ export const createComment = contract({
   method: "POST",
   path: "/comments",
   input: z
-    .object({
+    .strictObject({
       id: clientId,
       case_id: rowId.optional(),
       record_id: rowId.optional(),
@@ -93,7 +93,7 @@ export const listComments = contract({
   method: "GET",
   path: "/comments",
   input: z
-    .object({
+    .strictObject({
       case_id: rowId.optional(),
       record_id: rowId.optional(),
       replies: queryBoolean,
@@ -117,7 +117,7 @@ export const listCommentReplies = contract({
   tier: 1,
   method: "GET",
   path: "/comments/{comment_id}/replies",
-  input: z.object({ comment_id: rowId, as_of: optionalInstant, ...pageInput }),
+  input: z.strictObject({ comment_id: rowId, as_of: optionalInstant, ...pageInput }),
   output: page(CommentRow),
   permissions: ["project.read"],
   description: "The replies to a comment, or those posted by a time, as they stood then.",
@@ -130,7 +130,7 @@ export const updateComment = contract({
   tier: 2,
   method: "PATCH",
   path: "/comments/{comment_id}",
-  input: z.object({ comment_id: rowId, body: commentBody }),
+  input: z.strictObject({ comment_id: rowId, body: commentBody }),
   output: CommentRow,
   permissions: ["project.write"],
   confirmation: "Change your comment.",
@@ -146,7 +146,7 @@ export const listCommentVersions = contract({
   tier: 1,
   method: "GET",
   path: "/comments/{comment_id}/versions",
-  input: z.object({ comment_id: rowId, as_of: optionalInstant, ...pageInput }),
+  input: z.strictObject({ comment_id: rowId, as_of: optionalInstant, ...pageInput }),
   output: page(CommentVersionRow),
   permissions: ["project.read"],
   description:
@@ -160,7 +160,7 @@ export const deleteComment = contract({
   tier: 2,
   method: "POST",
   path: "/comments/{comment_id}/delete",
-  input: z.object({ comment_id: rowId }),
+  input: z.strictObject({ comment_id: rowId }),
   output: CommentRow,
   permissions: ["project.write"],
   confirmation: "Delete the comment.",
@@ -182,7 +182,7 @@ export const markCaseRead = contract({
   tier: 1,
   method: "POST",
   path: "/projects/{project_id}/cases/{case_id}/read",
-  input: z.object({ project_id: rowId, case_id: rowId, read_through: instant }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId, read_through: instant }),
   output: z.object({ read_through: z.string() }),
   permissions: ["project.read"],
   // A read marker is the reader's own and changes no record.
@@ -215,7 +215,7 @@ export const listUnreadCases = contract({
   tier: 1,
   method: "GET",
   path: "/unread-cases",
-  input: z.object({
+  input: z.strictObject({
     /** Only the cases with no open assignment waiting on the caller, which My work already shows. */
     unassigned: queryBoolean,
     ...pageInput,
@@ -260,7 +260,7 @@ export const getNotificationPreferences = contract({
   tier: 1,
   method: "GET",
   path: "/notification-preferences",
-  input: z.object({}),
+  input: z.strictObject({}),
   output: NotificationPreferences,
   permissions: [],
   description:
@@ -309,7 +309,7 @@ export const listViews = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/views",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     target: z.enum(viewTargets).default("cases"),
     ...pageInput,
@@ -326,7 +326,7 @@ export const getView = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/views/{view_id}",
-  input: z.object({ project_id: rowId, view_id: rowId }),
+  input: z.strictObject({ project_id: rowId, view_id: rowId }),
   output: ViewRow,
   permissions: ["project.read"],
   description: "One view.",
@@ -339,7 +339,7 @@ export const createView = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/views",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     id: clientId,
     name: named(),
@@ -364,7 +364,7 @@ export const updateView = contract({
   tier: 2,
   method: "PATCH",
   path: "/projects/{project_id}/views/{view_id}",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     view_id: rowId,
     name: named().optional(),
@@ -390,7 +390,7 @@ export const deleteView = contract({
   tier: 2,
   method: "DELETE",
   path: "/projects/{project_id}/views/{view_id}",
-  input: z.object({ project_id: rowId, view_id: rowId }),
+  input: z.strictObject({ project_id: rowId, view_id: rowId }),
   output: z.object({ id: z.string(), deleted: z.literal(true) }),
   permissions: ["project.read"],
   // A view is a preference and changes no record.

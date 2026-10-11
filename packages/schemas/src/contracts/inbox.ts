@@ -100,7 +100,7 @@ export const listInbox = contract({
   tier: 1,
   method: "GET",
   path: "/inbox",
-  input: z.object({
+  input: z.strictObject({
     /** Only groups with something unread. */
     unread_only: queryBoolean,
     /** The caller's snoozed groups: left out unless named. */
@@ -130,7 +130,7 @@ export const getInboxCount = contract({
   tier: 1,
   method: "GET",
   path: "/inbox/count",
-  input: z.object({}),
+  input: z.strictObject({}),
   output: z.object({ unread: z.int() }),
   permissions: [],
   description:
@@ -182,7 +182,7 @@ export const markInboxRead = contract({
   name: "mark-inbox-read",
   group: "inbox",
   path: "/inbox/read",
-  input: z.object({ group_keys: groupKeys, through }),
+  input: z.strictObject({ group_keys: groupKeys, through }),
   output: changed,
   description:
     "Marks the caller's inbox groups read up to a time, now when absent. The mark only moves forward; a newer notice is unread again.",
@@ -193,7 +193,7 @@ export const markInboxUnread = contract({
   name: "mark-inbox-unread",
   group: "inbox",
   path: "/inbox/unread",
-  input: z.object({ group_keys: groupKeys }),
+  input: z.strictObject({ group_keys: groupKeys }),
   output: changed,
   description: "Marks the caller's inbox groups unread: every notice in them reads as new again.",
 });
@@ -203,7 +203,7 @@ export const markAllInboxRead = contract({
   name: "mark-all-inbox-read",
   group: "inbox",
   path: "/inbox/read-all",
-  input: z.object({ through }),
+  input: z.strictObject({ through }),
   output: changed,
   description:
     "Marks every group in the caller's inbox read up to a time, now when absent, snoozed ones too.",
@@ -214,7 +214,7 @@ export const markInboxDone = contract({
   name: "mark-inbox-done",
   group: "inbox",
   path: "/inbox/done",
-  input: z.object({ group_keys: groupKeys, through }),
+  input: z.strictObject({ group_keys: groupKeys, through }),
   output: changed,
   description:
     "Marks the caller's inbox groups Done up to a time, now when absent: they leave the inbox until a newer notice arrives. Nothing about the case changes: an assignment stays in My work. The answer carries the marks before, for `undo-inbox-done`.",
@@ -225,9 +225,9 @@ export const undoInboxDone = contract({
   name: "undo-inbox-done",
   group: "inbox",
   path: "/inbox/undo-done",
-  input: z.object({
+  input: z.strictObject({
     groups: z
-      .array(z.object({ group_key: inboxGroupKey, done_through: instant.nullable() }))
+      .array(z.strictObject({ group_key: inboxGroupKey, done_through: instant.nullable() }))
       .min(1, "Choose at least one notice.")
       .max(500, "Choose at most 500 notices."),
   }),
@@ -241,7 +241,7 @@ export const markReadInboxDone = contract({
   name: "mark-read-inbox-done",
   group: "inbox",
   path: "/inbox/done-read",
-  input: z.object({}),
+  input: z.strictObject({}),
   output: changed,
   description:
     "Marks Done every group in the caller's inbox that is read and not snoozed. The answer carries the marks before, for `undo-inbox-done`.",
@@ -252,7 +252,7 @@ export const snoozeInbox = contract({
   name: "snooze-inbox",
   group: "inbox",
   path: "/inbox/snooze",
-  input: z.object({ group_keys: groupKeys, until: instant }),
+  input: z.strictObject({ group_keys: groupKeys, until: instant }),
   output: changed,
   description:
     "Hides the caller's inbox groups until a time to come; a newer notice shows a group again at once. When the time comes the group comes back to the top as if new. Snoozing again moves the time.",
@@ -263,7 +263,7 @@ export const unsnoozeInbox = contract({
   name: "unsnooze-inbox",
   group: "inbox",
   path: "/inbox/unsnooze",
-  input: z.object({ group_keys: groupKeys }),
+  input: z.strictObject({ group_keys: groupKeys }),
   output: changed,
   description:
     "Shows the caller's snoozed inbox groups again now, at the top. One not snoozed is left as it is.",
@@ -279,7 +279,7 @@ export const followCase = contract({
   name: "follow-case",
   group: "inbox",
   path: "/projects/{project_id}/cases/{case_id}/follow",
-  input: z.object({ project_id: rowId, case_id: rowId }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId }),
   output: CaseFollow,
   permissions: ["project.read"],
   description:
@@ -291,7 +291,7 @@ export const unfollowCase = contract({
   name: "unfollow-case",
   group: "inbox",
   path: "/projects/{project_id}/cases/{case_id}/unfollow",
-  input: z.object({ project_id: rowId, case_id: rowId }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId }),
   output: CaseFollow,
   permissions: ["project.read"],
   description:

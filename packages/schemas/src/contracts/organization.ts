@@ -64,7 +64,7 @@ export const RoleGrantRow = z
   .meta({ id: "RoleGrantRow" });
 
 /** One grant a write asks for: a Role, in one Project or, with null, across the Organization. */
-const GrantInput = z.object({
+const GrantInput = z.strictObject({
   role_id: idOf("Choose a role."),
   project_id: idOf("Choose a project, or the whole organization.").nullable(),
 });
@@ -106,7 +106,7 @@ export const whoami = contract({
   tier: 1,
   method: "GET",
   path: "/whoami",
-  input: z.object({}),
+  input: z.strictObject({}),
   output: WhoamiOutput,
   permissions: [],
   description: "Who is signed in, in which organization, and what they may do.",
@@ -119,7 +119,7 @@ export const listMembers = contract({
   tier: 1,
   method: "GET",
   path: "/members",
-  input: z.object(pageInput),
+  input: z.strictObject(pageInput),
   output: page(MemberRow),
   permissions: [],
   description: "The members of the organization.",
@@ -132,7 +132,7 @@ export const listActors = contract({
   tier: 1,
   method: "GET",
   path: "/actors",
-  input: z.object({ ids: z.array(rowId).max(200).optional(), ...pageInput }),
+  input: z.strictObject({ ids: z.array(rowId).max(200).optional(), ...pageInput }),
   output: page(ActorRow),
   permissions: [],
   description: "The actors of the organization, the system included, or those with the ids given.",
@@ -145,7 +145,7 @@ export const listRoles = contract({
   tier: 1,
   method: "GET",
   path: "/roles",
-  input: z.object(pageInput),
+  input: z.strictObject(pageInput),
   output: page(RoleRow),
   permissions: [],
   description: "The roles of the organization and the permissions each grants.",
@@ -158,7 +158,7 @@ export const listProjects = contract({
   tier: 1,
   method: "GET",
   path: "/projects",
-  input: z.object({ include_archived: queryBoolean, ...pageInput }),
+  input: z.strictObject({ include_archived: queryBoolean, ...pageInput }),
   output: page(ProjectRow),
   permissions: [],
   description: "The projects the caller can see; archived ones only with include_archived.",
@@ -171,7 +171,7 @@ export const getProject = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}",
-  input: z.object({ project_id: rowId }),
+  input: z.strictObject({ project_id: rowId }),
   output: ProjectDetail,
   permissions: ["project.read"],
   description: "One project, with its single audit watch, null when off.",
@@ -184,7 +184,7 @@ export const createProject = contract({
   tier: 2,
   method: "POST",
   path: "/projects",
-  input: z.object({
+  input: z.strictObject({
     name: named(),
     slug: slug.optional(),
   }),
@@ -205,7 +205,7 @@ export const updateProject = contract({
   tier: 2,
   method: "PATCH",
   path: "/projects/{project_id}",
-  input: z.object({ project_id: rowId, name: named() }),
+  input: z.strictObject({ project_id: rowId, name: named() }),
   output: ProjectRow,
   permissions: ["project.manage"],
   // Administration of the project itself, which an archived one still has.
@@ -221,7 +221,7 @@ export const archiveProject = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/archive",
-  input: z.object({ project_id: rowId }),
+  input: z.strictObject({ project_id: rowId }),
   output: ProjectRow,
   permissions: ["project.manage"],
   // Archiving again answers the project as it is.
@@ -240,7 +240,7 @@ export const restoreProject = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/restore",
-  input: z.object({ project_id: rowId }),
+  input: z.strictObject({ project_id: rowId }),
   output: ProjectRow,
   permissions: ["project.manage"],
   // Bringing an archived project back is its purpose.
@@ -257,7 +257,7 @@ export const inviteMember = contract({
   tier: 2,
   method: "POST",
   path: "/members",
-  input: z.object({
+  input: z.strictObject({
     email: z.email("Enter an email address.").max(320),
     display_name: named(),
     grants: z.array(GrantInput).min(1).max(50),
@@ -279,7 +279,7 @@ export const removeMember = contract({
   tier: 2,
   method: "POST",
   path: "/members/{member_id}/remove",
-  input: z.object({ member_id: rowId }),
+  input: z.strictObject({ member_id: rowId }),
   output: MemberRow,
   permissions: ["org.members.manage"],
   // Membership is the organization's and names no project.
@@ -299,7 +299,7 @@ export const inviteExternalParticipant = contract({
   tier: 2,
   method: "POST",
   path: "/records/{record_id}/participants",
-  input: z.object({
+  input: z.strictObject({
     record_id: rowId,
     email: z.email("Enter an email address.").max(320),
     display_name: named(),
@@ -321,7 +321,7 @@ export const disableExternalParticipant = contract({
   tier: 2,
   method: "POST",
   path: "/participants/{actor_id}/disable",
-  input: z.object({ actor_id: rowId }),
+  input: z.strictObject({ actor_id: rowId }),
   output: ParticipantRow,
   permissions: ["org.members.manage"],
   archived: "allowed",
@@ -338,7 +338,11 @@ export const listRoleGrants = contract({
   tier: 1,
   method: "GET",
   path: "/role-grants",
-  input: z.object({ member_id: rowId.optional(), project_id: rowId.optional(), ...pageInput }),
+  input: z.strictObject({
+    member_id: rowId.optional(),
+    project_id: rowId.optional(),
+    ...pageInput,
+  }),
   output: page(RoleGrantRow),
   permissions: [],
   description:
@@ -352,7 +356,7 @@ export const grantRole = contract({
   tier: 2,
   method: "POST",
   path: "/role-grants",
-  input: z.object({ member_id: idOf("Choose a member."), ...GrantInput.shape }),
+  input: z.strictObject({ member_id: idOf("Choose a member."), ...GrantInput.shape }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
   // Who may act is administration, not a record of the project.
@@ -369,7 +373,7 @@ export const revokeRole = contract({
   tier: 2,
   method: "POST",
   path: "/role-grants/{role_grant_id}/revoke",
-  input: z.object({ role_grant_id: rowId }),
+  input: z.strictObject({ role_grant_id: rowId }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
   // Who may act is administration, not a record of the project.
@@ -404,7 +408,7 @@ export const getOrganizationSettings = contract({
   tier: 1,
   method: "GET",
   path: "/organization/settings",
-  input: z.object({}),
+  input: z.strictObject({}),
   output: OrganizationSettings,
   permissions: [],
   description:
@@ -418,7 +422,7 @@ export const updateOrganizationSettings = contract({
   tier: 2,
   method: "PATCH",
   path: "/organization/settings",
-  input: z.object({ checks_ceiling: ceiling.nullable() }),
+  input: z.strictObject({ checks_ceiling: ceiling.nullable() }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
   // No project is named.
@@ -436,10 +440,10 @@ export const updateProjectAuditWatch = contract({
   tier: 2,
   method: "PATCH",
   path: "/projects/{project_id}/audit-watch",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     audit_watch: z
-      .object({ process_id: idOf("Choose a process."), starts_cases: z.boolean() })
+      .strictObject({ process_id: idOf("Choose a process."), starts_cases: z.boolean() })
       .nullable(),
   }),
   output: ProjectDetail,

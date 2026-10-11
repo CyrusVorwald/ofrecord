@@ -7,10 +7,12 @@ import { except } from "hono/combine";
 import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
 import { requestId } from "hono/request-id";
+import { apiVersion } from "./api-version.ts";
 import { bindAuth } from "./auth.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
 import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
+import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import { pageHeaders } from "./pages.ts";
 import { type Profile, serviceFor } from "./profile.ts";
@@ -63,6 +65,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "same-origin");
   });
+  app.use("/api/*", apiVersion(profile.release));
   // Compressed for a browser that accepts it: the API and the sign-in and emailed pages. Not the web
   // app's built files, which the build compresses once (web-app.ts), nor its rendered pages, whose
   // streamed chunks a compressor would hold back, nor an adapter's surface, whose downloads go out
@@ -116,7 +119,9 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
-  app.doc31(`${API_BASE}/openapi.json`, documentInfo);
+  app.get(`${API_BASE}/openapi.json`, (c) =>
+    c.json(openResponseEnums(app.getOpenAPI31Document(documentInfo))),
+  );
   // Anything else under /api, an unknown path or a method no operation binds on a known one, answers
   // the error shape; it never falls through to the web app's HTML (docs/api-surface.md).
   app.all("/api/*", (c) =>

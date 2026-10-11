@@ -55,6 +55,8 @@ export const errorCodes = [
   "request_failed",
   "unavailable",
   "internal",
+  "unsupported_api_version",
+  "api_version_retired",
 ] as const;
 export type ErrorCode = (typeof errorCodes)[number];
 

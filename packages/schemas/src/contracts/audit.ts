@@ -60,7 +60,7 @@ export const listAuditEvents = contract({
   tier: 1,
   method: "GET",
   path: "/audit-events",
-  input: z.object({
+  input: z.strictObject({
     kind: z.string().optional(),
     from: optionalInstant,
     until: optionalInstant,
@@ -78,7 +78,7 @@ export const generateAuditPackage = contract({
   tier: 1,
   method: "POST",
   path: "/projects/{project_id}/cases/{case_id}/audit-packages",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     case_id: rowId,
     as_of: optionalInstant,
@@ -104,7 +104,7 @@ export const generateCasesAuditPackage = contract({
   method: "POST",
   status: 202,
   path: "/projects/{project_id}/audit-packages",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     /** The Cases by id; or `filter`, not both. */
     case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES).optional(),
@@ -127,7 +127,7 @@ export const getAuditPackage = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/audit-packages/{audit_package_id}",
-  input: z.object({ project_id: rowId, audit_package_id: rowId }),
+  input: z.strictObject({ project_id: rowId, audit_package_id: rowId }),
   output: AuditPackageRow.extend({
     file: FileInfo.nullable(),
     /** A signed link to the ZIP, valid five minutes, once it is ready. */
@@ -147,7 +147,7 @@ export const listAuditPackages = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/audit-packages",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     case_id: rowId.optional(),
     direction: z.enum(sortDirections).default("asc"),

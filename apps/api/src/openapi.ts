@@ -1,15 +1,21 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
+  API_VERSION_HEADER,
+  apiVersions,
   ConflictError,
   ErrorBody,
   InvalidError,
   Meta,
+  newestApiVersion,
   type OperationDefinition,
   pathFields,
   personOnly,
   personOnlyMessage,
   queryBoolean,
+  RELEASE_HEADER,
   RefusedError,
+  servedSentence,
+  sinceOf,
 } from "@ofrecord/schemas";
 import { API_BODY_LIMIT } from "@ofrecord/schemas/limits";
 import { fileSizeText } from "@ofrecord/service";
@@ -18,6 +24,35 @@ import { SESSION_COOKIE } from "./caller.ts";
 import { API_BASE, inputShape } from "./router.ts";
 
 type ErrorResponse = { description: string; body: z.ZodType };
+
+/**
+ * The error answers that read the same on every operation that can give them, each one component
+ * under `components.responses`, which an operation refers to rather than repeats.
+ */
+const sharedErrors = {
+  Invalid: {
+    description: `The request is not valid; \`issues\` names each problem, a field the operation does not take among them. Or ${API_VERSION_HEADER} names an API version this deployment does not serve (\`unsupported_api_version\`).`,
+    body: InvalidError,
+  },
+  NotSignedIn: { description: "No one is signed in.", body: ErrorBody },
+  NotFound: { description: "Nothing the caller can see matches.", body: ErrorBody },
+  ApiVersionRetired: {
+    description: `${API_VERSION_HEADER} names an API version this deployment no longer serves (\`api_version_retired\`).`,
+    body: ErrorBody,
+  },
+  TooLarge: {
+    description: `The request is larger than ${fileSizeText(API_BODY_LIMIT)}.`,
+    body: ErrorBody,
+  },
+  NotJson: { description: "The body is not JSON.", body: ErrorBody },
+  Unavailable: {
+    description: "A service this needs is not available. Try again later.",
+    body: ErrorBody,
+  },
+} satisfies Record<string, ErrorResponse>;
+const sharedName = new Map<ErrorResponse, string>(
+  Object.entries(sharedErrors).map(([name, response]) => [response, name]),
+);
 
 /**
  * The statuses one operation can answer, from its contract: every operation can be invalid,
@@ -32,11 +67,8 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
   const hasBody = op.method !== "GET";
   const writes = op.kind !== "read";
   const out: Record<number, ErrorResponse> = {
-    400: {
-      description: "The request is not valid; `issues` names each problem.",
-      body: InvalidError,
-    },
-    401: { description: "No one is signed in.", body: ErrorBody },
+    400: sharedErrors.Invalid,
+    401: sharedErrors.NotSignedIn,
   };
   const forbidden = [
     ...(op.permissions.length ? ["The caller does not hold the permission this needs."] : []),
@@ -44,7 +76,7 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
     ...(hasBody ? ["A form post came from another site."] : []),
   ];
   if (forbidden.length) out[403] = { description: forbidden.join(" "), body: ErrorBody };
-  out[404] = { description: "Nothing the caller can see matches.", body: ErrorBody };
+  out[404] = sharedErrors.NotFound;
   if (writes) {
     const versioned = op.kind === "command" && "expected_version" in inputShape(op);
     out[409] = versioned
@@ -60,11 +92,8 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
         };
   }
   if (hasBody) {
-    out[413] = {
-      description: `The request is larger than ${fileSizeText(API_BODY_LIMIT)}.`,
-      body: ErrorBody,
-    };
-    out[415] = { description: "The body is not JSON.", body: ErrorBody };
+    out[413] = sharedErrors.TooLarge;
+    out[415] = sharedErrors.NotJson;
   }
   const refusals = op.errors ?? [];
   const reused = "Idempotency-Key was used before with a different body.";
@@ -80,19 +109,36 @@ function errorResponsesFor(op: OperationDefinition): Record<number, ErrorRespons
   } else if (writes) {
     out[422] = { description: `The ${reused}`, body: ErrorBody };
   }
-  if (op.unavailable) {
-    out[503] = {
-      description: "A service this needs is not available. Try again later.",
-      body: ErrorBody,
-    };
-  }
+  out[410] = sharedErrors.ApiVersionRetired;
+  if (op.unavailable) out[503] = sharedErrors.Unavailable;
   return out;
 }
 
-const responseHeaders = z.object({
-  "X-Request-Id": z.string(),
-  "Idempotent-Replayed": z.literal("true").optional(),
-});
+/**
+ * The headers on every response, errors included: the request id, the API version it was served
+ * at, and the build. Each is a component, referred to from every response.
+ */
+const headerComponents = {
+  "X-Request-Id": "The id the server made for this response.",
+  [API_VERSION_HEADER]: "The API version the response is in.",
+  [RELEASE_HEADER]: "The build that answered.",
+};
+const everyResponse = Object.fromEntries(
+  Object.keys(headerComponents).map((name) => [name, { $ref: `#/components/headers/${name}` }]),
+);
+const successHeaders = {
+  ...everyResponse,
+  "Idempotent-Replayed": {
+    description: "This answers an earlier request with the same Idempotency-Key.",
+    schema: { type: "string" as const, enum: ["true"] },
+  },
+};
+const requestVersion = z
+  .string()
+  .meta({
+    description: `The API version to serve the request at; the newest when absent. ${servedSentence()}`,
+  })
+  .optional();
 
 /** A query string carries text, so a boolean read from it is documented as a boolean. */
 const forQuery = (schema: z.ZodType): z.ZodType =>
@@ -117,14 +163,49 @@ function requestOf(op: OperationDefinition) {
       ? {
           body: {
             required: Object.values(rest).some((v) => !v.safeParse(undefined).success),
-            content: { "application/json": { schema: z.object(rest) } },
+            content: { "application/json": { schema: z.strictObject(rest) } },
           },
         }
       : {}),
-    ...(op.kind !== "read"
-      ? { headers: z.object({ "Idempotency-Key": z.string().optional() }) }
-      : {}),
+    headers: z.object({
+      [API_VERSION_HEADER]: requestVersion,
+      ...(op.kind !== "read" ? { "Idempotency-Key": z.string().optional() } : {}),
+    }),
   };
+}
+
+const responseOf = ({ description, body }: ErrorResponse) => ({
+  description,
+  headers: everyResponse,
+  content: { "application/json": { schema: body } },
+});
+
+/** The components every operation refers to: the shared error answers, the headers, and the session. */
+function registerComponents(app: OpenAPIHono) {
+  for (const [name, { description, body }] of Object.entries(sharedErrors)) {
+    const id = z.globalRegistry.get(body)?.id;
+    // The operations' own errors carry each body as a component, which this refers to; the
+    // snapshot test holds every reference resolved.
+    if (!id) throw new Error(`The error body of ${name} needs a zod id.`);
+    app.openAPIRegistry.registerComponent("responses", name, {
+      description,
+      headers: everyResponse,
+      content: { "application/json": { schema: { $ref: `#/components/schemas/${id}` } } },
+    });
+  }
+  for (const [name, description] of Object.entries(headerComponents)) {
+    app.openAPIRegistry.registerComponent("headers", name, {
+      description,
+      required: true,
+      schema: { type: "string" },
+    });
+  }
+  app.openAPIRegistry.registerComponent("securitySchemes", "session", {
+    type: "apiKey",
+    in: "cookie",
+    name: SESSION_COOKIE,
+    description: "The session cookie set by /auth/callback after sign-in.",
+  });
 }
 
 /**
@@ -135,19 +216,8 @@ function requestOf(op: OperationDefinition) {
  * its zod `id`, so they appear once under `components.schemas` and by `$ref` everywhere else.
  */
 export function registerOperations(app: OpenAPIHono, operations: readonly OperationDefinition[]) {
-  app.openAPIRegistry.registerComponent("securitySchemes", "session", {
-    type: "apiKey",
-    in: "cookie",
-    name: SESSION_COOKIE,
-    description: "The session cookie set by /auth/callback after sign-in.",
-  });
+  registerComponents(app);
   for (const op of operations) {
-    const errors = Object.fromEntries(
-      Object.entries(errorResponsesFor(op)).map(([status, { description, body }]) => [
-        status,
-        { description, content: { "application/json": { schema: body } } },
-      ]),
-    );
     app.openAPIRegistry.registerPath({
       method: op.method.toLowerCase() as "get" | "post" | "patch" | "delete",
       path: `${API_BASE}${op.path}`,
@@ -155,36 +225,54 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
       tags: [op.group],
       description: op.description,
       security: [{ session: [] }],
-      "x-ofrecord-kind": op.kind,
-      "x-ofrecord-tier": op.tier,
-      ...(op.tierByRequirementKind ? { "x-ofrecord-tier-by-requirement-kind": true } : {}),
-      ...(op.overridesChecks ? { "x-ofrecord-tier-with-check-overrides": 4 } : {}),
-      ...(op.destructive ? { "x-ofrecord-destructive": true } : {}),
-      ...(op.errors?.length ? { "x-ofrecord-refusals": op.errors } : {}),
-      ...(op.confirmation ? { "x-ofrecord-confirmation": op.confirmation } : {}),
+      ...extensionsOf(op),
       request: requestOf(op),
       responses: {
         [op.status ?? 200]: {
           description:
             op.kind === "read" ? "The result." : "The result, with the response context.",
-          headers: responseHeaders,
+          headers: successHeaders,
           content: {
             "application/json": {
               schema: z.intersection(op.output, z.object({ meta: Meta })),
             },
           },
         },
-        ...errors,
+        ...errorsOf(op),
       },
     });
   }
 }
 
+/** What OpenAPI cannot say of an operation, as `x-ofrecord-` extensions, and its deprecation. */
+const extensionsOf = (op: OperationDefinition) => ({
+  "x-ofrecord-kind": op.kind,
+  "x-ofrecord-since": sinceOf(op),
+  ...(op.deprecation ? { deprecated: true, "x-ofrecord-deprecation": op.deprecation } : {}),
+  "x-ofrecord-tier": op.tier,
+  ...(op.tierByRequirementKind ? { "x-ofrecord-tier-by-requirement-kind": true } : {}),
+  ...(op.overridesChecks ? { "x-ofrecord-tier-with-check-overrides": 4 } : {}),
+  ...(op.destructive ? { "x-ofrecord-destructive": true } : {}),
+  ...(op.errors?.length ? { "x-ofrecord-refusals": op.errors } : {}),
+  ...(op.confirmation ? { "x-ofrecord-confirmation": op.confirmation } : {}),
+});
+
+/** An operation's error answers: a shared one by reference, its own in full. */
+const errorsOf = (op: OperationDefinition) =>
+  Object.fromEntries(
+    Object.entries(errorResponsesFor(op)).map(([status, response]) => {
+      const shared = sharedName.get(response);
+      return [status, shared ? { $ref: `#/components/responses/${shared}` } : responseOf(response)];
+    }),
+  );
+
 export const documentInfo = {
   openapi: "3.1.0",
   info: {
     title: "OfRecord API",
-    version: "1",
+    version: newestApiVersion,
+    /** The API versions this build serves; `pnpm api:compat` holds a snapshot of each. */
+    "x-ofrecord-api-versions": apiVersions,
     description:
       "Every operation is one registry entry. Sign in with the session cookie; every write may carry an Idempotency-Key and a body as JSON.",
   },

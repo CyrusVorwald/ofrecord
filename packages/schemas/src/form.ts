@@ -5,7 +5,7 @@ import { formFieldTypes } from "./lists.ts";
 
 /** A select's options, by id and label, as a Form field and an Attribute's `config` hold them. */
 export const SelectOptions = z.array(
-  z.object({
+  z.strictObject({
     id: z.string({ error: "Each option needs an id." }).min(1, "Each option needs an id."),
     label: z
       .string({ error: "Each option needs a label." })
