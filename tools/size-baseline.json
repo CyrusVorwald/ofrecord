@@ -48,8 +48,8 @@
       "reason": "EP2: record-people.tsx 262, requirement-detail 32 (the no-one-invited link), the record route and page 9, section 6 (its anchor), inline-confirm 2; stories are not counted, 27838 lines (+311)"
     },
     "tools": {
-      "lines": 1085,
-      "reason": "P1: adapter-contracts maps AuditFilingsPort to its suite, 1085 lines (+1)"
+      "lines": 1288,
+      "reason": "pnpm ci:local, the local gate that runs ci.yml's steps while CI is away, and its workflow reader"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

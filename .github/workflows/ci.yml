@@ -53,6 +53,7 @@ jobs:
       # Enforcement first, so a boundary or vocabulary violation is never hidden behind a test failure.
       - run: pnpm check
       - run: pnpm typecheck:tools
+      - run: pnpm test:tools
       - run: pnpm boundaries
       - run: pnpm test-support-imports
       - run: pnpm adapter-contracts

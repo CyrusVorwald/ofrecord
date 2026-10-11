@@ -24,6 +24,8 @@
     "format": "biome format --write .",
     "check": "biome check --error-on-warnings .",
     "typecheck:tools": "tsc -p tools/tsconfig.json",
+    "test:tools": "node --test \"tools/**/*.test.ts\"",
+    "ci:local": "node tools/ci-local.ts",
     "test-support-imports": "node tools/test-support-imports.ts",
     "adapter-contracts": "node tools/adapter-contracts.ts",
     "lint-selftest": "node tools/lint-selftest.ts",
@@ -41,7 +43,8 @@
     "typescript": "catalog:",
     "@types/node": "catalog:",
     "knip": "catalog:",
-    "jscpd": "catalog:"
+    "jscpd": "catalog:",
+    "yaml": "catalog:"
   },
   "type": "module"
 }

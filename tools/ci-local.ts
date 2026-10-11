@@ -1,0 +1,123 @@
+/**
+ * `pnpm ci:local`: runs what `.github/workflows/ci.yml` runs, read from the workflow itself
+ * (tools/lib/workflow.ts), on this worktree's slot. The checks job runs against the slot's database
+ * from `.env`; the browser tests against `<db>_e2e`, dropped and created again first, then migrated
+ * and seeded by the workflow's own steps. Runner-only steps are skipped and listed with the reason;
+ * the oracle job runs when `go` is installed. A failed step runs once more on its own, and the
+ * summary marks each step pass, fail, flaky (failed, then passed alone), or skipped. Exits 1 on any
+ * failure that is not flaky.
+ *
+ * Options: `--from <step>` resumes at a step id (`checks.12`) or the first step whose command
+ * contains the text; `--skip-e2e` leaves out the browser tests; `--list` prints the plan only.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+import {
+  type PlannedStep,
+  planWorkflow,
+  type Result,
+  rerunCommand,
+  resultOf,
+  resumeFrom,
+  withDatabase,
+} from "./lib/workflow.ts";
+
+const WORKFLOW = ".github/workflows/ci.yml";
+const args = process.argv.slice(2);
+const flag = (name: string) => args.includes(name);
+const fromAt = args.indexOf("--from");
+const from = fromAt === -1 ? undefined : args[fromAt + 1];
+if (fromAt !== -1 && !from) {
+  console.error("--from needs a step id or text: --from checks.12, or --from knip");
+  process.exit(1);
+}
+
+const dotenv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
+const checksDb = dotenv.DATABASE_URL ?? "postgres://ofrecord:ofrecord@localhost:5432/ofrecord";
+const e2eName = `${new URL(checksDb).pathname.slice(1)}_e2e`;
+const hasGo = spawnSync("go", ["version"], { stdio: "ignore" }).status === 0;
+
+const recreateE2e: PlannedStep = {
+  id: "e2e.0",
+  job: "e2e",
+  needs: ["checks"],
+  label: `recreate ${e2eName} (ci:local)`,
+  command: [
+    "docker compose exec -T postgres psql -U ofrecord -d postgres -v ON_ERROR_STOP=1",
+    `-c 'DROP DATABASE IF EXISTS "${e2eName}" WITH (FORCE)' -c 'CREATE DATABASE "${e2eName}"'`,
+  ].join(" "),
+  env: {},
+};
+
+function plan(): PlannedStep[] {
+  const steps = planWorkflow(readFileSync(WORKFLOW, "utf8"), ["checks", "e2e", "oracle"], {
+    checks: checksDb,
+    e2e: withDatabase(checksDb, e2eName),
+  });
+  const firstE2e = steps.findIndex((s) => s.job === "e2e");
+  steps.splice(firstE2e, 0, recreateE2e);
+  const planned = steps.map((s) =>
+    s.skip
+      ? s
+      : s.job === "e2e" && flag("--skip-e2e")
+        ? { ...s, skip: "--skip-e2e" }
+        : s.job === "oracle" && !hasGo
+          ? { ...s, skip: "go is not installed" }
+          : s,
+  );
+  return from ? resumeFrom(planned, from) : planned;
+}
+
+/** Runs one command as a GitHub runner's bash does: errexit and pipefail. */
+function run(step: PlannedStep, command: string): boolean {
+  console.log(`\n▶ ${step.id}  ${command}${step.cwd ? `  (in ${step.cwd})` : ""}`);
+  const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
+    cwd: step.cwd ?? ".",
+    env: { ...process.env, ...step.env },
+    stdio: "inherit",
+  });
+  return result.status === 0;
+}
+
+const steps = plan();
+if (flag("--list")) {
+  for (const s of steps)
+    console.log(`${s.id.padEnd(10)} ${s.skip ? `skip (${s.skip})` : "run "}  ${s.label}`);
+  process.exit(0);
+}
+if (spawnSync("git", ["diff", "--quiet"]).status !== 0) {
+  console.warn(
+    "Note: the worktree has unstaged changes. The workflow's `git diff --exit-code` steps compare generated files against the index, so stage or commit first.",
+  );
+}
+
+const results: { step: PlannedStep; result: Result; seconds: number }[] = [];
+const failedJobs = () => new Set(results.filter((r) => r.result === "fail").map((r) => r.step.job));
+for (const step of steps) {
+  const waitsOn = step.needs.find((job) => failedJobs().has(job));
+  if (waitsOn && !step.skip) step.skip = `needs ${waitsOn}, which failed`;
+  if (step.skip || !step.command) {
+    results.push({ step, result: "skipped", seconds: 0 });
+    continue;
+  }
+  const started = performance.now();
+  const first = run(step, step.command);
+  const rerun = first ? undefined : run(step, rerunCommand(step.command));
+  results.push({
+    step,
+    result: resultOf(first, rerun),
+    seconds: Math.round((performance.now() - started) / 1000),
+  });
+}
+
+console.log("\nci:local summary");
+for (const { step, result, seconds } of results) {
+  const detail = result === "skipped" ? `(${step.skip})` : `${seconds}s`;
+  console.log(`${result.padEnd(8)} ${step.id.padEnd(10)} ${step.label}  ${detail}`);
+}
+const count = (r: Result) => results.filter((x) => x.result === r).length;
+console.log(
+  `\n${count("pass")} passed, ${count("flaky")} flaky, ${count("fail")} failed, ${count("skipped")} skipped`,
+);
+process.exit(count("fail") > 0 ? 1 : 0);
