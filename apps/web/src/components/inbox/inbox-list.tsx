@@ -1,4 +1,5 @@
 import type { InboxNoticeKind } from "@ofrecord/schemas/lists";
+import { Avatar, AvatarBadge, AvatarFallback } from "@ofrecord/ui/components/avatar";
 import { ItemMedia } from "@ofrecord/ui/components/item";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
@@ -54,35 +55,33 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
 };
 
 /**
- * Who caused the notice, 32 px: their initials with the kind's badge at the corner; a notice no
- * person caused, an overdue deadline or a failure, the kind's glyph on a tinted tile, as Linear
- * draws a reminder.
+ * Who caused the notice, on shadcn's 32 px avatar: their initials with the kind's badge at the
+ * corner; a notice no person caused, an overdue deadline or a failure, the kind's glyph on a tinted
+ * tile, as Linear draws a reminder. Quiet, as Linear's: no outline.
  */
 function NoticeMark({ notice }: { notice: InboxNotice }) {
   const Glyph = kindGlyphs[notice.kind];
   const warning = notice.kind === "overdue" || notice.kind === "job_failed";
   const person = notice.actor?.kind === "member" || notice.actor?.kind === "external_participant";
-  if (!notice.actor || !person)
-    return (
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-8 shrink-0 items-center justify-center rounded-full",
-          warning ? "bg-warning/15 text-warning" : "bg-brand/10 text-brand",
-        )}
-      >
-        <Glyph className="size-4" />
-      </span>
-    );
   return (
-    <span aria-hidden className="relative flex size-8 shrink-0">
-      <span className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
-        {initialsOf(notice.actor.name)}
-      </span>
-      <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-background text-muted-foreground">
-        <Glyph className="size-2.5" />
-      </span>
-    </span>
+    <Avatar aria-hidden className="after:hidden">
+      {notice.actor && person ? (
+        <>
+          <AvatarFallback className="text-xs font-medium">
+            {initialsOf(notice.actor.name)}
+          </AvatarFallback>
+          <AvatarBadge className="bg-background text-muted-foreground group-data-[size=default]/avatar:[&>svg]:size-2.5">
+            <Glyph />
+          </AvatarBadge>
+        </>
+      ) : (
+        <AvatarFallback
+          className={warning ? "bg-warning/15 text-warning" : "bg-brand/10 text-brand"}
+        >
+          <Glyph className="size-4" />
+        </AvatarFallback>
+      )}
+    </Avatar>
   );
 }
 
