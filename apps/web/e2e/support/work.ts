@@ -32,14 +32,17 @@ export const paneScroller = (page: Page, n: number) =>
 /**
  * Chooses the row `link` for case `n` and reads its pane in the same task the pane first shows
  * the case, before it settles and draws the rest: its scroll position, what the reader first sees,
- * and how far it could scroll then.
+ * and how far it could scroll then. The pane is named "Case 8", or "Case 8 in Purchasing" to a
+ * reader who sees several Projects.
  */
 export const chooseAndReadTop = (link: Locator, n: number) =>
   link.evaluate(
     (row, label) =>
       new Promise<{ top: number; room: number }>((resolve) => {
         const found = () => {
-          let at: Element | null = document.querySelector(`section[aria-label="${label}"]`);
+          let at: Element | null = document.querySelector(
+            `section[aria-label="${label}"], section[aria-label^="${label} in "]`,
+          );
           if (!at) return false;
           while (at && getComputedStyle(at).overflowY !== "auto") at = at.parentElement;
           const box = at as HTMLElement;
