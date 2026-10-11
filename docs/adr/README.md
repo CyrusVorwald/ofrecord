@@ -20,3 +20,4 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 | [0014](0014-undo-toast-timing-and-place.md) | An undo toast stays eight seconds at the bottom right, and an undo says it was done |
 | [0015](0015-system-start-channel.md) | The System starts a Case on its own channel |
 | [0016](0016-inbox-personal-notification-state.md) | Inbox: personal notification state, per group, beside the frozen notices |
+| [0017](0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md) | The assistant acts through the product's MCP tools as the person, and drafts what is sensitive |

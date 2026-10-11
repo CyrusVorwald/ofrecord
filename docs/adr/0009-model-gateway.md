@@ -1,6 +1,6 @@
 # ADR 0009: Model calls without a gateway service: provider adapters in process, egress by the profile, the blind sample as the gate
 
-**Status:** Accepted. The refusal bullet is superseded by ADR 0010.
+**Status:** Accepted. The refusal bullet is superseded by ADR 0010. The rule the `rationale` bullet cites, that no model-written text reaches a person, is amended by ADR 0017; dropping `rationale` stands.
 
 ## Context
 
@@ -38,7 +38,7 @@ Kept from the earlier draft:
 
 - **Confidence has one meaning.** `confidence` is the probability the model gives to the answer it returns: `max(p, 1 - p)` for yes or no, the top probability for a choice, the most likely level's for a score, and the stated probability for a value. For yes or no it repeats the probability. It exists so the threshold rule reads one field across answer types, and the contract suite holds it to `max(yes, 1 - yes)` or null. Jev, OpenAI, and Vercel use the word for the concentration of a distribution, so the spec defines it and the suite checks it; no field is renamed in the port now. An adapter computes it from the probabilities and does not read Jev's `confidence` field.
 - **The division is declared.** Per-choice numbers that do not sum to 1 are divided by their sum in the adapter, which declares it with its selection in `DECISIONS.md` and carries its own version in `model.version`. A sum of zero or a number out of range is `provider_error`. The rule against renormalising binds the service and `endpoint`, not the adapter that turns a model's numbers into the port's.
-- **No `rationale`.** The earlier draft added the model's own text per answer, stored and printed by the Audit package. It is dropped because it breaks three written rules. No model-written text reaches a person (`DECISIONS.md`), and the Audit package's File is visible to the requester and every Member who reads the Case (`docs/audit-package.md`). Run records hold no submitted text (Assisted submission, Privacy and data handling), and a rationale quotes the state. Section 11 prints a value "as parsed and never as the model wrote it". It would also carry a requester's planted instructions to an auditor, and spend output tokens inside 2 seconds.
+- **No `rationale`.** *(Amended by ADR 0017: model-written text may now reach the person who asked the assistant, labelled, and the record only when a person sends it. A Check's answer still carries no text.)* The earlier draft added the model's own text per answer, stored and printed by the Audit package. It is dropped because it breaks three written rules. No model-written text reaches a person (`DECISIONS.md`), and the Audit package's File is visible to the requester and every Member who reads the Case (`docs/audit-package.md`). Run records hold no submitted text (Assisted submission, Privacy and data handling), and a rationale quotes the state. Section 11 prints a value "as parsed and never as the model wrote it". It would also carry a requester's planted instructions to an auditor, and spend output tokens inside 2 seconds.
 
 ### Judging: the blind sample is the gate
 
