@@ -1,32 +1,6 @@
-import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
+import type { ProcessDefinition } from "@ofrecord/schemas";
 import { builtinRoles } from "../permissions.ts";
-import type { ObjectSeed } from "../records/index.ts";
-
-/**
- * A Template: a Process with the Forms, Policies, Roles, Object, and document types it names,
- * installable in one step (docs/glossary.md). This is the purchase request with placeholder
- * Policy texts; package 12 replaces them with real citations.
- */
-export interface Template {
-  /** What `enable-template` takes as `template`. */
-  name: string;
-  title: string;
-  /** One line saying what the template is for, as `list-templates` shows it. */
-  description: string;
-  object: ObjectSeed;
-  /** Each Role by name, with the permissions it is created with where the Organization has none. */
-  roles: Record<string, readonly string[]>;
-  documentTypes: { slug: string; name: string }[];
-  policies: {
-    slug: string;
-    name: string;
-    citation?: string;
-    text: string;
-    effectiveFrom: string;
-  }[];
-  form: { slug: string; name: string; schema: FormSchema };
-  process: { slug: string; definition: ProcessDefinition };
-}
+import type { Template } from "./index.ts";
 
 /** The example in docs/process-definition.md; a test holds the engine's fixture equal to it. */
 const purchaseRequest: ProcessDefinition = {
@@ -233,7 +207,3 @@ export const purchaseRequestTemplate = {
   },
   process: { slug: "purchase-request", definition: purchaseRequest },
 } satisfies Template;
-
-export const templates: Record<string, Template> = {
-  [purchaseRequestTemplate.name]: purchaseRequestTemplate,
-};

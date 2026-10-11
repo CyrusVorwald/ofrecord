@@ -24,20 +24,20 @@
       "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/engine": {
-      "lines": 6728,
-      "reason": "Review of the core depth slice: who may decide is computed once, and the merges the engine read named, 6728 lines (-61)"
+      "lines": 6740,
+      "reason": "T3: deadlineFrom.monthEnd, escalation said in days, and why-it-applies naming the matched rules' inputs, 6740 lines (+12)"
     },
     "@ofrecord/ports": {
       "lines": 423,
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 6165,
-      "reason": "Review of the core depth slice: every contract field carries its own refusal message, so no default zod message reaches a reader, 6165 lines (+31)"
+      "lines": 6166,
+      "reason": "T3: the monthEnd flag on deadlineFrom, 6166 lines (+1)"
     },
     "@ofrecord/service": {
-      "lines": 19987,
-      "reason": "T1: a template's seed reference names its Object by slug, resolved at install, 19987 lines (+19)"
+      "lines": 20889,
+      "reason": "T3: the Subaward monitoring and Single audit follow-up templates, two definitions, two Forms, two tables, seven Checks, and their shared Roles, Policies, and document types, typed by ProcessDefinition, 20889 lines (+902)"
     },
     "@ofrecord/ui": {
       "lines": 3652,

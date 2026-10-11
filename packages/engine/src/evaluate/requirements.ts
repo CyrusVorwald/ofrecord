@@ -236,7 +236,7 @@ function deadlineOf(
 ): Pick<RequirementAnalysis, "dueAt" | "dueOn" | "escalatesAt"> {
   const from = r.deadlineFrom;
   const fact = from && openedAt ? parseDay(state.facts[from.fact]) : undefined;
-  const day = from && fact && addCalendar(fact, from.months ?? 0, from.days ?? 0);
+  const day = from && fact && addCalendar(fact, from.months ?? 0, from.days ?? 0, from.monthEnd);
   const dueAt = from ? day && new Date(day.getTime() + DAY_MS) : dueAtOf(openedAt, r.deadlineHours);
   if (!dueAt) return {};
   return {

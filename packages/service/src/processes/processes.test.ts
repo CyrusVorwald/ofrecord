@@ -12,7 +12,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
-import { purchaseRequestTemplate, templates } from "../templates/purchase-request.ts";
+import { templates } from "../templates/index.ts";
+import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
+import { singleAuditFollowUpTemplate } from "../templates/single-audit-follow-up.ts";
+import { subawardMonitoringTemplate } from "../templates/subaward-monitoring.ts";
 import { quoteTotal, yesNoCheck } from "../testing/checks.ts";
 import {
   createHarness,
@@ -82,6 +85,20 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         },
         enabled_process_id: null,
       },
+      ...[singleAuditFollowUpTemplate, subawardMonitoringTemplate].map((t) => ({
+        slug: t.name,
+        name: t.title,
+        description: t.description,
+        installs: {
+          process: t.process.definition.name,
+          object: t.object.name,
+          forms: [t.form.name],
+          policies: t.policies.map((p) => p.name),
+          roles: Object.keys(t.roles),
+          document_types: t.documentTypes.map((d) => d.name),
+        },
+        enabled_process_id: null,
+      })),
     ]);
     // Only whoever may install one reads the list.
     await expect(h.run("list-templates", "requester", {})).rejects.toSatisfy(isNotPermitted);
