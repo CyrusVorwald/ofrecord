@@ -1,4 +1,5 @@
 /** Ports the core depends on. Adapters implement them; a deployment profile selects adapters. See ADR 0006. */
+import type { AuditFilingsPort } from "./audit-filings.ts";
 import type { Clock } from "./clock.ts";
 import type { DocumentProcessingPort } from "./document-processing.ts";
 import type { DocumentSourcePort } from "./document-source.ts";
@@ -9,6 +10,7 @@ import type { ModelPort } from "./model.ts";
 import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
 
+export * from "./audit-filings.ts";
 export type { Clock } from "./clock.ts";
 export {
   cleanText,
@@ -48,4 +50,6 @@ export interface Ports {
   pdfRenderer: PdfRendererPort;
   /** Typed decisions (A); an empty object when the profile selects `none`. */
   model: ModelPort;
+  /** Single audits from a public registry; absent when the profile selects `none`. */
+  auditFilings?: AuditFilingsPort;
 }
