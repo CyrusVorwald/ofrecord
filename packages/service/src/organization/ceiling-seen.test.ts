@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checksCeilingInForce, offeredCeiling, storedSettings } from "../checks/ceiling.ts";
 import { createWorker } from "../jobs/worker.ts";
+import { asSystem } from "../permissions.ts";
 import type { ServiceDefaults, ServiceDeps } from "../registry/definition.ts";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
@@ -39,13 +40,16 @@ describe.skipIf(!hasDatabase())("the notice as a profile raises its ceiling", ()
   });
   const tell = (deps: ServiceDeps) => noticeCeilingChange(deps, organizationId);
   const inForce = (deps: ServiceDeps) =>
-    h.sql("admin", (tx) => checksCeilingInForce(tx, deps, organizationId));
+    h.sql("system", (tx) => checksCeilingInForce(tx, deps, organizationId));
   const notices = (id = organizationId, actorId = h.people.admin.id) =>
     withSession(h.db, { organizationId: id, actorId }, (tx) =>
-      rows<{ actor_id: string; detail: unknown; project_id: string | null }>(
-        tx,
-        sql`SELECT actor_id, detail, project_id FROM notifications
-             WHERE kind = 'checks_ceiling_raised' AND organization_id = ${id} ORDER BY created_at, id`,
+      // As the System Actor, which reads every notice (ADR 0015).
+      asSystem(tx, { organizationId: id }, (inner) =>
+        rows<{ actor_id: string; detail: unknown; project_id: string | null }>(
+          inner,
+          sql`SELECT actor_id, detail, project_id FROM notifications
+               WHERE kind = 'checks_ceiling_raised' AND organization_id = ${id} ORDER BY created_at, id`,
+        ),
       ),
     );
   /** The Organization last told of `seen`, with its own setting `own`: what `fn` then audits and notices. */
@@ -163,7 +167,7 @@ describe.skipIf(!hasDatabase())("the notice as a profile raises its ceiling", ()
       );
       await h.revokeGrants("requester", { role: "Admin", projectId: null });
       await h.drain();
-      const dropped = await h.sql("admin", (tx) =>
+      const dropped = await h.sql("system", (tx) =>
         rows<{ drop_reason: string | null }>(
           tx,
           sql`SELECT drop_reason FROM notifications WHERE kind = 'checks_ceiling_raised' AND actor_id = ${h.people.requester.id}`,

@@ -14,6 +14,7 @@ import type { ProjectionReport } from "../cases/projections.ts";
 import { isServiceError, type ServiceError } from "../errors.ts";
 import { createService, type Service, type Worker } from "../index.ts";
 import { ensureRole } from "../organization/writes.ts";
+import { asSystem } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type {
   ActingActor,
@@ -58,7 +59,7 @@ export interface Harness {
     input: Record<string, unknown>,
   ): Promise<P[]>;
   /** Runs `fn` in a transaction under `person`'s session, for setup no operation covers. */
-  sql<T>(person: Person, fn: (tx: Tx) => Promise<T>): Promise<T>;
+  sql<T>(person: Person | "system", fn: (tx: Tx) => Promise<T>): Promise<T>;
   /** The details of the audit events of one kind about one subject. */
   auditDetails<T = Record<string, unknown>>(kind: string, subjectId: string): Promise<T[]>;
   /** Runs `fn` as a handler runs, as `person`: the events it queues are written last. */
@@ -395,7 +396,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     } while (cursor);
     return pages;
   };
-  const runSql: Harness["sql"] = (person, fn) => withSession(db, caller(person).session, fn);
+  // "system": as the Organization's System Actor, which reads every notice (ADR 0015).
+  const runSql: Harness["sql"] = (person, fn) =>
+    person === "system"
+      ? withSession(db, caller("admin").session, (tx) =>
+          asSystem(tx, caller("admin").session, (inner) => fn(inner)),
+        )
+      : withSession(db, caller(person).session, fn);
   const roleIdNamed = async (name: string) => {
     const found = await runSql("admin", (tx) =>
       tx.execute(sql`SELECT id FROM roles WHERE name = ${name}`),
@@ -626,7 +633,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   // The worker serves every Organization in the shared database, so a message counts as this
   // Organization's only when its Message-ID (`<notice>.<attempt>@host`) names one of its notices.
   const mailTo: Harness["mailTo"] = async (person) => {
-    const mine = await runSql("admin", (tx) =>
+    // As the System Actor, since a notice is its recipient's alone and they may have lost the case.
+    const mine = await runSql("system", (tx) =>
       tx.execute(sql`SELECT id FROM notifications WHERE actor_id = ${people[person].id}`),
     );
     const ids = new Set(mine.rows.map((r) => r.id as string));

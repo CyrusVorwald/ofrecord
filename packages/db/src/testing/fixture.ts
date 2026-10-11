@@ -313,31 +313,53 @@ async function seedLimitedMember(
       } as SeedRow);
     return { started: await run(started.own.caseId), loose: await run(null) };
   });
-  // Their snooze of the Assignment that names them, which only they and the System Actor read.
-  await seeding(client, rows, session(lee.actorId), (s) =>
-    s.insert("assignment_snoozes", {
+  // Their inbox state of the case that asks them, and their Follow of it, which only they and the
+  // System Actor read.
+  await seeding(client, rows, session(lee.actorId), async (s) => {
+    await s.insert("inbox_states", {
       id: uuidv7(),
       case_id: byAdmin.asked.caseId,
-      assignment_id: byAdmin.asked.assignmentId,
+      group_key: `case:${byAdmin.asked.caseId}`,
       actor_id: lee.actorId,
-      snoozed_until_at: new Date(Date.now() + 3_600_000),
+      read_through: new Date(),
+      snoozed_until: new Date(Date.now() + 3_600_000),
+      snoozed_at: new Date(),
       ...asLee.base,
-    }),
-  );
-  // The event that resurfaces it, written by the System Actor's job: read by them alone, never by
-  // a holder of read_all who reads the case (ADR 0012).
-  await seeding(client, rows, org.system, (s) =>
-    s.insert("events", {
+    });
+    await s.insert("case_follows", {
+      id: uuidv7(),
+      case_id: byAdmin.asked.caseId,
+      actor_id: lee.actorId,
+      following: true,
+      ...asLee.base,
+    });
+  });
+  // A notice to them and the inbox events that announce it and their state, written by the System
+  // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0015).
+  await seeding(client, rows, org.system, async (s) => {
+    await s.insert("notifications", {
       id: uuidv7(),
       organization_id: org.id,
       project_id: project.id,
-      type: "assignment.snoozed",
-      subject_id: byAdmin.asked.assignmentId,
       case_id: byAdmin.asked.caseId,
-      payload: { assignment_id: byAdmin.asked.assignmentId, actor_id: lee.actorId },
+      actor_id: lee.actorId,
+      kind: "decided",
+      key: `decided:${byAdmin.asked.caseId}:${lee.actorId}`,
       created_by_actor_id: org.systemActorId,
-    }),
-  );
+    });
+    for (const type of ["notification.created", "inbox_state.changed"]) {
+      await s.insert("events", {
+        id: uuidv7(),
+        organization_id: org.id,
+        project_id: project.id,
+        type,
+        subject_id: byAdmin.asked.caseId,
+        case_id: byAdmin.asked.caseId,
+        payload: { actor_id: lee.actorId, group_keys: [`case:${byAdmin.asked.caseId}`] },
+        created_by_actor_id: org.systemActorId,
+      });
+    }
+  });
   // How they hear of replies, theirs alone, as the administrator's choice is the administrator's.
   await seeding(client, rows, session(lee.actorId), (s) =>
     s.insert("notification_preferences", {
@@ -1261,12 +1283,19 @@ async function seedProject(
     expires_at: new Date(Date.now() + 3_600_000),
     ...base,
   });
-  await s.insert("assignment_snoozes", {
+  await s.insert("inbox_states", {
     id: uuidv7(),
     case_id: caseId,
-    assignment_id: assignmentId,
+    group_key: `case:${caseId}`,
     actor_id: adminActorId,
-    snoozed_until_at: new Date(Date.now() + 3_600_000),
+    read_through: new Date(),
+    ...base,
+  });
+  await s.insert("case_follows", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: adminActorId,
+    following: false,
     ...base,
   });
   const notificationId = await s.insert("notifications", {

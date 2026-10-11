@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { caseReaders } from "../cases/eligibility.ts";
 import { idTaken, invalidFields, notFound } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
+import { followedCases, noticeCommented } from "../notifications/follow.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idKey, instantKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
 import { refuseArchived } from "../projects.ts";
@@ -15,7 +16,6 @@ import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { columnsAsOf, commentNow, commentsAt, createdBy } from "./reads.ts";
-import { followedCases } from "./unread.ts";
 
 /**
  * Comments (docs/api-surface.md, Collaboration). Every body a Comment has had is a row of
@@ -200,7 +200,16 @@ export const createComment = implement(contracts.createComment, {
     const c = { id, projectId, caseId: input.case_id ?? null, recordId: input.record_id ?? null };
     // The first body is its first version, under the Comment's own id.
     await insertVersion(ctx, c, id, input.body);
-    await noticeMentions(ctx, c, mentionIds(input.body), parentAuthorId);
+    const mentioned = mentionIds(input.body);
+    await noticeMentions(ctx, c, mentioned, parentAuthorId);
+    if (c.caseId && projectId) {
+      await noticeCommented(ctx.tx, scopeOf(ctx), {
+        projectId,
+        caseId: c.caseId,
+        commentId: id,
+        told: [...mentioned, ...(parentAuthorId ? [parentAuthorId] : [])],
+      });
+    }
     ctx.emit([commentEvent("comment.created", c)]);
     return loadComment(ctx, id);
   },

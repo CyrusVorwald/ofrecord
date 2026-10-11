@@ -15,7 +15,6 @@ export const eventTypes = [
   "assignment.reassigned",
   "assignment.closed",
   "assignment.overdue",
-  "assignment.snoozed",
   "document_version.ready",
   "document_version.failed",
   "document_version.stale",

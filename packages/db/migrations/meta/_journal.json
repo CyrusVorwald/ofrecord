@@ -344,6 +344,20 @@
       "when": 1791662645585,
       "tag": "0048_events_replication_log",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1791683263955,
+      "tag": "0049_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1791683265122,
+      "tag": "0050_inbox_tables",
+      "breakpoints": true
     }
   ]
 }

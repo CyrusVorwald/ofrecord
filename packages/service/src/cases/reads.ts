@@ -65,7 +65,6 @@ import {
   historyColumns,
   historyCutAt,
 } from "./rows.ts";
-import { snoozedFilter, snoozedUntil } from "./snooze.ts";
 import { caseFacts } from "./summary.ts";
 
 /**
@@ -561,18 +560,15 @@ type ListedAssignment = AssignmentBase & {
   since: string;
   unread_comments: number;
   on_behalf_of: string | null;
-  snoozed_until: string | null;
 };
 
 /**
- * The rows `list-assignments` reads, `keys` after the columns: until when the caller snoozed each,
- * and with `mine`, whose Assignment the caller would decide for under a delegation in force (2).
+ * The rows `list-assignments` reads, `keys` after the columns: with `mine`, whose Assignment the caller would decide for under a delegation in force (2).
  */
 const assignmentRows = (ctx: OperationContext, mine: boolean, keys: SQL = sql``) =>
   sql`SELECT ${assignmentColumns}${keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
              c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
              ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments,
-             ${snoozedUntil(ctx.actor.id, ctx.now)} AS snoozed_until,
              ${mine ? sql`CASE WHEN ${waitingOn(uuid(ctx.actor.id))} THEN NULL ELSE ${delegatorOf(ctx.actor.id, ctx.now)} END` : sql`NULL::uuid`} AS on_behalf_of
         FROM assignments a
         JOIN case_requirements cr ON cr.id = a.case_requirement_id
@@ -615,7 +611,6 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
       since,
       unread_comments,
       on_behalf_of,
-      snoozed_until,
       ...row
     }) => {
       const ofCase = read.get(row.case_id);
@@ -644,7 +639,6 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
         claimable: asked?.claimable ?? false,
         claimed_by: asked?.claimedBy ?? null,
         on_behalf_of,
-        snoozed_until,
       };
     },
   );
@@ -680,13 +674,11 @@ export async function casesByIds(ctx: OperationContext, ids: readonly string[]) 
 export const listAssignments = implement(contracts.listAssignments, {
   scope: "handler",
   async handler(ctx, input) {
-    const snoozed = snoozedUntil(ctx.actor.id, ctx.now);
     const where = sql`a.status = 'open'
               AND ${ctx.permissions.projectFilter("project.read", sql`a.project_id`)}
               AND (${input.case_id ?? null}::uuid IS NULL OR a.case_id = ${input.case_id ?? null}::uuid)
               AND (${input.overdue ?? null}::boolean IS NULL OR ${input.overdue ?? null}::boolean = (cr.due_at IS NOT NULL AND cr.due_at < ${ctx.now}))
-              AND ${input.mine ? inMyWork(ctx.actor.id, ctx.now) : sql`true`}
-              AND ${snoozedFilter(input, snoozed)}`;
+              AND ${input.mine ? inMyWork(ctx.actor.id, ctx.now) : sql`true`}`;
     const found = await pagedRowsBy<ListedAssignment>(
       ctx.tx,
       input,

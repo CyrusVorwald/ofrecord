@@ -178,7 +178,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     const jobId = await failDeadline(c.id);
     expect(await addedRequirement(c.id, jobId)).toEqual([]);
     const [failed] = await auditOf("job_failed", jobId);
-    const notices = await h.sql("admin", (tx) =>
+    const notices = await h.sql("system", (tx) =>
       rows<{
         kind: string;
         actor_id: string;
@@ -250,7 +250,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     );
     await h.drain(mailer);
     expect(await auditOf("job_failed", jobId as string)).toHaveLength(1);
-    const raised = await h.sql("admin", (tx) =>
+    const raised = await h.sql("system", (tx) =>
       rows<{ id: string }>(
         tx,
         sql`SELECT id FROM notifications WHERE detail->>'job_id' = ${jobId as string}`,
@@ -283,7 +283,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     }
     expect(await auditOf("job_failed", jobId)).toHaveLength(1);
     expect(await addedRequirement(c.id, jobId)).toHaveLength(1);
-    const notices = await h.sql("admin", (tx) =>
+    const notices = await h.sql("system", (tx) =>
       rows<{ id: string }>(
         tx,
         sql`SELECT id FROM notifications WHERE kind = 'job_failed' AND detail->>'job_id' = ${jobId}`,
@@ -325,7 +325,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     await h.drain(wide);
     expect(await auditOf("job_failed", jobId as string)).toHaveLength(1);
     expect(await addedRequirement(c.id, jobId as string)).toHaveLength(1);
-    const notices = await h.sql("admin", (tx) =>
+    const notices = await h.sql("system", (tx) =>
       rows<{ id: string }>(
         tx,
         sql`SELECT id FROM notifications WHERE kind = 'job_failed' AND detail->>'job_id' = ${jobId}`,
@@ -370,7 +370,7 @@ describe.skipIf(!hasDatabase())("raising a job that ran out of attempts", () => 
     }
     expect(await auditOf("job_failed", jobId)).toHaveLength(1);
     expect(await addedRequirement(c.id, jobId)).toEqual([]);
-    const notices = await h.sql("admin", (tx) =>
+    const notices = await h.sql("system", (tx) =>
       rows<{ actor_id: string; sent_at: Date | null }>(
         tx,
         sql`SELECT actor_id, sent_at FROM notifications WHERE kind = 'job_failed' AND detail->>'job_id' = ${jobId}`,

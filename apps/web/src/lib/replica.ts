@@ -121,21 +121,11 @@ export function caseMeets(params: Params, row: DataOf<"case">): boolean {
     : row.title.toLowerCase().includes(q.toLowerCase());
 }
 
-/**
- * Whether an assignment's row meets a list's snooze filter, as `list-assignments` would: by default
- * My work leaves a snoozed row out and other lists keep it.
- */
-function snoozeMeets(params: Params, row: DataOf<"assignment">): boolean {
-  const filter = params.snoozed ?? (params.mine ? "exclude" : "include");
-  if (filter === "exclude") return row.snoozed_until === null;
-  return filter === "only" ? row.snoozed_until !== null : true;
-}
-
 /** Whether a row the store holds still shows in a list: one closed or filtered out leaves it. */
 export function keeps(model: Model, params: Params, row: unknown): boolean {
   if (model === "assignment") {
     const assignment = row as DataOf<"assignment">;
-    return assignment.status === "open" && snoozeMeets(params, assignment);
+    return assignment.status === "open";
   }
   if (model === "case") return caseMeets(params, row as DataOf<"case">);
   return true;

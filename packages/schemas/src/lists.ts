@@ -134,6 +134,11 @@ export const atOnceNoticeKinds = [
   "job_failed",
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
+/**
+ * The kinds that reach the inbox alone for now (ADR 0015): a decision or a comment on a case the
+ * person follows. No email is sent for them until each has one of its own and a setting.
+ */
+export const inboxOnlyNoticeKinds = ["decided", "commented"] as const;
 
 /**
  * A Check's setting as the ceiling caps it, lowest first (docs/assisted-submission.md, The dial and

@@ -26,8 +26,12 @@ type Person = "admin" | "requester" | "reviewer";
 /** What each test reads of the database and the Check Actor, over one harness's project. */
 function reader(h: () => Harness, projectId: () => string, checkActorId: () => string) {
   const admin = <T>(query: ReturnType<typeof sql>) => h().sql("admin", (tx) => rows<T>(tx, query));
+  /** As the System Actor, which reads every notice (ADR 0015). */
+  const system = <T>(query: ReturnType<typeof sql>) =>
+    h().sql("system", (tx) => rows<T>(tx, query));
   return {
     admin,
+    system,
     /** A Version of a document holding `text`, new or of `documentId`, added by `by` toward `requirementId`. */
     bind: async (
       caseId: string,
@@ -64,7 +68,7 @@ function reader(h: () => Harness, projectId: () => string, checkActorId: () => s
     /** Each notice's Requirement, its person, and how long it was held, by Requirement. */
     noticesOf: async (caseId: string) =>
       (
-        await admin<{ requirement_id: string; actor_id: string; held_ms: number }>(
+        await system<{ requirement_id: string; actor_id: string; held_ms: number }>(
           sql`SELECT cr.requirement_id, n.actor_id, (EXTRACT(EPOCH FROM n.send_after - n.created_at) * 1000)::int AS held_ms
                 FROM notifications n JOIN assignments a ON a.id = n.assignment_id JOIN case_requirements cr ON cr.id = a.case_requirement_id
                WHERE n.case_id = ${caseId} ORDER BY cr.requirement_id`,
@@ -446,7 +450,7 @@ describe.skipIf(!hasDatabase())("a check that decides a submission", () => {
   let checkActorId: string;
   let version = 0;
   const model = () => h.useModel(answersOnTerms(++version));
-  const { admin, bind, checkDecisions, runsOf, noticesOf } = reader(
+  const { admin, system, bind, checkDecisions, runsOf, noticesOf } = reader(
     () => h,
     () => projectId,
     () => checkActorId,
@@ -497,7 +501,7 @@ describe.skipIf(!hasDatabase())("a check that decides a submission", () => {
     ]);
     h.clock.advance(120_000);
     await h.drain();
-    const dropped = await admin<{ drop_reason: string | null }>(
+    const dropped = await system<{ drop_reason: string | null }>(
       sql`SELECT n.drop_reason FROM notifications n JOIN assignments a ON a.id = n.assignment_id
             JOIN case_requirements cr ON cr.id = a.case_requirement_id
            WHERE n.case_id = ${caseId} AND cr.requirement_id = 'terms'`,

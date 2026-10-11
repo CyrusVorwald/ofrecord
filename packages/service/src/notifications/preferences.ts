@@ -3,6 +3,7 @@ import {
   atOnceNoticeKinds,
   type HeldNoticeKind,
   heldNoticeKinds,
+  inboxOnlyNoticeKinds,
   type NotificationMode,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
@@ -27,6 +28,12 @@ const DEFAULT_MODES: Record<HeldNoticeKind, NotificationMode> = {
   replied: "daily",
   checks_ceiling_raised: "daily",
 };
+
+/**
+ * The kinds that reach the inbox alone (ADR 0015), each recorded dropped for email (`preference`),
+ * as a kind turned off is.
+ */
+const inboxOnly: readonly string[] = inboxOnlyNoticeKinds;
 
 /** The hour of the Member's own day the daily summary comes at. */
 export const SUMMARY_HOUR = 8;
@@ -63,10 +70,10 @@ export async function modesOf(
           ),
         );
   const chosen = new Map(stored.map((p) => [preferenceKey(p.actor_id, p.kind), p.mode]));
-  return (actorId, kind) =>
-    isHeldKind(kind)
-      ? (chosen.get(preferenceKey(actorId, kind)) ?? DEFAULT_MODES[kind])
-      : "immediate";
+  return (actorId, kind) => {
+    if (isHeldKind(kind)) return chosen.get(preferenceKey(actorId, kind)) ?? DEFAULT_MODES[kind];
+    return inboxOnly.includes(kind) ? "off" : "immediate";
+  };
 }
 
 /** The caller's settings as `get-notification-preferences` answers them. */

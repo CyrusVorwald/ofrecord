@@ -32,17 +32,6 @@ describe("keeps", () => {
     expect(keeps("assignment", {}, assignmentRow(1))).toBe(true);
     expect(keeps("assignment", {}, assignmentRow(1, { status: "completed" }))).toBe(false);
   });
-
-  it("drops a snoozed row from My work and an unsnoozed one from the Snoozed view", () => {
-    const snoozed = assignmentRow(1, { snoozed_until: "2026-10-11T09:00:00.000Z" });
-    const waiting = assignmentRow(1, { snoozed_until: null });
-    expect(keeps("assignment", { mine: true }, snoozed)).toBe(false);
-    expect(keeps("assignment", { mine: true }, waiting)).toBe(true);
-    expect(keeps("assignment", { mine: true, snoozed: "only" }, snoozed)).toBe(true);
-    expect(keeps("assignment", { mine: true, snoozed: "only" }, waiting)).toBe(false);
-    // A list that is not the reader's own keeps a snoozed row.
-    expect(keeps("assignment", {}, snoozed)).toBe(true);
-  });
 });
 
 describe("needsRead", () => {

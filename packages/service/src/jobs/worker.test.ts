@@ -176,7 +176,7 @@ describe.skipIf(!hasDatabase())("the worker's transactions", () => {
         on_failed_error: expect.any(String),
       },
     ]);
-    const notices = await h.sql("admin", (tx) =>
+    const notices = await h.sql("system", (tx) =>
       rows<{ actor_id: string; kind: string }>(
         tx,
         sql`SELECT actor_id, kind FROM notifications WHERE key = ${`job_failed:${id}:${h.people.requester.id}`}`,

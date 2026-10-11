@@ -49,8 +49,6 @@ export const keys = {
     ] as const,
   /** How many assignments wait on the reader, under the assignments so their invalidation reaches it. */
   waitingCount: () => ["assignments", { mine: true }, "count"] as const,
-  /** How many of the reader's assignments are snoozed, under the assignments as the waiting count is. */
-  snoozedCount: () => ["assignments", { mine: true, snoozed: "only" }, "count"] as const,
   /**
    * What an administration change makes stale: the members and their grants, the session's
    * permissions, and the projects, which a grant gives or takes.

@@ -151,7 +151,7 @@ describe.skipIf(!hasDatabase())("conditions", () => {
     expect(history.items.at(-1)?.sentence).toBe(
       "Rowan Reviewer chose Approve with conditions on Legal review through the API: Provide the insurance certificate.",
     );
-    const asked = await h.sql("admin", (tx) =>
+    const asked = await h.sql("system", (tx) =>
       rows<{ requirement_id: string; assignee_role: string | null; notices: number }>(
         tx,
         sql`SELECT cr.requirement_id, a.assignee_role,

@@ -48,14 +48,14 @@ describe.skipIf(!hasDatabase())("notifications", () => {
 
   const projectId = () => h.organization.projectId;
   const notices = (caseId: string) =>
-    h.sql("admin", (tx) =>
+    h.sql("system", (tx) =>
       rows<NoticeRow & { requirement_id: string | null }>(
         tx,
         sql`SELECT n.id, n.kind, n.actor_id, n.assignment_id, n.sent_at, n.dropped_at, n.drop_reason, n.provider_message_id, n.detail, cr.requirement_id
               FROM notifications n
               LEFT JOIN assignments a ON a.id = n.assignment_id
               LEFT JOIN case_requirements cr ON cr.id = a.case_requirement_id
-             WHERE n.case_id = ${caseId} ORDER BY n.id`,
+             WHERE n.case_id = ${caseId} AND n.kind NOT IN ('decided', 'commented') ORDER BY n.id`,
       ),
     );
 
@@ -587,7 +587,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       grants: [{ roleId: await roleId("Approver"), projectId: projectId() }],
     });
     await h.drain();
-    const told = await h.sql("admin", (tx) =>
+    const told = await h.sql("system", (tx) =>
       rows<{ send_after: Date }>(
         tx,
         sql`SELECT send_after FROM notifications WHERE case_id = ${at.case.id} AND actor_id = ${joined.actorId}`,

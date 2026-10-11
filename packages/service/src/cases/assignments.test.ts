@@ -349,7 +349,7 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         payload: { requirement_id: "budget", assignment_ids: [before?.id, after?.id] },
       },
     ]);
-    const told = await h.sql("admin", (tx) =>
+    const told = await h.sql("system", (tx) =>
       rows<{ actor_id: string; kind: string }>(
         tx,
         sql`SELECT actor_id, kind FROM notifications WHERE assignment_id = ${after?.id} ORDER BY actor_id`,

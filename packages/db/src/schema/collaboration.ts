@@ -113,38 +113,70 @@ export const caseReads = pgTable(
 );
 
 /**
- * A Member's snooze of an open Assignment of their My work (docs/data-model.md, Collaboration):
- * one row per Assignment and Actor, its own alone, hidden from My work until `snoozed_until_at`
- * unless it falls overdue first. A reopen or a Return opens a new Assignment, which no snooze names,
- * so it shows at once. Snoozing again moves `snoozed_until_at` and clears `cleared_at`; Unsnooze
- * sets `cleared_at`. Those are the only columns that change.
+ * A Member's own state of one inbox group (docs/data-model.md, Collaboration; ADR 0015): one row
+ * per Actor and group, its own alone, written when they read, mark Done, or snooze it. A group is a
+ * Case's notices (`case:<id>`), or one notice with no Case (`notice:<id>`). Read and Done are
+ * high-water marks: a notice newer than `done_through` reopens a group that was Done, as Linear's
+ * inbox does, and one newer than `read_through` makes it unread. A snooze hides the group until
+ * `snoozed_until` unless a notice newer than `snoozed_at` arrives; its end stamps `unsnoozed_at`.
  */
-export const assignmentSnoozes = pgTable(
-  "assignment_snoozes",
+export const inboxStates = pgTable(
+  "inbox_states",
   {
     id: id(),
     organizationId: organizationId(),
-    projectId: uuid("project_id").notNull(),
-    caseId: uuid("case_id").notNull(),
-    assignmentId: uuid("assignment_id").notNull(),
+    /** The group's Project; null for a notice about no Case. */
+    projectId: uuid("project_id"),
+    caseId: uuid("case_id"),
     actorId: uuid("actor_id").notNull(),
-    snoozedUntilAt: timestamptz("snoozed_until_at").notNull(),
-    /** When the Member unsnoozed it; null while the snooze stands. */
-    clearedAt: timestamptz("cleared_at"),
+    groupKey: text("group_key").notNull(),
+    /** Notices at or before it are read; null when none is. */
+    readThrough: timestamptz("read_through"),
+    /** Notices at or before it are Done and leave the inbox; null when none is. */
+    doneThrough: timestamptz("done_through"),
+    snoozedUntil: timestamptz("snoozed_until"),
+    snoozedAt: timestamptz("snoozed_at"),
+    unsnoozedAt: timestamptz("unsnoozed_at"),
+    markedUnreadAt: timestamptz("marked_unread_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
   },
   (t) => {
-    const c = constraints("assignment_snoozes", t);
+    const c = constraints("inbox_states", t);
     return [
       ...c.scoped(),
-      // My work reads the caller's snooze of each row by this key.
-      c.unique(t.assignmentId, t.actorId),
-      c.ref(t.assignmentId, (): Scoped => assignments),
       c.ref(t.caseId, (): Scoped => cases),
       c.actor(t.actorId),
+      c.unique(t.organizationId, t.actorId, t.groupKey),
+      c.check("group_key", sql`${t.groupKey} ~ '^(case|notice):[0-9a-f-]{36}$'`),
+      c.check("case", sql`(${t.groupKey} like 'case:%') = (${t.caseId} is not null)`),
+      c.check("snooze", sql`(${t.snoozedUntil} is null) = (${t.snoozedAt} is null)`),
     ];
+  },
+);
+
+/**
+ * A Member's explicit Follow or Unfollow of a Case (docs/data-model.md, Collaboration): one row per
+ * Case and Actor, its own alone, overriding whether they follow it by taking part. Only `following`
+ * changes.
+ */
+export const caseFollows = pgTable(
+  "case_follows",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    following: boolean("following").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("case_follows", t);
+    return [...c.scoped(), ...caseActorKeys(c, t)];
   },
 );
 
@@ -229,6 +261,8 @@ export const notificationKinds = [
   "replied",
   "checks_ceiling_raised",
   "digest",
+  "decided",
+  "commented",
 ] as const;
 export const notificationDropReasons = [
   "closed",
@@ -322,13 +356,16 @@ export const notifications = pgTable(
       c.check("provider", sql`${t.providerMessageId} is null or ${t.sentAt} is not null`),
       c.check(
         "subject",
-        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest')) = (${t.assignmentId} is null)`,
+        sql`(${t.kind} in ('job_failed', 'invited', 'mentioned', 'replied', 'checks_ceiling_raised', 'digest', 'decided', 'commented')) = (${t.assignmentId} is null)`,
       ),
       c.check(
         "held",
         sql`not ${t.held} or ${t.kind} in ('mentioned', 'replied', 'checks_ceiling_raised')`,
       ),
-      c.check("comment", sql`${t.kind} not in ('mentioned', 'replied') or ${t.caseId} is not null`),
+      c.check(
+        "comment",
+        sql`${t.kind} not in ('mentioned', 'replied', 'decided', 'commented') or ${t.caseId} is not null`,
+      ),
       c.check("case", sql`${t.assignmentId} is null or ${t.caseId} is not null`),
       c.unique(t.organizationId, t.key),
       c.index(t.assignmentId),

@@ -89,6 +89,10 @@ const OWN_KEY = `actor_id = ${ACTOR} AND (${HOME})`;
 const SYSTEM_ACTOR = `${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id())) AND (${HOME})`;
 /** The Actor's own row in a visible Project. */
 const OWN_IN_PROJECT = `actor_id = ${ACTOR} AND (${PROJECTS}) AND (${HOME})`;
+/** A notice's recipient, or the System Actor, which records and sends notices. */
+const RECIPIENT = `actor_id = ${ACTOR} OR ${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id()))`;
+/** The Actor's own row in a visible Project or in none. */
+const OWN_NULLABLE_PROJECT = `actor_id = ${ACTOR} AND (project_id IS NULL OR ${PROJECTS}) AND (${HOME})`;
 /**
  * Views, as Linear and GitHub keep them: an owner keeps private Views with read access alone; a
  * shared View is changed by its owner with `project.write`, or by anyone who manages the Project's
@@ -106,15 +110,16 @@ const DELEGATION_MAKER = `(from_actor_id = ${ACTOR} OR (${permitted("project.ass
  * writer reads it whatever its subject, so the outbox's insert can return its sequence, and so does
  * the Organization's System Actor, whose read of the newest sequence must see every event.
  */
+const INBOX_EVENTS = "('notification.created', 'inbox_state.changed')";
 const EVENT_SUBJECT = [
-  CREATED,
+  `(${CREATED} AND type NOT IN ${INBOX_EVENTS})`,
   `${ACTOR} = (SELECT system_actor_id FROM organizations WHERE id = (SELECT session_organization_id()))`,
-  "(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type <> 'assignment.snoozed')",
+  `(type NOT LIKE 'document.%' AND type NOT LIKE 'record.%' AND type NOT LIKE 'comment.%' AND type NOT LIKE 'view.%' AND type NOT IN ${INBOX_EVENTS})`,
   "(type LIKE 'document.%' AND subject_id IN (SELECT id FROM documents))",
   "(type LIKE 'record.%' AND subject_id IN (SELECT id FROM records))",
   "(type LIKE 'comment.%' AND subject_id IN (SELECT id FROM comments))",
   `(type LIKE 'view.%' AND ((payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}))`,
-  `(type = 'assignment.snoozed' AND (payload->>'actor_id')::uuid = ${ACTOR})`,
+  `(type IN ${INBOX_EVENTS} AND (payload->>'actor_id')::uuid = ${ACTOR})`,
 ].join(" OR ");
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
@@ -241,9 +246,10 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    * Case only where the package is read (C7b); the worker reads events across Organizations. An
    * event about a row with a reader rule of its own is read with that row (ADR 0012): a Document,
    * Record, or Comment only where it is read, and a View's only by its owner unless it is or was
-   * shared, which its payload says, since a deleted View has no row left to read; a snooze's only by
-   * the Member whose snooze it is, whom its payload names, as the snooze row itself is read; the
-   * event's writer reads it too.
+   * shared, which its payload says, since a deleted View has no row left to read; an inbox event's
+   * only by the Member whose inbox it is, whom its payload names, as their notices and inbox state
+   * are read (ADR 0015); the event's writer reads it too, but an inbox event, which a notice's is
+   * written as the System Actor so its writer never learns who was told.
    */
   events: {
     select: read(
@@ -287,10 +293,22 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     update: both(OWN_IN_PROJECT),
   },
   /**
-   * A snooze is its Member's alone, as a read marker is; the job that resurfaces it, which runs as
-   * its Organization's System Actor, reads it to find whether it still stands.
+   * An inbox group's state is its Member's alone, as a read marker is; the job that ends a snooze,
+   * which runs as its Organization's System Actor, reads it and stamps when the snooze ended.
    */
-  assignment_snoozes: {
+  inbox_states: {
+    select: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
+    insert: write(OWN_NULLABLE_PROJECT),
+    update: both(
+      `(${OWN_NULLABLE_PROJECT}) OR (${SYSTEM_ACTOR})`,
+      `(${OWN_NULLABLE_PROJECT}) OR (${SYSTEM_ACTOR})`,
+    ),
+  },
+  /**
+   * A Follow is its Member's alone; the System Actor, which tells a Case's followers of a decision
+   * or a comment, reads it.
+   */
+  case_follows: {
     select: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
@@ -316,9 +334,12 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /** The participants trigger reads its Case before the starter's row exists. */
   cases: { select: read(owned(`${CREATED} OR ${ownCase("id")}`)) },
-  /** A session reads its own participant rows; only the participants trigger writes one. */
+  /**
+   * A session reads its own participant rows, and the System Actor every one, to tell a Case's
+   * followers; only the participants trigger writes one.
+   */
   case_participants: {
-    select: read(`actor_id = ${ACTOR} AND (${HOME})`),
+    select: read(`(actor_id = ${ACTOR} AND (${HOME})) OR (${SYSTEM_ACTOR})`),
     insert: write(`pg_trigger_depth() > 0 AND (${HOME})`),
   },
   /** A Record is read by its creator and with the Cases it is the subject of. */
@@ -326,7 +347,19 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(ownedNullable(`${CREATED} OR id IN (SELECT record_id FROM cases)`)),
   },
   attribute_values: { select: read(ownedNullable(CASE_OR_RECORD)) },
-  notifications: { select: read(ownedNullable(`case_id IS NULL OR ${OWN}`)) },
+  /**
+   * A notice is read by its recipient alone, while they read its Case, and by the System Actor,
+   * which records and sends notices; nobody else learns who was told (ADR 0015).
+   */
+  notifications: {
+    select: read(
+      [
+        `(${RECIPIENT}) AND (project_id IS NULL AND ${ORGANIZATIONS})`,
+        `(${RECIPIENT}) AND (${READ_ALL}) AND (${PROJECTS})`,
+        `(${RECIPIENT}) AND (case_id IS NULL OR ${OWN}) AND (${PROJECTS})`,
+      ].join(" OR "),
+    ),
+  },
   /** A Document is read by its creator and with the Evidence that cites it. */
   documents: {
     select: read(
@@ -499,7 +532,8 @@ export const ownerScopes: Partial<
   ],
   comment_versions: [["comment_id", "comments", "comment"]],
   case_reads: [["case_id", "cases", "case"]],
-  assignment_snoozes: [["assignment_id", "assignments", "assignment"]],
+  inbox_states: [["case_id", "cases", "case"]],
+  case_follows: [["case_id", "cases", "case"]],
   notifications: [
     ["assignment_id", "assignments", "assignment"],
     ["case_id", "cases", "case"],

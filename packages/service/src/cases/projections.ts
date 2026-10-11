@@ -18,7 +18,7 @@ import {
   type OpenedAssignment,
   replaceableDrops,
 } from "../notifications/index.ts";
-import { activeGrants } from "../permissions.ts";
+import { activeGrants, asSystem } from "../permissions.ts";
 import { caseUpdated, retitleCases } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import type { Scope } from "../scope.ts";
@@ -401,7 +401,7 @@ export async function repairProjections(
   const opened = report.assignments.opened;
   const created = new Set(opened.map((o) => o.id));
   const pool = (await openPoolAssignments(tx, loaded.row.id)).filter((a) => !created.has(a.id));
-  const earlier = await earlierNotices(tx, [...created, ...pool.map((a) => a.id)]);
+  const earlier = await earlierNotices(tx, scope, [...created, ...pool.map((a) => a.id)]);
   const roleOf = assignedRoles(loaded);
   // The Actor who opened a pool Assignment stays unnamed unless granted, since it opened, a Role
   // that covers this Project and, when the Requirement names a Role, is that Role.
@@ -495,24 +495,23 @@ function openPoolAssignments(tx: Tx, caseId: string) {
 /**
  * For each `<assignment>:<actor>` with notices about these Assignments: how many, and whether any
  * told the person. A notice dropped because the person had lost their grant or was not an active
- * Member told them nothing, so a repair may tell them again.
+ * Member told them nothing, so a repair may tell them again. Read as the System Actor, since a notice
+ * is its recipient's alone (ADR 0015).
  */
 async function earlierNotices(
   tx: Tx,
+  scope: Scope,
   assignmentIds: string[],
 ): Promise<Map<string, { count: number; told: boolean }>> {
   if (assignmentIds.length === 0) return new Map();
-  const found = await rows<{
-    assignment_id: string;
-    actor_id: string;
-    count: number;
-    told: boolean;
-  }>(
-    tx,
-    sql`SELECT assignment_id, actor_id, count(*)::int AS count,
-               bool_or(drop_reason IS NULL OR drop_reason <> ALL(${textArray([...replaceableDrops])})) AS told
-          FROM notifications WHERE assignment_id = ANY(${uuidArray(assignmentIds)})
-         GROUP BY assignment_id, actor_id`,
+  const found = await asSystem(tx, scope, (inner) =>
+    rows<{ assignment_id: string; actor_id: string; count: number; told: boolean }>(
+      inner,
+      sql`SELECT assignment_id, actor_id, count(*)::int AS count,
+                 bool_or(drop_reason IS NULL OR drop_reason <> ALL(${textArray([...replaceableDrops])})) AS told
+            FROM notifications WHERE assignment_id = ANY(${uuidArray(assignmentIds)})
+           GROUP BY assignment_id, actor_id`,
+    ),
   );
   return new Map(
     found.map((n) => [`${n.assignment_id}:${n.actor_id}`, { count: n.count, told: n.told }]),

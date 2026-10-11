@@ -20,10 +20,8 @@ import { focusShown, useFocusKept } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
-import { useSnooze } from "@/lib/snooze";
 import { type Project, projectList, useActorNames } from "@/lib/tables";
-import { nextAfter, selectionOf, type WorkSearch } from "@/lib/work";
-import { SnoozeMenu, snoozeAction } from "./work/snooze-menu";
+import { selectionOf, type WorkSearch } from "@/lib/work";
 import { WorkSelection } from "./work/work-selection";
 
 type Deadline = "overdue" | "soon" | "later";
@@ -48,8 +46,6 @@ export function useInboxOrder(rows: AssignmentListItem[]) {
 export const workRowId = (id: string) => `work-${id}`;
 /** The id of the owner control on an assignment's row. */
 const ownerSlotId = (id: string) => `owner-${id}`;
-/** The id of the snooze control on an assignment's row. */
-const snoozeSlotId = (id: string) => `snooze-${id}`;
 
 /**
  * From 1280 px, the row chosen to show beside the list: a row's link chooses it in place of the
@@ -91,8 +87,6 @@ export function AssignmentList({
   const [announcement, setAnnouncement] = useState("");
   // Where focus returns once a take or a release is applied, as the store may draw the row anew.
   const keepFocus = useFocusKept();
-  // The row whose snooze menu is open, by h, the palette, or its control.
-  const [snoozing, setSnoozing] = useState<string | undefined>(undefined);
   const target = (row: AssignmentListItem): RowTarget =>
     selection
       ? { to: ".", search: selectionOf(row), replace: true, resetScroll: false }
@@ -202,14 +196,6 @@ export function AssignmentList({
                   onClaimed={(result, returnTo) => {
                     setAnnouncement(result.evaluation.headline ?? "");
                     keepFocus(returnTo);
-                  }}
-                  snoozing={snoozing === row.id}
-                  onSnoozing={(open) => setSnoozing(open ? row.id : undefined)}
-                  onSnoozed={() => {
-                    const next = nextAfter(shown, row.id);
-                    if (!next) return;
-                    selection?.onMove(next.id);
-                    document.getElementById(workRowId(next.id))?.focus();
                   }}
                 />
               ))}
@@ -324,9 +310,9 @@ type CaseRow = { project_id: string; case_id: string };
 const projectOf = (projects: Project[], row: CaseRow) =>
   projects.find((p) => p.id === row.project_id);
 /** The row's Project by name, when the reader sees several. */
-export const projectName = (projects: Project[], row: CaseRow) =>
+const projectName = (projects: Project[], row: CaseRow) =>
   projects.length > 1 ? projectOf(projects, row)?.name : undefined;
-export const caseTarget = (projects: Project[], row: CaseRow, search: CaseSearch): WorkTarget => ({
+const caseTarget = (projects: Project[], row: CaseRow, search: CaseSearch): WorkTarget => ({
   to: "/projects/$projectSlug/cases/$caseId",
   params: { projectSlug: projectOf(projects, row)?.slug ?? "", caseId: row.case_id },
   search,
@@ -379,9 +365,7 @@ const ownerControl =
 
 /**
  * An assignment's row: its columns, and before its number whose it is (2), with the menu that takes
- * or releases it; t and Shift with T do the same while it is the list's current row. At its end,
- * the snooze control, whose menu h opens on the current row; once the server answers, the row
- * leaves the list and `onSnoozed` hears what to tell the reader.
+ * or releases it; t and Shift with T do the same while it is the list's current row.
  */
 function AssignmentRow({
   row,
@@ -391,9 +375,6 @@ function AssignmentRow({
   unread,
   project,
   onClaimed,
-  snoozing,
-  onSnoozing,
-  onSnoozed,
 }: {
   row: AssignmentListItem;
   actions: Action[];
@@ -403,9 +384,6 @@ function AssignmentRow({
   project: string | undefined;
   /** Applied, with the id of the control focus returns to: the owner's, else the row's. */
   onClaimed: (result: CaseDetail, returnTo: string) => void;
-  snoozing: boolean;
-  onSnoozing: (open: boolean) => void;
-  onSnoozed: () => void;
 }) {
   const nameOf = useActorNames();
   const owner = rowOwner(row, useSession().actor.id);
@@ -425,33 +403,18 @@ function AssignmentRow({
   const claim = { ...sent, take: noting(sent.take), release: noting(sent.release) };
   const action = owner?.action;
   const online = useOnline();
-  const snooze = useSnooze(row);
-  const sendSnooze = (at: Date) => {
-    onSnoozing(false);
-    snooze.snooze(at).then(
-      onSnoozed,
-      // Shown under the row.
-      () => undefined,
-    );
-  };
-  // Before the row's last action, its link: taking or releasing, then snoozing.
-  const own = [
-    ...(action
-      ? [
-          claimAction(
-            action,
-            claim,
-            "row",
-            () => document.getElementById(ownerSlotId(row.id)),
-            online,
-          ),
-        ]
-      : []),
-    snoozeAction(
-      () => document.getElementById(snoozeSlotId(row.id)),
-      () => onSnoozing(true),
-    ),
-  ];
+  // Before the row's last action, its link: taking or releasing.
+  const own = action
+    ? [
+        claimAction(
+          action,
+          claim,
+          "row",
+          () => document.getElementById(ownerSlotId(row.id)),
+          online,
+        ),
+      ]
+    : [];
   const fact = row.facts[0];
   return (
     <WorkRow
@@ -501,21 +464,7 @@ function AssignmentRow({
           />
         )
       }
-      trailing={
-        <SnoozeMenu
-          id={snoozeSlotId(row.id)}
-          open={snoozing}
-          onOpenChange={onSnoozing}
-          overdue={row.overdue}
-          pending={snooze.pending}
-          tabIndex={link.tabIndex}
-          onSnooze={sendSnooze}
-        />
-      }
-      problem={
-        (claim.error && <ErrorMessage error={claim.error} />) ||
-        (snooze.error && <ErrorMessage error={snooze.error} />)
-      }
+      problem={claim.error && <ErrorMessage error={claim.error} />}
     />
   );
 }

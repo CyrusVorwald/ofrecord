@@ -54,7 +54,6 @@ test("a row's menu takes the row and copies its link", async ({ page, context, a
     /^Decide on Approval/,
     /^Select/,
     /^Take/,
-    /^Snooze/,
     "Copy link",
   ]);
   expect(await axe(page)).toEqual([]);

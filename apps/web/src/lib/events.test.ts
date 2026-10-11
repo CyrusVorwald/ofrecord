@@ -85,7 +85,6 @@ const expected: Record<
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
   "assignment.overdue": assignmentChanged,
-  "assignment.snoozed": [keys.waitingCount(), keys.snoozedCount()],
   "document_version.ready": [],
   "document_version.failed": [],
   "document_version.stale": [theCase, previews],

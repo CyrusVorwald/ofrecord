@@ -669,7 +669,7 @@ describe.skipIf(!hasDatabase())("document processing and uploads", () => {
     expect(audits.map((a) => [a.detail.kind, a.detail.attempts])).toEqual([
       ["process-document-version", 5],
     ]);
-    const notices = await h.sql("admin", (tx) =>
+    const notices = await h.sql("system", (tx) =>
       rows<{ actor_id: string; kind: string }>(
         tx,
         sql`SELECT n.actor_id, n.kind FROM notifications n

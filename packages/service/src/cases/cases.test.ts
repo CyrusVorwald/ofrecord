@@ -940,7 +940,7 @@ describe.skipIf(!hasDatabase())("cases", () => {
       },
     });
     expect(eligible(added.evaluation, "received")).toEqual([h.people.requester.id]);
-    const told = await h.sql("admin", (tx) =>
+    const told = await h.sql("system", (tx) =>
       rows<{ actor_id: string }>(
         tx,
         sql`SELECT actor_id FROM notifications WHERE case_id = ${riley.case.id} AND kind = 'assigned'`,

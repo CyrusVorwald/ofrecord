@@ -5,22 +5,18 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { inMyWork } from "../cases/eligibility.ts";
 import { notFound } from "../errors.ts";
+import { followedCases } from "../notifications/follow.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
 import { exactlyOne, one } from "../session/index.ts";
 
 /**
  * Unread comments (docs/api-surface.md, Collaboration; DECISIONS.md, the unread model). A person
- * follows the cases they take part in (started, were asked on, or decided), commented on, or had a
- * mention or a reply notice about; opening a case follows nothing (Linear). A comment is unread to
+ * follows the cases they take part in, or chose to follow, unless they unfollowed them
+ * (`followedCases`, ADR 0015); opening a case follows nothing (Linear). A comment is unread to
  * them when someone else posted it after their read marker and it is not deleted; an edit is not
  * new (Slack). Each fragment reads as the session's Actor, whose own rows row-level security shows.
  */
-export const followedCases = (actorId: string): SQL =>
-  sql`(SELECT p.case_id FROM case_participants p WHERE p.actor_id = ${actorId}
-       UNION SELECT f.case_id FROM comments f WHERE f.author_actor_id = ${actorId} AND f.case_id IS NOT NULL
-       UNION SELECT n.case_id FROM notifications n WHERE n.actor_id = ${actorId} AND n.kind IN ('mentioned', 'replied'))`;
-
 const unreadOn = (actorId: string, caseId: SQL) =>
   sql`comments u WHERE u.case_id = ${caseId} AND u.author_actor_id <> ${actorId} AND u.deleted_at IS NULL
         AND u.created_at > COALESCE((SELECT r.read_through FROM case_reads r WHERE r.case_id = ${caseId} AND r.actor_id = ${actorId}), '-infinity')`;

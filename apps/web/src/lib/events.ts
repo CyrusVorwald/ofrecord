@@ -41,9 +41,6 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "assignment.reassigned": assignmentChanged,
   "assignment.closed": assignmentChanged,
   "assignment.overdue": assignmentChanged,
-  // A snooze is one member's and changes no case: the store moves the row between My work and
-  // the snoozed list, and only the counts are read again.
-  "assignment.snoozed": () => [keys.waitingCount(), keys.snoozedCount()],
   // A version is read fresh whenever it is used, so its own events make nothing stale.
   "document_version.ready": () => [],
   "document_version.failed": () => [],

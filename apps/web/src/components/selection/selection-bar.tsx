@@ -38,7 +38,7 @@ export const barAction = (
 });
 
 /** The id of an action's control in the bar, which its key puts focus on and a form opens beside. */
-export const barControlId = (id: string) => `selection-${id}`;
+const barControlId = (id: string) => `selection-${id}`;
 
 /**
  * The rows selected and what may be done to all of them, held at the bottom centre of the screen

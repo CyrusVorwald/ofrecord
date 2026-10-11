@@ -251,7 +251,7 @@ describe.skipIf(!hasDatabase())("source change polling", () => {
       nextSourceCheckAt(h.clock.now()),
     ]);
     // With no case and no one person, those who manage the organization's definitions are told.
-    const told = await h.sql("admin", (tx) =>
+    const told = await h.sql("system", (tx) =>
       rows<{ actor_id: string; project_id: string | null }>(
         tx,
         sql`SELECT n.actor_id, n.project_id FROM notifications n

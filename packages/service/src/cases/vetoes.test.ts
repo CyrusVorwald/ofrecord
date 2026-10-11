@@ -49,7 +49,7 @@ describe.skipIf(!hasDatabase())("vetoes, override, and claim", () => {
   };
   const override = { requirement_id: "legal", reason: "Covered by the master agreement." };
   const noticesOf = (caseId: string) =>
-    h.sql("admin", (tx) =>
+    h.sql("system", (tx) =>
       rows<{ kind: string; actor_id: string }>(
         tx,
         sql`SELECT kind, actor_id FROM notifications WHERE case_id = ${caseId} ORDER BY id`,

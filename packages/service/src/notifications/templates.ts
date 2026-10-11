@@ -22,7 +22,14 @@ export interface Addressed {
 export interface AssignmentNotice extends Addressed {
   kind: Exclude<
     NoticeKind,
-    "job_failed" | "invited" | "mentioned" | "replied" | "checks_ceiling_raised" | "digest"
+    | "job_failed"
+    | "invited"
+    | "mentioned"
+    | "replied"
+    | "checks_ceiling_raised"
+    | "digest"
+    | "decided"
+    | "commented"
   >;
   case: NoticeCase;
   requirement: {

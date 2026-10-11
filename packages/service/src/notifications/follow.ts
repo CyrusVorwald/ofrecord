@@ -1,0 +1,124 @@
+import { type SQL, sql } from "drizzle-orm";
+import { caseReaders } from "../cases/eligibility.ts";
+import { asSystem } from "../permissions.ts";
+import type { Scope } from "../scope.ts";
+import { rows, type Tx } from "../session/index.ts";
+import { textArray } from "../sql.ts";
+import { createNotices, noticeKey } from "./index.ts";
+
+/**
+ * Following (ADR 0015; docs/api-surface.md, Inbox): a person follows a Case they take part in,
+ * as Linear subscribes the people on an issue, and an explicit Follow or Unfollow overrides that.
+ * Taking part is starting it, being asked on it, deciding on it, commenting on it, or being
+ * mentioned or replied to in it. A followed Case's decisions and comments reach the inbox.
+ */
+
+/** The notice kinds whose recipient takes part in the Case: they were asked, mentioned, or replied to. */
+const takingPart = ["assigned", "reassigned", "returned", "overdue", "mentioned", "replied"];
+
+/** Who takes part in a Case, as a table `p` of `actor_id`; read as the System Actor, it is everyone. */
+const partOf = (caseId: SQL): SQL =>
+  sql`(SELECT x.actor_id FROM case_participants x WHERE x.case_id = ${caseId}
+       UNION SELECT f.author_actor_id FROM comments f WHERE f.case_id = ${caseId}
+       UNION SELECT n.actor_id FROM notifications n WHERE n.case_id = ${caseId} AND n.kind = ANY(${textArray(takingPart)}))`;
+
+/**
+ * The Cases the Actor follows, as a subquery of `case_id`. Read as the session's Actor, whose own
+ * participant rows, notices, and Follows row-level security shows.
+ */
+export const followedCases = (actorId: string): SQL =>
+  sql`(SELECT p.case_id FROM (
+         SELECT x.case_id FROM case_participants x WHERE x.actor_id = ${actorId}
+         UNION SELECT f.case_id FROM comments f WHERE f.author_actor_id = ${actorId} AND f.case_id IS NOT NULL
+         UNION SELECT n.case_id FROM notifications n WHERE n.actor_id = ${actorId} AND n.kind = ANY(${textArray(takingPart)})) p
+        WHERE NOT EXISTS (SELECT 1 FROM case_follows u WHERE u.case_id = p.case_id AND u.actor_id = ${actorId} AND NOT u.following)
+       UNION SELECT f.case_id FROM case_follows f WHERE f.actor_id = ${actorId} AND f.following)`;
+
+/**
+ * Who follows a Case and may still read it, but `except`, read as the System Actor, who reads every
+ * participant, notice, and Follow.
+ */
+async function followersOf(
+  tx: Tx,
+  scope: Scope,
+  caseId: string,
+  except: readonly string[],
+): Promise<string[]> {
+  const found = await asSystem(tx, scope, (inner) =>
+    rows<{ actor_id: string }>(
+      inner,
+      sql`SELECT r.actor_id FROM ${caseReaders(caseId)}
+           WHERE r.actor_id IN (
+                   SELECT p.actor_id FROM ${partOf(sql`${caseId}::uuid`)} p
+                    WHERE NOT EXISTS (SELECT 1 FROM case_follows u WHERE u.case_id = ${caseId} AND u.actor_id = p.actor_id AND NOT u.following)
+                   UNION SELECT f.actor_id FROM case_follows f WHERE f.case_id = ${caseId} AND f.following)
+           ORDER BY r.actor_id`,
+    ),
+  );
+  return found.map((r) => r.actor_id).filter((id) => !except.includes(id));
+}
+
+/**
+ * A decision on a followed Case reaches each follower's inbox, but the person who made it (ADR
+ * 0015): one `decided` notice per follower per Decision, kept for the inbox only.
+ */
+export async function noticeDecided(
+  tx: Tx,
+  scope: Scope,
+  input: {
+    projectId: string;
+    caseId: string;
+    decisionId: string;
+    byActorId: string;
+    requirementId: string;
+    requirementName: string;
+    outcome: string;
+  },
+): Promise<void> {
+  const followers = await followersOf(tx, scope, input.caseId, [scope.actorId]);
+  await createNotices(
+    tx,
+    scope,
+    followers.map((actorId) => ({
+      kind: "decided" as const,
+      key: noticeKey.of("decided", input.decisionId, actorId),
+      actorId,
+      projectId: input.projectId,
+      caseId: input.caseId,
+      assignmentId: null,
+      detail: {
+        decision_id: input.decisionId,
+        by_actor_id: input.byActorId,
+        requirement_id: input.requirementId,
+        requirement_name: input.requirementName,
+        outcome: input.outcome,
+      },
+    })),
+  );
+}
+
+/**
+ * A comment on a followed Case reaches each follower's inbox, but its author and those its own
+ * mention or reply notice already told: one `commented` notice per follower per Comment, kept for
+ * the inbox only.
+ */
+export async function noticeCommented(
+  tx: Tx,
+  scope: Scope,
+  input: { projectId: string; caseId: string; commentId: string; told: readonly string[] },
+): Promise<void> {
+  const followers = await followersOf(tx, scope, input.caseId, [scope.actorId, ...input.told]);
+  await createNotices(
+    tx,
+    scope,
+    followers.map((actorId) => ({
+      kind: "commented" as const,
+      key: noticeKey.of("commented", input.commentId, actorId),
+      actorId,
+      projectId: input.projectId,
+      caseId: input.caseId,
+      assignmentId: null,
+      detail: { comment_id: input.commentId, by_actor_id: scope.actorId },
+    })),
+  );
+}

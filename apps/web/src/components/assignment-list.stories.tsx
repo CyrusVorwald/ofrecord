@@ -202,9 +202,7 @@ export const OwnerSlotStates: Story = {
     await expect(theirs?.getByRole("img", { name: "Taken by Rowan Reviewer" })).toHaveTextContent(
       "RR",
     );
-    // Beside the snooze control, which every row has.
-    const others = (row: typeof theirs) =>
-      row?.queryAllByRole("button").filter((b) => b.getAttribute("aria-label") !== "Snooze");
+    const others = (row: typeof theirs) => row?.queryAllByRole("button");
     await expect(others(theirs)).toEqual([]);
     await expect(others(direct)).toEqual([]);
     await expect(direct?.queryByRole("img")).toBeNull();
@@ -520,7 +518,7 @@ const menuItems = async () => {
 
 /**
  * A row's menu, by Shift with F10 on the current row or a right press on any: open it, its
- * decision, take or release it and snooze it with their keys, and copy its link. Take sends on its choice, as t
+ * decision, take or release it with its keys, and copy its link. Take sends on its choice, as t
  * does; Escape closes the menu and leaves the row in focus.
  */
 export const ContextMenuOnARow: Story = {
@@ -540,7 +538,6 @@ export const ContextMenuOnARow: Story = {
         "Decide on Sentinel approval 34D",
         "SelectX",
         "TakeT",
-        "SnoozeH",
         "Copy link",
       ]),
     );

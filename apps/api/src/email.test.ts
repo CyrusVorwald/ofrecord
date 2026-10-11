@@ -19,8 +19,11 @@ import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 const PAGE_LIMIT = 48 * 1024;
 
 /** A read as the Admin, for rows no operation returns as plainly. */
-const query = async <T>(t: TestApp, statement: ReturnType<typeof sql>) =>
-  (await t.harness.sql("admin", (tx) => tx.execute(statement))).rows as T[];
+const query = async <T>(
+  t: TestApp,
+  statement: ReturnType<typeof sql>,
+  person: "admin" | "system" = "admin",
+) => (await t.harness.sql(person, (tx) => tx.execute(statement))).rows as T[];
 
 /** The newest message to a person that matches. */
 const messageTo = async (
@@ -342,6 +345,8 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const resent = await query<{ n: string }>(
       t,
       sql`SELECT count(*) AS n FROM notifications WHERE kind = 'resent' AND detail->>'link_id' = ${linkId}`,
+      // As the System Actor, since a notice is its recipient's alone (ADR 0015).
+      "system",
     );
     expect(resent[0]?.n).toBe("1");
   });

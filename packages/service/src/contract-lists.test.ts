@@ -65,13 +65,19 @@ const bindings: Record<string, () => void> = {
   memberStatuses: same(schemas.memberStatuses, stored.memberStatuses),
   notificationModes: same(schemas.notificationModes, stored.notificationModes),
   heldNoticeKinds: same(schemas.heldNoticeKinds, stored.heldNoticeKinds),
-  // Every kind but the summary itself is held or sent at once, never both.
+  // Every kind but the summary itself is held, sent at once, or for the inbox alone, never two.
   atOnceNoticeKinds: () => {
     within(schemas.atOnceNoticeKinds, stored.notificationKinds)();
-    expect([...schemas.atOnceNoticeKinds, ...schemas.heldNoticeKinds, "digest"].sort()).toEqual(
-      [...stored.notificationKinds].sort(),
-    );
+    expect(
+      [
+        ...schemas.atOnceNoticeKinds,
+        ...schemas.heldNoticeKinds,
+        ...schemas.inboxOnlyNoticeKinds,
+        "digest",
+      ].sort(),
+    ).toEqual([...stored.notificationKinds].sort());
   },
+  inboxOnlyNoticeKinds: within(schemas.inboxOnlyNoticeKinds, stored.notificationKinds),
   outcomeEffects: same(schemas.outcomeEffects, stored.outcomeEffects),
   // The Admin Role holds every permission (docs/tenancy-and-authorization.md, Roles).
   permissionNames: same(schemas.permissionNames, builtinRoles.Admin),
@@ -97,8 +103,6 @@ const schemasOwned: Record<string, string> = {
   addressParts:
     "An address's parts in the order it is written, which the service and the web read; a value stores them as JSON.",
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",
-  snoozedFilters:
-    "Which snoozed rows list-assignments keeps; a filter of the read, which nothing stores.",
   authorities:
     "Written by the engine and read back as history; the column is free text the engine alone fills.",
   caseGroups: "How list-cases groups its rows; a View stores it as JSON under its own schema.",

@@ -299,11 +299,15 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("assignments", { magicLinkHash: p.magicLinkHash })).toEqual([]);
   });
 
-  it("shows a Project-only reader its Project's notices and the Organization-level ones", async () => {
+  it("shows a notice to its recipient alone, never to another reader of its Project (ADR 0015)", async () => {
     const [mine, other] = fx.B.projects;
     const seen = await visibleIds("notifications", reader);
-    expect(seen).toEqual([mine.notificationId, fx.B.orgNotificationId].sort());
-    expect(seen).not.toContain(other.notificationId);
+    expect(seen).not.toContain(mine.notificationId);
+    expect(seen).not.toContain(fx.B.orgNotificationId);
+    const recipient = await visibleIds("notifications", fx.B.admin);
+    expect(recipient).toEqual(
+      expect.arrayContaining([mine.notificationId, other.notificationId, fx.B.orgNotificationId]),
+    );
   });
 
   it("keeps a Project-only reader out of the other Project's events", async () => {
@@ -809,78 +813,130 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await as(fx.B.system).ids("case_reads")).toContain(theirs);
     });
 
-    it("shows a snooze's event to its Member and the System Actor alone, not to a reader of the case", async () => {
-      const event = fx.rows.find(
+    it("shows an inbox event to the Member it names and the System Actor alone, not to a reader of the case", async () => {
+      const inbox = fx.rows.filter(
         (r) =>
           r.table === "events" &&
           r.organizationId === fx.B.id &&
-          r.values.type === "assignment.snoozed",
-      )?.id as string;
-      expect(event).toBeDefined();
-      expect(await visibleIds("events", lee().session)).toContain(event);
-      expect(await visibleIds("events", fx.B.system)).toContain(event);
-      // The Admin reads every case of B, the snoozed one too, but not whose snooze it is.
+          (r.values.type === "notification.created" || r.values.type === "inbox_state.changed"),
+      );
+      expect(inbox).toHaveLength(2);
+      for (const event of inbox) {
+        expect(await visibleIds("events", lee().session)).toContain(event.id);
+        expect(await visibleIds("events", fx.B.system)).toContain(event.id);
+        // The Admin reads every case of B, but not whose inbox it is.
+        expect(await visibleIds("events", fx.B.admin)).not.toContain(event.id);
+      }
       expect(await visibleIds("cases", fx.B.admin)).toContain(lee().asked.caseId);
-      expect(await visibleIds("events", fx.B.admin)).not.toContain(event);
     });
 
-    it("keeps a snooze its Member's own, on an assignment they read, and shows it to the System Actor", async () => {
+    it("shows a notice to its recipient and the System Actor alone, not to a reader of its case", async () => {
+      const notice = fx.rows.find(
+        (r) =>
+          r.table === "notifications" &&
+          r.organizationId === fx.B.id &&
+          r.values.actor_id === lee().actorId,
+      )?.id as string;
+      expect(notice).toBeDefined();
+      expect(await visibleIds("notifications", lee().session)).toContain(notice);
+      expect(await visibleIds("notifications", fx.B.system)).toContain(notice);
+      expect(await visibleIds("notifications", fx.B.admin)).not.toContain(notice);
+    });
+
+    it("keeps an inbox state its Member's own, on a case they read or none, and shows it to the System Actor", async () => {
       const { session, actorId, projectId, asked, other: kit } = lee();
-      const snooze = (assignmentId: string, caseId: string, actor = actorId) => ({
+      const state = (caseId: string | null, actor = actorId) => ({
         id: uuidv7(),
         organization_id: fx.B.id,
-        project_id: projectId,
+        project_id: caseId ? projectId : null,
         case_id: caseId,
-        assignment_id: assignmentId,
+        group_key: caseId ? `case:${caseId}` : `notice:${uuidv7()}`,
         actor_id: actor,
-        snoozed_until_at: new Date(Date.now() + 60_000),
+        read_through: new Date(),
         created_by_actor_id: actorId,
       });
       const mine = await as(session).rows<{ id: string }>(
-        "SELECT id FROM assignment_snoozes WHERE assignment_id = $1",
-        [asked.assignmentId],
+        "SELECT id FROM inbox_states WHERE case_id = $1",
+        [asked.caseId],
       );
       expect(mine).toHaveLength(1);
-      // Only its time and its clearing change, and nothing is deleted, even of their own.
+      // Its marks and snooze change; nothing else does, and nothing is deleted, even of their own.
       const own = [mine[0]?.id];
-      const state = (statement: string) => as(session).state(statement, own);
+      const change = (statement: string) => as(session).state(statement, own);
       expect(
-        await state(
-          "UPDATE assignment_snoozes SET snoozed_until_at = now() + interval '1 day', cleared_at = now() WHERE id = $1",
+        await change(
+          "UPDATE inbox_states SET read_through = NULL, done_through = now(), snoozed_until = NULL, snoozed_at = NULL, unsnoozed_at = now(), marked_unread_at = now() WHERE id = $1",
         ),
       ).toBeNull();
-      expect(await state("UPDATE assignment_snoozes SET actor_id = actor_id WHERE id = $1")).toBe(
+      expect(await change("UPDATE inbox_states SET actor_id = actor_id WHERE id = $1")).toBe(
         "42501",
       );
-      expect(await state("DELETE FROM assignment_snoozes WHERE id = $1")).toBe("42501");
-      // Another Member's snooze is neither read nor changed, and none is made in their name.
+      expect(await change("UPDATE inbox_states SET group_key = group_key WHERE id = $1")).toBe(
+        "42501",
+      );
+      expect(await change("DELETE FROM inbox_states WHERE id = $1")).toBe("42501");
+      // Another Member's state is neither read nor changed, and none is made in their name.
       const theirs = fx.rows.find(
         (r) =>
-          r.table === "assignment_snoozes" &&
+          r.table === "inbox_states" &&
           r.organizationId === fx.B.id &&
           r.values.actor_id !== actorId,
       )?.id as string;
       expect(theirs).toBeDefined();
-      expect(await as(session).ids("assignment_snoozes")).not.toContain(theirs);
-      const touch = "UPDATE assignment_snoozes SET cleared_at = now() WHERE id = $1";
+      expect(await as(session).ids("inbox_states")).not.toContain(theirs);
+      const touch = "UPDATE inbox_states SET read_through = now() WHERE id = $1";
       expect((await as(session).query(touch, [theirs])).rowCount).toBe(0);
       expect(
-        await as(session).insert(
-          "assignment_snoozes",
-          snooze(asked.assignmentId, asked.caseId, kit.session.actorId),
-        ),
+        await as(session).insert("inbox_states", state(asked.caseId, kit.session.actorId)),
       ).toBe("42501");
-      // An assignment they cannot read takes no snooze of theirs.
+      // A case they cannot read takes no state of theirs; a notice about no case does.
       expect(
-        await as(session).insert(
-          "assignment_snoozes",
-          snooze(fx.B.projects[0]?.assignmentId as string, fx.B.projects[0]?.caseId as string),
-        ),
+        await as(session).insert("inbox_states", state(fx.B.projects[0]?.caseId as string)),
       ).toBe("23503");
-      // The job that resurfaces it, as the System Actor, reads it to find whether it still stands.
-      expect(await as(fx.B.system).ids("assignment_snoozes")).toEqual(
+      expect(await as(session).insert("inbox_states", state(null))).toBeNull();
+      // The job that ends a snooze, as the System Actor, reads and stamps it.
+      expect(await as(fx.B.system).ids("inbox_states")).toEqual(
         expect.arrayContaining([theirs, own[0]]),
       );
+      expect((await as(fx.B.system).query(touch, [theirs])).rowCount).toBe(1);
+    });
+
+    it("keeps a Follow its Member's own, on a case they read, and shows it to the System Actor", async () => {
+      const { session, actorId, projectId, asked, other: kit } = lee();
+      const follow = (caseId: string, actor = actorId) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        case_id: caseId,
+        actor_id: actor,
+        following: true,
+        created_by_actor_id: actorId,
+      });
+      const mine = await as(session).rows<{ id: string }>(
+        "SELECT id FROM case_follows WHERE case_id = $1",
+        [asked.caseId],
+      );
+      expect(mine).toHaveLength(1);
+      const own = [mine[0]?.id];
+      const change = (statement: string) => as(session).state(statement, own);
+      expect(await change("UPDATE case_follows SET following = false WHERE id = $1")).toBeNull();
+      expect(await change("UPDATE case_follows SET case_id = case_id WHERE id = $1")).toBe("42501");
+      expect(await change("DELETE FROM case_follows WHERE id = $1")).toBe("42501");
+      const theirs = fx.rows.find(
+        (r) =>
+          r.table === "case_follows" &&
+          r.organizationId === fx.B.id &&
+          r.values.actor_id !== actorId,
+      )?.id as string;
+      expect(theirs).toBeDefined();
+      expect(await as(session).ids("case_follows")).not.toContain(theirs);
+      expect(
+        await as(session).insert("case_follows", follow(asked.caseId, kit.session.actorId)),
+      ).toBe("42501");
+      expect(
+        await as(session).insert("case_follows", follow(fx.B.projects[0]?.caseId as string)),
+      ).toBe("23503");
+      expect(await as(fx.B.system).ids("case_follows")).toContain(theirs);
     });
 
     it("keeps how a Member hears of notices their own, changed in its mode alone, and shows it to the System Actor", async () => {

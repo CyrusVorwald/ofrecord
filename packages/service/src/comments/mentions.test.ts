@@ -42,10 +42,10 @@ describe.skipIf(!hasDatabase())("mentions and their notices", () => {
     ).items.map((r) => r.display_name);
   type Notice = { kind: string; key: string; actor_id: string; drop_reason: string | null };
   const noticesOf = (commentId: string) =>
-    h.sql("admin", (tx) =>
+    h.sql("system", (tx) =>
       rows<Notice>(
         tx,
-        sql`SELECT kind, key, actor_id, drop_reason FROM notifications WHERE detail->>'comment_id' = ${commentId} ORDER BY key`,
+        sql`SELECT kind, key, actor_id, drop_reason FROM notifications WHERE detail->>'comment_id' = ${commentId} AND kind IN ('mentioned', 'replied') ORDER BY key`,
       ),
     );
   const cannotSee = (name: string) => (e: unknown) =>

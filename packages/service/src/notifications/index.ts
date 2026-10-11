@@ -13,7 +13,7 @@ import { caseFacts, readCaseHeading } from "../cases/summary.ts";
 import { commentNow } from "../comments/reads.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { type ActiveMember, activeMembers, actorNames, membersIn } from "../members.ts";
-import { asActor, holds, systemActorOf } from "../permissions.ts";
+import { asActor, asSystem, holds, systemActorOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
@@ -88,7 +88,7 @@ interface NoticeInput {
  * send, and one they turned off is recorded dropped (`preference`), by `modesOf`. Answers the ids
  * of the notices recorded.
  */
-async function createNotices(
+export async function createNotices(
   tx: Tx,
   scope: Scope,
   inputs: readonly NoticeInput[],
@@ -106,13 +106,17 @@ async function createNotices(
       dropReason: mode === "off" ? "preference" : null,
     };
   });
-  const inserted = await rows<{ id: string; send_after: Date; held: boolean; dropped: boolean }>(
-    tx,
-    sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, held, dropped_at, drop_reason, detail, created_at, created_by_actor_id)
+  // As the System Actor: a notice is its recipient's alone (ADR 0015), so its writer cannot read it
+  // back, and the inbox event that announces it is written as the System Actor too.
+  const inserted = await asSystem(tx, scope, (inner) =>
+    rows<{ id: string; send_after: Date; held: boolean; dropped: boolean }>(
+      inner,
+      sql`INSERT INTO notifications (id, organization_id, project_id, case_id, assignment_id, actor_id, kind, key, send_after, held, dropped_at, drop_reason, detail, created_at, created_by_actor_id)
         SELECT n.id, ${scope.organizationId}::uuid, n."projectId", n."caseId", n."assignmentId", n."actorId", n.kind, n.key, n."sendAfter", n.held, n."droppedAt", n."dropReason", coalesce(n.detail, '{}'), ${scope.now}, ${scope.actorId}::uuid
           FROM jsonb_to_recordset(${jsonb(each)}) AS n(id uuid, "projectId" uuid, "caseId" uuid, "assignmentId" uuid, "actorId" uuid, kind text, key text, "sendAfter" timestamptz, held boolean, "droppedAt" timestamptz, "dropReason" text, detail jsonb)
         ON CONFLICT (organization_id, key) DO NOTHING
         RETURNING id, send_after, held, dropped_at IS NOT NULL AS dropped`,
+    ),
   );
   const sent = inserted.filter((n) => !n.held && !n.dropped);
   const sendAfter = new Map(sent.map((n) => [n.id, n.send_after]));

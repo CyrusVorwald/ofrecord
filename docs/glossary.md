@@ -53,7 +53,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Condition** | Two Requirements created by a Decision: an owner's submission and a verifier's acknowledgement, blocking a Milestone or final closure. |
 | **Milestone** | An outcome the Case is entitled to once a set of Requirements is satisfied, waived, or not applicable and no blocking Condition is open. A final Milestone ends the Case as approved or closed. |
 | **Assignment** | A Requirement waiting on an Actor, with a deadline. The user's to-do item. |
-| **Snooze** | A Member's own choice to hide an Assignment from My work until a time. It shows again then, or sooner once it is overdue. Nobody else sees it, and it changes nothing about the Case. |
+| **Snooze** | A Member's own choice to hide a row of their Inbox until a time. It comes back to the top then, or sooner when a newer notice arrives. Nobody else sees it, and it changes nothing about the Case. My work has no snooze: what waits on a person stays in view. |
 | **Escalation** | An additional Assignment made when a Requirement stays overdue; never a state change. |
 | **Decision** | An immutable, attributable judgement: this Actor, exercising this authority, chose this Outcome about this Evidence under these Policy versions, with this rationale, at this time. The product says "reason" to people; the API field is `rationale`. |
 | **Authority** | Why an Actor may act: eligibility, office, delegation, route change, waiver, override, or a Check set to decide (A). |
@@ -115,7 +115,10 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, or a Check (A). Recorded on every Decision. |
 | **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
 | **Magic link** | A URL bound to one Actor and one Assignment that records one decision and expires; opening it records nothing. The product says 'link'. |
-| **Notification** | A record of one message to one person about one Assignment or failed job, sent by email. |
+| **Notification** | A record of one message to one person about one Assignment, comment, decision, or failed job. Every one is listed in their Inbox; email is chosen per kind. The product says "notice". |
+| **Inbox** | A Member's feed of notices: what happened that involves them, one row per Case, as Linear's Inbox is beside My issues. Its state, read, Done, or snoozed, is theirs alone and changes nothing about the Case. My work holds what waits on them; the Inbox, what they were told. |
+| **Done** | Removing a row from the Inbox. A newer notice brings it back. Done changes nothing about the Case: an Assignment stays in My work. |
+| **Follow** | To have a Case's decisions and comments reach one's Inbox. A Member follows the Cases they start, are asked on, decide on, comment on, or are mentioned in, unless they unfollow them, and may follow any Case they read. |
 | **Daily summary** | One email each morning, at 08:00 where the person is, telling of the mentions, replies, and other notices they chose not to get at once. What asks them to act is never held for it. The API calls it a `digest` notice. |
 | **Deployment profile** | Configuration selecting adapters for identity, email, storage, keys, and models, and setting defaults such as the Check ceiling. |
 

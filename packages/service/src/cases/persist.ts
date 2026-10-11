@@ -10,6 +10,7 @@ import { versionChecks } from "../checks/upload-job.ts";
 import type { OutboundEvent } from "../events.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
 import { enqueueAll } from "../jobs/queue.ts";
+import { noticeDecided } from "../notifications/follow.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
@@ -133,6 +134,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
     skipActorId: w.scope.actorId,
     sendAfterOf: heldWhile(result.after, deciding, input.now),
   });
+  if (result.decision) await noticeDecision(w, result);
   await enqueueAll(w.tx, w.scope, decideAfter(w, result, deciding));
   await deadline.enqueueAll(w.tx, w.scope, deadlinePayloads(w, result.timers), {
     runAt: (p) => new Date(p.due_at),
@@ -140,6 +142,25 @@ export async function persistResult(input: PersistInput): Promise<string> {
   await input.afterPersist?.({ ...ctx, now: input.now }, input.historyId);
   ctx.emit(await caseEvents(w, input, result, done, reconcile));
   return xid;
+}
+
+/** The Requirement a Decision is about, as it stood before it or, newly added, after. */
+const decidedRequirement = (out: Result, requirementId: string) =>
+  out.before.requirements.find((r) => r.id === requirementId) ??
+  out.after.requirements.find((r) => r.id === requirementId);
+
+/** Tells the Case's followers of the Decision, in their inbox (ADR 0015). */
+async function noticeDecision(w: Writer, out: Result): Promise<void> {
+  const d = out.decision as NonNullable<Result["decision"]>;
+  await noticeDecided(w.tx, w.scope, {
+    projectId: w.projectId,
+    caseId: w.caseId,
+    decisionId: d.id,
+    byActorId: d.actorId,
+    requirementId: d.requirementId,
+    requirementName: decidedRequirement(out, d.requirementId)?.name ?? d.requirementId,
+    outcome: d.outcome,
+  });
 }
 
 /** The Return a Decision recorded: who, why, from which Requirement, and what it reopened. */
@@ -329,9 +350,7 @@ async function insertDecision(
   { checkRunIds, asks }: { checkRunIds: string[]; asks: StoredReturnAsk[] },
 ): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
-  const requirement =
-    out.before.requirements.find((r) => r.id === d.requirementId) ??
-    out.after.requirements.find((r) => r.id === d.requirementId);
+  const requirement = decidedRequirement(out, d.requirementId);
   await w.tx.execute(
     sql`INSERT INTO decisions (id, organization_id, project_id, case_id, case_requirement_id, history_id, requirement_name_snapshot, outcome, effect,
           actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, channel, rationale, evidence_ids, policy_version_ids, due_at_snapshot,

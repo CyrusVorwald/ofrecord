@@ -7,7 +7,7 @@ import type { SignedIn } from "./support/session.ts";
 import { inboxRow } from "./support/work.ts";
 
 // Selecting rows of My work and acting on all of them at once (docs/client-architecture.md,
-// Selection and bulk actions): a snooze undone in one toast, and N separate decisions confirmed in
+// Selection and bulk actions): rows taken and released, and N separate decisions confirmed in
 // one panel, one of them refused for a change underneath and left selected.
 
 interface Fixtures {
@@ -59,37 +59,6 @@ async function select(page: Page, rows: Locator[]) {
 }
 
 const bar = (page: Page) => page.getByRole("region", { name: "Selected rows" });
-
-test("three rows selected with x are snoozed together, and Undo brings them back", async ({
-  page,
-  person,
-  signedIn,
-  origin,
-}) => {
-  const { cases } = await threeAtApproval({ person, signedIn, origin });
-  await onlyWorkOn(
-    page,
-    cases.map((c) => c.caseId),
-  );
-  await page.goto("/work");
-  const rows = cases.map((c) => inboxRow(page, c.caseNumber));
-  for (const row of rows) await expect(row).toBeVisible();
-  await select(page, rows);
-  await expect(bar(page)).toContainText("3 selected");
-  expect(await axe(page)).toEqual([]);
-
-  await bar(page)
-    .getByRole("button", { name: /^Snooze/ })
-    .click();
-  await page.getByRole("menuitem", { name: /^Tomorrow/ }).click();
-  const said = toast(page, "Snoozed 3 cases.");
-  await expect(said).toBeVisible();
-  for (const row of rows) await expect(row).toHaveCount(0);
-  await expect(bar(page)).toHaveCount(0);
-
-  await said.getByRole("button", { name: "Undo" }).click();
-  for (const row of rows) await expect(row).toBeVisible();
-});
 
 test("rows taken stay selected, as Linear's do, so Release can follow on the same rows", async ({
   page,

@@ -55,7 +55,7 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
     detail: Record<string, unknown>;
   };
   const noticesOf = (where: ReturnType<typeof sql>) =>
-    h.sql("admin", (tx) =>
+    h.sql("system", (tx) =>
       rows<Notice>(
         tx,
         sql`SELECT id, kind, held, sent_at, drop_reason, detail FROM notifications WHERE ${where} ORDER BY created_at, id`,

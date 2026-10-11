@@ -70,10 +70,11 @@ export function expectedVisible(
       case "cases":
         return owned(r, created(r) || own.has(r.id));
       case "case_reads":
-      case "assignment_snoozes":
+      case "inbox_states":
+      case "case_follows":
       case "notification_preferences":
-        return home(r) && (value(r, "actor_id") === me || me === systemActorId);
       case "case_participants":
+        return home(r) && (value(r, "actor_id") === me || me === systemActorId);
       case "idempotency_keys":
         return home(r) && value(r, "actor_id") === me;
       case "records":
@@ -95,7 +96,7 @@ export function expectedVisible(
           )
         );
       case "notifications":
-        return ownedNullable(r, () => value(r, "case_id") == null || ownCase(r));
+        return noticeVisible(r);
       case "documents":
         return ownedNullable(r, () => created(r) || named("evidence", "document_id", r.id));
       case "document_versions":
@@ -126,22 +127,32 @@ export function expectedVisible(
   }
 
   /**
-   * Whether an event's subject is read: its writer and the System Actor read every one; a
-   * Document's, Record's, or Comment's with that row; a View's by its owner unless shared; and a
-   * snooze's by the Member it names alone.
+   * Whether an event's subject is read: the System Actor reads every one, and its writer every one
+   * but an inbox event; a Document's, Record's, or Comment's with that row; a View's by its owner
+   * unless shared; and an inbox event by the Member it names alone.
    */
   function eventSubject(r: SeededRow): boolean {
-    if (created(r) || me === systemActorId) return true;
     const type = String(value(r, "type"));
+    const inbox = type === "notification.created" || type === "inbox_state.changed";
+    if ((created(r) && !inbox) || me === systemActorId) return true;
     const payload = (r.values.payload ?? {}) as Record<string, unknown>;
+    if (inbox) return payload.actor_id === me;
     const subject = value(r, "subject_id");
-    const kind = type.split(".")[0];
-    if (type === "assignment.snoozed") return payload.actor_id === me;
-    if (kind === "document") return named("documents", "id", subject);
-    if (kind === "record") return named("records", "id", subject);
-    if (kind === "comment") return named("comments", "id", subject);
-    if (kind === "view") return payload.shared === true || payload.owner_actor_id === me;
-    return true;
+    const bySubject: Record<string, () => boolean> = {
+      document: () => named("documents", "id", subject),
+      record: () => named("records", "id", subject),
+      comment: () => named("comments", "id", subject),
+      view: () => payload.shared === true || payload.owner_actor_id === me,
+    };
+    return bySubject[type.split(".")[0] ?? ""]?.() ?? true;
+  }
+
+  /** A notice is its recipient's alone, and the System Actor's, while they read its Case (ADR 0015). */
+  function noticeVisible(r: SeededRow): boolean {
+    return (
+      (value(r, "actor_id") === me || me === systemActorId) &&
+      ownedNullable(r, () => value(r, "case_id") == null || ownCase(r))
+    );
   }
 
   function byClass(r: SeededRow): boolean {

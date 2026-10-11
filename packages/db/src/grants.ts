@@ -153,14 +153,23 @@ export const tableGrants = {
   /** `read_through`, forward only by trigger: how far a Member has read a Case's comments. */
   case_reads: { policy: "home", update: ["read_through"], delete: false },
   /**
-   * `snoozed_until_at` and `cleared_at`: a Member snoozes an Assignment of their My work again or
-   * unsnoozes it (docs/data-model.md, Collaboration).
+   * A Member reads, marks Done, and snoozes an inbox group; the resurface job, as the System Actor,
+   * stamps `unsnoozed_at` (docs/data-model.md, Collaboration).
    */
-  assignment_snoozes: {
+  inbox_states: {
     policy: "home",
-    update: ["snoozed_until_at", "cleared_at"],
+    update: [
+      "read_through",
+      "done_through",
+      "snoozed_until",
+      "snoozed_at",
+      "unsnoozed_at",
+      "marked_unread_at",
+    ],
     delete: false,
   },
+  /** `following`: a Member follows or unfollows a Case (docs/data-model.md, Collaboration). */
+  case_follows: { policy: "home", update: ["following"], delete: false },
   /** `mode`: a Member changes how they hear of one kind of notice (docs/data-model.md, Collaboration). */
   notification_preferences: { policy: "home", update: ["mode"], delete: false },
   views: {

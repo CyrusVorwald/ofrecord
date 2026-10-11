@@ -18,3 +18,4 @@ Format: Context, Decision, Alternatives considered, Consequences. One page each.
 | [0012](0012-events-are-the-replication-log.md) | The events table is the replication log |
 | [0013](0013-undo-in-a-toast.md) | Undo for soft writes is a toast, and a delete is held until it closes |
 | [0014](0014-undo-toast-timing-and-place.md) | An undo toast stays eight seconds at the bottom right, and an undo says it was done |
+| [0015](0015-inbox-personal-notification-state.md) | Inbox: personal notification state, per group, beside the frozen notices |

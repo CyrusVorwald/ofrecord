@@ -114,30 +114,6 @@ describe.skipIf(!hasDatabase())("the change feed", () => {
     expect(d.tombstones).toEqual([]);
   });
 
-  it("answers a snooze's event, and the row with its time, to the member whose snooze it is alone", async () => {
-    const c = await h.submittedPurchase();
-    const row = (
-      await h.runAll<{
-        items: { id: string; case_id: string; requirement_id: string }[];
-        next_cursor: string | null;
-      }>("list-assignments", "reviewer", { mine: true })
-    )
-      .flatMap((p) => p.items)
-      .find((r) => r.case_id === c.id && r.requirement_id === "legal");
-    if (!row) throw new Error("no legal row");
-    const from = await newest();
-    const until = new Date(h.clock.now().getTime() + 3 * 3_600_000).toISOString();
-    await h.run("snooze-assignment", "reviewer", { assignment_id: row.id, until });
-    const snoozes = (d: Delta) => d.events.filter((e) => e.type === "assignment.snoozed");
-    const theirs = await deltaAll("reviewer", from);
-    expect(snoozes(theirs).map((e) => e.subject_id)).toEqual([row.id]);
-    expect(rowOf(theirs, "assignment", row.id)?.data).toMatchObject({ snoozed_until: until });
-    // The admin reads the case, but not whose row was snoozed, nor the row for it.
-    const admin = await deltaAll("admin", from);
-    expect(snoozes(admin)).toEqual([]);
-    expect(rowOf(admin, "assignment", row.id)).toBeUndefined();
-  });
-
   it("pages by limit, each page's sync id where the next begins", async () => {
     const after = await newest();
     await h.startPurchase({ amount: "40", vendor: "Initech" });

@@ -64,7 +64,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       r.status === "fulfilled" ? r.value.status : (r.reason as { code: string }).code,
     );
   const noticesOf = (actorId: string) =>
-    h.sql("admin", (tx) =>
+    h.sql("system", (tx) =>
       rows<{
         kind: string;
         assignment_id: string | null;
@@ -78,7 +78,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
   /** The invitation emails sent to a Member, in the order their notices were recorded. */
   const invitationsTo = async (member: Member) => {
     const ids = (
-      await h.sql("admin", (tx) =>
+      await h.sql("system", (tx) =>
         rows<{ id: string }>(
           tx,
           sql`SELECT id FROM notifications WHERE actor_id = ${member.actor_id} AND kind = 'invited' ORDER BY id`,

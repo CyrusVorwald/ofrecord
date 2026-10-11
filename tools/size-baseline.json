@@ -20,8 +20,8 @@
       "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
     },
     "@ofrecord/db": {
-      "lines": 2663,
-      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
+      "lines": 2720,
+      "reason": "Wave 3: inbox_states and case_follows with their policies, RLS fixtures, and oracle rules (ADR 0015)"
     },
     "@ofrecord/engine": {
       "lines": 6789,
@@ -32,20 +32,20 @@
       "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
     },
     "@ofrecord/schemas": {
-      "lines": 6133,
-      "reason": "Merge of main into wave 2: main's T2 record field on the intake form and its screens review, with My work's rows known by their address through byRequirement and the assignment kept for snooze"
+      "lines": 6091,
+      "reason": "Wave 3: assignment snooze retired (ADR 0015)"
     },
     "@ofrecord/service": {
-      "lines": 19968,
-      "reason": "Merge of main into wave 2: main's T2 record field on the intake form and its screens review, with My work's rows known by their address through byRequirement and the assignment kept for snooze"
+      "lines": 19966,
+      "reason": "Wave 3: assignment snooze retired (ADR 0015)"
     },
     "@ofrecord/ui": {
       "lines": 3652,
       "reason": "shadcn's toast on Base UI, as shipped, and the loading bar: undo in a toast and Linear's delayed loader (ADR 0013)"
     },
     "@ofrecord/web": {
-      "lines": 25653,
-      "reason": "Merge of main into wave 2: main's T2 record field on the intake form and its screens review, with My work's rows known by their address through byRequirement, the assignment kept for snooze, and focus kept on a taken row the store draws anew"
+      "lines": 24973,
+      "reason": "Wave 3: assignment snooze retired (ADR 0015)"
     },
     "tools": {
       "lines": 1086,

@@ -1,6 +1,6 @@
 # ADR 0012: The events table is the replication log
 
-**Status:** Accepted. Supersedes the read-path line of ADR 0003 ("Read-path sync is a per-tenant cursor over the case history and attribute-value history. The `events` outbox exists for notification delivery and is not a truth store.").
+**Status:** Accepted; its line on a snooze's event is superseded by ADR 0015, under which the inbox's events are read by their recipient alone. Supersedes the read-path line of ADR 0003 ("Read-path sync is a per-tenant cursor over the case history and attribute-value history. The `events` outbox exists for notification delivery and is not a truth store.").
 
 ## Context
 
