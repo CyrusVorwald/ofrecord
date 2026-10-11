@@ -36,6 +36,7 @@ describe("profile loader", () => {
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
+      "auditFilings",
       "clock",
       "documentProcessing",
       "documentSources",
@@ -60,6 +61,11 @@ describe("profile loader", () => {
       contentType: "text/plain",
     });
     expect(text).toEqual({ text: "Six laptops." });
+    const filings = await profile.ports.auditFilings?.lookup({
+      uei: "DEMO0000FH01",
+      since: "2025-01-01",
+    });
+    expect(filings?.map((f) => f.reportId)).toEqual(["2025-12-DEMO-0000417"]);
   });
 
   it("prefers environment secrets and settings over the dev defaults", async () => {
@@ -319,14 +325,17 @@ describe("typed decisions per shape (A)", () => {
       credentials: "key",
     },
   };
-  /** Dev's file as `profile` of `shape`, selecting `model` for typed decisions and listing it. */
+  /**
+   * Dev's file as `profile` of `shape`, selecting `model` for typed decisions and listing it, and
+   * no audit filings.
+   */
   const file = async (profile: string, shape: string, model: string, defaults = {}) => {
     const dev = await devFile();
     return {
       ...dev,
       profile,
       shape,
-      adapters: { ...dev.adapters, model_decisions: model },
+      adapters: { ...dev.adapters, model_decisions: model, audit_filings: "none" },
       defaults: { ...dev.defaults, ...defaults },
       allowed_services: { model_decisions: model in entries ? [entries[model as "jev"]] : [] },
     };
@@ -515,6 +524,7 @@ describe("typed decisions per shape (A)", () => {
     const federation = { ...claude, credentials: "federation" };
     expect(parseProfileFile(listing(spec, federation), "saas.json").allowed_services).toEqual({
       model_decisions: [federation],
+      audit_filings: [],
     });
     const jev = await file("saas", "saas", "jev");
     const bad: [object, object, string][] = [
@@ -627,6 +637,61 @@ describe("typed decisions per shape (A)", () => {
       await file("il5", "il5", "none", { checks_ceiling: "decide" }),
     );
     expect(defaults.checks_ceiling).toBe("decide");
+  });
+
+  it("a boundary profile selecting fac refuses to start", async () => {
+    const fac = { adapter: "fac", host: "api.fac.gov" };
+    for (const shape of customerShapes) {
+      const spec = await file(shape, shape, "none");
+      const selecting = { ...spec, adapters: { ...spec.adapters, audit_filings: "fac" } };
+      await expect(
+        load(shape, { ...selecting, allowed_services: { audit_filings: [fac] } }),
+      ).rejects.toThrow(
+        `Profile ${shape} is a ${shape} profile, which allows file, none for audit_filings.`,
+      );
+      await expect(
+        load(shape, { ...spec, allowed_services: { audit_filings: [fac] } }),
+      ).rejects.toThrow(`Profile ${shape} is a ${shape} profile, which may not list fac.`);
+    }
+  });
+
+  it("a profile selecting file without the file refuses to start naming the variable, and none is the default", async () => {
+    const none = await file("state-local", "state-local", "none");
+    const spec = { ...none, adapters: { ...none.adapters, audit_filings: "file" } };
+    const missing = join(await tempDir("ofrecord-audit-"), "absent.json");
+    for (const extra of [{}, { OFRECORD_AUDIT_FILINGS_FILE: missing }])
+      await expect(load("state-local", spec, extra)).rejects.toThrow(
+        "The file adapter needs OFRECORD_AUDIT_FILINGS_FILE to name a file.",
+      );
+    const at = { OFRECORD_AUDIT_FILINGS_FILE: join(repoRoot, "dev/audit-filings.json") };
+    expect((await load("state-local", spec, at)).ports.auditFilings).toBeDefined();
+    const { audit_filings: _a, ...unselected } = spec.adapters;
+    const left = await load("state-local", { ...spec, adapters: unselected });
+    expect(left.ports.auditFilings).toBeUndefined();
+  });
+
+  it("refuses fac in SaaS unless the profile lists its host, and then as not in this build", async () => {
+    const spec = await file("saas", "saas", "none");
+    const selecting = { ...spec, adapters: { ...spec.adapters, audit_filings: "fac" } };
+    const listing = (host: string) => ({
+      ...selecting,
+      allowed_services: { audit_filings: [{ adapter: "fac", host }] },
+    });
+    expect(() => parseProfileFile(JSON.stringify(selecting), "saas.json")).toThrow(
+      "Profile saas selects fac but does not list where it may call.",
+    );
+    await expect(load("saas", listing("api.fac.gov.example"))).rejects.toThrow(
+      "Profile saas does not list fac at api.fac.gov.",
+    );
+    await expect(load("saas", listing("https://api.fac.gov"))).rejects.toThrow(
+      /allowed_services\.audit_filings\[0\]\.host/,
+    );
+    await expect(load("saas", listing("api.fac.gov"))).rejects.toThrow(
+      "Adapter fac for audit_filings is not included in this build.",
+    );
+    await expect(
+      load("saas", { ...listing("api.fac.gov"), adapters: spec.adapters }),
+    ).rejects.toThrow("Profile saas lists fac, which it does not select.");
   });
 
   it("is the table docs/deployment-profiles.md prints", async () => {

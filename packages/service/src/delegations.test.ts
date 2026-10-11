@@ -3,6 +3,7 @@ import type {
   CaseDetail,
   DelegationRow,
   HistoryEntryPublic,
+  ProcessDefinition,
 } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -193,7 +194,7 @@ describe.skipIf(!hasDatabase())("delegation", () => {
       limit: 100,
     });
     expect(history.items.at(-1)?.sentence).toBe(
-      "Rowan Reviewer on behalf of Ada Approver chose Approve on Approval through the API. The case ended as approved.",
+      "Rowan Reviewer chose Approve on Approval for Ada Approver through the API. The case ended as approved.",
     );
     await revoke("approver", made.id);
   });
@@ -279,7 +280,7 @@ describe.skipIf(!hasDatabase())("delegation", () => {
       h.sql("admin", (tx) => loadCase({ tx, now: h.clock.now() }, { caseId: c.id }));
     expect((await read()).state.delegations).toHaveLength(1);
     h.clock.advance(2 * day);
-    expect((await read()).state.delegations).toBeUndefined();
+    expect((await read()).state.delegations).toEqual([]);
   });
 
   // Last, since it demotes the reviewer to a requester.
@@ -294,5 +295,86 @@ describe.skipIf(!hasDatabase())("delegation", () => {
       await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", { mine: true })
     ).items.filter((a) => a.case_id === c.id);
     expect(mine).toEqual([]);
+  });
+});
+
+/**
+ * Under `atLeast`, a person holds one place (docs/case-model.md, Authority): a delegate who decided
+ * for the delegator is asked no more, so the pool leaves them out and their My work drops the row.
+ */
+describe.skipIf(!hasDatabase())("a delegate who decided for another", () => {
+  let h: Harness;
+  let projectId: string;
+  let lee: Awaited<ReturnType<Harness["addMember"]>>;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    const purchase = await h.installPurchaseRequest();
+    ({ projectId } = purchase);
+    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
+      "get-process",
+      "admin",
+      { project_id: projectId, process_id: purchase.processId },
+    );
+    const { definition } = current_version;
+    await h.run("save-process-version", "admin", {
+      project_id: projectId,
+      process_id: purchase.processId,
+      definition: {
+        ...definition,
+        requirements: definition.requirements.map((r) =>
+          r.id === "budget" ? { ...r, satisfiedBy: { atLeast: 2 } } : r,
+        ),
+      },
+    });
+    await h.grantRole("approver", "Finance");
+    lee = await h.addMember("lee", "Lee Finance", "Finance");
+    // The approver, asked on Budget review, delegates reviews to the reviewer, asked there too.
+    await h.run<DelegationRow>("delegate", "approver", {
+      project_id: projectId,
+      to_actor_id: h.people.reviewer.id,
+      requirement_kinds: ["review"],
+      ends_at: new Date(h.clock.now().getTime() + 7 * 86_400_000).toISOString(),
+    });
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("is left out of the pool, so My work drops the row", async () => {
+    const c = await h.submittedPurchase({ vendor: "Two places" });
+    const budgetRows = async () =>
+      (
+        await h.run<{ items: AssignmentListItem[] }>("list-assignments", "reviewer", { mine: true })
+      ).items.filter((a) => a.case_id === c.id && a.requirement_id === "budget");
+    expect(await budgetRows()).toHaveLength(1);
+    await h.decide("reviewer", c.id, "budget", "Approve", { on_behalf_of: h.people.approver.id });
+    expect(await budgetRows()).toEqual([]);
+    const read = await h.run<CaseDetail>("get-case", "reviewer", {
+      project_id: projectId,
+      case_id: c.id,
+    });
+    expect(read.evaluation.requirements.find((r) => r.id === "budget")?.waitingOn).toEqual([
+      lee.actor.id,
+    ]);
+    expect(read.evaluation.waitingOnYou).not.toContain("budget");
+  });
+
+  it("shows a reader asked themselves their own row alone, not their delegator's beside it", async () => {
+    const c = await h.submittedPurchase({ vendor: "One row" });
+    await h.run("reassign", "admin", {
+      project_id: projectId,
+      case_id: c.id,
+      requirement_id: "budget",
+      assignee_actor_ids: [h.people.reviewer.id, h.people.approver.id],
+    });
+    const rows = async (person: "reviewer" | "approver") =>
+      (
+        await h.run<{ items: AssignmentListItem[] }>("list-assignments", person, { mine: true })
+      ).items
+        .filter((a) => a.case_id === c.id && a.requirement_id === "budget")
+        .map((a) => [a.assignee_actor_id, a.on_behalf_of]);
+    expect(await rows("reviewer")).toEqual([[h.people.reviewer.id, null]]);
+    expect(await rows("approver")).toEqual([[h.people.approver.id, null]]);
   });
 });

@@ -27,7 +27,6 @@ import {
   tableNames,
   theMilestone,
 } from "../text.ts";
-import { askedOf } from "./actions.ts";
 import { factOf, literalsOf, settling, tableResult } from "./applicability.ts";
 import { type ConditionLink, isMet, provideOf, verifyOf } from "./conditions.ts";
 import { satisfyingDecisions, supersededAt, type Trigger } from "./decisions.ts";
@@ -53,21 +52,20 @@ export const decisionRef = (d: Decision): DecisionRef => ({
 });
 
 /**
- * "Sam Lee chose Approve on 1 May 2026."; "Lee Park chose Approve on behalf of Sam Lee on 1 May
- * 2026."; to Sam Lee as the reader, "You chose Approve on 1 May 2026." A reconfirmation chose no
- * Outcome: "Sam Lee reconfirmed the decision on 1 May 2026."
+ * "Sam Lee chose Approve on 1 May 2026."; "Lee Park chose Approve for Sam Lee on 1 May 2026.", to
+ * Sam Lee as the reader "Lee Park chose Approve for you on 1 May 2026."; to Sam Lee deciding for
+ * himself, "You chose Approve on 1 May 2026." A reconfirmation chose no Outcome: "Sam Lee
+ * reconfirmed the decision on 1 May 2026."
  */
 export function decisionSentence(
   actors: Record<string, string>,
   d: Pick<Decision, "actorId" | "deciderId" | "outcome" | "at"> & Partial<Pick<Decision, "kind">>,
   reader?: string,
 ): string {
-  const by =
-    d.deciderId === d.actorId
-      ? actorName(actors, d.actorId, reader)
-      : `${actorName(actors, d.actorId, reader)} on behalf of ${actorName(actors, d.deciderId, reader)}`;
+  const by = capitalize(actorName(actors, d.actorId, reader));
   const act = d.kind === "reconfirm" ? "reconfirmed the decision" : `chose ${d.outcome}`;
-  return `${capitalize(by)} ${act} on ${formatDate(d.at)}.`;
+  const behalf = d.deciderId === d.actorId ? "" : ` for ${actorName(actors, d.deciderId, reader)}`;
+  return `${by} ${act}${behalf} on ${formatDate(d.at)}.`;
 }
 
 /** Why a Requirement applies, does not apply, was added, or was removed. */
@@ -79,9 +77,9 @@ export function whyRequired(
 ): string {
   const name = a.spec.name;
   const cites = [...(a.spec.cites ?? []), ...a.spec.tables.flatMap((t) => t.cites ?? [])];
-  const { inForce, missing } = policiesInForce(state, [...new Set(cites)], now);
+  const { versions, missing } = policiesInForce(state, [...new Set(cites)], now);
   const policyNames = [
-    ...inForce.map((p) => p.name),
+    ...versions.map((p) => p.name),
     ...missing.map((m) => `${m} (no version in force today)`),
   ];
   const under = policyNames.length ? `, under ${joinNames(policyNames)}` : "";
@@ -122,13 +120,15 @@ export function conditionWords(
       : theMilestone(milestoneName(analysis, blocks.milestone));
   const at = supersededAt(state, decision);
   const blocking = `It blocks ${what} until it is met.`;
+  // The owner's says the hint, and while not withdrawn what it blocks.
+  const owners = [set, a.spec.description, a.applies && blocking];
   return {
     set,
     blocks: blocking,
     withdrawn: at
       ? `was withdrawn on ${formatDate(at)}, when the decision that set it was superseded`
       : `is withdrawn while ${on} does not apply`,
-    why: a.id === provideOf(id) ? `${set} ${a.spec.description} ${blocking}` : set,
+    why: a.id === provideOf(id) ? owners.filter(Boolean).join(" ") : set,
   };
 }
 
@@ -145,7 +145,9 @@ function applicabilitySentence(
     tables: tableNames(a.spec.tables),
   });
   const tests = settling(when, state.facts, a.spec.tables);
-  const { tables: read, reads } = reading(tests, a.spec.tables);
+  const { tables: read } = reading(tests, a.spec.tables);
+  // When it applies, a table's facts are those that settled it; when not, every input, since none caused it.
+  const { reads } = reading(tests, a.applies ? read.map((t) => settledBy(t, state)) : read);
   // A fact a test or a rule compares with a day is said as its day.
   const dated = (slug: string) =>
     [
@@ -164,6 +166,18 @@ function applicabilitySentence(
     ? `${name} applies when ${rule}${under}. ${joinNames(facts)}.`
     : `${name} does not apply because ${joinNames(facts)}. It applies only when ${rule}.`;
   return rules ? `${said} ${rules}` : said;
+}
+
+/**
+ * A rule table that settled a Requirement's applying, with only the inputs its matched rules test,
+ * or every input when none matched or they test none (docs/case-model.md, Evaluation). It has a
+ * result, since a table with none settles no Requirement's applying.
+ */
+function settledBy(t: RuleTable, state: CaseState): RuleTable {
+  const { rules } = tableResult(t, state.facts);
+  const matched = t.rules.filter((_, i) => rules.includes(i));
+  const inputs = t.inputs.filter((_, j) => matched.some((rule) => rule.when[j] !== "-"));
+  return inputs.length === 0 ? t : { ...t, inputs };
 }
 
 /**
@@ -223,17 +237,20 @@ export function remaining(a: RequirementAnalysis): RequirementEvaluation["remain
   return { needed, decided, pending, sentence };
 }
 
-/** Who is asked and has not yet decided, excluding anyone a separation-of-duties rule bars. */
-export function waitingOn(a: RequirementAnalysis, state: CaseState): string[] {
-  return askedOf(a, state).filter((id) => !a.decisions.deciders.has(id) && !a.barred.has(id));
-}
+/**
+ * Who is asked and may still decide: not holding a place already, as a delegate or as the Actor
+ * acted for, and not barred by separation of duties, so no one is asked who would be refused.
+ */
+export const waitingOn = (a: RequirementAnalysis): string[] =>
+  a.asked.filter((id) => !a.decisions.placed.has(id) && !a.barred.has(id));
 
 /**
  * Whom a Requirement waits on, the one wording for the Case page and a list row: the Actors asked,
- * the reader first as "you", then a pool's Role. "Sam Lee and Rowan Reviewer"; to Ada Approver,
- * "you and Sam Lee"; a pool, "anyone with the Approver role", and to a reader it asks, "you and
- * anyone else with the Approver role". A list row knows only the Actors its open Assignments name,
- * the Role of a pool that asks someone, and whether the pool asks the reader (`poolAsksReader`).
+ * the reader first as "you", then the pools' Roles. "Sam Lee and Rowan Reviewer"; to Ada Approver,
+ * "you and Sam Lee"; a pool, "anyone with the Approver role", or several, "anyone with the Approver
+ * or Finance role", and to a reader one asks, "you and anyone else with the Approver role". A list
+ * row knows only the Actors its open Assignments name, the Roles of the pools that ask someone, and
+ * whether a pool asks the reader (`poolAsksReader`).
  * Null when it waits on no one.
  */
 function waitingOnWords(input: {
@@ -267,7 +284,7 @@ export const waitingOnPhrase = (input: Parameters<typeof waitingOnWords>[0]): st
 /** Whom a Requirement waits on as the evaluation reads it; null when no one can decide it. */
 const whoIsAsked = (a: RequirementAnalysis, state: CaseState, reader?: string): string | null =>
   waitingOnWords({
-    actorIds: waitingOn(a, state),
+    actorIds: waitingOn(a),
     role: null,
     poolAsksReader: false,
     reader,
@@ -299,7 +316,7 @@ export function whyYouMayAct(
   const d = delegatorsOf(state, reader, a.spec.kind, now).find((x) => x.from === onBehalfOf);
   if (d) return delegationSentence({ ...d, kinds: [a.spec.kind] }, state.names.actors, now, reader);
   if (a.reassignment?.actorIds?.includes(reader)) {
-    return a.reassignment.claimed
+    return a.reassignment.byClaim
       ? "You took this requirement."
       : "This requirement was reassigned to you.";
   }
@@ -338,7 +355,7 @@ export function headline(
     .map((id) => analysis.requirements.get(id) as RequirementAnalysis)
     .filter((a) => isActive(a) && isPending(a.status));
   const waitingOnYou = reader
-    ? pending.filter((a) => waitingOn(a, state).includes(reader)).map((a) => a.id)
+    ? pending.filter((a) => waitingOn(a).includes(reader)).map((a) => a.id)
     : [];
   const groups = new Map<string, string[]>();
   const nobody: string[] = [];
@@ -483,7 +500,7 @@ export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Dat
       : null;
   const passed = a.dueAt.getTime() < now.getTime();
   if (a.dueOn) {
-    const words = deadlineWords(a.spec, state.names.attributes);
+    const words = deadlineWords(a.spec, state.names.attributes, true);
     return `It ${passed ? "was" : "is"} due on ${formatDate(parseDay(a.dueOn) as Date)}, ${words}.`;
   }
   if (!passed) return `It is due on ${formatDate(a.dueAt)}.`;
@@ -557,11 +574,56 @@ export function barredSentences(
     }));
 }
 
-export function milestoneExplanation(id: string, analysis: CaseAnalysis): string {
+/**
+ * Where a Requirement stands, after its name: "is waiting on you", "waits for Budget review", "was
+ * vetoed by Rowan Reviewer"; null when it is open and no one is able to act on it.
+ */
+function standing(
+  a: RequirementAnalysis,
+  analysis: CaseAnalysis,
+  state: CaseState,
+  reader?: string,
+): string | null {
+  if (a.status === "blocked") return `waits for ${joinNames(waitsFor(analysis, a))}`;
+  if (a.status === "vetoed" && a.decisions.veto)
+    return `was vetoed by ${vetoer(a.decisions.veto, state, reader)}`;
+  if (a.status !== "open") return statusPhrase[a.status];
+  const who = whoIsAsked(a, state, reader);
+  return who && `is waiting on ${who}`;
+}
+
+/** A Condition stands as its owner's Requirement while the verifier's waits for it (2). */
+function standsAs(a: RequirementAnalysis, analysis: CaseAnalysis): RequirementAnalysis {
+  const provide = a.condition && a.status === "blocked" && provideOf(a.condition.id);
+  return provide ? (analysis.requirements.get(provide) as RequirementAnalysis) : a;
+}
+
+/**
+ * "The Approved milestone has been reached."; "The Approved milestone waits for Approval and Legal
+ * review."; waiting for one, it says that one's state as the blockers do: "The Approved milestone
+ * waits for Approval, which is waiting on you."; "..., which Rowan Reviewer vetoed." `listed`
+ * names the one without its state, for the blockers once they have said it.
+ */
+export function milestoneExplanation(
+  id: string,
+  analysis: CaseAnalysis,
+  state: CaseState,
+  reader?: string,
+  listed = false,
+): string {
   const m = analysis.milestones.get(id) as { reached: boolean; blockedBy: string[] };
   const subject = capitalize(theMilestone(milestoneName(analysis, id)));
   if (m.reached) return `${subject} has been reached.`;
-  return `${subject} waits for ${joinNames(m.blockedBy.map((r) => waitedName(analysis, r)))}.`;
+  const only =
+    m.blockedBy.length === 1 && !listed && analysis.requirements.get(m.blockedBy[0] as string);
+  if (!only)
+    return `${subject} waits for ${joinNames(m.blockedBy.map((r) => waitedName(analysis, r)))}.`;
+  const s = standsAs(only, analysis);
+  const veto = s.status === "vetoed" && s.decisions.veto;
+  const which = veto
+    ? `${vetoer(veto, state, reader)} vetoed`
+    : (standing(s, analysis, state, reader) ?? NO_ONE_ABLE);
+  return `${subject} waits for ${waitedName(analysis, only.id)}, which ${which}.`;
 }
 
 /** A Requirement a Milestone waits for, by name; the verifier's of a Condition is the Condition (2). */
@@ -633,7 +695,6 @@ export function conditionEvaluations(
  * that waits for one Requirement says its state in the same sentence: "The Approved milestone
  * waits for Approval, which is waiting on you."; "..., which Rowan Reviewer vetoed."
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function blockers(
   analysis: CaseAnalysis,
   state: CaseState,
@@ -643,18 +704,6 @@ export function blockers(
   if (analysis.ended) return [refusals.ended(analysis.ended.state, analysis.ended.at).message];
   const out: string[] = [];
   const seen = new Set<string>();
-  /**
-   * Where a Requirement stands, after its name: "is waiting on you", "waits for Budget review",
-   * "was vetoed by Rowan Reviewer"; null when it is open and no one is able to act on it.
-   */
-  const standing = (a: RequirementAnalysis): string | null => {
-    if (a.status === "blocked") return `waits for ${joinNames(waitsFor(analysis, a))}`;
-    if (a.status === "vetoed" && a.decisions.veto)
-      return `was vetoed by ${vetoer(a.decisions.veto, state, reader)}`;
-    if (a.status !== "open") return statusPhrase[a.status];
-    const who = whoIsAsked(a, state, reader);
-    return who && `is waiting on ${who}`;
-  };
   /** What a blocked Requirement's own blockers wait on, each once. */
   const dependencies = (a: RequirementAnalysis) => {
     if (a.status !== "blocked") return;
@@ -664,44 +713,25 @@ export function blockers(
     }
     for (const r of a.pendingReturns) explain(r.requirementId);
   };
-  /** A Condition stands as whichever of its Requirements is still to be worked (2). */
-  const standsAs = (a: RequirementAnalysis): RequirementAnalysis => {
-    const provide = a.condition && a.status === "blocked" && provideOf(a.condition.id);
-    if (provide) seen.add(provide);
-    return provide ? (analysis.requirements.get(provide) as RequirementAnalysis) : a;
-  };
-  const explain = (id: string) => {
+  /** Its sentence, unless `said` already gave it, then what it waits on in turn; each once. */
+  const explain = (id: string, said = false) => {
     const a = analysis.requirements.get(id);
     if (!a || seen.has(id)) return;
-    seen.add(id);
-    const s = standsAs(a);
-    const phrase = standing(s);
+    const s = standsAs(a, analysis);
+    seen.add(id).add(s.id);
+    const phrase = standing(s, analysis, state, reader);
     const name = waitedName(analysis, id);
-    out.push(phrase ? `${capitalize(name)} ${phrase}.` : `${capitalize(NO_ONE_ABLE)} ${name}.`);
+    if (!said)
+      out.push(phrase ? `${capitalize(name)} ${phrase}.` : `${capitalize(NO_ONE_ABLE)} ${name}.`);
     dependencies(s);
   };
   for (const m of analysis.normalized.milestones.values()) {
-    if (!m.final) continue;
-    const status = analysis.milestones.get(m.id) as { reached: boolean; blockedBy: string[] };
-    if (status.reached) continue;
-    const subject = capitalize(theMilestone(m.name));
-    const only =
-      status.blockedBy.length === 1
-        ? analysis.requirements.get(status.blockedBy[0] as string)
-        : undefined;
-    if (only && !seen.has(only.id)) {
-      seen.add(only.id);
-      const s = standsAs(only);
-      const veto = s.status === "vetoed" && s.decisions.veto;
-      const which = veto ? `${vetoer(veto, state, reader)} vetoed` : (standing(s) ?? NO_ONE_ABLE);
-      out.push(`${subject} waits for ${waitedName(analysis, only.id)}, which ${which}.`);
-      dependencies(s);
-      continue;
-    }
-    out.push(
-      `${subject} waits for ${joinNames(status.blockedBy.map((r) => waitedName(analysis, r)))}.`,
-    );
-    for (const r of status.blockedBy) explain(r);
+    const blockedBy = analysis.milestones.get(m.id)?.blockedBy ?? [];
+    if (!m.final || blockedBy.length === 0) continue;
+    // A Milestone waiting for one Requirement says its state, unless the blockers said it already.
+    const one = blockedBy.length === 1 && !seen.has(blockedBy[0] as string);
+    out.push(milestoneExplanation(m.id, analysis, state, reader, !one));
+    for (const r of blockedBy) explain(r, one);
   }
   for (const a of analysis.requirements.values()) {
     if (!isWorkable(a.status)) continue;

@@ -1,0 +1,38 @@
+import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
+import type { ObjectSeed } from "../records/index.ts";
+import { purchaseRequestTemplate } from "./purchase-request.ts";
+import { singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
+import { subawardMonitoringTemplate } from "./subaward-monitoring.ts";
+
+/**
+ * A Template: a Process with the Forms, Policies, Roles, Object, and document types it names,
+ * installable in one step (docs/glossary.md).
+ */
+export interface Template {
+  /** What `enable-template` takes as `template`. */
+  name: string;
+  title: string;
+  /** One line saying what the template is for, as `list-templates` shows it. */
+  description: string;
+  object: ObjectSeed;
+  /** Each Role by name, with the permissions it is created with where the Organization has none. */
+  roles: Record<string, readonly string[]>;
+  documentTypes: { slug: string; name: string }[];
+  policies: {
+    slug: string;
+    name: string;
+    citation?: string;
+    text: string;
+    effectiveFrom: string;
+  }[];
+  form: { slug: string; name: string; schema: FormSchema };
+  process: { slug: string; definition: ProcessDefinition };
+}
+
+/** The templates `enable-template` installs, by name. */
+export const templates: Record<string, Template> = Object.fromEntries(
+  [purchaseRequestTemplate, subawardMonitoringTemplate, singleAuditFollowUpTemplate].map((t) => [
+    t.name,
+    t,
+  ]),
+);

@@ -393,11 +393,16 @@ describe("verify", () => {
       appliesWhen: { all: [when("vendor", ["Acme"]), when("vendor", { not: ["Acme"] })] },
     });
     expect(messages(notCovers, "unreachable-milestone")).toHaveLength(1);
+    // A currency holds nothing below 0.
+    const negative = withRequirement("legal", {
+      appliesWhen: { all: [when("amount", [{ op: "<", value: -5 }])] },
+    });
+    expect(messages(negative, "unreachable-milestone")).toHaveLength(1);
     expect(messages(purchaseRequest, "unreachable-milestone")).toEqual([]);
     // Each is met only by a value beside a literal or between two of them.
     for (const all of [
       [when("amount", [{ op: ">", value: 5 }])],
-      [when("amount", [{ op: "<", value: -5 }])],
+      [when("amount", [{ op: "<", value: 5 }])],
       [
         when("amount", [{ op: "<", value: 6 }]),
         when("amount", { not: [10] }),
@@ -1200,6 +1205,16 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
         "In Vendor risk, no rule applies when Amount is from 25,000 (left out) to 50,000 (left out).",
       ],
     ]);
+    // A currency holds nothing below 0, so a rule from 0 leaves no gap beneath it.
+    expect(
+      gaps({
+        inputs: [{ attribute: "amount" }],
+        rules: [
+          { when: [[{ op: ">=", value: 25000 }]], result: "high" },
+          { when: [[{ from: 0, to: 10000, open: ["to"] }]], result: "low" },
+        ],
+      }).map(([, message]) => message),
+    ).toEqual(["In Vendor risk, no rule applies when Amount is from 10,000 to 25,000 (left out)."]);
     const onlyNew = { ...between, rules: (between.rules ?? []).slice(0, 2) };
     // Neighbouring stretches that leave the same rules are one gap.
     expect(gaps(onlyNew).map(([, message]) => message)).toEqual([

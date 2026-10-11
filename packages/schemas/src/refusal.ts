@@ -65,6 +65,7 @@ export const refusalCodes = [
   "type-not-needed",
   "unknown-attribute",
   "unknown-decision",
+  "unknown-object",
   "unknown-outcome",
   "unknown-requirement",
   "upload-confirmed",

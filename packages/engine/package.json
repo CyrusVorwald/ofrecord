@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./fixtures": "./src/fixtures/purchase-request.ts"
+    "./fixtures": "./src/fixtures/purchase-request.ts",
+    "./fixtures/subrecipient": "./src/fixtures/subrecipient.ts"
   },
   "scripts": {
     "typecheck": "tsc",

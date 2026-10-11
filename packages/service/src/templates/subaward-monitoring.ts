@@ -1,0 +1,511 @@
+import type { Outcome, ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schemas";
+import type { Template } from "./index.ts";
+import {
+  accept,
+  any,
+  correctiveAction,
+  entityType,
+  type Fact,
+  financeDirector,
+  formOf,
+  grantsManager,
+  ids,
+  installs,
+  objectOf,
+  options,
+  procedures,
+  subrecipient,
+  yesNo,
+} from "./subrecipient.ts";
+
+/**
+ * Subaward monitoring (docs/subrecipient-monitoring-plan.md): one Case per subaward, from the
+ * subrecipient determination to closeout, monitored as its Monitoring level asks under 2 CFR
+ * 200.332. A test holds the engine's fixture equal to it.
+ */
+
+/** A desk review's or site visit's Outcomes: corrective action after monitoring is a Condition (200.332(e)(2)). */
+const monitored: Outcome[] = [
+  ...accept,
+  {
+    name: "Accept with corrective action",
+    effect: "satisfies_with_condition",
+    condition: correctiveAction(
+      "Name the corrective action, the time allowed, and what will show it is done.",
+      "Grants manager",
+    ),
+  },
+];
+
+/** Reports for quarter `n`, due 30 days after the quarter ends (200.328(c)), counted from the budget period's start. */
+const reports = (n: number): Requirement => ({
+  id: `q${n}-reports`,
+  name: `Quarter ${n} reports`,
+  kind: "review",
+  satisfiedBy: any,
+  assignment: grantsManager,
+  requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
+  cites: ["cfr-200-328", "cfr-200-329", "cfr-200-332-e", procedures],
+  deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
+  outcomes: accept,
+});
+
+const factors = [
+  "level_set",
+  "latest_audit",
+  "repeat_finding",
+  "fraud_indicators",
+  "open_corrective_action",
+  "prior_experience",
+  "new_personnel_or_systems",
+  "federal_monitoring",
+];
+/** A rule testing one factor, since a rule's entries must all hold. */
+const rule = (factor: string, is: string[], result: string, reason: string) => ({
+  when: factors.map((f) => (f === factor ? is : "-")),
+  result,
+  reason,
+});
+const set = "A level set by hand overrides the factors.";
+
+/** The risk evaluation of 200.332(c) as a priority scorecard: the override first, then worst first. */
+const monitoringLevel: RuleTable = {
+  id: "monitoring-level",
+  name: "Monitoring level",
+  inputs: factors.map((attribute) => ({ attribute })),
+  output: { name: "Monitoring level", values: ["high", "moderate", "low"], otherwise: "low" },
+  hit: "first",
+  rules: [
+    rule("level_set", ["high"], "high", set),
+    rule("level_set", ["moderate"], "moderate", set),
+    rule("level_set", ["low"], "low", set),
+    rule(
+      "latest_audit",
+      ["material weakness", "overdue"],
+      "high",
+      "A material weakness or an overdue single audit calls for close monitoring.",
+    ),
+    rule(
+      "repeat_finding",
+      ["yes"],
+      "high",
+      "A repeat finding shows corrective action did not hold.",
+    ),
+    rule("fraud_indicators", ["yes"], "high", "Signs of fraud call for close monitoring."),
+    rule(
+      "latest_audit",
+      ["significant deficiency"],
+      "moderate",
+      "A significant deficiency calls for a desk review.",
+    ),
+    rule(
+      "open_corrective_action",
+      ["yes"],
+      "moderate",
+      "A finding still being corrected calls for a desk review.",
+    ),
+    rule(
+      "prior_experience",
+      ["none"],
+      "moderate",
+      "No experience with the same or similar subawards calls for a desk review.",
+    ),
+    rule(
+      "new_personnel_or_systems",
+      ["yes"],
+      "moderate",
+      "New personnel or new systems call for a desk review.",
+    ),
+    rule(
+      "federal_monitoring",
+      ["issues found"],
+      "moderate",
+      "Issues found by Federal monitoring call for a desk review.",
+    ),
+  ],
+  cites: ["cfr-200-332-c", procedures],
+};
+
+const beforeAward: Requirement[] = [
+  {
+    id: "determination",
+    name: "Subrecipient determination",
+    kind: "review",
+    satisfiedBy: any,
+    assignment: grantsManager,
+    cites: ["cfr-200-331"],
+    outcomes: [
+      { name: "Subaward", effect: "satisfies" },
+      { name: "Contract, not a subaward", effect: "rejects" },
+    ],
+  },
+  {
+    id: "exclusion",
+    name: "Exclusion check",
+    kind: "review",
+    dependsOn: ["determination"],
+    satisfiedBy: any,
+    assignment: grantsManager,
+    requires: { documents: [{ type: "sam-exclusion-record" }] },
+    cites: ["cfr-200-332-a", "cfr-200-214", "cfr-180-300"],
+    enforcement: "strict",
+    outcomes: [
+      { name: "Not excluded", effect: "satisfies" },
+      { name: "Excluded", effect: "rejects" },
+    ],
+  },
+  {
+    id: "risk",
+    name: "Risk assessment",
+    kind: "review",
+    dependsOn: ["exclusion"],
+    satisfiedBy: any,
+    assignment: grantsManager,
+    requires: { documents: [{ type: "risk-assessment-memo" }] },
+    cites: ["cfr-200-332-c", procedures],
+    enforcement: "mandatory",
+    outcomes: accept,
+  },
+  {
+    id: "agreement",
+    name: "Subaward agreement",
+    kind: "submission",
+    dependsOn: ["risk"],
+    satisfiedBy: any,
+    assignment: grantsManager,
+    requires: { documents: [{ type: "subaward-agreement" }] },
+    cites: ["cfr-200-332-b"],
+    outcomes: [{ name: "Submit", effect: "satisfies" }],
+  },
+  {
+    id: "agreement-approval",
+    name: "Agreement approval",
+    kind: "approval",
+    dependsOn: ["agreement"],
+    satisfiedBy: any,
+    assignment: financeDirector,
+    distinctFrom: ["agreement"],
+    cites: ["cfr-200-332-b", "cfr-200-332-d"],
+    outcomes: [
+      { name: "Approve", effect: "satisfies" },
+      { name: "Return", effect: "returns", returns: ["agreement"] },
+      { name: "Reject", effect: "rejects" },
+    ],
+  },
+];
+
+const monitoring: Requirement[] = [
+  ...[1, 2, 3, 4].map(reports),
+  {
+    id: "desk-review",
+    name: "Desk review",
+    kind: "review",
+    appliesWhen: { table: "monitoring-level", is: ["moderate", "high"] },
+    satisfiedBy: any,
+    assignment: grantsManager,
+    requires: { documents: [{ type: "desk-review-checklist" }] },
+    cites: ["cfr-200-332-e", "cfr-200-332-f", procedures],
+    deadlineFrom: { fact: "budget_period_start", months: 6 },
+    outcomes: monitored,
+  },
+  {
+    id: "site-visit",
+    name: "Site visit",
+    kind: "review",
+    appliesWhen: { table: "monitoring-level", is: ["high"] },
+    satisfiedBy: any,
+    assignment: { role: "Program officer" },
+    requires: { documents: [{ type: "site-visit-report" }] },
+    cites: ["cfr-200-332-f", procedures],
+    deadlineFrom: { fact: "budget_period_start", months: 9 },
+    escalation: { afterHours: 14 * 24, to: financeDirector },
+    outcomes: monitored,
+  },
+];
+
+const closeout: Requirement[] = [
+  {
+    id: "final-reports",
+    name: "Final reports",
+    kind: "review",
+    satisfiedBy: any,
+    assignment: grantsManager,
+    cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329"],
+    deadlineFrom: { fact: "period_of_performance_end", days: 90 },
+    outcomes: accept,
+  },
+  {
+    id: "records-considered",
+    name: "Records adjustment considered",
+    kind: "acknowledgement",
+    satisfiedBy: any,
+    assignment: financeDirector,
+    cites: ["cfr-200-332-h"],
+  },
+  {
+    id: "closeout",
+    name: "Closeout",
+    kind: "approval",
+    dependsOn: ["final-reports", "records-considered"],
+    satisfiedBy: any,
+    assignment: financeDirector,
+    cites: ["cfr-200-344"],
+    outcomes: [
+      { name: "Approve", effect: "satisfies" },
+      { name: "Return", effect: "returns", returns: ["final-reports"] },
+    ],
+  },
+];
+
+/** Added when needed: specific conditions (200.208) and enforcement (200.339), each a Condition, never a veto. */
+const discretionary: Requirement[] = [
+  {
+    id: "specific-conditions",
+    name: "Specific conditions",
+    kind: "review",
+    satisfiedBy: any,
+    assignment: grantsManager,
+    requires: {
+      documents: [{ type: "notice-of-specific-conditions" }, { type: "notice-to-federal-agency" }],
+    },
+    cites: ["cfr-200-208", "cfr-200-332-d"],
+    discretionary: true,
+    plannableBy: ["Grants manager"],
+    outcomes: [
+      {
+        name: "Impose",
+        effect: "satisfies_with_condition",
+        condition: correctiveAction(
+          "Name the condition, the action that removes it, and the time allowed.",
+          "Grants manager",
+        ),
+      },
+    ],
+  },
+  {
+    id: "enforcement",
+    name: "Enforcement review",
+    kind: "review",
+    satisfiedBy: any,
+    assignment: financeDirector,
+    cites: ["cfr-200-339", "cfr-200-332-i", procedures],
+    discretionary: true,
+    plannableBy: ["Finance director"],
+    outcomes: [
+      { name: "No further action", effect: "satisfies" },
+      {
+        name: "Withhold payments",
+        effect: "satisfies_with_condition",
+        condition: correctiveAction(
+          "Name the corrective action that releases payments.",
+          "Finance director",
+        ),
+      },
+      { name: "Terminate", effect: "satisfies" },
+    ],
+  },
+];
+
+const definition: ProcessDefinition = {
+  schemaVersion: 2,
+  name: "Subaward monitoring",
+  intake: "subaward",
+  requirements: [...beforeAward, ...monitoring, ...closeout, ...discretionary],
+  stages: [
+    {
+      id: "before-award",
+      name: "Before award",
+      requirements: ids(beforeAward),
+      completesAt: "awarded",
+    },
+    {
+      id: "monitoring",
+      name: "Monitoring",
+      requirements: ids(monitoring),
+      entersWhen: "awarded",
+      completesAt: "monitored",
+    },
+    {
+      id: "closeout",
+      name: "Closeout",
+      requirements: ids(closeout),
+      entersWhen: "monitored",
+      completesAt: "closed-out",
+    },
+  ],
+  milestones: [
+    { id: "awarded", name: "Awarded", requires: ids(beforeAward) },
+    { id: "monitored", name: "Monitored", requires: ids(monitoring) },
+    { id: "closed-out", name: "Closed out", requires: ids(closeout), final: "approved" },
+  ],
+  tables: [monitoringLevel],
+  returnAsks: { setting: "advise" },
+  documentTypes: [
+    {
+      type: "subaward-agreement",
+      checks: [
+        {
+          id: "agreement-amount",
+          name: "Amount obligated",
+          question: "What amount of Federal funds does the agreement obligate in this subaward?",
+          answer: {
+            type: "value",
+            of: "amount",
+            compare: { op: "=", with: { field: "amount_obligated" } },
+          },
+          reads: [{ document: "subaward-agreement" }],
+          setting: "advise",
+          advice: "Correct the agreement or the form so both give the same amount obligated.",
+        },
+      ],
+    },
+  ],
+};
+
+/** An element of 200.332(b)(1) of `type`, required when a date or an amount. */
+const element =
+  (type: "text" | "date" | "currency") =>
+  (slug: string, name: string, label: string, description?: string): Fact => ({
+    slug,
+    name,
+    type,
+    label,
+    ...(type === "text" ? {} : { required: true }),
+    ...(description ? { description } : {}),
+  });
+const text = element("text");
+const day = element("date");
+const amount = element("currency");
+/** A risk factor of 200.332(c), required so the table never reads one left unanswered. */
+const factor = (slug: string, name: string, choices: string[], description: string): Fact => ({
+  slug,
+  name,
+  type: "select",
+  required: true,
+  options: options(...choices),
+  description,
+});
+const fromAudit = "Copy them from the subrecipient's latest Audit year.";
+
+/** The 14 elements of 200.332(b)(1) as the regulation names them, then the risk factors of 200.332(c). */
+const facts: Fact[] = [
+  {
+    ...subrecipient,
+    label: "Subrecipient's name",
+    description: "Must match the name associated with its unique entity identifier.",
+  },
+  text("uei", "Unique entity identifier", "Subrecipient's unique entity identifier"),
+  text("fain", "FAIN", "Federal award identification number (FAIN)"),
+  day("federal_award_date", "Federal award date", "Federal award date"),
+  day(
+    "period_of_performance_start",
+    "Period of performance start",
+    "Subaward period of performance start date",
+  ),
+  day(
+    "period_of_performance_end",
+    "Period of performance end",
+    "Subaward period of performance end date",
+  ),
+  day("budget_period_start", "Budget period start", "Subaward budget period start date"),
+  day("budget_period_end", "Budget period end", "Subaward budget period end date"),
+  amount(
+    "amount_obligated",
+    "Amount obligated",
+    "Amount of Federal funds obligated in the subaward",
+  ),
+  amount(
+    "total_obligated",
+    "Total obligated",
+    "Total amount of Federal funds obligated to the subrecipient by the pass-through entity",
+    "Including the current financial obligation.",
+  ),
+  amount(
+    "total_committed",
+    "Total committed",
+    "Total amount of the Federal award committed to the subrecipient by the pass-through entity",
+  ),
+  text(
+    "project_description",
+    "Project description",
+    "Federal award project description",
+    "As required by the Federal Funding Accountability and Transparency Act (FFATA).",
+  ),
+  text(
+    "awarding_contacts",
+    "Agency and awarding official",
+    "Federal agency, pass-through entity, and awarding official",
+    "Name of the Federal agency, pass-through entity, and contact information for awarding official of the pass-through entity.",
+  ),
+  text(
+    "assistance_listings",
+    "Assistance listings",
+    "Assistance listings title and number",
+    "With the dollar amount made available under each Federal award.",
+  ),
+  {
+    slug: "research_and_development",
+    name: "Research and development",
+    type: "select",
+    options: yesNo,
+    label: "Is the Federal award for research and development?",
+  },
+  text(
+    "indirect_cost_rate",
+    "Indirect cost rate",
+    "Indirect cost rate for the Federal award",
+    "Including if the de minimis rate is used.",
+  ),
+  entityType(false),
+  factor(
+    "latest_audit",
+    "Latest audit",
+    ["Clean", "Significant deficiency", "Material weakness", "Not required", "Overdue"],
+    `The results of previous audits. ${fromAudit}`,
+  ),
+  factor("repeat_finding", "Repeat finding", ["Yes", "No"], fromAudit),
+  factor("fraud_indicators", "Fraud indicators", ["Yes", "No"], "Signs of fraud risk."),
+  factor("open_corrective_action", "Open corrective action", ["Yes", "No"], fromAudit),
+  factor(
+    "prior_experience",
+    "Prior experience",
+    ["Same", "Similar", "None"],
+    "Prior experience with the same or similar subawards.",
+  ),
+  factor(
+    "new_personnel_or_systems",
+    "New personnel or systems",
+    ["Yes", "No"],
+    "New personnel, or new or substantially changed systems.",
+  ),
+  factor(
+    "federal_monitoring",
+    "Federal monitoring",
+    ["None known", "Satisfactory", "Issues found"],
+    "The extent and results of Federal agency monitoring.",
+  ),
+  {
+    slug: "level_set",
+    name: "Level set by reviewer",
+    type: "select",
+    options: options("High", "Moderate", "Low"),
+    description: "Set it only to override the level the risk factors give.",
+  },
+  { slug: "level_reason", name: "Reason for the level", type: "text" },
+];
+
+export const subawardMonitoringTemplate = {
+  name: "subaward-monitoring",
+  title: "Subaward monitoring",
+  description:
+    "A subaward under 2 CFR 200.332, from the subrecipient determination to closeout, monitored as its risk calls for.",
+  object: objectOf("Subaward", "Subawards", "subaward", facts),
+  ...installs(definition, [
+    "Subrecipient liaison",
+    "Grants manager",
+    "Program officer",
+    "Finance director",
+  ]),
+  form: formOf("subaward", "Subaward", facts),
+  process: { slug: "subaward-monitoring", definition },
+} satisfies Template;

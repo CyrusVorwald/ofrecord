@@ -175,8 +175,8 @@ export async function loadCase(
     policies,
     eligibility,
     plannable,
-    ...(Object.keys(escalationEligibility).length ? { escalationEligibility } : {}),
-    ...delegations,
+    escalationEligibility,
+    delegations,
     names,
     lastSequence,
   };
@@ -223,7 +223,7 @@ function readHistory(
       reassignments.push({
         requirementId: definitionIdOf.get(h.case_requirement_id) as string,
         actorIds: detail.reassignment.actor_ids,
-        claimed: h.authority === "eligibility",
+        byClaim: h.authority === "eligibility",
         sequence: h.sequence,
         at: h.occurred_at,
       });
@@ -402,7 +402,7 @@ async function projectDelegations(
   projectId: string,
   asOf: Date | null,
   now: Date,
-): Promise<{ delegations?: Delegation[] }> {
+): Promise<Delegation[]> {
   const found = await rows<{
     from_actor_id: string;
     to_actor_id: string;
@@ -415,17 +415,14 @@ async function projectDelegations(
     sql`SELECT d.from_actor_id, d.to_actor_id, d.requirement_kinds, d.starts_at, d.ends_at, d.revoked_at
           FROM delegations d WHERE d.project_id = ${projectId} AND ${delegationStands(asOf ?? now)} ORDER BY d.id`,
   );
-  if (found.length === 0) return {};
-  return {
-    delegations: found.map((d) => ({
-      from: d.from_actor_id,
-      to: d.to_actor_id,
-      kinds: d.requirement_kinds,
-      startsAt: d.starts_at,
-      endsAt: d.ends_at,
-      ...(d.revoked_at ? { revokedAt: d.revoked_at } : {}),
-    })),
-  };
+  return found.map((d) => ({
+    from: d.from_actor_id,
+    to: d.to_actor_id,
+    kinds: d.requirement_kinds,
+    startsAt: d.starts_at,
+    endsAt: d.ends_at,
+    ...(d.revoked_at ? { revokedAt: d.revoked_at } : {}),
+  }));
 }
 
 /**

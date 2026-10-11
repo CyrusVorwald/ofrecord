@@ -19,7 +19,7 @@ import { uuidArray } from "../sql.ts";
 import { above, checksCeilingInForce } from "./ceiling.ts";
 import { planRuns } from "./inputs.ts";
 import { newestRun, runPlanned } from "./operations.ts";
-import { inForce } from "./run.ts";
+import { settingInForce } from "./run.ts";
 import type { Planned } from "./sources.ts";
 import { askTextOf, storedRun, viewsOf } from "./views.ts";
 
@@ -76,7 +76,7 @@ export async function standing(
   );
   return planned.map((p, i) => ({
     planned: p,
-    setting: inForce(p, ceiling),
+    setting: settingInForce(p, ceiling),
     run: views.find((v) => v.id === ids[i]) ?? null,
   }));
 }

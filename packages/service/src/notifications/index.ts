@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
-import { type CaseState, evaluate, inboxReason, parseDay } from "@ofrecord/engine";
+import { type CaseState, evaluate, inboxReason } from "@ofrecord/engine";
 import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
@@ -423,10 +423,8 @@ async function assignmentDrop(
           ? { raised: requirement.changedBy.reason }
           : {}),
         ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
-        // A deadline from a fact names its day, which falls due at the midnight after it.
-        ...(requirement.dueAt
-          ? { dueAt: parseDay(requirement.dueOn) ?? new Date(requirement.dueAt) }
-          : {}),
+        // The deadline as the Case page says it.
+        ...(requirement.dueSentence ? { due: requirement.dueSentence } : {}),
         overdue: requirement.overdue,
       },
     },

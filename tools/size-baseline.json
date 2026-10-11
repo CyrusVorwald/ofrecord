@@ -8,48 +8,48 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 859,
-      "reason": "A2: the fixture adapter for typed decisions (model-fixture.ts), which checks its own answers against the port"
+      "lines": 897,
+      "reason": "P1: the file adapter for audit filings, read on each lookup, refusing a file out of the port's shape, 897 lines (+38)"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 146,
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3108,
-      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
+      "lines": 3172,
+      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
     },
     "@ofrecord/db": {
-      "lines": 2720,
-      "reason": "Wave 3: inbox_states and case_follows with their policies, RLS fixtures, and oracle rules (ADR 0015)"
+      "lines": 2726,
+      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
     },
     "@ofrecord/engine": {
-      "lines": 6842,
-      "reason": "Wave 3: the inbox's operations, reason sentences, and contracts (ADR 0015)"
+      "lines": 6793,
+      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
     },
     "@ofrecord/ports": {
-      "lines": 423,
-      "reason": "ADR 0009 M3: topAnswer moves here from the service, so the harness and a run read an answer by one rule, 423 lines (+9)"
+      "lines": 467,
+      "reason": "P1: the audit filings port, its errors, and the UEI, day, and shape checks the adapters and the contract share, 467 lines (+44)"
     },
     "@ofrecord/schemas": {
-      "lines": 6423,
-      "reason": "Wave 3: the inbox's operations, reason sentences, and contracts (ADR 0015)"
+      "lines": 6465,
+      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
     },
     "@ofrecord/service": {
-      "lines": 20744,
-      "reason": "decided and commented notices gain email templates and a setting"
+      "lines": 21665,
+      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
     },
     "@ofrecord/ui": {
-      "lines": 3652,
-      "reason": "shadcn's toast on Base UI, as shipped, and the loading bar: undo in a toast and Linear's delayed loader (ADR 0013)"
+      "lines": 3655,
+      "reason": "Merge of main into wave 3: main's T1, T3, P1, and engine review with wave 3's inbox (ADR 0015) and followed-case notices"
     },
     "@ofrecord/web": {
       "lines": 27038,
       "reason": "the Inbox: its route, list, pane, header tools, snooze, writes, and read rules (Wave 3, Linear's Inbox)"
     },
     "tools": {
-      "lines": 1086,
-      "reason": "Merge of w2-sync into wave 2: the change feed's sync id, delta, and emit guard (C1) and the TanStack DB client store (C2, C3) over snooze, the daily summary, the action registry, and undo in a toast, with snooze events read by their owner alone, the store judging snooze, held deletes and undo through store transactions, and loader reads kept through a recheck"
+      "lines": 1085,
+      "reason": "P1: adapter-contracts maps AuditFilingsPort to its suite, 1085 lines (+1)"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

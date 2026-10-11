@@ -17,10 +17,12 @@ const adapterNames = {
   pdf_renderer: ["chromium"],
   model_text: ["none", "vertex", "endpoint"],
   model_decisions: ["none", "fixture", "jev", "claude", "endpoint"],
+  audit_filings: ["none", "file", "fac"],
   logs: ["stdout", "otel"],
 } as const;
 
 type ModelDecisions = (typeof adapterNames.model_decisions)[number];
+type AuditFilings = (typeof adapterNames.audit_filings)[number];
 
 /**
  * Per shape: the typed-decision adapters a profile may select, its `checks_ceiling` when the file
@@ -63,8 +65,21 @@ export const shapes = {
 >;
 type Shape = keyof typeof shapes;
 
-/** The adapters that call a provider the profile must list (ADR 0009). */
-const listed: readonly ModelDecisions[] = ["jev", "claude"];
+/**
+ * Per shape, the audit filings adapters a profile may select: a boundary calls nothing outside it,
+ * so it reads a file or nothing (docs/public-records-plan.md, The adapters).
+ */
+const auditFilingsShapes: Record<Shape, readonly AuditFilings[]> = {
+  dev: adapterNames.audit_filings,
+  saas: ["fac", "file", "none"],
+  "state-local": ["file", "none"],
+  "federal-civilian": ["file", "none"],
+  il5: ["file", "none"],
+};
+
+/** The adapters that call a provider the profile must list (ADR 0009, ADR 0011), and their ports. */
+const listed: readonly string[] = ["jev", "claude", "fac"];
+type Listing = "model_decisions" | "audit_filings";
 
 /**
  * Where a listed adapter may call: its provider's host name, with no scheme, port, or path, the
@@ -77,6 +92,7 @@ const provider = {
   model: z.string().regex(/^[a-z0-9][a-z0-9.-]*$/),
   region: z.enum(["us"]),
 };
+const registryService = z.strictObject({ adapter: z.literal("fac"), host: provider.host });
 const allowedService = z.discriminatedUnion("adapter", [
   z.strictObject({ adapter: z.literal("jev"), ...provider }),
   z.strictObject({
@@ -104,6 +120,7 @@ const profileFileSchema = z
       pdf_renderer: z.enum(adapterNames.pdf_renderer),
       model_text: z.enum(adapterNames.model_text),
       model_decisions: z.enum(adapterNames.model_decisions),
+      audit_filings: z.enum(adapterNames.audit_filings).default("none"),
       logs: z.enum(adapterNames.logs),
     }),
     defaults: z.strictObject({
@@ -114,32 +131,40 @@ const profileFileSchema = z
       checks_sample_rate: z.number().min(0).max(1).default(0.1),
     }),
     allowed_services: z
-      .strictObject({ model_decisions: z.array(allowedService) })
-      .default({ model_decisions: [] }),
+      .strictObject({
+        model_decisions: z.array(allowedService).default([]),
+        audit_filings: z.array(registryService).default([]),
+      })
+      .default({ model_decisions: [], audit_filings: [] }),
   })
   .superRefine((file, ctx) => {
-    const allowed: readonly string[] = shapes[file.shape].model_decisions;
-    const selected = file.adapters.model_decisions;
-    const services = file.allowed_services.model_decisions;
     const refuse = (path: (string | number)[], message: string) =>
       ctx.addIssue({ code: "custom", path, message: `Profile ${file.profile} ${message}` });
-    if (!allowed.includes(selected))
-      refuse(
-        ["adapters", "model_decisions"],
-        `is a ${file.shape} profile, which allows ${allowed.join(", ")} for model_decisions.`,
-      );
-    else if (listed.includes(selected) && !services.some((e) => e.adapter === selected))
-      refuse(
-        ["allowed_services", "model_decisions"],
-        `selects ${selected} but does not list where it may call.`,
-      );
-    services.forEach((e, i) => {
-      const path = ["allowed_services", "model_decisions", i, "adapter"];
-      if (!allowed.includes(e.adapter))
-        refuse(path, `is a ${file.shape} profile, which may not list ${e.adapter}.`);
-      else if (e.adapter !== selected)
-        refuse(path, `lists ${e.adapter}, which it does not select.`);
-    });
+    const allowances = {
+      model_decisions: shapes[file.shape].model_decisions,
+      audit_filings: auditFilingsShapes[file.shape],
+    };
+    for (const [port, allowed] of Object.entries(allowances) as [Listing, readonly string[]][]) {
+      const selected = file.adapters[port];
+      const services = file.allowed_services[port];
+      if (!allowed.includes(selected))
+        refuse(
+          ["adapters", port],
+          `is a ${file.shape} profile, which allows ${allowed.join(", ")} for ${port}.`,
+        );
+      else if (listed.includes(selected) && !services.some((e) => e.adapter === selected))
+        refuse(
+          ["allowed_services", port],
+          `selects ${selected} but does not list where it may call.`,
+        );
+      services.forEach((e, i) => {
+        const path = ["allowed_services", port, i, "adapter"];
+        if (!allowed.includes(e.adapter))
+          refuse(path, `is a ${file.shape} profile, which may not list ${e.adapter}.`);
+        else if (e.adapter !== selected)
+          refuse(path, `lists ${e.adapter}, which it does not select.`);
+      });
+    }
   });
 
 export type ProfileFile = z.infer<typeof profileFileSchema>;
@@ -157,6 +182,12 @@ export function allowedModelService(spec: ProfileFile, used: Omit<AllowedService
   throw new Error(
     `Profile ${spec.profile} does not list ${adapter} at ${host} with model ${model} in region ${region}.`,
   );
+}
+
+/** Refuses a registry call the profile does not list, matched on host. */
+export function allowedRegistryService(spec: ProfileFile, used: z.infer<typeof registryService>) {
+  if (!spec.allowed_services.audit_filings.some((e) => e.host === used.host))
+    throw new Error(`Profile ${spec.profile} does not list ${used.adapter} at ${used.host}.`);
 }
 
 /** Parses a profile file, naming the file, the field, and the allowed values on failure. */

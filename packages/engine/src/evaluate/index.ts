@@ -7,7 +7,7 @@ import type {
 import { milestoneNode, needsRationale } from "../definition.ts";
 import type { Actor, CaseState, Decision } from "../state.ts";
 import { isActive, isWorkable } from "../status.ts";
-import { actionsFor, eligibleOf } from "./actions.ts";
+import { actionsFor } from "./actions.ts";
 import { satisfyingDecisions } from "./decisions.ts";
 import {
   askSentence,
@@ -43,7 +43,7 @@ export function evaluate(state: CaseState, now: Date, actor?: Actor, reader?: st
  * reassignment in force names, when they claimed it; undefined otherwise, and once the Case ended.
  */
 const claimantOf = (a: RequirementAnalysis, analysis: CaseAnalysis): string | undefined =>
-  isActive(a) && !analysis.ended && isWorkable(a.status) && a.reassignment?.claimed
+  isActive(a) && !analysis.ended && isWorkable(a.status) && a.reassignment?.byClaim
     ? a.reassignment.actorIds?.[0]
     : undefined;
 
@@ -92,13 +92,12 @@ export function render(
   const requirements: RequirementEvaluation[] = analysis.order.map((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     const satisfying = satisfyingDecisions(a.decisions);
-    const eligibleAll = eligibleOf(a, state);
     const active = isActive(a) && !analysis.ended;
     const barred = active ? barredSentences(a, analysis, state, reader) : [];
     const barredIds = new Set(barred.map((b) => b.actorId));
     // A Condition's Requirements say who set them in `whyRequired`; they were not added by command.
     const changedBy = a.removedBy ?? (a.origin === "added" ? a.addedBy : undefined);
-    const waiting = active && isWorkable(a.status) ? waitingOn(a, state) : [];
+    const waiting = active && isWorkable(a.status) ? waitingOn(a) : [];
     const claimedBy = claimantOf(a, analysis);
     const acts = actions.filter(
       (x) => x.requirementId === id && (x.command === "decide" || x.command === "reconfirm"),
@@ -166,7 +165,7 @@ export function render(
       dueSentence: dueSentenceOf(a, state, now),
       overdue: a.overdue,
       waitingOn: waiting,
-      eligible: eligibleAll.filter((x) => !barredIds.has(x)),
+      eligible: a.eligible.filter((x) => !barredIds.has(x)),
       barred,
       evidence: {
         needs: a.evidence.needs,
@@ -191,7 +190,7 @@ export function render(
         reached: status.reached,
         blockedBy: status.blockedBy,
         ...(m.final ? { final: m.final } : {}),
-        explanation: milestoneExplanation(m.id, analysis),
+        explanation: milestoneExplanation(m.id, analysis, state, reader),
       };
     },
   );

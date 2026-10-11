@@ -141,7 +141,9 @@ export const delegate = contract({
     from_actor_id: rowId.optional(),
     to_actor_id: idOf("Choose a member."),
     requirement_kinds: z
-      .array(z.enum(delegableKinds))
+      .array(z.enum(delegableKinds, { error: "Choose review, approval, or submission." }), {
+        error: "Choose at least one kind of requirement.",
+      })
       .min(1, "Choose at least one kind of requirement."),
     /** When it starts; now when absent or earlier. */
     starts_at: optionalInstant,

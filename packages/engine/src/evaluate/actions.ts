@@ -33,27 +33,6 @@ export const isPerson = (kind: Actor["kind"]): boolean =>
 export const reassignAuthority = (actor: Actor): Authority =>
   actor.permissions.includes(permissions.manageAssignments) ? "assignments.manage" : "assignee";
 
-/** `base`, then the Actors an escalation in force added, who are never among those already asked. */
-const withEscalated = (base: string[], a: RequirementAnalysis): string[] => [
-  ...base,
-  ...(a.escalated?.actorIds ?? []),
-];
-
-/** Actor ids eligible now: the assignment policy's, then those an escalation in force added. */
-export const eligibleOf = (a: RequirementAnalysis, state: CaseState): string[] =>
-  withEscalated(state.eligibility[a.id] ?? [], a);
-
-/** Actor ids its own policy asks: a reassignment's, else the policy's eligible set. */
-export function ownAskedOf(a: RequirementAnalysis, state: CaseState): string[] {
-  const eligible = state.eligibility[a.id] ?? [];
-  const named = a.reassignment?.actorIds;
-  return named ? named.filter((id) => eligible.includes(id)) : eligible;
-}
-
-/** Actor ids currently asked: those its own policy asks, then those an escalation in force adds. */
-export const askedOf = (a: RequirementAnalysis, state: CaseState): string[] =>
-  withEscalated(ownAskedOf(a, state), a);
-
 /**
  * Why an Actor may not decide a Requirement, or null when they may: a person for a judgement (a
  * review or approval, docs/tenancy-and-authorization.md, Actors), with the permission, eligible,
@@ -89,7 +68,7 @@ export function decideRefusal(
   )
     return refusals.noDelegation(name, who(onBehalfOf), a.spec.name);
   const decider = onBehalfOf ?? actor.id;
-  if (!eligibleOf(a, state).includes(decider)) {
+  if (!a.eligible.includes(decider)) {
     return refusals.notEligible(who(decider), `decide ${a.spec.name}`);
   }
   const barred = [actor.id, decider].find((id) => a.barred.has(id));
@@ -128,16 +107,15 @@ export function addEvidenceRefusal(
   actor: Actor,
   state: CaseState,
 ): Refusal | null {
-  if (askedOf(a, state).includes(actor.id) || actor.permissions.includes(permissions.route))
-    return null;
+  if (a.asked.includes(actor.id) || actor.permissions.includes(permissions.route)) return null;
   const name = actorName(state.names.actors, actor.id);
   return refusals.notEligible(name, `add evidence toward ${a.spec.name}`);
 }
 
 /**
  * Why an Actor may not reassign a Requirement, or null when they may: workable, not asking everyone
- * named, and they manage assignments or are asked where it allows that. The actions list and the
- * `reassign` refusal both come from here, so they cannot disagree.
+ * named, and they manage assignments or, where it allows that, are asked and could decide it, not
+ * barred by separation of duties. The actions list and the `reassign` refusal both come from here.
  */
 export function reassignRefusal(
   a: RequirementAnalysis,
@@ -149,7 +127,8 @@ export function reassignRefusal(
   }
   if ("all" in a.spec.satisfiedBy) return refusals.reassignAll(a.spec.name);
   if (actor.permissions.includes(permissions.manageAssignments)) return null;
-  if (a.spec.reassignableByAssignee && askedOf(a, state).includes(actor.id)) return null;
+  if (a.spec.reassignableByAssignee && a.asked.includes(actor.id) && !a.barred.has(actor.id))
+    return null;
   return refusals.reassignNotAllowed(actorName(state.names.actors, actor.id), a.spec.name);
 }
 
@@ -204,19 +183,17 @@ export function claimRefusal(
   if (a.status === "blocked") return refusals.blocked(a.spec.name, "taken", waitsFor(analysis, a));
   if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "taken", statusPhrase[a.status]);
   if (!("any" in a.spec.satisfiedBy)) return refusals.claimShared(a.spec.name);
-  // A `members` policy names its people; a pool is named once a reassignment asks someone eligible.
-  const named =
-    a.reassignment?.actorIds || "members" in a.spec.assignment ? ownAskedOf(a, state) : [];
-  if (named.length) return refusals.alreadyAssigned(a.spec.name, named.map(who));
-  if (!(state.eligibility[a.id] ?? []).includes(actor.id))
-    return refusals.notEligible(name, `take ${a.spec.name}`);
+  // A `members` policy names its people; a pool is named once a reassignment asks someone.
+  if ((a.reassignment?.actorIds || "members" in a.spec.assignment) && a.asked.length)
+    return refusals.alreadyAssigned(a.spec.name, a.asked.map(who));
+  if (!a.eligible.includes(actor.id)) return refusals.notEligible(name, `take ${a.spec.name}`);
   const other = a.barred.get(actor.id);
   return other
     ? refusals.reassignBarred(name, a.spec.name, requirementName(analysis, other))
     : null;
 }
 
-/** Why an Actor may not give back a Requirement: only their own claim, naming them alone, is. */
+/** Why an Actor may not give back a Requirement: only their own claim, which names them alone, is. */
 export function releaseRefusal(
   a: RequirementAnalysis,
   actor: Actor,
@@ -224,10 +201,9 @@ export function releaseRefusal(
 ): Refusal | null {
   if (!isWorkable(a.status))
     return refusals.notOpen(a.spec.name, "released", statusPhrase[a.status]);
-  // Named alone: a list of one joins to its id.
-  if (a.reassignment?.actorIds?.join() !== actor.id)
-    return refusals.notOnlyAsked(actorName(state.names.actors, actor.id), a.spec.name);
-  return a.reassignment?.claimed ? null : refusals.notClaimed(a.spec.name);
+  return a.reassignment?.byClaim && a.reassignment.actorIds?.[0] === actor.id
+    ? null
+    : refusals.notClaimed(actorName(state.names.actors, actor.id), a.spec.name);
 }
 
 /** The first Outcome that satisfies, the only one a Check chooses (docs/assisted-submission.md, Deciding). */
@@ -241,34 +217,20 @@ export const checkOutcome = (spec: RequirementAnalysis["spec"]): string | undefi
  */
 function decisionActions(a: RequirementAnalysis, actor: Actor, onBehalfOf?: string): Action[] {
   const byCheck = actor.kind === "check";
-  const authority = decisionAuthority(byCheck, onBehalfOf);
-  const behalf = onBehalfOf ? { onBehalfOf } : {};
+  const base = {
+    requirementId: a.id,
+    authority: decisionAuthority(byCheck, onBehalfOf),
+    ...(onBehalfOf ? { onBehalfOf } : {}),
+  };
   const outcomes = byCheck
     ? [checkOutcome(a.spec)].filter((o) => o !== undefined)
     : a.spec.outcomes.map((o) => o.name);
-  const decide: Action[] = isPending(a.status)
-    ? [
-        {
-          command: "decide",
-          requirementId: a.id,
-          outcomes,
-          authority,
-          ...behalf,
-        },
-      ]
-    : [];
+  const decide: Action[] = isPending(a.status) ? [{ command: "decide", outcomes, ...base }] : [];
   if (byCheck || !isDecidable(a.status)) return decide;
+  const affected = [...a.decisions.affected.keys()];
   return [
     ...decide,
-    ...[...a.decisions.affected.keys()].map(
-      (decisionId): Action => ({
-        command: "reconfirm",
-        requirementId: a.id,
-        decisionId,
-        authority,
-        ...behalf,
-      }),
-    ),
+    ...affected.map((decisionId): Action => ({ command: "reconfirm", decisionId, ...base })),
   ];
 }
 
@@ -325,9 +287,8 @@ export function actionsFor(
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     if (!isActive(a)) continue;
     out.push(...decideActions(a, actor, state, analysis, now));
-    if (has(permissions.waive) && !waiveRefusal(a, analysis)) {
+    if (has(permissions.waive) && !waiveRefusal(a, analysis))
       out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
-    }
     if (
       isWorkable(a.status) &&
       a.spec.requires?.documents?.length &&
@@ -336,19 +297,16 @@ export function actionsFor(
     ) {
       out.push({ command: "add-evidence", requirementId: id });
     }
-    if (reassignRefusal(a, actor, state) === null) {
+    if (reassignRefusal(a, actor, state) === null)
       out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
-    }
     if (overrideRefusal(a, actor, state) === null)
       out.push({ command: "override-veto", requirementId: id, authority: "override" });
     const claim = claimAction(a, actor, state, analysis);
     if (claim) out.push(claim);
-    if (isReopenable(a.status) && has(permissions.route)) {
+    if (isReopenable(a.status) && has(permissions.route))
       out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });
-    }
-    if (has(permissions.route) && !removeRefusal(a, analysis)) {
+    if (has(permissions.route) && !removeRefusal(a, analysis))
       out.push({ command: "remove-requirement", requirementId: id, authority: "route" });
-    }
   }
   for (const r of analysis.normalized.requirements.values()) {
     const present = analysis.requirements.get(r.id)?.present ?? false;

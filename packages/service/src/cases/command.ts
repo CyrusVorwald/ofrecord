@@ -530,7 +530,7 @@ function withEligibility(
   resolved: Awaited<ReturnType<typeof resolveEligibility>>,
   resolvedWins: boolean,
 ): CaseState {
-  const merge = (loaded: Record<string, string[]> = {}, found: Record<string, string[]>) =>
+  const merge = (loaded: Record<string, string[]>, found: Record<string, string[]>) =>
     resolvedWins ? { ...loaded, ...found } : { ...found, ...loaded };
   return {
     ...state,

@@ -12,7 +12,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { ensureRole } from "../organization/writes.ts";
 import { rows } from "../session/index.ts";
+import { templates } from "../templates/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
+import { singleAuditFollowUpTemplate } from "../templates/single-audit-follow-up.ts";
+import { subawardMonitoringTemplate } from "../templates/subaward-monitoring.ts";
 import { quoteTotal, yesNoCheck } from "../testing/checks.ts";
 import {
   createHarness,
@@ -45,6 +48,9 @@ it("the template's definition is the engine fixture with three Checks and asks, 
   });
   expect(findings.filter((f) => f.level !== "ok")).toEqual([]);
 });
+
+/** An installed Attribute, as `get-process` lists it. */
+type Installed = { slug: string; name: string; type: string; is_required: boolean; config: object };
 
 describe.skipIf(!hasDatabase())("process operations", () => {
   let h: Harness;
@@ -79,6 +85,20 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         },
         enabled_process_id: null,
       },
+      ...[singleAuditFollowUpTemplate, subawardMonitoringTemplate].map((t) => ({
+        slug: t.name,
+        name: t.title,
+        description: t.description,
+        installs: {
+          process: t.process.definition.name,
+          object: t.object.name,
+          forms: [t.form.name],
+          policies: t.policies.map((p) => p.name),
+          roles: Object.keys(t.roles),
+          document_types: t.documentTypes.map((d) => d.name),
+        },
+        enabled_process_id: null,
+      })),
     ]);
     // Only whoever may install one reads the list.
     await expect(h.run("list-templates", "requester", {})).rejects.toSatisfy(isNotPermitted);
@@ -117,7 +137,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         form_version_id: string;
         schema: { fields: { slug: string; attribute?: string }[] };
       } | null;
-      object_attributes: { slug: string; is_required: boolean }[];
+      object_attributes: Installed[];
     }>("get-process", "requester", {
       project_id: h.organization.projectId,
       process_id: installed.process.id,
@@ -140,6 +160,67 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     );
     expect(process.current_version?.verification_report.blocking).toBe(false);
     expect(process.current_version?.definition.name).toBe("Purchase request");
+    // Installed as the template seeds it: the Object's Attributes, the Form, and the version.
+    const { object, form } = purchaseRequestTemplate;
+    expect(process.object_attributes.map((a) => [a.slug, a.name, a.type, a.config])).toEqual(
+      object.attributes.map((a) => [a.slug, a.name, a.type, "config" in a ? a.config : {}]),
+    );
+    expect(process.intake_form?.schema).toEqual(form.schema);
+    expect(process.current_version?.definition).toEqual(purchaseRequestTemplate.process.definition);
+  });
+
+  /** Enables the purchase request with a reference to `slug` added, in a Project of its own. */
+  const enableReferring = async (slug: string, made?: string) => {
+    const project = await h.run<{ id: string }>("create-project", "admin", {
+      name: `Refers ${slug}`,
+    });
+    // An Object made first, so the reference finds its own by slug rather than by order.
+    if (made)
+      await h.run("create-object", "admin", {
+        project_id: project.id,
+        name: made,
+        plural_name: `${made}s`,
+        slug: made.toLowerCase(),
+      });
+    const { object } = purchaseRequestTemplate;
+    const reference = {
+      slug: "party",
+      name: "Party",
+      type: "record_reference" as const,
+      objectSlug: slug,
+    };
+    templates.referring = {
+      ...purchaseRequestTemplate,
+      name: "referring",
+      object: { ...object, attributes: [...object.attributes, reference] },
+    };
+    try {
+      const { process } = await h.run<{ process: { id: string } }>("enable-template", "admin", {
+        project_id: project.id,
+        template: "referring",
+      });
+      return h.run<{ object_attributes: Installed[] }>("get-process", "admin", {
+        project_id: project.id,
+        process_id: process.id,
+      });
+    } finally {
+      delete templates.referring;
+    }
+  };
+
+  it("a seed reference to the party object resolves at install", async () => {
+    const { object_attributes } = await enableReferring("party", "Site");
+    expect(object_attributes.find((a) => a.slug === "party")?.config).toEqual({
+      object_id: h.organization.partyObjectId,
+    });
+  });
+
+  it("a seed reference to a slug no object has refuses the install", async () => {
+    await fails(
+      enableReferring("subrecipient"),
+      "unknown-object",
+      "No object has the slug subrecipient.",
+    );
   });
 
   it("checks a definition against real references and refuses to save a bypassable mandatory review", async () => {

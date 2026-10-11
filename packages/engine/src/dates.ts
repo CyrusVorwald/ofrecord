@@ -7,6 +7,9 @@
 
 export const DAY_MS = 86_400_000;
 
+/** Whether two instants, either perhaps absent, are the same. */
+export const sameInstant = (x?: Date, y?: Date): boolean => x?.getTime() === y?.getTime();
+
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** The day a `date` fact holds, at midnight UTC; undefined for anything that is not a real day. */
@@ -23,12 +26,20 @@ export function parseDay(value: unknown): Date | undefined {
 export const isDateLiteral = (value: unknown): value is { date: string } =>
   value !== null && typeof value === "object" && "date" in value;
 
-/** `day` plus `months`, clamped to the month's last day, then plus `days`. */
-export function addCalendar(day: Date, months: number, days: number): Date {
+/** The last day of the month `month` months into `year`, by its number. */
+const lastOf = (year: number, month: number): number =>
+  new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+
+/**
+ * `day` plus `months`, clamped to the month's last day, then plus `days`. With `monthEnd`, a day
+ * that ends its month lands on the last day of the month it reaches, as Oracle's ADD_MONTHS does.
+ */
+export function addCalendar(day: Date, months: number, days: number, monthEnd = false): Date {
   const year = day.getUTCFullYear();
   const month = day.getUTCMonth() + months;
-  const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  return new Date(Date.UTC(year, month, Math.min(day.getUTCDate(), last) + days));
+  const last = lastOf(year, month);
+  const ends = monthEnd && day.getUTCDate() === lastOf(year, day.getUTCMonth());
+  return new Date(Date.UTC(year, month, (ends ? last : Math.min(day.getUTCDate(), last)) + days));
 }
 
 /**

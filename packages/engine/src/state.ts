@@ -74,7 +74,7 @@ export interface Reassignment {
   /** Null returns the Requirement to its assignment policy. */
   actorIds: string[] | null;
   /** Taken or given back by the person asked, recorded under `eligibility` (2). */
-  claimed?: boolean;
+  byClaim?: boolean;
   sequence: number;
   at: Date;
 }
@@ -131,9 +131,9 @@ export interface CaseState {
    */
   plannable: Record<string, string[]>;
   /** Service-resolved Actor ids each Requirement's escalation names; the engine decides by `now` when they join. */
-  escalationEligibility?: Record<string, string[]>;
+  escalationEligibility: Record<string, string[]>;
   /** The Project's delegations, every one, held or not (2). */
-  delegations?: Delegation[];
+  delegations: Delegation[];
   names: Names;
   lastSequence: number;
 }

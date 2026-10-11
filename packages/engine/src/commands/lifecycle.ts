@@ -151,9 +151,9 @@ export const migrateCase: Handler<Input<"migrate-case">> = {
     const held = [...ctx.analysis.requirements.values()].find((a) =>
       conditionHolds(a, (b) => "milestone" in b && !next.has(b.milestone)),
     )?.condition;
-    if (!held || !("milestone" in held.blocks)) return null;
+    if (!held) return null;
     return refusals.conditionBlocksMissing(
-      milestoneName(ctx.analysis, held.blocks.milestone),
+      milestoneName(ctx.analysis, (held.blocks as { milestone: string }).milestone),
       requirementName(ctx.analysis, provideOf(held.id)),
     );
   },

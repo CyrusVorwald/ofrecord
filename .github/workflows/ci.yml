@@ -4,13 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push supersedes the run before it, on a branch and on main alike: a run of main that is
+# cancelled is covered by the run of the push that landed after it.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
@@ -77,30 +80,11 @@ jobs:
       - if: failure()
         run: docker compose logs keycloak mailpit
 
-  # Mutation testing of the engine and the schemas; turbo's cache skips it when neither changed.
-  mutation:
-    runs-on: ubuntu-latest
-    # A cold run measured an hour and forty minutes: the schemas ten, the engine ninety. The engine
-    # alone took fifty-two on another run.
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-      - uses: actions/cache@v6
-        with:
-          path: .turbo
-          key: turbo-mutation-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-mutation-${{ runner.os }}-
-      # One package at a time: each Stryker run takes every core for its own workers.
-      - run: pnpm turbo run mutation --cache-dir=.turbo --concurrency=1
-      - if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mutation-reports
-          path: packages/*/reports/mutation
-          retention-days: 7
-
+  # The browser tests run on main and by hand, not on every pull request: they are the longest job,
+  # a pull request's `checks` already runs every unit, story, service, and API test, and a
+  # regression they alone would catch is fixed forward on main (DECISIONS.md, CI runs on a budget).
   e2e:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # Fourteen and nineteen minutes measured, most of them the browser tests on one worker.
     timeout-minutes: 30

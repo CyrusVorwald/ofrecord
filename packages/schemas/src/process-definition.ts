@@ -242,54 +242,59 @@ const DocumentRequirement = z.strictObject({
 const waits = "An escalation waits a number of hours above 0.";
 
 export const Requirement = z
-  .strictObject({
-    id: z.string().min(1),
-    name: z.string().min(1, "Enter a name."),
-    kind: z.enum(requirementKinds),
-    description: z.string().optional(),
-    appliesWhen: Applicability.optional(),
-    dependsOn: z.array(z.string().min(1)).optional(),
-    satisfiedBy: Satisfaction,
-    assignment: AssignmentPolicy,
-    requires: z
-      .strictObject({
-        documents: z.array(DocumentRequirement).optional(),
-        evidence: z.strictObject({ min: z.int().min(1) }).optional(),
-        forms: z.array(z.string().min(1)).optional(),
-      })
-      .optional(),
-    cites: z.array(z.string().min(1)).optional(),
-    distinctFrom: z.array(z.string().min(1)).optional(),
-    enforcement: z.enum(enforcements).optional(),
-    discretionary: z.boolean().optional(),
-    plannableBy: z.array(z.string().min(1, "Choose a role.")).optional(),
-    outcomes: z.array(Outcome).min(1).optional(),
-    reassignableByAssignee: z.boolean().optional(),
-    deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
-    deadlineFrom: z
-      .strictObject({
-        fact: z.string().min(1, "Choose a date attribute."),
-        months: z
-          .int()
-          .min(0, "Enter 0 or more months.")
-          .max(1200, "Enter 1,200 or fewer months.")
-          .optional(),
-        days: z
-          .int()
-          .min(0, "Enter 0 or more days.")
-          .max(36600, "Enter 36,600 or fewer days.")
-          .optional(),
-      })
-      .optional(),
-    escalation: z
-      .strictObject({
-        afterHours: z.number({ error: waits }).positive(waits),
-        to: AssignmentPolicy,
-      })
-      .optional(),
-    requireSignIn: z.boolean().optional(),
-    checks: z.array(Check).optional(),
-  })
+  .strictObject(
+    {
+      id: z.string().min(1),
+      name: z.string().min(1, "Enter a name."),
+      kind: z.enum(requirementKinds),
+      description: z.string().optional(),
+      appliesWhen: Applicability.optional(),
+      dependsOn: z.array(z.string().min(1)).optional(),
+      satisfiedBy: Satisfaction,
+      assignment: AssignmentPolicy,
+      requires: z
+        .strictObject({
+          documents: z.array(DocumentRequirement).optional(),
+          evidence: z.strictObject({ min: z.int().min(1) }).optional(),
+          forms: z.array(z.string().min(1)).optional(),
+        })
+        .optional(),
+      cites: z.array(z.string().min(1)).optional(),
+      distinctFrom: z.array(z.string().min(1)).optional(),
+      enforcement: z.enum(enforcements).optional(),
+      discretionary: z.boolean().optional(),
+      plannableBy: z.array(z.string().min(1, "Choose a role.")).optional(),
+      outcomes: z.array(Outcome).min(1).optional(),
+      reassignableByAssignee: z.boolean().optional(),
+      deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
+      deadlineFrom: z
+        .strictObject({
+          fact: z.string().min(1, "Choose a date attribute."),
+          months: z
+            .int()
+            .min(0, "Enter 0 or more months.")
+            .max(1200, "Enter 1,200 or fewer months.")
+            .optional(),
+          days: z
+            .int()
+            .min(0, "Enter 0 or more days.")
+            .max(36600, "Enter 36,600 or fewer days.")
+            .optional(),
+          /** A fact on its month's last day counts its months to the last day of the month reached. */
+          monthEnd: z.boolean().optional(),
+        })
+        .optional(),
+      escalation: z
+        .strictObject({
+          afterHours: z.number({ error: waits }).positive(waits),
+          to: AssignmentPolicy,
+        })
+        .optional(),
+      requireSignIn: z.boolean().optional(),
+      checks: z.array(Check).optional(),
+    },
+    { error: (issue) => (issue.code === "invalid_type" ? "Describe the requirement." : undefined) },
+  )
   .meta({ id: "Requirement" });
 export type Requirement = z.infer<typeof Requirement>;
 

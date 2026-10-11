@@ -181,7 +181,7 @@ describe("rule tables", () => {
 
   it("a first-hit table explains the rule it matched", () => {
     expect(legal(withTable(), facts(150000, "new"))?.whyRequired).toBe(
-      "Legal review applies when Vendor risk is high, under Procurement policy. Amount is 150,000 and Vendor is new. Vendor risk is high: rule 1 matched. Purchases of 100,000 or more need legal review.",
+      "Legal review applies when Vendor risk is high, under Procurement policy. Amount is 150,000. Vendor risk is high: rule 1 matched. Purchases of 100,000 or more need legal review.",
     );
     // The table's policies are named with the requirement's.
     expect(legal(withTable({ cites: ["risk-policy"] }), facts(30000, "new"))?.whyRequired).toBe(
@@ -234,7 +234,7 @@ describe("rule tables", () => {
   it("names a fact once when a test and a table both read it", () => {
     const both = withTable({}, { any: [large, { table: "risk", is: ["high"] }] });
     expect(legal(both, facts(150000, "new"))?.whyRequired).toBe(
-      "Legal review applies when Amount is at least 25,000 or Vendor risk is high, under Procurement policy. Amount is 150,000 and Vendor is new. Vendor risk is high: rule 1 matched. Purchases of 100,000 or more need legal review.",
+      "Legal review applies when Amount is at least 25,000 or Vendor risk is high, under Procurement policy. Amount is 150,000. Vendor risk is high: rule 1 matched. Purchases of 100,000 or more need legal review.",
     );
   });
 
@@ -242,6 +242,25 @@ describe("rule tables", () => {
     const collect = withTable({ hit: "collect" }, { table: "risk", is: ["low"] });
     expect(legal(collect, facts(150000, "known"))?.whyRequired).toBe(
       "Legal review applies when Vendor risk is low, under Procurement policy. Amount is 150,000 and Vendor is known. Vendor risk is high and low: rules 1 and 3 matched. Purchases of 100,000 or more need legal review.",
+    );
+  });
+
+  it("names the inputs any matched rule tests, and every input when the table has no result", () => {
+    // Rules 1 and 2 match: rule 1 tests Amount alone, rule 2 Amount and Vendor.
+    const collect = withTable({ hit: "collect" });
+    expect(legal(collect, facts(150000, "new"))?.whyRequired).toMatch(
+      /under Procurement policy\. Amount is 150,000 and Vendor is new\. Vendor risk is high and high: rules 1 and 2 matched\./,
+    );
+    // Two rules that test Amount alone disagree, so the table has no result and names Vendor too.
+    const split = withTable({
+      hit: "any",
+      rules: [
+        { when: [[{ op: ">=", value: 100000 }], "-"], result: "high" },
+        { when: [[{ op: ">=", value: 50000 }], "-"], result: "low" },
+      ],
+    });
+    expect(legal(split, facts(150000, "new"))?.whyRequired).toBe(
+      "Legal review does not apply because Amount is 150,000 and Vendor is new. It applies only when Vendor risk is high. Vendor risk has no result: rules 1 and 2 match with different results.",
     );
   });
 

@@ -6,7 +6,8 @@ import { z } from "zod";
  * Settings the adapters need, from the environment. The profile file selects adapters; these say
  * where they point. The dev profile has defaults that match compose.yaml and dev/keycloak; every
  * other profile must set each variable; only `OFRECORD_ORGANIZATION` (unless single-tree),
- * `CHROMIUM_PATH`, `MODEL_DECISIONS_URL` (unless the endpoint is selected), and the `ANTHROPIC_`
+ * `CHROMIUM_PATH`, `MODEL_DECISIONS_URL` (unless the endpoint is selected),
+ * `OFRECORD_AUDIT_FILINGS_FILE` (unless audit filings are read from a file), and the `ANTHROPIC_`
  * settings (unless the `claude` entry names `federation`) may be left unset.
  * Relative directories resolve from the repository root.
  */
@@ -23,6 +24,7 @@ const devDefaults = {
   OFRECORD_ORGANIZATION: "example",
   OFRECORD_DATA_DIR: ".data",
   OFRECORD_DOCUMENTS_DIR: "dev/documents",
+  OFRECORD_AUDIT_FILINGS_FILE: "dev/audit-filings.json",
   OIDC_ISSUER: "http://localhost:8080/realms/ofrecord",
   OIDC_CLIENT_ID: "ofrecord-web",
   MAILPIT_URL: "http://localhost:8025",
@@ -36,6 +38,8 @@ export const envSchema = z.object({
   OFRECORD_ORGANIZATION: z.string().min(1).optional(),
   OFRECORD_DATA_DIR: dir,
   OFRECORD_DOCUMENTS_DIR: dir,
+  /** The `file` adapter's audit filings; read only when it is selected. */
+  OFRECORD_AUDIT_FILINGS_FILE: dir.optional(),
   OIDC_ISSUER: z.url(),
   OIDC_CLIENT_ID: z.string().min(1),
   MAILPIT_URL: z.url(),

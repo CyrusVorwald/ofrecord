@@ -1,6 +1,6 @@
 Purchase request (Case 12)
 Approval is overdue and was escalated to you.
-It was due on 4 June 2026.
+It was due on 30 September 2026, 6 months after Audit accepted.
 
 Northwind Traders
 Purchase request, Case 12. Started by Riley Requester on 1 June 2026.

@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { chromiumPdfRenderer } from "@ofrecord/adapter-chromium";
 import { CLAUDE, claudeModel } from "@ofrecord/adapter-claude";
 import { endpointModel } from "@ofrecord/adapter-endpoint";
 import { JEV, jevModel } from "@ofrecord/adapter-jev";
 import {
+  fileAuditFilings,
   fixtureModel,
   localDocumentProcessing,
   localFolderSource,
@@ -18,7 +19,13 @@ import type { Clock, HttpSurface, KmsPort, ModelPort, Ports } from "@ofrecord/po
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults } from "@ofrecord/service";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
-import { allowedModelService, type ProfileFile, parseProfileFile, shapes } from "./profile-file.ts";
+import {
+  allowedModelService,
+  allowedRegistryService,
+  type ProfileFile,
+  parseProfileFile,
+  shapes,
+} from "./profile-file.ts";
 
 /**
  * The deployment profile selects adapters (docs/deployment-profiles.md, ADR 0006). This is the only
@@ -172,6 +179,26 @@ const buildModel = (l: Loading, kms: KmsPort) =>
     },
   });
 
+/**
+ * Audit filings (docs/public-records-plan.md): none, a JSON file in the port's shape, or the FAC,
+ * only at the host the profile lists. The `fac` builder is the plan's P4, taking `fac-key` through
+ * the KMS port; until it lands this build checks the host and refuses it.
+ */
+const buildAuditFilings = (l: Loading) =>
+  build<Ports["auditFilings"]>("audit_filings", l.spec.adapters.audit_filings, {
+    none: () => undefined,
+    file: () => {
+      const path = l.settings.OFRECORD_AUDIT_FILINGS_FILE;
+      if (!(path && statSync(path, { throwIfNoEntry: false })?.isFile()))
+        throw new Error("The file adapter needs OFRECORD_AUDIT_FILINGS_FILE to name a file.");
+      return fileAuditFilings({ path });
+    },
+    fac: () => {
+      allowedRegistryService(l.spec, { adapter: "fac", host: "api.fac.gov" });
+      throw new Error("Adapter fac for audit_filings is not included in this build.");
+    },
+  });
+
 /** Extend is the planned hosted choice (docs/documents.md); no build includes it yet. */
 const buildDocumentProcessing = (l: Loading) =>
   build("document_processing", l.spec.adapters.document_processing, {
@@ -243,6 +270,7 @@ export async function loadProfile({
   const documentSources = await buildDocumentSources(l);
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
+  const auditFilings = await buildAuditFilings(l);
   // identity_external, email_in, logs, and model_text select nothing in Phase 1: magic links are
   // built in the service, inbound mail is Phase 2, logs go to stdout, and no AI feature ships yet.
   // Every identity_external the schema allows is built in, so only the other three can refuse.
@@ -260,6 +288,7 @@ export async function loadProfile({
     documentProcessing,
     pdfRenderer,
     model,
+    ...(auditFilings && { auditFilings }),
   };
   const shape = shapes[spec.shape];
   return {

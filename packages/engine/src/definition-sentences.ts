@@ -29,11 +29,13 @@ export const askedWords = (r: Requirement): string =>
 
 /**
  * A requirement's deadline after "due": "within 72 hours", or from a fact "6 months after Audit
- * accepted"; undefined for none.
+ * accepted", with "from month end to month end" under `monthEnd` unless `onDay`, where a sentence
+ * names the day it reaches; undefined for none.
  */
 export function deadlineWords(
   r: Requirement,
   attributes: Record<string, string>,
+  onDay = false,
 ): string | undefined {
   const from = r.deadlineFrom;
   if (!from)
@@ -42,13 +44,17 @@ export function deadlineWords(
     from.months ? count(from.months, "month") : "",
     from.days ? count(from.days, "day") : "",
   ].filter(Boolean);
-  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}`;
+  const ends = from.monthEnd && from.months && !onDay ? ", from month end to month end" : "";
+  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}${ends}`;
 }
 
-/** "escalated to anyone with the Finance lead role 48 hours after it is overdue"; undefined for none. */
+/**
+ * "escalated to anyone with the Finance lead role 36 hours after it is overdue", in days when the
+ * hours are whole days, "30 days after"; undefined for none.
+ */
 export const escalationWords = ({ escalation }: Requirement): string | undefined =>
   escalation &&
-  `escalated to ${policyWords(escalation.to, "or") || "no one"} ${count(escalation.afterHours, "hour")} after it is overdue`;
+  `escalated to ${policyWords(escalation.to, "or") || "no one"} ${escalation.afterHours % 24 ? count(escalation.afterHours, "hour") : count(escalation.afterHours / 24, "day")} after it is overdue`;
 
 /** Who may add a discretionary requirement besides route holders: "anyone with the Buyer or Requester role". */
 export const plannedBy = (roles: string[]): string =>

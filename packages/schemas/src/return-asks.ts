@@ -39,16 +39,19 @@ export type StoredReturnAsk = z.infer<typeof StoredReturnAsk>;
  * it was suggested, and the reviewer's words for one of their own only.
  */
 export const NewReturnAsk = z
-  .object({
-    about: ReturnAskAbout,
-    origin: z.enum(origins),
-    check_run_id: rowId.optional(),
-    text: z
-      .string()
-      .trim()
-      .max(ASK_TEXT_MAX, `An ask is at most ${ASK_TEXT_MAX} characters.`)
-      .optional(),
-  })
+  .object(
+    {
+      about: ReturnAskAbout,
+      origin: z.enum(origins),
+      check_run_id: rowId.optional(),
+      text: z
+        .string()
+        .trim()
+        .max(ASK_TEXT_MAX, `An ask is at most ${ASK_TEXT_MAX} characters.`)
+        .optional(),
+    },
+    { error: "Choose what to ask." },
+  )
   .refine((a) => !("other" in a.about) || a.text, {
     path: ["text"],
     message: "Enter what the requester must fix.",

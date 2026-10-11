@@ -17,7 +17,7 @@ export function delegationStanding(d: Delegation, now: Date): (typeof delegation
 
 /** The Actors whose delegation in force lets `to` decide a Requirement of `kind` for them now. */
 export const delegatorsOf = (state: CaseState, to: string, kind: Requirement["kind"], now: Date) =>
-  (state.delegations ?? []).filter(
+  state.delegations.filter(
     (d) => d.to === to && d.kinds.includes(kind) && delegationStanding(d, now) === "in_force",
   );
 

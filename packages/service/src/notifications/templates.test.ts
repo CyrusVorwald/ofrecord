@@ -40,8 +40,14 @@ const link = {
 };
 const approval: AssignmentNotice["requirement"] = {
   name: "Approval",
-  dueAt: new Date("2026-06-04T17:00:00Z"),
+  due: "It is due on 4 June 2026.",
   overdue: false,
+};
+/** A deadline from a fact, past, as the Case page says it. */
+const overdue = {
+  ...approval,
+  due: "It was due on 30 September 2026, 6 months after Audit accepted.",
+  overdue: true,
 };
 const assignment = (
   kind: AssignmentNotice["kind"],
@@ -144,9 +150,9 @@ const notices: Record<string, NoticeContent> = {
     requirement: { name: "Quote and justification" },
     returned: returnedBy,
   }),
-  overdue: assignment("overdue", { requirement: { ...approval, overdue: true } }),
+  overdue: assignment("overdue", { requirement: { ...overdue } }),
   "assigned-escalated": assignment("assigned", {
-    requirement: { ...approval, overdue: true },
+    requirement: overdue,
     escalated: true,
   }),
   resent: assignment("resent"),
@@ -330,7 +336,7 @@ describe("notice templates", () => {
 
   it("paints an overdue date in the warning colour", () => {
     expect(renderNotice(notices.overdue as NoticeContent).html).toContain(
-      `color:${palette.light.warning};">It was due on 4 June 2026.</p>`,
+      `color:${palette.light.warning};">It was due on 30 September 2026, 6 months after Audit accepted.</p>`,
     );
   });
 

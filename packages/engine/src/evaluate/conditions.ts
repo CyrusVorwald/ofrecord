@@ -1,15 +1,16 @@
-import type { ConditionSpec, Requirement } from "@ofrecord/schemas";
-import type { CaseState, Change, Decision } from "../state.ts";
-import { isActive, isHeld } from "../status.ts";
-import { supersededAt } from "./decisions.ts";
-import type { RequirementAnalysis } from "./requirements.ts";
-
 /**
  * Conditions (2; docs/process-definition.md, Conditions): a `satisfies_with_condition` Decision
  * adds two Requirements of origin `condition` by the ordinary `added` change, the owner's and the
  * verifier's; they block only what their Outcome named, and while open they are withdrawn with the
  * Decision that set them.
  */
+
+import type { ConditionSpec, Requirement } from "@ofrecord/schemas";
+import type { CaseState, Change, Decision } from "../state.ts";
+import { isActive, isHeld } from "../status.ts";
+import { supersededAt } from "./decisions.ts";
+import type { RequirementAnalysis } from "./requirements.ts";
+
 type Blocks = ConditionSpec["blocks"];
 
 /** What a Requirement of a Condition knows of it: the Condition's id, the Decision that set it, and what it blocks. */

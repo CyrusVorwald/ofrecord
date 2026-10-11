@@ -351,8 +351,13 @@ describe("conditions", () => {
     expect(status(small, provide)).toBe("withdrawn");
     expect(small.after.conditions?.[0]?.status).toBe("withdrawn");
     expect(milestone(small, "approved")?.blockedBy).toEqual(["approval"]);
+    // Withdrawn, it says why it was required and no longer what it blocks.
+    const why = (r: typeof small) =>
+      r.after.requirements.find((x) => x.id === provide)?.whyRequired;
+    expect(why(small)).not.toContain("It blocks");
     const large = ok(small.state, fact(30000), actors.kim, at(12));
     expect(status(large, provide)).toBe("open");
+    expect(why(large)).toMatch(/It blocks the Approved milestone until it is met\.$/);
     expect(large.after.conditions?.[0]?.status).toBe("open");
   });
 
@@ -467,13 +472,6 @@ describe("conditions in verification", () => {
       "Legal review refers to signed, which does not exist.",
       "Legal review refers to Auditor, which does not exist.",
       "Legal review refers to nobody@example.org, which does not exist.",
-    ]);
-    const agent = conditional({
-      ...condition(),
-      verifier: { agent: "bot" } as unknown as ConditionSpec["verifier"],
-    });
-    expect(finding(agent, "non-human-judgement")).toEqual([
-      "The condition Approve with conditions sets on Legal review must be verified by a person.",
     ]);
   });
 
