@@ -10,6 +10,8 @@
         "$TURBO_ROOT$/dev/keycloak/ofrecord-realm.json",
         "$TURBO_ROOT$/dev/evaluation/**",
         "$TURBO_ROOT$/dev/model-answers.json",
+        "$TURBO_ROOT$/dev/demo-subrecipients.json",
+        "$TURBO_ROOT$/dev/documents/subrecipient/**",
         "$TURBO_ROOT$/apps/web/src/**"
       ]
     }

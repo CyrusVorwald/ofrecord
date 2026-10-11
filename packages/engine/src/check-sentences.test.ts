@@ -103,6 +103,21 @@ describe("what the reviewer sees of a run", () => {
     ]);
   });
 
+  it("reads after a concern what it found, the sentence the requester reads", () => {
+    const found = run({ result: "concern", compared: compared(), document: "Subaward agreement" });
+    expect(reviewerSentences(found)).toEqual([
+      "The check Vendor on the quote found a concern. Confidence 92%.",
+      "The subaward agreement says 1,200.00 and Total says 1,250.00 USD.",
+    ]);
+    expect(reviewerSentences(found)[1]).toBe(requesterSentence(found));
+    expect(
+      reviewerSentences(run({ result: "concern", advice: "Attach the signed quote" })),
+    ).toEqual([
+      "The check Vendor on the quote found a concern. Confidence 92%.",
+      "Attach the signed quote",
+    ]);
+  });
+
   it("says first that the text steered the check and that it was cut", () => {
     const steered = { result: "concern", steering: true, cut: true } as const;
     expect(reviewerSentences(run({ ...steered, document: "Quote" }))).toEqual([

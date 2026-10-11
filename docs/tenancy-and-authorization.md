@@ -20,7 +20,7 @@ An Organization has at most one ownership parent and any number of monitoring pa
 |---|---|
 | Parties, Policies, Members, Roles, Organization-level Objects and Forms, Report templates | Processes, Cases, Records of Project-level Objects, Views, Reports, Automations, Agents, Shares |
 
-A Project may add its own Policies, Objects, and Forms. Writing to Organization-level things requires an Organization-wide grant.
+A Project may add its own Policies, Objects, and Forms. Writing to Organization-level things requires an Organization-wide grant. A Party's name reaches the titles of the Cases whose Record references it, in every Project ([Data model](data-model.md), Projections): renaming it retitles them as the System, so the person renaming need not read them.
 
 ## Actors
 

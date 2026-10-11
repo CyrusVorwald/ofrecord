@@ -109,13 +109,17 @@ function unavailableSentence(run: StoredRun): string | null {
     : ASKS_REASON;
 }
 
+/** What a concern found, read alike by the requester and the reviewer: a value, else the advice. */
+const findingSentence = (run: StoredRun): string | null =>
+  valueSentence(run) ?? (run.advice || null);
+
 /** What the requester is told of one run, or null for nothing: a clear or not sure run says nothing. */
 export function requesterSentence(run: StoredRun): string | null {
   if (run.ask) return askSentence({ ...run, ask: run.ask }, { done: false });
   if (run.result === "unavailable") return unavailableSentence(run);
   if (run.result !== "concern") return null;
   if (run.steering && run.document !== undefined) return "This file needs a person to look at it.";
-  return valueSentence(run) ?? (run.advice || `The check ${run.name} found a concern.`);
+  return findingSentence(run) ?? `The check ${run.name} found a concern.`;
 }
 
 /** A confidence as a whole percent: "92%". */
@@ -194,6 +198,7 @@ export function reviewerSentences(run: StoredRun): string[] {
         : ["This file contains text that seems written to influence the check."]),
     ...(run.cut ? ["The check read only the first part of this file."] : []),
     resultSentence[run.result](run),
+    ...(run.result === "concern" && !run.steering ? [findingSentence(run) ?? []].flat() : []),
     ...overrideSentence(run),
   ];
 }

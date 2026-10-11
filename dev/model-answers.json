@@ -113,6 +113,47 @@
     {
       "question": "suggest:field:category",
       "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
+    },
+    {
+      "question": "audit-findings-on-listings",
+      "contains": ["Federal award findings", "93.568"],
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
+    },
+    {
+      "question": "audit-findings-on-listings",
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
+    },
+    {
+      "question": "audit-expenditures",
+      "contains": ["Ferncliff Housing Alliance", "Total expenditures of Federal awards"],
+      "answer": { "type": "value", "found": "$2,900,000", "confidence": 0.95 }
+    },
+    {
+      "question": "audit-corrective-action-plan",
+      "contains": ["corrective action plan"],
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
+    },
+    {
+      "question": "audit-corrective-action-plan",
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
+    },
+    {
+      "question": "decision-reference-numbers",
+      "contains": ["The finding on eligibility"],
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
+    },
+    {
+      "question": "decision-reference-numbers",
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
+    },
+    {
+      "question": "decision-each-finding",
+      "contains": ["Decision:", "Expected action:"],
+      "answer": { "type": "yes_no", "yes": 0.95, "confidence": 0.95 }
+    },
+    {
+      "question": "decision-each-finding",
+      "answer": { "type": "yes_no", "yes": 0.05, "confidence": 0.95 }
     }
   ]
 }

@@ -78,6 +78,8 @@ export interface WorkerView {
 
 export interface WorkerOptions extends ServiceDeps {
   kinds: Record<string, JobKind>;
+  /** Kinds it leaves waiting for another worker, as the demo seed holds its notices until the end. */
+  hold?: readonly string[];
   id?: string;
   pollMs?: number;
   concurrency?: number;
@@ -122,7 +124,7 @@ export function createWorker(options: WorkerOptions): Worker {
     [RECORD_JOB_FAILURE_JOB]: recordJobFailure,
     ...options.kinds,
   };
-  const kinds = Object.keys(known);
+  const kinds = Object.keys(known).filter((k) => !options.hold?.includes(k));
   let running = false;
   let inFlight: Promise<unknown> = Promise.resolve();
   let timer: NodeJS.Timeout | undefined;

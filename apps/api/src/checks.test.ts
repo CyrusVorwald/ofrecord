@@ -37,12 +37,12 @@ describe.skipIf(!hasDatabase())("checks in the dev profile", () => {
       ],
       compared: {
         found: "$1,200.00",
-        parsed: "1,200.00",
+        parsed: "1,200.00 USD",
         expected: "1,250.00 USD",
         outcome: false,
       },
       result: "concern",
-      requester_sentence: "The quote says 1,200.00 and Amount says 1,250.00 USD.",
+      requester_sentence: "The quote says 1,200.00 USD and Amount says 1,250.00 USD.",
     });
   });
 

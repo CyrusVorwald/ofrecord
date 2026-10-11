@@ -6,36 +6,74 @@ import { uuidArray } from "../sql.ts";
 
 /**
  * A Record's display name (DECISIONS.md, a Record's display name is its first text value): the
- * value of the first `text` Attribute of its Object, not archived, in creation order, that holds one, on one
- * line, else the Case's own label. The Audit package names the Record by it, and every Case read titles the Case
- * by it.
+ * value of the first `text` or `record_reference` Attribute of its Object, not archived, in
+ * creation order, that holds one, on one line, else the Case's own label. A reference reads as the
+ * display name of the Record it names, one hop. The Audit package names the Record by it, and every
+ * Case read titles the Case by it.
  */
 
-/** One value the Record holds, now or at the instant read, of a `text` Attribute of its Object. */
-interface TextValue {
+/** One value the Record holds, now or at the instant read, of a `text` or `record_reference` Attribute. */
+interface TitleValue {
   attribute_id: string;
   value: unknown;
 }
 
-/** The value that titles the Record, over its Object's text Attributes' values: the first held. */
-const titleValue = (values: readonly TextValue[]): TextValue | undefined =>
+/** The Record a reference value names, or null. */
+const referenced = (value: unknown): string | null => {
+  const id = (value as { record_id?: unknown } | null)?.record_id;
+  return typeof id === "string" ? id : null;
+};
+
+/** The value that titles the Record: the first held, by its Attribute's creation order. */
+const titleValue = (values: readonly TitleValue[]): TitleValue | undefined =>
   values
-    .filter((v) => typeof v.value === "string" && v.value.trim() !== "")
+    .filter((v) => (typeof v.value === "string" && v.value.trim() !== "") || referenced(v.value))
     .sort((a, b) => byCodeUnit(a.attribute_id, b.attribute_id))[0];
 
-/** The Record's text: its title value on one line, or null. */
-function recordText(values: readonly TextValue[]): string | null {
+/** The Record's text: its title value on one line, a reference by `named`, or null. */
+function recordText(
+  values: readonly TitleValue[],
+  named: (recordId: string) => string | null = () => null,
+): string | null {
   const first = titleValue(values)?.value;
-  return typeof first === "string" ? first.replace(/\s+/g, " ").trim() : null;
+  if (typeof first === "string") return first.replace(/\s+/g, " ").trim();
+  const target = referenced(first);
+  return target ? named(target) : null;
 }
 
 /** The rule itself: the Record's text, else the Case's own label. */
-export const recordDisplayName = (values: readonly TextValue[], caseNumber: number): string =>
-  recordText(values) ?? `Case ${caseNumber}`;
+export const recordDisplayName = (
+  values: readonly TitleValue[],
+  caseNumber: number,
+  named?: (recordId: string) => string | null,
+): string => recordText(values, named) ?? `Case ${caseNumber}`;
+
+/** The title values the Records hold, now or at `asOf`, by Record. */
+async function titleValues(tx: Tx, recordIds: readonly string[], asOf: Date | null) {
+  // As of an instant, an Attribute archived since still names the Record.
+  const held = asOf
+    ? sql`v.active_from <= ${asOf} AND (v.active_until IS NULL OR v.active_until > ${asOf}) AND (a.archived_at IS NULL OR a.archived_at > ${asOf})`
+    : sql`v.active_until IS NULL AND a.archived_at IS NULL`;
+  const found =
+    recordIds.length === 0
+      ? []
+      : await rows<TitleValue & { record_id: string }>(
+          tx,
+          sql`SELECT v.record_id, v.attribute_id, v.value
+                FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
+               WHERE v.record_id = ANY(${uuidArray([...new Set(recordIds)])})
+                 AND a.type IN ('text', 'record_reference') AND a.object_id IS NOT NULL AND ${held}
+               ORDER BY v.record_id, v.attribute_id, v.ordinal`,
+        );
+  const byRecord = new Map<string, TitleValue[]>();
+  for (const v of found) byRecord.set(v.record_id, [...(byRecord.get(v.record_id) ?? []), v]);
+  return byRecord;
+}
 
 /**
- * The display names of a page of Cases' Records, read in one query: each Record's text values
- * active now, or at `asOf`, named by the one rule above. Answers the title of each Case given.
+ * The display names of a page of Cases' Records, read in two queries: each Record's title values
+ * active now, or at `asOf`, then those of the Records their references name, at the same instant,
+ * whose own references are not followed. Answers the title of each Case given.
  */
 export async function recordDisplayNames(
   tx: Tx,
@@ -48,27 +86,18 @@ export async function recordDisplayNames(
     attribute: (recordId: string) => string | undefined;
   }
 > {
-  // As of an instant, an Attribute archived since still names the Record.
-  const held = asOf
-    ? sql`v.active_from <= ${asOf} AND (v.active_until IS NULL OR v.active_until > ${asOf}) AND (a.archived_at IS NULL OR a.archived_at > ${asOf})`
-    : sql`v.active_until IS NULL AND a.archived_at IS NULL`;
-  const found =
-    cases.length === 0
-      ? []
-      : await rows<TextValue & { record_id: string }>(
-          tx,
-          sql`SELECT v.record_id, v.attribute_id, v.value
-                FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
-               WHERE v.record_id = ANY(${uuidArray([...new Set(cases.map((c) => c.record_id))])})
-                 AND a.type = 'text' AND a.object_id IS NOT NULL AND ${held}
-               ORDER BY v.record_id, v.attribute_id, v.ordinal`,
-        );
-  const byRecord = new Map<string, TextValue[]>();
-  for (const v of found) byRecord.set(v.record_id, [...(byRecord.get(v.record_id) ?? []), v]);
+  const byRecord = await titleValues(
+    tx,
+    cases.map((c) => c.record_id),
+    asOf,
+  );
+  const targets = [...byRecord.values()].flatMap((v) => referenced(titleValue(v)?.value) ?? []);
+  const byTarget = await titleValues(tx, targets, asOf);
+  const named = (recordId: string) => recordText(byTarget.get(recordId) ?? []);
   const titleOf = (c: { record_id: string; number: number }) =>
-    recordDisplayName(byRecord.get(c.record_id) ?? [], c.number);
+    recordDisplayName(byRecord.get(c.record_id) ?? [], c.number, named);
   return Object.assign(titleOf, {
-    text: (recordId: string) => recordText(byRecord.get(recordId) ?? []),
+    text: (recordId: string) => recordText(byRecord.get(recordId) ?? [], named),
     attribute: (recordId: string) => titleValue(byRecord.get(recordId) ?? [])?.attribute_id,
   });
 }

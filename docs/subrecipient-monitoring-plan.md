@@ -139,14 +139,14 @@ The process asks for Return asks at `advise`, so a returned agreement lists the 
 
 ## The sample package and the demo seed
 
-Kettle Basin Community Action Agency, fictional, passing CSBG (assistance listing 93.569) and LIHEAP (93.568) funds under made-up FAINs (`DEMO26CSBG01`, `DEMO26LIHEAP01`) and UEIs (`DEMO0000CB01` and so on). Grants manager Rowan Reviewer, Finance director Ada Approver, Subrecipient liaison Riley Requester, Program officer Avery Admin: the four realm users, so no realm change. Dates are set relative to the seed's clock, so each state holds whenever the demo runs.
+Kettle Basin Community Action Agency, fictional, passing CSBG (assistance listing 93.569) and LIHEAP (93.568) funds under made-up FAINs (`DEMO26CSBG01`, `DEMO26LIHEAP01`) and UEIs (`DEMO0000BC01` and so on). Grants manager Rowan Reviewer, Finance director Ada Approver, Subrecipient liaison Riley Requester, Program officer Avery Admin: the four realm users, so no realm change. Dates are set relative to the seed's clock, so each state holds whenever the demo runs.
 
 | Subrecipient | Federal expenditures | State the seed leaves | Shows |
 |---|---|---|---|
-| Cobble Creek Food Pantry | $410,000 | low; Quarter 2 reports open; audit exemption confirmed | the floor; the exemption path |
+| Brindle Creek Food Pantry | $410,000 | low; Quarter 2 reports open; audit exemption confirmed | the floor; the exemption path |
 | Marrow Hill Senior Services | $1,600,000 | moderate (a new finance director); desk review open; agreement amount differs from the form | rule 10; a value Check's concern |
-| Ferncliff Housing Alliance | $2,900,000 | high (material weakness, repeat finding 2026-002, $4,180 questioned); site visit open; management decision due in a month; a specific condition imposed and open | the clock, both Conditions, `plannableBy` |
-| Quillon County Youth Works | $1,200,000 | single audit a month overdue and escalated; payments withheld under a Condition the Finance director verifies | escalation, the hold |
+| Ferncliff Housing Alliance | $2,900,000 | high (material weakness, repeat finding 2026-002, $4,180 questioned); site visit open, its report in; management decision due in a month; a specific condition imposed and open | the clock, the specific condition's Condition, `plannableBy` |
+| Quillon County Youth Works | $1,200,000 | single audit a month overdue and escalated; payments withheld under a Condition the liaison has provided for and the Finance director verifies | escalation, the hold |
 
 Documents under `dev/documents/subrecipient/`, plain text so text Renditions need no PDF: four agreements (Marrow Hill's amount differing from its form), two risk memos, Ferncliff's reporting package excerpt with a qualified opinion and finding 2026-002 on 93.568, a management decision letter missing a reference number, a notice of specific conditions, a SAM.gov exclusion extract. Every name is invented; a search before T4 lands confirms none matches a real organization.
 
@@ -170,7 +170,7 @@ Spec: this plan's sections above; Process definition, Deadlines (`monthEnd`), Ve
 
 ### T4. The sample package and the demo seed
 
-Delivers: `dev/documents/subrecipient/`; `dev/demo-subrecipients.json`; `apps/api/src/demo.ts` seeds a Subrecipient monitoring Project with the four subrecipients as the four users, driving the escalation, both Conditions, and the specific condition, idempotent as today; the fixture entries. Tests: the demo seed's run twice yields one set; Playwright for A7, a sustained finding blocking resolution until its corrective action is verified; "the agreement amount check raises a concern on Marrow Hill" against `fixture`; Playwright at 390 px reads Ferncliff's management decision due sentence. Depends on T3. This is the demo milestone and the pause for the owner.
+Delivers: `dev/documents/subrecipient/`, plain text whose `{{name}}` placeholders the seed fills with days counted from its run; `dev/demo-subrecipients.json`; `apps/api/src/demo-subrecipients.ts`, under the one `demo.ts` entry with the shared parts in `demo-common.ts`, seeds a Subrecipient monitoring Project with the four subrecipients as the four users, driving the escalation, the specific condition, and the withheld payments' Condition, each user acting, every Case titled by its subrecipient, idempotent as today; the fixture entries; the new case page's choice of process (Client architecture, Starting a case); the Subrecipient liaison reading every Case (Decision 7). Tests: "the demo seed's run twice yields one set" and "the demo seed leaves the four subrecipients as the plan's table says"; "the agreement amount check raises a concern on Marrow Hill" against `fixture`; Playwright at 390 px and on the desktop: an Audit year started from the choice of process, the Party's page listing its Subaward and Audit year, its Management decision's due sentence, and A7, a sustained finding holding Resolved until its corrective action is verified; the choice's stories and the loader's branch. Depends on T3. This is the demo milestone and the pause for the owner.
 
 ## Decisions
 
@@ -178,11 +178,11 @@ Each is the reversible choice.
 
 1. Two templates, Subaward monitoring and Single audit follow-up, each a Process per subaward or per subrecipient fiscal year, joined by the Party; enabled separately, since `installTemplate` already shares Roles, Policies, and document types, and the strategy's v1 is the audit follow-up alone. A subrecipient with two subawards is assessed twice with copied factors, where many pass-throughs assess once a year per subrecipient; that is the cost of the per-subaward file.
 2. The risk factors are required intake fields saved to the Subaward; the level is a `first` rule table with an override row and a reason beside it; reassessment is a record edit, recorded on the Case.
-3. Quarterly reports are four authored Requirements whose deadlines sit on the reviewer; a recurring Requirement waits for a second template that needs one.
+3. Quarterly reports are four authored Requirements whose deadlines sit on the reviewer; a recurring Requirement waits for a second template that needs one. The four quarterly reviews are asked from award and sort by their deadlines.
 4. The Policies carry the 2024 text, in force from 2024-10-01; a subaward under an older Federal award shows the newer paragraph letters. A dated second version comes if a customer audits pre-2024 awards.
 5. One Condition per management decision, naming its findings, blocking the audit Case's closure; it does not reach the next Case.
 6. The deadline sentence stays separate from the citation.
-7. The subrecipient is a Party Record acted for by a Member with the Subrecipient liaison Role until External Participants.
+7. The subrecipient is a Party Record acted for by a Member with the Subrecipient liaison Role until External Participants. The Role reads every Case of the Project, as the others do, since it owns the Conditions on Cases the grants manager starts and a pool asks only those who can read the Case (T4). Its pool asks every liaison, not the subrecipient's own, and External Participants must not inherit the Role when they come. `ensureRole` never updates a Role an Organization already has, so an Organization that enabled T3's templates keeps the liaison's narrower permissions until an administrator widens them.
 8. All Checks advise; an Organization raises them.
 9. Remedies, specific conditions, and corrective action after monitoring are Conditions, never vetoes; termination satisfies and closeout follows (Answered 1).
 10. The audit rule's edges are the Audit required table and the Entity type field: for-profits owe no single audit (200.501(i)), fiscal years ending before 30 September 2025 keep the $750,000 threshold, and a tribe that opted out of FAC posting sends the package directly and the Grants manager records the acceptance date the tribe reports.
@@ -204,12 +204,12 @@ T0 first (this document). T1 and T2 in parallel. Then T3, then T4, the demo mile
 | A4 | The monitoring level follows the factors, explains its rule and its Policies, and a changed factor is on the timeline | engine fixture; service test on `update-record` |
 | A5 | The single audit is due 9 months after the fiscal year end, flagged, and escalated after 30 days with one notice | service test; notice snapshot |
 | A6 | The management decision has no deadline until Audit accepted is set, then is due 6 months after it | engine fixture |
-| A7 | A sustained finding blocks resolution until the verifier accepts its corrective action | engine fixture; Playwright in T4 |
+| A7 | A sustained finding blocks resolution until the verifier accepts its corrective action | engine fixture; Playwright |
 | A8 | A grants manager imposes a specific condition, which stays open and blocks closeout until verified; others cannot impose it | engine fixture; registry test |
 | A9 | Withheld payments hold closeout until the finance director verifies the corrective action; termination still closes out | engine fixture |
 | A10 | A for-profit owes no single audit; a fiscal year ending before 30 September 2025 uses the older threshold | engine fixture |
 | A11 | A package per subrecipient and one per fiscal year generate deterministically | determinism over a Party's Cases |
-| A12 | An agreement amount that differs from the form raises a concern, compared in code | service test on `fixture` |
+| A12 | An agreement amount that differs from the form raises a concern, compared in code | seed test on `fixture` |
 | A13 | The demo seed leaves the four subrecipients as the table says, and a second run adds nothing | seed test |
 
 ## Must keep

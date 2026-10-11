@@ -105,7 +105,7 @@ export interface FixtureModelOptions {
 
 /**
  * Typed decisions replayed from a committed file, for dev and the browser tests. An answer that
- * breaks the contract throws, naming the question, so a bad file fails loudly.
+ * breaks the contract is a model error naming the question, so a bad file fails loudly.
  */
 export async function fixtureModel(options: FixtureModelOptions): Promise<ModelPort> {
   const { source, latencyMs = 0 } = options;
@@ -137,8 +137,12 @@ export async function fixtureModel(options: FixtureModelOptions): Promise<ModelP
         latencyMs,
       };
       const broken = answerOutputProblems(input, output);
+      // A model error, so the last attempt stores a run that could not run.
       if (broken.length)
-        throw new Error(`The model answers file breaks the contract. ${broken.join(" ")}`);
+        throw new PortError(
+          "provider_error",
+          `The model answers file breaks the contract. ${broken.join(" ")}`,
+        );
       return output;
     },
   };

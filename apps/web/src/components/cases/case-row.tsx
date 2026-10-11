@@ -10,7 +10,8 @@ import { caseStateLabels } from "@/lib/format";
  * One case (product principle 1): its number and title, its process when the list holds several,
  * its active stages, every open requirement with whom it waits on in the server's words and its
  * deadline, and how long since it last changed. A line from 768 px, wrapping when the
- * requirements do not fit; two lines on a phone, the stages on the first. An ended case is quieter than work in progress.
+ * requirements do not fit; two lines on a phone, the stages on the first and the first requirement
+ * on the second. An ended case is quieter than work in progress.
  */
 export function CaseRow({
   row,
@@ -69,16 +70,21 @@ export function CaseRow({
         label="Last changed"
         className="@3xl:order-last @3xl:w-8 @3xl:text-right"
       />
-      {/* On a phone, one line: a requirement that does not fit it whole moves out of view, or ends in an ellipsis when it starts the line. */}
-      <span className="relative flex max-h-5 w-full min-w-0 flex-wrap items-baseline gap-x-3 overflow-hidden text-muted-foreground @3xl:contents">
-        {marks && <span className="flex items-baseline gap-1 @3xl:hidden">{marks}</span>}
+      {/* On a phone, one line: the marks, the process, and the first requirement, whose words give way. */}
+      <span className="relative flex w-full min-w-0 items-baseline gap-x-3 overflow-hidden text-muted-foreground @3xl:contents">
+        {marks && <span className="flex shrink-0 items-baseline gap-1 @3xl:hidden">{marks}</span>}
         {showProcess && (
-          <span className="@3xl:w-32 @3xl:shrink-0 @3xl:truncate">{row.process_name}</span>
+          <span className="max-w-1/3 shrink-0 truncate @3xl:w-40 @3xl:max-w-none">
+            {row.process_name}
+          </span>
         )}
         <span className="@max-3xl:contents @3xl:order-1 @3xl:flex @3xl:min-w-0 @3xl:flex-1 @3xl:flex-wrap @3xl:items-baseline @3xl:gap-x-4 @3xl:gap-y-0.5">
-          {requirements.map((r) => (
+          {requirements.map((r, i) => (
             // On a phone the overdue mark keeps its room, and the words before it give way.
-            <span key={r.id} className="flex min-w-0 items-baseline">
+            <span
+              key={r.id}
+              className={cn("flex min-w-0 items-baseline", i > 0 && "@max-3xl:hidden")}
+            >
               <span className="min-w-0 @max-3xl:truncate">
                 <span className="text-foreground">{r.name}</span>
                 <Separator />

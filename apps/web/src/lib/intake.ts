@@ -15,6 +15,17 @@ import { type Attribute, processes } from "./tables";
 export const startableProcesses = (projectId: string) =>
   processes.listOptions({ project_id: projectId, startable: true, limit: 200 });
 
+/** The process the new case page lays out: the only startable one, else the one `slug` names; none means choose. */
+export const processToStart = <P extends { slug: string }>(startable: P[], slug?: string) =>
+  startable.length === 1 ? startable[0] : startable.find((p) => p.slug === slug);
+
+/** The new case page's address: the process it starts under, by slug, when several can. */
+export const newCaseSearch = ({
+  process,
+}: Record<string, unknown>): { process?: string | undefined } => ({
+  process: typeof process === "string" && process !== "" ? process : undefined,
+});
+
 /**
  * A start's dry run while it carries reasons to submit past a held Check (tier 4): asked for, with
  * the body as it is then, on Start case's intent; `of` gives it for exactly the body asked for.
