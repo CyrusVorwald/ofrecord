@@ -13,6 +13,7 @@ import { BellIcon, BellOffIcon, CheckIcon, ClockIcon, InboxIcon } from "lucide-r
 import { type ReactNode, useRef, useState } from "react";
 import { Comments } from "@/components/case/comments";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
+import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
 import { textLink } from "@/components/tab-link";
 import {
@@ -71,14 +72,14 @@ export function InboxPane({
 }) {
   if (!row)
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-sm text-muted-foreground">
-        <InboxIcon aria-hidden className="size-24 stroke-1 opacity-50" />
-        <p>
-          {unread > 0
+      <EmptyPane
+        icon={InboxIcon}
+        title={
+          unread > 0
             ? `${unread} unread ${unread === 1 ? "notice" : "notices"}`
-            : "No unread notices"}
-        </p>
-      </div>
+            : "No unread notices"
+        }
+      />
     );
   const theCase = row.case;
   if (!theCase) return <NoticePane row={row} controls={controls} />;

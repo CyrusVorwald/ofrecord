@@ -4,7 +4,7 @@ import { Skeleton } from "@ofrecord/ui/components/skeleton";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { hashKey, type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { InboxIcon } from "lucide-react";
+import { ListChecksIcon } from "lucide-react";
 import {
   lazy,
   type ReactNode,
@@ -20,6 +20,7 @@ import { OwnershipLine } from "@/components/case/claim-button";
 import { DecisionContext } from "@/components/case/decision-context";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { REQUIREMENT_HEADING, RequirementDetail } from "@/components/case/requirement-detail";
+import { EmptyPane } from "@/components/empty-pane";
 import { LoadError } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { textLink } from "@/components/tab-link";
@@ -77,10 +78,10 @@ export function WorkPane({
     return notice ? (
       <div className="flex flex-col gap-4 px-6 py-6">{notice}</div>
     ) : (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
-        <InboxIcon aria-hidden className="size-12 stroke-1 opacity-60" />
-        <p>{waiting > 0 ? `${waiting} waiting on you` : "Nothing is waiting on you"}</p>
-      </div>
+      <EmptyPane
+        icon={ListChecksIcon}
+        title={waiting > 0 ? `${waiting} waiting on you` : "Nothing is waiting on you"}
+      />
     );
   }
   return (
