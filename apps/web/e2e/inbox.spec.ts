@@ -2,7 +2,7 @@ import { api } from "./support/api.ts";
 import { expect, marker, onlyInboxOn, test } from "./support/fixtures.ts";
 import { axe, openSidebar, phone, toast } from "./support/page.ts";
 import { driveToApproval, driveToReviews } from "./support/purchase.ts";
-import { noticeRow } from "./support/work.ts";
+import { chooseAndReadTop, longVendor, noticeRow, paneScroller } from "./support/work.ts";
 
 // The Inbox against the running app (docs/client-architecture.md, The Inbox): what happened that
 // involves the approver, one row per case, beside the case it is about.
@@ -141,53 +141,53 @@ test("a row newly chosen opens its pane at its top, not where the last was scrol
   atApproval,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "The pane is beside the list from 1280 px.");
-  // A case the approver already approved: nothing waits on them, so its pane opens at its top.
+  // A case the approver already approved, so its pane has no decision to bring into view, with a
+  // title so long that even the outline the pane shows before it settles is taller than the pane:
+  // were the scroll box kept from the last row, it could keep that row's position.
   const decided = await driveToApproval({
     requester: (await person("requester")).ctx,
     reviewer: (await person("reviewer")).ctx,
     marker: `${atApproval.run}s`,
+    vendor: longVendor(`${atApproval.run}s`),
     baseURL: origin,
   });
   await api(atApproval.approver.ctx).post(`${decided.casePath}/decide`, {
     requirement_id: "approval",
     outcome: "Approve",
   });
-  // The approver's own comments, no notice to them, make its pane taller than the window.
+  // The approver's own comments, no notice to them, make the other case's pane scroll too.
   for (let i = 1; i <= 12; i++)
     await api(atApproval.approver.ctx).post("/api/v1/comments", {
-      case_id: decided.caseId,
+      case_id: atApproval.caseId,
       body: `Checked line ${i} of the quote against the contract.`,
     });
   await onlyInboxOn(page, { titled: atApproval.run });
   await page.goto("/inbox");
   const pane = (n: number) => page.getByRole("region", { name: `Case ${n}` });
-  // The pane's scrolling box, the nearest ancestor of the case that scrolls.
-  const scroller = (n: number) =>
-    pane(n).evaluateHandle((el) => {
-      let at: Element | null = el;
-      while (at && getComputedStyle(at).overflowY !== "auto") at = at.parentElement;
-      return at as HTMLElement;
-    });
-  const top = async (n: number) => (await scroller(n)).evaluate((el) => el.scrollTop);
-  // Each read once, so the second choice of the decided case opens from what is already read.
+  const top = async (n: number) => (await paneScroller(page, n)).evaluate((el) => el.scrollTop);
+  // The decided case is read first, so choosing it again shows it from the cache at once: the
+  // pane never empties while it loads.
   await noticeRow(page, decided.caseNumber).click();
-  await expect(pane(decided.caseNumber).getByText("Checked line 12 of the quote")).toBeAttached();
+  await expect(pane(decided.caseNumber).getByRole("heading", { name: "Comments" })).toBeVisible();
   await noticeRow(page, atApproval.caseNumber).click();
   await expect(
     pane(atApproval.caseNumber).getByRole("button", { name: "Approve", exact: true }),
   ).toBeVisible();
-  // Once the pane has brought its decision into view, the reader scrolls it to the bottom.
-  await page.waitForTimeout(400);
-  await (await scroller(atApproval.caseNumber)).evaluate((el) => {
-    el.scrollTop = el.scrollHeight;
+  await expect(
+    pane(atApproval.caseNumber).getByText("Checked line 12 of the quote"),
+  ).toBeAttached();
+  // Once the pane has brought its decision into view, the reader scrolls it.
+  await page.waitForTimeout(2_100);
+  await (await paneScroller(page, atApproval.caseNumber)).evaluate((el) => {
+    el.scrollTop = 200;
   });
-  expect(await top(atApproval.caseNumber)).toBeGreaterThan(0);
-  await noticeRow(page, decided.caseNumber).click();
-  await expect(pane(decided.caseNumber)).toBeVisible();
-  await expect(pane(decided.caseNumber).getByText("Checked line 12 of the quote")).toBeAttached();
-  await page.waitForTimeout(400);
-  const box = await scroller(decided.caseNumber);
-  expect(await box.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  expect(await top(atApproval.caseNumber)).toBe(200);
+  // The first frame of the decided case is at its top, and it stays there once it settles.
+  // Its outline alone could scroll past 200, so a kept scroll box would show it at 200.
+  const shown = await chooseAndReadTop(noticeRow(page, decided.caseNumber), decided.caseNumber);
+  expect(shown.room).toBeGreaterThan(200);
+  expect(shown.top).toBe(0);
+  await expect(pane(decided.caseNumber).getByRole("heading", { name: "Comments" })).toBeVisible();
   expect(await top(decided.caseNumber)).toBe(0);
 });
 

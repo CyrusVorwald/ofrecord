@@ -3,7 +3,7 @@ import { expect, onlyWorkOn, test } from "./support/fixtures.ts";
 import { openSidebar, phone } from "./support/page.ts";
 import { cleanUp } from "./support/projects.ts";
 import { driveToApproval } from "./support/purchase.ts";
-import { inboxRow } from "./support/work.ts";
+import { chooseAndReadTop, inboxRow, longVendor, paneScroller } from "./support/work.ts";
 
 // My work against the running app: what waits on the approver, and that deciding takes it off.
 
@@ -293,4 +293,53 @@ test("Filter reaches a row past the pages read, as the server filters", async ({
   } finally {
     await cleanUp(admin.ctx, atApproval.casePath);
   }
+});
+
+test("a row newly chosen opens its pane at its top, then lands on its decision", async ({
+  page,
+  person,
+  origin,
+  atApproval,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name !== "desktop",
+    "The list and its pane are side by side from 1280 px.",
+  );
+  // Two cases at Approval whose titles alone are taller than the pane, so even the outline a pane
+  // shows before it settles scrolls: a scroll box kept from the last row could keep its position.
+  const drive = (suffix: string) =>
+    driveToApproval({
+      requester: requester.ctx,
+      reviewer: reviewer.ctx,
+      marker: `${atApproval.run}${suffix}`,
+      vendor: longVendor(`${atApproval.run}${suffix}`),
+      baseURL: origin,
+    });
+  const [requester, reviewer] = [await person("requester"), await person("reviewer")];
+  const first = await drive("a");
+  const second = await drive("b");
+  await onlyWorkOn(page, [first.caseId, second.caseId]);
+  await page.goto("/work");
+  const pane = (n: number) => page.getByRole("region", { name: `Case ${n}` });
+  const approve = (n: number) => pane(n).getByRole("button", { name: "Approve", exact: true });
+  // The second case is read first; the list reads ahead around the row chosen besides, so
+  // choosing it again draws it from the cache: the pane never empties while it loads.
+  await inboxRow(page, second.caseNumber).click();
+  await expect(approve(second.caseNumber)).toBeVisible();
+  await inboxRow(page, first.caseNumber).click();
+  await expect(approve(first.caseNumber)).toBeVisible();
+  // Once the pane has stopped bringing its decision into view, the reader scrolls it.
+  await page.waitForTimeout(2_100);
+  await (await paneScroller(page, first.caseNumber)).evaluate((el) => {
+    el.scrollTop = 200;
+  });
+  expect(await (await paneScroller(page, first.caseNumber)).evaluate((el) => el.scrollTop)).toBe(
+    200,
+  );
+  // The first frame of the second case is at its top, though its outline alone scrolls past 200.
+  const shown = await chooseAndReadTop(inboxRow(page, second.caseNumber), second.caseNumber);
+  expect(shown.room).toBeGreaterThan(200);
+  expect(shown.top).toBe(0);
+  // Then it lands on its decision, as it does for any row chosen.
+  await expect(approve(second.caseNumber)).toBeInViewport();
 });

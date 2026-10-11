@@ -27,6 +27,8 @@ export async function startPurchase(options: {
   marker: string;
   /** The project to start it in, the seed's Purchasing unless named. */
   projectSlug?: string;
+  /** The vendor, the case's title: Northwind and the marker unless named. */
+  vendor?: string;
 }): Promise<DrivenCase> {
   const { marker, projectSlug = "purchasing" } = options;
   const requester = api(options.requester);
@@ -43,7 +45,7 @@ export async function startPurchase(options: {
     process_id: (process as { id: string }).id,
     intake_values: {
       amount: { amount: "30000.00", currency: "USD" },
-      vendor: `Northwind ${marker}`,
+      vendor: options.vendor ?? `Northwind ${marker}`,
       reason: `E2E ${marker}`,
     },
   });
@@ -164,6 +166,7 @@ export async function driveToReviews(options: {
   requester: APIRequestContext;
   marker: string;
   baseURL: string;
+  vendor?: string;
 }): Promise<DrivenCase> {
   const started = await startPurchase(options);
   await submitDocuments({ ...options, ...started });
@@ -180,6 +183,7 @@ export async function driveToApproval(options: {
   reviewer: APIRequestContext;
   marker: string;
   baseURL: string;
+  vendor?: string;
 }): Promise<DrivenCase> {
   const driven = await driveToReviews(options);
   const reviewer = api(options.reviewer);

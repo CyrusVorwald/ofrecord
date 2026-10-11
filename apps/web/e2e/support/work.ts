@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** A row's link on My work by its case's number, in the group the case is in. */
 const byCase = (caseNumber: number) => new RegExp(`Case ${caseNumber}(?!\\d)`);
@@ -16,3 +16,41 @@ export const noticeRow = (page: Page, caseNumber: number) =>
     .getByRole("region", { name: "Notices" })
     .getByRole("link")
     .filter({ hasText: byCase(caseNumber) });
+
+/** A vendor name long enough that a case's title alone fills more than the pane's height. */
+export const longVendor = (marker: string) =>
+  `Northwind ${marker} ${"Regional Facilities and Grounds Maintenance Cooperative ".repeat(30).trim()}`;
+
+/** The scrolling box of the pane that shows case `n`: the nearest ancestor of it that scrolls. */
+export const paneScroller = (page: Page, n: number) =>
+  page.getByRole("region", { name: `Case ${n}` }).evaluateHandle((el) => {
+    let at: Element | null = el;
+    while (at && getComputedStyle(at).overflowY !== "auto") at = at.parentElement;
+    return at as HTMLElement;
+  });
+
+/**
+ * Chooses the row `link` for case `n` and reads its pane in the same task the pane first shows
+ * the case, before it settles and draws the rest: its scroll position, what the reader first sees,
+ * and how far it could scroll then.
+ */
+export const chooseAndReadTop = (link: Locator, n: number) =>
+  link.evaluate(
+    (row, label) =>
+      new Promise<{ top: number; room: number }>((resolve) => {
+        const found = () => {
+          let at: Element | null = document.querySelector(`section[aria-label="${label}"]`);
+          if (!at) return false;
+          while (at && getComputedStyle(at).overflowY !== "auto") at = at.parentElement;
+          const box = at as HTMLElement;
+          resolve({ top: box.scrollTop, room: box.scrollHeight - box.clientHeight });
+          return true;
+        };
+        const watch = new MutationObserver(() => {
+          if (found()) watch.disconnect();
+        });
+        watch.observe(document.body, { childList: true, subtree: true });
+        (row as HTMLElement).click();
+      }),
+    `Case ${n}`,
+  );
