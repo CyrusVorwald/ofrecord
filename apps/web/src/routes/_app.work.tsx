@@ -8,9 +8,16 @@ import { WorkTools } from "@/components/work/work-tools";
 import { WorkView } from "@/components/work/work-view";
 import { useSame } from "@/hooks/use-same";
 import { caseOptions } from "@/lib/case";
+import { useHiddenByFilters } from "@/lib/hidden";
 import { useStoredRows } from "@/lib/replica";
 import { projectList, workList } from "@/lib/tables";
-import { validateWorkSearch, type WorkPatch, type WorkSearch, workParams } from "@/lib/work";
+import {
+  filtered,
+  validateWorkSearch,
+  type WorkPatch,
+  type WorkSearch,
+  workParams,
+} from "@/lib/work";
 
 /**
  * What waits on the reader in every Project they can see: the first page after sign-in, Linear's
@@ -62,6 +69,12 @@ function WorkPage() {
   );
   const first = work.data.pages[0];
   const total = (first?.total ?? rows.length + hidden) - hidden;
+  // What waits on the reader that the filters leave out (Linear's "hidden by filters").
+  const hiddenByFilters = useHiddenByFilters(
+    "list-assignments",
+    filtered(search) ? workParams({ ...(search.order ? { order: search.order } : {}) }) : undefined,
+    total,
+  );
   const go = useCallback(
     (patch: WorkPatch) =>
       void navigate({ to: ".", search: (prev: WorkSearch) => set({ ...prev, ...patch }) }),
@@ -79,7 +92,7 @@ function WorkPage() {
         />
       }
     >
-      <WorkView rows={rows} total={total} more={work} />
+      <WorkView rows={rows} total={total} more={work} hiddenByFilters={hiddenByFilters} />
     </Page>
   );
 }

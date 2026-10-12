@@ -10665,7 +10665,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 4 slice F: the conditions of a decision on each requirement (checklist)",
+      "reason": "wave 4 slice F: list-inbox counts its first page (total), for what filters hide",
       "date": "2026-10-12"
     }
   },
@@ -17752,7 +17752,7 @@
     },
     "/api/v1/inbox": {
       "get": {
-        "description": "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise. Each row names its case and the case's state, the notice it shows and the others, whether something is unread, and until when it is snoozed. Groups marked Done are left out until a newer notice arrives, snoozed ones unless asked for. Filters: unread only, kinds, who caused a notice, and process.",
+        "description": "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise. Each row names its case and the case's state, the notice it shows and the others, whether something is unread, and until when it is snoozed. Groups marked Done are left out until a newer notice arrives, snoozed ones unless asked for. Filters: unread only, kinds, who caused a notice, and process. The first page says how many rows match.",
         "operationId": "list-inbox",
         "parameters": [
           {
@@ -17890,11 +17890,18 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "total": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "items",
-                        "next_cursor"
+                        "next_cursor",
+                        "total"
                       ],
                       "type": "object"
                     },
