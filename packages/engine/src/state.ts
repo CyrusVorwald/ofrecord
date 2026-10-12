@@ -140,6 +140,11 @@ export interface CaseState {
   delegations: Delegation[];
   names: Names;
   lastSequence: number;
+  /**
+   * The Actor who submitted the case (started it), whom `distinctFromSubmitter` bars; absent when
+   * the service does not say, as for a preview of a case not yet started.
+   */
+  submitterId?: string;
 }
 
 export interface Actor {

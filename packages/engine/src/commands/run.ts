@@ -456,6 +456,8 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     delegations: [],
     names: input.names,
     lastSequence: 1,
+    // The Actor starting the case submits it (docs/process-definition.md, `distinctFromSubmitter`).
+    submitterId: actor.id,
   };
   const analysis = analyze(empty, now);
   const opening = openRequirements(empty, analysis, now);

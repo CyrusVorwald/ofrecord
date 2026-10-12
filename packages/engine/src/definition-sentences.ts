@@ -134,6 +134,18 @@ type SentenceNames = ReturnType<typeof sentenceNames>;
 const parts = (names: SentenceNames, ids: string[], conjunction?: string) =>
   joinNames([...new Set(ids)].map(names.part), conjunction);
 
+/**
+ * Who may not decide it: "by someone other than whoever submitted the case or decided Quote and
+ * justification"; false when no rule says.
+ */
+function separationWords(r: Requirement, names: SentenceNames): string | false {
+  const did = [
+    ...(r.distinctFromSubmitter ? ["submitted the case"] : []),
+    ...(r.distinctFrom?.length ? [`decided ${parts(names, r.distinctFrom, "or")}`] : []),
+  ];
+  return did.length > 0 && `by someone other than whoever ${did.join(" or ")}`;
+}
+
 /** What a requirement is, after its name: "an approval by anyone with the Approver role, after Budget review". */
 export function requirementClauses(r: Requirement, names: SentenceNames): string {
   const who = askedWords(r, names.attributes);
@@ -156,8 +168,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     r.appliesWhen && `when ${describeApplicability(r.appliesWhen, names)}`,
     asked.length > 0 && `asking for ${joinNames(asked)}`,
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
-    r.distinctFrom?.length &&
-      `by someone other than whoever decided ${parts(names, r.distinctFrom, "or")}`,
+    separationWords(r, names),
     deadlineWords(r, names.attributes) && `due ${deadlineWords(r, names.attributes)}`,
     escalationWords(r, names.attributes),
     r.enforcement !== "standard" && r.enforcement,

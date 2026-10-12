@@ -7528,6 +7528,7 @@
               "requirement-removed",
               "requirement-unnamed",
               "separation-of-duties",
+              "separation-owner-only",
               "source-changed",
               "source-missing",
               "type-not-needed",
@@ -7781,6 +7782,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "distinctFromSubmitter": {
+            "type": "boolean"
           },
           "enforcement": {
             "enum": [
@@ -10300,8 +10304,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "The first API version, written before the public API ships (ADR 0019, section 10)",
-      "date": "2026-10-11"
+      "reason": "wave 4 slice C: distinctFromSubmitter on a requirement, and the separation-owner-only refusal",
+      "date": "2026-10-12"
     }
   },
   "openapi": "3.1.0",
@@ -24428,6 +24432,9 @@
                         },
                         "type": "array"
                       },
+                      "distinctFromSubmitter": {
+                        "type": "boolean"
+                      },
                       "enforcement": {
                         "enum": [
                           "mandatory",
@@ -30887,6 +30894,9 @@
                               },
                               "type": "array"
                             },
+                            "distinctFromSubmitter": {
+                              "type": "boolean"
+                            },
                             "enforcement": {
                               "enum": [
                                 "mandatory",
@@ -32968,7 +32978,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Verifies and saves a new process version and makes it current; refused while blocking findings remain.",
+        "description": "Verifies and saves a new process version and makes it current; refused while blocking findings remain, and, unless the caller is an organization owner, when it lets the person who submitted a case decide a review or approval.",
         "operationId": "save-process-version",
         "parameters": [
           {
@@ -33240,6 +33250,9 @@
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            "distinctFromSubmitter": {
+                              "type": "boolean"
                             },
                             "enforcement": {
                               "enum": [
@@ -33723,7 +33736,8 @@
         "x-ofrecord-refusals": [
           "blocking-findings",
           "process-changed",
-          "project-archived"
+          "project-archived",
+          "separation-owner-only"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2

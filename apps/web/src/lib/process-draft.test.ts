@@ -6,6 +6,7 @@ import {
   applicabilityOf,
   conditionsOf,
   decisionsOf,
+  kindPatch,
   mintId,
   movePart,
   moveRequirement,
@@ -129,7 +130,16 @@ describe("the process draft", () => {
       kind: "review",
       satisfiedBy: { any: true },
       assignment: { role: "" },
+      distinctFromSubmitter: true,
     });
+    // A judgement keeps the person who submitted the case from deciding it; the others drop the rule.
+    const asSubmission = updateRequirement(added, "requirement", kindPatch("submission"));
+    expect(asSubmission.requirements.at(-1)?.distinctFromSubmitter).toBeUndefined();
+    const asApproval = updateRequirement(asSubmission, "requirement", kindPatch("approval"));
+    expect(asApproval.requirements.at(-1)?.distinctFromSubmitter).toBe(true);
+    // Turned off, the field is gone, as an emptied field is.
+    const off = updateRequirement(asApproval, "requirement", { distinctFromSubmitter: false });
+    expect(off.requirements.at(-1)).not.toHaveProperty("distinctFromSubmitter");
   });
 
   it("removes a requirement from every place that names it, deleting what that empties", () => {

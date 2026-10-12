@@ -251,7 +251,7 @@ function deadlineOf(
 function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalysis): Unblocked {
   const r = base.spec;
   const applicable = applies(r, state.facts);
-  const barred = decidersOf(state, r.distinctFrom ?? []);
+  const barred = decidersOf(state, r.distinctFrom ?? [], r.distinctFromSubmitter);
   // Under `all`, every designated member is the policy's, eligible and not barred: an escalation
   // changes nothing else.
   const designated = (state.eligibility[r.id] ?? []).filter((id) => !barred.has(id));

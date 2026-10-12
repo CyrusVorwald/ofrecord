@@ -23,6 +23,7 @@ const purchaseRequest: ProcessDefinition = {
       dependsOn: ["documents"],
       satisfiedBy: { any: true },
       assignment: { role: "Finance" },
+      distinctFromSubmitter: true,
       cites: ["procurement-policy"],
       deadlineHours: 72,
     },
@@ -35,6 +36,7 @@ const purchaseRequest: ProcessDefinition = {
       dependsOn: ["documents"],
       satisfiedBy: { any: true },
       assignment: { role: "Legal" },
+      distinctFromSubmitter: true,
       cites: ["procurement-policy"],
     },
     {
@@ -45,6 +47,7 @@ const purchaseRequest: ProcessDefinition = {
       satisfiedBy: { any: true },
       assignment: { role: "Approver" },
       distinctFrom: ["documents"],
+      distinctFromSubmitter: true,
       cites: ["delegation-of-authority"],
       outcomes: [
         { name: "Approve", effect: "satisfies" },

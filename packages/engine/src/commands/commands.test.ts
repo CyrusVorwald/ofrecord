@@ -192,6 +192,33 @@ describe("decide", () => {
     ok(reviewed(), decideOn("approval", "Approve"), actors.kim);
   });
 
+  it("keeps the person who submitted the case from a requirement distinct from the submitter", () => {
+    const s = caseWith({ ...reviewed(), submitterId: "kim" });
+    expect(refused(s, decideOn("approval", "Approve"), actors.kim).message).toBe(
+      "Kim Chen cannot decide Approval because they submitted the case.",
+    );
+    expect(
+      refused(s, { command: "reassign", requirementId: "approval", actorIds: ["kim"] }, actors.kim),
+    ).toEqual({
+      code: "reassign-barred",
+      message: "Kim Chen cannot be asked on Approval because they submitted the case.",
+    });
+    const approval = evaluate(s, now, actors.kim, "kim").requirements.find(
+      (r) => r.id === "approval",
+    );
+    expect(approval?.barred).toEqual([
+      {
+        actorId: "ana",
+        reason: "Ana Ruiz cannot decide Approval because they decided Quote and justification.",
+      },
+      { actorId: "kim", reason: "You cannot decide Approval because you submitted the case." },
+    ]);
+    expect(approval?.eligible).toEqual([]);
+    // Without the rule, the person who submitted the case decides as anyone eligible does.
+    const off = withRequirement("approval", { distinctFromSubmitter: undefined });
+    ok(caseWith({ ...s, definition: off }), decideOn("approval", "Approve"), actors.kim);
+  });
+
   it("records a second satisfying Decision without changing the count and closes the open Assignment", () => {
     const two = withRequirement("budget", {
       assignment: { members: ["sam@example.org", "lee@example.org"] },

@@ -113,6 +113,10 @@ export function definitionChanges(
         "now needs a different decider from",
         "no longer needs a different decider from",
       ]);
+      if (!!p.distinctFromSubmitter !== !!q.distinctFromSubmitter)
+        out.push(
+          `${r} may ${q.distinctFromSubmitter ? "no longer" : "now"} be decided by the person who submitted the case.`,
+        );
       const [dueWas, due] = [deadlineWords(p, attributes), deadlineWords(q, attributes)];
       // Hours against hours say the old number alone: "now due within 48 hours, not 72".
       const hours = !p.deadlineFrom && !q.deadlineFrom;
@@ -188,4 +192,23 @@ export function definitionChanges(
     if (!same(rest(before), rest(after))) out.push("Other settings of the process changed.");
   }
   return out;
+}
+
+/**
+ * The reviews and approvals `after` lets the person who submitted the case decide, where `before`
+ * did not: each without `distinctFromSubmitter` that was new, not a review or approval, or had it.
+ * Turning the rule off is an Organization owner's act (docs/process-definition.md, Separation of
+ * duties).
+ */
+export function separationTurnedOff(
+  before: ProcessDefinition | null,
+  after: ProcessDefinition,
+): Requirement[] {
+  const judgement = (r: Requirement | undefined) => r?.kind === "review" || r?.kind === "approval";
+  const prior = new Map(before?.requirements.map((r) => [r.id, r]));
+  return after.requirements.filter((r) => {
+    if (!judgement(r) || r.distinctFromSubmitter) return false;
+    const p = prior.get(r.id);
+    return !judgement(p) || p?.distinctFromSubmitter === true;
+  });
 }

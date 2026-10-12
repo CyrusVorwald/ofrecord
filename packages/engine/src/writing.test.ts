@@ -211,6 +211,7 @@ describe("how the engine writes", () => {
       findings.duplicateDocumentRole(r.name, name.other, "r"),
       findings.sodSelfReference(r.name, "r"),
       findings.sodUnordered({ requirement: r, other: o }),
+      findings.sodSubmitter(r.name, "r"),
       findings.sodUnverified(),
       findings.unreachableMilestone({ milestone: m, requirement: r }),
       findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }),
@@ -299,6 +300,7 @@ describe("how the engine writes", () => {
       ["duplicate-document-role", "blocking", ["r"], [], []],
       ["sod-self-reference", "blocking", ["r"], [], []],
       ["sod-unordered", "warning", ["r", "o"], [], []],
+      ["sod-submitter", "warning", ["r"], [], []],
       ["sod-unverified", "ok", [], [], []],
       ["unreachable-milestone", "warning", ["r"], ["m"], []],
       ["milestone-requires-discretionary", "warning", ["r"], ["m"], []],
@@ -405,11 +407,11 @@ describe("how the engine writes", () => {
         documents:
           "Quote and justification: a submission by anyone with the Requester role, asking for the quote and the justification.",
         budget:
-          "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
+          "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
         legal:
-          "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
+          "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, mandatory.",
         approval:
-          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification.",
       },
       stages: {
         review: "Review begins when the case starts and completes at the Reviewed milestone.",
@@ -623,9 +625,9 @@ describe("how the engine writes", () => {
     const first = definitionChanges(null, purchaseRequest, references);
     expect(first).toEqual([
       "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
-      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
-      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
+      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, mandatory.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification.",
       "Review stage added.",
       "Decision stage added.",
       "Reviewed milestone added.",
@@ -695,6 +697,7 @@ describe("how the engine writes", () => {
       refusals.notEligible(name.actor, `add evidence toward ${r}`),
       refusals.noDecidingCheck(name.actor, r),
       refusals.separationOfDuties(name.actor, name.other, r),
+      refusals.submitterBarred(name.actor, r),
       refusals.noDelegation(name.actor, name.other, r),
       refusals.alreadyDecided(name.actor, r),
       refusals.unknownRequirement(),
@@ -734,6 +737,7 @@ describe("how the engine writes", () => {
       refusals.invalidRequirement([`${r} waits for itself.`]),
       refusals.reassignNotEligible(name.actor, r),
       refusals.reassignBarred(name.actor, r, name.other),
+      refusals.reassignSubmitter(name.actor, r),
       refusals.reassignNoOne(r),
       refusals.reassignAll(r),
       refusals.reassignNotAllowed(name.actor, r),
@@ -759,8 +763,9 @@ describe("how the engine writes", () => {
       refusals.checkStale(),
       refusals.intakeCheckRequired(),
     ];
-    // not-eligible has a second sentence, for the Check Actor where no check may decide.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 1);
+    // not-eligible has a second sentence, for the Check Actor where no check may decide, and
+    // separation-of-duties and reassign-barred one each for the person who submitted the case.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 3);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -781,6 +786,7 @@ describe("how the engine writes", () => {
         "separation-of-duties",
         `${name.actor} cannot decide ${r} because they decided ${name.other}.`,
       ],
+      ["separation-of-duties", `${name.actor} cannot decide ${r} because they submitted the case.`],
       ["no-delegation", `${name.actor} holds no delegation from ${name.other} for ${r}.`],
       ["already-decided", `${name.actor} has already decided ${r}.`],
       ["unknown-requirement", "That requirement is not on this case."],
@@ -850,6 +856,7 @@ describe("how the engine writes", () => {
         "reassign-barred",
         `${name.actor} cannot be asked on ${r} because they decided ${name.other}.`,
       ],
+      ["reassign-barred", `${name.actor} cannot be asked on ${r} because they submitted the case.`],
       ["reassign-no-one", `Name at least one person to reassign ${r} to.`],
       ["reassign-all", `${r} cannot be reassigned because everyone named must decide it.`],
       [
@@ -1854,7 +1861,7 @@ describe("how the engine writes", () => {
       historySentence(entry, historyNames),
     ];
     expect(rendered).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} form response, under Procurement policy, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} form response, under Procurement policy, by someone other than whoever submitted the case, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
       `Legal review now asks for the ${name.form} form response.`,
       "Legal review is now added only when needed.",
       `Legal review may now be added by anyone with the ${name.role} or Requester role.`,
@@ -1959,7 +1966,7 @@ describe("how the engine writes", () => {
       ...noticeLead("assigned", { requirement: name.requirement, caseNumber: 4, escalated: true }),
     ];
     expect(sentences).toEqual([
-      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due 6 months and 1 day after ${name.attribute}, escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
+      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due 6 months and 1 day after ${name.attribute}, escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
       `Budget review is now due 6 months and 1 day after ${name.attribute}, not within 72 hours.`,
       `Budget review is now escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
       `Budget review is now due within 72 hours, not 6 months and 1 day after ${name.attribute}.`,
@@ -2084,10 +2091,10 @@ describe("how the engine writes", () => {
     ].map((f) => (typeof f === "string" ? f : f.message));
     const sentences = [...definitions, ...changes, ...explanations, ...found];
     expect(sentences).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 or Vendor is new or ${name.attribute} is not on or after 1 May 2026 or Amount is not from 0 (left out) to 100 (left out), under Procurement policy, mandatory.`,
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, mandatory.`,
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, mandatory.`,
-      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, mandatory.",
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 or Vendor is new or ${name.attribute} is not on or after 1 May 2026 or Amount is not from 0 (left out) to 100 (left out), under Procurement policy, by someone other than whoever submitted the case, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, by someone other than whoever submitted the case, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, by someone other than whoever submitted the case, mandatory.`,
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, by someone other than whoever submitted the case, mandatory.",
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the one rule that matches.`,
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the rules that match, which must agree.`,
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches.`,
@@ -2217,7 +2224,7 @@ describe("how the engine writes", () => {
       }),
     ];
     expect(sentences).toEqual([
-      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, strict.",
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, strict.",
       "Legal review is now strict.",
       "The outcomes of Legal review changed.",
       "Legal review is no longer strict.",
@@ -2764,8 +2771,8 @@ describe("how the engine writes", () => {
       }),
     ];
     expect(sentences).toEqual([
-      "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), due 6 months after Audit accepted, mandatory.",
-      "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, due 9 months after Fiscal year end, from month end to month end, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
+      "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), by someone other than whoever submitted the case, due 6 months after Audit accepted, mandatory.",
+      "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, by someone other than whoever submitted the case, due 9 months after Fiscal year end, from month end to month end, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
       "It is due on 30 September 2026, 9 months after Fiscal year end.",
       "It has no deadline until Audit accepted is set.",
       "It is due on 20 November 2026, 6 months after Audit accepted.",

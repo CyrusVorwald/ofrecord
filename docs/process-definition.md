@@ -38,6 +38,7 @@ type Requirement = {
   };
   cites?: string[];                        // Policy slugs; versions in force at decision time are recorded
   distinctFrom?: string[];                 // decider must differ from these Requirements' deciders
+  distinctFromSubmitter?: boolean;         // the person who submitted the case may not decide it; on for every new review and approval
   enforcement?: "mandatory" | "standard" | "strict";   // default standard; strict is 2
   discretionary?: boolean;                 // defined but not in the initial set; added by command
   plannableBy?: string[];                  // 2: Roles that may add it; `route` always may
@@ -188,6 +189,8 @@ Defaults are applied when a definition is verified or evaluated; the saved defin
 
 **Discretionary Requirements** exist on a Case only once added by command. A Role its `plannableBy` (Phase 2) names may add one by its id, as a holder of `project.route` may; a Requirement written inline for one Case needs `project.route`. A Milestone that lists one counts it as not applicable until then. A Requirement added by command blocks every final Milestone and `close-case` until it is satisfied, waived, or withdrawn.
 
+**Separation of duties.** `distinctFrom` bars from deciding a Requirement whoever decided the Requirements it names, and `distinctFromSubmitter` bars the person who submitted the case: the Actor who started it, by `start-case`. Both bar a delegate and the Actor acted for alike, and a barred person is left out of `eligible` and is never asked: "Riley Requester cannot decide Approval because they submitted the case." Separation from the submitter is on by default, as GitHub keeps an author from approving their own change and Ramp keeps a requester from approving their own spend: every review and approval the process editor adds carries it, every shipped template's does, and verification warns on a review or approval without it (`sod-submitter`). Turning it off is an Organization owner's act: `save-process-version` refuses anyone without `org.manage` a version that lets the submitter decide a review or approval that, in the version it replaces, did not exist, was not a review or approval, or had the rule (`separation-owner-only`: "Only an organization owner can let the person who submitted a case decide Approval."), and records each one the owner saves in the audit log (`separation.turned_off`). A version that keeps a rule already off turns nothing off, so anyone who may save the Process may save it. A preview of a case not yet started has no submitter.
+
 **Cites** records the Policy versions in force at the decision; the decider does not supply them.
 
 **Checks** (A) are typed questions a model answers about what is submitted; their meaning, the three settings, and the asks of a Return are in [Assisted submission](assisted-submission.md). A Check never changes applicability or satisfaction. A Check set to `decide` may satisfy a submission or acknowledgement Requirement through the `decide` command, as its own Actor; on a review or approval it is refused.
@@ -208,16 +211,16 @@ Defaults are applied when a definition is verified or evaluated; the saved defin
     { "id": "budget", "name": "Budget review", "kind": "review",
       "dependsOn": ["documents"],
       "satisfiedBy": { "any": true }, "assignment": { "role": "Finance" },
-      "cites": ["procurement-policy"], "deadlineHours": 72 },
+      "distinctFromSubmitter": true, "cites": ["procurement-policy"], "deadlineHours": 72 },
     { "id": "legal", "name": "Legal review", "kind": "review", "enforcement": "mandatory",
       "appliesWhen": { "all": [{ "attribute": "amount", "is": [{ "op": ">=", "value": 25000 }] }] },
       "dependsOn": ["documents"],
       "satisfiedBy": { "any": true }, "assignment": { "role": "Legal" },
-      "cites": ["procurement-policy"] },
+      "distinctFromSubmitter": true, "cites": ["procurement-policy"] },
     { "id": "approval", "name": "Approval", "kind": "approval",
       "dependsOn": ["reviewed"],
       "satisfiedBy": { "any": true }, "assignment": { "role": "Approver" },
-      "distinctFrom": ["documents"], "cites": ["delegation-of-authority"],
+      "distinctFrom": ["documents"], "distinctFromSubmitter": true, "cites": ["delegation-of-authority"],
       "outcomes": [
         { "name": "Approve", "effect": "satisfies" },
         { "name": "Return", "effect": "returns", "returns": ["documents"] },
@@ -239,7 +242,7 @@ Removing `legal` from `reviewed` yields: "A case can reach 'Approved' without 'L
 
 ## Verification
 
-Runs on `check-process` and `save-process-version`; blocking findings prevent saving. Only `message` is shown; `requirementIds`, `milestoneIds`, and `checkIds` (A) point a finding at its part. Both also render each requirement, stage, milestone, and rule table (2) in one sentence (`sentences`, by id), which a saved version keeps as rendered then: "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory." Composed applicability reads "when Amount is at least 25,000 or Vendor is new": a part joined otherwise than its parent is grouped, "both" or "either" before two items and "all of" or "one of" before more ("when both Amount is at least 25,000 and Vendor is new, or Urgent is yes"); `not` is said by negating each test inside it ("Amount is not at least 25,000"); a range is one phrase, an open end of days said as the closed day beside it ("from 2 May 2026 to 31 May 2026") and of numbers marked ("from 0 (left out) to 25,000"); and a table test is named by its table ("Vendor risk is high"). A rule table reads "Vendor risk: a rule table giving Risk from Amount and Vendor by the first rule that matches, or standard when none matches.", its hit policy named as "the one rule that matches", "the rules that match, which must agree", or "every rule that matches". A deadline from a fact reads "due 6 months after Audit accepted", and one with `monthEnd` "due 9 months after Fiscal year end, from month end to month end"; a Case's deadline sentence names the day it reaches and leaves that clause out. An escalation reads "escalated to anyone with the Finance lead role 36 hours after it is overdue", and in days when its hours are whole days: "escalated to anyone with the Finance director role 30 days after it is overdue". A Party's people read "a submission by the people invited for Subrecipient". The dependency graph has edges Requirement → Requirement and Requirement → Milestone from `dependsOn`, Milestone → Requirement from `requires`, and Requirement → entry Milestone for Stage members; any cycle is blocking.
+Runs on `check-process` and `save-process-version`; blocking findings prevent saving. Only `message` is shown; `requirementIds`, `milestoneIds`, and `checkIds` (A) point a finding at its part. Both also render each requirement, stage, milestone, and rule table (2) in one sentence (`sentences`, by id), which a saved version keeps as rendered then: "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory." Composed applicability reads "when Amount is at least 25,000 or Vendor is new": a part joined otherwise than its parent is grouped, "both" or "either" before two items and "all of" or "one of" before more ("when both Amount is at least 25,000 and Vendor is new, or Urgent is yes"); `not` is said by negating each test inside it ("Amount is not at least 25,000"); a range is one phrase, an open end of days said as the closed day beside it ("from 2 May 2026 to 31 May 2026") and of numbers marked ("from 0 (left out) to 25,000"); and a table test is named by its table ("Vendor risk is high"). A rule table reads "Vendor risk: a rule table giving Risk from Amount and Vendor by the first rule that matches, or standard when none matches.", its hit policy named as "the one rule that matches", "the rules that match, which must agree", or "every rule that matches". A deadline from a fact reads "due 6 months after Audit accepted", and one with `monthEnd` "due 9 months after Fiscal year end, from month end to month end"; a Case's deadline sentence names the day it reaches and leaves that clause out. Separation of duties reads "by someone other than whoever submitted the case or decided Quote and justification". An escalation reads "escalated to anyone with the Finance lead role 36 hours after it is overdue", and in days when its hours are whole days: "escalated to anyone with the Finance director role 30 days after it is overdue". A Party's people read "a submission by the people invited for Subrecipient". The dependency graph has edges Requirement → Requirement and Requirement → Milestone from `dependsOn`, Milestone → Requirement from `requires`, and Requirement → entry Milestone for Stage members; any cycle is blocking.
 
 | Code | Level | Condition | Message |
 |---|---|---|---|
@@ -262,7 +265,8 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 | `duplicate-document-role` | blocking | two document entries on one Requirement share a role, or share a type with no role | "{requirement} asks for {role or type} twice without telling them apart." |
 | `sod-self-reference` | blocking | `distinctFrom` names itself | "{requirement} cannot require a different decider from itself." |
 | `sod-unordered` | warning | `distinctFrom` names a Requirement that may not be decided first | "{requirement} must be decided by someone other than the decider of {other}, but {other} may not be decided first." |
-| `sod-unverified` | ok | any `distinctFrom` | "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified." |
+| `sod-submitter` | warning | a `review` or `approval` without `distinctFromSubmitter` | "{requirement} could be decided by the person who submitted the case." |
+| `sod-unverified` | ok | any `distinctFrom` or `distinctFromSubmitter` | "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified." |
 | `unreachable-milestone` | warning | a Milestone requires a Requirement that never applies, judged by trying the values around the literals its tests and its tables name (2) | "{milestone} requires {requirement}, which never applies." |
 | `milestone-requires-discretionary` | warning | a Milestone requires a discretionary Requirement | "{milestone} requires {requirement}, which is only added when needed." |
 | `plannable-not-discretionary` | 2, warning | `plannableBy` on a Requirement that is not discretionary | "{requirement} names who may add it, but it is not discretionary." |

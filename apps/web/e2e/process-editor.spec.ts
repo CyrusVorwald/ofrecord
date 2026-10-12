@@ -133,7 +133,7 @@ test("an administrator edits the purchase request, sees a bypass appear and surv
     await expect(page.locator("#editor-heading")).toBeFocused();
 
     const budgetBefore =
-      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.";
+      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.";
     await expect(page.getByRole("button", { name: budgetBefore, exact: true })).toBeVisible();
     const report = page.getByRole("region", { name: "Verification report" });
     const save = page.getByRole("button", { name: "Save as version 2" });

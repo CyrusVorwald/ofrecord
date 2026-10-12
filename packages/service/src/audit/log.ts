@@ -35,6 +35,7 @@ export const auditKinds = [
   "check.overridden",
   "check.decided",
   "check.setting_changed",
+  "separation.turned_off",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

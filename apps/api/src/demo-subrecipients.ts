@@ -222,7 +222,8 @@ async function act(
 }
 
 /**
- * One case of a subrecipient, started by the grants manager naming its Party Record, then each act
+ * One case of a subrecipient, started by the Admin naming its Party Record, so the grants manager
+ * who reviews it did not submit it (docs/process-definition.md, Separation of duties), then each act
  * at its time, after the deadlines due by then have fired; `participant` is the Actor invited for it.
  */
 async function seedCase(
@@ -232,7 +233,7 @@ async function seedCase(
   t: Tokens,
 ) {
   d.clock.set(instant(d.now, c.at, 0));
-  const started = await run(d, "reviewer", "start-case", {
+  const started = await run(d, "admin", "start-case", {
     project_id: d.projectId,
     process_id: d.processes[c.process],
     intake_values: {

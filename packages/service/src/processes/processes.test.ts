@@ -405,9 +405,9 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     ).items as [{ id: string; changes: string[] }, { id: string; changes: string[] }];
     const added = [
       "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
-      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
-      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
+      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, mandatory.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification.",
       "Review stage added.",
       "Decision stage added.",
       "Reviewed milestone added.",
@@ -474,7 +474,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
   it("says each part in a sentence, and keeps a version's as named when it was saved", async () => {
     type Sentences = { sentences: { requirements: Record<string, string> } };
     const legal = (when: string) =>
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when ${when} is at least 25,000, under Procurement policy, mandatory.`;
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when ${when} is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, mandatory.`;
     const checked = () =>
       h.run<Sentences>("check-process", "admin", {
         project_id: h.organization.projectId,
@@ -888,6 +888,45 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     expect(await counted()).toBeLessThan(all ?? 0);
     await h.grantRole("requester", "Definer");
     expect(await counted()).toBe(all);
+  });
+
+  it("lets only an organization owner turn separation from the submitter off, and audits it", async () => {
+    await h.sql("admin", (tx) =>
+      ensureRole(
+        tx,
+        { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
+        "Process author",
+        ["project.read", "project.definitions.manage"],
+      ),
+    );
+    const author = await h.addMember("author", "Ari Author", "Process author");
+    const created = await h.run<{ id: string }>("create-process", "admin", {
+      project_id: h.organization.projectId,
+      object_id: installed.object_id,
+      name: "Separated",
+      slug: "separated",
+    });
+    const save = (who: "admin" | typeof author, definition: typeof purchaseRequest) =>
+      h.run<{ id: string }>("save-process-version", who, {
+        project_id: h.organization.projectId,
+        process_id: created.id,
+        definition,
+      });
+    // Every review and approval kept from the person who submitted the case: anyone may save it.
+    await save(author, purchaseRequest);
+    const off = withRequirement("approval", { distinctFromSubmitter: undefined });
+    await fails(
+      save(author, off),
+      "separation-owner-only",
+      "Only an organization owner can let the person who submitted a case decide Approval.",
+    );
+    const saved = await save("admin", off);
+    expect(await h.auditDetails("separation.turned_off", saved.id)).toEqual([
+      { process_id: created.id, version_number: 2, requirement_id: "approval" },
+    ]);
+    // Already off, it stays off through another author's save, which turns nothing off.
+    const again = await save(author, { ...off, description: "Kept as it was." });
+    expect(await h.auditDetails("separation.turned_off", again.id)).toEqual([]);
   });
 
   it("names the process a template installed in a project, and only there", async () => {

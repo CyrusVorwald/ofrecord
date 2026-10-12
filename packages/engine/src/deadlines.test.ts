@@ -550,7 +550,7 @@ describe("deadlines and escalation in the definition's sentences", () => {
       deadlineFrom: { fact: "accepted", months: 6, days: 10 },
     });
     expect(definitionSentences(d, refs).requirements.budget).toBe(
-      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due 6 months and 10 days after Audit accepted, escalated to anyone with the Finance lead role 2 days after it is overdue.",
+      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due 6 months and 10 days after Audit accepted, escalated to anyone with the Finance lead role 2 days after it is overdue.",
     );
     const yearEnd = {
       ...refs,

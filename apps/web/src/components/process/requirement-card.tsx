@@ -18,6 +18,8 @@ import { kindLabels, kinds } from "@/lib/format";
 import { marked } from "@/lib/process-check";
 import {
   decisionsOf,
+  isJudgement,
+  kindPatch,
   moveRequirement,
   removeRequirement,
   satisfactionOf,
@@ -26,6 +28,7 @@ import {
   stageOf,
   updateRequirement,
 } from "@/lib/process-draft";
+import { useSession } from "@/lib/session";
 import { attributeList, documentTypeList, formList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
 import { CheckStack } from "./check-stack";
@@ -134,7 +137,7 @@ function OpenRequirement({
         problem={problems.kind}
         label="Kind"
         value={r.kind}
-        onChange={(kind) => update({ kind: kind as Requirement["kind"] })}
+        onChange={(kind) => update(kindPatch(kind as Requirement["kind"]))}
       >
         {selectOptions(kinds.map((kind) => [kind, kindLabels[kind]]))}
       </Select>
@@ -232,6 +235,7 @@ function OpenRequirement({
       })}
       <Deadline id={id} requirement={r} editing={editing} problems={problems} update={update} />
       <div className="flex flex-col gap-3 md:justify-end">
+        <Separation id={id} requirement={r} update={update} />
         <Check
           label="Mandatory"
           id={fieldId(id, "mandatory")}
@@ -304,6 +308,34 @@ function MayBeAddedBy({
       value={r.plannableBy ?? []}
       onChange={(chosen) => update({ plannableBy: chosen.length ? chosen : undefined })}
     />
+  );
+}
+
+/**
+ * Whether the person who submitted the case is kept from deciding a review or approval, on unless an Organization
+ * owner turns it off (docs/process-definition.md, Separation of duties): anyone else is told so
+ * once it is off, before the save is refused.
+ */
+function Separation({
+  id,
+  requirement: r,
+  update,
+}: Pick<FieldsProps, "id" | "requirement" | "update">) {
+  const owner = useSession().permissions.organization.includes("org.manage");
+  if (!isJudgement(r.kind)) return null;
+  const on = r.distinctFromSubmitter === true;
+  return (
+    <div className="flex flex-col gap-1">
+      <Check
+        label="Not decided by the person who submitted the case"
+        id={fieldId(id, "distinctFromSubmitter")}
+        checked={on}
+        onChange={(checked) => update({ distinctFromSubmitter: checked })}
+      />
+      {!on && !owner && (
+        <p className="text-muted-foreground">Only an organization owner can turn this off.</p>
+      )}
+    </div>
   );
 }
 

@@ -186,6 +186,7 @@ export async function loadCase(
     delegations,
     names,
     lastSequence,
+    submitterId: row.created_by_actor_id,
   };
   return {
     row: asOf

@@ -141,6 +141,12 @@ export const findings = {
     message: `${i.requirement.name} must be decided by someone other than the decider of ${i.other.name}, but ${i.other.name} may not be decided first.`,
     requirementIds: [i.requirement.id, i.other.id],
   }),
+  sodSubmitter: (requirement: string, id: string): Finding => ({
+    code: "sod-submitter",
+    level: "warning",
+    message: `${requirement} could be decided by the person who submitted the case.`,
+    requirementIds: [id],
+  }),
   sodUnverified: (): Finding => ({
     code: "sod-unverified",
     level: "ok",

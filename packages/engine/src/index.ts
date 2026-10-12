@@ -41,7 +41,7 @@ export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { addCalendar, parseDay } from "./dates.ts";
 export { isSatisfying, normalize } from "./definition.ts";
-export { definitionChanges } from "./definition-changes.ts";
+export { definitionChanges, separationTurnedOff } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
 export { checkOutcome, commandAuthority, isPerson } from "./evaluate/actions.ts";

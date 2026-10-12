@@ -5,6 +5,7 @@ import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
 import { conditionHolds, provideOf } from "./conditions.ts";
+import { SUBMITTED } from "./decisions.ts";
 import { delegatorsOf } from "./delegations.ts";
 import { actorName, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
@@ -109,10 +110,7 @@ export function decideRefusal(
     return refusals.notEligible(who(decider), `decide ${a.spec.name}`);
   }
   const barred = [actor.id, decider].find((id) => a.barred.has(id));
-  if (barred) {
-    const other = a.barred.get(barred) as string;
-    return refusals.separationOfDuties(who(barred), requirementName(analysis, other), a.spec.name);
-  }
+  if (barred) return barredRefusal(analysis, a, barred, who(barred));
   const placed = placeHolder(a, [actor.id, decider]);
   return placed ? refusals.alreadyDecided(who(placed), a.spec.name) : null;
 }
@@ -227,10 +225,38 @@ export function claimRefusal(
   if ((a.reassignment?.actorIds || "members" in a.spec.assignment) && a.asked.length)
     return refusals.alreadyAssigned(a.spec.name, a.asked.map(who));
   if (!a.eligible.includes(actor.id)) return refusals.notEligible(name, `take ${a.spec.name}`);
-  const other = a.barred.get(actor.id);
-  return other
-    ? refusals.reassignBarred(name, a.spec.name, requirementName(analysis, other))
-    : null;
+  return reassignBarredRefusal(analysis, a, actor.id, name);
+}
+
+/**
+ * Why separation of duties bars `actorId` from deciding: they decided another Requirement, or
+ * submitted the case (`distinctFromSubmitter`); `pronoun` is "you" for the reader.
+ */
+export function barredRefusal(
+  analysis: CaseAnalysis,
+  a: RequirementAnalysis,
+  actorId: string,
+  name: string,
+  pronoun = "they",
+): Refusal {
+  const other = a.barred.get(actorId) as string;
+  return other === SUBMITTED
+    ? refusals.submitterBarred(name, a.spec.name, pronoun)
+    : refusals.separationOfDuties(name, requirementName(analysis, other), a.spec.name, pronoun);
+}
+
+/** Why a reassignment may not ask `actorId`, separation of duties barring them, or null. */
+export function reassignBarredRefusal(
+  analysis: CaseAnalysis,
+  a: RequirementAnalysis,
+  actorId: string,
+  name: string,
+): Refusal | null {
+  const other = a.barred.get(actorId);
+  if (!other) return null;
+  return other === SUBMITTED
+    ? refusals.reassignSubmitter(name, a.spec.name)
+    : refusals.reassignBarred(name, a.spec.name, requirementName(analysis, other));
 }
 
 /** Why an Actor may not give back a Requirement: only their own claim, which names them alone, is. */

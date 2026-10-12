@@ -189,9 +189,9 @@ export const saveProcessVersion = contract({
   permissions: ["project.definitions.manage"],
   confirmation:
     "Save a new version of the process. Cases in progress stay on their version until migrated.",
-  errors: ["blocking-findings", "process-changed", "project-archived"],
+  errors: ["blocking-findings", "process-changed", "project-archived", "separation-owner-only"],
   description:
-    "Verifies and saves a new process version and makes it current; refused while blocking findings remain.",
+    "Verifies and saves a new process version and makes it current; refused while blocking findings remain, and, unless the caller is an organization owner, when it lets the person who submitted a case decide a review or approval.",
 });
 
 /** A template `enable-template` can install, with what it installs, each part by name. */

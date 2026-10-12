@@ -454,7 +454,11 @@ describe("verify", () => {
     ).toEqual(["Approval cannot require a different decider from itself."]);
     // A rule naming only itself or an unknown id has no partner to order or verify.
     for (const distinctFrom of [["approval"], ["ghost"]]) {
-      const lone = withRequirement("approval", { distinctFrom });
+      const named = withRequirement("approval", { distinctFrom });
+      const lone = {
+        ...named,
+        requirements: named.requirements.map((r) => ({ ...r, distinctFromSubmitter: undefined })),
+      };
       expect(messages(lone, "sod-unordered")).toEqual([]);
       expect(messages(lone, "sod-unverified")).toEqual([]);
     }
@@ -619,7 +623,7 @@ describe("verify", () => {
     const twice = withRequirement("budget", { dependsOn: ["documents", "documents"] });
     expect(verify(twice, references).blocking).toBe(false);
     expect(definitionSentences(twice, references).requirements.budget).toBe(
-      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
+      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
     );
   });
 
@@ -731,6 +735,7 @@ describe("verify", () => {
     expect(report.blocking).toBe(true);
     expect(report.findings.map((f) => f.message)).toEqual([
       "Security review refers to Nobody, which does not exist.",
+      "Security review could be decided by the person who submitted the case.",
     ]);
     const finance = verifyRequirement(
       {
@@ -739,6 +744,7 @@ describe("verify", () => {
         kind: "review",
         satisfiedBy: { any: true },
         assignment: { role: "Finance" },
+        distinctFromSubmitter: true,
       },
       purchaseRequest,
       { ...references, roles: references.roles.filter((x) => x !== "Legal") },

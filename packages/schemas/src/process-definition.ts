@@ -263,6 +263,8 @@ export const Requirement = z
         .optional(),
       cites: z.array(z.string().min(1)).optional(),
       distinctFrom: z.array(z.string().min(1)).optional(),
+      /** The person who submitted the case may not decide it (docs/process-definition.md, Separation of duties). */
+      distinctFromSubmitter: z.boolean().optional(),
       enforcement: z.enum(enforcements).optional(),
       discretionary: z.boolean().optional(),
       plannableBy: z.array(z.string().min(1, "Choose a role.")).optional(),

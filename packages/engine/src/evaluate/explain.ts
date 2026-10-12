@@ -27,6 +27,7 @@ import {
   tableNames,
   theMilestone,
 } from "../text.ts";
+import { barredRefusal } from "./actions.ts";
 import { factOf, literalsOf, settling, tableResult } from "./applicability.ts";
 import { type ConditionLink, isMet, provideOf, verifyOf } from "./conditions.ts";
 import { satisfyingDecisions, supersededAt, type Trigger } from "./decisions.ts";
@@ -581,12 +582,13 @@ export function barredSentences(
 ): { actorId: string; reason: string }[] {
   return [...a.barred]
     .sort(([x], [y]) => byCodeUnit(x, y))
-    .map(([actorId, otherId]) => ({
+    .map(([actorId]) => ({
       actorId,
-      reason: refusals.separationOfDuties(
+      reason: barredRefusal(
+        analysis,
+        a,
+        actorId,
         capitalize(actorName(state.names.actors, actorId, reader)),
-        requirementName(analysis, otherId),
-        a.spec.name,
         actorId === reader ? "you" : "they",
       ).message,
     }));
