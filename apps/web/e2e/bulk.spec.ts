@@ -217,8 +217,12 @@ test("a case changed underneath is refused with what changed, and stays selected
     },
   });
   await approve.click();
+  // With the delta blocked, each decision settles only once its own change is given up on, two
+  // seconds after its answer (ECHO_MS, src/lib/sync.ts); a loaded server takes seconds to answer
+  // three decisions at once, so the default five seconds is not enough.
   await expect(panel.getByRole("status").filter({ hasText: /needs a look/ })).toHaveText(
     "Approved 2. 1 needs a look.",
+    { timeout: 15_000 },
   );
   const refused = panel
     .getByRole("region", { name: "Cases to decide on" })
