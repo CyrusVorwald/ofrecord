@@ -268,6 +268,11 @@ export const Requirement = z
       plannableBy: z.array(z.string().min(1, "Choose a role.")).optional(),
       outcomes: z.array(Outcome).min(1).optional(),
       reassignableByAssignee: z.boolean().optional(),
+      /**
+       * A nudge, not a gate (wave 4): an added Requirement the case's final Milestones do not wait
+       * for. It asks someone to act and holds nothing, as a delivery failure's acknowledgement does.
+       */
+      nudge: z.boolean().optional(),
       deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
       deadlineFrom: z
         .strictObject({

@@ -7875,6 +7875,9 @@
             "minLength": 1,
             "type": "string"
           },
+          "nudge": {
+            "type": "boolean"
+          },
           "outcomes": {
             "items": {
               "$ref": "#/components/schemas/Outcome"
@@ -10350,7 +10353,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "Wave 4 slice E: list-unsent-texts and save-unsent-text, additive within 2026-10-11",
+      "reason": "Wave 4: a Requirement's nudge, which holds no final Milestone, additive within 2026-10-11",
       "date": "2026-10-12"
     }
   },
@@ -24582,6 +24585,9 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "nudge": {
+                        "type": "boolean"
+                      },
                       "outcomes": {
                         "items": {
                           "additionalProperties": false,
@@ -31041,6 +31047,9 @@
                               "minLength": 1,
                               "type": "string"
                             },
+                            "nudge": {
+                              "type": "boolean"
+                            },
                             "outcomes": {
                               "items": {
                                 "additionalProperties": false,
@@ -33394,6 +33403,9 @@
                               "maxLength": 200,
                               "minLength": 1,
                               "type": "string"
+                            },
+                            "nudge": {
+                              "type": "boolean"
                             },
                             "outcomes": {
                               "items": {

@@ -103,6 +103,8 @@ async function raise(ctx: OperationContext, failureId: string, f: Failure): Prom
     satisfiedBy: { any: true },
     assignment: { members: assignees.map((r) => r.email) },
     enforcement: "standard",
+    // A nudge, not a gate: the bounced person's own Assignment already holds the case.
+    nudge: true,
   };
   try {
     await inSavepoint(ctx, async (inner) => {

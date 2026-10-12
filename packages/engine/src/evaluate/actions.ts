@@ -371,7 +371,8 @@ export function actionsFor(
 /** Requirements added by command that are still to be done; they block closing the Case. */
 export const openAdditions = (analysis: CaseAnalysis): RequirementAnalysis[] =>
   [...analysis.requirements.values()].filter(
-    (a) => a.origin === "added" && isActive(a) && !isHeld(a.status),
+    // A nudge asks someone to act and holds nothing, closure included (wave 4).
+    (a) => a.origin === "added" && isActive(a) && !isHeld(a.status) && a.spec.nudge !== true,
   );
 
 /** The text of each open Condition that blocks closure (2). */

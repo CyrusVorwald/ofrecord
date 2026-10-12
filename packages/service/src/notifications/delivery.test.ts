@@ -181,6 +181,14 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       expect((await h.mailTo("requester")).at(-1)?.text).toContain(
         "Ada Approver's notice was blocked. Check the address or reassign.",
       );
+      // A nudge, not a gate: the approval still ends the case with the acknowledgement open.
+      const ended = await h.decide<{ case: { final_state: string | null } }>(
+        "approver",
+        at.case.id,
+        "approval",
+        "Approve",
+      );
+      expect(ended.case.final_state).toBe("approved");
     } finally {
       email.send = original;
     }

@@ -275,7 +275,7 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
 }
 
 /**
- * Milestones from base statuses; final Milestones also wait for added Requirements (docs/case-model.md),
+ * Milestones from base statuses; final Milestones also wait for added Requirements but a nudge (docs/case-model.md),
  * and a Milestone waits for each open Condition that blocks it, by its verifier's Requirement.
  */
 function analyzeMilestones(
@@ -284,7 +284,10 @@ function analyzeMilestones(
 ): CaseAnalysis["milestones"] {
   const milestones = new Map<string, { reached: boolean; blockedBy: string[] }>();
   const all = [...requirements.values()];
-  const addedOpen = all.filter((a) => a.origin === "added" && a.present && !isHeld(a.baseStatus));
+  // A nudge asks someone to act and holds nothing (wave 4).
+  const addedOpen = all.filter(
+    (a) => a.origin === "added" && a.present && !isHeld(a.baseStatus) && a.spec.nudge !== true,
+  );
   for (const m of n.milestones.values()) {
     const blockedBy = m.requires.filter((id) => !isHeld(requirements.get(id)?.baseStatus));
     const blocks = (b: ConditionSpec["blocks"]) =>
