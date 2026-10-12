@@ -195,15 +195,13 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     );
     const elsewhere = await t.app.request(`/email/${secret}/evidence/${decision_evidence_ids[0]}`);
     expect(elsewhere.status).toBe(404);
-    // The page's open and the file's are recorded once each, on channel email (Certificate).
+    // Showing the page records no open, since a mail scanner fetches it too; opening a file does,
+    // once, on channel email (Certificate).
     const opened = await query<{ assignment_id: string | null; channel: string }>(
       t,
       sql`SELECT assignment_id, channel FROM case_opens WHERE actor_id = ${link.actor.id} AND case_id = ${link.caseId} ORDER BY opened_at, id`,
     );
-    expect(opened).toEqual([
-      { assignment_id: link.assignmentId, channel: "email" },
-      { assignment_id: null, channel: "email" },
-    ]);
+    expect(opened).toEqual([{ assignment_id: null, channel: "email" }]);
   });
 
   it("refuses a form post from another site with a page and records nothing", async () => {
@@ -321,6 +319,12 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       sql`SELECT command, channel FROM case_history WHERE case_id = ${caseId} ORDER BY sequence DESC LIMIT 1`,
     );
     expect(history).toEqual([{ command: "decide", channel: "email" }]);
+    // The post is the first thing the person did on the page: its open is recorded before the decision.
+    const opens = await query<{ channel: string }>(
+      t,
+      sql`SELECT channel FROM case_opens WHERE assignment_id = ${link.assignmentId}`,
+    );
+    expect(opens).toEqual([{ channel: "email" }]);
     const usedAt = await query<{ used_at: Date | null }>(
       t,
       sql`SELECT used_at FROM magic_links WHERE id = ${linkId}`,

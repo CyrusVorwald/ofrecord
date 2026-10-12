@@ -749,7 +749,7 @@ const HOW_TO_CHECK = `<h3>How to check this package</h3>
 <li>Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs was changed after the package was made. package.html and package.pdf are listed in manifest.json only.</li>
 <li>To show a document is the one decided on, compute the SHA-256 of a copy of its bytes and compare it with the SHA-256 the decisions and evidence sections print beside it.</li>
 <li>Each case id names its case in OfRecord and is ${code("cases[].id")} in package.json. A decision id names one decision: ${code("decisions[].id")} in package.json and ${code("id")} in csv/decisions.csv. Neither ever changes. History sequence numbers count the commands applied to a case from 1, with no gaps, as the lines above confirm.</li>
-<li>Opened means OfRecord first served the page or file to that person, not that they read it. An emailed link shows control of the mailbox it was sent to, not who held it.</li>
+<li>Opened means the person first acted on the page or file: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it. An emailed link shows control of the mailbox it was sent to, not who held it.</li>
 </ol>`;
 
 const integritySection = ({ c, meta }: CaseView): string => integrityHtml(meta, [c]);
@@ -830,7 +830,7 @@ function certificateSection(view: CaseView): string {
   const people = certificateOf(view.bundle, view.c);
   return `<section>
 <h2>${view.c.check_runs ? 12 : 11}. Certificate</h2>
-<p>${e("Each person asked or deciding on this case: how they were identified, and when they were asked, first opened what was asked, and decided. Opened means OfRecord first served the page or file to them, not that they read it.")}</p>
+<p>${e("Each person asked or deciding on this case: how they were identified, and when they were asked, first opened what was asked, and decided. Opened means they first acted on it: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it.")}</p>
 ${people.length ? people.map((p) => certificatePerson(view, p)).join("\n") : `<p>${e(`No one was asked or decided by ${view.asOf}.`)}</p>`}
 </section>`;
 }
