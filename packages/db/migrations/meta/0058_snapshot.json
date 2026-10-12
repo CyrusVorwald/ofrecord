@@ -80,12 +80,8 @@
           "name": "actor_grants_organization_id_organizations_id_fk",
           "tableFrom": "actor_grants",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -93,14 +89,8 @@
           "name": "actor_grants_created_by_actor_id_fk",
           "tableFrom": "actor_grants",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -108,14 +98,8 @@
           "name": "actor_grants_project_fk",
           "tableFrom": "actor_grants",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -123,14 +107,8 @@
           "name": "actor_grants_actor_id_fk",
           "tableFrom": "actor_grants",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -140,10 +118,7 @@
         "actor_grants_organization_id_id_unique": {
           "name": "actor_grants_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -237,12 +212,8 @@
           "name": "actors_organization_id_organizations_id_fk",
           "tableFrom": "actors",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -252,10 +223,7 @@
         "actors_organization_id_id_unique": {
           "name": "actors_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -455,12 +423,8 @@
           "name": "assignments_organization_id_organizations_id_fk",
           "tableFrom": "assignments",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -468,14 +432,8 @@
           "name": "assignments_created_by_actor_id_fk",
           "tableFrom": "assignments",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -483,14 +441,8 @@
           "name": "assignments_project_fk",
           "tableFrom": "assignments",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -498,14 +450,8 @@
           "name": "assignments_case_id_fk",
           "tableFrom": "assignments",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -513,14 +459,8 @@
           "name": "assignments_case_requirement_id_fk",
           "tableFrom": "assignments",
           "tableTo": "case_requirements",
-          "columnsFrom": [
-            "organization_id",
-            "case_requirement_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_requirement_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -528,14 +468,8 @@
           "name": "assignments_assignee_actor_id_fk",
           "tableFrom": "assignments",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "assignee_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "assignee_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -543,14 +477,8 @@
           "name": "assignments_completed_by_history_id_fk",
           "tableFrom": "assignments",
           "tableTo": "case_history",
-          "columnsFrom": [
-            "organization_id",
-            "completed_by_history_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "completed_by_history_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -560,10 +488,7 @@
         "assignments_organization_id_id_unique": {
           "name": "assignments_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -822,12 +747,8 @@
           "name": "attribute_values_organization_id_organizations_id_fk",
           "tableFrom": "attribute_values",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -835,14 +756,8 @@
           "name": "attribute_values_created_by_actor_id_fk",
           "tableFrom": "attribute_values",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -850,14 +765,8 @@
           "name": "attribute_values_project_fk",
           "tableFrom": "attribute_values",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -865,14 +774,8 @@
           "name": "attribute_values_attribute_id_fk",
           "tableFrom": "attribute_values",
           "tableTo": "attributes",
-          "columnsFrom": [
-            "organization_id",
-            "attribute_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "attribute_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -880,14 +783,8 @@
           "name": "attribute_values_record_id_fk",
           "tableFrom": "attribute_values",
           "tableTo": "records",
-          "columnsFrom": [
-            "organization_id",
-            "record_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "record_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -895,14 +792,8 @@
           "name": "attribute_values_case_id_fk",
           "tableFrom": "attribute_values",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -910,14 +801,8 @@
           "name": "attribute_values_history_id_fk",
           "tableFrom": "attribute_values",
           "tableTo": "case_history",
-          "columnsFrom": [
-            "organization_id",
-            "history_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "history_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -927,10 +812,7 @@
         "attribute_values_organization_id_id_unique": {
           "name": "attribute_values_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -1123,12 +1005,8 @@
           "name": "attributes_organization_id_organizations_id_fk",
           "tableFrom": "attributes",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1136,14 +1014,8 @@
           "name": "attributes_created_by_actor_id_fk",
           "tableFrom": "attributes",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1151,14 +1023,8 @@
           "name": "attributes_project_fk",
           "tableFrom": "attributes",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1166,14 +1032,8 @@
           "name": "attributes_object_id_fk",
           "tableFrom": "attributes",
           "tableTo": "objects",
-          "columnsFrom": [
-            "organization_id",
-            "object_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "object_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1181,14 +1041,8 @@
           "name": "attributes_process_id_fk",
           "tableFrom": "attributes",
           "tableTo": "processes",
-          "columnsFrom": [
-            "organization_id",
-            "process_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1198,10 +1052,7 @@
         "attributes_organization_id_id_unique": {
           "name": "attributes_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -1323,12 +1174,8 @@
           "name": "audit_events_organization_id_organizations_id_fk",
           "tableFrom": "audit_events",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1336,14 +1183,8 @@
           "name": "audit_events_created_by_actor_id_fk",
           "tableFrom": "audit_events",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1351,14 +1192,8 @@
           "name": "audit_events_actor_id_fk",
           "tableFrom": "audit_events",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1368,10 +1203,7 @@
         "audit_events_organization_id_id_unique": {
           "name": "audit_events_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -1454,12 +1286,8 @@
           "name": "audit_package_cases_organization_id_organizations_id_fk",
           "tableFrom": "audit_package_cases",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1467,14 +1295,8 @@
           "name": "audit_package_cases_created_by_actor_id_fk",
           "tableFrom": "audit_package_cases",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1482,14 +1304,8 @@
           "name": "audit_package_cases_project_fk",
           "tableFrom": "audit_package_cases",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1497,14 +1313,8 @@
           "name": "audit_package_cases_audit_package_id_fk",
           "tableFrom": "audit_package_cases",
           "tableTo": "audit_packages",
-          "columnsFrom": [
-            "organization_id",
-            "audit_package_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "audit_package_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1512,14 +1322,8 @@
           "name": "audit_package_cases_case_id_fk",
           "tableFrom": "audit_package_cases",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1529,26 +1333,17 @@
         "audit_package_cases_organization_id_id_unique": {
           "name": "audit_package_cases_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "audit_package_cases_audit_package_id_position_unique": {
           "name": "audit_package_cases_audit_package_id_position_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "audit_package_id",
-            "position"
-          ]
+          "columns": ["audit_package_id", "position"]
         },
         "audit_package_cases_audit_package_id_case_id_unique": {
           "name": "audit_package_cases_audit_package_id_case_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "audit_package_id",
-            "case_id"
-          ]
+          "columns": ["audit_package_id", "case_id"]
         }
       },
       "policies": {},
@@ -1702,12 +1497,8 @@
           "name": "audit_packages_organization_id_organizations_id_fk",
           "tableFrom": "audit_packages",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1715,14 +1506,8 @@
           "name": "audit_packages_created_by_actor_id_fk",
           "tableFrom": "audit_packages",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1730,14 +1515,8 @@
           "name": "audit_packages_project_fk",
           "tableFrom": "audit_packages",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1745,14 +1524,8 @@
           "name": "audit_packages_case_id_fk",
           "tableFrom": "audit_packages",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1760,14 +1533,8 @@
           "name": "audit_packages_file_id_fk",
           "tableFrom": "audit_packages",
           "tableTo": "files",
-          "columnsFrom": [
-            "organization_id",
-            "file_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "file_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1777,10 +1544,7 @@
         "audit_packages_organization_id_id_unique": {
           "name": "audit_packages_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -1883,12 +1647,8 @@
           "name": "case_follows_organization_id_organizations_id_fk",
           "tableFrom": "case_follows",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1896,14 +1656,8 @@
           "name": "case_follows_created_by_actor_id_fk",
           "tableFrom": "case_follows",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1911,14 +1665,8 @@
           "name": "case_follows_project_fk",
           "tableFrom": "case_follows",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1926,14 +1674,8 @@
           "name": "case_follows_case_id_fk",
           "tableFrom": "case_follows",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1941,14 +1683,8 @@
           "name": "case_follows_actor_id_fk",
           "tableFrom": "case_follows",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1958,18 +1694,12 @@
         "case_follows_organization_id_id_unique": {
           "name": "case_follows_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "case_follows_case_id_actor_id_unique": {
           "name": "case_follows_case_id_actor_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "case_id",
-            "actor_id"
-          ]
+          "columns": ["case_id", "actor_id"]
         }
       },
       "policies": {},
@@ -2254,12 +1984,8 @@
           "name": "case_history_organization_id_organizations_id_fk",
           "tableFrom": "case_history",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2267,14 +1993,8 @@
           "name": "case_history_created_by_actor_id_fk",
           "tableFrom": "case_history",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2282,14 +2002,8 @@
           "name": "case_history_project_fk",
           "tableFrom": "case_history",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2297,14 +2011,8 @@
           "name": "case_history_case_id_fk",
           "tableFrom": "case_history",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2312,14 +2020,8 @@
           "name": "case_history_process_version_id_fk",
           "tableFrom": "case_history",
           "tableTo": "process_versions",
-          "columnsFrom": [
-            "organization_id",
-            "process_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2327,14 +2029,8 @@
           "name": "case_history_actor_id_fk",
           "tableFrom": "case_history",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2342,14 +2038,8 @@
           "name": "case_history_on_behalf_of_actor_id_fk",
           "tableFrom": "case_history",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "on_behalf_of_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "on_behalf_of_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2357,14 +2047,8 @@
           "name": "case_history_subject_actor_id_fk",
           "tableFrom": "case_history",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "subject_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "subject_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2374,18 +2058,12 @@
         "case_history_organization_id_id_unique": {
           "name": "case_history_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "case_history_case_id_sequence_unique": {
           "name": "case_history_case_id_sequence_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "case_id",
-            "sequence"
-          ]
+          "columns": ["case_id", "sequence"]
         }
       },
       "policies": {},
@@ -2481,12 +2159,8 @@
           "name": "case_participants_organization_id_organizations_id_fk",
           "tableFrom": "case_participants",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2494,14 +2168,8 @@
           "name": "case_participants_created_by_actor_id_fk",
           "tableFrom": "case_participants",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2509,14 +2177,8 @@
           "name": "case_participants_project_fk",
           "tableFrom": "case_participants",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2524,14 +2186,8 @@
           "name": "case_participants_case_id_fk",
           "tableFrom": "case_participants",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2539,14 +2195,8 @@
           "name": "case_participants_actor_id_fk",
           "tableFrom": "case_participants",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2556,18 +2206,12 @@
         "case_participants_organization_id_id_unique": {
           "name": "case_participants_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "case_participants_case_id_actor_id_unique": {
           "name": "case_participants_case_id_actor_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "case_id",
-            "actor_id"
-          ]
+          "columns": ["case_id", "actor_id"]
         }
       },
       "policies": {},
@@ -2641,12 +2285,8 @@
           "name": "case_reads_organization_id_organizations_id_fk",
           "tableFrom": "case_reads",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2654,14 +2294,8 @@
           "name": "case_reads_created_by_actor_id_fk",
           "tableFrom": "case_reads",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2669,14 +2303,8 @@
           "name": "case_reads_project_fk",
           "tableFrom": "case_reads",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2684,14 +2312,8 @@
           "name": "case_reads_case_id_fk",
           "tableFrom": "case_reads",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2699,14 +2321,8 @@
           "name": "case_reads_actor_id_fk",
           "tableFrom": "case_reads",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2716,18 +2332,12 @@
         "case_reads_organization_id_id_unique": {
           "name": "case_reads_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "case_reads_case_id_actor_id_unique": {
           "name": "case_reads_case_id_actor_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "case_id",
-            "actor_id"
-          ]
+          "columns": ["case_id", "actor_id"]
         }
       },
       "policies": {},
@@ -2887,12 +2497,8 @@
           "name": "case_requirements_organization_id_organizations_id_fk",
           "tableFrom": "case_requirements",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2900,14 +2506,8 @@
           "name": "case_requirements_created_by_actor_id_fk",
           "tableFrom": "case_requirements",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2915,14 +2515,8 @@
           "name": "case_requirements_project_fk",
           "tableFrom": "case_requirements",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2930,14 +2524,8 @@
           "name": "case_requirements_case_id_fk",
           "tableFrom": "case_requirements",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2945,14 +2533,8 @@
           "name": "case_requirements_created_by_history_id_fk",
           "tableFrom": "case_requirements",
           "tableTo": "case_history",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_history_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_history_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2960,14 +2542,8 @@
           "name": "case_requirements_closed_by_history_id_fk",
           "tableFrom": "case_requirements",
           "tableTo": "case_history",
-          "columnsFrom": [
-            "organization_id",
-            "closed_by_history_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "closed_by_history_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2977,18 +2553,12 @@
         "case_requirements_organization_id_id_unique": {
           "name": "case_requirements_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "case_requirements_case_id_requirement_id_unique": {
           "name": "case_requirements_case_id_requirement_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "case_id",
-            "requirement_id"
-          ]
+          "columns": ["case_id", "requirement_id"]
         }
       },
       "policies": {},
@@ -3224,12 +2794,8 @@
           "name": "cases_organization_id_organizations_id_fk",
           "tableFrom": "cases",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3237,14 +2803,8 @@
           "name": "cases_created_by_actor_id_fk",
           "tableFrom": "cases",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3252,14 +2812,8 @@
           "name": "cases_project_fk",
           "tableFrom": "cases",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3267,14 +2821,8 @@
           "name": "cases_process_id_fk",
           "tableFrom": "cases",
           "tableTo": "processes",
-          "columnsFrom": [
-            "organization_id",
-            "process_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3282,14 +2830,8 @@
           "name": "cases_process_version_id_fk",
           "tableFrom": "cases",
           "tableTo": "process_versions",
-          "columnsFrom": [
-            "organization_id",
-            "process_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3297,14 +2839,8 @@
           "name": "cases_record_id_fk",
           "tableFrom": "cases",
           "tableTo": "records",
-          "columnsFrom": [
-            "organization_id",
-            "record_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "record_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3312,14 +2848,8 @@
           "name": "cases_intake_form_response_id_fk",
           "tableFrom": "cases",
           "tableTo": "form_responses",
-          "columnsFrom": [
-            "organization_id",
-            "intake_form_response_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "intake_form_response_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3329,18 +2859,12 @@
         "cases_organization_id_id_unique": {
           "name": "cases_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "cases_project_id_number_unique": {
           "name": "cases_project_id_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "project_id",
-            "number"
-          ]
+          "columns": ["project_id", "number"]
         }
       },
       "policies": {},
@@ -3529,12 +3053,8 @@
           "name": "chat_cards_organization_id_organizations_id_fk",
           "tableFrom": "chat_cards",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3542,14 +3062,8 @@
           "name": "chat_cards_created_by_actor_id_fk",
           "tableFrom": "chat_cards",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3557,14 +3071,8 @@
           "name": "chat_cards_project_fk",
           "tableFrom": "chat_cards",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3572,14 +3080,8 @@
           "name": "chat_cards_case_id_fk",
           "tableFrom": "chat_cards",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3587,14 +3089,8 @@
           "name": "chat_cards_assignment_id_fk",
           "tableFrom": "chat_cards",
           "tableTo": "assignments",
-          "columnsFrom": [
-            "organization_id",
-            "assignment_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "assignment_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3602,14 +3098,8 @@
           "name": "chat_cards_chat_identity_id_fk",
           "tableFrom": "chat_cards",
           "tableTo": "chat_identities",
-          "columnsFrom": [
-            "organization_id",
-            "chat_identity_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "chat_identity_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3617,14 +3107,8 @@
           "name": "chat_cards_actor_id_fk",
           "tableFrom": "chat_cards",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3634,19 +3118,12 @@
         "chat_cards_organization_id_id_unique": {
           "name": "chat_cards_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "chat_cards_assignment_id_actor_id_platform_unique": {
           "name": "chat_cards_assignment_id_actor_id_platform_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "assignment_id",
-            "actor_id",
-            "platform"
-          ]
+          "columns": ["assignment_id", "actor_id", "platform"]
         }
       },
       "policies": {},
@@ -3825,12 +3302,8 @@
           "name": "chat_identities_organization_id_organizations_id_fk",
           "tableFrom": "chat_identities",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3838,14 +3311,8 @@
           "name": "chat_identities_created_by_actor_id_fk",
           "tableFrom": "chat_identities",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3853,14 +3320,8 @@
           "name": "chat_identities_actor_id_fk",
           "tableFrom": "chat_identities",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3870,17 +3331,12 @@
         "chat_identities_organization_id_id_unique": {
           "name": "chat_identities_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "chat_identities_connect_nonce_unique": {
           "name": "chat_identities_connect_nonce_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "connect_nonce"
-          ]
+          "columns": ["connect_nonce"]
         }
       },
       "policies": {},
@@ -3994,12 +3450,8 @@
           "name": "chat_interactions_organization_id_organizations_id_fk",
           "tableFrom": "chat_interactions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4007,14 +3459,8 @@
           "name": "chat_interactions_created_by_actor_id_fk",
           "tableFrom": "chat_interactions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4022,14 +3468,8 @@
           "name": "chat_interactions_project_fk",
           "tableFrom": "chat_interactions",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4037,14 +3477,8 @@
           "name": "chat_interactions_case_id_fk",
           "tableFrom": "chat_interactions",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4052,14 +3486,8 @@
           "name": "chat_interactions_chat_card_id_fk",
           "tableFrom": "chat_interactions",
           "tableTo": "chat_cards",
-          "columnsFrom": [
-            "organization_id",
-            "chat_card_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "chat_card_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4067,14 +3495,8 @@
           "name": "chat_interactions_actor_id_fk",
           "tableFrom": "chat_interactions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4084,19 +3506,12 @@
         "chat_interactions_organization_id_id_unique": {
           "name": "chat_interactions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "chat_interactions_interaction_unique": {
           "name": "chat_interactions_interaction_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "platform",
-            "interaction_id"
-          ]
+          "columns": ["organization_id", "platform", "interaction_id"]
         }
       },
       "policies": {},
@@ -4450,12 +3865,8 @@
           "name": "check_runs_organization_id_organizations_id_fk",
           "tableFrom": "check_runs",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4463,14 +3874,8 @@
           "name": "check_runs_created_by_actor_id_fk",
           "tableFrom": "check_runs",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4478,14 +3883,8 @@
           "name": "check_runs_project_fk",
           "tableFrom": "check_runs",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4493,14 +3892,8 @@
           "name": "check_runs_process_id_fk",
           "tableFrom": "check_runs",
           "tableTo": "processes",
-          "columnsFrom": [
-            "organization_id",
-            "process_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4508,14 +3901,8 @@
           "name": "check_runs_process_version_id_fk",
           "tableFrom": "check_runs",
           "tableTo": "process_versions",
-          "columnsFrom": [
-            "organization_id",
-            "process_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4523,14 +3910,8 @@
           "name": "check_runs_case_id_fk",
           "tableFrom": "check_runs",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4538,14 +3919,8 @@
           "name": "check_runs_case_requirement_id_fk",
           "tableFrom": "check_runs",
           "tableTo": "case_requirements",
-          "columnsFrom": [
-            "organization_id",
-            "case_requirement_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_requirement_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4553,14 +3928,8 @@
           "name": "check_runs_decision_id_fk",
           "tableFrom": "check_runs",
           "tableTo": "decisions",
-          "columnsFrom": [
-            "organization_id",
-            "decision_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "decision_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4570,10 +3939,7 @@
         "check_runs_organization_id_id_unique": {
           "name": "check_runs_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -4721,12 +4087,8 @@
           "name": "comment_versions_organization_id_organizations_id_fk",
           "tableFrom": "comment_versions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4734,14 +4096,8 @@
           "name": "comment_versions_created_by_actor_id_fk",
           "tableFrom": "comment_versions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4749,14 +4105,8 @@
           "name": "comment_versions_project_fk",
           "tableFrom": "comment_versions",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4764,14 +4114,8 @@
           "name": "comment_versions_comment_id_fk",
           "tableFrom": "comment_versions",
           "tableTo": "comments",
-          "columnsFrom": [
-            "organization_id",
-            "comment_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "comment_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4779,14 +4123,8 @@
           "name": "comment_versions_case_id_fk",
           "tableFrom": "comment_versions",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4794,14 +4132,8 @@
           "name": "comment_versions_record_id_fk",
           "tableFrom": "comment_versions",
           "tableTo": "records",
-          "columnsFrom": [
-            "organization_id",
-            "record_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "record_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4811,10 +4143,7 @@
         "comment_versions_organization_id_id_unique": {
           "name": "comment_versions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -4989,12 +4318,8 @@
           "name": "comments_organization_id_organizations_id_fk",
           "tableFrom": "comments",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5002,14 +4327,8 @@
           "name": "comments_created_by_actor_id_fk",
           "tableFrom": "comments",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5017,14 +4336,8 @@
           "name": "comments_project_fk",
           "tableFrom": "comments",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5032,14 +4345,8 @@
           "name": "comments_case_id_fk",
           "tableFrom": "comments",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5047,14 +4354,8 @@
           "name": "comments_record_id_fk",
           "tableFrom": "comments",
           "tableTo": "records",
-          "columnsFrom": [
-            "organization_id",
-            "record_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "record_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5062,14 +4363,8 @@
           "name": "comments_parent_comment_id_fk",
           "tableFrom": "comments",
           "tableTo": "comments",
-          "columnsFrom": [
-            "organization_id",
-            "parent_comment_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "parent_comment_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5077,14 +4372,8 @@
           "name": "comments_author_actor_id_fk",
           "tableFrom": "comments",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "author_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "author_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5092,14 +4381,8 @@
           "name": "comments_deleted_by_actor_id_fk",
           "tableFrom": "comments",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "deleted_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "deleted_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5109,10 +4392,7 @@
         "comments_organization_id_id_unique": {
           "name": "comments_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -5371,12 +4651,8 @@
           "name": "decisions_organization_id_organizations_id_fk",
           "tableFrom": "decisions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5384,14 +4660,8 @@
           "name": "decisions_created_by_actor_id_fk",
           "tableFrom": "decisions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5399,14 +4669,8 @@
           "name": "decisions_project_fk",
           "tableFrom": "decisions",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5414,14 +4678,8 @@
           "name": "decisions_case_id_fk",
           "tableFrom": "decisions",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5429,14 +4687,8 @@
           "name": "decisions_case_requirement_id_fk",
           "tableFrom": "decisions",
           "tableTo": "case_requirements",
-          "columnsFrom": [
-            "organization_id",
-            "case_requirement_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_requirement_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5444,14 +4696,8 @@
           "name": "decisions_history_id_fk",
           "tableFrom": "decisions",
           "tableTo": "case_history",
-          "columnsFrom": [
-            "organization_id",
-            "history_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "history_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5459,14 +4705,8 @@
           "name": "decisions_actor_id_fk",
           "tableFrom": "decisions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5474,14 +4714,8 @@
           "name": "decisions_on_behalf_of_actor_id_fk",
           "tableFrom": "decisions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "on_behalf_of_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "on_behalf_of_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5489,14 +4723,8 @@
           "name": "decisions_superseded_by_history_id_fk",
           "tableFrom": "decisions",
           "tableTo": "case_history",
-          "columnsFrom": [
-            "organization_id",
-            "superseded_by_history_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "superseded_by_history_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5504,14 +4732,8 @@
           "name": "decisions_reconfirms_decision_id_fk",
           "tableFrom": "decisions",
           "tableTo": "decisions",
-          "columnsFrom": [
-            "organization_id",
-            "reconfirms_decision_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "reconfirms_decision_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5521,17 +4743,12 @@
         "decisions_organization_id_id_unique": {
           "name": "decisions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "decisions_history_id_unique": {
           "name": "decisions_history_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "history_id"
-          ]
+          "columns": ["history_id"]
         }
       },
       "policies": {},
@@ -5662,12 +4879,8 @@
           "name": "delegations_organization_id_organizations_id_fk",
           "tableFrom": "delegations",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5675,14 +4888,8 @@
           "name": "delegations_created_by_actor_id_fk",
           "tableFrom": "delegations",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5690,14 +4897,8 @@
           "name": "delegations_project_fk",
           "tableFrom": "delegations",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5705,14 +4906,8 @@
           "name": "delegations_from_actor_id_fk",
           "tableFrom": "delegations",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "from_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "from_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5720,14 +4915,8 @@
           "name": "delegations_to_actor_id_fk",
           "tableFrom": "delegations",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "to_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "to_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5737,10 +4926,7 @@
         "delegations_organization_id_id_unique": {
           "name": "delegations_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -5917,12 +5103,8 @@
           "name": "delivery_failures_organization_id_organizations_id_fk",
           "tableFrom": "delivery_failures",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5930,14 +5112,8 @@
           "name": "delivery_failures_created_by_actor_id_fk",
           "tableFrom": "delivery_failures",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5945,14 +5121,8 @@
           "name": "delivery_failures_project_fk",
           "tableFrom": "delivery_failures",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5960,14 +5130,8 @@
           "name": "delivery_failures_case_id_fk",
           "tableFrom": "delivery_failures",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5975,14 +5139,8 @@
           "name": "delivery_failures_assignment_id_fk",
           "tableFrom": "delivery_failures",
           "tableTo": "assignments",
-          "columnsFrom": [
-            "organization_id",
-            "assignment_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "assignment_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5990,14 +5148,8 @@
           "name": "delivery_failures_notification_id_fk",
           "tableFrom": "delivery_failures",
           "tableTo": "notifications",
-          "columnsFrom": [
-            "organization_id",
-            "notification_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "notification_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6005,14 +5157,8 @@
           "name": "delivery_failures_actor_id_fk",
           "tableFrom": "delivery_failures",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6022,10 +5168,7 @@
         "delivery_failures_organization_id_id_unique": {
           "name": "delivery_failures_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -6099,12 +5242,8 @@
           "name": "document_types_organization_id_organizations_id_fk",
           "tableFrom": "document_types",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6112,14 +5251,8 @@
           "name": "document_types_created_by_actor_id_fk",
           "tableFrom": "document_types",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6129,18 +5262,12 @@
         "document_types_organization_id_id_unique": {
           "name": "document_types_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "document_types_organization_id_slug_unique": {
           "name": "document_types_organization_id_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "slug"
-          ]
+          "columns": ["organization_id", "slug"]
         }
       },
       "policies": {},
@@ -6300,12 +5427,8 @@
           "name": "document_versions_organization_id_organizations_id_fk",
           "tableFrom": "document_versions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6313,14 +5436,8 @@
           "name": "document_versions_created_by_actor_id_fk",
           "tableFrom": "document_versions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6328,14 +5445,8 @@
           "name": "document_versions_project_fk",
           "tableFrom": "document_versions",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6343,14 +5454,8 @@
           "name": "document_versions_document_id_fk",
           "tableFrom": "document_versions",
           "tableTo": "documents",
-          "columnsFrom": [
-            "organization_id",
-            "document_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "document_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6358,14 +5463,8 @@
           "name": "document_versions_file_id_fk",
           "tableFrom": "document_versions",
           "tableTo": "files",
-          "columnsFrom": [
-            "organization_id",
-            "file_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "file_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6375,27 +5474,17 @@
         "document_versions_organization_id_id_unique": {
           "name": "document_versions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "document_versions_document_id_version_number_unique": {
           "name": "document_versions_document_id_version_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "document_id",
-            "version_number"
-          ]
+          "columns": ["document_id", "version_number"]
         },
         "document_versions_organization_id_document_id_id_unique": {
           "name": "document_versions_organization_id_document_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "document_id",
-            "id"
-          ]
+          "columns": ["organization_id", "document_id", "id"]
         }
       },
       "policies": {},
@@ -6488,12 +5577,8 @@
           "name": "documents_organization_id_organizations_id_fk",
           "tableFrom": "documents",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6501,14 +5586,8 @@
           "name": "documents_created_by_actor_id_fk",
           "tableFrom": "documents",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6516,14 +5595,8 @@
           "name": "documents_project_fk",
           "tableFrom": "documents",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6531,14 +5604,8 @@
           "name": "documents_current_version_id_fk",
           "tableFrom": "documents",
           "tableTo": "document_versions",
-          "columnsFrom": [
-            "organization_id",
-            "current_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "current_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6546,14 +5613,8 @@
           "name": "documents_document_type_fk",
           "tableFrom": "documents",
           "tableTo": "document_types",
-          "columnsFrom": [
-            "organization_id",
-            "document_type_slug"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "slug"
-          ],
+          "columnsFrom": ["organization_id", "document_type_slug"],
+          "columnsTo": ["organization_id", "slug"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6563,10 +5624,7 @@
         "documents_organization_id_id_unique": {
           "name": "documents_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -6700,12 +5758,8 @@
           "name": "events_organization_id_organizations_id_fk",
           "tableFrom": "events",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6713,14 +5767,8 @@
           "name": "events_created_by_actor_id_fk",
           "tableFrom": "events",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6728,14 +5776,8 @@
           "name": "events_project_fk",
           "tableFrom": "events",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6743,14 +5785,8 @@
           "name": "events_case_id_fk",
           "tableFrom": "events",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6760,10 +5796,7 @@
         "events_organization_id_id_unique": {
           "name": "events_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -6968,12 +6001,8 @@
           "name": "evidence_organization_id_organizations_id_fk",
           "tableFrom": "evidence",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6981,14 +6010,8 @@
           "name": "evidence_created_by_actor_id_fk",
           "tableFrom": "evidence",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6996,14 +6019,8 @@
           "name": "evidence_project_fk",
           "tableFrom": "evidence",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7011,14 +6028,8 @@
           "name": "evidence_case_id_fk",
           "tableFrom": "evidence",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7026,14 +6037,8 @@
           "name": "evidence_case_requirement_id_fk",
           "tableFrom": "evidence",
           "tableTo": "case_requirements",
-          "columnsFrom": [
-            "organization_id",
-            "case_requirement_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_requirement_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7041,16 +6046,8 @@
           "name": "evidence_document_version_id_fk",
           "tableFrom": "evidence",
           "tableTo": "document_versions",
-          "columnsFrom": [
-            "organization_id",
-            "document_id",
-            "document_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "document_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "document_id", "document_version_id"],
+          "columnsTo": ["organization_id", "document_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7058,14 +6055,8 @@
           "name": "evidence_form_response_id_fk",
           "tableFrom": "evidence",
           "tableTo": "form_responses",
-          "columnsFrom": [
-            "organization_id",
-            "form_response_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "form_response_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7073,14 +6064,8 @@
           "name": "evidence_supersedes_evidence_id_fk",
           "tableFrom": "evidence",
           "tableTo": "evidence",
-          "columnsFrom": [
-            "organization_id",
-            "supersedes_evidence_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "supersedes_evidence_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7088,14 +6073,8 @@
           "name": "evidence_history_id_fk",
           "tableFrom": "evidence",
           "tableTo": "case_history",
-          "columnsFrom": [
-            "organization_id",
-            "history_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "history_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7105,10 +6084,7 @@
         "evidence_organization_id_id_unique": {
           "name": "evidence_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -7215,12 +6191,8 @@
           "name": "external_participants_organization_id_organizations_id_fk",
           "tableFrom": "external_participants",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7228,14 +6200,8 @@
           "name": "external_participants_created_by_actor_id_fk",
           "tableFrom": "external_participants",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7243,14 +6209,8 @@
           "name": "external_participants_actor_id_fk",
           "tableFrom": "external_participants",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7258,14 +6218,8 @@
           "name": "external_participants_party_record_id_fk",
           "tableFrom": "external_participants",
           "tableTo": "records",
-          "columnsFrom": [
-            "organization_id",
-            "party_record_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "party_record_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7275,17 +6229,12 @@
         "external_participants_organization_id_id_unique": {
           "name": "external_participants_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "external_participants_actor_id_unique": {
           "name": "external_participants_actor_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "actor_id"
-          ]
+          "columns": ["actor_id"]
         }
       },
       "policies": {},
@@ -7386,12 +6335,8 @@
           "name": "files_organization_id_organizations_id_fk",
           "tableFrom": "files",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7399,14 +6344,8 @@
           "name": "files_created_by_actor_id_fk",
           "tableFrom": "files",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7416,17 +6355,12 @@
         "files_organization_id_id_unique": {
           "name": "files_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "files_storage_key_unique": {
           "name": "files_storage_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "storage_key"
-          ]
+          "columns": ["storage_key"]
         }
       },
       "policies": {},
@@ -7516,12 +6450,8 @@
           "name": "form_responses_organization_id_organizations_id_fk",
           "tableFrom": "form_responses",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7529,14 +6459,8 @@
           "name": "form_responses_created_by_actor_id_fk",
           "tableFrom": "form_responses",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7544,14 +6468,8 @@
           "name": "form_responses_project_fk",
           "tableFrom": "form_responses",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7559,14 +6477,8 @@
           "name": "form_responses_form_version_id_fk",
           "tableFrom": "form_responses",
           "tableTo": "form_versions",
-          "columnsFrom": [
-            "organization_id",
-            "form_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "form_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7576,10 +6488,7 @@
         "form_responses_organization_id_id_unique": {
           "name": "form_responses_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -7652,12 +6561,8 @@
           "name": "form_versions_organization_id_organizations_id_fk",
           "tableFrom": "form_versions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7665,14 +6570,8 @@
           "name": "form_versions_created_by_actor_id_fk",
           "tableFrom": "form_versions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7680,14 +6579,8 @@
           "name": "form_versions_project_fk",
           "tableFrom": "form_versions",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7695,14 +6588,8 @@
           "name": "form_versions_form_id_fk",
           "tableFrom": "form_versions",
           "tableTo": "forms",
-          "columnsFrom": [
-            "organization_id",
-            "form_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "form_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7712,18 +6599,12 @@
         "form_versions_organization_id_id_unique": {
           "name": "form_versions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "form_versions_form_id_version_number_unique": {
           "name": "form_versions_form_id_version_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "form_id",
-            "version_number"
-          ]
+          "columns": ["form_id", "version_number"]
         }
       },
       "policies": {},
@@ -7803,12 +6684,8 @@
           "name": "forms_organization_id_organizations_id_fk",
           "tableFrom": "forms",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7816,14 +6693,8 @@
           "name": "forms_created_by_actor_id_fk",
           "tableFrom": "forms",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7831,14 +6702,8 @@
           "name": "forms_project_fk",
           "tableFrom": "forms",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7846,14 +6711,8 @@
           "name": "forms_current_version_id_fk",
           "tableFrom": "forms",
           "tableTo": "form_versions",
-          "columnsFrom": [
-            "organization_id",
-            "current_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "current_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7863,19 +6722,12 @@
         "forms_organization_id_id_unique": {
           "name": "forms_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "forms_scope_slug_unique": {
           "name": "forms_scope_slug_unique",
           "nullsNotDistinct": true,
-          "columns": [
-            "organization_id",
-            "project_id",
-            "slug"
-          ]
+          "columns": ["organization_id", "project_id", "slug"]
         }
       },
       "policies": {},
@@ -7996,12 +6848,8 @@
           "name": "idempotency_keys_organization_id_organizations_id_fk",
           "tableFrom": "idempotency_keys",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8009,14 +6857,8 @@
           "name": "idempotency_keys_created_by_actor_id_fk",
           "tableFrom": "idempotency_keys",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8024,14 +6866,8 @@
           "name": "idempotency_keys_actor_id_fk",
           "tableFrom": "idempotency_keys",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8041,19 +6877,12 @@
         "idempotency_keys_organization_id_id_unique": {
           "name": "idempotency_keys_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "idempotency_keys_organization_id_actor_id_key_unique": {
           "name": "idempotency_keys_organization_id_actor_id_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "actor_id",
-            "key"
-          ]
+          "columns": ["organization_id", "actor_id", "key"]
         }
       },
       "policies": {},
@@ -8176,12 +7005,8 @@
           "name": "inbox_states_organization_id_organizations_id_fk",
           "tableFrom": "inbox_states",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8189,14 +7014,8 @@
           "name": "inbox_states_created_by_actor_id_fk",
           "tableFrom": "inbox_states",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8204,14 +7023,8 @@
           "name": "inbox_states_project_fk",
           "tableFrom": "inbox_states",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8219,14 +7032,8 @@
           "name": "inbox_states_case_id_fk",
           "tableFrom": "inbox_states",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8234,14 +7041,8 @@
           "name": "inbox_states_actor_id_fk",
           "tableFrom": "inbox_states",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8251,19 +7052,12 @@
         "inbox_states_organization_id_id_unique": {
           "name": "inbox_states_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "inbox_states_organization_id_actor_id_group_key_unique": {
           "name": "inbox_states_organization_id_actor_id_group_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "actor_id",
-            "group_key"
-          ]
+          "columns": ["organization_id", "actor_id", "group_key"]
         }
       },
       "policies": {},
@@ -8437,12 +7231,8 @@
           "name": "jobs_organization_id_organizations_id_fk",
           "tableFrom": "jobs",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8450,14 +7240,8 @@
           "name": "jobs_created_by_actor_id_fk",
           "tableFrom": "jobs",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8467,10 +7251,7 @@
         "jobs_organization_id_id_unique": {
           "name": "jobs_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -8604,12 +7385,8 @@
           "name": "magic_links_organization_id_organizations_id_fk",
           "tableFrom": "magic_links",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8617,14 +7394,8 @@
           "name": "magic_links_created_by_actor_id_fk",
           "tableFrom": "magic_links",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8632,14 +7403,8 @@
           "name": "magic_links_project_fk",
           "tableFrom": "magic_links",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8647,14 +7412,8 @@
           "name": "magic_links_actor_id_fk",
           "tableFrom": "magic_links",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8662,14 +7421,8 @@
           "name": "magic_links_assignment_id_fk",
           "tableFrom": "magic_links",
           "tableTo": "assignments",
-          "columnsFrom": [
-            "organization_id",
-            "assignment_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "assignment_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8679,17 +7432,12 @@
         "magic_links_organization_id_id_unique": {
           "name": "magic_links_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "magic_links_token_hash_unique": {
           "name": "magic_links_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -8776,12 +7524,8 @@
           "name": "members_organization_id_organizations_id_fk",
           "tableFrom": "members",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8789,14 +7533,8 @@
           "name": "members_created_by_actor_id_fk",
           "tableFrom": "members",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8804,14 +7542,8 @@
           "name": "members_actor_id_fk",
           "tableFrom": "members",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8821,26 +7553,17 @@
         "members_organization_id_id_unique": {
           "name": "members_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "members_actor_id_unique": {
           "name": "members_actor_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "actor_id"
-          ]
+          "columns": ["actor_id"]
         },
         "members_organization_id_idp_unique": {
           "name": "members_organization_id_idp_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "idp_issuer",
-            "idp_subject"
-          ]
+          "columns": ["organization_id", "idp_issuer", "idp_subject"]
         }
       },
       "policies": {},
@@ -8917,12 +7640,8 @@
           "name": "notification_preferences_organization_id_organizations_id_fk",
           "tableFrom": "notification_preferences",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8930,14 +7649,8 @@
           "name": "notification_preferences_created_by_actor_id_fk",
           "tableFrom": "notification_preferences",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8945,14 +7658,8 @@
           "name": "notification_preferences_actor_id_fk",
           "tableFrom": "notification_preferences",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8962,19 +7669,12 @@
         "notification_preferences_organization_id_id_unique": {
           "name": "notification_preferences_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "notification_preferences_organization_id_actor_id_kind_unique": {
           "name": "notification_preferences_organization_id_actor_id_kind_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "actor_id",
-            "kind"
-          ]
+          "columns": ["organization_id", "actor_id", "kind"]
         }
       },
       "policies": {},
@@ -9182,12 +7882,8 @@
           "name": "notifications_organization_id_organizations_id_fk",
           "tableFrom": "notifications",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9195,14 +7891,8 @@
           "name": "notifications_created_by_actor_id_fk",
           "tableFrom": "notifications",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9210,14 +7900,8 @@
           "name": "notifications_project_fk",
           "tableFrom": "notifications",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9225,14 +7909,8 @@
           "name": "notifications_case_id_fk",
           "tableFrom": "notifications",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9240,14 +7918,8 @@
           "name": "notifications_assignment_id_fk",
           "tableFrom": "notifications",
           "tableTo": "assignments",
-          "columnsFrom": [
-            "organization_id",
-            "assignment_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "assignment_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9255,14 +7927,8 @@
           "name": "notifications_actor_id_fk",
           "tableFrom": "notifications",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -9272,18 +7938,12 @@
         "notifications_organization_id_id_unique": {
           "name": "notifications_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "notifications_organization_id_key_unique": {
           "name": "notifications_organization_id_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "key"
-          ]
+          "columns": ["organization_id", "key"]
         }
       },
       "policies": {},
@@ -9411,12 +8071,8 @@
           "name": "objects_organization_id_organizations_id_fk",
           "tableFrom": "objects",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9424,14 +8080,8 @@
           "name": "objects_created_by_actor_id_fk",
           "tableFrom": "objects",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9439,14 +8089,8 @@
           "name": "objects_project_fk",
           "tableFrom": "objects",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -9456,19 +8100,12 @@
         "objects_organization_id_id_unique": {
           "name": "objects_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "objects_scope_slug_unique": {
           "name": "objects_scope_slug_unique",
           "nullsNotDistinct": true,
-          "columns": [
-            "organization_id",
-            "project_id",
-            "slug"
-          ]
+          "columns": ["organization_id", "project_id", "slug"]
         }
       },
       "policies": {},
@@ -9530,12 +8167,8 @@
           "name": "organization_settings_organization_id_organizations_id_fk",
           "tableFrom": "organization_settings",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9543,14 +8176,8 @@
           "name": "organization_settings_created_by_actor_id_fk",
           "tableFrom": "organization_settings",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -9560,17 +8187,12 @@
         "organization_settings_organization_id_id_unique": {
           "name": "organization_settings_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "organization_settings_organization_id_unique": {
           "name": "organization_settings_organization_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id"
-          ]
+          "columns": ["organization_id"]
         }
       },
       "policies": {},
@@ -9635,9 +8257,7 @@
         "organizations_slug_unique": {
           "name": "organizations_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
+          "columns": ["slug"]
         }
       },
       "policies": {},
@@ -9760,12 +8380,8 @@
           "name": "pending_uploads_organization_id_organizations_id_fk",
           "tableFrom": "pending_uploads",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9773,14 +8389,8 @@
           "name": "pending_uploads_created_by_actor_id_fk",
           "tableFrom": "pending_uploads",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9788,14 +8398,8 @@
           "name": "pending_uploads_project_fk",
           "tableFrom": "pending_uploads",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9803,14 +8407,8 @@
           "name": "pending_uploads_document_id_fk",
           "tableFrom": "pending_uploads",
           "tableTo": "documents",
-          "columnsFrom": [
-            "organization_id",
-            "document_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "document_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -9820,17 +8418,12 @@
         "pending_uploads_organization_id_id_unique": {
           "name": "pending_uploads_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "pending_uploads_storage_key_unique": {
           "name": "pending_uploads_storage_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "storage_key"
-          ]
+          "columns": ["storage_key"]
         }
       },
       "policies": {},
@@ -9916,12 +8509,8 @@
           "name": "policies_organization_id_organizations_id_fk",
           "tableFrom": "policies",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9929,14 +8518,8 @@
           "name": "policies_created_by_actor_id_fk",
           "tableFrom": "policies",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9944,14 +8527,8 @@
           "name": "policies_project_fk",
           "tableFrom": "policies",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9959,14 +8536,8 @@
           "name": "policies_current_version_id_fk",
           "tableFrom": "policies",
           "tableTo": "policy_versions",
-          "columnsFrom": [
-            "organization_id",
-            "current_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "current_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -9976,19 +8547,12 @@
         "policies_organization_id_id_unique": {
           "name": "policies_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "policies_scope_slug_unique": {
           "name": "policies_scope_slug_unique",
           "nullsNotDistinct": true,
-          "columns": [
-            "organization_id",
-            "project_id",
-            "slug"
-          ]
+          "columns": ["organization_id", "project_id", "slug"]
         }
       },
       "policies": {},
@@ -10073,12 +8637,8 @@
           "name": "policy_versions_organization_id_organizations_id_fk",
           "tableFrom": "policy_versions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10086,14 +8646,8 @@
           "name": "policy_versions_created_by_actor_id_fk",
           "tableFrom": "policy_versions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10101,14 +8655,8 @@
           "name": "policy_versions_project_fk",
           "tableFrom": "policy_versions",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10116,14 +8664,8 @@
           "name": "policy_versions_policy_id_fk",
           "tableFrom": "policy_versions",
           "tableTo": "policies",
-          "columnsFrom": [
-            "organization_id",
-            "policy_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "policy_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10133,18 +8675,12 @@
         "policy_versions_organization_id_id_unique": {
           "name": "policy_versions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "policy_versions_policy_id_version_number_unique": {
           "name": "policy_versions_policy_id_version_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "policy_id",
-            "version_number"
-          ]
+          "columns": ["policy_id", "version_number"]
         }
       },
       "policies": {},
@@ -10246,12 +8782,8 @@
           "name": "process_versions_organization_id_organizations_id_fk",
           "tableFrom": "process_versions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10259,14 +8791,8 @@
           "name": "process_versions_created_by_actor_id_fk",
           "tableFrom": "process_versions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10274,14 +8800,8 @@
           "name": "process_versions_project_fk",
           "tableFrom": "process_versions",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10289,14 +8809,8 @@
           "name": "process_versions_process_id_fk",
           "tableFrom": "process_versions",
           "tableTo": "processes",
-          "columnsFrom": [
-            "organization_id",
-            "process_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10306,18 +8820,12 @@
         "process_versions_organization_id_id_unique": {
           "name": "process_versions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "process_versions_process_id_version_number_unique": {
           "name": "process_versions_process_id_version_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "process_id",
-            "version_number"
-          ]
+          "columns": ["process_id", "version_number"]
         }
       },
       "policies": {},
@@ -10403,12 +8911,8 @@
           "name": "processes_organization_id_organizations_id_fk",
           "tableFrom": "processes",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10416,14 +8920,8 @@
           "name": "processes_created_by_actor_id_fk",
           "tableFrom": "processes",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10431,14 +8929,8 @@
           "name": "processes_project_fk",
           "tableFrom": "processes",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10446,14 +8938,8 @@
           "name": "processes_object_id_fk",
           "tableFrom": "processes",
           "tableTo": "objects",
-          "columnsFrom": [
-            "organization_id",
-            "object_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "object_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10461,14 +8947,8 @@
           "name": "processes_current_version_id_fk",
           "tableFrom": "processes",
           "tableTo": "process_versions",
-          "columnsFrom": [
-            "organization_id",
-            "current_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "current_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10478,18 +8958,12 @@
         "processes_organization_id_id_unique": {
           "name": "processes_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "processes_project_id_slug_unique": {
           "name": "processes_project_id_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "project_id",
-            "slug"
-          ]
+          "columns": ["project_id", "slug"]
         }
       },
       "policies": {},
@@ -10558,12 +9032,8 @@
           "name": "project_audit_watches_organization_id_organizations_id_fk",
           "tableFrom": "project_audit_watches",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10571,14 +9041,8 @@
           "name": "project_audit_watches_created_by_actor_id_fk",
           "tableFrom": "project_audit_watches",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10586,14 +9050,8 @@
           "name": "project_audit_watches_project_fk",
           "tableFrom": "project_audit_watches",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10601,14 +9059,8 @@
           "name": "project_audit_watches_process_id_fk",
           "tableFrom": "project_audit_watches",
           "tableTo": "processes",
-          "columnsFrom": [
-            "organization_id",
-            "process_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10618,17 +9070,12 @@
         "project_audit_watches_organization_id_id_unique": {
           "name": "project_audit_watches_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "project_audit_watches_project_id_unique": {
           "name": "project_audit_watches_project_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "project_id"
-          ]
+          "columns": ["project_id"]
         }
       },
       "policies": {},
@@ -10703,12 +9150,8 @@
           "name": "projects_organization_id_organizations_id_fk",
           "tableFrom": "projects",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10716,14 +9159,8 @@
           "name": "projects_created_by_actor_id_fk",
           "tableFrom": "projects",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10733,18 +9170,12 @@
         "projects_organization_id_id_unique": {
           "name": "projects_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "projects_organization_id_slug_unique": {
           "name": "projects_organization_id_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "slug"
-          ]
+          "columns": ["organization_id", "slug"]
         }
       },
       "policies": {},
@@ -10828,12 +9259,8 @@
           "name": "records_organization_id_organizations_id_fk",
           "tableFrom": "records",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10841,14 +9268,8 @@
           "name": "records_created_by_actor_id_fk",
           "tableFrom": "records",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10856,14 +9277,8 @@
           "name": "records_project_fk",
           "tableFrom": "records",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10871,14 +9286,8 @@
           "name": "records_object_id_fk",
           "tableFrom": "records",
           "tableTo": "objects",
-          "columnsFrom": [
-            "organization_id",
-            "object_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "object_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10888,10 +9297,7 @@
         "records_organization_id_id_unique": {
           "name": "records_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -10980,12 +9386,8 @@
           "name": "renditions_organization_id_organizations_id_fk",
           "tableFrom": "renditions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10993,14 +9395,8 @@
           "name": "renditions_created_by_actor_id_fk",
           "tableFrom": "renditions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11008,14 +9404,8 @@
           "name": "renditions_project_fk",
           "tableFrom": "renditions",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11023,14 +9413,8 @@
           "name": "renditions_document_version_id_fk",
           "tableFrom": "renditions",
           "tableTo": "document_versions",
-          "columnsFrom": [
-            "organization_id",
-            "document_version_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "document_version_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11038,14 +9422,8 @@
           "name": "renditions_file_id_fk",
           "tableFrom": "renditions",
           "tableTo": "files",
-          "columnsFrom": [
-            "organization_id",
-            "file_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "file_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11055,18 +9433,12 @@
         "renditions_organization_id_id_unique": {
           "name": "renditions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "renditions_document_version_id_kind_unique": {
           "name": "renditions_document_version_id_kind_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "document_version_id",
-            "kind"
-          ]
+          "columns": ["document_version_id", "kind"]
         }
       },
       "policies": {},
@@ -11193,12 +9565,8 @@
           "name": "role_grants_organization_id_organizations_id_fk",
           "tableFrom": "role_grants",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11206,14 +9574,8 @@
           "name": "role_grants_created_by_actor_id_fk",
           "tableFrom": "role_grants",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11221,14 +9583,8 @@
           "name": "role_grants_project_fk",
           "tableFrom": "role_grants",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11236,14 +9592,8 @@
           "name": "role_grants_member_id_fk",
           "tableFrom": "role_grants",
           "tableTo": "members",
-          "columnsFrom": [
-            "organization_id",
-            "member_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "member_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11251,14 +9601,8 @@
           "name": "role_grants_role_id_fk",
           "tableFrom": "role_grants",
           "tableTo": "roles",
-          "columnsFrom": [
-            "organization_id",
-            "role_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "role_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11268,10 +9612,7 @@
         "role_grants_organization_id_id_unique": {
           "name": "role_grants_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
@@ -11334,12 +9675,8 @@
           "name": "roles_organization_id_organizations_id_fk",
           "tableFrom": "roles",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11347,14 +9684,8 @@
           "name": "roles_created_by_actor_id_fk",
           "tableFrom": "roles",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11364,18 +9695,12 @@
         "roles_organization_id_id_unique": {
           "name": "roles_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "roles_organization_id_name_unique": {
           "name": "roles_organization_id_name_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "name"
-          ]
+          "columns": ["organization_id", "name"]
         }
       },
       "policies": {},
@@ -11493,12 +9818,8 @@
           "name": "sessions_organization_id_organizations_id_fk",
           "tableFrom": "sessions",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11506,14 +9827,8 @@
           "name": "sessions_created_by_actor_id_fk",
           "tableFrom": "sessions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11521,14 +9836,8 @@
           "name": "sessions_actor_id_fk",
           "tableFrom": "sessions",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11538,17 +9847,12 @@
         "sessions_organization_id_id_unique": {
           "name": "sessions_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "sessions_token_hash_unique": {
           "name": "sessions_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -11650,12 +9954,8 @@
           "name": "unsent_texts_organization_id_organizations_id_fk",
           "tableFrom": "unsent_texts",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11663,14 +9963,8 @@
           "name": "unsent_texts_created_by_actor_id_fk",
           "tableFrom": "unsent_texts",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11678,14 +9972,8 @@
           "name": "unsent_texts_project_fk",
           "tableFrom": "unsent_texts",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11693,14 +9981,8 @@
           "name": "unsent_texts_case_id_fk",
           "tableFrom": "unsent_texts",
           "tableTo": "cases",
-          "columnsFrom": [
-            "organization_id",
-            "case_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "case_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11708,14 +9990,8 @@
           "name": "unsent_texts_record_id_fk",
           "tableFrom": "unsent_texts",
           "tableTo": "records",
-          "columnsFrom": [
-            "organization_id",
-            "record_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "record_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11723,14 +9999,8 @@
           "name": "unsent_texts_actor_id_fk",
           "tableFrom": "unsent_texts",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11740,21 +10010,12 @@
         "unsent_texts_organization_id_id_unique": {
           "name": "unsent_texts_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         },
         "unsent_texts_place_unique": {
           "name": "unsent_texts_place_unique",
           "nullsNotDistinct": true,
-          "columns": [
-            "organization_id",
-            "actor_id",
-            "case_id",
-            "record_id",
-            "place"
-          ]
+          "columns": ["organization_id", "actor_id", "case_id", "record_id", "place"]
         }
       },
       "policies": {},
@@ -11903,12 +10164,8 @@
           "name": "views_organization_id_organizations_id_fk",
           "tableFrom": "views",
           "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11916,14 +10173,8 @@
           "name": "views_created_by_actor_id_fk",
           "tableFrom": "views",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "created_by_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "created_by_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11931,14 +10182,8 @@
           "name": "views_project_fk",
           "tableFrom": "views",
           "tableTo": "projects",
-          "columnsFrom": [
-            "organization_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "project_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11946,14 +10191,8 @@
           "name": "views_process_id_fk",
           "tableFrom": "views",
           "tableTo": "processes",
-          "columnsFrom": [
-            "organization_id",
-            "process_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "process_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11961,14 +10200,8 @@
           "name": "views_object_id_fk",
           "tableFrom": "views",
           "tableTo": "objects",
-          "columnsFrom": [
-            "organization_id",
-            "object_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "object_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11976,14 +10209,8 @@
           "name": "views_owner_actor_id_fk",
           "tableFrom": "views",
           "tableTo": "actors",
-          "columnsFrom": [
-            "organization_id",
-            "owner_actor_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
+          "columnsFrom": ["organization_id", "owner_actor_id"],
+          "columnsTo": ["organization_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11993,10 +10220,7 @@
         "views_organization_id_id_unique": {
           "name": "views_organization_id_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
+          "columns": ["organization_id", "id"]
         }
       },
       "policies": {},
