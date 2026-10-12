@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-10",
-  "reason": "Review fix pass A: assignments builds every Assignment through one helper and the blockers share the Milestone explanation, so neither needs a suppression.",
+  "date": "2026-10-12",
+  "reason": "The emailed page's read model moved into landingFor so an approval card in Teams reads the same view (ADR 0018); the same function, its suppression moved, not added",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -43,8 +43,8 @@
     "packages/service/src/cases/load-state.ts: const evidence: EvidenceItem[] = evidenceRows.map((e) => {",
     "packages/service/src/cases/projections.ts: async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promise<Reconciled> {",
     "packages/service/src/cases/start-case.ts: async function resolveRecord(",
+    "packages/service/src/email/landing.ts: const read = async (ctx: OperationContext) => {",
     "packages/service/src/email/landing.ts: evidence: evidence.map((e) => {",
-    "packages/service/src/email/landing.ts: return readAs(deps, link, \"email-landing\", async (ctx) => {",
     "packages/service/src/forms/index.ts: export function checkFormValues(",
     "packages/service/src/notifications/index.ts: async handler(ctx, job) {",
     "packages/service/src/records/values.ts: check(value, field) {",

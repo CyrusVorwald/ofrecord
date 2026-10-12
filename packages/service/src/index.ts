@@ -1,3 +1,4 @@
+import type { ChatInbound } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
 import {
@@ -28,6 +29,8 @@ import {
 import { commandOperations } from "./cases/command.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
+import { chatIdentityOperations, unsealConnect } from "./chat/identities.ts";
+import { receiveChat } from "./chat/receive.ts";
 import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
 import { commentOperations } from "./comments/index.ts";
@@ -105,6 +108,7 @@ export const operations = [
   ...auditPackageOperations,
   ...checkOperations,
   ...syncOperations,
+  ...chatIdentityOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
@@ -113,6 +117,11 @@ const defaultRegistry = new Registry(operations);
 export function createService(given: Omit<ServiceDeps, "clock">) {
   const options: ServiceDeps = { ...given, clock: given.ports.clock };
   const executor = { ...options, registry: defaultRegistry };
+  const chatDeps = {
+    ...options,
+    execute: (name: string, caller: CallerContext, input: unknown) =>
+      execute(executor, name, caller, input),
+  };
   const { db, clock } = options;
   return {
     registry: defaultRegistry,
@@ -120,7 +129,12 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       execute(executor, name, caller, input),
     /** A worker over the Phase 1 job kinds plus any the caller adds; extra kinds join the built-in ones. */
     worker: (extra: Partial<Omit<WorkerOptions, keyof ServiceDeps>> = {}) =>
-      createWorker({ ...options, ...extra, kinds: { ...jobKinds, ...(extra.kinds ?? {}) } }),
+      createWorker({
+        ...options,
+        execute: (name, caller, input) => execute(executor, name, caller, input),
+        ...extra,
+        kinds: { ...jobKinds, ...(extra.kinds ?? {}) },
+      }),
     /** Creates an Organization with its System Actor, built-in Roles, Party Object, first Project, and Admin. */
     createOrganization: (input: Omit<CreateOrganizationInput, "now" | "ceilingSeen">) =>
       createOrganization(db, { ...input, now: clock.now(), ceilingSeen: offeredCeiling(options) }),
@@ -198,6 +212,18 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       emailComment(executor, link, input),
     /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
     resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
+    /** Approval cards in Teams (ADR 0018); absent where the profile selects no chat adapter. */
+    chat: {
+      /** What a verified request asks, answered with the card it shows from now on, if any. */
+      receive: (inbound: ChatInbound) => receiveChat(chatDeps, inbound),
+      /** What a Connect button's token names, for the page that confirms it, or why it does not work. */
+      connecting: async (token: string) => {
+        const opened = await unsealConnect(options.ports.kms, token, clock.now());
+        return opened.ok
+          ? { ok: true as const, name: opened.token.name ?? null, tenantId: opened.token.tenant_id }
+          : opened;
+      },
+    },
   };
 }
 

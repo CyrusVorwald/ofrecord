@@ -20,6 +20,12 @@ export const notificationPreferencesOptions = queryOptions({
   queryFn: ({ signal }) => apiFetch("get-notification-preferences", {}, { signal }),
 });
 
+/** The reader's Teams accounts approval cards reach, and whether the deployment uses Teams (ADR 0018). */
+export const chatIdentitiesOptions = queryOptions({
+  queryKey: keys.chatIdentities(),
+  queryFn: ({ signal }) => apiFetch("list-chat-identities", {}, { signal }),
+});
+
 /** Each kind the reader may change, by what it tells them of. */
 export const heldKindLabels: Record<HeldNoticeKind, { label: string; description: string }> = {
   mentioned: { label: "Mentions", description: "Someone mentions you in a comment." },

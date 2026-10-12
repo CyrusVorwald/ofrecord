@@ -1,4 +1,4 @@
-import { formatDate, stop } from "./text.ts";
+import { formatDate, joinNames, stop } from "./text.ts";
 
 /** The kinds of notice that ask the reader to work an open Assignment. */
 export type AssignmentNoticeKind = "assigned" | "reassigned" | "returned" | "overdue" | "resent";
@@ -115,6 +115,30 @@ export const participantPage = {
   addedYou: (inviter: string | null, organization: string, party: string | null): string =>
     `${inviter ? `${inviter} at ${organization}` : organization} added you${party ? ` for ${party}` : ""}.`,
   noteHelp: (organization: string): string => `Anything ${organization} should know.`,
+};
+
+/**
+ * What an approval card in Teams says beside the emailed page's content (ADR 0018, section 5): the
+ * line while a press is recorded, never an outcome before the server confirms it; why the card
+ * sends the person to OfRecord instead of deciding; and the card that offers to connect an account.
+ */
+export const approvalCard = {
+  recording: "Recording your decision…",
+  failed: "OfRecord could not record your decision. Open in OfRecord.",
+  /** The Outcomes a card leaves to OfRecord, such as those that need a reason. */
+  elsewhere: (outcomes: string[]): string =>
+    `To choose ${joinNames(outcomes, "or")}, open it in OfRecord.`,
+  signIn: "This decision needs you to sign in. Open it in OfRecord to decide.",
+  needsFile: "This still needs a file. Open it in OfRecord to add it.",
+  held: "A check holds this decision. Open it in OfRecord to decide.",
+  openToDecide: "Open it in OfRecord to decide.",
+  changed: "The case changed since this card was sent. Look again before you decide.",
+  noLongerNeeded: "This no longer needs you.",
+  connect:
+    "Approvals that need you come here once your OfRecord account is connected. Connect it once, and sign in to OfRecord to confirm.",
+  connectLink: "The Connect button works once, for 10 minutes.",
+  notConnected: "This Teams account is not connected to the person this card was sent to.",
+  connected: (name: string): string => `This Teams account is connected to OfRecord as ${name}.`,
 };
 
 /** The kinds of notice the inbox lists, as `inboxReason` words them. */

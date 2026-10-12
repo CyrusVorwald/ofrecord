@@ -40,6 +40,8 @@ const MetaOutput = z
       mcp: z.boolean(),
       /** The profile lets an MCP client take tier 4 operations. */
       mcp_tier4_enabled: z.boolean(),
+      /** Approval cards reach people in Microsoft Teams (ADR 0018). */
+      chat_teams: z.boolean(),
     }),
     toolsets: z.array(z.object({ name: z.string(), operations: z.array(z.string()) })),
   })

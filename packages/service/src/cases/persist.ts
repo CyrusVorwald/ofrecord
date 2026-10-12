@@ -292,7 +292,7 @@ async function insertHistory(
           ${w.scope.actorId}, ${entry.authority}, ${entry.onBehalfOf ?? null}, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
           ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
-          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)},
+          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(input.ctx.chat ? { ...entry.detail, chat: input.ctx.chat } : entry.detail)},
           ${uuidArray(input.checks?.counted ?? [])}, ${jsonb(input.checks?.overrides ?? [])}, ${input.ctx.session.actorId}, ${w.scope.actorId})
         RETURNING xid`,
     "history entry",

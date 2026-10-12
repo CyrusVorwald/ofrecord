@@ -1460,6 +1460,44 @@ async function seedProject(
     process_id: processId,
     ...base,
   });
+  // The Admin's Teams account, a copy of the card asking them, and one press of it (ADR 0018).
+  const { project_id: _, ...orgBase } = base;
+  const chatIdentityId = await s.insert("chat_identities", {
+    id: uuidv7(),
+    actor_id: adminActorId,
+    platform: "teams",
+    tenant_id: projectId,
+    user_id: adminActorId,
+    basis: "connected",
+    service_url: "https://smba.example.test/teams/",
+    conversation_id: `a:${projectId}`,
+    connect_nonce: uuidv7(),
+    ...orgBase,
+  });
+  const chatCardId = await s.insert("chat_cards", {
+    id: uuidv7(),
+    case_id: caseId,
+    assignment_id: assignmentId,
+    actor_id: adminActorId,
+    chat_identity_id: chatIdentityId,
+    platform: "teams",
+    state: "recording",
+    shown_version: 2,
+    service_url: "https://smba.example.test/teams/",
+    conversation_id: `a:${projectId}`,
+    message_id: "1",
+    ...base,
+  });
+  await s.insert("chat_interactions", {
+    id: uuidv7(),
+    case_id: caseId,
+    chat_card_id: chatCardId,
+    platform: "teams",
+    interaction_id: `press-${chatCardId}`,
+    actor_id: adminActorId,
+    outcome: "Approve",
+    ...base,
+  });
   const org = { id: organizationId, adminActorId };
   const runIn = { id: projectId, processId, processVersionId };
   // Check runs by the Admin: one on the Case, one that joined no Case.

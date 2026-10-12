@@ -38,6 +38,7 @@ describe("profile loader", () => {
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
       "auditFilings",
+      "chat",
       "clock",
       "documentProcessing",
       "documentSources",
@@ -50,7 +51,9 @@ describe("profile loader", () => {
     ]);
     expect(Object.keys(profile.ports.documentSources)).toEqual(["local"]);
     expect(profile.ports.documentSources.local?.provider).toBe("local");
-    expect(profile.http.map((s) => s.path)).toEqual(["/storage"]);
+    // The local fake Teams the dev profile's chat adapter talks to (ADR 0018).
+    expect(profile.http.map((s) => s.path)).toEqual(["/storage", "/fake-teams"]);
+    expect(profile.ports.chat?.platform).toBe("teams");
     expect(profile.publicUrl).toBe("http://localhost:3000");
     expect(await profile.ports.kms.getSecret("oidc-client-secret")).toBe(
       "ofrecord-dev-client-secret",
@@ -95,17 +98,19 @@ describe("profile loader", () => {
       await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
     );
     const { identity_external: _, ...unset } = dev.adapters;
+    const { chat: _chat, ...devFile } = dev;
     const links = (shape: string, identity_external?: string) =>
       participantLinks(
         parseProfileFile(
           JSON.stringify({
-            ...dev,
+            ...devFile,
             profile: shape,
             shape,
             adapters: {
               ...unset,
               model_decisions: "none",
               audit_filings: "none",
+              chat: "none",
               ...(identity_external ? { identity_external } : {}),
             },
           }),
@@ -121,6 +126,45 @@ describe("profile loader", () => {
     ]);
     expect(links("federal-civilian", "magic-link")).toBe(true);
     expect(links("saas", "none")).toBe(false);
+  });
+
+  it("draws Teams cards in the cloud the profile names, the local fake in dev alone, and in a boundary only where the agency authorized the inbound path (ADR 0018)", async () => {
+    const dev = JSON.parse(
+      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
+    );
+    const teams =
+      (shape: string, chat?: object, adapter = "teams") =>
+      () =>
+        parseProfileFile(
+          JSON.stringify({
+            ...dev,
+            profile: shape,
+            shape,
+            adapters: {
+              ...dev.adapters,
+              model_decisions: "none",
+              audit_filings: "none",
+              chat: adapter,
+            },
+            chat,
+          }),
+          `${shape}.json`,
+        );
+    expect(teams("saas", { cloud: "gcc" })().chat).toEqual({
+      cloud: "gcc",
+      inbound_authorized: false,
+    });
+    expect(teams("saas", { cloud: "local" })).toThrow(
+      "uses the local fake Teams, which only the dev profile may",
+    );
+    expect(teams("saas")).toThrow("selects teams but names no cloud");
+    expect(teams("saas", { cloud: "commercial" }, "none")).toThrow(
+      "names a Teams cloud but selects no chat adapter",
+    );
+    for (const shape of ["state-local", "federal-civilian", "il5"]) {
+      expect(teams(shape, { cloud: "gcc-high" })).toThrow("needs inbound_authorized");
+      expect(teams(shape, { cloud: "dod", inbound_authorized: true })().chat?.cloud).toBe("dod");
+    }
   });
 
   it("refuses an unknown profile name", async () => {
@@ -257,7 +301,8 @@ describe("profile loader", () => {
         ...dev,
         profile: "staging",
         shape: "saas",
-        adapters: { ...dev.adapters, model_decisions: "none" },
+        adapters: { ...dev.adapters, model_decisions: "none", chat: "none" },
+        chat: undefined,
       }),
     );
     const dataDir = await tempDir("ofrecord-profile-");
@@ -365,12 +410,12 @@ describe("typed decisions per shape (A)", () => {
    * no audit filings.
    */
   const file = async (profile: string, shape: string, model: string, defaults = {}) => {
-    const dev = await devFile();
+    const { chat: _, ...dev } = await devFile();
     return {
       ...dev,
       profile,
       shape,
-      adapters: { ...dev.adapters, model_decisions: model, audit_filings: "none" },
+      adapters: { ...dev.adapters, model_decisions: model, audit_filings: "none", chat: "none" },
       defaults: { ...dev.defaults, ...defaults },
       allowed_services: { model_decisions: model in entries ? [entries[model as "jev"]] : [] },
     };

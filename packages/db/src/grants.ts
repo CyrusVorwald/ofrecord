@@ -202,6 +202,41 @@ export const tableGrants = {
     delete: true,
     freeze: [],
   },
+  /**
+   * A chat identity (ADR 0018): its conversation and names as the platform last said them, its
+   * basis when a connected account is later matched by an Entra sign-in, and `revoked_at` when the
+   * person disconnects it or is removed.
+   */
+  chat_identities: {
+    policy: "home",
+    update: [
+      "app_user_id",
+      "display_name",
+      "basis",
+      "service_url",
+      "conversation_id",
+      "revoked_at",
+    ],
+    delete: false,
+  },
+  /** A card's copy: written by the System Actor as a press, a decision, and each rewrite move it. */
+  chat_cards: {
+    policy: "case",
+    update: [
+      "state",
+      "line",
+      "shown_version",
+      "evidence_ids",
+      "service_url",
+      "conversation_id",
+      "message_id",
+      "revision",
+      "rendered_revision",
+    ],
+    delete: false,
+  },
+  /** Each press of a decision button, once; append-only. */
+  chat_interactions: { policy: "case", update: [], delete: false },
   idempotency_keys: {
     policy: "home",
     update: ["state", "status", "response", "sync_id"],

@@ -75,6 +75,7 @@ import {
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
 import {
+  approvalCard,
   inboxReason,
   noticeLead,
   participantNotice,
@@ -2588,6 +2589,18 @@ describe("how the engine writes", () => {
       participantPage.addedYou(null, "Kettle Basin Community Action Agency", null),
       participantPage.noteHelp("Kettle Basin Community Action Agency"),
     ];
+    // The approval card's own lines (ADR 0018), which the same rules hold; its status while a press
+    // is recorded is a status, ADR 0018's words, not a sentence.
+    const { recording, ...cardLines } = approvalCard;
+    expect(recording).toBe("Recording your decision…");
+    sentences.push(
+      ...Object.values(cardLines).filter((v): v is string => typeof v === "string"),
+      approvalCard.elsewhere(["Return", "Reject"]),
+      approvalCard.connected("Avery Admin"),
+    );
+    expect(approvalCard.elsewhere(["Return", "Reject"])).toBe(
+      "To choose Return or Reject, open it in OfRecord.",
+    );
     expect(sentences).toContain(
       "Kettle Basin Community Action Agency asks Ferncliff Housing Alliance to meet this condition: Send the signed audit.",
     );

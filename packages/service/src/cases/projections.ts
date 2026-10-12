@@ -11,6 +11,7 @@ import {
 import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { revokeLinksForAssignments } from "../auth/magic-links.ts";
+import { queueRewritesOnClose } from "../chat/queue.ts";
 import type { OutboundEvent } from "../events.ts";
 import {
   noticeKey,
@@ -207,6 +208,12 @@ async function applyAssignments(
   await revokeLinksForAssignments(
     tx,
     scope.now,
+    plan.closed.map((c) => c.id),
+  );
+  await queueRewritesOnClose(
+    tx,
+    scope,
+    input.caseId,
     plan.closed.map((c) => c.id),
   );
 }

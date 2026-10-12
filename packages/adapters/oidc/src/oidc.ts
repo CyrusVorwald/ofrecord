@@ -20,6 +20,22 @@ export interface OidcOptions {
 
 const DISCOVERY_TTL_MS = 60 * 60 * 1000;
 
+/** Microsoft's sign-in hosts: commercial and GCC, and the US government clouds. */
+const ENTRA_HOSTS = ["login.microsoftonline.com", "login.microsoftonline.us"];
+
+/**
+ * The Entra tenant and object of a token Microsoft issued (ADR 0018, Who is signed in): `tid` and
+ * `oid`, which name the person in every app of the tenant, where `sub` is per application. Only
+ * from an issuer on Microsoft's sign-in hosts, so another provider's claims of the same names count
+ * for nothing.
+ */
+export function entraOf(claims: Record<string, unknown>): IdentityClaims["entra"] {
+  const host = URL.parse(String(claims.iss))?.host ?? "";
+  const { tid, oid } = claims;
+  if (!ENTRA_HOSTS.includes(host) || typeof tid !== "string" || typeof oid !== "string") return;
+  return { tenantId: tid, objectId: oid };
+}
+
 const messages: Record<IdentityErrorCode, string> = {
   state_mismatch: "The sign-in did not match the one that was started.",
   nonce_mismatch: "The sign-in did not match the one that was started.",
@@ -153,6 +169,8 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         if (typeof result.id_token === "string") out.idToken = result.id_token;
         if (typeof claims.email === "string") out.email = claims.email;
         if (typeof claims.email_verified === "boolean") out.emailVerified = claims.email_verified;
+        const entra = entraOf(claims);
+        if (entra) out.entra = entra;
         return out;
       } catch (error) {
         throw translate(error);

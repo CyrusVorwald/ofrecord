@@ -7,7 +7,12 @@ import type { FailedJobSubject } from "../notifications/raise.ts";
 import { noticeCeilingChanges } from "../organization/ceiling-seen.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
-import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
+import type {
+  ActingActor,
+  CallerContext,
+  OperationContext,
+  ServiceDeps,
+} from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
 import { purgeExpired } from "../sql.ts";
 import { type ClaimedJob, claim, complete, fail, reclaim, retention } from "./queue.ts";
@@ -76,7 +81,21 @@ export interface WorkerView {
    * channel of its kind, with the permissions its own grants give it: the Check Actor's decision (A).
    */
   actingAs<T>(actor: ActingActor, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
+  /**
+   * Runs a registry operation as `caller`, as a request does: a press on an approval card decides
+   * through the registry as the person (ADR 0018). Absent from a worker built without the registry.
+   */
+  execute?: RegistryExecute;
+  /** What the service runs on, for a kind that reads as a person outside the worker's transactions. */
+  deps: ServiceDeps;
 }
+
+/** Runs one registry operation as a caller, as `service.execute` does. */
+export type RegistryExecute = (
+  name: string,
+  caller: CallerContext,
+  input: unknown,
+) => Promise<{ status: number; body: unknown; replayed: boolean }>;
 
 export interface WorkerOptions extends ServiceDeps {
   kinds: Record<string, JobKind>;
@@ -90,6 +109,8 @@ export interface WorkerOptions extends ServiceDeps {
   retentionDays?: number;
   /** Told of a claim, a settle, or a maintenance run that failed; each is tried again later. */
   onError?: (where: string, error: unknown) => void;
+  /** The registry, for a kind that runs an operation as a person (`WorkerView.execute`). */
+  execute?: RegistryExecute;
 }
 
 export interface Worker {
@@ -171,6 +192,8 @@ export function createWorker(options: WorkerOptions): Worker {
     kinds: known,
     transaction: (fn, channel) => inTransaction(job, system, now, fn, undefined, channel),
     actingAs: (actor, fn) => inTransaction(job, system, now, fn, actor),
+    ...(options.execute ? { execute: options.execute } : {}),
+    deps: options,
   });
 
   async function runJob(job: ClaimedJob): Promise<void> {

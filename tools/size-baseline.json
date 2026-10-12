@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-11",
+  "date": "2026-10-12",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -12,44 +12,44 @@
       "reason": "EP1: Mailpit sends a participant's notice under the organization's name with its reply address, 901 lines (+1)"
     },
     "@ofrecord/adapter-oidc": {
-      "lines": 146,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 155,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 3954,
-      "reason": "ADR 0019: the API version middleware, the open enums pass, and shared error components in OpenAPI"
+      "lines": 4184,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the bot endpoint, the Connect page, the profile chat selection, and their tests"
     },
     "@ofrecord/db": {
-      "lines": 2787,
-      "reason": "EP2: case_history's index by actor and time, which reads a participant's last act, 2787 lines (+1)"
+      "lines": 2943,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): chat_identities, chat_cards, chat_interactions with their grants, policies, and fixture rows"
     },
     "@ofrecord/engine": {
-      "lines": 7069,
-      "reason": "EP3: the no-one-invited sentence kept once the escalation asks, a Requirement counting evidence taking a file of the types its Process definition asks for, and a Condition's notice to a participant naming it the condition, 7069 lines (+23)"
+      "lines": 7088,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the approval card sentences and the in Teams channel"
     },
     "@ofrecord/ports": {
-      "lines": 469,
-      "reason": "EP1: the email port's optional sender name and reply address, 469 lines (+2)"
+      "lines": 542,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the chat port and its contract suite"
     },
     "@ofrecord/schemas": {
-      "lines": 6723,
-      "reason": "ADR 0019: API versions, since markers, and the get-meta contract"
+      "lines": 6832,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the chat identity contracts, the teams channel, and the history detail chat field"
     },
     "@ofrecord/service": {
-      "lines": 23099,
-      "reason": "ADR 0019: get-meta, and unknown input fields named in the refusal"
+      "lines": 24204,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the chat core: card view, identities, the press, the decide, post, and rewrite jobs, and their tests"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27839,
-      "reason": "The web app asks for its server's newest API version"
+      "lines": 27923,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Microsoft Teams section of Notifications settings"
     },
     "tools": {
-      "lines": 1637,
-      "reason": "pnpm api:compat, the breaking-change check against each API version's OpenAPI snapshot"
+      "lines": 1666,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): adapter-contracts checks the chat port"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
@@ -62,6 +62,10 @@
     "@ofrecord/adapter-claude": {
       "lines": 256,
       "reason": "The a2 and a3 system text, 256 lines (+2)"
+    },
+    "@ofrecord/adapter-teams": {
+      "lines": 612,
+      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the new Teams adapter, its local fake Teams, and its contract test"
     }
   }
 }
