@@ -1,0 +1,137 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, waitFor } from "storybook/test";
+import type { Output } from "@/lib/api";
+import { keys } from "@/lib/keys";
+import { failure, json } from "@/testing/fixtures";
+import { mockApi, offline, session } from "@/testing/stories";
+import { TeamsSection } from "./teams";
+
+type Identities = Output<"list-chat-identities">;
+const connected: Identities["items"][number] = {
+  id: "0199d0a1-0000-7000-8000-0000000000c1",
+  platform: "teams",
+  tenant_id: "72f988bf-86f1-41af-91ab-2d7cd011db47",
+  display_name: "Ada Approver",
+  basis: "connected",
+  created_at: "2026-10-11T15:00:00.000Z",
+};
+const entra: Identities["items"][number] = {
+  ...connected,
+  id: "0199d0a1-0000-7000-8000-0000000000c2",
+  basis: "entra_same_tenant",
+};
+const queries = (identities: Identities) => [
+  [keys.chatIdentities(), identities],
+  [keys.session(), session()],
+];
+let disconnected: string[] = [];
+
+const meta = {
+  title: "Settings/Teams",
+  component: TeamsSection,
+  parameters: { queries: queries({ teams: true, items: [connected] }) },
+  beforeEach: () => {
+    disconnected = [];
+    mockApi([
+      [
+        /DELETE \/api\/v1\/chat-identities\/[^/]+$/,
+        (request) => {
+          const id = new URL(request.url).pathname.split("/").at(-1) ?? "";
+          disconnected.push(id);
+          return json(200, { id, disconnected: true });
+        },
+      ],
+      [
+        /GET \/api\/v1\/chat-identities$/,
+        () => json(200, { teams: true, items: disconnected.length ? [] : [connected] }),
+      ],
+    ]);
+  },
+} satisfies Meta<typeof TeamsSection>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/**
+ * A connected account by the name Teams gave it and when it was connected, with Disconnect, which
+ * takes it off the list once the server answers.
+ */
+export const Connected: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("heading", { name: "Microsoft Teams" })).toBeVisible();
+    await expect(canvas.getByText("Ada Approver")).toBeVisible();
+    await expect(canvas.getByText("Connected on 11 October 2026.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(disconnected).toEqual([connected.id]));
+    await expect(
+      await canvas.findByText(
+        "No Teams account is connected. In Teams, add the OfRecord app and choose Connect.",
+      ),
+    ).toBeVisible();
+  },
+};
+
+/** No account yet: how to connect one, from Teams. */
+export const NoneConnected: Story = {
+  parameters: { queries: queries({ teams: true, items: [] }) },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        "No Teams account is connected. In Teams, add the OfRecord app and choose Connect.",
+      ),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button")).toBeNull();
+  },
+};
+
+/** An account the organization's Microsoft sign-in made the reader's, which a disconnect would not end. */
+export const ThroughMicrosoftSignIn: Story = {
+  parameters: { queries: queries({ teams: true, items: [entra] }) },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Yours through your organization's Microsoft sign-in."),
+    ).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Disconnect" })).toBeNull();
+  },
+};
+
+/** A deployment that does not use Teams shows nothing. */
+export const NoTeams: Story = {
+  parameters: { queries: queries({ teams: false, items: [] }) },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector("section")).toBeNull();
+  },
+};
+
+const refusal = "Sentinel refused disconnect.";
+
+/** A refusal shows under the list, and the account stays. */
+export const Refused: Story = {
+  beforeEach: () =>
+    mockApi([
+      [/DELETE \/api\/v1\/chat-identities\/[^/]+$/, () => json(404, failure("not_found", refusal))],
+      [/GET \/api\/v1\/chat-identities$/, () => json(200, { teams: true, items: [connected] })],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Disconnect" }));
+    await expect(await canvas.findByText(refusal)).toBeVisible();
+    await expect(canvas.getByText("Ada Approver")).toBeVisible();
+  },
+};
+
+/** Offline, Disconnect says why it does nothing, by the line the settings' layout shows. */
+export const Offline: Story = {
+  beforeEach: offline,
+  decorators: [
+    (Story) => (
+      <>
+        <p id="settings-offline">You are offline. Changes need a connection.</p>
+        <Story />
+      </>
+    ),
+  ],
+  play: async ({ canvas }) => {
+    const button = canvas.getByRole("button", { name: "Disconnect" });
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    await expect(button).toHaveAccessibleDescription("You are offline. Changes need a connection.");
+  },
+};

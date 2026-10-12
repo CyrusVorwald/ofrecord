@@ -1,0 +1,57 @@
+{
+  "name": "adaptiveCard/action",
+  "type": "invoke",
+  "timestamp": "2026-10-11T15:04:31.4430000Z",
+  "localTimestamp": "2026-10-11T11:04:31.4430000-04:00",
+  "id": "f:2d5c4e7a-0a3b-4b1f-9d8e-7c6b5a4f3e2d",
+  "channelId": "msteams",
+  "serviceUrl": "https://smba.trafficmanager.net/amer/",
+  "from": {
+    "id": "29:1uY5cg6nEVDbXyHfGa2gb-0mpeFjKx3XNYvoDRpyQ3Nf6XwoD2ty2B5rRwQrONu5BvTOlpqmfnpVv4TMxeSZiAw",
+    "name": "Rowan Reviewer",
+    "aadObjectId": "9a3f1b2c-4d5e-4f60-8a7b-1c2d3e4f5a6b"
+  },
+  "conversation": {
+    "conversationType": "personal",
+    "tenantId": "72f988bf-86f1-41af-91ab-2d7cd011db47",
+    "id": "a:1qQ1yDcE1yr7OIWmVZTTFJ9WQ7xVbcItXwTcFYP5MnI4j3x3w8Tf7ptg0G9F3sXQMPN58yrSNgLnhKO8zm3_ZB2SOa3mcU7lbrv4jcE2pk4H0ZphTYlW3ah8dEXJuRAnx"
+  },
+  "recipient": {
+    "id": "28:00000000-0000-0000-0000-000000000001",
+    "name": "OfRecord"
+  },
+  "entities": [
+    {
+      "locale": "en-US",
+      "country": "US",
+      "platform": "Web",
+      "timezone": "America/New_York",
+      "type": "clientInfo"
+    }
+  ],
+  "channelData": {
+    "tenant": {
+      "id": "72f988bf-86f1-41af-91ab-2d7cd011db47"
+    },
+    "source": {
+      "name": "message"
+    },
+    "legacy": {
+      "replyToId": "1:1vSyZ0ZpvB3e1E0wnzYk4oI3j2VjqU4C7MSRGeA5V4Ow"
+    }
+  },
+  "replyToId": "1791780000000",
+  "value": {
+    "action": {
+      "type": "Action.Execute",
+      "id": "5b6c7d8e-9f0a-4b1c-8d2e-3f4a5b6c7d8e",
+      "verb": "refresh",
+      "data": {
+        "o": "0199d0a1-0000-7000-8000-00000000000a",
+        "c": "0199d0a1-0000-7000-8000-00000000000c"
+      }
+    },
+    "trigger": "automatic"
+  },
+  "locale": "en-US"
+}

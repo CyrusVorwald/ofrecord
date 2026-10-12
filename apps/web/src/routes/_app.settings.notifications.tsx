@@ -2,14 +2,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { LoadError } from "@/components/error-message";
 import { NotificationsPage } from "@/components/settings/notifications";
 import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-layout";
-import { notificationPreferencesOptions } from "@/lib/notifications";
+import { chatIdentitiesOptions, notificationPreferencesOptions } from "@/lib/notifications";
 import { isMember } from "@/lib/session";
 
-/** How the reader hears of each kind of notice, and the time zone of their daily summary. */
+/** How the reader hears of each kind of notice, the time zone of their daily summary, and their Teams accounts. */
 export const Route = createFileRoute("/_app/settings/notifications")({
   loader: async ({ context: { queryClient, session } }) => {
     if (!isMember(session)) return;
-    await queryClient.ensureQueryData(notificationPreferencesOptions);
+    await Promise.all([
+      queryClient.ensureQueryData(notificationPreferencesOptions),
+      queryClient.ensureQueryData(chatIdentitiesOptions),
+    ]);
   },
   errorComponent: ({ error }) => (
     <SettingsLayout section="Notifications">

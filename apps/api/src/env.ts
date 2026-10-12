@@ -7,8 +7,9 @@ import { z } from "zod";
  * where they point. The dev profile has defaults that match compose.yaml and dev/keycloak; every
  * other profile must set each variable; only `OFRECORD_ORGANIZATION` (unless single-tree),
  * `CHROMIUM_PATH`, `MODEL_DECISIONS_URL` (unless the endpoint is selected),
- * `OFRECORD_AUDIT_FILINGS_FILE` (unless audit filings are read from a file), and the `ANTHROPIC_`
- * settings (unless the `claude` entry names `federation`) may be left unset.
+ * `OFRECORD_AUDIT_FILINGS_FILE` (unless audit filings are read from a file), the `ANTHROPIC_`
+ * settings (unless the `claude` entry names `federation`), and the `TEAMS_` settings (unless the
+ * profile selects `teams`, or uses the local fake) may be left unset.
  * Relative directories resolve from the repository root.
  */
 export const repoRoot = resolve(import.meta.dirname, "../../..");
@@ -59,6 +60,12 @@ export const envSchema = z.object({
   ANTHROPIC_WORKSPACE_ID: z.string().min(1).optional(),
   /** The audience the metadata server's identity token is minted for, as the federation rule pins it. */
   ANTHROPIC_IDENTITY_AUDIENCE: z.string().min(1).optional(),
+  /**
+   * The Teams bot's Entra application id, and the tenant it is registered in (ADR 0018); read only
+   * when the profile selects `teams`. Its secret is `teams-app-secret`, through the KMS port.
+   */
+  TEAMS_APP_ID: z.string().min(1).optional(),
+  TEAMS_TENANT_ID: z.string().min(1).optional(),
   EMAIL_FROM: z
     .string()
     .transform(parseEmailAddress)

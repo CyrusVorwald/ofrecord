@@ -29,6 +29,8 @@ const defaults: Preferences = {
 const queries = (preferences: Preferences, reader = session()) => [
   [keys.notificationPreferences(), preferences],
   [keys.session(), reader],
+  // Teams has its own stories (teams.stories.tsx); here the deployment does not use it.
+  [keys.chatIdentities(), { teams: false, items: [] }],
 ];
 let sent: Record<string, unknown>[] = [];
 

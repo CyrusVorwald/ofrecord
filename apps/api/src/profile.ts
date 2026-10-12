@@ -14,8 +14,9 @@ import {
   mailpitEmail,
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
+import { clouds, fakeTeams, teamsChat } from "@ofrecord/adapter-teams";
 import type { Db } from "@ofrecord/db";
-import type { Clock, HttpSurface, KmsPort, ModelPort, Ports } from "@ofrecord/ports";
+import type { ChatPort, Clock, HttpSurface, KmsPort, ModelPort, Ports } from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults } from "@ofrecord/service";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
@@ -60,7 +61,14 @@ interface LoadProfileOptions {
 const devSecrets: Record<string, string> = {
   "oidc-client-secret": "ofrecord-dev-client-secret",
   "storage-signing": "ofrecord-dev-storage-signing",
+  "teams-app-secret": "ofrecord-dev-teams-secret",
 };
+
+/** The bot's application id the local fake Teams signs for, when the dev profile names none. */
+const DEV_TEAMS_APP_ID = "00000000-0000-4000-8000-0000000000aa";
+
+/** Where Teams posts each activity, on the API process (chat.ts). */
+export const TEAMS_MESSAGES_PATH = "/chat/teams/messages";
 
 /** What every port builder reads: the file's selections, the environment, and whether this is dev. */
 interface Loading {
@@ -202,6 +210,43 @@ const buildAuditFilings = (l: Loading) =>
     },
   });
 
+/**
+ * Approval cards in Teams (ADR 0018): none, or the Teams adapter in the profile's cloud. The local
+ * cloud is the fake Teams the dev profile serves at `/fake-teams`, which the real adapter verifies
+ * as it verifies Microsoft; every other cloud is Microsoft's, with the bot's id, home tenant, and
+ * secret from the platform.
+ */
+async function buildChat(
+  l: Loading,
+  kms: KmsPort,
+): Promise<{ port?: ChatPort; surfaces: HttpSurface[] }> {
+  const chat = l.spec.chat;
+  if (l.spec.adapters.chat !== "teams" || !chat) return { surfaces: [] };
+  const appSecret = await kms.getSecret("teams-app-secret");
+  if (chat.cloud === "local") {
+    const appId = l.settings.TEAMS_APP_ID ?? DEV_TEAMS_APP_ID;
+    const origin = new URL(l.settings.OFRECORD_PUBLIC_URL).origin;
+    const fake = fakeTeams({
+      publicUrl: origin,
+      appId,
+      botEndpoint: `${origin}${TEAMS_MESSAGES_PATH}`,
+    });
+    const port = teamsChat({
+      cloud: fake.cloud,
+      appId,
+      tenantId: "local",
+      appSecret,
+      clock: l.clock,
+    });
+    return { port, surfaces: [fake.surface] };
+  }
+  const { TEAMS_APP_ID: appId, TEAMS_TENANT_ID: tenantId } = l.settings;
+  if (!(appId && tenantId))
+    throw new Error("The teams adapter needs TEAMS_APP_ID and TEAMS_TENANT_ID.");
+  const port = teamsChat({ cloud: clouds[chat.cloud], appId, tenantId, appSecret, clock: l.clock });
+  return { port, surfaces: [] };
+}
+
 /** Extend is the planned hosted choice (docs/documents.md); no build includes it yet. */
 const buildDocumentProcessing = (l: Loading) =>
   build("document_processing", l.spec.adapters.document_processing, {
@@ -274,6 +319,7 @@ export async function loadProfile({
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
   const auditFilings = await buildAuditFilings(l);
+  const chat = await buildChat(l, kms);
   // identity_external, email_in, logs, and model_text select no adapter in Phase 1: magic links are
   // built in the service, and identity_external only turns External Participants' links on or off
   // (`external_participant_links`); inbound mail is Phase 2, logs go to stdout, and no AI feature
@@ -293,6 +339,7 @@ export async function loadProfile({
     pdfRenderer,
     model,
     ...(auditFilings && { auditFilings }),
+    ...(chat.port && { chat: chat.port }),
   };
   const shape = shapes[spec.shape];
   return {
@@ -308,7 +355,7 @@ export async function loadProfile({
     databaseUrl: l.settings.DATABASE_URL,
     defaultOrganizationSlug: l.settings.OFRECORD_ORGANIZATION,
     ports,
-    http: [storage.http].filter((s): s is HttpSurface => s !== undefined),
+    http: [storage.http, ...chat.surfaces].filter((s): s is HttpSurface => s !== undefined),
   };
 }
 
