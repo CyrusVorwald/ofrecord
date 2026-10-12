@@ -172,6 +172,10 @@ export async function auditScenario(h: Harness): Promise<AuditScenario> {
   });
   at.approved = h.clock.now();
   tick();
+  // The jobs held so far, the quote's checks among them, run now, before any package is asked
+  // for: run in one batch beside the package's job, a check could record its run after the
+  // package read the case, and the package would print no Automated checks.
+  await h.drain();
   return {
     caseId,
     caseNumber: started.case.number,
