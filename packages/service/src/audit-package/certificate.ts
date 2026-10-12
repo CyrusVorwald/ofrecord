@@ -1,5 +1,11 @@
 import { byCodeUnit } from "@ofrecord/engine";
-import type { AuditBundle, AuditCase, AuditDecision, AuditOpen } from "@ofrecord/schemas";
+import type {
+  AuditBundle,
+  AuditCase,
+  AuditDecision,
+  AuditNotice,
+  AuditOpen,
+} from "@ofrecord/schemas";
 
 /**
  * The certificate of one Case (docs/audit-package.md, Certificate), as DocuSign's certificate of
@@ -12,6 +18,11 @@ export interface CertificateLine {
   requirementId: string;
   /** When the first Assignment that asked them on the Requirement opened; null when none did. */
   askedAt: string | null;
+  /**
+   * The first notice of an Assignment that asked them, sent by `as_of`; `pool` when the Assignment
+   * asked a Role, whose notices went to each of its people and do not name whom.
+   */
+  notified: (AuditNotice & { pool: boolean }) | null;
   /** Their first open of an Assignment of the Requirement. */
   opened: AuditOpen | null;
   /** The Decision the line is for; null for a Requirement asked and not decided. */
@@ -62,9 +73,12 @@ function linesOn(
   const ids = new Set(
     c.assignments.filter((a) => a.requirement_id === requirementId).map((a) => a.id),
   );
+  const askedIds = new Set(asked.map((a) => a.id));
+  const notice = c.notices.find((n) => askedIds.has(n.assignment_id));
   const base = {
     requirementId,
     askedAt: earliest(asked.map((a) => a.created_at)),
+    notified: notice ? { ...notice, pool: asked.every((a) => a.assignee_actor_id === null) } : null,
     opened: opens.find((o) => o.assignment_id !== null && ids.has(o.assignment_id)) ?? null,
   };
   const decided = c.decisions.filter(

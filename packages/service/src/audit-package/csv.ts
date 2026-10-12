@@ -475,6 +475,24 @@ export function bundleCsvFiles(
         }
       : {}),
     opens: opensFile(cases, index),
+    notices: csvFile<OnCase<AuditCase["notices"][number]>>(
+      [
+        caseNumber(),
+        col("assignment_id", ({ item: n }) => n.assignment_id),
+        col(
+          "requirement_id",
+          ({ c, item: n }) =>
+            c.assignments.find((a) => a.id === n.assignment_id)?.requirement_id ?? null,
+        ),
+        col("requirement_name", ({ c, item: n }) => {
+          const id = c.assignments.find((a) => a.id === n.assignment_id)?.requirement_id;
+          return id ? index.requirementName(c, id) : null;
+        }),
+        col("channel", ({ item: n }) => n.channel),
+        col("sent_at", ({ item: n }) => n.sent_at),
+      ],
+      onCases((c) => c.notices),
+    ),
     ...checkRunsFile(cases, index),
     shares: csvFile(
       ["case_number", "id", "scope", "created_at", "revoked_at"].map((name) =>

@@ -40,6 +40,7 @@ const bindings: Record<string, () => void> = {
   chatIdentityBases: same(schemas.chatIdentityBases, stored.chatIdentityBases),
   identificationMethods: same(schemas.identificationMethods, stored.identificationMethods),
   openChannels: same(schemas.openChannels, stored.openChannels),
+  noticeChannels: same(schemas.noticeChannels, stored.noticeChannels),
   chatPlatforms: same(schemas.chatPlatforms, stored.chatPlatforms),
   checkRunAttachments: same(schemas.checkRunAttachments, stored.checkRunAttachments),
   checkRunMoments: same(schemas.checkRunMoments, stored.checkRunMoments),

@@ -193,6 +193,16 @@ case_opens                    -- append-only; the first open of an Assignment or
   -- unique (assignment_id, actor_id) and (case_id, document_version_id, actor_id), so at most once per person per object
 ```
 
+```
+assignment_notices            -- append-only; when an Assignment's notice went out, the one narrow read of the notices
+  id                          -- the notice's own id, or the Teams card's, as case_participants is keyed by its source row
+  organization_id, project_id, case_id, assignment_id
+  channel                     -- email | teams
+  sent_at                     -- notifications.sent_at, or the card's instant when Teams first held its message
+  -- written by triggers as notifications.sent_at is set (assigned, reassigned, returned, resent) and as
+  -- chat_cards.message_id is first set; never the recipient, the kind, or the content (ADR 0016)
+```
+
 1. A command is written in the same transaction as its state changes. The transaction locks the `cases` row (`FOR UPDATE`) and assigns `sequence = last + 1`; a trigger refuses any other number and sets `cases.version` to it, so history has no gaps.
 2. Refused commands are not history; they are written to `audit_events` after the refused transaction rolls back.
 3. Every `decide` and `reconfirm` produces a `decisions` row, with how its person was identified, read from the caller as the registry received it: an approval card's identity basis, an emailed link and any session it needed, an API token, a Check, the System, or else a web session. `case_opens` is a soft write, never a command and never in the history: the web app's case page and My work's pane record the first open of each open Assignment that waits on the reader (by the predicate My work lists by) and of each Evidence item's Version they open; the emailed page records its link's Assignment on the first post through the link, never on showing the page, which a mail scanner fetches too, and each file downloaded from it. It is read by the Audit package's certificate and nothing else. Snapshots let the Audit package render after a Requirement is renamed, a deadline changes, or a Member leaves.
@@ -252,6 +262,7 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
 | `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `case_participants`, `audit_package_cases` (2), `external_participants` (2), `chat_interactions`, `*_versions` except `document_versions` (`comment_versions` among them) | yes | yes | no | no |
+| `assignment_notices` | as its Case | the copy of a notice the session sees sent, or a card it sees posted, by trigger | no | no |
 | `case_opens` | as its Case | the opener's own row, or the System Actor's, under which an External Participant's link is read, in a visible Project | no | no |
 | `document_versions` | yes | yes | `status`, `failure_reason`, forward only, `ready_at` once with the move to `ready`, and `source_changed_at` once, by trigger | no |
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |

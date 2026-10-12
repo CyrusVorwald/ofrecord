@@ -190,6 +190,14 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     expect(certificate).toContain(approver.email);
     expect(certificate).toContain("Signed in through");
     expect(certificate).toContain("web app, from Teams");
+    // When the approver's notice went out, beside when they were asked, from the narrow read.
+    const approvalAssignments = new Set(
+      c.assignments.filter((a) => a.requirement_id === "approval").map((a) => a.id),
+    );
+    const sent = c.notices.find((n) => approvalAssignments.has(n.assignment_id));
+    expect(sent?.channel).toBe("email");
+    expect(certificate).toMatch(/(Role notified|Notified) \d+ \w+ \d{4}, [\d:]+ UTC, email/);
+    expect(text("csv/notices.csv")).toContain(",Approval,email,");
     expect(certificate.replace(/\s+/g, "")).toContain(`Decisionid${approval?.id}`);
     // The reviewer opened the case and the newer quote, which the certificate names with its hash.
     // Budget, Legal, and Security review waited on the reviewer, then the quote; then the approver.

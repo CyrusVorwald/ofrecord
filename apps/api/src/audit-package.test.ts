@@ -68,7 +68,12 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
     "renders every section, the package hash on every page, and no banned word",
     async () => {
       const { files, hash } = await generate();
-      expect([...files.keys()]).toEqual(["manifest.json", "package.json", "package.html", "package.pdf"]);
+      expect([...files.keys()]).toEqual([
+        "manifest.json",
+        "package.json",
+        "package.html",
+        "package.pdf",
+      ]);
       const pdf = files.get("package.pdf") as Uint8Array;
       expect(Buffer.from(pdf.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
       const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json"))) as {

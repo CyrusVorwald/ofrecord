@@ -239,6 +239,8 @@ export const tableGrants = {
   chat_interactions: { policy: "case", update: [], delete: false },
   /** The first open of an Assignment or a cited Version, once per person; append-only. */
   case_opens: { policy: "case", update: [], delete: false },
+  /** When an Assignment's notice went out, written by triggers as the System Actor; append-only. */
+  assignment_notices: { policy: "case", update: [], delete: false },
   idempotency_keys: {
     policy: "home",
     update: ["state", "status", "response", "sync_id"],

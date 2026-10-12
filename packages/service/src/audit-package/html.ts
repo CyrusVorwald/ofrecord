@@ -762,12 +762,21 @@ const openedOn: Record<string, string> = {
 };
 const openedText = (o: AuditOpen) => `${instant(o.opened_at)}, ${openedOn[o.channel] ?? o.channel}`;
 
+/** When they were asked, and when and how the notice went out: "Notified …, email" beside it. */
+function askedCell(l: CertificateLine): string {
+  const asked = e(l.askedAt ? instant(l.askedAt) : "Not asked");
+  const n = l.notified;
+  if (!n) return asked;
+  const how = n.channel === "teams" ? "Teams" : "email";
+  return `${asked}<br><span class="muted">${e(`${n.pool ? "Role notified" : "Notified"} ${instant(n.sent_at)}, ${how}`)}</span>`;
+}
+
 /** One line of a person's certificate: a Decision, or a Requirement asked and not decided. */
 function certificateLine({ c, index, asOf }: CaseView, l: CertificateLine): string {
   const d = l.decision;
   return row([
     e(index.requirementName(c, l.requirementId) ?? d?.requirement_name_snapshot ?? l.requirementId),
-    e(l.askedAt ? instant(l.askedAt) : "Not asked"),
+    askedCell(l),
     e(l.opened ? openedText(l.opened) : `Not opened by ${asOf}`),
     e(
       d

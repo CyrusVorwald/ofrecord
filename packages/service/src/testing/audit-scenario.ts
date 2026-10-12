@@ -3,6 +3,8 @@ import { byCodeUnit } from "@ofrecord/engine";
 import type { AuditBundle } from "@ofrecord/schemas";
 import { expect } from "vitest";
 import { evidenceLabel } from "../audit-package/html.ts";
+import { jobKinds } from "../jobs/kinds/index.ts";
+import { SEND_NOTIFICATION_JOB } from "../notifications/index.ts";
 import { isUuid } from "../text.ts";
 import type { Harness, Person, StartedCase } from "./harness.ts";
 
@@ -35,6 +37,13 @@ export interface AuditScenario {
 }
 
 const MINUTE = 60_000;
+
+/** A worker that sends the notices waiting and leaves every other job, the checks among them, waiting. */
+const noticesOnly = (h: Harness) =>
+  h.service.worker({
+    id: `notices-${h.slug}`,
+    hold: Object.keys(jobKinds).filter((k) => k !== SEND_NOTIFICATION_JOB),
+  });
 
 export async function auditScenario(h: Harness): Promise<AuditScenario> {
   const installed = await h.installPurchaseRequest();
@@ -147,7 +156,10 @@ export async function auditScenario(h: Harness): Promise<AuditScenario> {
   await h.run("delete-comment", "reviewer", { comment_id: reply.id });
   at.replyDeleted = h.clock.now();
 
-  // The approver opens the case from a Teams card's link and decides signed in to the web app.
+  // The approver's notice goes out; they open the case from a Teams card's link and decide signed
+  // in to the web app.
+  tick();
+  await h.drain(noticesOnly(h));
   tick();
   await command("record-case-open", "approver", { from: "teams" });
   tick();

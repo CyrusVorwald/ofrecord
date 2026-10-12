@@ -101,6 +101,9 @@ export const channels = [
 export const openChannels = ["web", "email", "teams"] as const;
 export type OpenChannel = (typeof openChannels)[number];
 
+/** How an Assignment's notice went out: by email, or as an approval card in Teams (ADR 0018). */
+export const noticeChannels = ["email", "teams"] as const;
+
 /**
  * How the person who recorded a Decision was identified (docs/security.md, Identification at
  * decision): signed in to the web app through the Organization's identity provider; an emailed

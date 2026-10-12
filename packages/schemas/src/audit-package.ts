@@ -9,7 +9,13 @@ import {
   StageEvaluation,
 } from "./evaluation.ts";
 import { HistoryEntryPublic } from "./history.ts";
-import { attributeOwnerKinds, attributeTypeNames, finalStates, openChannels } from "./lists.ts";
+import {
+  attributeOwnerKinds,
+  attributeTypeNames,
+  finalStates,
+  noticeChannels,
+  openChannels,
+} from "./lists.ts";
 import { outcomeEffects, ProcessDefinition } from "./process-definition.ts";
 import { ReturnedAsks, StoredReturnAsk } from "./return-asks.ts";
 import { VerificationReport } from "./verification.ts";
@@ -207,6 +213,17 @@ const AuditOpen = z.strictObject({
 });
 export type AuditOpen = z.infer<typeof AuditOpen>;
 
+/**
+ * When an Assignment's notice went out by `as_of`, and how (docs/audit-package.md, Certificate):
+ * the narrow read of a notice, never its recipient or content.
+ */
+const AuditNotice = z.strictObject({
+  assignment_id: z.string(),
+  channel: z.enum(noticeChannels),
+  sent_at: z.string(),
+});
+export type AuditNotice = z.infer<typeof AuditNotice>;
+
 const AuditIntegrity = z.strictObject({
   first_sequence: z.int().nullable(),
   last_sequence: z.int().nullable(),
@@ -242,6 +259,8 @@ export const AuditCase = z.strictObject({
   migrations: z.array(AuditMigration),
   /** First opens by `as_of`, by `opened_at`, then id: what the certificate prints as Opened. */
   opens: z.array(AuditOpen),
+  /** Each Assignment's notices sent by `as_of`, by `sent_at`, then Assignment and channel. */
+  notices: z.array(AuditNotice),
   integrity: AuditIntegrity,
   /** Each reopening by `as_of` (2), oldest first; absent when it has none, so such a package keeps its bytes. */
   reopenings: z.array(AuditReopening).optional(),

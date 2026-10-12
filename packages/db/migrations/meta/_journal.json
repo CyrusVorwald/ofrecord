@@ -407,6 +407,13 @@
       "when": 1791773200779,
       "tag": "0057_case_opens_identification",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1791778236561,
+      "tag": "0058_assignment_notices",
+      "breakpoints": true
     }
   ]
 }

@@ -33,6 +33,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "events",
     "chat_interactions",
     "case_opens",
+    "assignment_notices",
   ]);
 });
 

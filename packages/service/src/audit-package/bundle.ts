@@ -555,6 +555,32 @@ async function bundleOpens(
     );
 }
 
+/**
+ * When each Assignment's notice went out by the instant, and how, for the Assignments the package
+ * holds: the narrow copy of the notices (`assignment_notices`), by when, then Assignment, channel.
+ */
+async function bundleNotices(
+  tx: Tx,
+  caseId: string,
+  asOf: Date,
+  assignmentIds: ReadonlySet<string>,
+) {
+  const found = await rows<{ assignment_id: string; channel: string; sent_at: Date }>(
+    tx,
+    sql`SELECT assignment_id, channel, sent_at FROM assignment_notices
+         WHERE case_id = ${caseId} AND sent_at <= ${asOf}`,
+  );
+  return found
+    .filter((n) => assignmentIds.has(n.assignment_id))
+    .sort(
+      compareBy(
+        (n) => iso(n.sent_at),
+        (n) => n.assignment_id,
+        (n) => n.channel,
+      ),
+    );
+}
+
 /** Each Member's and External Participant's address now, by Actor; the certificate prints it. */
 async function emailsOf(tx: Tx, actorIds: readonly string[]): Promise<Map<string, string>> {
   const found = await rows<{ actor_id: string; email: string }>(
@@ -812,6 +838,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     await commentVersionsAsOf(tx, row.id, asOf),
   );
   const policyVersions = await bundlePolicyVersions(tx, decisions, history);
+  const notices = await bundleNotices(tx, row.id, asOf, new Set(assignments.map((a) => a.id)));
   const opens = await bundleOpens(tx, row.id, asOf, {
     assignmentIds: new Set(assignments.map((a) => a.id)),
     versionIds: new Set(evidence.flatMap((x) => (x.document ? [x.document.version.id] : []))),
@@ -891,6 +918,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     shares: [],
     migrations: bundleMigrations(details, history),
     opens,
+    notices,
     integrity: sequenceIntegrity(history.map((h) => h.sequence)),
     ...(reopenings.length ? { reopenings } : {}),
     ...checks.added,

@@ -164,6 +164,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       "csv/decisions.csv",
       "csv/evidence.csv",
       "csv/history.csv",
+      "csv/notices.csv",
       "csv/opens.csv",
       "csv/policy_versions.csv",
       "csv/requirements.csv",

@@ -218,8 +218,9 @@ async function seedParticipantRows(
 ) {
   const pat = org.participantActorId;
   const base = { organization_id: org.id, project_id: project.id, created_by_actor_id: pat };
+  let assignmentId = "";
   await seeding(client, rows, org.admin, async (s) => {
-    const assignmentId = await s.insert("assignments", {
+    assignmentId = await s.insert("assignments", {
       id: uuidv7(),
       case_id: project.caseId,
       case_requirement_id: project.caseRequirementId,
@@ -245,14 +246,36 @@ async function seedParticipantRows(
       ...base,
     });
   });
-  await seeding(client, rows, { organizationId: org.id, actorId: org.systemActorId }, (s) =>
-    s.insert(
+  await seeding(client, rows, { organizationId: org.id, actorId: org.systemActorId }, async (s) => {
+    await s.insert(
       "check_runs",
       rowOf.checkRun({ id: org.id, adminActorId: pat }, project, {
         case_id: project.caseId,
       }) as SeedRow,
-    ),
-  );
+    );
+    // A notice sent to the participant, and when it went out, as the trigger on its sending copies it.
+    const sentAt = new Date();
+    const noticeId = await s.insert("notifications", {
+      id: uuidv7(),
+      case_id: project.caseId,
+      assignment_id: assignmentId,
+      actor_id: pat,
+      kind: "resent",
+      key: `resent:${assignmentId}:${pat}`,
+      sent_at: sentAt,
+      ...base,
+      created_by_actor_id: org.systemActorId,
+    });
+    await s.insert("assignment_notices", {
+      id: noticeId,
+      case_id: project.caseId,
+      assignment_id: assignmentId,
+      channel: "email",
+      sent_at: sentAt,
+      ...base,
+      created_by_actor_id: org.systemActorId,
+    });
+  });
 }
 
 /** An Actor of kind `member` and its active Member, named after `handle`. */

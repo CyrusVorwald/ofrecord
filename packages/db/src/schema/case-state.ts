@@ -60,6 +60,7 @@ export const identificationMethods = [
   "system",
 ] as const;
 export const openChannels = ["web", "email", "teams"] as const;
+export const noticeChannels = ["email", "teams"] as const;
 
 export const caseRequirements = pgTable(
   "case_requirements",
@@ -269,6 +270,38 @@ export const caseOpens = pgTable(
         .on(t.caseId, t.documentVersionId, t.actorId)
         .where(sql`${t.documentVersionId} is not null`),
       c.index(t.caseId, t.openedAt),
+    ];
+  },
+);
+
+/**
+ * When an Assignment's notice went out, and by which channel (docs/audit-package.md, Certificate):
+ * the one narrow read of the notices, which are their recipient's alone (ADR 0016). Written by
+ * triggers as a notice's email is sent or its Teams card first posted, with only the Assignment,
+ * the channel, and the instant, never the recipient or the content; read as its Case; append-only.
+ */
+export const assignmentNotices = pgTable(
+  "assignment_notices",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    assignmentId: uuid("assignment_id").notNull(),
+    channel: text("channel", { enum: noticeChannels }).notNull(),
+    sentAt: timestamptz("sent_at").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("assignment_notices", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.assignmentId, (): Scoped => assignments),
+      c.oneOf(t.channel, noticeChannels),
+      c.index(t.caseId, t.sentAt),
+      c.index(t.assignmentId),
     ];
   },
 );

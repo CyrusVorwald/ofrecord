@@ -16,12 +16,12 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 4187,
-      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
+      "lines": 4189,
+      "reason": "wave 4 slice D: the narrow read of assignment notices, package.html, opens on interaction"
     },
     "@ofrecord/db": {
-      "lines": 3009,
-      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
+      "lines": 3042,
+      "reason": "wave 4 slice D: the narrow read of assignment notices, package.html, opens on interaction"
     },
     "@ofrecord/engine": {
       "lines": 7088,
@@ -32,12 +32,12 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the chat port and its contract suite"
     },
     "@ofrecord/schemas": {
-      "lines": 6928,
-      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
+      "lines": 6942,
+      "reason": "wave 4 slice D: the narrow read of assignment notices, package.html, opens on interaction"
     },
     "@ofrecord/service": {
-      "lines": 24600,
-      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
+      "lines": 24661,
+      "reason": "wave 4 slice D: the narrow read of assignment notices, package.html, opens on interaction"
     },
     "@ofrecord/ui": {
       "lines": 3951,

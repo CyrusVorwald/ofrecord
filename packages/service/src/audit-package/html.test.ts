@@ -227,6 +227,7 @@ const syntheticBundle = (): AuditBundle =>
           },
         ],
         opens: [],
+        notices: [],
         integrity: sequenceIntegrity([1, 2, 4]),
       },
     ],
