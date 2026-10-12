@@ -84,12 +84,11 @@ export const reverted = (
 });
 
 /** What the toast says once a View is changed: shared, made private, or saved. */
-const changedTitle = (input: Input<"update-view">) =>
-  input.is_shared === undefined
-    ? "View saved"
-    : input.is_shared
-      ? "View shared"
-      : "View made private";
+/** What an update says it did, naming the View: "View Mine shared". */
+const changedTitle = (input: Input<"update-view">, name: string) =>
+  `View ${name} ${
+    input.is_shared === undefined ? "saved" : input.is_shared ? "shared" : "made private"
+  }`;
 
 /** The row a View being created has until the server's read replaces it. */
 export function pendingRow(
@@ -148,8 +147,10 @@ export function useViewWrites(
     (store, input) => store.update(input.view_id, (row) => updated(row, input)),
     (input, output, before) =>
       before && {
-        title: changedTitle(input),
+        title: changedTitle(input, before.name),
         revert: (send) => send("update-view", reverted(input, before, output.updated_at)),
+        // Deleted elsewhere, there is nothing left to put back.
+        subject: { model: "view", id: input.view_id },
       },
   );
   const remove = useViewWrite(
@@ -159,7 +160,7 @@ export function useViewWrites(
     (store, input) => store.remove(input.view_id),
     (_input, _output, before) =>
       before && {
-        title: "View deleted",
+        title: `View ${before.name} deleted`,
         revert: async (send) => onRestored(await send("create-view", recreated(before))),
       },
   );

@@ -63,6 +63,7 @@ export function AppShell({
   projects,
   project,
   unread,
+  waiting = 0,
   connection,
   children,
 }: {
@@ -72,6 +73,8 @@ export function AppShell({
   project: Project | undefined;
   /** How many inbox groups are unread, once read. */
   unread?: number | undefined;
+  /** How many changes wait for a connection to be sent. */
+  waiting?: number;
   connection: Connection;
   children: ReactNode;
 }) {
@@ -143,7 +146,7 @@ export function AppShell({
           className="outline-none md:min-h-0 md:overflow-hidden md:border"
         >
           <SessionNotice />
-          <ConnectionStatus connection={connection} />
+          <ConnectionStatus connection={connection} waiting={waiting} />
           {children}
         </SidebarInset>
         <Toaster />
@@ -329,11 +332,28 @@ export function SessionNotice({ className }: { className?: string }) {
   );
 }
 
-/** Quiet while the screen is live; says so when it is not, and why, at the top of the main region. */
-function ConnectionStatus({ connection }: { connection: Connection }) {
+/**
+ * Offline, what the screen is, and how many changes wait to be sent, as Linear's badge counts them
+ * ("Offline 1"): "You are offline. What you see is what was loaded. 1 change will be sent when you
+ * reconnect."
+ */
+const offlineSentence = (waiting: number): string =>
+  [
+    "You are offline. What you see is what was loaded.",
+    waiting > 0 &&
+      `${waiting} ${waiting === 1 ? "change" : "changes"} will be sent when you reconnect.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/**
+ * Quiet while the screen is live; says so when it is not, and why, at the top of the main region,
+ * with the changes waiting to be sent.
+ */
+function ConnectionStatus({ connection, waiting }: { connection: Connection; waiting: number }) {
   return (
     <div role="status" className="border-b px-4 py-2 text-sm empty:sr-only">
-      {connection === "offline" && "You are offline. What you see is what was loaded."}
+      {connection === "offline" && offlineSentence(waiting)}
       {connection === "reconnecting" && "Reconnecting. Changes by others may not show yet."}
     </div>
   );

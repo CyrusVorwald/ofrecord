@@ -67,6 +67,25 @@ export const EvidenceStatus = z
   })
   .meta({ id: "EvidenceStatus" });
 
+const checklistKinds = [
+  "dependencies",
+  "evidence",
+  "checks",
+  "separation",
+  "deadline",
+  "others",
+] as const;
+
+/**
+ * One condition of a decision, as GitHub's merge box lists them above Merge: what it is about,
+ * whether it holds now, and the engine's sentence. A deadline that passed is not met; it does not
+ * stop the decision.
+ */
+export const ChecklistLine = z
+  .object({ kind: z.enum(checklistKinds), met: z.boolean(), sentence: z.string() })
+  .meta({ id: "ChecklistLine" });
+export type ChecklistLine = z.infer<typeof ChecklistLine>;
+
 export const RequirementEvaluation = z
   .object({
     id: z.string(),
@@ -125,6 +144,12 @@ export const RequirementEvaluation = z
     reasonHelp: z.string(),
     /** Why it stands as it does, without its deadline, which `dueSentence` says. */
     explanation: z.string(),
+    /**
+     * What must be true before a decision completes it, while it is still to be worked: what it
+     * waits for, its evidence, its Checks, separation of duties, its deadline, and who else must
+     * decide, each line only where the requirement has that condition; empty otherwise.
+     */
+    checklist: z.array(ChecklistLine),
   })
   .meta({ id: "RequirementEvaluation" });
 export type RequirementEvaluation = z.infer<typeof RequirementEvaluation>;

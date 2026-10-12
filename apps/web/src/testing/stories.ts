@@ -181,6 +181,7 @@ export function requirement(
     outcomes: [{ name: "Approve", effect: "satisfies", rationaleRequired: false }],
     reasonHelp: `Sentinel ${name} reason help.`,
     explanation: `Sentinel ${name} explanation.`,
+    checklist: [],
     ...fields,
   };
 }

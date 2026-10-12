@@ -48,6 +48,13 @@ export const keys = {
       base,
     ] as const,
   /** How many assignments wait on the reader, under the assignments so their invalidation reaches it. */
+  /**
+   * How many rows a list holds without its filters, by the operation and its input, which every
+   * change to a case or the inbox makes stale (`everyUnfilteredCount`).
+   */
+  unfilteredCount: (operation: string, params: Params) =>
+    ["unfiltered-count", operation, params] as const,
+  everyUnfilteredCount: () => ["unfiltered-count"] as const,
   /** How many inbox groups are unread, apart from the inbox's lists so their reads leave it be. */
   inboxCount: () => ["inbox-count"] as const,
   /**

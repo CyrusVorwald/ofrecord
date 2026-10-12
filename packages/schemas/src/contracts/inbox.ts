@@ -2,7 +2,7 @@ import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { instant, queryBoolean, rowId } from "../inputs.ts";
 import { caseStates, inboxNoticeKinds, inboxOrders, snoozedFilters } from "../lists.ts";
-import { limitUpTo, page, pageInput } from "../pagination.ts";
+import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
@@ -117,10 +117,10 @@ export const listInbox = contract({
     ...pageInput,
     limit: limitUpTo(100, 50),
   }),
-  output: page(InboxRow),
+  output: countedPage(InboxRow),
   permissions: [],
   description:
-    "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise. Each row names its case and the case's state, the notice it shows and the others, whether something is unread, and until when it is snoozed. Groups marked Done are left out until a newer notice arrives, snoozed ones unless asked for. Filters: unread only, kinds, who caused a notice, and process.",
+    "The caller's inbox: their notices grouped one row per case, each notice with no case its own row, newest first unless asked otherwise. Each row names its case and the case's state, the notice it shows and the others, whether something is unread, and until when it is snoozed. Groups marked Done are left out until a newer notice arrives, snoozed ones unless asked for. Filters: unread only, kinds, who caused a notice, and process. The first page says how many rows match.",
 });
 
 export const getInboxCount = contract({

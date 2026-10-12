@@ -56,7 +56,9 @@ const everyRecordsCases = keys.lists("record-cases");
 // The case lists, My work's rows, the comments now, and the Views are the store's, which the delta
 // keeps current (src/lib/replica.ts), so no event reads them again.
 const projectFailing = keys.lists("delivery-failing", { project_id: projectId });
-const caseChanged = [theCase, previews, projectProcesses, everyRecordsCases];
+// How many rows each list's filters hide is counted again on any case's change.
+const unfilteredCounts = keys.everyUnfilteredCount();
+const caseChanged = [theCase, previews, projectProcesses, everyRecordsCases, unfilteredCounts];
 const noticeFailed = [...caseChanged, projectFailing];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
@@ -115,8 +117,8 @@ const expected: Record<
   "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
   "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
-  "notification.created": [keys.inboxCount()],
-  "inbox_state.changed": [keys.inboxCount()],
+  "notification.created": [keys.inboxCount(), unfilteredCounts],
+  "inbox_state.changed": [keys.inboxCount(), unfilteredCounts],
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
 };
 
@@ -351,6 +353,7 @@ describe("subscribeToEvents", () => {
       [{ queryKey: previews }, { cancelRefetch: false }],
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
       [{ queryKey: everyRecordsCases }, { cancelRefetch: false }],
+      [{ queryKey: unfilteredCounts }, { cancelRefetch: false }],
     ]);
 
     // A refused stream is not reopened by the browser, so the client does it.

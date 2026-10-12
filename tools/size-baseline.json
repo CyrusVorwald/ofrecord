@@ -24,28 +24,28 @@
       "reason": "merge of wave 4 slice D (opened records, the identification method, the certificate) onto slices A, B, C and E"
     },
     "@ofrecord/engine": {
-      "lines": 7433,
-      "reason": "merge of wave 4 slice C (business-day deadlines, the working calendar, reminders, separation by default) onto slices A, B and E"
+      "lines": 7598,
+      "reason": "merge of wave 4 slice F (conditions checklist, hidden by filters, sync safety, offline probe, Undo naming) onto slices A to E"
     },
     "@ofrecord/ports": {
       "lines": 579,
       "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
     },
     "@ofrecord/schemas": {
-      "lines": 7136,
-      "reason": "merge of wave 4 slice D (opened records, the identification method, the certificate) onto slices A, B, C and E"
+      "lines": 7149,
+      "reason": "merge of wave 4 slice F (conditions checklist, hidden by filters, sync safety, offline probe, Undo naming) onto slices A to E"
     },
     "@ofrecord/service": {
-      "lines": 25682,
-      "reason": "merge of wave 4 slice D (opened records, the identification method, the certificate) onto slices A, B, C and E"
+      "lines": 25728,
+      "reason": "merge of wave 4 slice F (conditions checklist, hidden by filters, sync safety, offline probe, Undo naming) onto slices A to E"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 28670,
-      "reason": "merge of wave 4 slice D (opened records, the identification method, the certificate) onto slices A, B, C and E"
+      "lines": 28989,
+      "reason": "merge of wave 4 slice F (conditions checklist, hidden by filters, sync safety, offline probe, Undo naming) onto slices A to E"
     },
     "tools": {
       "lines": 1667,

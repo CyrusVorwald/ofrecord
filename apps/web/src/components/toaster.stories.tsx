@@ -51,9 +51,10 @@ export const WithUndo: Story = {
     await waitFor(() =>
       expect(within(region()).queryByRole("dialog", { name: "Comment deleted" })).toBeNull(),
     );
-    // Its own toast says it was undone, and what, as Linear's "Undo …" toast does.
-    const undone = await within(region()).findByRole("dialog", { name: "Undone" });
-    await expect(undone).toHaveTextContent("Comment deleted");
+    // Its own toast names what it undid, as Linear's "Undo …" toast does.
+    await expect(
+      await within(region()).findByRole("dialog", { name: "Undone: Comment deleted" }),
+    ).toBeVisible();
   },
 };
 
@@ -76,7 +77,7 @@ export const Stacked: Story = {
     <Saying
       lines={[
         { title: "Link copied" },
-        { title: "View deleted", undo: () => {} },
+        { title: "View Mine deleted", undo: () => {} },
         { title: "Took 3 cases.", undo: () => {} },
       ]}
     />

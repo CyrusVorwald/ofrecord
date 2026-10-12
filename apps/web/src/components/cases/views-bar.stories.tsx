@@ -297,7 +297,7 @@ export const Deleting: Story = {
     await expect(address(canvas)).toHaveTextContent(/^\?view=active&final_state=active$/);
     await waitFor(() => expect(tabs(canvas).getByRole("link", { name: "Active" })).toHaveFocus());
     await expect(
-      await within(toasts()).findByRole("dialog", { name: "View deleted" }),
+      await within(toasts()).findByRole("dialog", { name: "View Sentinel my open cases deleted" }),
     ).toBeVisible();
   },
 };
@@ -338,7 +338,9 @@ export const UndoAView: Story = {
     await userEvent.click(
       await within(document.body).findByRole("menuitem", { name: "Delete view" }),
     );
-    const toast = await within(toasts()).findByRole("dialog", { name: "View deleted" });
+    const toast = await within(toasts()).findByRole("dialog", {
+      name: "View Sentinel my open cases deleted",
+    });
     await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
     await waitFor(() =>
       expect(address(canvas)).toHaveTextContent(`?view=${mine.id}&final_state=active`),

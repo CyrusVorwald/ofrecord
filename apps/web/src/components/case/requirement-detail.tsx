@@ -23,6 +23,7 @@ import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
 import { AddFile } from "./add-file";
 import { OwnershipLine } from "./claim-button";
+import { DecisionConditions } from "./decision-conditions";
 import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
@@ -185,7 +186,12 @@ export function RequirementDetail({
           close={close}
           closable={!onClose}
         />
-        <Where detail={detail} requirement={requirement} className={hide} />
+        <Where
+          detail={detail}
+          requirement={requirement}
+          className={hide}
+          deadlineBelow={conditionsSayDeadline(requirement, deciding, barredReader)}
+        />
         <Announcement lines={announcement} />
       </div>
 
@@ -244,6 +250,7 @@ export function RequirementDetail({
         requirement={requirement}
         barred={barredReader?.reason}
         deciding={deciding}
+        conditionsClassName={hide}
         fileLeads={fileLeads}
         onBehalfOf={decides[0]?.onBehalfOf}
         onDecided={onDecided ?? announce}
@@ -319,15 +326,20 @@ function Explanation({
   );
 }
 
-/** Where the requirement stands, why the reader may act, and its deadline, under its name. */
+/**
+ * Where the requirement stands, why the reader may act, and its deadline, under its name, unless
+ * `deadlineBelow`, where the conditions above the decision say it.
+ */
 function Where({
   detail,
   requirement,
   className,
+  deadlineBelow,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   className: string | undefined;
+  deadlineBelow: boolean;
 }) {
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -341,7 +353,7 @@ function Where({
       {requirement.whyRequired && (
         <p className="text-sm text-pretty text-muted-foreground">{requirement.whyRequired}</p>
       )}
-      {requirement.dueSentence && (
+      {requirement.dueSentence && !deadlineBelow && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
           {requirement.dueSentence}
           {requirement.overdue && <Overdue />}
@@ -360,22 +372,43 @@ function Reminded({ detail, requirementId }: { detail: CaseDetail; requirementId
   return text ? <p className="text-sm text-muted-foreground">{text}</p> : null;
 }
 
-/** The decision the reader may make, or the engine's reason they may not in its place. */
+/** Whether the conditions above the decision show and say the deadline, so the head need not. */
+const conditionsSayDeadline = (
+  requirement: RequirementEvaluation,
+  deciding: boolean,
+  barred: unknown,
+) => deciding && !barred && requirement.checklist.some((l) => l.kind === "deadline");
+
+/**
+ * The decision the reader may make, with its conditions directly above it, or the engine's reason
+ * they may not in its place.
+ */
 function Decision({
   barred,
   deciding,
+  conditionsClassName,
   ...panel
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   barred: string | undefined;
   deciding: boolean;
+  /** Hides the conditions beside an open document, where the decision stands alone. */
+  conditionsClassName: string | undefined;
   fileLeads: boolean;
   onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
 }) {
   if (barred) return <p className="text-pretty">{barred}</p>;
-  return deciding ? <DecisionPanel {...panel} /> : null;
+  if (!deciding) return null;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className={cn("empty:hidden", conditionsClassName)}>
+        <DecisionConditions lines={panel.requirement.checklist} />
+      </div>
+      <DecisionPanel {...panel} />
+    </div>
+  );
 }
 
 /** A keydown handler that hears Escape pressed outside a field: by `onClose` if given, else `close`. */

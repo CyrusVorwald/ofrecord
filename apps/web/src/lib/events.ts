@@ -93,8 +93,8 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // The ceiling in force is in the settings and in every check of a process's draft (A).
   "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],
   // The reader's own inbox (ADR 0016): the store holds its rows; the badge is read again.
-  "notification.created": () => [keys.inboxCount()],
-  "inbox_state.changed": () => [keys.inboxCount()],
+  "notification.created": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
+  "inbox_state.changed": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
 };
 
 /** A change to the case itself also changes what its commands would do. */
@@ -110,9 +110,17 @@ function packagesOf(event: Event): QueryKey[] {
 function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};
 }
-/** A change to the case: its own reads, and the counts its process's and its record's lists show. */
+/**
+ * A change to the case: its own reads, the counts its process's and its record's lists show, and
+ * how many rows each list's filters hide.
+ */
 function caseChanged(event: Event): QueryKey[] {
-  return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.lists("record-cases")];
+  return [
+    ...ofCase(event),
+    keys.lists("processes", ofProject(event)),
+    keys.lists("record-cases"),
+    keys.everyUnfilteredCount(),
+  ];
 }
 /**
  * A notice that did not reach its person: the case, and whether its Project now shows Delivery

@@ -1,5 +1,6 @@
 import type {
   AskStanding,
+  ChecklistLine,
   CheckOverrideReasonKind,
   CheckRunResult,
   CheckUnavailableReason,
@@ -253,3 +254,48 @@ export const checkDecideNote = ({ ran, sampled }: { ran: boolean; sampled: boole
     : sampled
       ? "You are asked because this item was picked for a spot check."
       : "A check looked at this and left it to a person.";
+
+/** A result of a Check among a decision's conditions: the Check's name as authored, and what it found. */
+export interface ShownResult {
+  name: string;
+  result: CheckRunResult;
+}
+
+/**
+ * The Checks' line among a decision's conditions (`checklist`), from the newest result of each
+ * Check that ran on the case's current evidence or on the requirement itself, a hidden one left out:
+ * "The checks found no concern."; else what stands in the way, naming a lone Check, "The check
+ * Vendor on quote found a concern.", and counting several, "2 checks could not run."; null when
+ * none ran.
+ */
+function checksLine(results: readonly ShownResult[]): ChecklistLine | null {
+  if (results.length === 0) return null;
+  const parts = [
+    ["concern", "found a concern", "found a concern"],
+    ["unsure", "was not sure", "were not sure"],
+    ["unavailable", "could not run", "could not run"],
+  ] as const;
+  const said = parts.flatMap(([result, one, many]) => {
+    const names = [...new Set(results.filter((r) => r.result === result).map((r) => r.name))];
+    if (names.length === 0) return [];
+    return [
+      names.length === 1
+        ? `The check ${names[0]} ${one}.`
+        : `${count(names.length, "check")} ${many}.`,
+    ];
+  });
+  return said.length
+    ? { kind: "checks", met: false, sentence: said.join(" ") }
+    : { kind: "checks", met: true, sentence: "The checks found no concern." };
+}
+
+/** A decision's conditions with the Checks' line after what it waits for and its evidence. */
+export function withChecksLine(
+  lines: readonly ChecklistLine[],
+  results: readonly ShownResult[],
+): ChecklistLine[] {
+  const line = checksLine(results);
+  if (!line) return [...lines];
+  const at = lines.findLastIndex((l) => l.kind === "dependencies" || l.kind === "evidence") + 1;
+  return [...lines.slice(0, at), line, ...lines.slice(at)];
+}

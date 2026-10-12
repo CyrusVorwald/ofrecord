@@ -37,6 +37,7 @@ export {
   reviewerSentences,
   type StoredRun,
   trackRecordSentence,
+  withChecksLine,
 } from "./check-sentences.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";

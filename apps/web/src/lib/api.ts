@@ -12,6 +12,7 @@ import type {
 } from "@ofrecord/schemas";
 import { API_VERSION_HEADER, newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
+import { doubtConnection } from "./online";
 
 // Every call to the API, typed by its contract and addressed from the operation table (docs/client-architecture.md).
 
@@ -109,6 +110,8 @@ export async function apiFetch<N extends OperationName>(
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;
+    // The server was not reached: the app asks whether it can be (src/lib/online.ts).
+    doubtConnection();
     throw new ApiError(0, {
       error: {
         code: "network",

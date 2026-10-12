@@ -320,3 +320,16 @@ export const SignOutClearsDrafts: Story = {
     }
   },
 };
+
+/** Offline with changes waiting, it counts them, as Linear's badge does ("Offline 1"). */
+export const OfflineWithChangesWaiting: Story = {
+  name: "Offline with changes waiting",
+  args: { connection: "offline", waiting: 2 },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText(
+        "You are offline. What you see is what was loaded. 2 changes will be sent when you reconnect.",
+      ),
+    ).toBeVisible();
+  },
+};

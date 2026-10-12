@@ -364,3 +364,35 @@ test("a comment the requester has not read marks their case until they open it",
     await cleanUp(admin.ctx, driven.casePath);
   }
 });
+
+test("offline, a comment is refused with its reason at the field, keeps its text, and sends nothing on reconnecting", async ({
+  page,
+  person,
+  signedIn,
+}) => {
+  const requester = await person("requester");
+  const run = marker();
+  const driven = await startPurchase({ requester: requester.ctx, marker: run });
+  await signedIn("admin");
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}?tab=history`);
+  const field = page.getByRole("textbox", { name: "Comment" });
+  await expect(field).toBeVisible();
+  await page.context().setOffline(true);
+  try {
+    await expect(page.getByText("You are offline. What you see is what was loaded.")).toBeVisible();
+    await field.click();
+    await page.keyboard.type(`Unsent ${run}`);
+    await expect(page.getByText("You are offline. Comments need a connection.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Comment" })).toBeDisabled();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await expect(field).toContainText(`Unsent ${run}`);
+    await expect(rowBy(page, "Avery Admin")).toHaveCount(0);
+  } finally {
+    await page.context().setOffline(false);
+  }
+  // Back online once the server answers its probe: the text is still in the field, unsent.
+  await expect(page.getByText("You are offline. Comments need a connection.")).toHaveCount(0);
+  await expect(field).toContainText(`Unsent ${run}`);
+  await expect(rowBy(page, "Avery Admin")).toHaveCount(0);
+  await cleanUp((await person("admin")).ctx, driven.casePath);
+});

@@ -9,7 +9,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { PageHeader } from "@/components/shell/page-header";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
 import { useReportTimeZone } from "@/lib/notifications";
-import { useOnline } from "@/lib/online";
+import { doubtConnection, useOnline, useWaitingWrites, watchConnectivity } from "@/lib/online";
 import { isSignedOut, sessionOptions, useSession, useSessionEnded } from "@/lib/session";
 import { actorDirectory, inboxCount, projectList } from "@/lib/tables";
 
@@ -65,7 +65,17 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
   const [stream, setStream] = useState<StreamStatus>("open");
   const online = useOnline();
   const sessionEnded = useSessionEnded();
-  useEffect(() => subscribeToEvents(queryClient, setStream), [queryClient]);
+  useEffect(watchConnectivity, []);
+  useEffect(
+    () =>
+      subscribeToEvents(queryClient, (status) => {
+        setStream(status);
+        // A stream that dropped may mean the connection did: the app asks its server.
+        if (status === "down") doubtConnection();
+      }),
+    [queryClient],
+  );
+  const waiting = useWaitingWrites(queryClient);
   useReportTimeZone(queryClient, session);
 
   return (
@@ -74,6 +84,7 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
       projects={open}
       project={projects.find((p) => p.slug === projectSlug) ?? open[0]}
       unread={unread}
+      waiting={waiting}
       connection={
         sessionEnded
           ? "signed-out"
