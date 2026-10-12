@@ -1,10 +1,32 @@
 import { randomBytes } from "node:crypto";
 import { isPortError } from "@ofrecord/ports";
-import { requireService } from "@ofrecord/ports/testing";
+import { emailContract, requireService } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
 import { mailpitEmail } from "./mailpit.ts";
 
 const url = requireService("MAILPIT_URL");
+
+// Mailpit takes every message, refuses a simulated failure's domain, and posts no reports.
+emailContract("mailpit", () => {
+  let n = 0;
+  const fake = (async () => Response.json({ ID: `mp-${++n}` })) as typeof fetch;
+  return {
+    port: mailpitEmail({
+      url: "http://mail.test",
+      from: { address: "no-reply@ofrecord.local" },
+      fetch: fake,
+    }),
+    refused: {
+      message: {
+        to: [{ address: "rowan@bounce.ofrecord.test" }],
+        subject: "s",
+        text: "t",
+        html: "<p>h</p>",
+      },
+      failure: "bounced",
+    },
+  };
+});
 
 describe("mailpit email", () => {
   it("posts the message to the send API and returns the id", async () => {

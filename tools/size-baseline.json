@@ -16,40 +16,40 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3997,
-      "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
+      "lines": 4017,
+      "reason": "Wave 4: the SES adapter's settings in the profile loader"
     },
     "@ofrecord/db": {
       "lines": 2889,
       "reason": "Wave 4 slice E: unsent comments, reasons, and asks kept on the server for their writer"
     },
     "@ofrecord/engine": {
-      "lines": 7086,
-      "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
+      "lines": 7088,
+      "reason": "Wave 4: a nudge holds no final milestone or close"
     },
     "@ofrecord/ports": {
       "lines": 506,
       "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
     },
     "@ofrecord/schemas": {
-      "lines": 6813,
-      "reason": "Wave 4 slice E: unsent comments, reasons, and asks kept on the server for their writer"
+      "lines": 6814,
+      "reason": "Wave 4: a Requirement's nudge"
     },
     "@ofrecord/service": {
-      "lines": 23542,
-      "reason": "Wave 4 slice E: unsent comments, reasons, and asks kept on the server for their writer"
+      "lines": 23543,
+      "reason": "Wave 4: the delivery acknowledgement is a nudge; the recording email refuses no recipients"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27961,
-      "reason": "Wave 4 slice E: unsent comments, reasons, and asks kept on the server for their writer"
+      "lines": 28003,
+      "reason": "Wave 4: Delivery failed shows only while the project has a delivery failure"
     },
     "tools": {
-      "lines": 1665,
-      "reason": "Wave 4 slice 0's ci:local and api:compat growth, which its commit left unrecorded, recorded by slice B"
+      "lines": 1666,
+      "reason": "Wave 4: the email port's contract suite in adapter-contracts"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
@@ -63,9 +63,9 @@
       "lines": 256,
       "reason": "The a2 and a3 system text, 256 lines (+2)"
     },
-    "@ofrecord/adapter-postmark": {
-      "lines": 149,
-      "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
+    "@ofrecord/adapter-ses": {
+      "lines": 365,
+      "reason": "Wave 4: Amazon SES, SigV4 on node:crypto and SNS signature verification, in place of Postmark"
     }
   }
 }

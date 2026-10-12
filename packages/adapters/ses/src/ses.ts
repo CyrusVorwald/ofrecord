@@ -1,0 +1,209 @@
+import {
+  type DeliveryFailure,
+  type DeliveryReport,
+  type EmailAddress,
+  type EmailPort,
+  type OutboundEmail,
+  PortError,
+  type SendResult,
+} from "@ofrecord/ports";
+import { type AwsCredentials, signRequest } from "./sigv4.ts";
+import { parseSns, type SnsMessage, snsAddress, snsVerifier } from "./sns.ts";
+
+/**
+ * Amazon SES, the SaaS profile's email (docs/deployment-profiles.md, Email; owner, 2026-10-11):
+ * sends through the SES v2 API, signed with SigV4, and reads the bounce, complaint, and reject
+ * events SES publishes through SNS to the API's `/hooks/email`, each SNS signature verified
+ * against the pinned topic before anything is read. SES is in AWS GovCloud with FedRAMP High.
+ * The message's `reference` travels as an SES message tag and comes back on each event.
+ */
+export interface SesOptions {
+  region: string;
+  credentials: AwsCredentials;
+  from: EmailAddress;
+  /** The SNS topic SES publishes this deployment's events to; any other is refused. */
+  topicArn: string;
+  /** The configuration set that publishes those events, when the identity does not. */
+  configurationSet?: string;
+  /** SES's API, `https://email.<region>.amazonaws.com` unless a test says otherwise. */
+  url?: string;
+  fetch?: typeof fetch;
+  now?: () => Date;
+}
+
+/** The message tag the reference rides under; SES allows letters, digits, `_` and `-` in it. */
+const TAG = "ofrecord";
+const toTag = (reference: string) => reference.replaceAll(":", "_");
+const fromTag = (value: string) => value.replaceAll("_", ":");
+
+/** `"Name" <address>`, the name quoted as RFC 5322 asks. */
+const mailbox = (a: EmailAddress) =>
+  a.name ? `"${a.name.replace(/["\\]/g, (c) => `\\${c}`)}" <${a.address}>` : a.address;
+
+/** The SES v2 SendEmail body for `message`. */
+const bodyOf = (message: OutboundEmail, from: EmailAddress, configurationSet?: string) => ({
+  FromEmailAddress: mailbox(message.fromName ? { ...from, name: message.fromName } : from),
+  Destination: { ToAddresses: message.to.map(mailbox) },
+  ...(message.replyTo ? { ReplyToAddresses: [mailbox(message.replyTo)] } : {}),
+  Content: {
+    Simple: {
+      Subject: { Data: message.subject, Charset: "UTF-8" },
+      Body: {
+        Text: { Data: message.text, Charset: "UTF-8" },
+        Html: { Data: message.html, Charset: "UTF-8" },
+      },
+      Headers: Object.entries(message.headers ?? {}).map(([Name, Value]) => ({ Name, Value })),
+    },
+  },
+  ...(message.reference ? { EmailTags: [{ Name: TAG, Value: toTag(message.reference) }] } : {}),
+  ...(configurationSet ? { ConfigurationSetName: configurationSet } : {}),
+});
+
+/** SES's answer: its id, a rejected message as `blocked`, or any other error refused. */
+async function answerOf(response: Response): Promise<SendResult> {
+  const answer = (await response.json().catch(() => ({}))) as {
+    MessageId?: string;
+    message?: string;
+    __type?: string;
+  };
+  const type = response.headers.get("x-amzn-errortype") ?? answer.__type ?? "";
+  if (type.startsWith("MessageRejected")) {
+    return { refused: "blocked", said: `MessageRejected: ${answer.message ?? ""}`.slice(0, 500) };
+  }
+  if (!response.ok || !answer.MessageId) {
+    throw new PortError(
+      "provider_error",
+      `The mail service answered ${response.status} ${type.split(":")[0]}.`,
+    );
+  }
+  return { providerMessageId: answer.MessageId };
+}
+
+interface SesEvent {
+  eventType?: string;
+  notificationType?: string;
+  mail?: { messageId?: string; tags?: Record<string, string[]> };
+  bounce?: { bounceType?: string; bounceSubType?: string; timestamp?: string };
+  complaint?: { timestamp?: string; complaintFeedbackType?: string };
+  reject?: { reason?: string };
+}
+
+/**
+ * The failure an SES event names: a permanent bounce `bounced`, or `blocked` when SES suppressed
+ * the address itself; a complaint `complained`; a reject `blocked`. A transient or undetermined
+ * bounce, which SES retries or cannot judge, and every other event, is none.
+ */
+function failureOf(e: SesEvent): { failure: DeliveryFailure; said: string; at?: string } | null {
+  const type = e.eventType ?? e.notificationType;
+  if (type === "Bounce" && e.bounce?.bounceType === "Permanent") {
+    const sub = e.bounce.bounceSubType ?? "";
+    const suppressed = sub === "Suppressed" || sub === "OnAccountSuppressionList";
+    return {
+      failure: suppressed ? "blocked" : "bounced",
+      said: `Bounce: Permanent, ${sub}`,
+      ...(e.bounce.timestamp ? { at: e.bounce.timestamp } : {}),
+    };
+  }
+  if (type === "Complaint")
+    return {
+      failure: "complained",
+      said: `Complaint: ${e.complaint?.complaintFeedbackType ?? "abuse"}`,
+      ...(e.complaint?.timestamp ? { at: e.complaint.timestamp } : {}),
+    };
+  if (type === "Reject") return { failure: "blocked", said: `Reject: ${e.reject?.reason ?? ""}` };
+  return null;
+}
+
+/** A verified SNS notification's SES event, as the port's reports. */
+function reportsOf(message: SnsMessage): DeliveryReport[] {
+  let event: SesEvent;
+  try {
+    event = JSON.parse(message.Message) as SesEvent;
+  } catch {
+    throw new PortError("invalid_input", "The report's event is not JSON.");
+  }
+  const found = failureOf(event);
+  const messageId = event.mail?.messageId;
+  if (!found || !messageId) return [];
+  const tag = event.mail?.tags?.[TAG]?.[0];
+  const at = new Date(found.at ?? message.Timestamp);
+  return [
+    {
+      ...(tag ? { reference: fromTag(tag) } : {}),
+      providerMessageId: messageId,
+      failure: found.failure,
+      said: found.said.slice(0, 500),
+      at: Number.isNaN(at.getTime()) ? new Date(message.Timestamp) : at,
+    },
+  ];
+}
+
+export function sesEmail(options: SesOptions): EmailPort {
+  const fetchFn = options.fetch ?? fetch;
+  const now = options.now ?? (() => new Date());
+  const base = (options.url ?? `https://email.${options.region}.amazonaws.com`).replace(/\/+$/, "");
+  const sns = snsVerifier({
+    region: options.region,
+    topicArn: options.topicArn,
+    fetch: fetchFn,
+    now,
+  });
+
+  /** Confirms the subscription SNS asked for, on SNS's own host only, once its signature held. */
+  const confirm = async (message: SnsMessage) => {
+    const url = snsAddress(message.SubscribeURL, options.region);
+    if (!url) throw new PortError("unauthorized", "The subscription is not on SNS's host.");
+    const answered = await fetchFn(url, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (!answered?.ok)
+      throw new PortError("provider_error", "The subscription could not be confirmed.");
+  };
+
+  return {
+    async send(message) {
+      if (message.to.length === 0) {
+        throw new PortError("provider_error", "The message names no recipient.");
+      }
+      const url = new URL(`${base}/v2/email/outbound-emails`);
+      const body = JSON.stringify(bodyOf(message, options.from, options.configurationSet));
+      const headers = signRequest({
+        method: "POST",
+        url,
+        headers: { "content-type": "application/json" },
+        body,
+        region: options.region,
+        service: "ses",
+        credentials: options.credentials,
+        at: now(),
+      });
+      let response: Response;
+      try {
+        response = await fetchFn(url, {
+          method: "POST",
+          headers,
+          body,
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch (cause) {
+        throw new PortError("provider_error", "The mail service could not be reached.", { cause });
+      }
+      return answerOf(response);
+    },
+    deliveryReports: {
+      async read(request) {
+        let body: unknown;
+        try {
+          body = JSON.parse(await request.text());
+        } catch {
+          throw new PortError("invalid_input", "The report is not JSON.");
+        }
+        const message = parseSns(body);
+        await sns.verify(message);
+        if (message.Type === "SubscriptionConfirmation") {
+          await confirm(message);
+          return [];
+        }
+        return message.Type === "Notification" ? reportsOf(message) : [];
+      },
+    },
+  };
+}

@@ -88,12 +88,14 @@ export function memoryStorage(clock: Clock): StoragePort & {
   };
 }
 
-function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
+export function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
   const sent: OutboundEmail[] = [];
   return {
     sent,
     // Refuses a simulated failure's domain as the local adapter does, keeping nothing.
     async send(message) {
+      if (message.to.length === 0)
+        throw new PortError("provider_error", "The message names no recipient.");
       const refused = simulatedFailure(message);
       if (refused) return refused;
       sent.push(message);

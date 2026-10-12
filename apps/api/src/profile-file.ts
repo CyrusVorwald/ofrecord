@@ -8,7 +8,7 @@ import { z } from "zod";
 const adapterNames = {
   identity: ["oidc", "workos"],
   identity_external: ["magic-link", "none"],
-  email_out: ["mailpit", "postmark", "ses", "graph", "smtp"],
+  email_out: ["mailpit", "ses", "graph", "smtp"],
   email_in: ["mailpit", "graph", "none"],
   storage: ["local", "gcs"],
   kms: ["local", "cloud-kms"],

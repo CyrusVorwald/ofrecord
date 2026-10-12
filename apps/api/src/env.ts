@@ -6,7 +6,7 @@ import { z } from "zod";
  * Settings the adapters need, from the environment. The profile file selects adapters; these say
  * where they point. The dev profile has defaults that match compose.yaml and dev/keycloak; every
  * other profile must set each variable; only `OFRECORD_ORGANIZATION` (unless single-tree),
- * `CHROMIUM_PATH`, `POSTMARK_URL`, `MODEL_DECISIONS_URL` (unless the endpoint is selected),
+ * `CHROMIUM_PATH`, the `SES_` settings (unless `ses` is selected, which needs the region and topic), `MODEL_DECISIONS_URL` (unless the endpoint is selected),
  * `OFRECORD_AUDIT_FILINGS_FILE` (unless audit filings are read from a file), and the `ANTHROPIC_`
  * settings (unless the `claude` entry names `federation`) may be left unset.
  * Relative directories resolve from the repository root.
@@ -50,8 +50,16 @@ export const envSchema = z.object({
    * placed in its cache; playwright-core never downloads a browser itself.
    */
   CHROMIUM_PATH: z.string().min(1).optional(),
-  /** Postmark's API, when not its own address (a test's); read only when `postmark` is selected. */
-  POSTMARK_URL: z.url().optional(),
+  /** The `ses` adapter's AWS region (`us-gov-west-1` in GovCloud) and the SNS topic SES reports to. */
+  SES_REGION: z
+    .string()
+    .regex(/^[a-z]{2}(-gov)?-[a-z]+-\d$/, "must be an AWS region")
+    .optional(),
+  SES_TOPIC_ARN: z.string().startsWith("arn:aws").optional(),
+  /** The SES configuration set that publishes bounce, complaint, and reject events, if one does. */
+  SES_CONFIGURATION_SET: z.string().min(1).optional(),
+  /** SES's API, when not its own address (a test's). */
+  SES_URL: z.url().optional(),
   /** The `endpoint` adapter's address for typed decisions (A); read only when it is selected. */
   MODEL_DECISIONS_URL: z.url().optional(),
   /** The `claude` adapter's workload identity federation; read only when its entry names it. */

@@ -1,5 +1,5 @@
 {
-  "name": "@ofrecord/adapter-postmark",
+  "name": "@ofrecord/adapter-ses",
   "version": "0.0.0",
   "private": true,
   "license": "UNLICENSED",

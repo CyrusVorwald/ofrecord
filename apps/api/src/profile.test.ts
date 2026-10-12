@@ -17,32 +17,49 @@ async function tempDir(prefix: string) {
 }
 
 describe("profile loader", () => {
-  it("builds Postmark from its two secrets, reading delivery reports, and refuses without them", async () => {
+  it("builds SES in its region from its secret, reading only signed reports, and refuses without them", async () => {
     const dir = await tempDir("ofrecord-profiles-");
     const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
-    dev.adapters.email_out = "postmark";
+    dev.adapters.email_out = "ses";
     await writeFile(join(dir, "dev.json"), JSON.stringify(dev));
     const dataDir = await tempDir("ofrecord-profile-");
-    const secrets = {
-      OFRECORD_SECRET_POSTMARK_SERVER_TOKEN: "token\n",
-      OFRECORD_SECRET_POSTMARK_WEBHOOK: "postmark:s3cret",
+    const ses = {
+      SES_REGION: "us-gov-west-1",
+      SES_TOPIC_ARN: "arn:aws-us-gov:sns:us-gov-west-1:123456789012:ofrecord-email",
+      OFRECORD_SECRET_SES_CREDENTIALS: "AKIDEXAMPLE:secret\n",
     };
     const profile = await loadProfile({
       name: "dev",
-      env: { OFRECORD_DATA_DIR: dataDir, ...secrets },
+      env: { OFRECORD_DATA_DIR: dataDir, ...ses },
       profilesDir: dir,
     });
-    const report = new Request("https://app.test/hooks/email", {
+    const unsigned = new Request("https://app.test/hooks/email", {
       method: "POST",
-      headers: { authorization: `Basic ${Buffer.from("postmark:s3cret").toString("base64")}` },
-      body: JSON.stringify({ RecordType: "Bounce", Type: "HardBounce", MessageID: "pm-1" }),
+      body: JSON.stringify({
+        Type: "Notification",
+        MessageId: "m",
+        TopicArn: ses.SES_TOPIC_ARN,
+        Message: "{}",
+        Timestamp: "2026-10-11T00:00:00Z",
+        SignatureVersion: "2",
+        Signature: "AAAA",
+        SigningCertURL: "https://evil.test/cert.pem",
+      }),
     });
-    expect(await profile.ports.email.deliveryReports?.read(report)).toMatchObject([
-      { providerMessageId: "pm-1", failure: "bounced" },
-    ]);
+    await expect(profile.ports.email.deliveryReports?.read(unsigned)).rejects.toSatisfy((e) =>
+      isPortError(e, "unauthorized"),
+    );
     await expect(
       loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
-    ).rejects.toThrow("No secret named postmark-server-token is configured.");
+    ).rejects.toThrow("The ses adapter needs SES_REGION and SES_TOPIC_ARN.");
+    const { OFRECORD_SECRET_SES_CREDENTIALS: _key, ...keyless } = ses;
+    await expect(
+      loadProfile({
+        name: "dev",
+        env: { OFRECORD_DATA_DIR: dataDir, ...keyless },
+        profilesDir: dir,
+      }),
+    ).rejects.toThrow("No secret named ses-credentials is configured.");
   });
 
   it("loads the dev profile and builds every port", async () => {

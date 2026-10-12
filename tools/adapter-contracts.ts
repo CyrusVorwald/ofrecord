@@ -3,7 +3,7 @@
  * designed to the least-capable provider, and the suite is what says an adapter meets the port).
  * A function declaration or arrow const under packages/adapters/<name>/src, or a fake under
  * packages/<name>/src/testing, whose return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort,
- * PdfRendererPort, ModelPort, or AuditFilingsPort (or a Promise of one, or one joined with more fields) must run the
+ * PdfRendererPort, ModelPort, AuditFilingsPort, or EmailPort (or a Promise of one, or one joined with more fields) must run the
  * matching contract in a test in the same package: one test file calls both. An exported function
  * named like a factory of one (`localStorage`, `memorySource`) must declare that return type, so
  * leaving the annotation off cannot drop it from the check.
@@ -20,6 +20,7 @@ const contracts: Record<string, string> = {
   PdfRendererPort: "pdfRendererContract",
   ModelPort: "modelDecisionsContract",
   AuditFilingsPort: "auditFilingsContract",
+  EmailPort: "emailContract",
 };
 
 /**

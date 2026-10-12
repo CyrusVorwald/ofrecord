@@ -7,7 +7,7 @@ import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
  * The mail provider's reports (docs/api-surface.md, Notices, Delivery failures), through an email
- * adapter that reads them as Postmark's does: proven by its credentials, then recorded.
+ * adapter that reads them as SES's does: proven by the provider first, then recorded.
  */
 const reportingEmail = (send: EmailPort["send"]): EmailPort => ({
   send,
