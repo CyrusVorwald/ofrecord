@@ -93,6 +93,34 @@ export const channels = [
   "teams",
 ] as const;
 
+/**
+ * Where a person first opened an Assignment or an Evidence Version (docs/audit-package.md,
+ * Certificate): the web app, the emailed page (an External Participant's included), or the web app
+ * opened from an approval card's link in Teams.
+ */
+export const openChannels = ["web", "email", "teams"] as const;
+export type OpenChannel = (typeof openChannels)[number];
+
+/**
+ * How the person who recorded a Decision was identified (docs/security.md, Identification at
+ * decision): signed in to the web app through the Organization's identity provider; an emailed
+ * single-use link; an emailed link that also needed their own sign-in; an External Participant's
+ * link; a Teams account connected through OfRecord's sign-in; a Teams account of the Entra tenant
+ * the Organization signs in with; an API token; a Check (A); or the System.
+ */
+export const identificationMethods = [
+  "signed_in",
+  "email_link",
+  "email_link_signed_in",
+  "participant_link",
+  "chat_connected",
+  "chat_same_tenant",
+  "api_token",
+  "check",
+  "system",
+] as const;
+export type IdentificationMethod = (typeof identificationMethods)[number];
+
 /** The chat platforms an approval card is drawn on (ADR 0018); Slack follows Teams. */
 export const chatPlatforms = ["teams"] as const;
 

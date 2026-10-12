@@ -195,6 +195,15 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     );
     const elsewhere = await t.app.request(`/email/${secret}/evidence/${decision_evidence_ids[0]}`);
     expect(elsewhere.status).toBe(404);
+    // The page's open and the file's are recorded once each, on channel email (Certificate).
+    const opened = await query<{ assignment_id: string | null; channel: string }>(
+      t,
+      sql`SELECT assignment_id, channel FROM case_opens WHERE actor_id = ${link.actor.id} AND case_id = ${link.caseId} ORDER BY opened_at, id`,
+    );
+    expect(opened).toEqual([
+      { assignment_id: link.assignmentId, channel: "email" },
+      { assignment_id: null, channel: "email" },
+    ]);
   });
 
   it("refuses a form post from another site with a page and records nothing", async () => {
@@ -510,6 +519,13 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(asked).toContain("Sign in to decide");
     expect(asked).not.toContain('name="outcome"');
     expect(await rejections(id, "sign_in_required")).toBe("1");
+    // The sign-in wall is not an open of the Assignment.
+    expect(
+      await query(
+        t,
+        sql`SELECT id FROM case_opens WHERE assignment_id = ${resolved.link.assignmentId}`,
+      ),
+    ).toEqual([]);
 
     const acknowledge: [string, string][] = [["outcome", "Acknowledge"]];
     const noCookie = await t.postForm(`/email/${signOff}/decide`, acknowledge);

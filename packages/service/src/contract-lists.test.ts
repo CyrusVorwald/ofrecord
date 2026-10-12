@@ -38,6 +38,8 @@ const bindings: Record<string, () => void> = {
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
   chatIdentityBases: same(schemas.chatIdentityBases, stored.chatIdentityBases),
+  identificationMethods: same(schemas.identificationMethods, stored.identificationMethods),
+  openChannels: same(schemas.openChannels, stored.openChannels),
   chatPlatforms: same(schemas.chatPlatforms, stored.chatPlatforms),
   checkRunAttachments: same(schemas.checkRunAttachments, stored.checkRunAttachments),
   checkRunMoments: same(schemas.checkRunMoments, stored.checkRunMoments),

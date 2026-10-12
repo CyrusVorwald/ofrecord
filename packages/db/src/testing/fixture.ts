@@ -664,6 +664,7 @@ async function seedCase(
       actor_display_name_snapshot: input.decidedBy.displayName,
       authority: "eligibility",
       channel: "web",
+      identification_method: "signed_in",
       ...by.base,
     });
   }
@@ -1274,6 +1275,7 @@ async function seedProject(
     actor_display_name_snapshot: "Ada Admin",
     authority: "eligibility",
     channel: "web",
+    identification_method: "signed_in",
     evidence_ids: [evidenceId],
     policy_version_ids: [ctx.policyVersionId],
     ...base,
@@ -1496,6 +1498,26 @@ async function seedProject(
     interaction_id: `press-${chatCardId}`,
     actor_id: adminActorId,
     outcome: "Approve",
+    ...base,
+  });
+  // The Admin's first open of the Assignment and of the cited Version (docs/audit-package.md).
+  await s.insert("case_opens", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: adminActorId,
+    assignment_id: assignmentId,
+    channel: "web",
+    opened_at: new Date(),
+    ...base,
+  });
+  await s.insert("case_opens", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: adminActorId,
+    document_version_id: documentVersionId,
+    document_id: documentId,
+    channel: "email",
+    opened_at: new Date(),
     ...base,
   });
   const org = { id: organizationId, adminActorId };

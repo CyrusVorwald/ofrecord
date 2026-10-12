@@ -173,12 +173,29 @@ decisions                     -- immutable except the supersession pointer
   check_run_ids               -- A: the Check runs behind a Decision made by a Check; NOT NULL, default '{}'
   asks                        -- A: jsonb array, NOT NULL, default '[]'; the asks of a Return, each with its id, what it is about, its sentence, its origin, and the run that suggested it
   superseded_by_history_id    -- set once, from null
+  identification_method       -- how the person who recorded it was identified (Security, Identification at decision):
+                              -- signed_in | email_link | email_link_signed_in | participant_link | chat_connected
+                              -- | chat_same_tenant | api_token | check | system; NOT NULL
+  identity_provider           -- the sign-in issuer (members.idp_issuer) for signed_in, email_link_signed_in, chat_same_tenant; else null
+  reauthenticated_at          -- reserved for the high-assurance mode (designed, not built): when the person signed in again to decide; null
+  signature_meaning           -- reserved for the high-assurance mode: the meaning the signature carries, as printed; null
   occurred_at
+```
+
+```
+case_opens                    -- append-only; the first open of an Assignment or a cited Version by one person
+  id, organization_id, project_id, case_id
+  actor_id                    -- who opened it, whatever session the page was read under
+  assignment_id               -- the Assignment first opened, or null
+  document_version_id, document_id   -- the Version first opened, one key with its Document, or null; exactly one of the two is set
+  channel                     -- web | email | teams (the web app opened from an approval card's link)
+  opened_at                   -- the clock's instant
+  -- unique (assignment_id, actor_id) and (case_id, document_version_id, actor_id), so at most once per person per object
 ```
 
 1. A command is written in the same transaction as its state changes. The transaction locks the `cases` row (`FOR UPDATE`) and assigns `sequence = last + 1`; a trigger refuses any other number and sets `cases.version` to it, so history has no gaps.
 2. Refused commands are not history; they are written to `audit_events` after the refused transaction rolls back.
-3. Every `decide` and `reconfirm` produces a `decisions` row. Snapshots let the Audit package render after a Requirement is renamed, a deadline changes, or a Member leaves.
+3. Every `decide` and `reconfirm` produces a `decisions` row, with how its person was identified, read from the caller as the registry received it: an approval card's identity basis, an emailed link and any session it needed, an API token, a Check, the System, or else a web session. `case_opens` is a soft write, never a command and never in the history: the web app's case page and My work's pane record the first open of each open Assignment that waits on the reader (by the predicate My work lists by) and of each Evidence item's Version they open; the emailed page records its link's Assignment once it shows what is asked, and each file downloaded from it. It is read by the Audit package's certificate and nothing else. Snapshots let the Audit package render after a Requirement is renamed, a deadline changes, or a Member leaves.
 4. `decisions.superseded_by_history_id`, `evidence.supersedes_evidence_id`, and `case_requirements.opened_at` are written by the service from the engine's command result; the engine derives supersession and opening from history, never from these columns. `case_history.detail` is the source the engine's changes are loaded from; a Requirement snapshot in a removal is copied to `case_requirements.spec`. A `migrate_case` row carries the new `process_version_id`; the row before it gives the old.
 5. `case_requirements.status` stores the engine's status with `blocked` as `open` and `needs_reconfirmation` as `satisfied`, since both are derived; `awaiting_reconfirmation` beside it says which satisfied rows the evaluation reads as awaiting reconfirmation, so a Case list reads overdue as the evaluation does. A closed Assignment carries `completed_by_history_id` when a command closed it, whatever the reason, and none when a projection repair did; every close sets `closed_at`, which `as_of` reads compare, falling back to the closing entry for rows closed before the column existed. An open Assignment reads its `created_at` as its `updated_at`, since what changes on an open row (`barred_actor_ids`, a restored `assignee_role`) is bookkeeping.
 
@@ -234,7 +251,8 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
-| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `case_participants`, `audit_package_cases` (2), `external_participants` (2), `*_versions` except `document_versions` (`comment_versions` among them) | yes | yes | no | no |
+| `case_history`, `audit_events`, `evidence`, `form_responses`, `renditions`, `files`, `events`, `case_participants`, `audit_package_cases` (2), `external_participants` (2), `chat_interactions`, `*_versions` except `document_versions` (`comment_versions` among them) | yes | yes | no | no |
+| `case_opens` | as its Case | the opener's own row, or the System Actor's, under which an External Participant's link is read, in a visible Project | no | no |
 | `document_versions` | yes | yes | `status`, `failure_reason`, forward only, `ready_at` once with the move to `ready`, and `source_changed_at` once, by trigger | no |
 | `decisions` | yes | yes | `superseded_by_history_id`, from null only | no |
 | `attribute_values` | yes | yes | `active_until` only | no |

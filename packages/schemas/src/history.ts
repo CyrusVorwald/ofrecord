@@ -2,7 +2,7 @@ import { z } from "zod";
 import { authorities } from "./actors.ts";
 import { requirementStatuses } from "./evaluation.ts";
 import { HistoryDetail } from "./history-detail.ts";
-import { channels, checkOverrideReasonKinds } from "./lists.ts";
+import { channels, checkOverrideReasonKinds, identificationMethods } from "./lists.ts";
 import { enforcements } from "./process-definition.ts";
 
 /**
@@ -83,6 +83,13 @@ export const HistoryEntryPublic = z
     policy_version_ids: z.array(z.string()),
     xid: z.string(),
     occurred_at: z.string(),
+    /**
+     * How the person who recorded the entry's Decision was identified, and the sign-in issuer it
+     * rests on (docs/security.md, Identification at decision); null for an entry with no Decision.
+     */
+    identification: z
+      .object({ method: z.enum(identificationMethods), provider: z.string().nullable() })
+      .nullable(),
     detail: HistoryDetail,
     /**
      * The runs the entry's submit rested on, and the reasons given to submit past them (A);

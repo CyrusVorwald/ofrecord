@@ -292,7 +292,10 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     if ("page" in o) return o.page;
     const done = c.req.query("done");
     const typed: Typed = done === "comment" || done === "file" ? { done } : {};
-    if (participating(o)) return again(c, 200, o, typed);
+    if (participating(o)) {
+      await service.emailOpened(o.link);
+      return again(c, 200, o, typed);
+    }
     const { secret, link, signedIn } = o;
     const view = await service.emailLanding(link, secret, signedIn?.actor.id);
     if (view.signIn.required && !view.signIn.satisfied) {
@@ -302,7 +305,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         linkId: link.id,
         actorId: link.actor.id,
       });
-    }
+    } else await service.emailOpened(link);
     return landingPage(c, 200, secret, view, typed, signedInName(o));
   });
 

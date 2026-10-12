@@ -16,12 +16,12 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 4184,
-      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the bot endpoint, the Connect page, the profile chat selection, and their tests"
+      "lines": 4187,
+      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
     },
     "@ofrecord/db": {
-      "lines": 2943,
-      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): chat_identities, chat_cards, chat_interactions with their grants, policies, and fixture rows"
+      "lines": 3009,
+      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
     },
     "@ofrecord/engine": {
       "lines": 7088,
@@ -32,20 +32,20 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the chat port and its contract suite"
     },
     "@ofrecord/schemas": {
-      "lines": 6832,
-      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the chat identity contracts, the teams channel, and the history detail chat field"
+      "lines": 6928,
+      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
     },
     "@ofrecord/service": {
-      "lines": 24204,
-      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the chat core: card view, identities, the press, the decide, post, and rewrite jobs, and their tests"
+      "lines": 24600,
+      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27923,
-      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Microsoft Teams section of Notifications settings"
+      "lines": 27966,
+      "reason": "wave 4 slice D: first opens, the identification method on decisions, and the audit package's certificate"
     },
     "tools": {
       "lines": 1666,

@@ -391,6 +391,10 @@ export function decision(fields: Partial<Decision> = {}): Decision {
     superseded_by_history_id: null,
     reconfirms_decision_id: null,
     occurred_at: "2026-09-26T14:05:00.000Z",
+    identification_method: "signed_in",
+    identity_provider: "https://sign-in.example.test/realms/acme",
+    reauthenticated_at: null,
+    signature_meaning: null,
     ...fields,
   };
 }
@@ -612,6 +616,7 @@ export function historyEntry(fields: Partial<HistoryEntryPublic> = {}): HistoryE
     policy_version_ids: [],
     xid: "81234",
     occurred_at: "2026-09-26T14:05:00.000Z",
+    identification: null,
     detail: { changes: [] },
     sentence: "Sentinel Rowan Reviewer chose Approve on Budget review.",
     ...fields,

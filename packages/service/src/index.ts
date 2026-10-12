@@ -27,6 +27,7 @@ import {
   signIn,
 } from "./bootstrap.ts";
 import { commandOperations } from "./cases/command.ts";
+import { openOperations } from "./cases/opens.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
 import { chatIdentityOperations, unsealConnect } from "./chat/identities.ts";
@@ -42,6 +43,7 @@ import { emailComment } from "./email/comment.ts";
 import {
   emailEvidenceUrl,
   emailLanding,
+  emailOpened,
   emailRejectedLink,
   emailUsedLink,
   participantView,
@@ -106,6 +108,7 @@ export const operations = [
   ...inboxOperations,
   ...auditOperations,
   ...auditPackageOperations,
+  ...openOperations,
   ...checkOperations,
   ...syncOperations,
   ...chatIdentityOperations,
@@ -198,6 +201,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     /** What the page of a link that did not open shows beside its heading (`RejectedLinkView`). */
     emailRejectedLink: (rejected: Extract<Resolved, { ok: false }>) =>
       emailRejectedLink(options, rejected),
+    /** Records the first open of the link's Assignment by its recipient (docs/audit-package.md, Certificate). */
+    emailOpened: (link: ResolvedLink) => emailOpened(options, link),
     /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
     emailEvidenceUrl: (link: ResolvedLink, evidenceId: string) =>
       emailEvidenceUrl(options, link, evidenceId),

@@ -943,6 +943,44 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await as(fx.B.system).ids("case_reads")).toContain(theirs);
     });
 
+    it("keeps a first open the opener's own to write, read as its case, and never changed", async () => {
+      const { session, actorId, projectId, asked, other: kit } = lee();
+      const view = (caseId: string, actor = actorId, by = actorId) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        case_id: caseId,
+        actor_id: actor,
+        assignment_id: asked.assignmentId,
+        channel: "web",
+        opened_at: new Date(),
+        created_by_actor_id: by,
+      });
+      // Nobody records an open for someone else; the System Actor does, for a participant's link.
+      expect(await as(session).insert("case_opens", view(asked.caseId, kit.session.actorId))).toBe(
+        "42501",
+      );
+      // A case they cannot read takes no open of theirs.
+      expect(await as(session).insert("case_opens", view(kit.caseId))).toBe("23503");
+      const mine = view(asked.caseId);
+      expect(await as(session).insert("case_opens", mine)).toBeNull();
+      // At most once per person and Assignment.
+      expect(await as(session).insert("case_opens", view(asked.caseId))).toBe("23505");
+      expect(await as(session).ids("case_opens")).toContain(mine.id);
+      expect(
+        await as(session).state("UPDATE case_opens SET channel = 'email' WHERE id = $1", [mine.id]),
+      ).toBe("42501");
+      expect(await as(session).state("DELETE FROM case_opens WHERE id = $1", [mine.id])).toBe(
+        "42501",
+      );
+      const system = fx.B.system;
+      const bySystem = view(asked.caseId, kit.session.actorId, system.actorId);
+      expect(await as(system).insert("case_opens", bySystem)).toBeNull();
+      // A reader of the case who is neither reads it as the case; another Organization never does.
+      expect(await as(fx.B.admin).ids("case_opens")).toContain(bySystem.id);
+      expect(await as(fx.A.admin).ids("case_opens")).not.toContain(mine.id);
+    });
+
     it("shows an inbox event to the Member it names and the System Actor alone, not to a reader of the case", async () => {
       const inbox = fx.rows.filter(
         (r) =>

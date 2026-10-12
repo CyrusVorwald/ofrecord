@@ -11,6 +11,7 @@ import {
   caseStates,
   checkRunResults,
   finalStates,
+  identificationMethods,
   sortDirections,
 } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
@@ -110,6 +111,14 @@ export const DecisionRow = z
     superseded_by_history_id: z.string().nullable(),
     reconfirms_decision_id: z.string().nullable(),
     occurred_at: z.string(),
+    /** How the person who recorded it was identified (docs/security.md, Identification at decision). */
+    identification_method: z.enum(identificationMethods),
+    /** The sign-in issuer the method rests on, for `signed_in`, `email_link_signed_in`, and `chat_same_tenant`; else null. */
+    identity_provider: z.string().nullable(),
+    /** Reserved for the high-assurance mode (designed, not built): when the person signed in again to decide. Null today. */
+    reauthenticated_at: z.string().nullable(),
+    /** Reserved for the high-assurance mode: the meaning the signature carries, as printed. Null today. */
+    signature_meaning: z.string().nullable(),
   })
   .meta({ id: "DecisionRow" });
 

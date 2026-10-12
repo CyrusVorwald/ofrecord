@@ -242,6 +242,13 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `(${OWN_KEY} AND (state = 'in_flight' OR expires_at < now())) OR (${WORKER_EXPIRED})`,
     ),
   },
+  /**
+   * A first open is read as its Case is, and written by the person who opened it, or by the System
+   * Actor, under whose session an External Participant's link is read (2).
+   */
+  case_opens: {
+    insert: write(`(${RECIPIENT}) AND (${PROJECTS})`),
+  },
   /** Before a session is bound, an event is written under its Organization's System Actor. */
   audit_events: {
     insert: write(
@@ -567,6 +574,7 @@ export const ownerScopes: Partial<
   events: [["case_id", "cases", "case"]],
   chat_cards: [["case_id", "cases", "case"]],
   chat_interactions: [["case_id", "cases", "case"]],
+  case_opens: [["case_id", "cases", "case"]],
 };
 
 /**

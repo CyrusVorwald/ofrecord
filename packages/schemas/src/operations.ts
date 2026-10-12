@@ -840,6 +840,12 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.read"],
   },
+  "record-case-open": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/opens",
+    pathFields: ["project_id", "case_id"],
+    permissions: ["project.read"],
+  },
   "run-checks": {
     method: "POST",
     path: "/projects/{project_id}/check-runs",

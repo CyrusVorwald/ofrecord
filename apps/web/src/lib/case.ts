@@ -131,6 +131,8 @@ export interface CaseSearch {
   requirement?: string;
   file?: string;
   act?: Act;
+  /** The Teams card whose link opened the case, which its first open records. */
+  via?: "teams";
 }
 
 /**
@@ -139,7 +141,7 @@ export interface CaseSearch {
  * case's form.
  */
 export function validateCaseSearch(search: Record<string, unknown>): CaseSearch {
-  const { tab, requirement, file, act } = search;
+  const { tab, requirement, file, act, via } = search;
   const named = typeof requirement === "string" && requirement !== "";
   const caseAct = isAct(act) && !isRequirementAct(act);
   return {
@@ -147,6 +149,7 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
     ...(named && !caseAct ? { requirement } : {}),
     ...(typeof file === "string" && file ? { file } : {}),
     ...(isAct(act) && (named || caseAct) ? { act } : {}),
+    ...(via === "teams" ? { via } : {}),
   };
 }
 

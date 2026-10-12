@@ -31,7 +31,7 @@ export const assignmentOpenedAt = sql`COALESCE((SELECT h.occurred_at FROM case_h
  */
 export const assignmentColumns = sql`a.id, a.case_id, a.case_requirement_id, cr.requirement_id, a.assignee_actor_id, a.assignee_role, cr.due_at, a.status, a.completed_by_history_id, a.created_at, ${assignmentUpdatedAt(sql`a.status = 'open'`)}`;
 
-export const decisionColumns = sql`d.id, d.case_id, d.case_requirement_id, cr.requirement_id, d.history_id, d.requirement_name_snapshot, d.outcome, d.effect, d.actor_id, d.actor_display_name_snapshot, d.authority, d.on_behalf_of_actor_id, d.channel, d.rationale, d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.superseded_by_history_id, d.reconfirms_decision_id, d.occurred_at`;
+export const decisionColumns = sql`d.id, d.case_id, d.case_requirement_id, cr.requirement_id, d.history_id, d.requirement_name_snapshot, d.outcome, d.effect, d.actor_id, d.actor_display_name_snapshot, d.authority, d.on_behalf_of_actor_id, d.channel, d.rationale, d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.superseded_by_history_id, d.reconfirms_decision_id, d.occurred_at, d.identification_method, d.identity_provider, d.reauthenticated_at, d.signature_meaning`;
 
 /** Evidence `e` is current: no later Evidence item supersedes it. */
 export const currentEvidence = sql`NOT EXISTS (SELECT 1 FROM evidence n WHERE n.supersedes_evidence_id = e.id)`;
@@ -46,4 +46,4 @@ export const historyCutAt = (caseId: string, asOf: Date | null) =>
   sql`(${asOf}::timestamptz IS NULL OR h.sequence <= (
         SELECT COALESCE(max(l.sequence), 0) FROM case_history l WHERE l.case_id = ${caseId} AND l.occurred_at <= ${asOf}::timestamptz))`;
 
-export const historyColumns = sql`h.id, h.case_id, h.sequence::int AS sequence, h.command, h.process_version_id, cr.requirement_id, (SELECT d.id FROM decisions d WHERE d.history_id = h.id) AS decision_id, h.attribute_value_id, h.actor_id, h.authority, h.on_behalf_of_actor_id, h.channel, h.reason, h.enforcement, h.requirement_statuses_before, h.requirement_statuses_after, h.milestones_before, h.milestones_after, h.evidence_ids, h.policy_version_ids, h.xid, h.occurred_at, h.detail, h.check_run_ids, h.check_overrides`;
+export const historyColumns = sql`h.id, h.case_id, h.sequence::int AS sequence, h.command, h.process_version_id, cr.requirement_id, (SELECT d.id FROM decisions d WHERE d.history_id = h.id) AS decision_id, h.attribute_value_id, h.actor_id, h.authority, h.on_behalf_of_actor_id, h.channel, h.reason, h.enforcement, h.requirement_statuses_before, h.requirement_statuses_after, h.milestones_before, h.milestones_after, h.evidence_ids, h.policy_version_ids, h.xid, h.occurred_at, (SELECT jsonb_build_object('method', d.identification_method, 'provider', d.identity_provider) FROM decisions d WHERE d.history_id = h.id) AS identification, h.detail, h.check_run_ids, h.check_overrides`;

@@ -19,6 +19,8 @@ import {
  * change reaches clients through an event of another write or job (ADR 0012).
  */
 const emitsNothing: Record<string, string> = {
+  "operation:record-case-open":
+    "A first open is read by the Audit package alone; no client holds it as a row (docs/audit-package.md, Certificate).",
   "operation:create-document-type":
     "A document type is read whole by the editors that offer it; no client holds it as a row.",
   "operation:create-document-version":

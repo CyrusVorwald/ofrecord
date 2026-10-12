@@ -3284,6 +3284,27 @@
           "id": {
             "type": "string"
           },
+          "identification_method": {
+            "enum": [
+              "signed_in",
+              "email_link",
+              "email_link_signed_in",
+              "participant_link",
+              "chat_connected",
+              "chat_same_tenant",
+              "api_token",
+              "check",
+              "system",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "identity_provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "occurred_at": {
             "type": "string"
           },
@@ -3314,6 +3335,12 @@
               "null"
             ]
           },
+          "reauthenticated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reconfirms_decision_id": {
             "type": [
               "string",
@@ -3328,6 +3355,12 @@
           },
           "sentence": {
             "type": "string"
+          },
+          "signature_meaning": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "superseded_by_history_id": {
             "type": [
@@ -3358,7 +3391,11 @@
           "due_at_snapshot",
           "superseded_by_history_id",
           "reconfirms_decision_id",
-          "occurred_at"
+          "occurred_at",
+          "identification_method",
+          "identity_provider",
+          "reauthenticated_at",
+          "signature_meaning"
         ],
         "type": "object"
       },
@@ -5371,6 +5408,39 @@
           "id": {
             "type": "string"
           },
+          "identification": {
+            "properties": {
+              "method": {
+                "enum": [
+                  "signed_in",
+                  "email_link",
+                  "email_link_signed_in",
+                  "participant_link",
+                  "chat_connected",
+                  "chat_same_tenant",
+                  "api_token",
+                  "check",
+                  "system",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              "provider": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "method",
+              "provider"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "milestone_names_after": {
             "items": {
               "type": "string"
@@ -5503,6 +5573,7 @@
           "policy_version_ids",
           "xid",
           "occurred_at",
+          "identification",
           "detail",
           "sentence"
         ],
@@ -27312,6 +27383,220 @@
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 3
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/opens": {
+      "post": {
+        "description": "Records that the caller opened the case, for each open assignment that waits on them, or opened one evidence item's document version. Each is recorded once per person; it changes nothing on the case.",
+        "operationId": "record-case-open",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "evidence_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "from": {
+                    "enum": [
+                      "teams"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "recorded": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "recorded"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "audit"
+        ],
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/override-veto": {
