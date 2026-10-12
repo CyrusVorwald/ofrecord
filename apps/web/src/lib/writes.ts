@@ -7,7 +7,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { apiFetch, type Input, type Output, retryTransient } from "./api";
 import type { Page } from "./collections";
 import { uuidv7 } from "./ids";
@@ -171,6 +171,7 @@ export function useWrite<N extends OperationName, T = never>(
   const { invalidates, scope, patch, store, unechoed, onSuccess } = options;
   // The writes, by key, whose own change reached the store before they settled.
   const echoes = useRef(new Set<string>());
+  const shown = useShown();
   const mutation = useMutation({
     ...(scope ? { scope: { id: scope } } : {}),
     mutationFn: async ({ input, key }: { input: Input<N>; key: string }): Promise<Output<N>> => {
@@ -199,6 +200,12 @@ export function useWrite<N extends OperationName, T = never>(
     onSuccess: (output, { input }, context) => {
       if (context) onSuccess?.(output, input, context);
     },
+    // Never rolled back in silence (Linear dropped a refused change with no word): once the control
+    // that sent it has gone, as after a write sent from the paused queue on reconnecting, the
+    // server's sentence is said in a toast, since there is nowhere else to say it.
+    onError: (error) => {
+      if (!shown.current) say(refusedSentence(error));
+    },
     onSettled: async (_output, error, { key }, applied) => {
       const echoed = echoes.current.delete(key);
       // Once echoed, the store holds the server's rows; the patched list takes them, unread.
@@ -220,6 +227,22 @@ export function useWrite<N extends OperationName, T = never>(
     mutateAsync: (input: Input<N>) => mutation.mutateAsync({ input, key: uuidv7() }),
   };
 }
+
+/** Whether the component that sent a write is still shown, read when the write settles. */
+function useShown() {
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  return shown;
+}
+
+/** What a refused write says once its control has gone: the server's sentence, else a plain one. */
+const refusedSentence = (error: unknown): string =>
+  error instanceof Error && error.message ? error.message : "A change could not be saved.";
 
 const invalidate = (queryClient: QueryClient, keys: QueryKey[]) =>
   Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));

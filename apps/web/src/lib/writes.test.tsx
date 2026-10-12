@@ -1,3 +1,4 @@
+import { toast } from "@ofrecord/ui/components/toast";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,7 +8,8 @@ import { comment } from "../testing/stories";
 import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
 import { type Comment, commentList } from "./tables";
-import { useWrite } from "./writes";
+import { undoLatest } from "./toasts";
+import { useHeldWrite, useWrite } from "./writes";
 
 const read = {
   project_id: "0190a000-0000-7000-8000-0000000000aa",
@@ -107,6 +109,40 @@ describe("useWrite", () => {
   });
 });
 
+describe("a refused write whose control has gone", () => {
+  it("says the server's sentence in a toast, and only once the control has gone", async () => {
+    const added = vi.spyOn(toast, "add");
+    let refuse = () => {};
+    answers(json(403, failure("not_permitted", "Shown at the control.")));
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => resolve(json(403, failure("not_permitted", "You may no longer read it.")));
+        }),
+    );
+    const rendered = renderHook(
+      () => useWrite("mark-case-read", { invalidates: [] }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    );
+    act(() => {
+      rendered.result.current.mutate(read);
+    });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    rendered.unmount();
+    refuse();
+    await vi.waitFor(() =>
+      expect(added).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "You may no longer read it." }),
+      ),
+    );
+    added.mockClear();
+    const shown = write();
+    await act(() => shown.current.mutateAsync(read).catch(() => null));
+    expect(added).not.toHaveBeenCalled();
+  });
+});
+
 describe("useWrite in the store", () => {
   const posted = comment(2);
   const scope = `case:${posted.case_id}`;
@@ -175,5 +211,100 @@ describe("useWrite in the store", () => {
     await vi.waitFor(() => expect(shown()).toEqual(posted));
     expect(fetch).toHaveBeenCalledTimes(2);
     stop();
+  });
+
+  // Linear rolled a refused write back to the snapshot it took when sending, though another
+  // client's change had landed meanwhile, and showed the stale value until a reload. The store keeps
+  // synced rows apart from a write's own change, so a refusal shows the server's row as it is now.
+  it("shows the server's current row, not the one before the write, when a write is refused after a delta", async () => {
+    const was = comment(3, { body: "As it was." });
+    const theirs = {
+      ...was,
+      body: "Changed by someone else.",
+      edited_at: "2026-09-27T10:00:00.000Z",
+    };
+    const list = commentList({ case_id: was.case_id as string }).queryKey;
+    hold(queryClient, list, "comment", [{ id: was.id, data: was }], "10", { scope });
+    let refuse = () => {};
+    answers();
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => resolve(json(409, failure("conflict", "The comment changed.")));
+        }),
+    );
+    const result = renderHook(
+      () =>
+        useWrite<"update-comment", Comment>("update-comment", {
+          invalidates: [],
+          store: {
+            model: "comment",
+            edit: (store, input) =>
+              store.update(input.comment_id, (c) => ({ ...c, body: input.body })),
+          },
+        }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    const row = () => replicaOf(queryClient).store.collections.comment.get(was.id)?.data;
+    let writing: Promise<unknown> = Promise.resolve();
+    act(() => {
+      writing = result.current
+        .mutateAsync({ comment_id: was.id, body: "Mine." } as never)
+        .catch(() => null);
+    });
+    await vi.waitFor(() => expect(row()).toMatchObject({ body: "Mine." }));
+    // Another client's change arrives while the write is out.
+    act(() => {
+      replicaOf(queryClient).store.apply({
+        rows: [{ model: "comment", id: was.id, data: theirs }],
+        tombstones: [],
+        sync_id: "11",
+      } as never);
+    });
+    refuse();
+    await act(async () => {
+      await writing;
+    });
+    await vi.waitFor(() => expect(row()).toEqual(theirs));
+  });
+
+  it("shows the server's current row once a held delete is undone after a delta", async () => {
+    const was = comment(4, { body: "As it was." });
+    const theirs = { ...was, body: "Changed by someone else." };
+    const list = commentList({ case_id: was.case_id as string }).queryKey;
+    hold(queryClient, list, "comment", [{ id: was.id, data: was }], "20", { scope });
+    answers();
+    const result = renderHook(
+      () =>
+        useHeldWrite("delete-comment", {
+          invalidates: [],
+          idOf: (input) => input.comment_id,
+          title: "Comment deleted",
+          store: {
+            model: "comment",
+            edit: (store, { comment_id }) =>
+              store.update(comment_id, (c) => ({ ...(c as Comment), deleted_at: "now" })),
+          },
+        }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    const row = () => replicaOf(queryClient).store.collections.comment.get(was.id)?.data;
+    act(() => result.current.hold({ comment_id: was.id } as never));
+    await vi.waitFor(() => expect(row()).toMatchObject({ deleted_at: "now" }));
+    act(() => {
+      replicaOf(queryClient).store.apply({
+        rows: [{ model: "comment", id: was.id, data: theirs }],
+        tombstones: [],
+        sync_id: "21",
+      } as never);
+    });
+    await act(async () => {
+      undoLatest();
+    });
+    await vi.waitFor(() => expect(row()).toEqual(theirs));
+    // Undo sent nothing.
+    expect(fetch).not.toHaveBeenCalled();
   });
 });
