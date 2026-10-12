@@ -63,6 +63,7 @@ import { execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
 import type { BoundSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
+import { unsentOperations } from "./unsent/index.ts";
 import { viewOperations } from "./views/index.ts";
 
 export {
@@ -104,6 +105,7 @@ export const operations = [
   ...preferenceOperations,
   ...viewOperations,
   ...inboxOperations,
+  ...unsentOperations,
   ...auditOperations,
   ...auditPackageOperations,
   ...checkOperations,

@@ -9,7 +9,7 @@ import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
-import { purgeExpired } from "../sql.ts";
+import { purgeExpired, purgeUnsent } from "../sql.ts";
 import { type ClaimedJob, claim, complete, fail, reclaim, retention } from "./queue.ts";
 import {
   failedJobOf,
@@ -98,7 +98,7 @@ export interface Worker {
   runOnce(): Promise<number>;
   /**
    * Reclaims expired leases per kind, deletes old succeeded jobs, expired idempotency keys,
-   * sessions, and emailed links, removes expired uploads with the bytes of those never confirmed,
+   * sessions, emailed links, and unsent words untouched for 30 days, removes expired uploads with the bytes of those never confirmed,
    * tells each Organization of a changed profile ceiling (A), and starts the hourly daily-summary
    * run in each Organization with none waiting. One instance at a time.
    */
@@ -108,6 +108,8 @@ export interface Worker {
     keys: number;
     sessions: number;
     magicLinks: number;
+    /** A person's unsent words untouched for 30 days (wave 4). */
+    unsent: number;
     uploads: number;
     ceilings: number;
     digests: number;
@@ -342,8 +344,17 @@ export function createWorker(options: WorkerOptions): Worker {
       const keys = await tx.execute(sql`DELETE FROM idempotency_keys WHERE expires_at < now()`);
       const sessions = await purgeExpired(tx, "sessions");
       const magicLinks = await purgeExpired(tx, "magic_links");
+      const unsent = await purgeUnsent(tx);
       const uploads = await purgeAbandonedUploads(tx, options.ports.storage);
-      return { reclaimed, deleted, keys: keys.rowCount ?? 0, sessions, magicLinks, uploads };
+      return {
+        reclaimed,
+        deleted,
+        keys: keys.rowCount ?? 0,
+        sessions,
+        magicLinks,
+        unsent,
+        uploads,
+      };
     });
     const told = (error: unknown) => options.onError?.("worker: ceiling", error);
     const started = (error: unknown) => options.onError?.("worker: digests", error);

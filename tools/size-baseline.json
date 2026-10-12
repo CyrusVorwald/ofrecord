@@ -20,8 +20,8 @@
       "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
     },
     "@ofrecord/db": {
-      "lines": 2839,
-      "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
+      "lines": 2889,
+      "reason": "Wave 4 slice E: unsent comments, reasons, and asks kept on the server for their writer"
     },
     "@ofrecord/engine": {
       "lines": 7086,
@@ -32,20 +32,20 @@
       "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
     },
     "@ofrecord/schemas": {
-      "lines": 6729,
-      "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
+      "lines": 6813,
+      "reason": "Wave 4 slice E: unsent comments, reasons, and asks kept on the server for their writer"
     },
     "@ofrecord/service": {
-      "lines": 23452,
-      "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
+      "lines": 23542,
+      "reason": "Wave 4 slice E: unsent comments, reasons, and asks kept on the server for their writer"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27859,
-      "reason": "Wave 4 slice B: delivery failures named, recorded, raised, and listed"
+      "lines": 27961,
+      "reason": "Wave 4 slice E: unsent comments, reasons, and asks kept on the server for their writer"
     },
     "tools": {
       "lines": 1665,

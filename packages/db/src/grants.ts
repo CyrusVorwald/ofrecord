@@ -125,6 +125,8 @@ export const tableGrants = {
   policies: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   policy_versions: { policy: "nullable_project", update: [], delete: false },
   case_history: { policy: "case", update: [], delete: false },
+  /** A person's own unsent words; written, read, and deleted by them alone, purged by the worker. */
+  unsent_texts: { policy: "home", update: ["body"], delete: true },
   /** Append-only: a notice that did not reach its person, read as its Case. */
   delivery_failures: { policy: "case", update: [], delete: false },
   decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false, freeze: [] },

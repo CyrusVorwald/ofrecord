@@ -7,6 +7,7 @@ import {
   jsonb,
   pgTable,
   text,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -387,6 +388,52 @@ export const notifications = pgTable(
       index("notifications_held_idx")
         .on(t.organizationId, t.actorId)
         .where(sql`${t.held} and ${t.sentAt} is null and ${t.droppedAt} is null`),
+    ];
+  },
+);
+
+/**
+ * What a person has typed and not sent (wave 4; docs/data-model.md, Collaboration): a comment, a
+ * reply, a decision's reason, or a Return's own asks, one row per person, case or Record, and
+ * place, kept so it survives a reload and follows them to another device, as Slack keeps drafts.
+ * Their own alone: no one else reads it, the System Actor included, and it is never part of the
+ * record, an event others read, or an Audit package. Deleted when sent or cleared, and purged by the
+ * worker 30 days after it last changed. Only `body` changes.
+ */
+export const unsentTexts = pgTable(
+  "unsent_texts",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    /** Its case's or Record's Project, null for a Record of no Project; it says where, not whose. */
+    projectId: uuid("project_id"),
+    caseId: uuid("case_id"),
+    recordId: uuid("record_id"),
+    /** `comment`, `reply:<comment id>`, `reason:<requirement id>`, or `asks:<requirement id>`. */
+    place: text("place").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("unsent_texts", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.recordId, (): Scoped => records),
+      c.actor(t.actorId),
+      c.check("subject", sql`(${t.caseId} is null) <> (${t.recordId} is null)`),
+      c.check(
+        "place",
+        sql`${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$'`,
+      ),
+      c.check("body", sql`length(${t.body}) between 1 and 20000`),
+      unique("unsent_texts_place_unique")
+        .on(t.organizationId, t.actorId, t.caseId, t.recordId, t.place)
+        .nullsNotDistinct(),
+      index("unsent_texts_updated_at_idx").on(t.updatedAt),
     ];
   },
 );
