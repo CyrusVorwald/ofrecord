@@ -49,6 +49,11 @@ describe("values compared in code", () => {
     expect(expectedValue("date", "2026-05-03")).toBe(String(may3));
     expect(expectedValue("timestamp", "2026-05-03T23:59:00Z")).toBe(String(may3));
     expect(expectedValue("timestamp", "2026-05-03T23:59:00-05:00")).toBe(String(may3 + 1));
+    // One without an offset is read as UTC, whatever zone the host runs in.
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    expect(expectedValue("timestamp", "2026-05-03T23:59:00")).toBe(String(may3));
+    process.env.TZ = zone;
     for (const [type, value] of [
       ["text", "12"],
       ["number", "12"],

@@ -24,28 +24,28 @@
       "reason": "Consolidation fix pass S: backfills.ts goes (its statements live in their migrations), the EP1 widenings move into reviewed policyExtras, the notifications insert policy is the System's alone, 2650 lines (-137)"
     },
     "@ofrecord/engine": {
-      "lines": 7103,
-      "reason": "Consolidation fix pass S: the sentences the service composed move here (caseLabel, caseLine, caseSubject, caseStarted, commentNotice, jobFailure, asOfBeforeStart, a returned lead naming a requirement no longer on the case), 7103 lines (+34)"
+      "lines": 6964,
+      "reason": "Consolidation fix pass E: the reconfirm deadlock fixed by reading placed (placeHolder goes); non-human-judgement goes; run and startCase share settle; seven complexity suppressions go by extraction; the sentence builders once (onDay, anyoneWith, appliesWhen, WHEN_NEEDED, theStage, theMilestones, formResponse, the notice leads); refusal and finding factories through one helper each; dueAtOf inlined; PROVEN_AT moves here from the service; every multi-line if or loop body braced, 6964 lines (-139)"
     },
     "@ofrecord/ports": {
       "lines": 469,
       "reason": "EP1: the email port's optional sender name and reply address, 469 lines (+2)"
     },
     "@ofrecord/schemas": {
-      "lines": 6591,
-      "reason": "Consolidation fix pass S: EMPTY_COMMENT, the comment body's message the service uses too, 6591 lines (+1)"
+      "lines": 6589,
+      "reason": "Consolidation fix pass E: the audit-package selection rule and AddEvidence's shape rules move into the contracts; columns optional and caseViewColumns gone; emailAddress, someNotices, key, compareOps, and the case-fact shape once, 6589 lines (-2)"
     },
     "@ofrecord/service": {
-      "lines": 22548,
-      "reason": "Consolidation fix pass S: the deadlock and instant fixes, as-of grants, participant names, the inbox fixes (+about 60); then deletions: confirmationVars, checkEmailLink, findMemberByEmail and ensureRoleGrants, holdersOf, withEligibilityFor, rebuildCasesReferencing, caseIn, the opened-at join, seven suppressions by extraction, idPage for every id-ordered list, the audit package's CSV columns and Evidence document in SQL, the templates' work/advises/objectOf/formOf builders, the engine's Case sentences, 22548 lines (-504)"
+      "lines": 22538,
+      "reason": "Consolidation fix pass E: compare.ts reads the engine's dates, health.ts drops its unrecorded-deadline fallback, the audit-package and AddEvidence shape checks move into the schemas, plainParse maps zod's bound and option issues to plain sentences, 22538 lines (-10)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27703,
-      "reason": "Consolidation pass W: one command path (sendCommand, readAfter), the cache patch and the store's CaseDetail, record and document models gone, the shared split view, ListRow's plain layout for the settings lists, one unread dot, and the probe in place of the in-memory comment queue, 27703 lines (-135). This entry corrects the history: EP1's '+152' (8e8e847) was wave 3's cleanup, about 134 (0470460, a062b45, e13bed6), and EP1's own 18; 553ec8d's '+978' was wave 1 slice 7's 618 raw and the 611 raw of slices 963ca22, afae5aa, 9f57ff6, and 605753a, which recorded nothing, and wave 1's 317 more were charged to T2 (35089b2)."
+      "lines": 27691,
+      "reason": "Consolidation fix pass E: the fixed column list a saved View wrote goes with CaseViewDefinition.columns, 27691 lines (-12)"
     },
     "tools": {
       "lines": 1104,

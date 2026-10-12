@@ -480,7 +480,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       [
         "open",
         expect.stringMatching(
-          /^Ada Approver set the condition Send the general ledger detail behind each drawdown since \d{1,2} \w+ \d{4} on Enforcement review on .*\./,
+          /^Ada Approver set a condition on Enforcement review on .*: Send the general ledger detail behind each drawdown since \d{1,2} \w+ \d{4}\./,
         ),
       ],
     ]);

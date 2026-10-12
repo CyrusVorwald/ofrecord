@@ -14,7 +14,7 @@ import {
   sortDirections,
 } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
-import { outcomeEffects, requirementKinds } from "../process-definition.ts";
+import { checkSettings, outcomeEffects, requirementKinds } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
 import { MAX_SLUG_LENGTH } from "../slug.ts";
@@ -231,7 +231,7 @@ export const CaseDetail = z
     /** By pending Requirement id, the engine's line about a Check that may decide it; none where none applies (A). */
     requirement_check_notes: z.record(z.string(), z.string()),
     /** The setting of the Process's asks on a Return; null when a Return names none (A). */
-    return_asks_setting: z.enum(["advise", "require"]).nullable(),
+    return_asks_setting: z.enum(checkSettings).exclude(["decide"]).nullable(),
     /** By reopened Requirement id, the asks of the Return that reopened it, with their standing (A). */
     returned_asks: z.record(z.string(), ReturnedAsks),
     /**

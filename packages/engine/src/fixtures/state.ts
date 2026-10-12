@@ -1,4 +1,5 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
+import { type CommandInput, run } from "../commands/run.ts";
 import type {
   Actor,
   CaseState,
@@ -178,3 +179,40 @@ export const actors = {
   },
   system: { id: "system", kind: "system", permissions: [] },
 } satisfies Record<string, Actor>;
+
+/** A command that must succeed: `okAt(now)(state, input, actor)` runs it at `now` unless told when. */
+export const okAt =
+  (fallback: Date) =>
+  (state: CaseState, input: CommandInput, actor: Actor, when = fallback) => {
+    const r = run(state, input, actor, when);
+    if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
+    return r;
+  };
+
+/** A decision, with an id of its own. */
+export const decide = (
+  requirementId: string,
+  outcome: string,
+  more: object = {},
+): CommandInput => ({
+  command: "decide",
+  requirementId,
+  decisionId: nextId("decision"),
+  outcome,
+  ...more,
+});
+
+/** A file of `documentTypeSlug` added toward a Requirement, its own Document. */
+export const upload = (requirementId: string, documentTypeSlug: string): CommandInput => {
+  const id = nextId("upload");
+  return {
+    command: "add-evidence",
+    evidenceId: id,
+    kind: "document",
+    requirementId,
+    documentId: `doc-${id}`,
+    documentVersionId: `v-${id}`,
+    documentCurrentVersionId: `v-${id}`,
+    documentTypeSlug,
+  };
+};

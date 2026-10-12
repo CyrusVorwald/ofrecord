@@ -4,7 +4,7 @@ import { type CommandInput, run } from "./commands/run.ts";
 import { consequence } from "./difference.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { purchaseRequest, references, withRequirement } from "./fixtures/purchase-request.ts";
-import { actors, at, caseWith, decision, document } from "./fixtures/state.ts";
+import { actors, at, caseWith, decide, decision, document, okAt } from "./fixtures/state.ts";
 import { conditionRequirementsOf } from "./index.ts";
 import type { Actor, CaseState } from "./state.ts";
 import { verify, verifyRequirement } from "./verify.ts";
@@ -62,27 +62,11 @@ const ready = (definition = conditional(), verifiers = ["lee"]): CaseState =>
     lastSequence: 5,
   });
 
-let n = 0;
-const decide = (
-  requirementId: string,
-  outcome: string,
-  extra: Partial<Extract<CommandInput, { command: "decide" }>> = {},
-): CommandInput => ({
-  command: "decide",
-  requirementId,
-  decisionId: `c-${++n}`,
-  outcome,
-  ...extra,
-});
 const withCondition = decide("legal", "Approve with conditions", {
   conditionText: "Provide the insurance certificate",
 });
 const close = { command: "close-case", reason: "No longer needed." } as const;
-function ok(state: CaseState, input: CommandInput, actor: Actor, when = at(10)) {
-  const r = run(state, input, actor, when);
-  if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
-  return r;
-}
+const ok = okAt(at(10));
 function refused(state: CaseState, input: CommandInput, actor: Actor, when = at(10)) {
   const r = run(state, input, actor, when);
   if (r.ok) throw new Error("expected a refusal");

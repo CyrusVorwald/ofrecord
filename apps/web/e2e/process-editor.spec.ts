@@ -13,7 +13,7 @@ const bypass =
   "A case can reach the Approved milestone without Legal review, which is marked as mandatory.";
 const holds = "Every approved case passes Legal review.";
 const unverified =
-  "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.";
+  "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.";
 
 test("criterion 1: an administrator builds parallel reviews, a separation-of-duties rule, and a mandatory review, and the report names the milestone that bypasses it", async ({
   page,

@@ -1115,21 +1115,8 @@
         "properties": {
           "columns": {
             "items": {
-              "enum": [
-                "number",
-                "title",
-                "process",
-                "stage",
-                "open",
-                "waiting",
-                "due",
-                "started",
-                "updated",
-                "state"
-              ],
               "type": "string"
             },
-            "minItems": 1,
             "type": "array"
           },
           "direction": {
@@ -1162,8 +1149,7 @@
           "filters",
           "sort",
           "direction",
-          "group",
-          "columns"
+          "group"
         ],
         "type": "object"
       },
@@ -22874,7 +22860,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/claim-assignment": {
       "post": {
-        "description": "Takes an open pool assignment under an any rule for the caller, or with `release` gives back the caller's own claim. Recorded as a reassignment.",
+        "description": "Takes an open pool assignment under an any rule for the caller, or with `release` gives back one the caller took. Recorded as a reassignment.",
         "operationId": "claim-assignment",
         "parameters": [
           {

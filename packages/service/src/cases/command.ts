@@ -157,7 +157,6 @@ async function mapDocumentEvidence(
   b: z.output<typeof AddEvidence>,
   vars: ConfirmationVars,
 ): Promise<Mapped> {
-  if (!b.document_version_id) throw invalid("Name the document version to add.");
   // A Version still being processed is refused at once, before any lock: processing locks the
   // Version only once its text is extracted, and this command holds the Case lock meanwhile.
   const seen = await one<{ status: string }>(
@@ -318,7 +317,6 @@ async function mapFormEvidence(
   b: z.output<typeof AddEvidence>,
   vars: ConfirmationVars,
 ): Promise<Mapped> {
-  if (!b.form_response_id) throw invalid("Name the form response to add.");
   type Form = { formResponseId: string; formId: string; formSlug: string };
   const found = await one<Form & { project_id: string; form_name: string }>(
     ctx.tx,

@@ -86,9 +86,8 @@ export function normalizeRequirement(
   const milestoneDependencies = dependsOn.filter(
     (d) => milestoneIds.has(d) && !requirementIds.has(d),
   );
-  if (stage?.entersWhen && !milestoneDependencies.includes(stage.entersWhen)) {
+  if (stage?.entersWhen && !milestoneDependencies.includes(stage.entersWhen))
     milestoneDependencies.push(stage.entersWhen);
-  }
   const defaultReturns = [
     ...requirementDependencies,
     ...milestoneDependencies.flatMap(

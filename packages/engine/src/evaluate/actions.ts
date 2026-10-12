@@ -1,6 +1,5 @@
 import type { Action, Authority, Refusal } from "@ofrecord/schemas";
 import type { CommandInput } from "../commands/context.ts";
-import { isSatisfying } from "../definition.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
@@ -90,44 +89,30 @@ export function decideRefusal(
 ): Refusal | null {
   const who = (id: string) => actorName(state.names.actors, id);
   const name = who(actor.id);
-  if (!isPerson(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval")) {
+  if (!isPerson(actor.kind) && (a.spec.kind === "review" || a.spec.kind === "approval"))
     return refusals.notHuman(name, `decide ${a.spec.name}`);
-  }
-  if (actor.kind === "check" && !a.spec.checks?.some((c) => c.setting === "decide")) {
+  if (actor.kind === "check" && !a.spec.checks?.some((c) => c.setting === "decide"))
     return refusals.noDecidingCheck(name, a.spec.name);
-  }
-  if (!actor.permissions.includes(permissions.complete)) {
+  if (!actor.permissions.includes(permissions.complete))
     return refusals.permission(name, `decide ${a.spec.name}`);
-  }
   if (
     onBehalfOf &&
     !delegatorsOf(state, actor.id, a.spec.kind, now).some((d) => d.from === onBehalfOf)
   )
     return refusals.noDelegation(name, who(onBehalfOf), a.spec.name);
   const decider = onBehalfOf ?? actor.id;
-  if (!a.eligible.includes(decider)) {
+  if (!a.eligible.includes(decider))
     return refusals.notEligible(who(decider), `decide ${a.spec.name}`);
-  }
   const barred = [actor.id, decider].find((id) => a.barred.has(id));
   if (barred) {
     const other = a.barred.get(barred) as string;
     return refusals.separationOfDuties(who(barred), requirementName(analysis, other), a.spec.name);
   }
-  const placed = placeHolder(a, [actor.id, decider]);
+  // Under `atLeast` and `all` a person holds one place; a decider whose Decision is affected holds
+  // none, so is asked again, to reconfirm or decide anew (docs/case-model.md, Evaluation).
+  const placed =
+    !("any" in a.spec.satisfiedBy) && [actor.id, decider].find((id) => a.decisions.placed.has(id));
   return placed ? refusals.alreadyDecided(who(placed), a.spec.name) : null;
-}
-
-/**
- * Where a Requirement counts several places (`atLeast`, `all`), the one of `ids` who already holds
- * one: a satisfying Decision in force they made or that was made for them (docs/case-model.md,
- * Authority).
- */
-function placeHolder(a: RequirementAnalysis, ids: string[]): string | undefined {
-  if ("any" in a.spec.satisfiedBy) return undefined;
-  const placed = a.decisions.counted.flatMap((d) =>
-    isSatisfying(d.effect) ? [d.actorId, d.deciderId] : [],
-  );
-  return ids.find((id) => placed.includes(id));
 }
 
 /** The authority a Decision rests on: a Check's own (A), a delegation (2), else eligibility. */
@@ -162,9 +147,8 @@ export function reassignRefusal(
   actor: Actor,
   state: CaseState,
 ): Refusal | null {
-  if (!isWorkable(a.status)) {
+  if (!isWorkable(a.status))
     return refusals.notOpen(a.spec.name, "reassigned", statusPhrase[a.status]);
-  }
   if ("all" in a.spec.satisfiedBy) return refusals.reassignAll(a.spec.name);
   if (actor.permissions.includes(permissions.manageAssignments)) return null;
   if (a.spec.reassignableByAssignee && a.asked.includes(actor.id) && !a.barred.has(actor.id))
@@ -295,23 +279,54 @@ function decideActions(
 }
 
 /** Giving back one's own claim, else taking the pool, where either applies (2). */
-function claimAction(
+function claimActions(
   a: RequirementAnalysis,
   actor: Actor,
   state: CaseState,
   analysis: CaseAnalysis,
-): Action | null {
+): Action[] {
   const release = releaseRefusal(a, actor, state) === null;
-  if (!release && claimRefusal(a, actor, state, analysis)) return null;
+  if (!release && claimRefusal(a, actor, state, analysis)) return [];
   const claim: Action = {
     command: "claim-assignment",
     requirementId: a.id,
     authority: "eligibility",
   };
-  return release ? { ...claim, release } : claim;
+  return [release ? { ...claim, release } : claim];
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
+/** What the Actor may do now on one active Requirement. */
+function requirementActions(
+  a: RequirementAnalysis,
+  actor: Actor,
+  state: CaseState,
+  analysis: CaseAnalysis,
+  now: Date,
+): Action[] {
+  const { id } = a;
+  const has = (p: string) => actor.permissions.includes(p);
+  const out = decideActions(a, actor, state, analysis, now);
+  if (has(permissions.waive) && !waiveRefusal(a, analysis))
+    out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
+  if (
+    isWorkable(a.status) &&
+    (a.spec.requires?.documents?.length || a.spec.requires?.evidence) &&
+    commandAuthority({ actor, state }, "add-evidence") === null &&
+    addEvidenceRefusal(a, actor, state) === null
+  )
+    out.push({ command: "add-evidence", requirementId: id });
+  if (reassignRefusal(a, actor, state) === null)
+    out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
+  if (overrideRefusal(a, actor, state) === null)
+    out.push({ command: "override-veto", requirementId: id, authority: "override" });
+  out.push(...claimActions(a, actor, state, analysis));
+  if (isReopenable(a.status) && has(permissions.route))
+    out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });
+  if (has(permissions.route) && !removeRefusal(a, analysis))
+    out.push({ command: "remove-requirement", requirementId: id, authority: "route" });
+  return out;
+}
+
 export function actionsFor(
   analysis: CaseAnalysis,
   state: CaseState,
@@ -323,31 +338,10 @@ export function actionsFor(
     return has(permissions.route) ? [{ command: "reopen-case", authority: "route" }] : [];
   const out: Action[] = [];
   if (has(permissions.write)) out.push({ command: "add-evidence" }, { command: "set-fact" });
-  for (const id of analysis.order) {
-    const a = analysis.requirements.get(id) as RequirementAnalysis;
-    if (!isActive(a)) continue;
-    out.push(...decideActions(a, actor, state, analysis, now));
-    if (has(permissions.waive) && !waiveRefusal(a, analysis))
-      out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
-    if (
-      isWorkable(a.status) &&
-      (a.spec.requires?.documents?.length || a.spec.requires?.evidence) &&
-      commandAuthority({ actor, state }, "add-evidence") === null &&
-      addEvidenceRefusal(a, actor, state) === null
-    ) {
-      out.push({ command: "add-evidence", requirementId: id });
-    }
-    if (reassignRefusal(a, actor, state) === null)
-      out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
-    if (overrideRefusal(a, actor, state) === null)
-      out.push({ command: "override-veto", requirementId: id, authority: "override" });
-    const claim = claimAction(a, actor, state, analysis);
-    if (claim) out.push(claim);
-    if (isReopenable(a.status) && has(permissions.route))
-      out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });
-    if (has(permissions.route) && !removeRefusal(a, analysis))
-      out.push({ command: "remove-requirement", requirementId: id, authority: "route" });
-  }
+  const all = analysis.order.map((id) => analysis.requirements.get(id) as RequirementAnalysis);
+  out.push(
+    ...all.filter(isActive).flatMap((a) => requirementActions(a, actor, state, analysis, now)),
+  );
   for (const r of analysis.normalized.requirements.values()) {
     const present = analysis.requirements.get(r.id)?.present ?? false;
     if (r.discretionary && !present && mayPlan(state, actor, r.id))

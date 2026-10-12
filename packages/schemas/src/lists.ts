@@ -173,10 +173,6 @@ export const assignmentSorts = ["created", "due", "opened"] as const;
  */
 export const assignmentDueGroups = ["overdue", "due_soon", "later"] as const;
 export type AssignmentDueGroup = (typeof assignmentDueGroups)[number];
-/** Which snoozed inbox groups `list-inbox` lists: none of them, only them, or both. */
-export const snoozedFilters = ["exclude", "only", "include"] as const;
-/** The orders `list-inbox` offers: newest first, as Linear's inbox opens, or oldest first. */
-export const inboxOrders = ["newest", "oldest"] as const;
 
 /**
  * A Check's setting as the ceiling caps it, lowest first (docs/assisted-submission.md, The dial and

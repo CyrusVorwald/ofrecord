@@ -46,7 +46,8 @@ function numberLine(literals: Literal[], type: string): number[] {
 
 /** Each day bound and the day either side of it, in order. */
 function dayLine(literals: Literal[]): string[] {
-  const shift = (date: string, d: number) => new Date(Date.parse(date) + d * DAY_MS).toISOString();
+  const shift = (date: string, d: number) =>
+    new Date(Date.parse(date) + d * DAY_MS).toISOString().slice(0, 10);
   const days = literals
     .filter(isDateLiteral)
     .flatMap((l) => [-1, 0, 1].map((d) => shift(l.date, d)));
@@ -178,7 +179,7 @@ function stretch(lo: number, hi: number, keys: number[], days: boolean): UnaryTe
 
 /**
  * How a gap reads, by the values each input the sweep fixed before it holds: "Amount is from 25,000
- * (left out) to 50,000 (left out) and Vendor is new", an input left out when every value it can
+ * (not included) to 50,000 (not included) and Vendor is new", an input left out when every value it can
  * hold is there; undefined when an input holds only not set, several, or values outside its
  * declared values. Undefined for a table with `otherwise`, a rule that is `-` in every input, or an
  * input with no line and no declared values, which have no gap the check can name.

@@ -58,7 +58,9 @@ describe("contracts", () => {
         assignment: { role: "Legal" },
       },
     });
-    expect(result.error?.issues[0]?.message).toBe("Give requirement_id or requirement, not both.");
+    expect(result.error?.issues[0]?.message).toBe(
+      "Choose a requirement or describe a new one, not both.",
+    );
   });
 
   it("type a list's `limit` as a number or its digits, as a query string carries it", () => {

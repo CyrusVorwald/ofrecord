@@ -29,9 +29,9 @@ const refusedCodes = (text: string): string[] =>
     (m) => m[1] ?? "",
   );
 
-/** Every `code: "x"` literal: a refusal built anywhere, as the engine builds its own. */
+/** Every `code: "x"` literal and every `refusal("x", ...)`, as the engine builds its own. */
 const codeLiterals = (text: string): string[] =>
-  [...text.matchAll(/\bcode:\s*"([^"]+)"/g)].map((m) => m[1] ?? "");
+  [...text.matchAll(/\bcode:\s*"([^"]+)"|\brefusal\(\s*"([^"]+)"/g)].map((m) => m[1] ?? m[2] ?? "");
 
 /** Each contract by the name a module implements it under: `implement(contracts.getCase, ...)`. */
 const contracts: readonly OperationDefinition[] = declared;

@@ -89,7 +89,7 @@ describe("a command's body", () => {
       },
       reason: "x",
     });
-    expect(problems(both)).toEqual([["", "Give requirement_id or requirement, not both."]]);
+    expect(problems(both)).toEqual([["", "Choose a requirement or describe a new one, not both."]]);
   });
 
   it("needs an uploaded file's type, own name, and requirement, and no role", () => {
@@ -101,20 +101,34 @@ describe("a command's body", () => {
       requirement_id: "budget",
     };
     expect(AddEvidence.parse(file)).toEqual(file);
-    const refused =
-      "A file_id needs document_type_slug, original_name, and requirement_id, and takes no role.";
-    for (const field of ["document_type_slug", "original_name", "requirement_id"]) {
+    const said = {
+      document_type_slug: "Choose a document type.",
+      original_name: "Enter the file's name.",
+      requirement_id: "Choose a requirement.",
+    };
+    for (const [field, message] of Object.entries(said)) {
       const { [field as keyof typeof file]: _dropped, ...rest } = file;
-      expect(problems(AddEvidence.safeParse(rest))).toEqual([["", refused]]);
+      expect(problems(AddEvidence.safeParse(rest))).toEqual([[field, message]]);
     }
-    expect(problems(AddEvidence.safeParse({ ...file, role: "primary" }))).toEqual([["", refused]]);
-    expect(problems(AddEvidence.safeParse({ ...file, original_name: "" }))).toHaveLength(2);
+    expect(problems(AddEvidence.safeParse({ ...file, role: "primary" }))).toEqual([
+      ["role", "An uploaded file takes no role."],
+    ]);
+    expect(problems(AddEvidence.safeParse({ ...file, original_name: "" }))).toEqual([
+      ["original_name", "Enter the file's name."],
+    ]);
+    expect(problems(AddEvidence.safeParse({ kind: "document" }))).toEqual([
+      ["document_version_id", "Name the document version to add."],
+    ]);
+    expect(problems(AddEvidence.safeParse({ kind: "form_response" }))).toEqual([
+      ["form_response_id", "Name the form response to add."],
+    ]);
     // Without a file, none of them is needed.
     expect(AddEvidence.safeParse({ kind: "document", document_version_id: id }).success).toBe(true);
   });
 
   it("names a document trimmed, on one line, and at most 255 characters", () => {
-    const named = (name: string) => AddEvidence.safeParse({ kind: "document", name });
+    const named = (name: string) =>
+      AddEvidence.safeParse({ kind: "document", document_version_id: id, name });
     expect(named("  Quote  ").data?.name).toBe("Quote");
     expect(problems(named(" "))).toEqual([["name", "Enter a name."]]);
     expect(named("q".repeat(255)).success).toBe(true);

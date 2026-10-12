@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { caseFilters, listCases } from "./contracts/cases.ts";
 import { caseStates } from "./lists.ts";
-import {
-  CaseViewDefinition,
-  CaseViewFilters,
-  caseViewColumns,
-  viewDefinitionSchemas,
-} from "./views.ts";
+import { CaseViewDefinition, CaseViewFilters, viewDefinitionSchemas } from "./views.ts";
 
 const definition = {
   filters: { final_state: "active", assignee_actor_id: "me" },
@@ -55,14 +50,13 @@ describe("View definitions", () => {
     }
   });
 
-  it("accept a saved list-cases query", () => {
+  it("accept a saved list-cases query, with or without the columns earlier ones stored", () => {
     expect(CaseViewDefinition.parse(definition)).toEqual(definition);
-    expect(
-      CaseViewDefinition.parse({ ...definition, columns: [...caseViewColumns] }).columns,
-    ).toHaveLength(10);
+    const { columns: _columns, ...current } = definition;
+    expect(CaseViewDefinition.parse(current)).toEqual(current);
   });
 
-  it("refuse an unknown filter, a repeated or unknown column, a grouping list-cases cannot keep whole, and no columns", () => {
+  it("refuse an unknown filter and a grouping list-cases cannot keep whole", () => {
     for (const bad of [
       { ...definition, filters: { owner: "me" } },
       { ...definition, filters: { assignee_actor_id: "someone" } },
@@ -71,17 +65,10 @@ describe("View definitions", () => {
       // A search is not a saved filter.
       { ...definition, filters: { q: "Northwind" } },
       { ...definition, group: "active_stage" },
-      { ...definition, columns: ["number", "number"] },
-      { ...definition, columns: ["budget"] },
-      { ...definition, columns: [] },
       { ...definition, extra: true },
     ]) {
       expect(CaseViewDefinition.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
-    expect(
-      CaseViewDefinition.safeParse({ ...definition, columns: ["number", "number"] }).error
-        ?.issues[0],
-    ).toMatchObject({ path: ["columns"], message: "Name each column once." });
   });
 
   it("read a stored definition by its own schema version", () => {

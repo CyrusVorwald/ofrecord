@@ -269,7 +269,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       [
         "open",
         expect.stringMatching(
-          /^Rowan Reviewer set the condition Send monthly financial reports on Specific conditions on .*\. It blocks the end of the case until it is met\.$/,
+          /^Rowan Reviewer set a condition on Specific conditions on .*: Send monthly financial reports\. It blocks the end of the case until it is met\.$/,
         ),
       ],
     ]);

@@ -13,6 +13,9 @@ import { MAX_SLUG_LENGTH } from "./slug.ts";
 export const idOf = (error: string) => z.uuid({ error }).toLowerCase();
 export const rowId = idOf("That is not an id.");
 
+/** A key an author or the product names, any text but empty: a choice's id, a Check's, a field's. */
+export const key = z.string().min(1);
+
 /** Whether a string is a row's id as `rowId` reads one; the one test for a UUID. */
 export const isRowId = (value: string): boolean => rowId.safeParse(value).success;
 
@@ -47,6 +50,11 @@ export const written = (max: number, what: string) =>
     .string({ error: `Enter a ${what}.` })
     .trim()
     .max(max, atMost(what, max));
+
+/** An email address, as long as one can be (RFC 5321). */
+export const emailAddress = z
+  .email("Enter an email address.")
+  .max(320, "An email address is at most 320 characters.");
 
 /** An ISO 8601 instant with its offset, as JSON carries one. */
 export const instant = z.iso.datetime({ offset: true, error: "Enter a date and time." });

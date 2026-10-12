@@ -1,7 +1,15 @@
 import type { staleReasons } from "@ofrecord/schemas";
 import type { NormalizedRequirement } from "../definition.ts";
 import type { Actor, CaseState, EvidenceItem, Names } from "../state.ts";
-import { capitalize, count, documentAsk, lower, typeName } from "../text.ts";
+import {
+  byCodeUnit,
+  capitalize,
+  count,
+  documentAsk,
+  formResponse,
+  lower,
+  typeName,
+} from "../text.ts";
 
 /** Evidence supersession, staleness, and document requirement matching (docs/documents.md). */
 export interface EvidenceAnalysis {
@@ -88,9 +96,9 @@ export function evidenceLabel(item: EvidenceItem, names: Names): { text: string;
   return { text: "form response", named: false };
 }
 
-/** "Vendor questionnaire form response": what `requires.forms` asks for, by the Form's name. */
+/** "Vendor questionnaire response": what `requires.forms` asks for, by the Form's name. */
 export const formResponseLabel = (names: Pick<Names, "forms">, slug: string): string =>
-  `${names.forms[slug] ?? slug} form response`;
+  formResponse(names.forms[slug] ?? slug);
 
 /** A label at the start of a sentence: a Document's own name as is, else "The quote". */
 export const the = (label: { text: string; named: boolean }): string =>
@@ -188,20 +196,12 @@ export function requirementEvidence(
  * The types a Requirement that counts evidence and names none takes, as a Condition's does: each
  * its Process definition asks for anywhere, by name; none for one that names a type.
  */
-const untypedTypes = (requirement: NormalizedRequirement, state: CaseState): string[] =>
-  requirement.requires?.evidence && !requirement.requires.documents?.length
-    ? [
-        ...new Set(
-          state.definition.requirements.flatMap(
-            (r) => r.requires?.documents?.map((d) => d.type) ?? [],
-          ),
-        ),
-      ].sort((a, b) =>
-        typeName(state.names.documentTypes, a).localeCompare(
-          typeName(state.names.documentTypes, b),
-        ),
-      )
-    : [];
+function untypedTypes(requirement: NormalizedRequirement, state: CaseState): string[] {
+  if (!requirement.requires?.evidence || requirement.requires.documents?.length) return [];
+  const key = (slug: string) => typeName(state.names.documentTypes, slug).toLowerCase();
+  const types = state.definition.requirements.flatMap((r) => r.requires?.documents ?? []);
+  return [...new Set(types.map((d) => d.type))].sort((a, b) => byCodeUnit(key(a), key(b)));
+}
 
 export interface DocumentTarget {
   role?: string;
@@ -267,9 +267,8 @@ export function staleSentence(
 ): string {
   const label = the(evidenceLabel(item, names));
   const added = requirementName ? `added to ${requirementName}` : "added";
-  return reason === "source_changed"
-    ? `${label} changed at its source after it was ${added}.`
-    : `${label} changed after it was ${added}.`;
+  const where = reason === "source_changed" ? " at its source" : "";
+  return `${label} changed${where} after it was ${added}.`;
 }
 
 /** Whether `actor` may version a Document `addedBy` added: anyone but a participant, who versions their own (2). */

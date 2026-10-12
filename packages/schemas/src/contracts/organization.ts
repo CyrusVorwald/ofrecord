@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
-import { idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
+import { emailAddress, idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
 import { checksCeilings } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -258,7 +258,7 @@ export const inviteMember = contract({
   method: "POST",
   path: "/members",
   input: z.object({
-    email: z.email("Enter an email address.").max(320),
+    email: emailAddress,
     display_name: named(),
     grants: z.array(GrantInput).min(1).max(50),
   }),
@@ -301,7 +301,7 @@ export const inviteExternalParticipant = contract({
   path: "/records/{record_id}/participants",
   input: z.object({
     record_id: rowId,
-    email: z.email("Enter an email address.").max(320),
+    email: emailAddress,
     display_name: named(),
   }),
   output: ParticipantRow,

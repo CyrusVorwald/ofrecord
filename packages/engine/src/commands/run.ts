@@ -7,7 +7,6 @@ import type {
   HistoryChange,
   HistoryCommand,
   HistoryDetail,
-  ProcessDefinition,
   Refusal,
   RequirementStatus,
 } from "@ofrecord/schemas";
@@ -25,16 +24,7 @@ import {
   reassignedRequirements,
 } from "../projections.ts";
 import { refusals } from "../refusals.ts";
-import type {
-  Actor,
-  CaseState,
-  Change,
-  Decision,
-  EvidenceItem,
-  Fact,
-  Names,
-  PolicyVersion,
-} from "../state.ts";
+import type { Actor, CaseState, Change, Decision, EvidenceItem } from "../state.ts";
 import { isActive, isWorkable } from "../status.ts";
 import type { Applied, Command, CommandInput, Context, Handler } from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
@@ -327,11 +317,9 @@ export function preview(
 }
 
 /**
- * Checks, applies, settles opening and ending, and derives everything the service persists. The
- * evaluations are read for `reader` when given, as a preview is; what the service persists names
- * everyone.
+ * Checks and applies a command, then settles it. The evaluations are read for `reader` when given,
+ * as a preview is; what the service persists names everyone.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function run(
   state: CaseState,
   input: CommandInput,
@@ -342,48 +330,88 @@ export function run(
   const ctx = context(state, input, actor, now);
   const refusal = check(ctx);
   if (refusal) return { ok: false, refusal };
+  const before = { analysis: ctx.analysis, ...projectionSet(ctx.analysis, state, now, reader) };
   const a = (handlers[input.command] as Handler).apply(ctx);
-  const recorded = a.changes ?? [];
+  // Only `reopen-requirement` opens again a Requirement that had opened.
+  const reopened = input.command === "reopen-requirement" ? input.requirementId : undefined;
+  return settle(input.command, { ...before, openedAt: state.openedAt }, a, {
+    actor,
+    sequence: ctx.sequence,
+    now,
+    reader,
+    reopened,
+  });
+}
 
+/** Where a command starts from: an empty Case, with no analysis, for a start. */
+interface Before {
+  analysis?: CaseAnalysis;
+  openedAt: Record<string, Date>;
+  evaluation: Evaluation;
+  assignments: Assignment[];
+}
+
+/** The history row of an applied command or a start. */
+const historyEntry = (
+  command: Command | "start-case",
+  a: Applied,
+  columns: ReturnType<typeof transition>,
+  detail: HistoryDetail,
+): HistoryEntry => ({
+  command: historyCommand(command),
+  ...(a.requirementId ? { requirementId: a.requirementId } : {}),
+  ...(a.decision ? { decisionId: a.decision.id } : {}),
+  ...(a.evidence ? { evidenceId: a.evidence.id } : {}),
+  authority: a.authority,
+  ...(a.decision && a.decision.deciderId !== a.decision.actorId
+    ? { onBehalfOf: a.decision.deciderId }
+    : {}),
+  ...(a.reason ? { reason: a.reason } : {}),
+  ...(a.enforcement ? { enforcement: a.enforcement } : {}),
+  ...columns,
+  evidenceIds: a.decision?.evidenceIds ?? (a.evidence ? [a.evidence.id] : []),
+  policyVersionIds: a.decision?.policyVersionIds ?? [],
+  detail,
+});
+
+/**
+ * Settles opening and ending after an applied command or a start, and derives everything the
+ * service persists, against `before`.
+ */
+function settle(
+  command: Command | "start-case",
+  before: Before,
+  a: Applied,
+  at: {
+    actor: Actor;
+    sequence: number;
+    now: Date;
+    reader?: string | undefined;
+    reopened?: string | undefined;
+  },
+): Result {
+  const { now } = at;
+  const recorded = a.changes ?? [];
   const afterApply = analyze(a.state, now);
   const opening = openRequirements(a.state, afterApply, now);
-  if (input.command === "reopen-requirement") {
-    opening.opened.push({ requirementId: input.requirementId, at: now });
-  }
+  if (at.reopened) opening.opened.push({ requirementId: at.reopened, at: now });
   const ending = recordEnding(
     opening.state,
     afterApply,
-    ctx.analysis,
+    before.analysis,
     { changes: recorded, rejects: a.rejects ?? false },
-    actor,
-    ctx.sequence,
+    at.actor,
+    at.sequence,
     now,
   );
   const next = ending.state;
   const changes = ending.recorded && ending.ended ? [...recorded, ending.ended] : recorded;
-
-  const before = projectionSet(ctx.analysis, state, now, reader);
   const final = analyze(next, now);
-  const after = projectionSet(final, next, now, reader);
+  const after = projectionSet(final, next, now, at.reader);
   const diff = difference(before.evaluation, after.evaluation, a.notes);
-  const moved = deadlineChanges(ctx.analysis, final, state.openedAt);
+  const moved = deadlineChanges(before.analysis, final, before.openedAt);
   const detail = historyDetail(a, changes, opening.opened, diff, moved.deadlines);
-  const entry: HistoryEntry = {
-    command: historyCommand(input.command),
-    ...(a.requirementId ? { requirementId: a.requirementId } : {}),
-    ...(a.decision ? { decisionId: a.decision.id } : {}),
-    ...(a.evidence ? { evidenceId: a.evidence.id } : {}),
-    authority: a.authority,
-    ...(a.decision && a.decision.deciderId !== a.decision.actorId
-      ? { onBehalfOf: a.decision.deciderId }
-      : {}),
-    ...(a.reason ? { reason: a.reason } : {}),
-    ...(a.enforcement ? { enforcement: a.enforcement } : {}),
-    ...transition(before.evaluation, after.evaluation),
-    evidenceIds: a.decision?.evidenceIds ?? (a.evidence ? [a.evidence.id] : []),
-    policyVersionIds: a.decision?.policyVersionIds ?? [],
-    detail,
-  };
+  const entry = historyEntry(command, a, transition(before.evaluation, after.evaluation), detail);
   return {
     ok: true,
     state: next,
@@ -405,16 +433,16 @@ export function run(
   };
 }
 
-interface StartInput {
-  definition: ProcessDefinition;
-  facts: Record<string, Fact>;
-  intake: { formId: string; formResponseId: string; evidenceId: string };
-  policies: PolicyVersion[];
-  eligibility: Record<string, string[]>;
-  plannable: Record<string, string[]>;
-  escalationEligibility: Record<string, string[]>;
-  names: Names;
-}
+type StartInput = Pick<
+  CaseState,
+  | "definition"
+  | "facts"
+  | "policies"
+  | "eligibility"
+  | "plannable"
+  | "escalationEligibility"
+  | "names"
+> & { intake: { formId: string; formResponseId: string; evidenceId: string } };
 
 /** The evaluation of a Case that does not exist yet: what `start-case` is compared against. */
 export const emptyEvaluation: Evaluation = {
@@ -440,75 +468,34 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     formId: input.intake.formId,
     formResponseId: input.intake.formResponseId,
   };
-  const empty: CaseState = {
-    definition: input.definition,
-    facts: input.facts,
+  const { intake: _, ...given } = input;
+  const state: CaseState = {
+    ...given,
     factChanges: [],
     evidence: [evidence],
     decisions: [],
     changes: [],
     reassignments: [],
     openedAt: {},
-    policies: input.policies,
-    eligibility: input.eligibility,
-    plannable: input.plannable,
-    escalationEligibility: input.escalationEligibility,
     delegations: [],
-    names: input.names,
     lastSequence: 1,
   };
-  const analysis = analyze(empty, now);
-  const opening = openRequirements(empty, analysis, now);
   // A Case whose final Milestone needs nothing at all ends as it starts; the end is recorded here.
-  const ending = recordEnding(
-    opening.state,
-    analysis,
-    undefined,
-    { changes: [], rejects: false },
-    actor,
-    1,
-    now,
+  const started = settle(
+    "start-case",
+    { openedAt: {}, evaluation: emptyEvaluation, assignments: [] },
+    { state, authority: "project.write", evidence },
+    { actor, sequence: 1, now, reader },
   );
-  const state = ending.state;
-  const final = analyze(state, now);
-  const after = projectionSet(final, state, now, reader);
-  const set = deadlineChanges(undefined, final, {});
+  // Diffed against an empty Case every Requirement and unentered Stage looks changed; a start
+  // reports only the Stages it enters, the Milestones, and an end.
   return {
-    ok: true,
-    state,
-    before: emptyEvaluation,
-    after: after.evaluation,
-    difference: difference(emptyEvaluation, after.evaluation),
-    entry: {
-      command: historyCommand("start-case"),
-      evidenceId: evidence.id,
-      authority: "project.write",
-      ...transition(emptyEvaluation, after.evaluation),
-      evidenceIds: [evidence.id],
-      policyVersionIds: [],
-      detail: {
-        changes: ending.ended ? [serializeChange(ending.ended)] : [],
-        opened: opening.opened.map((o) => ({
-          requirement_id: o.requirementId,
-          at: o.at.toISOString(),
-        })),
-        ...(set.deadlines.length ? { deadlines: set.deadlines } : {}),
-      },
-    },
-    evidence,
-    supersededDecisionIds: [],
-    ...(ending.ended ? { ended: asEnded(ending.ended) } : {}),
-    assignments: after.assignments,
-    reassigned: [],
-    // Diffed against an empty Case every Requirement and unentered Stage looks changed; a start
-    // reports only the Stages it enters, the Milestones, and an end.
-    events: events(emptyEvaluation, after.evaluation).filter(
+    ...started,
+    events: started.events.filter(
       (e) =>
         e.type !== "case.requirement_changed" &&
         !(e.type === "case.stage_changed" && e.payload.status === "not_entered"),
     ),
-    timers: set.timers,
-    changed: true,
   };
 }
 

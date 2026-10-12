@@ -1,6 +1,7 @@
 import {
   byCodeUnit,
   type CheckEnvironment,
+  PROVEN_AT,
   provingSentence,
   raisedFrom,
   risesToDecide,
@@ -16,7 +17,6 @@ import { type Scan, scanProcess } from "../processes/history-scan.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { checkEnvironment, describedModel } from "./ceiling.ts";
-import { PROVEN_AT } from "./sample.ts";
 import {
   type Figures,
   figuresOf,

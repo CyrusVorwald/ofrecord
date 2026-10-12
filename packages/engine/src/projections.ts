@@ -59,7 +59,6 @@ function asking(
  * asks, then those its escalation in force adds, whose pool leaves out whom the rest ask.
  */
 export function assignments(analysis: CaseAnalysis): Assignment[] {
-  if (analysis.ended) return [];
   return analysis.order.flatMap((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     if (!isActive(a) || !isPending(a.status)) return [];
@@ -153,9 +152,8 @@ export function events(before: Evaluation, after: Evaluation): CaseEvent[] {
     const type = m.reached ? "case.milestone_reached" : "case.milestone_lost";
     out.push({ type, payload: { milestone_id: m.id } });
   }
-  if (after.ended && !before.ended) {
+  if (after.ended && !before.ended)
     out.push({ type: "case.ended", payload: { state: after.ended.state } });
-  }
   if (before.ended && !after.ended) out.push({ type: "case.reopened", payload: {} });
   return out;
 }

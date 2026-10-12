@@ -3,7 +3,7 @@ import { sameInstant } from "../dates.ts";
 import { addEvidenceRefusal, commandAuthority } from "../evaluate/actions.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { actorName } from "../evaluate/names.ts";
-import { analyze } from "../evaluate/requirements.ts";
+import { analyze, type RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { EvidenceItem } from "../state.ts";
 import {
@@ -90,12 +90,11 @@ export const setFact: Handler<Input<"set-fact">> = {
     const cleared = value === null || (Array.isArray(value) && value.length === 0);
     return {
       ...(cleared ? { changedAttributes: [attribute] } : {}),
-      state: {
-        ...ctx.state,
-        facts: { ...ctx.state.facts, [attribute]: value },
-        factChanges: [...ctx.state.factChanges, { attribute, sequence: ctx.sequence, at: ctx.now }],
-        lastSequence: ctx.sequence,
-      },
+      state: withFactChanges(
+        ctx,
+        { ...ctx.state, facts: { ...ctx.state.facts, [attribute]: value } },
+        [attribute],
+      ),
       authority: "project.write",
     };
   },
@@ -116,9 +115,9 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       ctx.input.changedAttributes,
     );
     const after = analyze(next, ctx.now);
+    // A re-evaluation changes no definition, so both analyses hold the same Requirements.
     const changed = [...after.requirements.values()].some((a) => {
-      const before = ctx.analysis.requirements.get(a.id);
-      if (!before) return true;
+      const before = ctx.analysis.requirements.get(a.id) as RequirementAnalysis;
       return (
         before.applies !== a.applies ||
         before.decisions.affected.size !== a.decisions.affected.size ||

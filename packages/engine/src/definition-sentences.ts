@@ -8,7 +8,9 @@ import { leaves, reading } from "./definition.ts";
 import { formResponseLabel } from "./evaluate/evidence.ts";
 import type { References } from "./state.ts";
 import {
+  anyoneWith,
   bySlug,
+  capitalize,
   count,
   describeApplicability,
   documentAsk,
@@ -16,6 +18,8 @@ import {
   renderLiteral,
   tableNames,
   theMilestone,
+  theStage,
+  WHEN_NEEDED,
   withArticle,
 } from "./text.ts";
 
@@ -28,7 +32,7 @@ const policyWords = (
   conjunction: string,
   attributes: Record<string, string>,
 ): string => {
-  if ("role" in policy) return `anyone with the ${policy.role} role`;
+  if ("role" in policy) return anyoneWith([policy.role]);
   if ("partyAttribute" in policy)
     return `the people invited for ${attributes[policy.partyAttribute] ?? policy.partyAttribute}`;
   return joinNames(policy.members, conjunction);
@@ -41,7 +45,7 @@ export const askedWords = (r: Requirement, attributes: Record<string, string>): 
 /**
  * A requirement's deadline after "due": "within 72 hours", or from a fact "6 months after Audit
  * accepted", with "from month end to month end" under `monthEnd` unless `onDay`, where a sentence
- * names the day it reaches; undefined for none.
+ * names the day it reaches; undefined for none, and for one that adds no time, which verification refuses.
  */
 export function deadlineWords(
   r: Requirement,
@@ -56,7 +60,9 @@ export function deadlineWords(
     from.days ? count(from.days, "day") : "",
   ].filter(Boolean);
   const ends = from.monthEnd && from.months && !onDay ? ", from month end to month end" : "";
-  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}${ends}`;
+  return parts.length
+    ? `${joinNames(parts)} after ${attributes[from.fact] ?? from.fact}${ends}`
+    : undefined;
 }
 
 /**
@@ -70,13 +76,9 @@ export const escalationWords = (
   escalation &&
   `escalated to ${policyWords(escalation.to, "or", attributes) || "no one"} ${escalation.afterHours % 24 ? count(escalation.afterHours, "hour") : count(escalation.afterHours / 24, "day")} after it is overdue`;
 
-/** Who may add a discretionary requirement besides route holders: "anyone with the Buyer or Requester role". */
-export const plannedBy = (roles: string[]): string =>
-  `anyone with the ${joinNames(roles, "or")} role`;
-
 /** "added only when needed", with who may add it besides route holders. */
 const discretionaryClause = (roles: string[] = []): string =>
-  `added only when needed${roles.length ? `, also by ${plannedBy(roles)}` : ""}`;
+  `${WHEN_NEEDED}${roles.length ? `, also by ${anyoneWith(roles)}` : ""}`;
 
 /** The decisions a requirement needs: "a decision from each person asked", or "2 decisions". */
 export const decisionsNeeded = ({ satisfiedBy: s }: Requirement): string =>
@@ -184,7 +186,7 @@ export function definitionSentences(
     stages: Object.fromEntries(
       (d.stages ?? []).map((s) => [
         s.id,
-        `${s.name} begins ${s.entersWhen ? `at ${milestone(s.entersWhen)}` : "when the case starts"} and completes at ${milestone(s.completesAt)}.`,
+        `${capitalize(theStage(s.name))} begins ${s.entersWhen ? `at ${milestone(s.entersWhen)}` : "when the case starts"} and completes at ${milestone(s.completesAt)}.`,
       ]),
     ),
     milestones: Object.fromEntries(

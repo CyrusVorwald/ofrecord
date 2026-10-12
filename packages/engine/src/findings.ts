@@ -1,5 +1,12 @@
 import type { Finding } from "@ofrecord/schemas";
-import { capitalize, count, joinNames, theMilestone, withArticle } from "./text.ts";
+import {
+  appliesWhen,
+  capitalize,
+  theMilestone,
+  theStage,
+  WHEN_NEEDED,
+  withArticle,
+} from "./text.ts";
 
 /** A named thing a finding points at. */
 interface Named {
@@ -13,20 +20,37 @@ interface OnCheck {
   requirement?: Named;
 }
 
-/** A finding factory for a Check: the message `say` writes from the Check's name and `a`. */
-const onCheck =
-  <A extends unknown[]>(
-    code: string,
-    level: Finding["level"],
-    say: (check: string, ...a: A) => string,
-  ) =>
-  (c: OnCheck, ...a: A): Finding => ({
+/** The Requirements or Milestones a finding points at: one id, several, or none. */
+type Ids = string | string[] | undefined;
+const pointing = (key: "requirementIds" | "milestoneIds", ids: Ids) =>
+  ids === undefined ? {} : { [key]: [ids].flat() };
+
+/** A finding, pointing at the Requirements and Milestones it names, if any. */
+const finding =
+  (level: Finding["level"]) =>
+  (code: string, message: string, requirementIds?: Ids, milestoneIds?: Ids): Finding => ({
     code,
     level,
-    message: say(c.check.name, ...a),
-    checkIds: [c.check.id],
-    ...(c.requirement ? { requirementIds: [c.requirement.id] } : {}),
+    message,
+    ...pointing("requirementIds", requirementIds),
+    ...pointing("milestoneIds", milestoneIds),
   });
+const blocking = finding("blocking");
+const warning = finding("warning");
+const ok = finding("ok");
+
+/** A finding factory for a Check: the message `say` writes from the Check's name and `a`. */
+const onCheck =
+  (level: Finding["level"]) =>
+  <A extends unknown[]>(code: string, say: (check: string, ...a: A) => string) =>
+  (c: OnCheck, ...a: A): Finding => ({
+    ...finding(level)(code, say(c.check.name, ...a), c.requirement?.id),
+    checkIds: [c.check.id],
+  });
+
+const blockingCheck = onCheck("blocking");
+const warningCheck = onCheck("warning");
+const okCheck = onCheck("ok");
 
 /** A blocking finding on a Requirement that asks the people invited for a Party Attribute (2). */
 const onParty =
@@ -34,62 +58,40 @@ const onParty =
     code: string,
     say: (requirement: string, attribute: string, ...a: A) => string,
   ) =>
-  (requirement: string, attribute: string, id: string, ...a: A): Finding => ({
-    code,
-    level: "blocking",
-    message: say(requirement, attribute, ...a),
-    requirementIds: [id],
-  });
+  (requirement: string, attribute: string, id: string, ...a: A): Finding =>
+    blocking(code, say(requirement, attribute, ...a), id);
 
 /** One sentence per finding code (docs/process-definition.md, Verification). Only `message` is shown. */
 export const findings = {
-  dependencyCycle: (a: string, b: string, ids: string[]): Finding => ({
-    code: "dependency-cycle",
-    level: "blocking",
-    message: a === b ? `${a} waits for itself.` : `${a} and ${b} each wait for the other.`,
-    requirementIds: ids,
-  }),
-  unknownReference: (item: string, name: string, requirementId?: string): Finding => ({
-    code: "unknown-reference",
-    level: "blocking",
-    message: `${item} refers to ${name}, which does not exist.`,
-    ...(requirementId ? { requirementIds: [requirementId] } : {}),
-  }),
-  unknownCompletion: (stage: string): Finding => ({
-    code: "unknown-reference",
-    level: "blocking",
-    message: `The ${stage} stage completes at a milestone that does not exist.`,
-  }),
-  unsatisfiable: (requirement: string, reason: string, id: string): Finding => ({
-    code: "unsatisfiable",
-    level: "blocking",
-    message: `${requirement} can never be satisfied: ${reason}.`,
-    requirementIds: [id],
-  }),
-  mandatoryBypass: (i: { milestone: Named; requirement: Named; enforcement: string }): Finding => ({
-    code: "mandatory-bypass",
-    level: "blocking",
-    message: `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as ${i.enforcement}.`,
-    requirementIds: [i.requirement.id],
-    milestoneIds: [i.milestone.id],
-  }),
-  noFinal: (): Finding => ({
-    code: "no-final",
-    level: "blocking",
-    message: "No milestone or outcome ends the case.",
-  }),
-  neverSatisfies: (requirement: string, id: string): Finding => ({
-    code: "never-satisfies",
-    level: "blocking",
-    message: `${requirement} has no outcome that satisfies it.`,
-    requirementIds: [id],
-  }),
-  nonHumanJudgement: (requirement: string, kind: string, id: string): Finding => ({
-    code: "non-human-judgement",
-    level: "blocking",
-    message: `${requirement} is ${withArticle(kind)}, so it must be decided by a person.`,
-    requirementIds: [id],
-  }),
+  dependencyCycle: (a: string, b: string, ids: string[]) =>
+    blocking(
+      "dependency-cycle",
+      a === b ? `${a} waits for itself.` : `${a} and ${b} each wait for the other.`,
+      ids,
+    ),
+  unknownReference: (item: string, name: string, requirementId?: string) =>
+    blocking(
+      "unknown-reference",
+      `${item} refers to ${name}, which does not exist.`,
+      requirementId,
+    ),
+  unknownCompletion: (stage: string) =>
+    blocking(
+      "unknown-reference",
+      `${capitalize(theStage(stage))} completes at a milestone that does not exist.`,
+    ),
+  unsatisfiable: (requirement: string, reason: string, id: string) =>
+    blocking("unsatisfiable", `${requirement} can never be satisfied: ${reason}.`, id),
+  mandatoryBypass: (i: { milestone: Named; requirement: Named; enforcement: string }) =>
+    blocking(
+      "mandatory-bypass",
+      `A case can reach ${theMilestone(i.milestone.name)} without ${i.requirement.name}, which is marked as ${i.enforcement}.`,
+      i.requirement.id,
+      i.milestone.id,
+    ),
+  noFinal: () => blocking("no-final", "No milestone or outcome ends the case."),
+  neverSatisfies: (requirement: string, id: string) =>
+    blocking("never-satisfies", `${requirement} has no outcome that satisfies it.`, id),
   /** A Party's people may submit or acknowledge only (2; docs/process-definition.md, Verification). */
   partyAttributeJudgement: onParty(
     "party-attribute-judgement",
@@ -123,274 +125,209 @@ export const findings = {
     (r, a) =>
       `${r} escalates to the people invited for ${a}, but an escalation asks someone in the organization.`,
   ),
-  duplicateDocumentRole: (requirement: string, type: string, id: string): Finding => ({
-    code: "duplicate-document-role",
-    level: "blocking",
-    message: `${requirement} asks for ${type} twice without telling them apart.`,
-    requirementIds: [id],
-  }),
-  sodSelfReference: (requirement: string, id: string): Finding => ({
-    code: "sod-self-reference",
-    level: "blocking",
-    message: `${requirement} cannot require a different decider from itself.`,
-    requirementIds: [id],
-  }),
-  sodUnordered: (i: { requirement: Named; other: Named }): Finding => ({
-    code: "sod-unordered",
-    level: "warning",
-    message: `${i.requirement.name} must be decided by someone other than the decider of ${i.other.name}, but ${i.other.name} may not be decided first.`,
-    requirementIds: [i.requirement.id, i.other.id],
-  }),
-  sodUnverified: (): Finding => ({
-    code: "sod-unverified",
-    level: "ok",
-    message:
-      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.",
-  }),
-  unreachableMilestone: (i: { milestone: Named; requirement: Named }): Finding => ({
-    code: "unreachable-milestone",
-    level: "warning",
-    message: `${capitalize(theMilestone(i.milestone.name))} requires ${i.requirement.name}, which never applies.`,
-    requirementIds: [i.requirement.id],
-    milestoneIds: [i.milestone.id],
-  }),
-  milestoneRequiresDiscretionary: (i: { milestone: Named; requirement: Named }): Finding => ({
-    code: "milestone-requires-discretionary",
-    level: "warning",
-    message: `${capitalize(theMilestone(i.milestone.name))} requires ${i.requirement.name}, which is only added when needed.`,
-    requirementIds: [i.requirement.id],
-    milestoneIds: [i.milestone.id],
-  }),
-  plannableNotDiscretionary: (requirement: string, id: string): Finding => ({
-    code: "plannable-not-discretionary",
-    level: "warning",
-    message: `${requirement} names who may add it, but it is not discretionary.`,
-    requirementIds: [id],
-  }),
-  returnEmpty: (requirement: string, id: string): Finding => ({
-    code: "return-empty",
-    level: "warning",
-    message: `${requirement} has a return outcome that returns nothing.`,
-    requirementIds: [id],
-  }),
-  returnSelf: (requirement: string, id: string): Finding => ({
-    code: "return-self",
-    level: "blocking",
-    message: `${requirement} cannot return itself.`,
-    requirementIds: [id],
-  }),
-  stageMembership: (requirement: string, id: string): Finding => ({
-    code: "stage-membership",
-    level: "blocking",
-    message: `${requirement} is in more than one stage.`,
-    requirementIds: [id],
-  }),
+  duplicateDocumentRole: (requirement: string, type: string, id: string) =>
+    blocking(
+      "duplicate-document-role",
+      `${requirement} asks for ${type} twice without telling them apart.`,
+      id,
+    ),
+  sodSelfReference: (requirement: string, id: string) =>
+    blocking(
+      "sod-self-reference",
+      `${requirement} cannot require a different decider from itself.`,
+      id,
+    ),
+  sodUnordered: (i: { requirement: Named; other: Named }) =>
+    warning(
+      "sod-unordered",
+      `${i.requirement.name} must be decided by someone other than the decider of ${i.other.name}, but ${i.other.name} may not be decided first.`,
+      [i.requirement.id, i.other.id],
+    ),
+  sodUnverified: () =>
+    ok(
+      "sod-unverified",
+      "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.",
+    ),
+  unreachableMilestone: (i: { milestone: Named; requirement: Named }) =>
+    warning(
+      "unreachable-milestone",
+      `${capitalize(theMilestone(i.milestone.name))} requires ${i.requirement.name}, which never applies.`,
+      i.requirement.id,
+      i.milestone.id,
+    ),
+  milestoneRequiresDiscretionary: (i: { milestone: Named; requirement: Named }) =>
+    warning(
+      "milestone-requires-discretionary",
+      `${capitalize(theMilestone(i.milestone.name))} requires ${i.requirement.name}, which is ${WHEN_NEEDED}.`,
+      i.requirement.id,
+      i.milestone.id,
+    ),
+  plannableNotDiscretionary: (requirement: string, id: string) =>
+    warning(
+      "plannable-not-discretionary",
+      `${requirement} names who may add it, but it is not ${WHEN_NEEDED}.`,
+      id,
+    ),
+  returnEmpty: (requirement: string, id: string) =>
+    warning("return-empty", `${requirement} has a return outcome that returns nothing.`, id),
+  returnSelf: (requirement: string, id: string) =>
+    blocking("return-self", `${requirement} cannot return itself.`, id),
+  stageMembership: (requirement: string, id: string) =>
+    blocking("stage-membership", `${requirement} is in more than one stage.`, id),
   /** `parts` as the list reads them: "requirements", "stages", or "milestones". */
-  duplicateId: (parts: string, id: string): Finding => ({
-    code: "duplicate-id",
-    level: "blocking",
-    message: `Two ${parts} share the id ${id}.`,
-  }),
+  duplicateId: (parts: string, id: string) =>
+    blocking("duplicate-id", `Two ${parts} share the id ${id}.`),
   /** A Requirement that takes an id a Condition's Requirements are given (2). */
-  reservedId: (requirement: string, id: string): Finding => ({
-    code: "duplicate-id",
-    level: "blocking",
-    message: `${requirement} takes the id ${id}, which conditions use.`,
-  }),
-  conditionMissing: (outcome: string, requirement: string, id: string): Finding => ({
-    code: "condition-missing",
-    level: "blocking",
-    message: `${outcome} on ${requirement} sets a condition but says nothing about it.`,
-    requirementIds: [id],
-  }),
-  conditionUnused: (outcome: string, requirement: string, id: string): Finding => ({
-    code: "condition-unused",
-    level: "warning",
-    message: `${outcome} on ${requirement} carries a condition it never sets.`,
-    requirementIds: [id],
-  }),
-  testTypeMismatch: (item: string, attribute: string, type: string, id?: string): Finding => ({
-    code: "test-type-mismatch",
-    level: "blocking",
-    message: `${item} compares ${attribute} with ${type}, which it is not.`,
-    ...(id ? { requirementIds: [id] } : {}),
-  }),
-  ruleOverlap: (table: string, i: number, j: number, conflict: boolean): Finding => ({
-    code: conflict ? "rule-conflict" : "rule-overlap",
-    level: "blocking",
-    message: `In ${table}, rules ${i} and ${j} ${conflict ? "can apply to the same case with different results" : "can both apply to the same case"}.`,
-  }),
-  ruleUnreachable: (table: string, i: number): Finding => ({
-    code: "rule-unreachable",
-    level: "blocking",
-    message: `In ${table}, rule ${i} never applies, because earlier rules apply to every case it matches.`,
-  }),
-  ruleGap: (table: string, combination: string): Finding => ({
-    code: "rule-gap",
-    level: "warning",
-    message: `In ${table}, no rule applies when ${combination}.`,
-  }),
-  deadlineFactType: (requirement: string, attribute: string, id: string, list?: true): Finding => ({
-    code: "deadline-fact-type",
-    level: "blocking",
-    message: `${requirement} counts its deadline from ${attribute}, which ${list ? "holds several dates" : "is not a date"}.`,
-    requirementIds: [id],
-  }),
-  deadlineTwice: (requirement: string, id: string): Finding => ({
-    code: "deadline-twice",
-    level: "blocking",
-    message: `${requirement} has two deadlines. Keep one.`,
-    requirementIds: [id],
-  }),
-  deadlineEmpty: (requirement: string, attribute: string, id: string): Finding => ({
-    code: "deadline-empty",
-    level: "blocking",
-    message: `${requirement} is due 0 days after ${attribute}.`,
-    requirementIds: [id],
-  }),
-  escalationWithoutDeadline: (requirement: string, id: string): Finding => ({
-    code: "escalation-without-deadline",
-    level: "blocking",
-    message: `${requirement} escalates after its deadline but has none.`,
-    requirementIds: [id],
-  }),
-  escalationUnderAll: (requirement: string, id: string): Finding => ({
-    code: "escalation-under-all",
-    level: "blocking",
-    message: `${requirement} escalates, but asks everyone it names, so no one it adds can decide it.`,
-    requirementIds: [id],
-  }),
-  escalationToSame: (requirement: string, id: string): Finding => ({
-    code: "escalation-to-same",
-    level: "warning",
-    message: `${requirement} escalates to the people it already asks.`,
-    requirementIds: [id],
-  }),
-  mandatoryHolds: (requirement: string, id: string): Finding => ({
-    code: "mandatory-holds",
-    level: "ok",
-    message: `Every approved case passes ${requirement}.`,
-    requirementIds: [id],
-  }),
-  applicabilityExplained: (
-    requirement: string,
-    sentence: string,
-    policies: string[],
-    id: string,
-  ): Finding => ({
-    code: "applicability-explained",
-    level: "ok",
-    message:
-      policies.length > 0
-        ? `${requirement} applies when ${sentence}, under ${joinNames(policies)}.`
-        : `${requirement} applies when ${sentence}.`,
-    requirementIds: [id],
-  }),
-  checkDecidesJudgement: onCheck(
+  reservedId: (requirement: string, id: string) =>
+    blocking("duplicate-id", `${requirement} takes the id ${id}, which conditions use.`),
+  conditionMissing: (outcome: string, requirement: string, id: string) =>
+    blocking(
+      "condition-missing",
+      `${outcome} on ${requirement} sets a condition but says nothing about it.`,
+      id,
+    ),
+  conditionUnused: (outcome: string, requirement: string, id: string) =>
+    warning("condition-unused", `${outcome} on ${requirement} carries a condition it never sets.`, [
+      id,
+    ]),
+  testTypeMismatch: (item: string, attribute: string, type: string, id?: string) =>
+    blocking(
+      "test-type-mismatch",
+      `${item} compares ${attribute} with ${type}, which it is not.`,
+      id,
+    ),
+  ruleOverlap: (table: string, i: number, j: number, conflict: boolean) =>
+    blocking(
+      conflict ? "rule-conflict" : "rule-overlap",
+      `In ${table}, rules ${i} and ${j} ${conflict ? "can apply to the same case with different results" : "can both apply to the same case"}.`,
+    ),
+  ruleUnreachable: (table: string, i: number) =>
+    blocking(
+      "rule-unreachable",
+      `In ${table}, rule ${i} never applies, because earlier rules apply to every case it matches.`,
+    ),
+  ruleGap: (table: string, combination: string) =>
+    warning("rule-gap", `In ${table}, no rule applies when ${combination}.`),
+  deadlineFactType: (requirement: string, attribute: string, id: string, list?: true) =>
+    blocking(
+      "deadline-fact-type",
+      `${requirement} counts its deadline from ${attribute}, which ${list ? "holds several dates" : "is not a date"}.`,
+      id,
+    ),
+  deadlineTwice: (requirement: string, id: string) =>
+    blocking("deadline-twice", `${requirement} has two deadlines. Keep one.`, id),
+  deadlineEmpty: (requirement: string, attribute: string, id: string) =>
+    blocking(
+      "deadline-empty",
+      `${requirement} counts its deadline from ${attribute} but adds no time to it.`,
+      id,
+    ),
+  escalationWithoutDeadline: (requirement: string, id: string) =>
+    blocking(
+      "escalation-without-deadline",
+      `${requirement} escalates after its deadline but has none.`,
+      id,
+    ),
+  escalationUnderAll: (requirement: string, id: string) =>
+    blocking(
+      "escalation-under-all",
+      `${requirement} escalates, but asks everyone it names, so no one it adds can decide it.`,
+      id,
+    ),
+  escalationToSame: (requirement: string, id: string) =>
+    warning("escalation-to-same", `${requirement} escalates to the people it already asks.`, id),
+  mandatoryHolds: (requirement: string, id: string) =>
+    ok("mandatory-holds", `Every approved case passes ${requirement}.`, id),
+  applicabilityExplained: (requirement: string, sentence: string, policies: string[], id: string) =>
+    ok("applicability-explained", appliesWhen(requirement, sentence, policies), id),
+  checkDecidesJudgement: blockingCheck(
     "check-decides-judgement",
-    "blocking",
     (check, requirement: string, kind: string) =>
       `${check} cannot decide ${requirement}, which is ${withArticle(kind)} and must be decided by a person.`,
   ),
-  checkDecideMisplaced: onCheck(
+  checkDecideMisplaced: blockingCheck(
     "check-decide-misplaced",
-    "blocking",
     (check, item: string) =>
       `${check} is attached to ${item}, so it can advise or hold but not decide.`,
   ),
-  checkCannotSatisfy: onCheck(
+  checkCannotSatisfy: blockingCheck(
     "check-cannot-satisfy",
-    "blocking",
     (check, requirement: string) =>
       `${check} cannot decide ${requirement}, which everyone named must decide.`,
   ),
-  checkUnknownInput: onCheck(
+  checkUnknownInput: blockingCheck(
     "check-unknown-input",
-    "blocking",
     (check, input: string, owner: string) =>
       `${check} reads ${input}, which ${owner} does not have.`,
   ),
-  checkNoInput: onCheck(
+  checkNoInput: blockingCheck(
     "check-no-input",
-    "blocking",
     (check) => `${check} reads nothing, so it has nothing to answer from.`,
   ),
-  checkThresholdRange: onCheck(
+  checkThresholdRange: blockingCheck(
     "check-threshold-range",
-    "blocking",
     (check, field: string, value: string) =>
       `${check} has a ${field} of ${value}, which is not between 0 and 1.`,
   ),
-  checkThresholdMissing: onCheck(
+  checkThresholdMissing: blockingCheck(
     "check-threshold-missing",
-    "blocking",
     (check) => `${check} decides on its own, so it needs a threshold.`,
   ),
-  checkExpectsUnknown: onCheck(
+  checkExpectsUnknown: blockingCheck(
     "check-expects-unknown",
-    "blocking",
-    (check, answer: string) => `${check} expects ${answer}, which is not one of its answers.`,
+    (check, answer: string) => `${check} expects ${answer}, which its answers do not include.`,
   ),
-  checkTooFewChoices: onCheck(
+  checkTooFewChoices: blockingCheck(
     "check-expects-unknown",
-    "blocking",
     (check) => `${check} needs at least two choices.`,
   ),
-  checkCompareType: onCheck(
+  checkCompareType: blockingCheck(
     "check-compare-type",
-    "blocking",
     (check, type: string, input: string, other: string) =>
       `${check} compares ${type} with ${input}, which is ${other}.`,
   ),
-  checkReturnReason: onCheck(
+  checkReturnReason: blockingCheck(
     "check-return-reason",
-    "blocking",
     (check, item: string) => `${check} reads the reviewer's reason, but nothing returns ${item}.`,
   ),
-  checkNeverRuns: onCheck(
+  checkNeverRuns: warningCheck(
     "check-never-runs",
-    "warning",
     (check, item: string) => `${check} is attached to ${item}, which this process never asks for.`,
   ),
-  checkCapped: onCheck(
+  checkCapped: warningCheck(
     "check-capped",
-    "warning",
     (check, setting: string, ceiling: string) =>
       `${check} is set to ${setting}, but this deployment allows ${ceiling} at most.`,
   ),
-  checksUnavailable: onCheck(
+  checksUnavailable: warningCheck(
     "checks-unavailable",
-    "warning",
     (check) => `Checks are unavailable in this deployment, so ${check} will not run.`,
   ),
-  checkUnsupportedAnswer: onCheck(
+  checkUnsupportedAnswer: warningCheck(
     "check-unsupported-answer",
-    "warning",
     (check, answer: string) =>
       `${check} asks for ${answer}, which this deployment's model cannot give.`,
   ),
   checkWeakensSeparation: (c: Required<OnCheck>, other: Named): Finding => ({
-    code: "check-weakens-separation",
-    level: "warning",
-    message: `${c.check.name} may decide ${c.requirement.name}, so ${other.name} will not be compared with a person's decision.`,
+    ...warning(
+      "check-weakens-separation",
+      `${c.check.name} may decide ${c.requirement.name}, so ${other.name} will not be compared with a person's decision.`,
+      [c.requirement.id, other.id],
+    ),
     checkIds: [c.check.id],
-    requirementIds: [c.requirement.id, other.id],
   }),
-  checkUnproven: onCheck(
+  checkUnproven: warningCheck(
     "check-unproven",
-    "warning",
-    (check, scored: number) =>
-      `${check} is set to decide but has ${count(scored, "scored submission")}.`,
+    (check, scored: number, needed: number) =>
+      `${check} is set to decide but has ${scored} of the ${needed} scored runs it needs.`,
   ),
-  checkSettingRaised: onCheck(
+  checkSettingRaised: okCheck(
     "check-setting-raised",
-    "ok",
     (check, from: string, to: string, hits: number, scored: number) =>
       `${check} moves from ${from} to ${to}. Reviewers agreed with it in ${hits} of ${scored} scored runs.`,
   ),
-  checkReads: onCheck(
+  checkReads: okCheck(
     "check-reads",
-    "ok",
     (check, inputs: string) => `${check} sends ${inputs} to the model this deployment uses.`,
   ),
 };

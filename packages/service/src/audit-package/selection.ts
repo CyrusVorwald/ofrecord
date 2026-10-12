@@ -92,7 +92,6 @@ export async function packageCases(
 ): Promise<{ cases: PackageCase[]; terms: AuditFilterTerm[] | null }> {
   const columns = sql`c.id, c.number, c.started_at`;
   if (input.filter === undefined) {
-    if (input.case_ids === undefined) throw invalid("Name the cases or a filter.");
     const ids = [...new Set(input.case_ids)];
     const cases = await rows<PackageCase>(
       ctx.tx,
@@ -101,7 +100,6 @@ export async function packageCases(
     if (cases.length < ids.length) throw notFound("That case was not found.");
     return { cases, terms: null };
   }
-  if (input.case_ids !== undefined) throw invalid("Name the cases or a filter, not both.");
   const cases = await rows<PackageCase>(
     ctx.tx,
     sql`SELECT ${columns} FROM cases c ${caseListJoins(input.filter)}
@@ -110,8 +108,6 @@ export async function packageCases(
   );
   if (cases.length === 0) throw invalid("No cases match this filter.");
   if (cases.length > contracts.MAX_PACKAGE_CASES)
-    throw invalid(
-      `A package covers at most ${contracts.MAX_PACKAGE_CASES} cases. Narrow the filter.`,
-    );
+    throw invalid(`${contracts.PACKAGE_CASES_LIMIT} Narrow the filter.`);
   return { cases, terms: await filterTerms(ctx, input.filter, input.project_id) };
 }

@@ -176,11 +176,10 @@ export const overrideConfirmation = (
 export function overrideSentence(run: StoredRun): string[] {
   const { override } = run;
   if (!override) return [];
-  const past =
-    run.result === "unavailable"
-      ? "submitted without this check"
-      : "submitted despite this concern";
-  return [`${override.person} ${past}. ${reasonSentence(override.reasonKind, override.reason)}`];
+  const past = run.result === "unavailable" ? "without this check" : "despite this concern";
+  return [
+    `${override.person} submitted ${past}. ${reasonSentence(override.reasonKind, override.reason)}`,
+  ];
 }
 
 /** What the reviewer sees of one run beside the Evidence, in order. */
