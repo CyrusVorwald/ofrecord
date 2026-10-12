@@ -20,32 +20,32 @@
       "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
     },
     "@ofrecord/db": {
-      "lines": 3045,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 3088,
+      "reason": "merge of wave 4 slice C (business-day deadlines, the working calendar, reminders, separation by default) onto slices A, B and E"
     },
     "@ofrecord/engine": {
-      "lines": 7107,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 7433,
+      "reason": "merge of wave 4 slice C (business-day deadlines, the working calendar, reminders, separation by default) onto slices A, B and E"
     },
     "@ofrecord/ports": {
       "lines": 579,
       "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
     },
     "@ofrecord/schemas": {
-      "lines": 6923,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 7026,
+      "reason": "merge of wave 4 slice C (business-day deadlines, the working calendar, reminders, separation by default) onto slices A, B and E"
     },
     "@ofrecord/service": {
-      "lines": 24647,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 25225,
+      "reason": "merge of wave 4 slice C (business-day deadlines, the working calendar, reminders, separation by default) onto slices A, B and E"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 28085,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 28627,
+      "reason": "merge of wave 4 slice C (business-day deadlines, the working calendar, reminders, separation by default) onto slices A, B and E"
     },
     "tools": {
       "lines": 1667,

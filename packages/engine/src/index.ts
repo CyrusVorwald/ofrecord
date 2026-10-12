@@ -19,6 +19,7 @@ import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
+export type { WorkingCalendar } from "./calendar.ts";
 export {
   type AskKind,
   askStanding,
@@ -41,7 +42,7 @@ export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { addCalendar, parseDay } from "./dates.ts";
 export { isSatisfying, normalize } from "./definition.ts";
-export { definitionChanges } from "./definition-changes.ts";
+export { definitionChanges, separationTurnedOff } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
 export { checkOutcome, commandAuthority, isPerson } from "./evaluate/actions.ts";
@@ -89,6 +90,7 @@ export {
 export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason, storedStatus } from "./projections.ts";
 export { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
+export { DEFAULT_REMINDERS, type Reminder, type Reminders, reminderTimes } from "./reminders.ts";
 export {
   ASKS_LINE,
   ASKS_UNAVAILABLE,

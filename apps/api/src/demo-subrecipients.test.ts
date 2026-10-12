@@ -235,15 +235,17 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       overdue: false,
     });
     const reviewer = t.harness.people.reviewer.id;
+    const admin = t.harness.people.admin.id;
     const ferncliff = await casesOf("Ferncliff Housing Alliance");
     const fern = await facFacts(ferncliff["single-audit-follow-up"]);
-    // The person set the day the FAC answers, the seed's one date.
+    // The person set the day the FAC answers, the seed's one date; the expenditures came with the
+    // intake, from the Admin who started the case.
     expect(fern[0]?.slice(0, 2)).toEqual(["audit_accepted", "11 May 2026"]);
     expect(fern.map(([slug, , channel, by]) => [slug, channel, by])).toEqual([
       ["audit_accepted", "api", reviewer],
       ["fac_findings", "api", reviewer],
       ["fac_report_id", "api", reviewer],
-      ["federal_expenditures", "api", reviewer],
+      ["federal_expenditures", "api", admin],
     ]);
   });
 
@@ -286,11 +288,12 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     expect(Object.fromEntries(people.map((p, i) => [p, sent[i]?.length]))).toEqual({
       // Marrow Hill's year, its single audit in the FAC but not yet obtained, is overdue and
       // escalated; its next year, which the System started, waits on the grants manager; so do
-      // Marrow Hill's Quarter 1 reports, escalated with no one invited.
-      reviewer: 6,
+      // Marrow Hill's Quarter 1 reports, escalated with no one invited. The Admin starts each
+      // case, so the grants manager is told of what it asks of them and the Admin of nothing.
+      reviewer: 8,
       approver: 4,
       requester: 0,
-      admin: 2,
+      admin: 0,
     });
     // Each participant's open asks, from the organization, the first introducing who added them.
     const org = (await run<{ organization: { name: string } }>("whoami", {})).organization.name;

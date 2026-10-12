@@ -138,6 +138,7 @@ export const template = (fields: Partial<TemplateSummary> = {}): TemplateSummary
   slug: "purchase-request",
   name: "Purchase request",
   description: "Sentinel a purchase reviewed by finance and legal, then approved.",
+  who_reviews: null,
   installs: {
     process: "Purchase request",
     object: "Purchase request",
@@ -802,6 +803,8 @@ export function assignmentRow(
     overdue: false,
     status: "open",
     completed_by_history_id: null,
+    reminders_sent: 0,
+    reminders_max: 5,
     created_at: "2026-09-20T09:00:00.000Z",
     updated_at: "2026-09-20T09:00:00.000Z",
     ask: `Sentinel decide on approval ${n}.`,

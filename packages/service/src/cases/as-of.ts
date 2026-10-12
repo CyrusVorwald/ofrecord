@@ -64,7 +64,11 @@ export function assignmentsAsOf(
     sql`SELECT a.id, a.case_id, a.case_requirement_id, cr.requirement_id, a.assignee_actor_id, a.assignee_role, a.due_at,
                CASE WHEN ${closedLater} THEN 'open' ELSE a.status END AS status,
                CASE WHEN ${closedLater} THEN NULL ELSE a.completed_by_history_id END AS completed_by_history_id,
-               a.created_at, ${assignmentUpdatedAt(sql`(a.status = 'open' OR ${closedLater})`)}
+               a.created_at, ${assignmentUpdatedAt(sql`(a.status = 'open' OR ${closedLater})`)},
+               (SELECT count(*)::int FROM events e
+                 WHERE e.case_id = a.case_id AND e.type = 'assignment.reminded' AND e.subject_id = a.id
+                   AND e.occurred_at <= ${asOf}) AS reminders_sent,
+               a.reminders_max
           FROM assignments a
           JOIN case_requirements cr ON cr.id = a.case_requirement_id
           LEFT JOIN case_history ch ON ch.id = a.completed_by_history_id

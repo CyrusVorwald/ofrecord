@@ -337,6 +337,12 @@ describe("single audit follow-up", () => {
     expect(due(corrected)?.dueOn).toBe("2026-11-20");
     expect(corrected.entry.detail.deadlines).toEqual([
       {
+        requirement_id: "audit-review",
+        due_at: "2026-08-21T00:00:00.000Z",
+        due_on: "2026-08-20",
+        was: { due_at: "2026-08-16T00:00:00.000Z", due_on: "2026-08-15" },
+      },
+      {
         requirement_id: "management-decision",
         due_at: "2026-11-21T00:00:00.000Z",
         due_on: "2026-11-20",

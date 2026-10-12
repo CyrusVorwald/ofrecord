@@ -28,7 +28,17 @@ export const tableGrants = {
   /** Read in every visible Organization, written in the home one only (policies.ts). */
   organization_settings: {
     policy: "organization",
-    update: ["checks_ceiling", "profile_ceiling_seen"],
+    update: [
+      "checks_ceiling",
+      "profile_ceiling_seen",
+      "calendar_time_zone",
+      "calendar_working_days",
+      "calendar_holidays",
+      "reminder_first_after_days",
+      "reminder_every_days",
+      "reminder_warn_before_days",
+      "reminder_max",
+    ],
     delete: false,
   },
   projects: {
@@ -74,7 +84,8 @@ export const tableGrants = {
     policy: "project",
     // `version` is written only by the case_history numbering trigger, which runs as the owner;
     // `title` is the Record's display name, kept by `insertCase` and `afterRecordChange`.
-    update: ["process_version_id", "final_state", "ended_at", "title"],
+    // `calendar` is moved to the Organization's only by recomputing open deadlines (wave 4).
+    update: ["process_version_id", "final_state", "ended_at", "title", "calendar"],
     delete: false,
   },
   case_participants: { policy: "home", update: [], delete: false },
@@ -95,7 +106,16 @@ export const tableGrants = {
   },
   assignments: {
     policy: "case",
-    update: ["assignee_role", "barred_actor_ids", "status", "completed_by_history_id", "closed_at"],
+    update: [
+      "assignee_role",
+      "barred_actor_ids",
+      "status",
+      "completed_by_history_id",
+      "closed_at",
+      "due_at",
+      "reminders_sent",
+      "reminders_max",
+    ],
     delete: false,
   },
   document_types: { policy: "organization", update: [], delete: false },

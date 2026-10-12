@@ -41,6 +41,7 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,
   "assignment.overdue": caseChanged,
+  "assignment.reminded": caseChanged,
   // A notice that did not reach its person: the case joins Delivery failed, and its acknowledgement
   // arrives as a command of its own.
   "notice.bounced": noticeFailed,

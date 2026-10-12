@@ -5,12 +5,13 @@ import {
   overrideRefusal,
   permissions,
   reassignAuthority,
+  reassignBarredRefusal,
   reassignRefusal,
   releaseRefusal,
   removeRefusal,
   waiveRefusal,
 } from "../evaluate/actions.ts";
-import { actorName, requirementName } from "../evaluate/names.ts";
+import { actorName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Change } from "../state.ts";
@@ -208,9 +209,8 @@ export const reassign: Handler<Input<"reassign">> = {
       if (!a.eligible.includes(id)) {
         return refusals.reassignNotEligible(name, a.spec.name);
       }
-      const other = a.barred.get(id);
-      if (other)
-        return refusals.reassignBarred(name, a.spec.name, requirementName(ctx.analysis, other));
+      const barred = reassignBarredRefusal(ctx.analysis, a, id, name);
+      if (barred) return barred;
     }
     return null;
   },

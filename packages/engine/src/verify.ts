@@ -146,6 +146,7 @@ function requirementFindings(
     ...conditionFindings(r, n, references),
   );
   if ((r.distinctFrom ?? []).includes(r.id)) out.push(findings.sodSelfReference(r.name, r.id));
+  if (isJudgement(r) && !r.distinctFromSubmitter) out.push(findings.sodSubmitter(r.name, r.id));
   if (r.plannableBy?.length && !r.discretionary)
     out.push(findings.plannableNotDiscretionary(r.name, r.id));
   const stages = [...n.stages.values()].filter((s) => s.requirements.includes(r.id));
@@ -243,15 +244,40 @@ function partyFindings(r: NormalizedRequirement, n: Normalized, references: Refe
   ];
 }
 
+/**
+ * Reminders that come after the deadline they are for: the first is due after a Requirement's
+ * shortest deadline in business days, so it never comes before it.
+ */
+function reminderFindings(n: Normalized, requirements: NormalizedRequirement[]): Finding[] {
+  const first = n.definition.reminders?.firstAfterDays;
+  if (first === undefined || n.definition.reminders?.max === 0) return [];
+  return requirements
+    .filter((r) => r.deadlineBusinessDays !== undefined && first >= r.deadlineBusinessDays)
+    .map((r) => findings.reminderAfterDeadline(r.name, r.id));
+}
+
+/** A review or an approval: the judgements separation of duties and deadlines are for. */
+const isJudgement = (r: { kind: string }) => r.kind === "review" || r.kind === "approval";
+
 /** The name of the Attribute a slug names, or the slug. */
 const attributeName = (slug: string, references: References): string =>
   attributeOf(references, slug)?.name ?? slug;
 
-/** What a deadline counted from a fact needs: a `date` Attribute that exists, months or days, and no second deadline. */
+/** How many kinds of deadline a Requirement sets: hours, business days, a fact. */
+const deadlineKinds = (r: NormalizedRequirement): number =>
+  [r.deadlineHours, r.deadlineBusinessDays, r.deadlineFrom].filter((x) => x !== undefined).length;
+
+/**
+ * What a deadline needs: one kind at most, and for one counted from a fact a `date` Attribute that
+ * exists and months or days; a review or approval with none can wait forever, which is said.
+ */
 function deadlineFindings(r: NormalizedRequirement, references: References): Finding[] {
-  const from = r.deadlineFrom;
-  if (!from) return [];
   const out: Finding[] = [];
+  const kinds = deadlineKinds(r);
+  if (kinds > 1) out.push(findings.deadlineTwice(r.name, r.id));
+  if (kinds === 0 && isJudgement(r)) out.push(findings.reviewWithoutDeadline(r.name, r.id));
+  const from = r.deadlineFrom;
+  if (!from) return out;
   const attribute = attributeOf(references, from.fact);
   if (!attribute) out.push(findings.unknownReference(r.name, from.fact, r.id));
   else if (attribute.type !== "date" || attribute.multiValue)
@@ -260,7 +286,6 @@ function deadlineFindings(r: NormalizedRequirement, references: References): Fin
     );
   if (!from.months && !from.days)
     out.push(findings.deadlineEmpty(r.name, attribute?.name ?? from.fact, r.id));
-  if (r.deadlineHours !== undefined) out.push(findings.deadlineTwice(r.name, r.id));
   return out;
 }
 
@@ -276,8 +301,7 @@ function escalationFindings(r: NormalizedRequirement, references: References): F
   const to = r.escalation?.to;
   if (!to) return [];
   const out: Finding[] = [];
-  if (!r.deadlineFrom && r.deadlineHours === undefined)
-    out.push(findings.escalationWithoutDeadline(r.name, r.id));
+  if (deadlineKinds(r) === 0) out.push(findings.escalationWithoutDeadline(r.name, r.id));
   if ("all" in r.satisfiedBy) out.push(findings.escalationUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.escalationToSame(r.name, r.id));
   if ("partyAttribute" in to) {
@@ -354,7 +378,9 @@ function structureFindings(n: Normalized, references: References): Finding[] {
   if (cycle) out.push(cycleFinding(cycle, n));
   const requirements = [...n.requirements.values()];
   out.push(...requirements.flatMap((r) => sodOrderFindings(r, n, edges)));
-  if (requirements.some((r) => sodPartners(r, n).length > 0)) out.push(findings.sodUnverified());
+  if (requirements.some((r) => r.distinctFromSubmitter || sodPartners(r, n).length > 0))
+    out.push(findings.sodUnverified());
+  out.push(...reminderFindings(n, requirements));
   for (const m of n.milestones.values()) {
     for (const id of m.requires) {
       const r = n.requirements.get(id);

@@ -157,8 +157,46 @@ export const MayBeAddedBy: Story = {
   },
 };
 
-/** The definitions each check of the story below was sent, in order. */
+/** The definitions each check of the stories below was sent, in order. */
 const checked: ProcessDefinition[] = [];
+
+/** Records each definition the check is sent, and answers with no findings. */
+const recordingChecks = api(
+  [
+    [
+      /POST .*\/process-check$/,
+      (_request, body) => {
+        checked.push(body.definition as ProcessDefinition);
+        return json(200, { findings: [], blocking: false, sentences: sentinelSentences(parallel) });
+      },
+    ],
+  ],
+  { draft: parallel },
+);
+
+/**
+ * A review the person who submitted the case may decide says, to a reader who is not an
+ * organization owner, that only an owner can leave it so; checked, the hint goes and the check is
+ * sent the rule.
+ */
+export const SeparationFromSubmitter: Story = {
+  beforeEach: recordingChecks,
+  play: async ({ canvas }) => {
+    checked.length = 0;
+    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+    await userEvent.click(card(canvas, "budget"));
+    const fields = opened(canvas, "Sentinel budget review");
+    const rule = fields.getByRole("checkbox", {
+      name: "Not decided by the person who submitted the case",
+    });
+    await expect(rule).not.toBeChecked();
+    await expect(fields.getByText("Only an organization owner can turn this off.")).toBeVisible();
+    await userEvent.click(rule);
+    await expect(fields.queryByText("Only an organization owner can turn this off.")).toBeNull();
+    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    await waitFor(() => expect(budget()?.distinctFromSubmitter).toBe(true));
+  },
+};
 
 /**
  * A deadline from a date: hours emptied to retype keep their field; After a date starts with no
@@ -167,22 +205,7 @@ const checked: ProcessDefinition[] = [];
  * what the fields say, and no deadline takes the escalation away with it.
  */
 export const DueAfterADate: Story = {
-  beforeEach: api(
-    [
-      [
-        /POST .*\/process-check$/,
-        (_request, body) => {
-          checked.push(body.definition as ProcessDefinition);
-          return json(200, {
-            findings: [],
-            blocking: false,
-            sentences: sentinelSentences(parallel),
-          });
-        },
-      ],
-    ],
-    { draft: parallel },
-  ),
+  beforeEach: recordingChecks,
   play: async ({ canvas }) => {
     checked.length = 0;
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
@@ -212,6 +235,37 @@ export const DueAfterADate: Story = {
     await expect(fields.queryByRole("combobox", { name: "Escalate to" })).toBeNull();
     await waitFor(() => expect(budget()?.escalation).toBeUndefined());
     await expect(budget()?.deadlineFrom).toBeUndefined();
+  },
+};
+
+/**
+ * Business days: the count is sent as typed, and a deadline after a date may move to the next
+ * business day; changing the kind clears the other.
+ */
+export const DueInBusinessDays: Story = {
+  beforeEach: recordingChecks,
+  play: async ({ canvas }) => {
+    checked.length = 0;
+    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+    await userEvent.click(card(canvas, "budget"));
+    const fields = opened(canvas, "Sentinel budget review");
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "business");
+    await userEvent.type(fields.getByRole("spinbutton", { name: "Due within business days" }), "5");
+    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    await waitFor(() => expect(budget()?.deadlineBusinessDays).toBe(5));
+    await expect(budget()?.deadlineHours).toBeUndefined();
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "fact");
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due after" }), "accepted");
+    await userEvent.type(fields.getByRole("spinbutton", { name: "Months after" }), "9");
+    await userEvent.click(fields.getByRole("checkbox", { name: "Or the next business day" }));
+    await waitFor(() =>
+      expect(budget()?.deadlineFrom).toEqual({
+        fact: "accepted",
+        months: 9,
+        nextBusinessDay: true,
+      }),
+    );
+    await expect(budget()?.deadlineBusinessDays).toBeUndefined();
   },
 };
 

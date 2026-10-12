@@ -28,14 +28,21 @@ const monitored: Outcome[] = [
     ),
   },
 ];
-const review = (of: string, name: string, cites: string[]): Requirement => ({
+const review = (
+  of: string,
+  name: string,
+  cites: string[],
+  deadlineFrom: Requirement["deadlineFrom"],
+): Requirement => ({
   id: `${of}-review`,
   name,
   kind: "review",
   dependsOn: [`${of}-reports`],
   satisfiedBy: { any: true },
   assignment: { role: "Grants manager" },
+  distinctFromSubmitter: true,
   cites,
+  deadlineFrom,
   outcomes: [
     { name: "Accept", effect: "satisfies" },
     { name: "Return", effect: "returns", returns: [`${of}-reports`] },
@@ -55,7 +62,11 @@ const quarter = (n: number): Requirement[] => [
     escalation: { afterHours: 336, to: { role: "Grants manager" } },
     outcomes: [{ name: "Submit", effect: "satisfies" }],
   },
-  review(`q${n}`, `Quarter ${n} review`, ["cfr-200-332-e", "subrecipient-monitoring-procedures"]),
+  review(`q${n}`, `Quarter ${n} review`, ["cfr-200-332-e", "subrecipient-monitoring-procedures"], {
+    fact: "budget_period_start",
+    months: 3 * n,
+    days: 59,
+  }),
 ];
 const quarterIds = [1, 2, 3, 4].flatMap((n) => [`q${n}-reports`, `q${n}-review`]);
 
@@ -70,6 +81,8 @@ export const subawardMonitoring: ProcessDefinition = {
       kind: "review",
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 5,
       cites: ["cfr-200-331"],
       outcomes: [
         { name: "Subaward", effect: "satisfies" },
@@ -83,6 +96,8 @@ export const subawardMonitoring: ProcessDefinition = {
       dependsOn: ["determination"],
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 10,
       requires: { documents: [{ type: "sam-exclusion-record" }] },
       cites: ["cfr-200-332-a", "cfr-200-214", "cfr-180-300"],
       enforcement: "strict",
@@ -98,6 +113,8 @@ export const subawardMonitoring: ProcessDefinition = {
       dependsOn: ["exclusion"],
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 15,
       requires: { documents: [{ type: "risk-assessment-memo" }] },
       cites: ["cfr-200-332-c", "subrecipient-monitoring-procedures"],
       enforcement: "mandatory",
@@ -121,6 +138,8 @@ export const subawardMonitoring: ProcessDefinition = {
       dependsOn: ["agreement"],
       satisfiedBy: { any: true },
       assignment: { role: "Finance director" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 20,
       distinctFrom: ["agreement"],
       cites: ["cfr-200-332-b", "cfr-200-332-d"],
       outcomes: [
@@ -137,6 +156,7 @@ export const subawardMonitoring: ProcessDefinition = {
       appliesWhen: { table: "monitoring-level", is: ["moderate", "high"] },
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
       requires: { documents: [{ type: "desk-review-checklist" }] },
       cites: ["cfr-200-332-e", "cfr-200-332-f", "subrecipient-monitoring-procedures"],
       deadlineFrom: { fact: "budget_period_start", months: 6 },
@@ -149,6 +169,7 @@ export const subawardMonitoring: ProcessDefinition = {
       appliesWhen: { table: "monitoring-level", is: ["high"] },
       satisfiedBy: { any: true },
       assignment: { role: "Program officer" },
+      distinctFromSubmitter: true,
       requires: { documents: [{ type: "site-visit-report" }] },
       cites: ["cfr-200-332-f", "subrecipient-monitoring-procedures"],
       deadlineFrom: { fact: "budget_period_start", months: 9 },
@@ -168,11 +189,12 @@ export const subawardMonitoring: ProcessDefinition = {
       escalation: { afterHours: 336, to: { role: "Grants manager" } },
       outcomes: [{ name: "Submit", effect: "satisfies" }],
     },
-    review("final", "Final review", [
-      "cfr-200-344",
-      "cfr-200-332-e",
-      "subrecipient-monitoring-procedures",
-    ]),
+    review(
+      "final",
+      "Final review",
+      ["cfr-200-344", "cfr-200-332-e", "subrecipient-monitoring-procedures"],
+      { fact: "period_of_performance_end", days: 120 },
+    ),
     {
       id: "records-considered",
       name: "Records adjustment considered",
@@ -188,6 +210,8 @@ export const subawardMonitoring: ProcessDefinition = {
       dependsOn: ["final-review", "records-considered"],
       satisfiedBy: { any: true },
       assignment: { role: "Finance director" },
+      distinctFromSubmitter: true,
+      deadlineFrom: { fact: "period_of_performance_end", months: 12, nextBusinessDay: true },
       cites: ["cfr-200-344"],
       outcomes: [
         { name: "Approve", effect: "satisfies" },
@@ -200,6 +224,8 @@ export const subawardMonitoring: ProcessDefinition = {
       kind: "review",
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 10,
       requires: {
         documents: [
           { type: "notice-of-specific-conditions" },
@@ -226,6 +252,8 @@ export const subawardMonitoring: ProcessDefinition = {
       kind: "review",
       satisfiedBy: { any: true },
       assignment: { role: "Finance director" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 10,
       cites: ["cfr-200-339", "cfr-200-332-i", "subrecipient-monitoring-procedures"],
       discretionary: true,
       plannableBy: ["Finance director"],
@@ -375,6 +403,7 @@ export const singleAuditFollowUp: ProcessDefinition = {
       appliesWhen: { table: "audit-required", is: ["yes"] },
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
       requires: { documents: [{ type: "single-audit-reporting-package" }] },
       cites: [
         "cfr-200-512-a",
@@ -383,7 +412,7 @@ export const singleAuditFollowUp: ProcessDefinition = {
         "subrecipient-monitoring-procedures",
       ],
       enforcement: "mandatory",
-      deadlineFrom: { fact: "fiscal_year_end", months: 9, monthEnd: true },
+      deadlineFrom: { fact: "fiscal_year_end", months: 9, monthEnd: true, nextBusinessDay: true },
       escalation: { afterHours: 720, to: { role: "Finance director" } },
       outcomes: [{ name: "Accept", effect: "satisfies" }],
     },
@@ -399,6 +428,8 @@ export const singleAuditFollowUp: ProcessDefinition = {
       },
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 20,
       cites: ["cfr-200-501", "cfr-200-332-g"],
       outcomes: [{ name: "Accept", effect: "satisfies" }],
     },
@@ -409,6 +440,8 @@ export const singleAuditFollowUp: ProcessDefinition = {
       appliesWhen: { all: [{ attribute: "entity_type", is: ["for-profit"] }] },
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
+      deadlineBusinessDays: 20,
       requires: { documents: [{ type: "subaward-agreement" }] },
       cites: ["cfr-200-501-i", "cfr-200-332-g"],
       outcomes: [{ name: "Accept", effect: "satisfies" }],
@@ -423,6 +456,8 @@ export const singleAuditFollowUp: ProcessDefinition = {
       dependsOn: ["audit-obtained"],
       satisfiedBy: { any: true },
       assignment: { role: "Grants manager" },
+      distinctFromSubmitter: true,
+      deadlineFrom: { fact: "audit_accepted", months: 3 },
       cites: ["cfr-200-332-e", "cfr-200-332-g"],
       outcomes: [
         { name: "Accept", effect: "satisfies" },
@@ -442,6 +477,7 @@ export const singleAuditFollowUp: ProcessDefinition = {
       dependsOn: ["audit-review"],
       satisfiedBy: { any: true },
       assignment: { role: "Finance director" },
+      distinctFromSubmitter: true,
       requires: { documents: [{ type: "management-decision-letter" }] },
       cites: ["cfr-200-521", "cfr-200-332-e"],
       enforcement: "mandatory",

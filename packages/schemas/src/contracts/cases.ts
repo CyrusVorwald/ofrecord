@@ -65,6 +65,9 @@ export const AssignmentRow = z
     completed_by_history_id: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
+    /** Reminders sent while it waited, and the most it may be sent (docs/process-definition.md, Reminders). */
+    reminders_sent: z.int(),
+    reminders_max: z.int(),
   })
   .meta({ id: "AssignmentRow" });
 export type AssignmentRow = z.infer<typeof AssignmentRow>;

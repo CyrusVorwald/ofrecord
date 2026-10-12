@@ -31,6 +31,7 @@ import {
   insertFormResponse,
   loadFormVersion,
 } from "../forms/index.ts";
+import { calendarJson, calendarOf } from "../organization/calendar.ts";
 import { startable } from "../processes/index.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import {
@@ -264,8 +265,10 @@ async function insertCase(
   const title = (await recordDisplayNames(ctx.tx, [row], null))(row);
   return exactlyOne<CaseRow>(
     ctx.tx,
-    sql`INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, title, version, started_at, created_by_actor_id)
-        VALUES (${caseId}, ${ctx.session.organizationId}, ${input.projectId}, ${input.process.id}, ${input.process.current_version_id}, ${input.recordId}, ${input.responseId}, ${numbered.number}, ${title}, 0, ${ctx.now}, ${ctx.actor.id})
+    // The Organization's calendar as it stands, kept with the case (docs/process-definition.md, Deadlines).
+    sql`INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, title, version, started_at, calendar, created_by_actor_id)
+        VALUES (${caseId}, ${ctx.session.organizationId}, ${input.projectId}, ${input.process.id}, ${input.process.current_version_id}, ${input.recordId}, ${input.responseId}, ${numbered.number}, ${title}, 0, ${ctx.now},
+          ${calendarJson(ctx.session.organizationId)}, ${ctx.actor.id})
         RETURNING ${caseColumns}`,
     "case",
   );
@@ -307,6 +310,7 @@ async function start(
       plannable,
       escalationEligibility,
       names,
+      calendar: await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }),
     },
     actor,
     ctx.now,

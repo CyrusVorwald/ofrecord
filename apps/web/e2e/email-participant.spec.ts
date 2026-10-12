@@ -109,9 +109,9 @@ test("an external participant adds her reports and submits from her emailed page
         `/api/v1/projects/${project.id}/processes?limit=200`,
       )
     ).items.find((p) => p.slug === "subaward-monitoring")?.id;
-    /** A case about `partyId`, started by Rowan, and its path. */
+    /** A case about `partyId`, started by Avery, so Rowan may review it, and its path. */
     const start = async (partyId: string) => {
-      const started = await api(reviewer.ctx).post<{ case: { id: string; number: number } }>(
+      const started = await api(admin.ctx).post<{ case: { id: string; number: number } }>(
         `/api/v1/projects/${project.id}/cases`,
         { process_id: processId, intake_values: subawardIntake(partyId) },
       );
@@ -138,6 +138,7 @@ test("an external participant adds her reports and submits from her emailed page
       return (await ids()).find((id) => !before.includes(id)) as string;
     };
     const started = await awardedSubaward({
+      starter: admin.ctx,
       reviewer: reviewer.ctx,
       approver: approver.ctx,
       baseURL: origin,

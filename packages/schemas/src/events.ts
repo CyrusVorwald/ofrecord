@@ -15,6 +15,7 @@ export const eventTypes = [
   "assignment.reassigned",
   "assignment.closed",
   "assignment.overdue",
+  "assignment.reminded",
   "notice.bounced",
   "notice.blocked",
   "notice.complained",

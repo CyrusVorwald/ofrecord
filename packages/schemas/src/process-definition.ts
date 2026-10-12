@@ -263,6 +263,8 @@ export const Requirement = z
         .optional(),
       cites: z.array(z.string().min(1)).optional(),
       distinctFrom: z.array(z.string().min(1)).optional(),
+      /** The person who submitted the case may not decide it (docs/process-definition.md, Separation of duties). */
+      distinctFromSubmitter: z.boolean().optional(),
       enforcement: z.enum(enforcements).optional(),
       discretionary: z.boolean().optional(),
       plannableBy: z.array(z.string().min(1, "Choose a role.")).optional(),
@@ -274,6 +276,12 @@ export const Requirement = z
        */
       nudge: z.boolean().optional(),
       deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
+      /** Working days after the day it opens, in the Organization's calendar (docs/process-definition.md, Deadlines). */
+      deadlineBusinessDays: z
+        .int("Enter a whole number of business days.")
+        .min(1, "A deadline is a number of business days above 0.")
+        .max(3660, "Enter 3,660 or fewer business days.")
+        .optional(),
       deadlineFrom: z
         .strictObject({
           fact: z.string().min(1, "Choose a date attribute."),
@@ -289,6 +297,8 @@ export const Requirement = z
             .optional(),
           /** A fact on its month's last day counts its months to the last day of the month reached. */
           monthEnd: z.boolean().optional(),
+          /** A due day that is not a working day moves to the next one (2 CFR 200.512(a)(1)). */
+          nextBusinessDay: z.boolean().optional(),
         })
         .optional(),
       escalation: z
@@ -340,6 +350,31 @@ export const ImpactPolicy = z
   .meta({ id: "ImpactPolicy" });
 export type ImpactPolicy = z.infer<typeof ImpactPolicy>;
 
+/** A count of working days a reminder waits, from `min`. */
+const reminderDays = (min: number, what: string) =>
+  z
+    .int(`Enter a whole number of business days.`)
+    .min(min, `${what} is ${min} or more business days.`)
+    .max(365, `${what} is 365 or fewer business days.`);
+
+/**
+ * Reminders as three numbers and a cap (docs/process-definition.md, Reminders), as DocuSign sets
+ * them: the first after N working days, then every M, and a warning K before the deadline, at
+ * most `max` to one Assignment; `max` 0 sends none.
+ */
+const Reminders = z
+  .strictObject({
+    firstAfterDays: reminderDays(1, "The first reminder"),
+    everyDays: reminderDays(1, "The time between reminders"),
+    warnBeforeDays: reminderDays(0, "The warning"),
+    max: z
+      .int("Enter a whole number of reminders.")
+      .min(0, "Enter 0 or more reminders.")
+      .max(20, "Enter 20 or fewer reminders.")
+      .optional(),
+  })
+  .meta({ id: "Reminders" });
+
 const FormChecks = z.strictObject({ form: z.string().min(1), checks: z.array(Check) });
 const DocumentTypeChecks = z.strictObject({ type: z.string().min(1), checks: z.array(Check) });
 
@@ -357,6 +392,8 @@ export const ProcessDefinition = z
     forms: z.array(FormChecks).optional(),
     documentTypes: z.array(DocumentTypeChecks).optional(),
     returnAsks: z.strictObject({ setting: z.enum(["advise", "require"]) }).optional(),
+    /** Absent: the Organization's default reminders. */
+    reminders: Reminders.optional(),
   })
   .meta({ id: "ProcessDefinition" });
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;

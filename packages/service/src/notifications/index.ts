@@ -329,6 +329,37 @@ export async function noticeOverdue(
 }
 
 /**
+ * The reminder job's notice (docs/process-definition.md, Reminders): a `reminder`, or for the
+ * warning before the deadline a `due_soon`, to each person the Assignment asks, sent at once
+ * through the inbox and email as an overdue notice is; keyed by its number, so each is told once.
+ */
+export async function noticeReminder(
+  ctx: OperationContext,
+  input: {
+    loaded: LoadedCase;
+    requirement: Evaluation["requirements"][number];
+    assignment: { id: string; assignee_actor_id: string | null };
+    number: number;
+    max: number;
+    warning: boolean;
+  },
+): Promise<number> {
+  const kind: NoticeKind = input.warning ? "due_soon" : "reminder";
+  const notices = recipientsOf(input.assignment.assignee_actor_id, input.requirement).map(
+    (actorId) => ({
+      kind,
+      key: `${noticeKey.of(kind, input.assignment.id, actorId)}:${input.number}`,
+      actorId,
+      projectId: input.loaded.projectId,
+      caseId: input.loaded.row.id,
+      assignmentId: input.assignment.id,
+      detail: { number: input.number, max: input.max },
+    }),
+  );
+  return (await createNotices(ctx.tx, scopeOf(ctx), notices)).length;
+}
+
+/**
  * The resend a used, expired, or revoked link's page offers: one `resent` notice per link, to the
  * link's own recipient, recorded as the System. The answer is the same whatever the link's state,
  * so the form tells a visitor nothing; the send job drops the notice if the Assignment has closed.

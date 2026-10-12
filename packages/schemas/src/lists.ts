@@ -159,6 +159,8 @@ export const atOnceNoticeKinds = [
   "reassigned",
   "returned",
   "overdue",
+  "reminder",
+  "due_soon",
   "resent",
   "invited",
   "job_failed",
@@ -175,6 +177,8 @@ export const inboxNoticeKinds = [
   "reassigned",
   "returned",
   "overdue",
+  "reminder",
+  "due_soon",
   "mentioned",
   "replied",
   "commented",
@@ -205,6 +209,10 @@ export const inboxOrders = ["newest", "oldest"] as const;
  */
 export const checksCeilings = ["off", "advise", "require", "decide"] as const;
 export type ChecksCeiling = (typeof checksCeilings)[number];
+
+/** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
+export const holidaySets = ["us_federal", "none"] as const;
+export type HolidaySet = (typeof holidaySets)[number];
 
 /** How a Check run came out (docs/assisted-submission.md, The run record). */
 export const checkRunResults = ["clear", "concern", "unsure", "unavailable"] as const;

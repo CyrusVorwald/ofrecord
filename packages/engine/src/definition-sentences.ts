@@ -49,14 +49,36 @@ export function deadlineWords(
   onDay = false,
 ): string | undefined {
   const from = r.deadlineFrom;
-  if (!from)
+  if (!from) {
+    if (r.deadlineBusinessDays !== undefined)
+      return onDay ? undefined : `within ${count(r.deadlineBusinessDays, "business day")}`;
     return r.deadlineHours === undefined ? undefined : `within ${count(r.deadlineHours, "hour")}`;
+  }
   const parts = [
     from.months ? count(from.months, "month") : "",
     from.days ? count(from.days, "day") : "",
   ].filter(Boolean);
   const ends = from.monthEnd && from.months && !onDay ? ", from month end to month end" : "";
-  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}${ends}`;
+  const rolls = from.nextBusinessDay ? ", or the next business day" : "";
+  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}${ends}${rolls}`;
+}
+
+/**
+ * A Process's reminders, after "Reminders come": "first after 1 business day, then every 2
+ * business days, with a warning 1 business day before the deadline, at most 5 to each
+ * assignment"; with a cap of 0, "never".
+ */
+export function remindersWords(r: NonNullable<ProcessDefinition["reminders"]>): string {
+  if (r.max === 0) return "never";
+  return [
+    `first after ${count(r.firstAfterDays, "business day")}`,
+    `then every ${count(r.everyDays, "business day")}`,
+    r.warnBeforeDays > 0 &&
+      `with a warning ${count(r.warnBeforeDays, "business day")} before the deadline`,
+    r.max !== undefined && `at most ${r.max} to each assignment`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /**
@@ -134,6 +156,18 @@ type SentenceNames = ReturnType<typeof sentenceNames>;
 const parts = (names: SentenceNames, ids: string[], conjunction?: string) =>
   joinNames([...new Set(ids)].map(names.part), conjunction);
 
+/**
+ * Who may not decide it: "by someone other than whoever submitted the case or decided Quote and
+ * justification"; false when no rule says.
+ */
+function separationWords(r: Requirement, names: SentenceNames): string | false {
+  const did = [
+    ...(r.distinctFromSubmitter ? ["submitted the case"] : []),
+    ...(r.distinctFrom?.length ? [`decided ${parts(names, r.distinctFrom, "or")}`] : []),
+  ];
+  return did.length > 0 && `by someone other than whoever ${did.join(" or ")}`;
+}
+
 /** What a requirement is, after its name: "an approval by anyone with the Approver role, after Budget review". */
 export function requirementClauses(r: Requirement, names: SentenceNames): string {
   const who = askedWords(r, names.attributes);
@@ -156,8 +190,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     r.appliesWhen && `when ${describeApplicability(r.appliesWhen, names)}`,
     asked.length > 0 && `asking for ${joinNames(asked)}`,
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
-    r.distinctFrom?.length &&
-      `by someone other than whoever decided ${parts(names, r.distinctFrom, "or")}`,
+    separationWords(r, names),
     deadlineWords(r, names.attributes) && `due ${deadlineWords(r, names.attributes)}`,
     escalationWords(r, names.attributes),
     r.enforcement !== "standard" && r.enforcement,

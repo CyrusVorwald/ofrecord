@@ -11,6 +11,7 @@ import type {
   Refusal,
   RequirementStatus,
 } from "@ofrecord/schemas";
+import type { WorkingCalendar } from "../calendar.ts";
 import { sameInstant } from "../dates.ts";
 import { difference } from "../difference.ts";
 import { commandAuthority } from "../evaluate/actions.ts";
@@ -414,6 +415,8 @@ interface StartInput {
   plannable: Record<string, string[]>;
   escalationEligibility: Record<string, string[]>;
   names: Names;
+  /** The Organization's working calendar, when it has one. */
+  calendar?: WorkingCalendar | undefined;
 }
 
 /** The evaluation of a Case that does not exist yet: what `start-case` is compared against. */
@@ -456,6 +459,9 @@ export function startCase(input: StartInput, actor: Actor, now: Date, reader?: s
     delegations: [],
     names: input.names,
     lastSequence: 1,
+    // The Actor starting the case submits it (docs/process-definition.md, `distinctFromSubmitter`).
+    submitterId: actor.id,
+    ...(input.calendar ? { calendar: input.calendar } : {}),
   };
   const analysis = analyze(empty, now);
   const opening = openRequirements(empty, analysis, now);

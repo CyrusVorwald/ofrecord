@@ -38,6 +38,8 @@ export const auditKinds = [
   "check.setting_changed",
   "chat_identity.connected",
   "chat_identity.revoked",
+  "separation.turned_off",
+  "deadlines.recomputed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

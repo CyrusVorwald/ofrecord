@@ -14,6 +14,11 @@ export interface Template {
   title: string;
   /** One line saying what the template is for, as `list-templates` shows it. */
   description: string;
+  /**
+   * Who reviews, asked before the first case (docs/process-definition.md, Separation of duties):
+   * where the person who starts a case is kept from its reviews, the second person to name.
+   */
+  whoReviews?: string;
   object: ObjectSeed;
   /** Each Role by name, with the permissions it is created with where the Organization has none. */
   roles: Record<string, readonly string[]>;

@@ -367,8 +367,9 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       {
         id: "legal",
         name: "Legal review",
-        due_at: null,
-        due_text: null,
+        // Five business days, every day one before the Organization confirms a calendar.
+        due_at: expect.any(String),
+        due_text: expect.stringMatching(/^Due \d{1,2} [A-Z][a-z]+ \d{4}$/),
         overdue: false,
         waiting_on_actor_ids: [],
         waiting_on_role: "Legal",

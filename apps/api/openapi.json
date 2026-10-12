@@ -566,6 +566,12 @@
           "project_id": {
             "type": "string"
           },
+          "reminders_max": {
+            "type": "integer"
+          },
+          "reminders_sent": {
+            "type": "integer"
+          },
           "requirement_id": {
             "type": "string"
           },
@@ -620,6 +626,8 @@
           "completed_by_history_id",
           "created_at",
           "updated_at",
+          "reminders_sent",
+          "reminders_max",
           "process_id",
           "process_name",
           "ask",
@@ -684,6 +692,12 @@
           "project_id": {
             "type": "string"
           },
+          "reminders_max": {
+            "type": "integer"
+          },
+          "reminders_sent": {
+            "type": "integer"
+          },
           "requirement_id": {
             "type": "string"
           },
@@ -731,7 +745,9 @@
           "status",
           "completed_by_history_id",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "reminders_sent",
+          "reminders_max"
         ],
         "type": "object"
       },
@@ -5808,6 +5824,8 @@
               "reassigned",
               "returned",
               "overdue",
+              "reminder",
+              "due_soon",
               "mentioned",
               "replied",
               "commented",
@@ -6585,6 +6603,8 @@
                 "reassigned",
                 "returned",
                 "overdue",
+                "reminder",
+                "due_soon",
                 "resent",
                 "invited",
                 "job_failed",
@@ -6712,6 +6732,9 @@
       },
       "OrganizationSettings": {
         "properties": {
+          "calendar": {
+            "$ref": "#/components/schemas/WorkingCalendarRead"
+          },
           "checks_ceiling": {
             "enum": [
               "off",
@@ -6755,13 +6778,22 @@
               "unknown"
             ],
             "type": "string"
+          },
+          "reminders": {
+            "$ref": "#/components/schemas/RemindersSetting"
+          },
+          "reminders_default": {
+            "$ref": "#/components/schemas/RemindersSetting"
           }
         },
         "required": [
           "checks_ceiling",
           "checks_ceiling_default",
           "checks_ceiling_profile",
-          "checks_ceiling_in_force"
+          "checks_ceiling_in_force",
+          "calendar",
+          "reminders",
+          "reminders_default"
         ],
         "type": "object"
       },
@@ -7059,6 +7091,9 @@
           "name": {
             "minLength": 1,
             "type": "string"
+          },
+          "reminders": {
+            "$ref": "#/components/schemas/Reminders"
           },
           "requirements": {
             "items": {
@@ -7623,6 +7658,7 @@
               "requirement-removed",
               "requirement-unnamed",
               "separation-of-duties",
+              "separation-owner-only",
               "source-changed",
               "source-missing",
               "type-not-needed",
@@ -7734,6 +7770,72 @@
         ],
         "type": "object"
       },
+      "Reminders": {
+        "additionalProperties": false,
+        "properties": {
+          "everyDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "firstAfterDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max": {
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "warnBeforeDays": {
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "firstAfterDays",
+          "everyDays",
+          "warnBeforeDays"
+        ],
+        "type": "object"
+      },
+      "RemindersSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "every_days": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "first_after_days": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max": {
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "warn_before_days": {
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_after_days",
+          "every_days",
+          "warn_before_days",
+          "max"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "RenditionInfo": {
         "properties": {
           "created_at": {
@@ -7827,6 +7929,11 @@
             },
             "type": "array"
           },
+          "deadlineBusinessDays": {
+            "maximum": 3660,
+            "minimum": 1,
+            "type": "integer"
+          },
           "deadlineFrom": {
             "additionalProperties": false,
             "properties": {
@@ -7846,6 +7953,9 @@
                 "maximum": 1200,
                 "minimum": 0,
                 "type": "integer"
+              },
+              "nextBusinessDay": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -7876,6 +7986,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "distinctFromSubmitter": {
+            "type": "boolean"
           },
           "enforcement": {
             "enum": [
@@ -9209,6 +9322,7 @@
               "assignment.reassigned",
               "assignment.closed",
               "assignment.overdue",
+              "assignment.reminded",
               "notice.bounced",
               "notice.blocked",
               "notice.complained",
@@ -9502,12 +9616,19 @@
           },
           "slug": {
             "type": "string"
+          },
+          "who_reviews": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "slug",
           "name",
           "description",
+          "who_reviews",
           "installs",
           "enabled_process_id"
         ],
@@ -10420,6 +10541,73 @@
           "permissions"
         ],
         "type": "object"
+      },
+      "WorkingCalendar": {
+        "additionalProperties": false,
+        "properties": {
+          "holidays": {
+            "enum": [
+              "us_federal",
+              "none"
+            ],
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "working_days": {
+            "items": {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "time_zone",
+          "working_days",
+          "holidays"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "WorkingCalendarRead": {
+        "additionalProperties": false,
+        "properties": {
+          "holidays": {
+            "enum": [
+              "us_federal",
+              "none",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "working_days": {
+            "items": {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "time_zone",
+          "working_days",
+          "holidays"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
       }
     },
     "securitySchemes": {
@@ -17561,6 +17749,8 @@
                   "reassigned",
                   "returned",
                   "overdue",
+                  "reminder",
+                  "due_soon",
                   "mentioned",
                   "replied",
                   "commented",
@@ -20912,9 +21102,187 @@
         "x-ofrecord-tier": 2
       }
     },
+    "/api/v1/organization/recompute-deadlines": {
+      "post": {
+        "description": "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. A change of the calendar otherwise reaches only cases started after it.",
+        "operationId": "recompute-deadlines",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "cases": {
+                          "type": "integer"
+                        },
+                        "moved": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "cases",
+                        "moved"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Count the open deadlines again in the organization's working calendar.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      }
+    },
     "/api/v1/organization/settings": {
       "get": {
-        "description": "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force.",
+        "description": "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar, null until one is confirmed; and the default reminders as set, with the deployment's.",
         "operationId": "get-organization-settings",
         "parameters": [
           {
@@ -21000,7 +21368,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets the check ceiling for the organization, never above the profile's; null unsets it, so the deployment's default applies.",
+        "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them.",
         "operationId": "update-organization-settings",
         "parameters": [
           {
@@ -21028,6 +21396,9 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "calendar": {
+                    "$ref": "#/components/schemas/WorkingCalendar"
+                  },
                   "checks_ceiling": {
                     "enum": [
                       "off",
@@ -21040,16 +21411,16 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "reminders": {
+                    "$ref": "#/components/schemas/RemindersSetting"
                   }
                 },
-                "required": [
-                  "checks_ceiling"
-                ],
                 "type": "object"
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -21187,7 +21558,7 @@
         "tags": [
           "organization"
         ],
-        "x-ofrecord-confirmation": "Change the check ceiling.",
+        "x-ofrecord-confirmation": "Change the organization's settings.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "checks-ceiling-above-profile"
@@ -25011,6 +25382,11 @@
                         },
                         "type": "array"
                       },
+                      "deadlineBusinessDays": {
+                        "maximum": 3660,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
                       "deadlineFrom": {
                         "additionalProperties": false,
                         "properties": {
@@ -25030,6 +25406,9 @@
                             "maximum": 1200,
                             "minimum": 0,
                             "type": "integer"
+                          },
+                          "nextBusinessDay": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -25060,6 +25439,9 @@
                           "type": "string"
                         },
                         "type": "array"
+                      },
+                      "distinctFromSubmitter": {
+                        "type": "boolean"
                       },
                       "enforcement": {
                         "enum": [
@@ -31406,6 +31788,9 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "reminders": {
+                        "$ref": "#/components/schemas/Reminders"
+                      },
                       "requirements": {
                         "items": {
                           "additionalProperties": false,
@@ -31473,6 +31858,11 @@
                               },
                               "type": "array"
                             },
+                            "deadlineBusinessDays": {
+                              "maximum": 3660,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
                             "deadlineFrom": {
                               "additionalProperties": false,
                               "properties": {
@@ -31492,6 +31882,9 @@
                                   "maximum": 1200,
                                   "minimum": 0,
                                   "type": "integer"
+                                },
+                                "nextBusinessDay": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -31522,6 +31915,9 @@
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            "distinctFromSubmitter": {
+                              "type": "boolean"
                             },
                             "enforcement": {
                               "enum": [
@@ -33607,7 +34003,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Verifies and saves a new process version and makes it current; refused while blocking findings remain.",
+        "description": "Verifies and saves a new process version and makes it current; refused while blocking findings remain, and, unless the caller is an organization owner, when it lets the person who submitted a case decide a review or approval.",
         "operationId": "save-process-version",
         "parameters": [
           {
@@ -33763,6 +34159,9 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "reminders": {
+                        "$ref": "#/components/schemas/Reminders"
+                      },
                       "requirements": {
                         "items": {
                           "additionalProperties": false,
@@ -33830,6 +34229,11 @@
                               },
                               "type": "array"
                             },
+                            "deadlineBusinessDays": {
+                              "maximum": 3660,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
                             "deadlineFrom": {
                               "additionalProperties": false,
                               "properties": {
@@ -33849,6 +34253,9 @@
                                   "maximum": 1200,
                                   "minimum": 0,
                                   "type": "integer"
+                                },
+                                "nextBusinessDay": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -33879,6 +34286,9 @@
                                 "type": "string"
                               },
                               "type": "array"
+                            },
+                            "distinctFromSubmitter": {
+                              "type": "boolean"
                             },
                             "enforcement": {
                               "enum": [
@@ -34365,7 +34775,8 @@
         "x-ofrecord-refusals": [
           "blocking-findings",
           "process-changed",
-          "project-archived"
+          "project-archived",
+          "separation-owner-only"
         ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2

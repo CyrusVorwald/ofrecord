@@ -35,12 +35,14 @@ export const subawardIntake = (partyId: string) => ({
 });
 
 /**
- * A subaward of the Party started by the grants manager and awarded: the determination, the
+ * A subaward of the Party started by `starter` and awarded: the determination, the
  * exclusion check with its SAM.gov record, the risk assessment with its memo, and the agreement
  * submitted by them and approved by the finance director. Its quarterly reports then ask the
  * Party's people. Answers the case with its path.
  */
 export async function awardedSubaward(o: {
+  /** Who starts it: not the grants manager, whom separation from the submitter keeps from its reviews. */
+  starter: APIRequestContext;
   reviewer: APIRequestContext;
   approver: APIRequestContext;
   baseURL: string;
@@ -51,7 +53,7 @@ export async function awardedSubaward(o: {
   const processes = await api(o.reviewer).get<ListPage<{ id: string; slug: string }>>(
     `/api/v1/projects/${o.projectId}/processes?limit=200`,
   );
-  const started = await api(o.reviewer).post<{ case: { id: string; number: number } }>(
+  const started = await api(o.starter).post<{ case: { id: string; number: number } }>(
     `/api/v1/projects/${o.projectId}/cases`,
     {
       process_id: processes.items.find((p) => p.slug === "subaward-monitoring")?.id,

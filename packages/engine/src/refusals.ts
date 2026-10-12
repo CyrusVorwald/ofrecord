@@ -63,6 +63,11 @@ export const refusals = {
     code: "separation-of-duties",
     message: `${actor} cannot decide ${requirement} because ${pronoun} decided ${other}.`,
   }),
+  /** `distinctFromSubmitter`: the person who submitted the case does not decide it. */
+  submitterBarred: (actor: string, requirement: string, pronoun = "they"): Refusal => ({
+    code: "separation-of-duties",
+    message: `${actor} cannot decide ${requirement} because ${pronoun} submitted the case.`,
+  }),
   unknownRequirement: (): Refusal => ({
     code: "unknown-requirement",
     message: "That requirement is not on this case.",
@@ -200,6 +205,11 @@ export const refusals = {
   reassignBarred: (actor: string, requirement: string, other: string): Refusal => ({
     code: "reassign-barred",
     message: `${actor} cannot be asked on ${requirement} because they decided ${other}.`,
+  }),
+  /** Nor is the person who submitted the case asked on a Requirement `distinctFromSubmitter` keeps from them. */
+  reassignSubmitter: (actor: string, requirement: string): Refusal => ({
+    code: "reassign-barred",
+    message: `${actor} cannot be asked on ${requirement} because they submitted the case.`,
   }),
   reassignNoOne: (requirement: string): Refusal => ({
     code: "reassign-no-one",

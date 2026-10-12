@@ -29,7 +29,7 @@ export const assignmentOpenedAt = sql`COALESCE((SELECT h.occurred_at FROM case_h
  * An open Assignment as a live read shows it: its deadline is its Requirement's, which may have moved
  * since the row opened; `assignments.due_at` keeps the deadline as asked then.
  */
-export const assignmentColumns = sql`a.id, a.case_id, a.case_requirement_id, cr.requirement_id, a.assignee_actor_id, a.assignee_role, cr.due_at, a.status, a.completed_by_history_id, a.created_at, ${assignmentUpdatedAt(sql`a.status = 'open'`)}`;
+export const assignmentColumns = sql`a.id, a.case_id, a.case_requirement_id, cr.requirement_id, a.assignee_actor_id, a.assignee_role, cr.due_at, a.status, a.completed_by_history_id, a.created_at, ${assignmentUpdatedAt(sql`a.status = 'open'`)}, a.reminders_sent, a.reminders_max`;
 
 export const decisionColumns = sql`d.id, d.case_id, d.case_requirement_id, cr.requirement_id, d.history_id, d.requirement_name_snapshot, d.outcome, d.effect, d.actor_id, d.actor_display_name_snapshot, d.authority, d.on_behalf_of_actor_id, d.channel, d.rationale, d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.superseded_by_history_id, d.reconfirms_decision_id, d.occurred_at`;
 

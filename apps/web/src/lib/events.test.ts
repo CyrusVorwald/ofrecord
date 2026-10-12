@@ -85,6 +85,7 @@ const expected: Record<
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,
   "assignment.overdue": caseChanged,
+  "assignment.reminded": caseChanged,
   "notice.bounced": noticeFailed,
   "notice.blocked": noticeFailed,
   "notice.complained": noticeFailed,

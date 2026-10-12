@@ -8,7 +8,7 @@ import type {
   PolicyVersion,
   Reassignment,
 } from "@ofrecord/engine";
-import { endOf, historyCommand } from "@ofrecord/engine";
+import { endOf, historyCommand, type WorkingCalendar } from "@ofrecord/engine";
 import {
   type CaseRow,
   type EvidenceKind,
@@ -70,6 +70,9 @@ interface HistoryRow {
   attribute_slug: string | null;
 }
 
+/** The case's working calendar as the state carries it: absent when it counts in UTC, every day. */
+const calendarPart = (calendar: WorkingCalendar | null) => (calendar ? { calendar } : {});
+
 export async function loadCase(
   /**
    * The transaction, the clock's instant the Project's delegations are read at, unless `asOf`, and
@@ -96,16 +99,23 @@ export async function loadCase(
       process_object_id: string;
       process_name: string;
       title: string;
+      calendar: WorkingCalendar | null;
     }
   >(
     tx,
-    sql`SELECT ${caseColumns}, cases.title, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
+    sql`SELECT ${caseColumns}, cases.title, cases.calendar, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
          WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR UPDATE OF cases` : sql``}`,
   );
   if (!found || (input.projectId && found.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
   }
-  const { process_object_id: processObjectId, process_name: processName, title, ...row } = found;
+  const {
+    process_object_id: processObjectId,
+    process_name: processName,
+    title,
+    calendar: caseCalendar,
+    ...row
+  } = found;
   const asOf = input.asOf ?? null;
   // A Case read as of an instant before it started did not exist yet.
   if (asOf && asOf < row.started_at) throw notFound("That case was not found.");
@@ -186,6 +196,8 @@ export async function loadCase(
     delegations,
     names,
     lastSequence,
+    submitterId: row.created_by_actor_id,
+    ...calendarPart(caseCalendar),
   };
   return {
     row: asOf

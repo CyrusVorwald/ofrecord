@@ -221,14 +221,14 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
         .map((v) => [v.text, v.created_by_actor_id, v.channel]),
     ).toEqual([["15 May 2026", system, "fac"]]);
     expect((await sentences(c.id)).at(-1)).toBe(
-      "The requirements were rechecked after FAC report id, Audit accepted, Federal expenditures, and FAC findings changed. Management decision is now due on 15 November 2026.",
+      "The requirements were rechecked after FAC report id, Audit accepted, Federal expenditures, and FAC findings changed. Audit review is now due on 15 August 2026. Management decision is now due on 15 November 2026.",
     );
     // The FAC corrects the day; a value the FAC set follows it, and the move is on the timeline.
     answers.DEMO0000FH01 = [filing("2025-12-31", { acceptedOn: "2026-05-20" })];
     await nextSweep();
     expect((await heldValue(c.record_id, "audit_accepted"))?.value).toBe("2026-05-20");
     expect((await sentences(c.id)).at(-1)).toBe(
-      "The requirements were rechecked after Audit accepted changed. Management decision is now due on 20 November 2026, not 15 November 2026.",
+      "The requirements were rechecked after Audit accepted changed. Audit review is now due on 20 August 2026, not 15 August 2026. Management decision is now due on 20 November 2026, not 15 November 2026.",
     );
   });
 

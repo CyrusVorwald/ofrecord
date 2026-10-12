@@ -192,6 +192,33 @@ describe("decide", () => {
     ok(reviewed(), decideOn("approval", "Approve"), actors.kim);
   });
 
+  it("keeps the person who submitted the case from a requirement distinct from the submitter", () => {
+    const s = caseWith({ ...reviewed(), submitterId: "kim" });
+    expect(refused(s, decideOn("approval", "Approve"), actors.kim).message).toBe(
+      "Kim Chen cannot decide Approval because they submitted the case.",
+    );
+    expect(
+      refused(s, { command: "reassign", requirementId: "approval", actorIds: ["kim"] }, actors.kim),
+    ).toEqual({
+      code: "reassign-barred",
+      message: "Kim Chen cannot be asked on Approval because they submitted the case.",
+    });
+    const approval = evaluate(s, now, actors.kim, "kim").requirements.find(
+      (r) => r.id === "approval",
+    );
+    expect(approval?.barred).toEqual([
+      {
+        actorId: "ana",
+        reason: "Ana Ruiz cannot decide Approval because they decided Quote and justification.",
+      },
+      { actorId: "kim", reason: "You cannot decide Approval because you submitted the case." },
+    ]);
+    expect(approval?.eligible).toEqual([]);
+    // Without the rule, the person who submitted the case decides as anyone eligible does.
+    const off = withRequirement("approval", { distinctFromSubmitter: undefined });
+    ok(caseWith({ ...s, definition: off }), decideOn("approval", "Approve"), actors.kim);
+  });
+
   it("records a second satisfying Decision without changing the count and closes the open Assignment", () => {
     const two = withRequirement("budget", {
       assignment: { members: ["sam@example.org", "lee@example.org"] },
@@ -1857,8 +1884,14 @@ describe("start-case", () => {
     const due = new Date(now.getTime() + 72 * 3_600_000);
     expect(s.entry.detail.deadlines).toEqual([
       { requirement_id: "budget", due_at: due.toISOString() },
+      { requirement_id: "legal", due_at: "2026-05-07T00:00:00.000Z", due_on: "2026-05-06" },
+      { requirement_id: "approval", due_at: "2026-05-12T00:00:00.000Z", due_on: "2026-05-11" },
     ]);
-    expect(s.timers).toEqual([{ requirementId: "budget", kind: "due", at: due }]);
+    expect(s.timers).toEqual([
+      { requirementId: "budget", kind: "due", at: due },
+      { requirementId: "legal", kind: "due", at: new Date("2026-05-07T00:00:00.000Z") },
+      { requirementId: "approval", kind: "due", at: new Date("2026-05-12T00:00:00.000Z") },
+    ]);
     expect(s.entry).toMatchObject({
       evidenceId: s.evidence?.id,
       evidenceIds: [s.evidence?.id],

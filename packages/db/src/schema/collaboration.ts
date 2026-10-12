@@ -266,6 +266,8 @@ export const notificationKinds = [
   "digest",
   "decided",
   "commented",
+  "reminder",
+  "due_soon",
 ] as const;
 export const notificationDropReasons = [
   "closed",

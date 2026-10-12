@@ -109,23 +109,24 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       process_id: processId,
       definition: {
         ...definition,
-        requirements: definition.requirements.map(({ deadlineHours: _, ...r }) =>
-          r.id === "budget"
-            ? {
-                ...r,
-                deadlineFrom: { fact: "accepted", months: 6 },
-                escalation: { afterHours: 48, to: { role: "Approver" } },
-              }
-            : r.id === "legal"
-              ? { ...r, deadlineHours: 1 }
-              : r.id === "approval"
-                ? {
-                    ...r,
-                    outcomes: r.outcomes?.map((o) =>
-                      o.name === "Return" ? { ...o, returns: ["documents", "legal"] } : o,
-                    ),
-                  }
-                : r,
+        requirements: definition.requirements.map(
+          ({ deadlineHours: _, deadlineBusinessDays: __, ...r }) =>
+            r.id === "budget"
+              ? {
+                  ...r,
+                  deadlineFrom: { fact: "accepted", months: 6 },
+                  escalation: { afterHours: 48, to: { role: "Approver" } },
+                }
+              : r.id === "legal"
+                ? { ...r, deadlineHours: 1 }
+                : r.id === "approval"
+                  ? {
+                      ...r,
+                      outcomes: r.outcomes?.map((o) =>
+                        o.name === "Return" ? { ...o, returns: ["documents", "legal"] } : o,
+                      ),
+                    }
+                  : r,
         ),
       },
     });

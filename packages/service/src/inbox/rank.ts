@@ -1,7 +1,7 @@
 /**
  * Which notice an inbox row shows (ADR 0016), as Linear's inbox picks a stack's main notification:
- * an unread notice before a read one; then one that resists dismissal, a Return or an overdue
- * deadline, since it asks the reader to act and is not read by opening the case; then a mention or
+ * an unread notice before a read one; then one that resists dismissal, a Return, an overdue
+ * deadline, or one due soon, since it asks the reader to act and is not read by opening the case; then a mention or
  * a reply from the last 72 hours; then the newest. The rest follow newest first.
  */
 
@@ -9,7 +9,7 @@
 const MENTION_LEADS_MS = 72 * 3_600_000;
 
 /** The kinds that lead whatever their age: they ask the reader to act. */
-const urgent = new Set(["returned", "overdue"]);
+const urgent = new Set(["returned", "overdue", "due_soon"]);
 const addressed = new Set(["mentioned", "replied"]);
 
 export interface Ranked {

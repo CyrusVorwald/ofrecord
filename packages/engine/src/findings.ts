@@ -141,6 +141,12 @@ export const findings = {
     message: `${i.requirement.name} must be decided by someone other than the decider of ${i.other.name}, but ${i.other.name} may not be decided first.`,
     requirementIds: [i.requirement.id, i.other.id],
   }),
+  sodSubmitter: (requirement: string, id: string): Finding => ({
+    code: "sod-submitter",
+    level: "warning",
+    message: `${requirement} could be decided by the person who submitted the case.`,
+    requirementIds: [id],
+  }),
   sodUnverified: (): Finding => ({
     code: "sod-unverified",
     level: "ok",
@@ -240,6 +246,18 @@ export const findings = {
     code: "deadline-twice",
     level: "blocking",
     message: `${requirement} has two deadlines. Keep one.`,
+    requirementIds: [id],
+  }),
+  reminderAfterDeadline: (requirement: string, id: string): Finding => ({
+    code: "reminder-after-deadline",
+    level: "warning",
+    message: `The first reminder comes after ${requirement} is already due.`,
+    requirementIds: [id],
+  }),
+  reviewWithoutDeadline: (requirement: string, id: string): Finding => ({
+    code: "review-without-deadline",
+    level: "warning",
+    message: `${requirement} has no deadline, so it can wait forever.`,
     requirementIds: [id],
   }),
   deadlineEmpty: (requirement: string, attribute: string, id: string): Finding => ({

@@ -708,6 +708,8 @@ describe("verify, on a definition's checks", () => {
       ["check-decides-judgement", ["extra"]],
       ["check-no-input", ["extra"]],
       ["check-unproven", ["extra"]],
+      ["review-without-deadline", ["extra"]],
+      ["sod-submitter", ["extra"]],
     ]);
     // A check id the definition already holds is refused on the added requirement.
     const reused = { ...added, checks: [check("t", "Extra check")] };

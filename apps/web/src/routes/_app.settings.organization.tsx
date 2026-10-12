@@ -5,7 +5,7 @@ import { SettingsLayout, SettingsLoading } from "@/components/settings/settings-
 import { administers } from "@/lib/session";
 import { organizationSettingsOptions } from "@/lib/tables";
 
-/** The organization's own settings: the check ceiling. */
+/** The organization's own settings: the working calendar and the check ceiling. */
 export const Route = createFileRoute("/_app/settings/organization")({
   loader: async ({ context: { queryClient, session } }) => {
     if (!administers(session)) return;

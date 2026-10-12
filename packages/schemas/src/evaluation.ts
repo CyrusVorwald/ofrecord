@@ -103,7 +103,7 @@ export const RequirementEvaluation = z
       .optional(),
     remaining: Remaining,
     dueAt: z.string().optional(),
-    /** The day a deadline counted from a fact names, `YYYY-MM-DD`; it falls due at the next midnight UTC, `dueAt`. */
+    /** The day a deadline from a fact or in business days names, `YYYY-MM-DD`; it falls due at the midnight that ends it in the Organization's zone, `dueAt`. */
     dueOn: z.string().optional(),
     /** The deadline of a Requirement still to be worked, as its own sentence: "It is due on 30 September 2026." */
     dueSentence: z.string().nullable(),
