@@ -259,7 +259,9 @@ ${fieldProblem(`${field}-error`, problem)}
  * that says whether it holds, the met ones muted. Static, so it needs no script.
  */
 function conditionsList(view: LandingView) {
-  const lines = view.requirement.checklist;
+  // A submission's form lists its Checks' runs under it, the same sentence with its reasons, so
+  // the Checks' line is not said twice.
+  const lines = view.requirement.checklist.filter((l) => !(view.checks && l.kind === "checks"));
   if (!lines.length) return "";
   return html`<ul aria-label="Before you decide" class="flex flex-col gap-2">${lines.map(
     (l) =>

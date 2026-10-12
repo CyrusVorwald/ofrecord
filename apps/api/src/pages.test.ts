@@ -300,6 +300,19 @@ app.get("/landing/acknowledge", (c) =>
   }),
 );
 app.get("/landing/checks", (c) => landingPage(c, 200, "s", { ...view, checks }));
+app.get("/landing/conditions-checks", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    checks,
+    requirement: {
+      ...view.requirement,
+      checklist: [
+        { kind: "checks", met: false, sentence: "The check Vendor on quote found a concern." },
+        { kind: "separation", met: true, sentence: "You did not submit this case." },
+      ],
+    },
+  }),
+);
 app.get("/landing/conditions", (c) =>
   landingPage(c, 200, "s", {
     ...view,
@@ -720,6 +733,13 @@ describe("the decision form", () => {
     inOrder(form, ['aria-label="Before you decide"', 'value="Approve"']);
     expect(await text("/landing/conditions")).not.toContain("<script");
     expect(await formOf("/landing/outcomes")).not.toContain("Before you decide");
+  });
+
+  it("leaves the Checks' line to the submission's own list of its runs, so it is said once", async () => {
+    const form = await formOf("/landing/conditions-checks");
+    const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+    expect(list).toContain("You did not submit this case.");
+    expect(list).not.toContain("The check Vendor on quote found a concern.");
   });
 
   it("puts the satisfying Outcome first, then the reason, then the rest in the Requirement's order", async () => {

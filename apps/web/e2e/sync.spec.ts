@@ -12,12 +12,16 @@ const listOf = (run: string) => `/projects/purchasing/cases?q=${run}`;
 const rowOf = (page: Page, caseNumber: number) =>
   page.getByRole("link").filter({ hasText: new RegExp(`^Case ${caseNumber}\\D`) });
 
-/** The API reads a page makes from now on, by path. */
+/**
+ * The API reads a page makes from now on, by path; a list read for its count alone, one row to a
+ * page for "hidden by filters", which a changed case makes stale, is kept apart as `counts`.
+ */
 function reads(page: Page) {
   const paths: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.pathname.startsWith("/api/v1/")) paths.push(url.pathname);
+    if (!url.pathname.startsWith("/api/v1/")) return;
+    paths.push(url.searchParams.get("limit") === "1" ? `${url.pathname} (count)` : url.pathname);
   });
   return paths;
 }
