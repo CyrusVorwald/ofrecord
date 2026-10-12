@@ -33,13 +33,9 @@ const keyOf = (call: number) =>
     "idempotency-key"
   ];
 
-const write = (items?: (rows: string[]) => string[]) =>
+const write = () =>
   renderHook(
-    () =>
-      useWrite<"mark-case-read", string>("mark-case-read", {
-        invalidates: [cases],
-        ...(items ? { patch: { queryKey: cases, items } } : {}),
-      }),
+    () => useWrite("mark-case-read", { invalidates: [cases] }),
     undefined,
     (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
   ).result;
@@ -69,7 +65,7 @@ describe("useWrite", () => {
     expect(keyOf(1)).toBe(keyOf(0));
   });
 
-  it("patches as it is sent, and is pending until what it invalidates is read again", async () => {
+  it("is pending until what it invalidates is read again", async () => {
     answers(json(200, { read_through: read.read_through }));
     let answerRead = () => {};
     const reads = vi.fn(
@@ -86,15 +82,11 @@ describe("useWrite", () => {
       staleTime: Number.POSITIVE_INFINITY,
     });
     const stop = active.subscribe(() => {});
-    const patched = vi.fn(() => ["patched"]);
-    const result = write(patched);
+    const result = write();
     let writing: Promise<unknown> = Promise.resolve();
     act(() => {
       writing = result.current.mutateAsync(read);
     });
-    await vi.waitFor(() =>
-      expect(queryClient.getQueryData(cases)).toEqual({ items: ["patched"], next_cursor: null }),
-    );
     await vi.waitFor(() => expect(reads).toHaveBeenCalled());
     expect(queryClient.isMutating()).toBe(1);
     await act(async () => {
@@ -114,7 +106,7 @@ describe("useWrite in the store", () => {
   const writeComment = () =>
     renderHook(
       () =>
-        useWrite<"create-comment", Comment>("create-comment", {
+        useWrite("create-comment", {
           invalidates: [listKey],
           store: { model: "comment", edit: (store) => store.insert({ ...posted, pending: true }) },
         }),
@@ -124,7 +116,8 @@ describe("useWrite in the store", () => {
   const shown = () => replicaOf(queryClient).store.collections.comment.get(posted.id)?.data;
   const input = { id: posted.id, case_id: posted.case_id as string, body: "x" };
 
-  it("shows a comment at once, and rolls it back when the server refuses it", async () => {
+  it("shows a comment at once in the store alone, and rolls it back when refused", async () => {
+    queryClient.setQueryData(listKey, { items: [], next_cursor: null, read_through: null });
     let refuse = () => {};
     answers();
     fetch.mockImplementationOnce(
@@ -139,11 +132,54 @@ describe("useWrite in the store", () => {
       writing = result.current.mutateAsync(input).catch(() => null);
     });
     await vi.waitFor(() => expect(shown()).toMatchObject({ pending: true }));
+    // The row is written once, in the store; the list's read keeps what the server answered.
+    expect(queryClient.getQueryData<{ items: Comment[] }>(listKey)?.items).toEqual([]);
     refuse();
     await act(async () => {
       await writing;
     });
     await vi.waitFor(() => expect(shown()).toBeUndefined());
+  });
+
+  it("rolls a refused change back to what a delta brought while it was pending, not to before it", async () => {
+    hold(queryClient, listKey, "comment", [{ id: posted.id, data: posted }], "10", { scope });
+    let refuse = () => {};
+    answers();
+    fetch.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          refuse = () => resolve(json(403, failure("not_permitted", "You may not edit this.")));
+        }),
+    );
+    const save = renderHook(
+      () =>
+        useWrite("update-comment", {
+          invalidates: [],
+          store: {
+            model: "comment",
+            edit: (store, { comment_id, body }) =>
+              store.update(comment_id, (c) => ({ ...c, body, saving: true as const })),
+          },
+        }),
+      undefined,
+      (children) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+    ).result;
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = save.current.mutateAsync({ comment_id: posted.id, body: "mine" }).catch(() => null);
+    });
+    await vi.waitFor(() => expect(shown()).toMatchObject({ body: "mine", saving: true }));
+    const deleted = { ...posted, body: null, deleted_at: "2026-09-27T11:00:00.000Z" };
+    replicaOf(queryClient).store.apply({
+      rows: [{ model: "comment", id: posted.id, data: deleted }],
+      tombstones: [],
+      sync_id: "11",
+    });
+    refuse();
+    await act(async () => {
+      await saving;
+    });
+    await vi.waitFor(() => expect(shown()).toEqual(deleted));
   });
 
   it("keeps the server's own comment once the store has it, without reading the list again", async () => {

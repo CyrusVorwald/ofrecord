@@ -214,9 +214,8 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     expect(holds(used)).toEqual([]);
     expect(used).toMatchObject({
       recipient: "Dana Reyes",
-      case: { title: "Ferncliff Housing Alliance", processName: "Subaward monitoring" },
-      next: { open: [] },
-      facts: [],
+      title: "Ferncliff Housing Alliance",
+      caseLine: expect.stringMatching(/^Subaward monitoring, Case \d+$/),
     });
     expect(used?.decided).toMatch(/^You chose Submit on /);
     await h.decide("reviewer", caseId, REVIEW, "Return", {

@@ -11,6 +11,7 @@ import { useState } from "react";
 import { configure } from "storybook/test";
 import { forgetRecents } from "../src/components/shell/command-palette";
 import { retryTransient } from "../src/lib/api";
+import { hold } from "../src/lib/replica";
 
 // The first answer a story checks loads its contract to parse it, which can take a second.
 configure({ asyncUtilTimeout: 5000 });
@@ -26,7 +27,19 @@ const withApp: Decorator = (Story, { parameters }) => {
     const client = new QueryClient({
       defaultOptions: { queries: { staleTime: Infinity, retry: retryTransient } },
     });
-    for (const [key, data] of parameters.queries ?? []) client.setQueryData(key, data);
+    for (const [key, data, stored] of parameters.queries ?? []) {
+      client.setQueryData(key, data);
+      // A list the store replicates is held there too, as its read would hold it.
+      if (stored)
+        hold(
+          client,
+          key,
+          stored.model,
+          data.items.map((row: { id: string }) => ({ id: row.id, data: row })),
+          "1",
+          { scope: stored.scope },
+        );
+    }
     return client;
   });
   const [router] = useState(() =>

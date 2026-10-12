@@ -151,9 +151,11 @@ test("Open case from the pane, then Back, returns to the row chosen", async ({
   await expect(page.getByRole("heading", { level: 1 })).toContainText(atApproval.run);
   await page.goBack();
   await expect(page).toHaveURL(`/work?case=${atApproval.caseId}&requirement=approval`);
+  // Each stage waited for in turn, so a slow one is named: the list, the pane, then focus.
+  await expect(row).toBeVisible();
+  await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
   await expect(row).toBeFocused();
   await expect(row).toHaveAttribute("aria-current", "page");
-  await expect(pane.getByRole("heading", { level: 2, name: "Approval" })).toBeVisible();
 });
 
 test("t takes the active row and the row shows you", async ({ page, atApproval }) => {

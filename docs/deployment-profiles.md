@@ -79,8 +79,7 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
   "allowed_services": { "model_decisions": [] },
   "defaults": {
     "require_sign_in_for_decisions": true,
-    "mcp_tier4_enabled": false,
-    "retention_years": 6
+    "mcp_tier4_enabled": false
   }
 }
 ```
@@ -89,15 +88,7 @@ Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-lin
 
 ### Defaults per shape
 
-| Shape | `require_sign_in_for_decisions` | `mcp_tier4_enabled` (2) | `retention_years` |
-|---|---|---|---|
-| Dev | false | true | none |
-| SaaS | false | true | none |
-| State and local | true | false | none |
-| Federal civilian | true | false | 6 |
-| IL5 | true | false | none |
-
-Each is the default of an Organization setting. Sign-in to decide from an emailed link is a floor a Requirement may raise and never lower (`requireSignIn`), and an emailed page renders on a GET and records a Decision only on a POST ([Security](security.md)). `require_sign_in_for_decisions` binds Members. An External Participant acts from a link where `identity_external` is `magic-link`; `none` refuses invitations, asks no participant, so a Party's Requirement waits on no one until its escalation asks, answers existing links as no longer working, and drops their notices (2). `identity_external` may be left out of a profile file, which takes its shape's: `magic-link` for dev, SaaS, and state and local, `none` for federal civilian and IL5, where an approving agency sets `magic-link` itself. Deciding a review or approval over MCP follows the conditions in [API and MCP surface](api-surface.md), MCP. `retention_years` counts from the day a Case ends; none keeps everything until an administrator sets a period, and the product imposes no floor ([Security](security.md), Retention). No profile file carries `retention_years` yet: the field joins the file with the purge that reads it (roadmap Phase 3), and until then every deployment keeps everything, the dev default. A rate limit switch and a call-home switch join the defaults the same way, with what reads them.
+A profile file sets `require_sign_in_for_decisions` and `mcp_tier4_enabled` (2) itself, the dev profile false and true; the shape fills only `identity_external` (below) and the Checks defaults (Checks per shape). Each is the default of an Organization setting. Sign-in to decide from an emailed link is a floor a Requirement may raise and never lower (`requireSignIn`), and an emailed page renders on a GET and records a Decision only on a POST ([Security](security.md)). `require_sign_in_for_decisions` binds Members. An External Participant acts from a link where `identity_external` is `magic-link`; `none` refuses invitations, asks no participant, so a Party's Requirement waits on no one until its escalation asks, answers existing links as no longer working, and drops their notices (2). `identity_external` may be left out of a profile file, which takes its shape's: `magic-link` for dev, SaaS, and state and local, `none` for federal civilian and IL5, where an approving agency sets `magic-link` itself. Deciding a review or approval over MCP follows the conditions in [API and MCP surface](api-surface.md), MCP. `retention_years` counts from the day a Case ends; none keeps everything until an administrator sets a period, and the product imposes no floor ([Security](security.md), Retention). No profile file carries `retention_years` yet: the field joins the file with the purge that reads it (roadmap Phase 3), and until then every deployment keeps everything, the dev default. A rate limit switch and a call-home switch join the defaults the same way, with what reads them.
 
 ### Environment
 
@@ -119,6 +110,8 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `OFRECORD_SECRET_JEV_KEY` (A) | unset | the `jev` adapter, as the secret `jev-key` |
 | `OFRECORD_SECRET_ANTHROPIC_KEY` (A) | unset | the `claude` adapter, as the secret `anthropic-key`, when its entry names `key` |
 | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_AUDIENCE` (A) | unset; required when the `claude` entry names `federation`; `ANTHROPIC_WORKSPACE_ID` alone is read with `key` too, for a key scoped to a person | the `claude` adapter's token exchange, and the workspace a key names |
+| `PORT` | `API_PORT`, the checkout's slot in `.env`, else 3001 | the HTTP listener, as a host or CI sets it |
+| `NODE_ENV` | unset; `production` serves the built web app from `apps/web/dist` in the same process | the server's start |
 | `CHROMIUM_PATH` | unset: the headless shell `playwright-core install` placed in its cache (playwright-core never downloads a browser itself) | the Chromium PDF renderer; points at the image's headless shell |
 
 ### Signed URLs in the local adapter

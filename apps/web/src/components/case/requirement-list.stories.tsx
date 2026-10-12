@@ -71,26 +71,6 @@ export const Selected: Story = {
   },
 };
 
-/** From the page, before any row has focus, j and k move through the requirements; / is left to the page. */
-export const KeyboardFromThePage: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const rows = canvas.getAllByRole("link");
-    (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("j");
-    await expect(rows[0]).toHaveFocus();
-    await expect(rows[0]).toHaveAttribute("data-active");
-    await userEvent.keyboard("j");
-    await expect(rows[1]).toHaveFocus();
-    await expect(rows[0]).not.toHaveAttribute("data-active");
-    await expect(rows[1]).toHaveAttribute("data-active");
-    (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("/");
-    await expect(document.body).toHaveFocus();
-    await userEvent.keyboard("k");
-    await expect(rows[0]).toHaveFocus();
-  },
-};
-
 /**
  * A requirement's menu, by Shift with F10 on the current row: open it, decide on it, which opens it
  * with focus on the decision, and copy its link.

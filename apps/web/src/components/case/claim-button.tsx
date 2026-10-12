@@ -55,7 +55,7 @@ export function claimAction(
 
 /**
  * Sends `claim-assignment` for one requirement: `take`, or `release` the reader's own claim. Once
- * applied, a toast says "Taken" or "Released" with Undo, which sends the other; an undo that fails
+ * applied, a toast names the case, "Took Case 12" or "Released Case 12", with Undo, which sends the other; an undo that fails
  * says why at the control, as any press of it does.
  */
 export function useClaim(
@@ -76,7 +76,9 @@ export function useClaim(
     });
     if (!result) return false;
     onDone(result);
-    if (undoable) say(release ? "Released" : "Taken", { undo: () => send(!release, false) });
+    const named = `Case ${result.case.number}`;
+    if (undoable)
+      say(release ? `Released ${named}` : `Took ${named}`, { undo: () => send(!release, false) });
     return true;
   };
   return {

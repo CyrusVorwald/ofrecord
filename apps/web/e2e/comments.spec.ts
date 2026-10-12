@@ -84,7 +84,7 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
     await posted.getByRole("button", { name: "Actions for the comment by Avery Admin" }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await expect(posted).toHaveText(/Deleted$/);
-    await dismiss(toast(page, "Comment deleted"));
+    await dismiss(toast(page, "Deleted your comment"));
     await expect(rowBy(theirs, "Avery Admin")).toContainText("Deleted");
     await expect(rowBy(theirs, "Riley Requester")).toContainText(`Attached now ${run}`);
     await expect(theirs.getByRole("tab", { name: "History 1" })).toBeVisible();
@@ -108,7 +108,7 @@ test("comments arrive, nest, and are deleted live, and a link opens one", async 
       .getByRole("button", { name: "Actions for the comment by Riley Requester" })
       .click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
-    await dismiss(toast(page, "Comment deleted"));
+    await dismiss(toast(page, "Deleted Riley Requester's comment"));
     await expect(rowBy(theirs, "Riley Requester")).toContainText("Deleted by Avery Admin");
   } finally {
     await other.close();
@@ -147,7 +147,7 @@ test("a deleted comment comes back with Undo, and is deleted once its toast has 
       if (r.url().endsWith("/delete")) sends.push(r.url());
     });
     await remove();
-    await toast(page, "Comment deleted").getByRole("button", { name: "Undo" }).click();
+    await toast(page, "Deleted your comment").getByRole("button", { name: "Undo" }).click();
     await expect(mine).toContainText(`Sentinel kept ${run}`);
     await page.reload();
     await expect(mine).toContainText(`Sentinel kept ${run}`);
@@ -156,7 +156,7 @@ test("a deleted comment comes back with Undo, and is deleted once its toast has 
     // Left alone, the toast closes after its eight seconds and the delete is sent.
     await remove();
     const sent = page.waitForResponse((r) => r.url().endsWith("/delete"), { timeout: 15_000 });
-    await expect(toast(page, "Comment deleted")).toHaveCount(0, { timeout: 15_000 });
+    await expect(toast(page, "Deleted your comment")).toHaveCount(0, { timeout: 15_000 });
     expect((await sent).status()).toBe(200);
     await page.reload();
     await expect(mine).toHaveText(/Deleted$/);

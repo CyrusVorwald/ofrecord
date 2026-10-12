@@ -51,6 +51,25 @@ describe("createStore", () => {
     expect(store.get("case", one.id)?.data?.version).toBe(4);
   });
 
+  it("counts a case's comments read once the reader marked it, until a newer row replaces it", () => {
+    const store = createStore();
+    store.put("list", "case", asRows({ ...one, unread_comments: 3 }), "10");
+    store.markRead(one.id);
+    expect(store.collections.case.get(one.id)?.data).toMatchObject({ unread_comments: 0 });
+    store.apply(
+      delta("12", { rows: [{ model: "case", id: one.id, data: { ...one, unread_comments: 1 } }] }),
+    );
+    expect(store.get("case", one.id)?.data?.unread_comments).toBe(1);
+  });
+
+  it("leaves a record's or a document's row out: no list reads them from the store", () => {
+    const store = createStore();
+    const { entrants } = store.apply(
+      delta("5", { rows: [{ model: "record", id: "r1", data: {} as never }] }),
+    );
+    expect(entrants).toEqual([]);
+  });
+
   it("answers a row no read holds as an entrant, which only the server can place", () => {
     const store = createStore();
     const { entrants, changes } = store.apply(

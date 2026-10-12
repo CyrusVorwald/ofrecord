@@ -233,7 +233,7 @@ test("a shared View appears for another member and they cannot change it", async
     const made = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.url().endsWith("/views"),
     );
-    await toast(page, "View deleted").getByRole("button", { name: "Undo" }).click();
+    await toast(page, `Deleted view Team ${run}`).getByRole("button", { name: "Undo" }).click();
     expect((await made).status()).toBe(201);
     await expect(page.getByRole("button", { name: `Actions for Team ${run}` })).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`view=${viewId}`));

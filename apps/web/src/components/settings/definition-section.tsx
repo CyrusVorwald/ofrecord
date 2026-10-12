@@ -1,12 +1,12 @@
 import { slugOf } from "@ofrecord/schemas/slug";
 import { Button } from "@ofrecord/ui/components/button";
-import { Item } from "@ofrecord/ui/components/item";
 import { Link, type LinkOptions, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextField, useProblems } from "@/components/fields";
+import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
@@ -70,18 +70,19 @@ export function DefinitionSection({
     >
       {create && creating && create.form(close, (key) => void open(key))}
       {!rows.length && <p className="text-muted-foreground">{empty}</p>}
-      <ul aria-label={title} className="-mx-3 flex flex-col">
+      <ListGroup name={title} layout="plain">
         {rows.map((r) => (
           <li key={r.key}>
-            <Item
+            <ListRow
+              layout="plain"
               {...(page ? { render: <Link {...page.link(r.key)} />, ...itemProps(r.key) } : {})}
               className="max-md:flex-col max-md:items-start max-md:gap-1"
             >
               {r.children}
-            </Item>
+            </ListRow>
           </li>
         ))}
-      </ul>
+      </ListGroup>
     </Section>
   );
 }

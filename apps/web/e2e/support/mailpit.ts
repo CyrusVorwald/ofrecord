@@ -1,3 +1,6 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+import { pollOptions } from "./poll.ts";
+
 /**
  * The read side of the Mailpit inbox over its HTTP API, as the local adapter reads it. The web app
  * may not import adapters, so the few calls the tests need are repeated here. Nothing here deletes
@@ -64,3 +67,33 @@ export function htmlCheck(url: string, id: string): Promise<{ Warnings: MailpitW
     `${trim(url)}/api/v1/message/${encodeURIComponent(id)}/html-check`,
   );
 }
+
+/**
+ * The one email to `address` for the run `marker`, polled for until Mailpit holds it: the link it
+ * carries to the emailed page, and that page's path.
+ */
+export async function emailedLink(inbox: string, address: string, marker: string, who: string) {
+  let hits: MailpitSummary[] = [];
+  await expect
+    .poll(
+      async () => {
+        hits = await search(inbox, `to:${address} ${marker}`);
+        return hits.length;
+      },
+      { message: `one email to the ${who} for this run`, ...pollOptions },
+    )
+    .toBe(1);
+  const link = magicLink((await message(inbox, (hits[0] as MailpitSummary).ID)).Text);
+  expect(link, "the email text carries the magic link").toBeTruthy();
+  return { link: link as string, secretPath: new URL(link as string).pathname };
+}
+
+/** Presses `button` on the emailed page at `secretPath` and expects its decision to answer `status`. */
+export const decidedBy = (page: Page, secretPath: string, button: Locator) => (status: number) =>
+  Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.request().method() === "POST" && new URL(r.url()).pathname === `${secretPath}/decide`,
+    ),
+    button.click(),
+  ]).then(([answer]) => expect(answer.status()).toBe(status));

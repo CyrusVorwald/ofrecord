@@ -16,7 +16,6 @@ import {
   TriangleAlertIcon,
   Undo2Icon,
 } from "lucide-react";
-import type { ReactNode } from "react";
 import { CaseNumber, caseLabel } from "@/components/case-number";
 import {
   ListGroup,
@@ -28,6 +27,7 @@ import {
   RowTitle,
   type SelectionRun,
   shiftExtends,
+  UnreadDot,
 } from "@/components/list-rows";
 import { RowMenu } from "@/components/row-menu";
 import { type Pages, ShowMore } from "@/components/show-more";
@@ -188,7 +188,7 @@ function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | 
     <>
       <RowContent>
         <RowTitle>
-          <UnreadDot unread={row.unread} />
+          <UnreadDot unread={row.unread} label="Unread" read="Read" />
           <span
             className={cn(
               "flex min-w-0 flex-1 items-baseline gap-1.5 font-medium transition-colors duration-150 motion-reduce:transition-none",
@@ -218,15 +218,6 @@ function InboxRowLines({ row, project }: { row: InboxRow; project: ProjectKey | 
         <RowAge at={row.moved_to_inbox_at} label="on" className="mt-auto" />
       </RowEnds>
     </>
-  );
-}
-
-/** The accent's dot before an unread row's title, named for a screen reader; a read row says so too. */
-function UnreadDot({ unread }: { unread: boolean }): ReactNode {
-  return unread ? (
-    <span role="img" aria-label="Unread" className="size-2 shrink-0 rounded-full bg-brand" />
-  ) : (
-    <span className="sr-only">Read</span>
   );
 }
 

@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createDb } from "@ofrecord/db";
-import type { Service } from "@ofrecord/service";
 import {
   activate,
   addVersion,
@@ -12,8 +11,9 @@ import {
   grantRoles,
   HOUR,
   type InProject,
-  type People,
+  items,
   type Person,
+  projectWith,
   run,
   uploadDocument,
 } from "./demo-common.ts";
@@ -43,7 +43,6 @@ type Path =
   | "attached"
   | "reviews"
   | "legal"
-  | "budget"
   | "approval"
   | "approved"
   | "rejected"
@@ -228,7 +227,7 @@ async function advance(
   caseId: string,
   justification: { documentId: string },
 ) {
-  if (c.path === "budget" || c.path === "reviews") return;
+  if (c.path === "reviews") return;
   if (c.path === "legal") return reviews(d, c, caseId, "budget");
   if (c.path === "cancelled") return close(d, caseId, "The annex lease was not renewed.");
   await reviews(d, c, caseId, "both");
@@ -354,30 +353,23 @@ async function demoCase(d: Purchases, c: DemoCase, n: number) {
   await answerDecision(d, c, caseId, n);
 }
 
-/** The purchase request Process on the Project `slug`, the seed's Purchasing unless named. */
-async function purchasing(service: Service, admin: People["admin"], slug = "purchasing") {
-  const projects = (await service.execute("list-projects", admin, { limit: 200 })).body as {
-    items: { id: string; slug: string }[];
-  };
-  const project = projects.items.find((p) => p.slug === slug);
-  if (!project) throw new Error(`The organization has no project ${slug}.`);
-  const processes = (await service.execute("list-processes", admin, { project_id: project.id }))
-    .body as { items: { id: string; name: string }[] };
-  const process = processes.items.find((p) => p.name === "Purchase request");
-  if (!process) throw new Error("The purchase request process is not installed.");
-  return { projectId: project.id, processId: process.id };
+/** The purchase request Process in the Project, found or made, the template enabled. */
+async function purchasing(demo: Demo, project: { name: string; slug: string }) {
+  const { projectId, processes } = await projectWith(demo, project, ["purchase-request"]);
+  return { projectId, processId: processes["purchase-request"] as string };
 }
 
-async function alreadyThere(service: Service, admin: People["admin"], projectId: string) {
-  const marker = demoCases[0]?.vendor ?? "";
-  const found = (await service.execute("list-cases", admin, { project_id: projectId, q: marker }))
-    .body as { items: unknown[] };
-  return found.items.length > 0;
-}
+/** Whether the first demo vendor's case is already in the Project. */
+const alreadyThere = async (demo: Demo, projectId: string) =>
+  (await items(demo, "list-cases", { project_id: projectId, q: demoCases[0]?.vendor ?? "" }))
+    .length > 0;
 
 async function seedPurchases(demo: Demo) {
-  const { projectId, processId } = await purchasing(demo.service, demo.people.admin);
-  if (await alreadyThere(demo.service, demo.people.admin, projectId)) return 0;
+  const { projectId, processId } = await purchasing(demo, {
+    name: "Purchasing",
+    slug: "purchasing",
+  });
+  if (await alreadyThere(demo, projectId)) return 0;
   const d: Purchases = { ...demo, projectId, processId };
   // The administrator approves as well, so not every decision and comment the approver hears of
   // is one person's.
@@ -414,24 +406,8 @@ const ownPurchases: DemoCase[] = [
 ];
 
 async function seedOwnPurchases(demo: Demo) {
-  const projects = (await run(demo, "admin", "list-projects", { limit: 200 })).items as {
-    slug: string;
-  }[];
-  if (!projects.some((p) => p.slug === "finance-office")) {
-    const made = await run(demo, "admin", "create-project", {
-      name: "Finance office",
-      slug: "finance-office",
-    });
-    await run(demo, "admin", "enable-template", {
-      project_id: made.id,
-      template: "purchase-request",
-    });
-  }
-  const { projectId, processId } = await purchasing(
-    demo.service,
-    demo.people.admin,
-    "finance-office",
-  );
+  const office = { name: "Finance office", slug: "finance-office" };
+  const { projectId, processId } = await purchasing(demo, office);
   await grantRoles(demo, projectId, [
     ["approver", "Requester"],
     ["reviewer", "Finance"],

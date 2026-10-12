@@ -1,4 +1,3 @@
-import type { CaseDetail } from "@ofrecord/schemas";
 import { Alert, AlertDescription, AlertTitle } from "@ofrecord/ui/components/alert";
 import { Button } from "@ofrecord/ui/components/button";
 import {
@@ -31,7 +30,6 @@ import {
 import { caseOptions, casePreviewOptions, type Preview } from "@/lib/case";
 import type { Body } from "@/lib/command";
 import { useOnline } from "@/lib/online";
-import { replicaOf } from "@/lib/replica";
 import { useActorNames } from "@/lib/tables";
 
 /** How long the reason rests before the confirmations are asked for again with it. */
@@ -170,17 +168,8 @@ function useSending() {
   const queryClient = useQueryClient();
   const [statuses, setStatuses] = useState<ReadonlyMap<string, DecideStatus>>(new Map());
   const [summary, setSummary] = useState<string | undefined>(undefined);
-  const send = async (
-    outcome: string,
-    items: (Omit<DecideItem, "expectedVersion"> & { version: number | undefined })[],
-  ) => {
-    const { store } = replicaOf(queryClient);
-    // The version the store holds now, the case as the reader last saw it.
-    const versioned = items.map(({ version, ...item }) => {
-      const held = store.get("case_detail", item.caseId)?.data as CaseDetail | null | undefined;
-      return { ...item, expectedVersion: held?.case.version ?? version };
-    });
-    const final = await sendDecisions(queryClient, versioned, (row, status) =>
+  const send = async (outcome: string, items: DecideItem[]) => {
+    const final = await sendDecisions(queryClient, items, (row, status) =>
       setStatuses((was) => new Map(was).set(row, status)),
     );
     setSummary(decidedSentence(outcome, [...final.values()]));
@@ -224,7 +213,8 @@ function Panel({ rows, onClose }: { rows: BulkRow[]; onClose: (left: string[]) =
         projectId: row.projectId,
         caseId: row.caseId,
         body: bodyOf(row, outcome, reason),
-        version: detailOf(row)?.case.version,
+        // The case as the reader last saw it, its read kept current by every command's answer.
+        expectedVersion: detailOf(row)?.case.version,
       })),
     );
   };
@@ -443,7 +433,9 @@ function whyWaiting(state: {
     return "These cases share no outcome to decide on together. Decide on them one at a time.";
   if (state.reasonNeeded && !state.reason.trim()) return `Enter a reason to ${state.outcome}.`;
   if (state.waiting.length > 0 || state.rested !== state.reason)
-    return `Waiting for ${state.waiting.length || "every"} ${state.waiting.length === 1 ? "confirmation" : "confirmations"}.`;
+    return state.waiting.length === 0
+      ? "Waiting for the confirmations."
+      : `Waiting for ${state.waiting.length} ${state.waiting.length === 1 ? "confirmation" : "confirmations"}.`;
   return "";
 }
 

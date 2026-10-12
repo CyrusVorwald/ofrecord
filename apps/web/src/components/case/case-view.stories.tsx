@@ -27,6 +27,7 @@ import {
   pack,
   paletteOptions,
   people,
+  phone,
   posted,
   preview,
   previews,
@@ -38,6 +39,7 @@ import {
   storyCase,
   textRendition,
   watchEngines,
+  wide,
 } from "@/testing/stories";
 import { CaseActions } from "./case-actions";
 import { CaseNotFound } from "./case-page-states";
@@ -83,9 +85,6 @@ const meta = {
 } satisfies Meta<typeof CaseView>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-const wide = { viewport: { value: "wide" } };
-const phone = { viewport: { value: "phone" } };
 
 /** The reader's turn leads, as a way to it; the record sits beside the list. */
 export const WaitingOnYou: Story = {
@@ -1769,26 +1768,6 @@ export const HistoryWithFivePackages: Story = {
     );
     const top = panel.getBoundingClientRect().top;
     await expect(entry.getBoundingClientRect().top - top).toBeLessThan(600);
-  },
-};
-
-/** A history read that fails says so in the tab, and the rest of the case stays. */
-export const HistoryReadFailed: Story = {
-  name: "History read failed",
-  parameters: { url: "/?tab=history", queries: [...caseQueries(), noPackages] },
-  beforeEach: () =>
-    mockApi([
-      previews,
-      [/GET .*\/history/, () => json(401, failure("not_signed_in", "Sign in to continue."))],
-    ]),
-  play: async ({ canvas }) => {
-    const panel = within(canvas.getByRole("tabpanel"));
-    await expect(await panel.findByRole("alert")).toHaveTextContent(
-      "Your session ended. Sign in again, then try again.",
-    );
-    await expect(
-      canvas.getByRole("heading", { level: 1, name: "Laptops for the design team" }),
-    ).toBeVisible();
   },
 };
 

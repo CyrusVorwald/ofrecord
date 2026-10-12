@@ -28,7 +28,7 @@ export type Result = Extract<Output<"decide">, { history_id: string | null }>;
 export const IN_FLIGHT_RETRY_MS = 1000;
 
 /** Sends once, and once more after `IN_FLIGHT_RETRY_MS` when the server still holds the first. */
-export async function retryInFlight<R>(send: () => Promise<R>): Promise<R> {
+async function retryInFlight<R>(send: () => Promise<R>): Promise<R> {
   try {
     return await send();
   } catch (error) {
@@ -38,20 +38,85 @@ export async function retryInFlight<R>(send: () => Promise<R>): Promise<R> {
   }
 }
 
-/** An applied command's answer, and the change-feed position its change took. */
-type Answered = { result: Result; syncId: string | undefined };
+/** Where a command goes and what it sends: its body, under the case, against the version shown. */
+export const commandInput = <N extends CommandName>(
+  body: Body<N>,
+  to: { projectId: string; caseId?: string | undefined; expectedVersion?: number | undefined },
+) =>
+  ({
+    ...body,
+    project_id: to.projectId,
+    ...(to.caseId === undefined ? {} : { case_id: to.caseId }),
+    ...(to.expectedVersion === undefined ? {} : { expected_version: to.expectedVersion }),
+  }) as Input<N>;
+
+/** An applied command's answer, and whether its own change reached the store in time. */
+export interface Answered {
+  result: Result;
+  echoed: Promise<boolean>;
+}
 
 /**
- * The lists whose membership only the server can judge, a Project's cases and every list of
- * assignments, move with the command's own change once the delta brings it, asked for at once;
- * when it does not arrive within ECHO_MS, or the store holds nothing, they are read again.
+ * Sends one command under `key`, the one path every command takes, a single one or a bulk action's
+ * (docs/client-architecture.md, Write paths). The answer is the server's, confirmed: the case's
+ * previews are dropped, the case goes into its cache entry, and each assignment it closed leaves the
+ * store at the answer's position; the wait for its own change is asked for first, which holding the
+ * answer would otherwise make look arrived. After any other answer but a network failure the case is
+ * read again, as it now stands where the refusal carries it, and a conflict drops its previews.
  */
-async function readUnjudged(queryClient: QueryClient, projectId: string, syncId?: string) {
-  const echoed =
-    syncId !== undefined && (await replicaOf(queryClient).sync.settle(syncId, ECHO_MS));
-  if (echoed) return;
-  void queryClient.invalidateQueries({ queryKey: keys.lists("cases", { project_id: projectId }) });
-  void queryClient.invalidateQueries({ queryKey: keys.lists("assignments") });
+export async function sendCommand<N extends CommandName>(
+  queryClient: QueryClient,
+  command: N,
+  input: Input<N>,
+  key: string,
+): Promise<Answered> {
+  let syncId: string | undefined;
+  try {
+    const result = (await retryInFlight(() =>
+      apiFetch(command, input, { idempotencyKey: key, onSyncId: (id) => (syncId = id) }),
+    )) as Result;
+    const { sync, store } = replicaOf(queryClient);
+    const echoed = syncId === undefined ? Promise.resolve(false) : sync.settle(syncId, ECHO_MS);
+    queryClient.removeQueries({ queryKey: keys.casePreviews(result.case.id) });
+    await writeCaseDetail(queryClient, result);
+    if (syncId !== undefined) store.confirm(result, syncId);
+    return { result, echoed };
+  } catch (error) {
+    if (error instanceof ApiError && error.code !== "network")
+      await readRefused(queryClient, error, (input as { case_id?: string }).case_id);
+    throw error;
+  }
+}
+
+/** A refused command's case, as the refusal carries it, read again, its previews gone on a conflict. */
+async function readRefused(queryClient: QueryClient, error: ApiError, caseId: string | undefined) {
+  if (error.current) await writeCaseDetail(queryClient, error.current);
+  if (!caseId) return;
+  if (error.code === "conflict") queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });
+  void queryClient.invalidateQueries({ queryKey: keys.caseDetail(caseId) });
+}
+
+/**
+ * What applied commands read again, once for the lot: each Project's processes and each case's own
+ * lists at once; then, when any change did not reach the store within ECHO_MS, the lists whose
+ * membership only the server can judge, a Project's cases and every list of assignments.
+ */
+export async function readAfter(queryClient: QueryClient, sent: readonly Answered[]) {
+  const invalidate = (filter: Parameters<QueryClient["invalidateQueries"]>[0]) =>
+    queryClient.invalidateQueries(filter);
+  const projects = [...new Set(sent.map((s) => s.result.case.project_id))];
+  const reads = [
+    ...projects.map((project_id) =>
+      invalidate({ queryKey: keys.lists("processes", { project_id }) }),
+    ),
+    ...sent.map((s) => invalidate(filters.caseLists(s.result.case.id))),
+  ];
+  if (!(await Promise.all(sent.map((s) => s.echoed))).every(Boolean)) {
+    reads.push(invalidate({ queryKey: keys.lists("assignments") }));
+    for (const project_id of projects)
+      reads.push(invalidate({ queryKey: keys.lists("cases", { project_id }) }));
+  }
+  await Promise.all(reads);
 }
 
 export function useCommand<N extends CommandName>(
@@ -66,53 +131,27 @@ export function useCommand<N extends CommandName>(
   const mutation = useMutation({
     // A command sent offline fails at once rather than waiting to replay (ADR 0003).
     networkMode: "always",
-    mutationFn: async (input: Input<N>): Promise<Answered> => {
+    mutationFn: (input: Input<N>) => {
       const { expected_version: _version, ...rest } = input as Record<string, unknown>;
       const body = JSON.stringify(rest);
       if (armed.current?.body !== body) armed.current = { key: uuidv7(), body };
-      const { key } = armed.current;
-      let syncId: string | undefined;
-      const send = async () => ({
-        result: (await apiFetch(command, input, {
-          idempotencyKey: key,
-          onSyncId: (id) => (syncId = id),
-        })) as Result,
-        syncId,
-      });
-      return retryInFlight(send);
+      return sendCommand(queryClient, command, input, armed.current.key);
     },
-    // The answer is the server's, confirmed: the case and the assignments it closed go into the
-    // store at its change-feed position, and "Sending" ends at once. What only the server can judge
-    // arrives with the delta, asked for now; past ECHO_MS without it, those lists are read again.
-    onSuccess: async ({ result, syncId }) => {
+    // "Sending" ends at once; what only the server can judge arrives with the delta, asked for now.
+    onSuccess: async (sent) => {
       armed.current = null;
-      const answered = result.case.id;
-      queryClient.removeQueries({ queryKey: keys.casePreviews(answered) });
-      // Asked before the answer is held, which would place an empty store's cursor at it.
-      void readUnjudged(queryClient, projectId, syncId);
-      await writeCaseDetail(queryClient, result, syncId);
-      if (syncId !== undefined) replicaOf(queryClient).store.confirm(result, syncId);
-      void queryClient.invalidateQueries({
-        queryKey: keys.lists("processes", { project_id: projectId }),
-      });
-      void queryClient.invalidateQueries(filters.caseLists(answered));
+      void readAfter(queryClient, [sent]);
       // Ends once the cache has told the screen of the answer, so what follows a send, such as
       // focus on what it changed, finds the answer drawn.
       await new Promise<void>((resolve) => notifyManager.schedule(resolve));
     },
-    onError: async (error) => {
-      if (!(error instanceof ApiError) || error.code === "network") return;
+    onError: (error) => {
       // Every answer the server stored ends the key, so the next press is judged afresh; it stores
-      // none for a server failure, a request still in flight, or an answer the app cannot read.
-      const stored =
-        error.status < 500 && error.code !== "in_flight" && error.code !== "unreadable";
-      if (stored) armed.current = null;
-      if (error.current) await writeCaseDetail(queryClient, error.current);
-      if (!caseId) return;
-      // A confirmation worked out for the case as it was is asked for again before the next press.
-      if (error.code === "conflict")
-        queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });
-      void queryClient.invalidateQueries({ queryKey: keys.caseDetail(caseId) });
+      // none for a network or server failure, a request still in flight, or an answer the app
+      // cannot read.
+      if (!(error instanceof ApiError) || error.code === "network") return;
+      if (error.status < 500 && error.code !== "in_flight" && error.code !== "unreadable")
+        armed.current = null;
     },
   });
 
@@ -120,14 +159,7 @@ export function useCommand<N extends CommandName>(
     /** Resolves to the answer, or to null when the command failed, whose reason is in `error`. */
     send: (body: Body<N>, options: { expectedVersion?: number } = {}): Promise<Result | null> =>
       mutation
-        .mutateAsync({
-          ...body,
-          project_id: projectId,
-          ...(caseId === undefined ? {} : { case_id: caseId }),
-          ...(options.expectedVersion === undefined
-            ? {}
-            : { expected_version: options.expectedVersion }),
-        } as Input<N>)
+        .mutateAsync(commandInput(body, { projectId, caseId, ...options }))
         .then(({ result }) => result)
         .catch(() => null),
     isPending: mutation.isPending,

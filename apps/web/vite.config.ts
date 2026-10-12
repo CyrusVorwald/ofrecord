@@ -22,6 +22,6 @@ export default defineConfig({
   server: {
     port: Number(process.env.WEB_PORT ?? 3000),
     strictPort: true,
-    proxy: { "/api": api, "/auth": api, "/email": api, "/storage": api },
+    proxy: { "/api": api, "/auth": api, "/email": api, "/storage": api, "/healthz": api },
   },
 });

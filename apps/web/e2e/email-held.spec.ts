@@ -3,9 +3,8 @@ import type { Page } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
-import { type MailpitSummary, magicLink, message, search } from "./support/mailpit.ts";
+import { decidedBy, emailedLink } from "./support/mailpit.ts";
 import { scanStatic } from "./support/page.ts";
-import { pollOptions } from "./support/poll.ts";
 import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -74,32 +73,11 @@ test("a requester submits past a held check from the emailed page with JavaScrip
         return driven;
       });
 
-    const link = await test.step("find the requester's email in Mailpit", async () => {
-      let hits: MailpitSummary[] = [];
-      await expect
-        .poll(
-          async () => {
-            hits = await search(inbox, `to:${requesterAddress} ${run}`);
-            return hits.length;
-          },
-          { message: "one email to the requester for this run", ...pollOptions },
-        )
-        .toBe(1);
-      const found = magicLink((await message(inbox, (hits[0] as MailpitSummary).ID)).Text);
-      expect(found, "the email text carries the magic link").toBeTruthy();
-      return found as string;
-    });
-    const secretPath = new URL(link).pathname;
+    const { link, secretPath } = await test.step("find the requester's email in Mailpit", () =>
+      emailedLink(inbox, requesterAddress, run, "requester"));
     const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
     const submit = page.getByRole("button", { name: "Submit", exact: true });
-    const decided = (status: number) =>
-      Promise.all([
-        page.waitForResponse(
-          (r) =>
-            r.request().method() === "POST" && new URL(r.url()).pathname === `${secretPath}/decide`,
-        ),
-        submit.click(),
-      ]).then(([answer]) => expect(answer.status()).toBe(status));
+    const decided = decidedBy(page, secretPath, submit);
 
     await test.step("add the quote and the justification on the page; the check lists its concern", async () => {
       expect(page.viewportSize()?.width).toBe(390);

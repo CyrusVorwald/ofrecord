@@ -2,21 +2,20 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Announcement } from "@/components/announcement";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { NotHere } from "@/components/empty-states";
 import { selectionRun } from "@/components/list-rows";
 import { copyLinkAction } from "@/components/row-menu";
 import { selectAction } from "@/components/selection/row-checkbox";
 import type { Pages } from "@/components/show-more";
+import { clearChoice, SplitView, useChoice, usePrefetch } from "@/components/split-view";
 import { useDwellRead } from "@/hooks/use-dwell-read";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useSteadyOrder } from "@/hooks/use-steady-order";
 import { useWide } from "@/hooks/use-wide";
-import { type Action, bind, ESCAPE_RANK, inGroup, useActions } from "@/lib/actions";
-import { type CaseSearch, caseOptions } from "@/lib/case";
-import { focusShown } from "@/lib/focus";
+import { type Action, bind, inGroup, useActions } from "@/lib/actions";
+import type { CaseSearch } from "@/lib/case";
 import {
   anchorOf,
   filtered,
@@ -35,7 +34,6 @@ import { projectKeys } from "@/lib/project-key";
 import { replicaOf } from "@/lib/replica";
 import { inboxCount, projectList } from "@/lib/tables";
 import { undoLatest, useMayUndo } from "@/lib/toasts";
-import { around } from "@/lib/work";
 import { InboxList, type InboxRowLink, inboxRowId } from "./inbox-list";
 import { InboxPane } from "./inbox-pane";
 import { InboxHeader } from "./inbox-tools";
@@ -127,7 +125,7 @@ export function InboxView({
       replace: true,
       resetScroll: false,
     });
-  const { selected, chosen } = useChoice(shown, search.group);
+  const { selected, chosen } = useChoice(shown, !!search.group, (row) => row.id === search.group);
   const [turn, setTurn] = useState<string | null>(null);
   const turned = useCallback(() => setTurn(null), []);
   const [announcement, setAnnouncement] = useState<string[]>([]);
@@ -162,7 +160,7 @@ export function InboxView({
     },
   );
   const picked = nav.selection;
-  usePrefetch(wide ? shown : [], selected);
+  usePrefetch(wide ? shown : [], selected, (row) => row.case);
   useDwellRead(wide ? selected : undefined, writes.read);
 
   /** What an action applies to: the rows selected, else the row chosen, else the cursor's. */
@@ -273,22 +271,7 @@ export function InboxView({
         element: () => document.getElementById(DECISION),
         run: focusDecision,
       },
-      ...(wide && search.group
-        ? [
-            {
-              id: "clear-choice",
-              label: "Let the row chosen go",
-              key: bind("Escape"),
-              rank: ESCAPE_RANK.chosen,
-              kind: "focus" as const,
-              run: async () => {
-                const row = selected;
-                await choose(undefined);
-                focusShown(row ? document.getElementById(inboxRowId(row.id)) : null);
-              },
-            },
-          ]
-        : []),
+      ...(wide && search.group ? [clearChoice(selected, choose, inboxRowId)] : []),
     ]),
   );
 
@@ -357,58 +340,59 @@ export function InboxView({
   };
 
   return (
-    <div className="flex flex-col md:min-h-0 md:flex-1 xl:flex-row xl:overflow-hidden">
-      <Announcement lines={announcement} />
-      <div className="flex flex-col md:min-h-0 md:flex-1 xl:w-list xl:flex-none xl:border-r">
-        <InboxHeader
-          rows={rows}
-          projects={projects}
-          search={search}
-          go={go}
-          onAllRead={() => writes.allRead(held())}
-          onReadDone={() => writes.readDone(held())}
-          menuKeys={{ allRead: INBOX_KEYS.allRead, readDone: INBOX_KEYS.readDone }}
-        />
-        <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
-          <EmptyList shown={shown.length} more={more.hasNextPage} search={search} go={go} />
-          <InboxList
-            rows={shown}
+    <>
+      <SplitView
+        lines={announcement}
+        paneKey={chosen?.id ?? "none"}
+        list={
+          <>
+            <InboxHeader
+              rows={rows}
+              projects={projects}
+              search={search}
+              go={go}
+              onAllRead={() => writes.allRead(held())}
+              onReadDone={() => writes.readDone(held())}
+              menuKeys={{ allRead: INBOX_KEYS.allRead, readDone: INBOX_KEYS.readDone }}
+            />
+            <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
+              <EmptyList shown={shown.length} more={more.hasNextPage} search={search} go={go} />
+              <InboxList
+                rows={shown}
+                projectKeyMap={projectKeyMap}
+                more={more}
+                chosen={wide ? selected?.id : undefined}
+                linkOf={linkOf}
+                itemProps={nav.itemProps}
+                runOf={(id) => selectionRun(picked.ids, order, id)}
+                onExtend={(id) => picked.toggle(id, true)}
+                actionsOf={actionsOf}
+                onMore={nav.focusFirstLoaded}
+              />
+            </div>
+          </>
+        }
+        pane={
+          <InboxPane
+            row={chosen}
+            projects={projects}
             projectKeyMap={projectKeyMap}
-            more={more}
-            chosen={wide ? selected?.id : undefined}
-            linkOf={linkOf}
-            itemProps={nav.itemProps}
-            runOf={(id) => selectionRun(picked.ids, order, id)}
-            onExtend={(id) => picked.toggle(id, true)}
-            actionsOf={actionsOf}
-            onMore={nav.focusFirstLoaded}
+            unread={unread}
+            controls={{
+              onDone: () => chosen && done([chosen]),
+              onSnooze: (until) => chosen && snooze(until, [chosen]),
+              onUnsnooze: () => chosen && writes.unsnooze([chosen]),
+              onCustomSnooze: () => chosen && setSnoozeDialog({ rows: [chosen], presets: false }),
+              snoozeOpen,
+              onSnoozeOpenChange: setSnoozeOpen,
+              keys: { done: INBOX_KEYS.done, snooze: INBOX_KEYS.snooze },
+            }}
+            focusTurn={turn !== null && turn === chosen?.id}
+            onFocused={turned}
+            onDecided={onDecided}
           />
-        </div>
-      </div>
-      {/* Keyed by the row, so a row newly chosen opens at its own top, not where the last was scrolled. */}
-      <div
-        key={chosen?.id ?? "none"}
-        className="max-xl:hidden xl:flex xl:min-w-0 xl:flex-1 xl:flex-col xl:overflow-y-auto"
-      >
-        <InboxPane
-          row={chosen}
-          projects={projects}
-          projectKeyMap={projectKeyMap}
-          unread={unread}
-          controls={{
-            onDone: () => chosen && done([chosen]),
-            onSnooze: (until) => chosen && snooze(until, [chosen]),
-            onUnsnooze: () => chosen && writes.unsnooze([chosen]),
-            onCustomSnooze: () => chosen && setSnoozeDialog({ rows: [chosen], presets: false }),
-            snoozeOpen,
-            onSnoozeOpenChange: setSnoozeOpen,
-            keys: { done: INBOX_KEYS.done, snooze: INBOX_KEYS.snooze },
-          }}
-          focusTurn={turn !== null && turn === chosen?.id}
-          onFocused={turned}
-          onDecided={onDecided}
-        />
-      </div>
+        }
+      />
       <SnoozeDialog
         open={snoozeDialog !== undefined}
         presets={snoozeDialog?.presets ?? false}
@@ -417,7 +401,7 @@ export function InboxView({
         }}
         onSnooze={(until) => snoozeDialog && snooze(until, snoozeDialog.rows)}
       />
-    </div>
+    </>
   );
 }
 
@@ -464,28 +448,4 @@ function EmptyList({
       />
     </div>
   );
-}
-
-/**
- * The row the address chooses: `selected` while the list shows it; `chosen`, what the pane shows,
- * is that row, else the one last shown under the same choice once it left the list (Done by
- * another tab), so the pane never empties under the reader.
- */
-function useChoice(shown: InboxRow[], group: string | undefined) {
-  const selected = group ? shown.find((row) => row.id === group) : undefined;
-  const last = useRef<InboxRow | undefined>(undefined);
-  useEffect(() => {
-    if (selected) last.current = selected;
-  });
-  const chosen = selected ?? (last.current?.id === group ? last.current : undefined);
-  return { selected, chosen };
-}
-
-/** Reads ahead the cases of the rows within two of the one chosen, else the first rows. */
-function usePrefetch(rows: InboxRow[], selected: InboxRow | undefined) {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    for (const row of around(rows, selected ? rows.indexOf(selected) : 0))
-      if (row.case) void queryClient.prefetchQuery(caseOptions(row.case.project_id, row.case.id));
-  });
 }

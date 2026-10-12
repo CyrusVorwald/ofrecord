@@ -1,4 +1,3 @@
-import type { SyncModel, SyncRow } from "@ofrecord/schemas";
 import { eq, inArray, or, useLiveQuery } from "@tanstack/react-db";
 import {
   hashKey,
@@ -11,7 +10,15 @@ import { useMemo } from "react";
 import { apiFetch } from "./api";
 import { type InboxRow, inboxKeeps } from "./inbox";
 import { keys } from "./keys";
-import { type Change, createStore, type DataOf, type Held, type Model, type Store } from "./store";
+import {
+  type Change,
+  createStore,
+  type DataOf,
+  type Held,
+  type Kept,
+  type Model,
+  type Store,
+} from "./store";
 import { createSync, type Sync } from "./sync";
 import { assignmentMeets, type WorkParams } from "./work";
 
@@ -32,6 +39,9 @@ interface Stored {
 
 const storedOf = (query: Pick<Query, "meta">): Stored | undefined =>
   (query.meta as { stored?: Stored } | undefined)?.stored;
+/** A read who may see what is judged again by: one the store mirrors, or the case page's. */
+const rechecked = (query: Pick<Query, "meta">) =>
+  storedOf(query) !== undefined || query.meta?.recheck === true;
 
 export interface Replica {
   store: Store;
@@ -61,7 +71,7 @@ function createReplica(queryClient: QueryClient): Replica {
     recheck: () => recheck(queryClient),
     reset: () => {
       store.clear();
-      void queryClient.invalidateQueries({ predicate: (q) => storedOf(q) !== undefined });
+      void queryClient.invalidateQueries({ predicate: rechecked });
     },
   });
   // A read that leaves the cache lets go of its rows.
@@ -224,7 +234,7 @@ function assignmentNeedsRead(
 const membershipModels = new Set<Model>(["case", "assignment", "inbox"]);
 
 /** Reads again each list a change may have joined or moved within, as the server orders it. */
-function readMembership(queryClient: QueryClient, changes: Change[], entrants: SyncRow[]) {
+function readMembership(queryClient: QueryClient, changes: Change[], entrants: Kept[]) {
   const me = queryClient.getQueryData<{ actor: { id: string } }>(keys.session())?.actor.id;
   const changed = [
     ...changes,
@@ -267,7 +277,7 @@ function readMembership(queryClient: QueryClient, changes: Change[], entrants: S
  */
 function recheck(queryClient: QueryClient) {
   for (const query of queryClient.getQueryCache().getAll()) {
-    if (!storedOf(query)) continue;
+    if (!rechecked(query)) continue;
     const exact = { queryKey: query.queryKey, exact: true };
     if (query.isActive()) void queryClient.invalidateQueries(exact, { cancelRefetch: false });
     else if (query.state.fetchStatus === "fetching")
@@ -341,7 +351,7 @@ function useHeld(model: Model, ids: string[], scope: string | null | undefined):
  * still say which rows the list holds and in what order.
  */
 export function useStoredRows<T extends { id: string }>(
-  model: SyncModel,
+  model: Model,
   rows: readonly T[],
   options: {
     params?: Params;
@@ -362,10 +372,4 @@ export function useStoredRows<T extends { id: string }>(
       }),
     [model, rows, held, params, scope, order, past],
   );
-}
-
-/** One row the store holds, kept current, or undefined while it holds none. */
-export function useStoredRow<M extends Model>(model: M, id: string): DataOf<M> | null | undefined {
-  const held = useHeld(model, [id], null);
-  return held[0]?.data as DataOf<M> | null | undefined;
 }

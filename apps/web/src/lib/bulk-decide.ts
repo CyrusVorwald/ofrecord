@@ -68,7 +68,7 @@ export function judge(
           ok: false,
           reason: `${name} is for ${nameOf(delegated) ?? "someone else"}. Decide for them one case at a time.`,
         }
-      : { ok: false, reason: `${name} no longer waits on you.` };
+      : { ok: false, reason: `${name} does not wait on you.` };
   }
   const allowed = requirement.outcomes.filter((o) => own.outcomes?.includes(o.name));
   if (requirement.vetoedBy || allowed.some((o) => o.effect === "vetoes"))
@@ -93,19 +93,15 @@ export function commonOutcomes(judged: readonly Judged[]): Outcome[] {
 export const needsReason = (judged: readonly Judged[], outcome: string) =>
   judged.some((j) => j.ok && j.outcomes.some((o) => o.name === outcome && o.rationaleRequired));
 
-/** An Outcome's name in the past, for the summary: Approve is Approved, Reject is Rejected. */
-const pastOf = (outcome: string) => (outcome.endsWith("e") ? `${outcome}d` : `${outcome}ed`);
-
 /**
- * What the panel says once every decision has answered: "Approved 6. 1 needs a look." Only the
- * single-word Outcomes are put in the past; another says "Chose Approve on 6".
+ * What the panel says once every decision has answered: "Chose Approve on 6. 1 needs a look.", the
+ * Outcome's name as its author gave it.
  */
 export function decidedSentence(outcome: string, statuses: readonly DecideStatus[]): string {
   const done = statuses.filter((s) => s.state === "done").length;
   const refused = statuses.filter((s) => s.state === "refused").length;
-  const verb = /^\p{L}+$/u.test(outcome) ? pastOf(outcome) : `Chose ${outcome} on`;
   const parts = [
-    done > 0 ? `${verb} ${done}.` : "",
+    done > 0 ? `Chose ${outcome} on ${done}.` : "",
     refused > 0 ? `${refused} ${refused === 1 ? "needs" : "need"} a look.` : "",
   ];
   return parts.filter(Boolean).join(" ");
