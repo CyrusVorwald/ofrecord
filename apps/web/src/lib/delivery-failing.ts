@@ -6,7 +6,8 @@ import { keys } from "./keys";
 /**
  * Whether a Project has an active case whose notice did not reach its person and no one has sorted
  * it out, so the built-in View "Delivery failed" shows only then, as Linear shows no control with
- * nothing behind it. One row read, the count its first page answers; a case's change reads it again.
+ * nothing behind it. One row read, the count its first page answers; read again when the list opens
+ * and when a notice fails (events.ts).
  */
 export const deliveryFailing = (projectId: string) => ({
   queryKey: keys.lists("delivery-failing", { project_id: projectId }),

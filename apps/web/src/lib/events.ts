@@ -43,10 +43,10 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "assignment.overdue": caseChanged,
   // A notice that did not reach its person: the case joins Delivery failed, and its acknowledgement
   // arrives as a command of its own.
-  "notice.bounced": caseChanged,
-  "notice.blocked": caseChanged,
-  "notice.complained": caseChanged,
-  "notice.unopened": caseChanged,
+  "notice.bounced": noticeFailed,
+  "notice.blocked": noticeFailed,
+  "notice.complained": noticeFailed,
+  "notice.unopened": noticeFailed,
   // A version is read fresh whenever it is used, so its own events make nothing stale.
   "document_version.ready": () => [],
   "document_version.failed": () => [],
@@ -111,13 +111,15 @@ function ofProject(event: Event): Record<string, string> {
 }
 /** A change to the case: its own reads, and the counts its process's and its record's lists show. */
 function caseChanged(event: Event): QueryKey[] {
-  return [
-    ...ofCase(event),
-    keys.lists("processes", ofProject(event)),
-    keys.lists("record-cases"),
-    // Whether the Project still has a delivery failure, which shows its View (delivery-failing.ts).
-    keys.lists("delivery-failing", ofProject(event)),
-  ];
+  return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.lists("record-cases")];
+}
+/**
+ * A notice that did not reach its person: the case, and whether its Project now shows Delivery
+ * failed (delivery-failing.ts). Its acknowledgement's end is not watched: the View's read is taken
+ * again whenever the list opens, so no case's change reads a case list again.
+ */
+function noticeFailed(event: Event): QueryKey[] {
+  return [...caseChanged(event), keys.lists("delivery-failing", ofProject(event))];
 }
 /**
  * A comment's row, and the unread counts of the case's row and My work's, reach the store; a

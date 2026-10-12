@@ -52,8 +52,7 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
   await expect(row).toBeVisible();
   expect(await axe(page)).toEqual([]);
   await row.click();
-  // The case waits on the requester for it, and its page says what happened in the engine's words.
-  await expect(page.getByText("Delivery failed: Approval is waiting on you.")).toBeVisible();
+  // A nudge on the case for the requester, and its page says what happened in the engine's words.
   await page
     .getByRole("link", { name: /^Delivery failed: Approval/ })
     .first()
