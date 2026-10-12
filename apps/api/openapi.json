@@ -2640,6 +2640,34 @@
         ],
         "type": "object"
       },
+      "ChecklistLine": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "dependencies",
+              "evidence",
+              "checks",
+              "separation",
+              "deadline",
+              "others",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "met": {
+            "type": "boolean"
+          },
+          "sentence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "met",
+          "sentence"
+        ],
+        "type": "object"
+      },
       "CitedPolicyVersion": {
         "properties": {
           "citation": {
@@ -8260,6 +8288,12 @@
             ],
             "type": "object"
           },
+          "checklist": {
+            "items": {
+              "$ref": "#/components/schemas/ChecklistLine"
+            },
+            "type": "array"
+          },
           "claimedBy": {
             "type": "string"
           },
@@ -8483,7 +8517,8 @@
           "evidence",
           "outcomes",
           "reasonHelp",
-          "explanation"
+          "explanation",
+          "checklist"
         ],
         "type": "object"
       },

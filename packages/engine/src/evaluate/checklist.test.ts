@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { withRequirement } from "../fixtures/purchase-request.ts";
+import { actors, at, caseWith, decision, document } from "../fixtures/state.ts";
+import { evaluate } from "./index.ts";
+
+// The conditions of a decision, as GitHub's merge box lists them above Merge (docs/case-model.md,
+// Evaluation): one line per condition the requirement has, each with the engine's sentence.
+
+const now = at(50);
+const reviewed = [
+  decision(2, "documents", "ana"),
+  decision(3, "budget", "sam"),
+  decision(4, "legal", "lee"),
+];
+const checklist = (state: ReturnType<typeof caseWith>, id: string, reader?: string) =>
+  evaluate(
+    state,
+    now,
+    reader ? actors[reader as keyof typeof actors] : undefined,
+    reader,
+  ).requirements.find((r) => r.id === id)?.checklist;
+
+describe("checklistOf", () => {
+  it("lists to the approver what it waited for, separation of duties, and the deadline, all met", () => {
+    expect(checklist(caseWith({ decisions: reviewed }), "approval", "kim")).toEqual([
+      { kind: "dependencies", met: true, sentence: "The Reviewed milestone is reached." },
+      {
+        kind: "separation",
+        met: true,
+        sentence: "You did not submit this case or decide Quote and justification.",
+      },
+      { kind: "deadline", met: true, sentence: "It is due on 11 May 2026." },
+    ]);
+  });
+
+  it("states the rule to someone who may not decide, and the refusal to someone it bars", () => {
+    const state = caseWith({ decisions: reviewed });
+    expect(checklist(state, "approval")?.find((l) => l.kind === "separation")).toEqual({
+      kind: "separation",
+      met: true,
+      sentence:
+        "Approval is decided by someone who did not submit this case or decide Quote and justification.",
+    });
+    expect(checklist(state, "approval", "ana")?.find((l) => l.kind === "separation")).toEqual({
+      kind: "separation",
+      met: false,
+      sentence: "You cannot decide Approval because you decided Quote and justification.",
+    });
+  });
+
+  it("names what a blocked requirement waits for, and what evidence is missing", () => {
+    const state = caseWith();
+    expect(checklist(state, "approval")?.[0]).toEqual({
+      kind: "dependencies",
+      met: false,
+      sentence: "Approval waits for the Reviewed milestone.",
+    });
+    expect(checklist(state, "documents")?.filter((l) => l.kind === "evidence")).toEqual([
+      { kind: "evidence", met: false, sentence: "The quote is missing." },
+      { kind: "evidence", met: false, sentence: "The justification is missing." },
+    ]);
+    const added = caseWith({
+      evidence: [
+        document(1, "documents", "doc-quote", "v1"),
+        document(1, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+      ],
+    });
+    expect(checklist(added, "documents")?.filter((l) => l.kind === "evidence")).toEqual([
+      {
+        kind: "evidence",
+        met: true,
+        sentence: "Everything it asks for is added: quote and justification.",
+      },
+    ]);
+  });
+
+  it("marks a deadline that passed as not met", () => {
+    const late = caseWith({ decisions: reviewed });
+    const lines = evaluate(late, at(5000), actors.kim, "kim").requirements.find(
+      (r) => r.id === "approval",
+    )?.checklist;
+    expect(lines?.find((l) => l.kind === "deadline")?.met).toBe(false);
+  });
+
+  it("says who else must decide when more than one decision is needed", () => {
+    const state = caseWith({
+      definition: withRequirement("approval", { satisfiedBy: { atLeast: 2 } }),
+      eligibility: { ...caseWith().eligibility, approval: ["kim", "sam"] },
+      decisions: reviewed,
+    });
+    expect(checklist(state, "approval", "kim")?.find((l) => l.kind === "others")).toEqual({
+      kind: "others",
+      met: false,
+      sentence: "After yours, 1 more approval is needed. Sam Lee is asked.",
+    });
+    expect(checklist(state, "approval")?.find((l) => l.kind === "others")).toEqual({
+      kind: "others",
+      met: false,
+      sentence: "2 more approvals are needed. Kim Chen and Sam Lee are asked.",
+    });
+    const one = { ...state, decisions: [...reviewed, decision(5, "approval", "sam")] };
+    expect(checklist(one, "approval", "kim")?.find((l) => l.kind === "others")).toEqual({
+      kind: "others",
+      met: true,
+      sentence: "Your decision completes Approval.",
+    });
+  });
+
+  it("is empty once the requirement is no longer to be worked", () => {
+    expect(checklist(caseWith({ decisions: reviewed }), "budget")).toEqual([]);
+  });
+});

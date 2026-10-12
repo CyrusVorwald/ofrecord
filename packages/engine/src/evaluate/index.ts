@@ -8,6 +8,7 @@ import { milestoneNode, needsRationale } from "../definition.ts";
 import type { Actor, CaseState, Decision } from "../state.ts";
 import { isActive, isPending, isWorkable } from "../status.ts";
 import { actionsFor } from "./actions.ts";
+import { checklistOf } from "./checklist.ts";
 import { satisfyingDecisions } from "./decisions.ts";
 import {
   askSentence,
@@ -189,6 +190,7 @@ export function render(
       outcomes,
       reasonHelp: reasonHelp(outcomes),
       explanation: statusExplanation(a, analysis, state, reader),
+      checklist: checklistOf(a, analysis, state, now, reader, mayAct),
     };
   });
 

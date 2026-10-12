@@ -1,5 +1,6 @@
 import type {
   AskStanding,
+  ChecklistLine,
   CheckOverrideReasonKind,
   CheckRunResult,
   CheckUnavailableReason,
@@ -253,3 +254,36 @@ export const checkDecideNote = ({ ran, sampled }: { ran: boolean; sampled: boole
     : sampled
       ? "You are asked because this item was picked for a spot check."
       : "A check looked at this and left it to a person.";
+
+/**
+ * The Checks' line among a decision's conditions (`checklist`), from the newest result of each
+ * Check that ran on the case's current evidence or on the requirement itself, a hidden one left out:
+ * "The checks found no concern."; else what stands in the way, "1 check found a concern. 1 check
+ * could not run."; null when none ran.
+ */
+function checksLine(results: readonly CheckRunResult[]): ChecklistLine | null {
+  if (results.length === 0) return null;
+  const n = (result: CheckRunResult) => results.filter((r) => r === result).length;
+  const parts = [
+    [n("concern"), "found a concern"],
+    [n("unsure"), "was not sure", "were not sure"],
+    [n("unavailable"), "could not run"],
+  ] as const;
+  const said = parts.flatMap(([k, one, many = one]) =>
+    k ? [`${count(k, "check")} ${k === 1 ? one : many}.`] : [],
+  );
+  return said.length
+    ? { kind: "checks", met: false, sentence: said.join(" ") }
+    : { kind: "checks", met: true, sentence: "The checks found no concern." };
+}
+
+/** A decision's conditions with the Checks' line after what it waits for and its evidence. */
+export function withChecksLine(
+  lines: readonly ChecklistLine[],
+  results: readonly CheckRunResult[],
+): ChecklistLine[] {
+  const line = checksLine(results);
+  if (!line) return [...lines];
+  const at = lines.findLastIndex((l) => l.kind === "dependencies" || l.kind === "evidence") + 1;
+  return [...lines.slice(0, at), line, ...lines.slice(at)];
+}
