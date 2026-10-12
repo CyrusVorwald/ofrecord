@@ -6,7 +6,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
-import { pagedRows } from "../pagination.ts";
+import { idPage } from "../pagination.ts";
 import { mayDefine } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -29,17 +29,14 @@ async function loadPolicy(tx: Tx, id: string) {
 
 const listPolicies = implement(contracts.listPolicies, {
   scope: "handler",
-  async handler(ctx, input) {
-    return pagedRows<z.input<typeof PolicyRow>>(
+  handler: (ctx, input) =>
+    idPage<z.input<typeof PolicyRow>>(
       ctx.tx,
       input,
       contracts.listPolicies.name,
-      sql`id`,
-      (p) => sql`SELECT ${policyColumns} FROM policies
-           WHERE ${orgOrProject(input.project_id, ctx)}
-             AND ${p.after} ${p.tail}`,
-    );
-  },
+      sql`${policyColumns} FROM policies`,
+      orgOrProject(input.project_id, ctx),
+    ),
 });
 
 const getPolicy = implement(contracts.getPolicy, {

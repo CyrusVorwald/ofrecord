@@ -2,15 +2,16 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/inbox";
 import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
-import { invalidFields, notFound } from "../errors.ts";
+import { caseIn } from "../cases/rows.ts";
+import { invalidFields } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { following } from "../notifications/follow.ts";
 import { instantKey, type KeysetSort, pagedRowsBy, textKey } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { exactlyOne, one, rows } from "../session/index.ts";
+import { exactlyOne, rows } from "../session/index.ts";
 import { textArray } from "../sql.ts";
-import { type GroupRow, inboxGroups } from "./groups.ts";
+import { type GroupRow, inboxGroups, mine } from "./groups.ts";
 import { inboxRows } from "./read.ts";
 import { type Group, inboxChanged, later, type Marks, writeStates } from "./state.ts";
 
@@ -103,6 +104,7 @@ const writing = (
 const read = (ctx: OperationContext, through: string | undefined) => (g: Group) => ({
   ...g.marks,
   read_through: later(g.marks.read_through, upTo(ctx, g, through)),
+  marked_unread_at: null,
 });
 
 const markInboxRead = implement(contracts.markInboxRead, {
@@ -164,7 +166,8 @@ const undoInboxDone = implement(contracts.undoInboxDone, {
 
 /**
  * When a snooze ends, the group comes back to the top: the job stamps `unsnoozed_at` and announces
- * it, so the Member's open inbox shows it; one snoozed again or unsnoozed since has nothing to do.
+ * it, so the Member's open inbox shows it; one snoozed again, unsnoozed, or woken by a newer notice
+ * since has nothing to do.
  * Run as the System Actor, which reads and stamps every Member's state.
  */
 export const resurfaceInbox = defineJobKind({
@@ -177,8 +180,9 @@ export const resurfaceInbox = defineJobKind({
     const { actor_id: me, group_key: key, until } = job.payload;
     const ended = await rows<{ group_key: string }>(
       ctx.tx,
-      sql`UPDATE inbox_states SET unsnoozed_at = snoozed_until, snoozed_until = NULL, snoozed_at = NULL
+      sql`UPDATE inbox_states s SET unsnoozed_at = snoozed_until, snoozed_until = NULL, snoozed_at = NULL
            WHERE actor_id = ${me} AND group_key = ${key} AND snoozed_until = ${until}::timestamptz
+             AND NOT EXISTS (SELECT 1 FROM ${mine(me)} m WHERE m.group_key = ${key} AND m.created_at > s.snoozed_at)
            RETURNING group_key`,
     );
     if (ended.length === 0) return;
@@ -225,11 +229,7 @@ const unsnoozeInbox = implement(contracts.unsnoozeInbox, {
 const choosing =
   (follow: boolean) =>
   async (ctx: OperationContext, input: { project_id: string; case_id: string }) => {
-    const found = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
-    );
-    if (!found) throw notFound("That case was not found.");
+    const found = await caseIn(ctx.tx, input);
     const me = ctx.actor.id;
     await ctx.tx.execute(
       sql`INSERT INTO case_follows (id, organization_id, project_id, case_id, actor_id, following, created_by_actor_id)

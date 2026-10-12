@@ -7,7 +7,7 @@ import type { z } from "zod";
 import { audit } from "./audit/log.ts";
 import { type OrganizationNames, organizationNames } from "./cases/load-state.ts";
 import { invalidFields, notFound, notPermitted, refused } from "./errors.ts";
-import { pagedRows } from "./pagination.ts";
+import { idPage } from "./pagination.ts";
 import { effectivePermissions, readAllCases } from "./permissions.ts";
 import { implement, type OperationContext } from "./registry/definition.ts";
 import { scopeOf } from "./scope.ts";
@@ -93,16 +93,14 @@ const listDelegations = implement(contracts.listDelegations, {
   scope: "handler",
   async handler(ctx, input) {
     const me = ctx.actor.id;
-    const found = await pagedRows<Stored>(
+    const found = await idPage<Stored>(
       ctx.tx,
       input,
       contracts.listDelegations.name,
-      sql`id`,
-      (p) => sql`SELECT ${columns} FROM delegations
-           WHERE ${ctx.permissions.projectFilter("project.read")}
-             AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-             AND (from_actor_id = ${me} OR to_actor_id = ${me} OR ${ctx.permissions.projectFilter(MANAGE)})
-             AND ${p.after} ${p.tail}`,
+      sql`${columns} FROM delegations`,
+      sql`${ctx.permissions.projectFilter("project.read")}
+        AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
+        AND (from_actor_id = ${me} OR to_actor_id = ${me} OR ${ctx.permissions.projectFilter(MANAGE)})`,
     );
     const { actors } = await organizationNames(ctx.tx);
     return { ...found, items: found.items.map((row) => shown(ctx, row, actors)) };

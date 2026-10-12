@@ -1,4 +1,4 @@
--- A currency field names its currency (packages/db, backfills.ts, formCurrencyBackfill).
+-- A currency field names its currency.
 ALTER TABLE "form_versions" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "forms" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 UPDATE "form_versions" v

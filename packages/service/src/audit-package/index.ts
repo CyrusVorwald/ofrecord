@@ -1,5 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
-import { formatInstant } from "@ofrecord/engine";
+import { asOfBeforeStart } from "@ofrecord/engine";
 import {
   type AuditFilterTerm,
   type AuditPackageFormat,
@@ -53,15 +53,8 @@ async function requestPackage(
   const at = input.as_of ?? ctx.now;
   if (at.getTime() > ctx.now.getTime()) throw invalid("Choose a time no later than now.");
   const several = cases.length > 1;
-  for (const c of cases) {
-    if (at.getTime() >= c.started_at.getTime()) continue;
-    const when = formatInstant(c.started_at);
-    throw invalid(
-      several
-        ? `Choose a time after Case ${c.number} started on ${when}.`
-        : `Choose a time after the case started on ${when}.`,
-    );
-  }
+  const early = cases.find((c) => at.getTime() < c.started_at.getTime());
+  if (early) throw invalid(asOfBeforeStart(early.started_at, several ? early.number : undefined));
   const id = uuidv7();
   await generateAuditPackage.enqueue(ctx.tx, scopeOf(ctx), { audit_package_id: id });
   const row = await exactlyOne<z.input<typeof AuditPackageRow>>(

@@ -197,6 +197,14 @@ const reviewedWidenings: Record<string, string> = {
     "The home class deletes nothing; an Organization deletes its in-flight and expired responses.",
   "project_audit_watches.delete":
     "The project class deletes nothing; turning a single audit watch off deletes its row, by whoever manages the Project.",
+  "actors.update":
+    "An External Participant's Actor is disabled and brought back in its home Organization; no other Actor changes (2).",
+  "pending_uploads.select":
+    "The System Actor reads back the upload it reserved for an External Participant (2).",
+  "pending_uploads.insert":
+    "The System Actor reserves an External Participant's upload under its own session (2).",
+  "pending_uploads.update":
+    "The System Actor confirms the upload it reserved for an External Participant (2).",
   "check_runs.insert":
     "The System Actor writes the Check runs of an External Participant's upload, recorded as theirs, under its own session (2).",
   "audit_packages.select":

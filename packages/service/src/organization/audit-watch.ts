@@ -44,7 +44,7 @@ async function refuseWatch(ctx: OperationContext, projectId: string, watch: Watc
     ctx.tx,
     sql`SELECT p.object_id, o.name, v.definition FROM processes p
           JOIN objects o ON o.id = p.object_id JOIN process_versions v ON v.id = p.current_version_id
-         WHERE p.id = ${watch.process_id} AND p.project_id = ${projectId} AND p.archived_at IS NULL`,
+         WHERE p.id = ${watch.process_id} AND p.project_id = ${projectId}`,
   );
   if (!process) throw notFound("That process was not found.");
   const lacked = await lackedSlug(ctx.tx, projectId, process, watch.starts_cases);

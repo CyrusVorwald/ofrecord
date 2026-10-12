@@ -9,6 +9,7 @@ import { rows } from "../session/index.ts";
 import { purchaseWithChecks, yesNoCheck } from "../testing/checks.ts";
 import {
   createHarness,
+  decideByLink,
   type Harness,
   hasDatabase,
   type Person,
@@ -232,21 +233,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       file: emailFile("Why we need them.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
-    const decided = await h.service.execute(
-      "decide",
-      {
-        session: link.session,
-        actor: link.actor,
-        channel: "email",
-        magicLink: { id: link.id },
-      },
-      {
-        project_id: link.projectId,
-        case_id: link.caseId,
-        requirement_id: link.requirementId,
-        outcome: "Submit",
-      },
-    );
+    const decided = await decideByLink(h, link, "Submit");
     expect(decided.status).toBe(200);
     expect(await linkUsed(link.id)).toBeTruthy();
   });
@@ -373,16 +360,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
         documentTypeSlug: "quote",
       });
       await extracting.promise;
-      await h.service.execute(
-        "decide",
-        { session: link.session, actor: link.actor, channel: "email", magicLink: { id: link.id } },
-        {
-          project_id: link.projectId,
-          case_id: link.caseId,
-          requirement_id: link.requirementId,
-          outcome: "Submit",
-        },
-      );
+      await decideByLink(h, link, "Submit");
     } finally {
       h.ports.documentProcessing.hold = null;
       latch.resolve();
@@ -408,21 +386,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       file: emailFile("Why we need desks.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
-    await h.service.execute(
-      "decide",
-      {
-        session: first.link.session,
-        actor: first.link.actor,
-        channel: "email",
-        magicLink: { id: first.link.id },
-      },
-      {
-        project_id: first.link.projectId,
-        case_id: caseId,
-        requirement_id: "documents",
-        outcome: "Submit",
-      },
-    );
+    await decideByLink(h, first.link, "Submit");
     await h.run("decide", "reviewer", {
       project_id: h.organization.projectId,
       case_id: caseId,
@@ -562,16 +526,7 @@ describe.skipIf(!hasDatabase())("adding a file through an emailed link", () => {
       file: emailFile("Justification.", "text/plain", "why.txt"),
       documentTypeSlug: "justification",
     });
-    await h.service.execute(
-      "decide",
-      { session: link.session, actor: link.actor, channel: "email", magicLink: { id: link.id } },
-      {
-        project_id: link.projectId,
-        case_id: link.caseId,
-        requirement_id: link.requirementId,
-        outcome: "Submit",
-      },
-    );
+    await decideByLink(h, link, "Submit");
     await expect(
       h.service.emailAddEvidence(link, { file: emailFile("Late."), documentTypeSlug: "quote" }),
     ).rejects.toSatisfy(
@@ -755,11 +710,7 @@ describe.skipIf(!hasDatabase())(
           channel: "email",
         }),
       ]);
-      await h.service.execute("decide", f.callerOf(link), {
-        project_id: f.projectId,
-        case_id: caseId,
-        requirement_id: REPORTS,
-        outcome: "Submit",
+      await decideByLink(h, link, "Submit", {
         evidence_ids: [member, financial.evidenceId, performance.evidenceId],
       });
       const decided = await h.sql("system", (tx) =>
@@ -816,13 +767,7 @@ describe.skipIf(!hasDatabase())(
       const shown = (await h.service.participantView(link)).evidence.map((e) => e.id);
       expect(shown).toContain(again.evidenceId);
       expect(shown).not.toContain(performance.evidenceId);
-      await h.service.execute("decide", f.callerOf(link), {
-        project_id: f.projectId,
-        case_id: caseId,
-        requirement_id: REPORTS,
-        outcome: "Submit",
-        evidence_ids: shown,
-      });
+      await decideByLink(h, link, "Submit", { evidence_ids: shown });
       const runs = await h.sql("system", (tx) =>
         rows<{ created_by_actor_id: string }>(
           tx,

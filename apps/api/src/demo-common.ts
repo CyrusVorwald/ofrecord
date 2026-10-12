@@ -202,13 +202,12 @@ export const items = async (d: Demo, operation: string, input: Record<string, un
 /** Grants each person the Role named in a Project (`grant-role`), which answers one in force as it is. */
 export async function grantRoles(d: Demo, projectId: string, grants: [Person, string][]) {
   const roles = await items(d, "list-roles", {});
+  const members = await items(d, "list-members", {});
   for (const [person, role] of grants) {
-    const member = await d.service.findMemberByEmail(
-      d.people.admin.session,
-      `${person}@example.com`,
-    );
+    const member = members.find((m) => m.email === `${person}@example.com`);
     const role_id = roles.find((r) => r.name === role)?.id;
-    await run(d, "admin", "grant-role", { member_id: member?.id, role_id, project_id: projectId });
+    if (!member || !role_id) throw new Error(`${person}@example.com cannot be granted ${role}.`);
+    await run(d, "admin", "grant-role", { member_id: member.id, role_id, project_id: projectId });
   }
 }
 

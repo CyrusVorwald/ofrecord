@@ -1,10 +1,24 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { CaseDetail } from "@ofrecord/schemas";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "./session/index.ts";
-import { asOwner, createHarness, fails, type Harness, hasDatabase } from "./testing/harness.ts";
-import { emailFile, type PartyFixture, partyFixture, REPORTS } from "./testing/participants.ts";
+import {
+  asOwner,
+  createHarness,
+  fails,
+  failure,
+  type Harness,
+  hasDatabase,
+} from "./testing/harness.ts";
+import {
+  emailFile,
+  type PartyFixture,
+  partyFixture,
+  REPORTS,
+  submitReports,
+} from "./testing/participants.ts";
 
 /**
  * Inviting and disabling External Participants (2; docs/tenancy-and-authorization.md,
@@ -193,6 +207,36 @@ describe.skipIf(!hasDatabase())("external participants", () => {
       }),
       "not_permitted",
     );
+  });
+  it("names a participant with their Party in the history, the inbox, a notice, and a mention", async () => {
+    await h.run("update-notification-preferences", "reviewer", { decided: "immediate" });
+    const nora = await f.invite(f.ferncliff, "nora@ferncliff.example", "Nora Vance");
+    const label = "Nora Vance of Ferncliff Housing Alliance";
+    await f.start(f.ferncliff);
+    const { link } = await f.linkTo("nora@ferncliff.example");
+    const c = { id: link.caseId };
+    await submitReports(h, link);
+    await h.drain();
+    const at = { project_id: f.projectId, case_id: c.id };
+    const history = await h.run<{ items: { actor_id: string; sentence: string }[] }>(
+      "get-case-history",
+      "reviewer",
+      at,
+    );
+    const hers = history.items.filter((e) => e.actor_id === nora.actor_id);
+    expect(hers.length).toBeGreaterThan(0);
+    for (const e of hers) expect(e.sentence).toContain(label);
+    const inbox = await h.run<{
+      items: { main: { actor: { id: string; name: string } | null } }[];
+    }>("list-inbox", "reviewer", { from_actor_id: nora.actor_id });
+    expect(inbox.items.map((g) => g.main.actor)).toEqual([
+      { id: nora.actor_id, name: label, kind: "external_participant" },
+    ]);
+    const told = (await h.mailTo("reviewer")).find((m) => m.text.includes("Nora Vance"));
+    expect(told?.text).toContain(label);
+    const body = mentionMarkdown("Nora", nora.actor_id);
+    const refused = await failure(h.run("create-comment", "reviewer", { case_id: c.id, body }));
+    expect(refused.message).toBe(`${label} cannot see this case.`);
   });
 });
 

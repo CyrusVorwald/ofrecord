@@ -188,10 +188,7 @@ describe.skipIf(!hasDatabase())("document operations", () => {
 
     const other = await createHarness();
     try {
-      await other.run("enable-template", "admin", {
-        project_id: other.organization.projectId,
-        template: "purchase-request",
-      });
+      await other.enable("purchase-request");
       const theirs = await other.run<{ id: string }>("create-document", "requester", {
         project_id: other.organization.projectId,
         document_type_slug: "quote",

@@ -3,6 +3,18 @@
  * (packages/schemas, contracts/cases.ts); every Case carries `version`.
  */
 import { type SQL, sql } from "drizzle-orm";
+import { notFound } from "../errors.ts";
+import { one, type Tx } from "../session/index.ts";
+
+/** The Case a write or read names in its Project, which the session sees, or not found. */
+export async function caseIn(tx: Tx, input: { project_id: string; case_id: string }) {
+  const c = await one<{ id: string }>(
+    tx,
+    sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
+  );
+  if (!c) throw notFound("That case was not found.");
+  return c;
+}
 
 /** The Case columns under a table alias; `version` is a bigint, cast so it arrives as a number. */
 export const caseColumnsOf = (t: SQL) =>

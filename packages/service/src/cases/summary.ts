@@ -1,4 +1,4 @@
-import { startSentence } from "@ofrecord/engine";
+import { caseStarted, startSentence } from "@ofrecord/engine";
 import type { FormSchema } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
@@ -31,7 +31,9 @@ export async function caseFacts(
     : undefined;
   const held = [
     ...loaded.attributes
-      .filter((a) => !a.archived_at && a.id !== titling)
+      .filter(
+        (a) => !(a.archived_at && a.archived_at <= (asOf ?? a.archived_at)) && a.id !== titling,
+      )
       .map((a) => ({ ...a, label: a.name, value: loaded.values[a.slug] })),
     ...(intake?.schema.fields ?? [])
       .filter((f) => !f.attribute)
@@ -104,6 +106,6 @@ export async function participantHeading(
   };
 }
 
-/** "Purchase request, Case 12. Started by Riley Requester on 1 October 2026." */
+/** "Purchase request, Case 12. Started by Riley Requester on 1 October 2026.", the engine's. */
 export const startedSentence = (c: CaseHeading): string =>
-  `${c.processName}, Case ${c.number}. ${c.started}`;
+  caseStarted(c.processName, c.number, c.started);

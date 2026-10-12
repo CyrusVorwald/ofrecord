@@ -18,17 +18,20 @@ export type PackageCase = { id: string; number: number; started_at: Date };
 
 /**
  * How the case list names a term's value, read under the requester's session: a Process, a
- * person, or a Record by name, a Party filter's Record after its Object ("Vendor: Vendor 12"), an
- * instant as the timeline prints one, anything else as it is.
+ * person, a Stage, Requirement, or Milestone, or a Record by name, a Party filter's Record after
+ * its Object ("Vendor: Vendor 12"), an instant as the timeline prints one, anything else as it is.
  */
 const termText: Partial<
-  Record<keyof Filter, (ctx: OperationContext, value: Value) => Promise<string>>
+  Record<keyof Filter, (ctx: OperationContext, value: Value, projectId: string) => Promise<string>>
 > = {
   process_id: async (ctx, id) =>
     (await one<{ name: string }>(ctx.tx, sql`SELECT name FROM processes WHERE id = ${id}`))?.name ??
     "A process",
   assignee_actor_id: async (ctx, id) =>
     (await actorNames(ctx.tx, [String(id)]))[String(id)] ?? "Someone",
+  stage_id: partName("stages"),
+  requirement_id: partName("requirements"),
+  milestone_id: partName("milestones"),
   record_id: (ctx, id) => recordName(ctx, String(id)),
   party_record_id: async (ctx, id) => {
     const object = await one<{ name: string }>(
@@ -43,19 +46,36 @@ const termText: Partial<
   started_until: async (_, at) => formatInstant(at as Date),
 };
 
+/** A part of a Process definition by id, named as the current version of a Project's Process names it. */
+function partName(part: "stages" | "requirements" | "milestones") {
+  return async (ctx: OperationContext, id: Value, projectId: string) =>
+    (
+      await one<{ name: string }>(
+        ctx.tx,
+        sql`SELECT x->>'name' AS name FROM processes p JOIN process_versions v ON v.id = p.current_version_id,
+                   jsonb_array_elements(v.definition->${part}) x
+             WHERE p.project_id = ${projectId} AND x->>'id' = ${String(id)} ORDER BY p.id LIMIT 1`,
+      )
+    )?.name ?? String(id);
+}
+
 async function recordName(ctx: OperationContext, recordId: string): Promise<string> {
   const names = await recordDisplayNames(ctx.tx, [{ record_id: recordId, number: 0 }], null);
   return names.text(recordId) ?? "A record";
 }
 
 /** Each term the filter gives, in the order `list-cases` names its fields, `me` as the requester. */
-async function filterTerms(ctx: OperationContext, filter: Filter): Promise<AuditFilterTerm[]> {
+async function filterTerms(
+  ctx: OperationContext,
+  filter: Filter,
+  projectId: string,
+): Promise<AuditFilterTerm[]> {
   const terms: AuditFilterTerm[] = [];
   for (const field of Object.keys(caseListFilter.shape) as (keyof Filter)[]) {
     const given = filter[field];
     if (given === undefined) continue;
     const value = field === "assignee_actor_id" && given === "me" ? ctx.actor.id : given;
-    const text = (await termText[field]?.(ctx, value)) ?? String(value);
+    const text = (await termText[field]?.(ctx, value, projectId)) ?? String(value);
     terms.push({ field, value: value instanceof Date ? value.toISOString() : value, text });
   }
   return terms;
@@ -93,5 +113,5 @@ export async function packageCases(
     throw invalid(
       `A package covers at most ${contracts.MAX_PACKAGE_CASES} cases. Narrow the filter.`,
     );
-  return { cases, terms: await filterTerms(ctx, input.filter) };
+  return { cases, terms: await filterTerms(ctx, input.filter, input.project_id) };
 }

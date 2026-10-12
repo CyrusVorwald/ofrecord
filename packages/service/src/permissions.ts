@@ -1,6 +1,6 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { settingNames } from "@ofrecord/db/session";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { notFound, notPermitted } from "./errors.ts";
 import type { Scope } from "./scope.ts";
 import { exactlyOne, one, rows, type Tx } from "./session/index.ts";
@@ -107,6 +107,20 @@ export const grantsInForce = (at?: Date) =>
 
 /** The unrevoked Role grants (see `grantsInForce`). */
 export const activeGrants = grantsInForce();
+
+/**
+ * The active Members holding `permission` across the Organization or, with `projects`, in the
+ * Projects it names (`= id`, `IN (...)`), by Actor id.
+ */
+export const holdersOf = async (tx: Tx, permission: string, projects?: SQL): Promise<string[]> =>
+  (
+    await rows<{ actor_id: string }>(
+      tx,
+      sql`SELECT DISTINCT g.actor_id FROM ${activeGrants} WHERE ${permission} = ANY(g.permissions)
+           AND g.member_status = 'active' AND (g.project_id IS NULL ${projects ? sql`OR g.project_id ${projects}` : sql``})
+           ORDER BY g.actor_id`,
+    )
+  ).map((r) => r.actor_id);
 
 type RowAccess = "read" | "write" | "definitions";
 

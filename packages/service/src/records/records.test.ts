@@ -899,10 +899,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
 
   it("answers an empty page for a filter naming an object the caller cannot see or that does not exist", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Hidden data" });
-    const enabled = await h.run<{ object_id: string }>("enable-template", "admin", {
-      project_id: project.id,
-      template: "purchase-request",
-    });
+    const enabled = await h.enable("purchase-request", project.id);
     const list = (person: "admin" | "requester", objectId: string) =>
       h.run<{ items: unknown[]; next_cursor: string | null }>(
         "list-attribute-definitions",
@@ -915,13 +912,8 @@ describe.skipIf(!hasDatabase())("data operations", () => {
   });
 
   it("changes no object, attribute, or record in an archived project", async () => {
-    const project = await h.run<{ id: string }>("create-project", "admin", {
-      name: "Shut data",
-    });
-    const enabled = await h.run<{ object_id: string }>("enable-template", "admin", {
-      project_id: project.id,
-      template: "purchase-request",
-    });
+    const project = await h.run<{ id: string }>("create-project", "admin", { name: "Shut data" });
+    const enabled = await h.enable("purchase-request", project.id);
     const attribute = (
       await h.run<{ items: { id: string; slug: string }[] }>(
         "list-attribute-definitions",
@@ -982,11 +974,7 @@ describe.skipIf(!hasDatabase())("data operations", () => {
 
   it("titles open cases again once the attribute that titled them is archived", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Retitled" });
-    const enabled = await h.run<{ object_id: string; form_id: string; process: { id: string } }>(
-      "enable-template",
-      "admin",
-      { project_id: project.id, template: "purchase-request" },
-    );
+    const enabled = await h.enable("purchase-request", project.id);
     const started = await h.run<{ case: { id: string; number: number } }>("start-case", "admin", {
       project_id: project.id,
       process_id: enabled.process.id,

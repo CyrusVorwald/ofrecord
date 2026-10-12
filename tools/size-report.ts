@@ -4,7 +4,9 @@
  * documentation is never charged. Tests, stories, test support, generated files, migrations,
  * snapshots, and test configuration are left out. A package fails when it grows past its baseline
  * by more than `growthPercent` or `growthFloor` lines, whichever is larger, and a package missing
- * from the baseline fails; growth within the allowance is printed, so none passes unseen.
+ * from the baseline fails; growth within the allowance is printed, so none passes unseen. The
+ * allowance is a build's own: growth a commit made after the baseline last changed, with nothing
+ * uncommitted in the package beside it, has landed with no reason and fails too.
  * `node tools/size-report.ts --update <package> "<reason>"` records that one package's count with
  * the reason and the date.
  */
@@ -86,6 +88,15 @@ for (const file of new Set(tracked.split("\n"))) {
 }
 
 const baseline = JSON.parse(readFileSync(BASELINE, "utf8")) as Baseline;
+const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const committedAt = (path: string) => Number(git("log", "-1", "--format=%ct", "--", path) || 0);
+// The selftest names the instant, since it cannot commit.
+const baselineAt = Number(process.env.SIZE_BASELINE_AT ?? committedAt(BASELINE));
+/** Whether the package's growth is all committed, after the baseline last changed. */
+const landed = (name: string) => {
+  const dir = owners.find(([, owner]) => owner === name)?.[0] ?? "";
+  return !git("status", "--porcelain", "--", dir) && committedAt(dir) > baselineAt;
+};
 const failures: string[] = [];
 const grown: string[] = [];
 for (const [name, lines] of Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))) {
@@ -105,6 +116,8 @@ for (const [name, lines] of Object.entries(counts).sort(([a], [b]) => a.localeCo
   );
   if (delta > allowance)
     failures.push(`${name} grew ${delta} lines, past its allowance of ${allowance}`);
+  else if (delta > 0 && landed(name))
+    failures.push(`${name} grew ${delta} lines in a commit after its baseline's reason`);
   else if (delta > 0) grown.push(`${name} +${delta}`);
 }
 if (grown.length)

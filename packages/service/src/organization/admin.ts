@@ -6,9 +6,9 @@ import type { z } from "zod";
 import { type AuditKind, audit } from "../audit/log.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
-import { pagedRows } from "../pagination.ts";
+import { idPage } from "../pagination.ts";
 import { refuseInvited } from "../participants.ts";
-import { activeGrants, asSystem } from "../permissions.ts";
+import { asSystem, holdersOf } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
@@ -120,13 +120,7 @@ const lockAdministrators = (ctx: OperationContext) =>
 
 /** Refuses unless an active Member still holds `org.members.manage` across the Organization. */
 async function requireAnAdministrator(tx: Tx): Promise<void> {
-  const left = await one(
-    tx,
-    sql`SELECT 1 FROM ${activeGrants}
-         WHERE g.project_id IS NULL AND g.member_status = 'active' AND ${MANAGE_MEMBERS} = ANY(g.permissions)
-         LIMIT 1`,
-  );
-  if (!left) {
+  if ((await holdersOf(tx, MANAGE_MEMBERS)).length === 0) {
     throw refused({
       code: "last-administrator",
       message: "This would leave no active member who can manage members.",
@@ -288,20 +282,16 @@ const removeMember = implement(contracts.removeMember, {
 
 const listRoleGrants = implement(contracts.listRoleGrants, {
   scope: "organization",
-  async handler(ctx, input) {
-    const { member_id, project_id } = input;
-    return pagedRows<z.input<typeof RoleGrantRow>>(
+  handler: (ctx, { member_id, project_id, ...input }) =>
+    idPage<z.input<typeof RoleGrantRow>>(
       ctx.tx,
       input,
       contracts.listRoleGrants.name,
-      sql`id`,
-      (p) => sql`SELECT ${grantColumns} FROM role_grants
-           WHERE organization_id = ${ctx.session.organizationId} AND revoked_at IS NULL
-             AND ${member_id ? sql`member_id = ${member_id}` : sql`true`}
-             AND ${project_id ? sql`(project_id = ${project_id} OR project_id IS NULL)` : sql`true`}
-             AND ${p.after} ${p.tail}`,
-    );
-  },
+      sql`${grantColumns} FROM role_grants`,
+      sql`organization_id = ${ctx.session.organizationId} AND revoked_at IS NULL
+        AND ${member_id ? sql`member_id = ${member_id}` : sql`true`}
+        AND ${project_id ? sql`(project_id = ${project_id} OR project_id IS NULL)` : sql`true`}`,
+    ),
 });
 
 const grantRole = implement(contracts.grantRole, {

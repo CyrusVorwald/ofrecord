@@ -1,6 +1,5 @@
 import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { checkActorBackfill } from "./backfills.ts";
 import { uuidv7 } from "./ids.ts";
 import { connectAndSeed, databaseUrl } from "./testing/connect.ts";
 import type { Fixture } from "./testing/fixture.ts";
@@ -367,60 +366,6 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
         });
       expect(await grant(fx.B.adminActorId)).not.toBeNull();
       expect(await grant(fx.B.checkActorId)).toBeNull();
-    });
-
-    it("backfills the Check Actor, its grant, and its participants once", async () => {
-      const decided = await startedByAdmin();
-      const runId = await runOn(decided.caseId, "decide");
-      const lifted = ["actors", "actor_grants", "case_participants"];
-      const state = async () => {
-        const actors = await client.query<{ id: string; display_name: string }>(
-          "SELECT id, display_name FROM actors WHERE organization_id = $1 AND kind = 'check'",
-          [fx.B.id],
-        );
-        const actorIds = actors.rows.map((r) => r.id);
-        const grants = await client.query<{ permission: string; project_id: string | null }>(
-          "SELECT permission, project_id FROM actor_grants WHERE actor_id = ANY($1::uuid[])",
-          [actorIds],
-        );
-        const participants = await client.query<{ id: string }>(
-          "SELECT id FROM case_participants WHERE actor_id = ANY($1::uuid[]) AND case_id = $2",
-          [actorIds, decided.caseId],
-        );
-        return {
-          names: actors.rows.map((r) => r.display_name),
-          grants: grants.rows,
-          participants: participants.rows.map((r) => r.id),
-        };
-      };
-      const backfill = async () => {
-        for (const statement of checkActorBackfill) await client.query(statement);
-        for (const t of lifted)
-          await client.query(`ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY`);
-      };
-      await client.query("BEGIN");
-      try {
-        for (const t of lifted)
-          await client.query(`ALTER TABLE "${t}" NO FORCE ROW LEVEL SECURITY`);
-        // As before migration 0035: B saved a decide Check and has no Check Actor.
-        for (const table of lifted.toReversed())
-          await client.query(
-            `DELETE FROM "${table}" WHERE ${table === "actors" ? "id" : "actor_id"} = $1`,
-            [fx.B.checkActorId],
-          );
-        await client.query("SET CONSTRAINTS ALL IMMEDIATE");
-        await backfill();
-        const after = {
-          names: ["Automated check"],
-          grants: [{ permission: "project.assignments.complete", project_id: fx.B.projects[0].id }],
-          participants: [runId],
-        };
-        expect(await state()).toEqual(after);
-        await backfill();
-        expect(await state()).toEqual(after);
-      } finally {
-        await client.query("ROLLBACK");
-      }
     });
 
     it("records no one for a pool Assignment", async () => {

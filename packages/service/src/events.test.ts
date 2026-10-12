@@ -5,12 +5,15 @@ import { eventTypes } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eventsAfter, newestEventQuery, newestEventSequence } from "./events.ts";
+import { writeEvents } from "./registry/context.ts";
 import { rows } from "./session/index.ts";
+import { lockTx } from "./sql.ts";
 import {
   createHarness,
   type Harness,
   hasDatabase,
   type PurchaseRequest,
+  untilWaiting,
 } from "./testing/harness.ts";
 
 describe("event types", () => {
@@ -349,5 +352,47 @@ describe.skipIf(!hasDatabase())("the order the stream reads", () => {
       ),
     );
     expect(plan).toContain("events_organization_id_sequence_idx");
+  });
+});
+
+/**
+ * A command holds its Case `FOR NO KEY UPDATE` and then asks for the events lock; an event insert
+ * under that lock needs `KEY SHARE` on the Case it names, which `NO KEY UPDATE` grants (DECISIONS,
+ * the lock order). `FOR UPDATE` would close a cycle Postgres breaks by aborting one of them.
+ */
+describe.skipIf(!hasDatabase())("the events lock", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("lets an event name a Case whose command waits for the lock, with no deadlock", async () => {
+    const started = await h.startPurchase({ amount: "900", vendor: "Lock order" });
+    const caseId = started.case.id;
+    const { organizationId } = h.organization;
+    const locked = Promise.withResolvers<void>();
+    const commandWaits = Promise.withResolvers<void>();
+    const holding = h.sql("admin", async (tx) => {
+      await lockTx(tx, "events", organizationId);
+      locked.resolve();
+      await commandWaits.promise;
+      const scope = { organizationId, actorId: h.people.admin.id, now: h.clock.now() };
+      const event = { type: "case.updated" as const, subjectId: caseId, caseId, payload: {} };
+      return writeEvents(tx, scope, [{ ...event, projectId: h.organization.projectId }]);
+    });
+    await locked.promise;
+    const command = h.run("close-case", "admin", {
+      project_id: h.organization.projectId,
+      case_id: caseId,
+      reason: "Paused.",
+    });
+    await untilWaiting(h, sql`wait_event_type = 'Lock' AND wait_event = 'advisory'`);
+    commandWaits.resolve();
+    const [written] = await Promise.all([holding, command]);
+    expect(written).toBeGreaterThan(0);
   });
 });

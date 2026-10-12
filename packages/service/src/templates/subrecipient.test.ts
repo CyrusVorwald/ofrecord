@@ -7,12 +7,13 @@ import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createHarness,
+  decideByLink,
   fails,
   type Harness,
   hasDatabase,
   refusedWith,
 } from "../testing/harness.ts";
-import { emailFile, subawardIntake } from "../testing/participants.ts";
+import { emailFile, subawardIntake, submitReports } from "../testing/participants.ts";
 import type { Template } from "./index.ts";
 import { auditYearSlugs, singleAuditFollowUpTemplate } from "./single-audit-follow-up.ts";
 import { subawardMonitoringTemplate } from "./subaward-monitoring.ts";
@@ -136,11 +137,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     h = await createHarness();
     projectId = h.organization.projectId;
     for (const template of ["subaward-monitoring", "single-audit-follow-up"]) {
-      const enabled = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-        project_id: projectId,
-        template,
-      });
-      process[template] = enabled.process.id;
+      process[template] = (await h.enable(template)).process.id;
     }
     await h.grantRole("reviewer", "Grants manager");
     await h.grantRole("approver", "Finance director");
@@ -191,10 +188,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       expect([template, report.findings.filter((f) => f.level !== "ok")]).toEqual([template, []]);
     }
     // A second enable of either changes nothing.
-    const again = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-      project_id: projectId,
-      template: "single-audit-follow-up",
-    });
+    const again = await h.enable("single-audit-follow-up");
     expect(again.process.id).toBe(process["single-audit-follow-up"]);
   });
 
@@ -343,17 +337,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     expect(asked).toHaveLength(1);
     const opened = await h.service.resolveMagicLink(h.linkIn(asked[0] as (typeof asked)[number]));
     if (!opened.ok) throw new Error(`The link did not open: ${opened.reason}`);
-    const { link } = opened;
-    for (const type of ["financial-report", "performance-report"])
-      await h.service.emailAddEvidence(link, {
-        file: emailFile(`Q1 ${type}.`),
-        documentTypeSlug: type,
-      });
-    await h.service.execute(
-      "decide",
-      { session: link.session, actor: link.actor, channel: "email", magicLink: { id: link.id } },
-      { project_id: projectId, case_id: c.id, requirement_id: "q1-reports", outcome: "Submit" },
-    );
+    await submitReports(h, opened.link);
     expect((await requirement(c.id, "q1-reports"))?.status).toBe("satisfied");
     expect((await requirement(c.id, "q1-review"))?.waitingOn).toEqual([h.people.reviewer.id]);
 
@@ -396,16 +380,7 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
       file: emailFile("The general ledger entries behind each drawdown."),
       documentTypeSlug: "financial-report",
     });
-    await h.service.execute(
-      "decide",
-      {
-        session: page.link.session,
-        actor: page.link.actor,
-        channel: "email",
-        magicLink: { id: page.link.id },
-      },
-      { project_id: projectId, case_id: c.id, requirement_id: provide, outcome: "Submit" },
-    );
+    await decideByLink(h, page.link, "Submit");
     expect((await requirement(c.id, "enforcement-condition-1-verify"))?.waitingOn).toEqual([
       h.people.approver.id,
     ]);

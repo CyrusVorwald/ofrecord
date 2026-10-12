@@ -1,4 +1,53 @@
-import { formatDate, stop } from "./text.ts";
+import { formatDate, formatInstant, stop } from "./text.ts";
+
+/** A Case by its number, "Case 12": how one whose Record has no title is named. */
+export const caseLabel = (n: number): string => `Case ${n}`;
+
+/** A Case by its Process and number: "Purchase request, Case 12". */
+export const caseLine = (processName: string, n: number): string =>
+  `${processName}, ${caseLabel(n)}`;
+
+/** The one subject of every notice about a Case, so a mail client threads them: "Purchase request (Case 12)". */
+export const caseSubject = (processName: string, n: number): string =>
+  `${processName} (${caseLabel(n)})`;
+
+/** A Case as a notice heads it: "Purchase request, Case 12. Started by Riley Requester on 1 June 2026." */
+export const caseStarted = (processName: string, n: number, started: string): string =>
+  `${caseLine(processName, n)}. ${started}`;
+
+const commentActs = {
+  mentioned: "mentioned you",
+  replied: "replied to your comment",
+  commented: "commented",
+} as const;
+
+/**
+ * What a notice about a comment says first, "Rowan Reviewer mentioned you on Case 12.", and its
+ * line in the daily summary, "Rowan Reviewer mentioned you: can you check the quote?"
+ */
+export const commentNotice = {
+  lead: (kind: keyof typeof commentActs, by: string, n: number): string =>
+    `${by} ${commentActs[kind]} on ${caseLabel(n)}.`,
+  summaryLine: (kind: keyof typeof commentActs, by: string, words: string): string =>
+    `${by} ${commentActs[kind]}: ${words}`,
+};
+
+/**
+ * What a job that failed for good says, never its error: what OfRecord could not do, "OfRecord
+ * could not track the deadline for Approval", with how often it tried; and the name of what it
+ * raises, "Deadline tracking failed: Approval", or "Source watch failed".
+ */
+export const jobFailure = {
+  couldNot: (what: string): string => `OfRecord could not ${what}`,
+  sentence: (what: string, attempts: number): string =>
+    `${jobFailure.couldNot(what)} after ${attempts === 1 ? "1 try" : `${attempts} tries`}.`,
+  name: (work: string, subject?: string): string =>
+    subject ? `${work} failed: ${subject}` : `${work} failed`,
+};
+
+/** A package asked for as of before a Case it covers started: "Choose a time after Case 4 started on ...". */
+export const asOfBeforeStart = (startedAt: Date, caseNumber?: number): string =>
+  `Choose a time after ${caseNumber === undefined ? "the case" : caseLabel(caseNumber)} started on ${formatInstant(startedAt)}.`;
 
 /** The kinds of notice that ask the reader to work an open Assignment. */
 export type AssignmentNoticeKind = "assigned" | "reassigned" | "returned" | "overdue" | "resent";
@@ -14,7 +63,8 @@ export function noticeLead(
   input: {
     requirement: string;
     caseNumber: number;
-    returned?: { byName: string; fromName: string; rationale?: string } | undefined;
+    /** Who returned it, and from where: a Requirement the Case no longer has has no name. */
+    returned?: { byName: string; fromName?: string | undefined; rationale?: string } | undefined;
     escalated?: boolean | undefined;
   },
 ): string[] {
@@ -30,7 +80,7 @@ export function noticeLead(
     returned: [
       ...(r
         ? [
-            `${r.byName} returned Case ${input.caseNumber} to you from ${r.fromName}${r.rationale ? `: ${stop(r.rationale)}` : "."}`,
+            `${r.byName} returned ${caseLabel(input.caseNumber)} to you from ${r.fromName ?? "a requirement no longer on the case"}${r.rationale ? `: ${stop(r.rationale)}` : "."}`,
           ]
         : []),
       `${name} is open again.`,
@@ -170,7 +220,7 @@ export function inboxReason(
     commented: () => quoting(`${by} commented`),
     decided: () =>
       `${by} chose ${input.outcome ?? "an outcome"} on ${input.requirement ?? "a requirement"}`,
-    job_failed: () => `OfRecord could not ${input.what ?? "finish a job"}`,
+    job_failed: () => jobFailure.couldNot(input.what ?? "finish a job"),
     checks_ceiling_raised: () =>
       `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
   };

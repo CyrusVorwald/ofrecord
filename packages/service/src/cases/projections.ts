@@ -100,7 +100,6 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
  * person keeps their way in, else the first by id. A kept row takes the desired barred Actors; every
  * other open row closes; a desired Assignment without a row opens one.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promise<Reconciled> {
   const open = await rows<{
     id: string;
@@ -132,40 +131,27 @@ async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promis
   for (const row of byLinkThenId) {
     const key = assigneeKey(row.requirement_id, row.assignee_actor_id, row.assignee_role);
     const want = wanted.get(key);
-    const close = (reason: ClosedReason) =>
-      plan.closed.push({
-        id: row.id,
-        requirementId: row.requirement_id,
-        assigneeActorId: row.assignee_actor_id,
-        reason,
-      });
-    if (!want) {
-      close(
-        moved.has(row.requirement_id)
-          ? "cancelled"
-          : closedReason(input.evaluation, {
-              requirementId: row.requirement_id,
-              assigneeActorId: row.assignee_actor_id,
-            }),
-      );
+    if (want && !kept.has(key)) {
+      kept.add(key);
+      const barred = want.barredActorIds ?? [];
+      if (!sameIds(row.barred_actor_ids, barred)) plan.updated.push({ id: row.id, barred });
       continue;
     }
-    if (kept.has(key)) {
-      close("cancelled");
-      continue;
-    }
-    kept.add(key);
-    const barred = want.barredActorIds ?? [];
-    if (!sameIds(row.barred_actor_ids, barred)) plan.updated.push({ id: row.id, barred });
+    const { requirement_id: requirementId, assignee_actor_id: assigneeActorId } = row;
+    // A duplicate of a kept row, or a reassignment's, is cancelled; else the evaluation says why.
+    const reason: ClosedReason =
+      want || moved.has(requirementId)
+        ? "cancelled"
+        : closedReason(input.evaluation, { requirementId, assigneeActorId });
+    plan.closed.push({ id: row.id, requirementId, assigneeActorId, reason });
   }
-  for (const [key, { via, ...a }] of wanted) {
-    if (kept.has(key)) continue;
-    plan.opened.push({
+  plan.opened = [...wanted]
+    .filter(([key]) => !kept.has(key))
+    .map(([, { via, ...a }]) => ({
       ...a,
       id: uuidv7(),
       via: moved.has(a.requirementId) ? "reassigned" : (via ?? "created"),
-    });
-  }
+    }));
   return plan;
 }
 
@@ -373,7 +359,7 @@ async function reportFor(
  * transaction writes them last.
  */
 export async function repairProjections(
-  ctx: Pick<OperationContext, "tx" | "emit" | "defaults">,
+  ctx: Pick<OperationContext, "tx" | "emit" | "defaults" | "clock">,
   scope: Scope,
   caseId: string,
   options: { skipActorId?: string } = {},
@@ -382,7 +368,7 @@ export async function repairProjections(
   const loaded = await loadCase({ ...ctx, now: scope.now }, { caseId, forUpdate: true });
   // The stored title is a projection too: an Attribute archived since no longer titles the case.
   const retitled = await retitleCases(tx, loaded.row.record_id, sql`id = ${caseId}`);
-  const rowsAt = { ...scope, now: await repairInstant(tx, caseId, scope.now) };
+  const rowsAt = { ...scope, now: await repairInstant(tx, caseId, ctx.clock.now()) };
   const { report, reconcile, evaluation } = await reportFor(tx, loaded, rowsAt.now);
   const statuses = report.requirement_statuses.filter((r) => r.row_id);
   if (statuses.length) {

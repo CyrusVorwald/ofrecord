@@ -52,7 +52,9 @@ export const CommentVersionRow = z
   })
   .meta({ id: "CommentVersionRow" });
 
-const commentBody = written(COMMENT_MAX, "comment").min(1, "Write a comment first.");
+/** What a comment with no text is told, by its schema and by the service once its markdown renders none. */
+export const EMPTY_COMMENT = "Write a comment first.";
+const commentBody = written(COMMENT_MAX, "comment").min(1, EMPTY_COMMENT);
 /** A comment is on a case or on a record, never both. */
 const oneSubject = [
   (v: { case_id?: string | undefined; record_id?: string | undefined }) =>

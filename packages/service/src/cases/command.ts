@@ -6,6 +6,7 @@ import {
   type CommandInput,
   canonical,
   caseChanged,
+  caseLabel,
   commandAuthority,
   conditionRequirementsOf,
   consequence,
@@ -32,6 +33,7 @@ import {
   type MigrateCase,
   ProcessDefinition,
   type Refusal,
+  type Requirement,
   type SetFact,
   type StoredReturnAsk,
 } from "@ofrecord/schemas";
@@ -68,7 +70,7 @@ import {
   ServiceError,
 } from "../errors.ts";
 import { resolveReferences } from "../processes/references.ts";
-import { refuseArchived } from "../projects.ts";
+import { readProject, refuseIfArchived } from "../projects.ts";
 import {
   checkNamed,
   effectiveValues,
@@ -122,7 +124,6 @@ interface Mapped {
   held?: Held;
   /** The asks a Return carries, numbered and worded under the lock (A). */
   asks?: StoredReturnAsk[];
-  confirmationVars: ConfirmationVars;
 }
 
 type Mapper<B> = (
@@ -147,7 +148,6 @@ const requirementWithReason =
     vars.reason = b.reason;
     return {
       input: { command, requirementId: b.requirement_id, reason: b.reason },
-      confirmationVars: vars,
     };
   };
 
@@ -208,7 +208,6 @@ async function mapDocumentEvidence(
       ...(v.source_changed_at ? { sourceChanged: true as const } : {}),
     },
     state: withDocumentName(loaded.state, d.id, d.name),
-    confirmationVars: vars,
     // A Version from a source restarts the polling chain when it had stopped; the slot key keeps
     // it to one check per slot (docs/documents.md, Sources).
     ...(v.source !== "upload"
@@ -241,7 +240,7 @@ async function readUpload(
   if (!fileId) return undefined;
   if (caller.dryRun) throw invalid("A file cannot be previewed. Send it without dry_run.");
   const pending = await runAs(deps, caller, "add-evidence", async (ctx) => {
-    await refuseArchived(ctx.tx, input.project_id);
+    refuseIfArchived(await readProject(ctx.tx, input.project_id, { lock: true, visible: true }));
     const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
     ctx.require("project.write", input.project_id);
     const actor = actorFor(ctx, input.project_id);
@@ -320,22 +319,17 @@ async function mapFormEvidence(
   vars: ConfirmationVars,
 ): Promise<Mapped> {
   if (!b.form_response_id) throw invalid("Name the form response to add.");
-  const fr = await one<{
-    id: string;
-    project_id: string;
-    form_id: string;
-    form_slug: string;
-    form_name: string;
-  }>(
+  type Form = { formResponseId: string; formId: string; formSlug: string };
+  const found = await one<Form & { project_id: string; form_name: string }>(
     ctx.tx,
-    sql`SELECT fr.id, fr.project_id, fv.form_id, fm.slug AS form_slug, fm.name AS form_name FROM form_responses fr
-          JOIN form_versions fv ON fv.id = fr.form_version_id JOIN forms fm ON fm.id = fv.form_id
+    sql`SELECT fr.id AS "formResponseId", fr.project_id, fv.form_id AS "formId", fm.slug AS "formSlug", fm.name AS form_name
+          FROM form_responses fr JOIN form_versions fv ON fv.id = fr.form_version_id JOIN forms fm ON fm.id = fv.form_id
          WHERE fr.id = ${b.form_response_id}`,
   );
-  if (!fr || fr.project_id !== loaded.projectId) {
+  if (!found || found.project_id !== loaded.projectId)
     throw notFound("That form response was not found.");
-  }
-  vars.document = historyLabels.theResponse(fr.form_name);
+  const { project_id: _, form_name, ...form } = found;
+  vars.document = historyLabels.theResponse(form_name);
   return {
     input: {
       command: "add-evidence",
@@ -343,11 +337,8 @@ async function mapFormEvidence(
       kind: "form_response",
       ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
       ...(b.role ? { role: b.role } : {}),
-      formId: fr.form_id,
-      formSlug: fr.form_slug,
-      formResponseId: fr.id,
+      ...form,
     },
-    confirmationVars: vars,
   };
 }
 
@@ -359,12 +350,7 @@ async function mapSetFact(
 ): Promise<Mapped> {
   const attribute = loaded.attributes.find((a) => a.slug === b.attribute);
   // An Attribute the Case does not have is the engine's to refuse.
-  if (!attribute) {
-    return {
-      input: { command: "set-fact", attribute: b.attribute, value: null },
-      confirmationVars: vars,
-    };
-  }
+  if (!attribute) return { input: { command: "set-fact", attribute: b.attribute, value: null } };
   if (attribute.process_id === null) throw refused(refusals.recordAttribute(attribute.name));
   // A required or archived Attribute refuses no value before it is compared with the stored one.
   const [, elements] = checkNamed(new Map([[attribute.slug, attribute]]), attribute.slug, b.value);
@@ -393,7 +379,6 @@ async function mapSetFact(
         { historyId, ...(attributeValueId ? { firstValueId: attributeValueId } : {}) },
       );
     },
-    confirmationVars: vars,
   };
 }
 
@@ -415,17 +400,9 @@ async function mapAddRequirement(
         ...(b.requirement_id ? { requirementId: b.requirement_id } : {}),
         reason: b.reason,
       },
-      confirmationVars: vars,
     };
   }
   const requirement = b.requirement;
-  const resolved = await resolveEligibility(
-    ctx.tx,
-    loaded.projectId,
-    [requirement],
-    loaded.row.created_by_actor_id,
-    { facts: loaded.state.facts, links: ctx.defaults.external_participant_links },
-  );
   return {
     input: {
       command: "add-requirement",
@@ -437,8 +414,7 @@ async function mapAddRequirement(
         processId: loaded.row.process_id,
       }),
     },
-    state: withEligibility(loaded.state, resolved, false),
-    confirmationVars: vars,
+    state: await withEligibilityFor(ctx, loaded, [requirement]),
   };
 }
 
@@ -481,7 +457,6 @@ async function mapReopenCase(
   return {
     input: { command: "reopen-case", reason: b.reason, changedAttributes },
     state: { ...loaded.state, facts },
-    confirmationVars: vars,
   };
 }
 
@@ -508,31 +483,33 @@ async function mapMigrateCase(
   }
   const definition = ProcessDefinition.parse(version.definition);
   vars.version = version.version_number;
-  // Who may work toward each Requirement of the new version; one a command added keeps the loader's.
-  const resolved = await resolveEligibility(
-    ctx.tx,
-    loaded.projectId,
-    definition.requirements,
-    loaded.row.created_by_actor_id,
-    { facts: loaded.state.facts, links: ctx.defaults.external_participant_links },
-  );
   return {
     input: { command: "migrate-case", definition },
-    state: withEligibility(loaded.state, resolved, true),
+    // Who may work toward each Requirement of the new version; one a command added keeps the loader's.
+    state: await withEligibilityFor(ctx, loaded, definition.requirements, true),
     migration: { versionId: version.id },
-    confirmationVars: vars,
   };
 }
 
 /**
- * The state with what a command resolved besides the loader: the loader's wins for a Requirement
- * the Case already knows, unless `resolvedWins`, as a migration's newer version does.
+ * The state with who may work toward `requirements`, resolved as the loader resolves: the loader's
+ * wins for a Requirement the Case already knows, unless `resolvedWins`, as a migration's newer
+ * version does.
  */
-function withEligibility(
-  state: CaseState,
-  resolved: Awaited<ReturnType<typeof resolveEligibility>>,
-  resolvedWins: boolean,
-): CaseState {
+async function withEligibilityFor(
+  ctx: OperationContext,
+  { state, projectId, row }: LoadedCase,
+  requirements: Requirement[],
+  resolvedWins = false,
+): Promise<CaseState> {
+  const party = { facts: state.facts, links: ctx.defaults.external_participant_links };
+  const resolved = await resolveEligibility(
+    ctx.tx,
+    projectId,
+    requirements,
+    row.created_by_actor_id,
+    party,
+  );
   const merge = (loaded: Record<string, string[]>, found: Record<string, string[]>) =>
     resolvedWins ? { ...loaded, ...found } : { ...found, ...loaded };
   return {
@@ -577,10 +554,10 @@ function previewAnswer(
   after: Evaluation,
   difference: Difference,
   confirmation: string,
-  mapped: Mapped,
+  { input }: Mapped,
+  vars: ConfirmationVars,
   state: CaseState,
 ): Output {
-  const { input, confirmationVars: vars } = mapped;
   // A reconfirmation says what its Decision says again, as a decision does.
   const decided =
     input.command === "reconfirm"
@@ -721,8 +698,9 @@ export async function runCaseCommand(
     ctx.dryRun ? refused(refusal) : refusedWithAudit(ctx, subject, command.name, refusal, details);
   const denied = commandAuthority({ state: loaded.state, actor }, command.name);
   if (denied) throw refuse(denied);
+  const vars: ConfirmationVars = { case: caseLabel(loaded.row.number) };
   const mapped = await command
-    .map(ctx, loaded, request.body, { case: `Case ${loaded.row.number}` }, request.prepared)
+    .map(ctx, loaded, request.body, vars, request.prepared)
     .catch((e: unknown) => {
       throw isServiceError(e, "refused") ? refuse(e.details.refusal as Refusal) : e;
     });
@@ -739,6 +717,7 @@ export async function runCaseCommand(
       result.difference,
       command.confirmation,
       mapped,
+      vars,
       state,
     );
   }
@@ -895,15 +874,8 @@ export const caseCommands = {
         b.outcome,
         b.condition_text,
       );
-      const resolved = await resolveEligibility(
-        ctx.tx,
-        loaded.projectId,
-        set,
-        loaded.row.created_by_actor_id,
-        { facts: loaded.state.facts, links: ctx.defaults.external_participant_links },
-      );
-      const state = withEligibility(loaded.state, resolved, false);
-      return { input, state, ...(asks ? { asks } : {}), confirmationVars: vars };
+      const state = await withEligibilityFor(ctx, loaded, set);
+      return { input, state, ...(asks ? { asks } : {}) };
     },
     {
       // The Checks of a submit the engine would accept now are asked for before the lock.
@@ -938,7 +910,6 @@ export const caseCommands = {
         reconfirmsDecisionId: b.decision_id,
         ...(b.on_behalf_of ? { onBehalfOf: b.on_behalf_of } : {}),
       },
-      confirmationVars: vars,
     };
   }),
   "add-evidence": commandOperation(
@@ -971,7 +942,6 @@ export const caseCommands = {
         requirementId: b.requirement_id,
         actorIds: b.assignee_actor_ids,
       },
-      confirmationVars: vars,
     };
   }),
   "claim-assignment": commandOperation(contracts.claimAssignment, async (_ctx, loaded, b, vars) => {
@@ -979,7 +949,7 @@ export const caseCommands = {
     vars.act = b.release ? "Releasing" : "Taking";
     const claim = b.release ? "release" : "take";
     const input = { command: "reassign", requirementId: b.requirement_id, claim } as const;
-    return { input, confirmationVars: vars };
+    return { input };
   }),
   "reopen-requirement": commandOperation(
     contracts.reopenRequirement,
@@ -987,7 +957,7 @@ export const caseCommands = {
   ),
   "close-case": commandOperation(contracts.closeCase, async (_ctx, _loaded, b, vars) => {
     vars.reason = b.reason;
-    return { input: { command: "close-case", reason: b.reason }, confirmationVars: vars };
+    return { input: { command: "close-case", reason: b.reason } };
   }),
   "reopen-case": commandOperation(contracts.reopenCase, mapReopenCase, {
     lockFirst: lockRecordFirst,

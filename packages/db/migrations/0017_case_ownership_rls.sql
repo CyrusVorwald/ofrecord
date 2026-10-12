@@ -1,3 +1,6 @@
+-- Case ownership (docs/tenancy-and-authorization.md, Case ownership): row-level security for
+-- case_participants, rendered by `pnpm --filter @ofrecord/db render case_participants`, the triggers
+-- that record a Case's participants, and the read policies that narrow a Case's rows to its own.
 ALTER TABLE "case_participants" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "case_participants" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY "case_participants_select" ON "case_participants" FOR SELECT USING (actor_id = (SELECT app_actor_id()) AND (organization_id = (SELECT session_organization_id())));--> statement-breakpoint

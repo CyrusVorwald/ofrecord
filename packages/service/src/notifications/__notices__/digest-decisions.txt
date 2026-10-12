@@ -7,7 +7,7 @@ Ada Approver chose Reject on Approval.
 Open Case 12
 https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fprojects%2Fpurchasing%2Fcases%2Fc1%3Frequirement%3Dapproval
 
-Open my work
+My work
 https://ofrecord.example.com/auth/sign-in?organization=example&login_hint=approver%40example.com&return_to=%2Fwork
 
 Not Ada Approver? Please ignore this email.

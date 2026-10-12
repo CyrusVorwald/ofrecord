@@ -2,10 +2,9 @@ import type { Outcome, ProcessDefinition, Requirement, RuleTable } from "@ofreco
 import type { Template } from "./index.ts";
 import {
   accept,
-  any,
+  advises,
   correctiveAction,
   entityType,
-  type Fact,
   financeDirector,
   formOf,
   grantsManager,
@@ -16,6 +15,8 @@ import {
   procedures,
   subrecipient,
   subrecipientPeople,
+  type TemplateAttribute,
+  work,
   yesNo,
 } from "./subrecipient.ts";
 
@@ -49,34 +50,30 @@ const submit: Outcome[] = [{ name: "Submit", effect: "satisfies" }];
  * return them with asks and has no deadline of its own, since it comes to them when they arrive.
  */
 const quarter = (n: number): Requirement[] => [
-  {
+  work({
     id: `q${n}-reports`,
     name: `Quarter ${n} reports`,
     kind: "submission",
     description: "Add the quarter's financial report and performance report, then submit.",
-    satisfiedBy: any,
     assignment: subrecipientPeople,
     requires: bothReports,
     cites: ["cfr-200-328", "cfr-200-329", procedures],
     deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
     escalation: chased,
     outcomes: submit,
-  },
+  }),
   reviewOf(`q${n}`, `Quarter ${n} review`, ["cfr-200-332-e", procedures]),
 ];
 
 /** The grants manager's review of `of`-reports: Accept, or Return to them with asks. */
 function reviewOf(of: string, name: string, cites: string[]): Requirement {
-  return {
+  return work({
     id: `${of}-review`,
     name,
-    kind: "review",
     dependsOn: [`${of}-reports`],
-    satisfiedBy: any,
-    assignment: grantsManager,
     cites,
     outcomes: [...accept, { name: "Return", effect: "returns", returns: [`${of}-reports`] }],
-  };
+  });
 }
 
 const factors = [
@@ -156,25 +153,19 @@ const monitoringLevel: RuleTable = {
 };
 
 const beforeAward: Requirement[] = [
-  {
+  work({
     id: "determination",
     name: "Subrecipient determination",
-    kind: "review",
-    satisfiedBy: any,
-    assignment: grantsManager,
     cites: ["cfr-200-331"],
     outcomes: [
       { name: "Subaward", effect: "satisfies" },
       { name: "Contract, not a subaward", effect: "rejects" },
     ],
-  },
-  {
+  }),
+  work({
     id: "exclusion",
     name: "Exclusion check",
-    kind: "review",
     dependsOn: ["determination"],
-    satisfiedBy: any,
-    assignment: grantsManager,
     requires: { documents: [{ type: "sam-exclusion-record" }] },
     cites: ["cfr-200-332-a", "cfr-200-214", "cfr-180-300"],
     enforcement: "strict",
@@ -182,36 +173,30 @@ const beforeAward: Requirement[] = [
       { name: "Not excluded", effect: "satisfies" },
       { name: "Excluded", effect: "rejects" },
     ],
-  },
-  {
+  }),
+  work({
     id: "risk",
     name: "Risk assessment",
-    kind: "review",
     dependsOn: ["exclusion"],
-    satisfiedBy: any,
-    assignment: grantsManager,
     requires: { documents: [{ type: "risk-assessment-memo" }] },
     cites: ["cfr-200-332-c", procedures],
     enforcement: "mandatory",
     outcomes: accept,
-  },
-  {
+  }),
+  work({
     id: "agreement",
     name: "Subaward agreement",
     kind: "submission",
     dependsOn: ["risk"],
-    satisfiedBy: any,
-    assignment: grantsManager,
     requires: { documents: [{ type: "subaward-agreement" }] },
     cites: ["cfr-200-332-b"],
     outcomes: [{ name: "Submit", effect: "satisfies" }],
-  },
-  {
+  }),
+  work({
     id: "agreement-approval",
     name: "Agreement approval",
     kind: "approval",
     dependsOn: ["agreement"],
-    satisfiedBy: any,
     assignment: financeDirector,
     distinctFrom: ["agreement"],
     cites: ["cfr-200-332-b", "cfr-200-332-d"],
@@ -220,84 +205,73 @@ const beforeAward: Requirement[] = [
       { name: "Return", effect: "returns", returns: ["agreement"] },
       { name: "Reject", effect: "rejects" },
     ],
-  },
+  }),
 ];
 
 const monitoring: Requirement[] = [
   ...[1, 2, 3, 4].flatMap(quarter),
-  {
+  work({
     id: "desk-review",
     name: "Desk review",
-    kind: "review",
     appliesWhen: { table: "monitoring-level", is: ["moderate", "high"] },
-    satisfiedBy: any,
-    assignment: grantsManager,
     requires: { documents: [{ type: "desk-review-checklist" }] },
     cites: ["cfr-200-332-e", "cfr-200-332-f", procedures],
     deadlineFrom: { fact: "budget_period_start", months: 6 },
     outcomes: monitored,
-  },
-  {
+  }),
+  work({
     id: "site-visit",
     name: "Site visit",
-    kind: "review",
     appliesWhen: { table: "monitoring-level", is: ["high"] },
-    satisfiedBy: any,
     assignment: { role: "Program officer" },
     requires: { documents: [{ type: "site-visit-report" }] },
     cites: ["cfr-200-332-f", procedures],
     deadlineFrom: { fact: "budget_period_start", months: 9 },
     escalation: { afterHours: 14 * 24, to: financeDirector },
     outcomes: monitored,
-  },
+  }),
 ];
 
 const closeout: Requirement[] = [
-  {
+  work({
     id: "final-reports",
     name: "Final reports",
     kind: "submission",
     description: "Add the final financial report and performance report, then submit.",
-    satisfiedBy: any,
     assignment: subrecipientPeople,
     requires: bothReports,
     cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329", procedures],
     deadlineFrom: { fact: "period_of_performance_end", days: 90 },
     escalation: chased,
     outcomes: submit,
-  },
+  }),
   reviewOf("final", "Final review", ["cfr-200-344", "cfr-200-332-e", procedures]),
-  {
+  work({
     id: "records-considered",
     name: "Records adjustment considered",
     kind: "acknowledgement",
-    satisfiedBy: any,
     assignment: financeDirector,
     cites: ["cfr-200-332-h"],
-  },
-  {
+  }),
+  work({
     id: "closeout",
     name: "Closeout",
     kind: "approval",
     dependsOn: ["final-review", "records-considered"],
-    satisfiedBy: any,
     assignment: financeDirector,
     cites: ["cfr-200-344"],
     outcomes: [
       { name: "Approve", effect: "satisfies" },
       { name: "Return", effect: "returns", returns: ["final-review"] },
     ],
-  },
+  }),
 ];
 
 /** Added when needed: specific conditions (200.208) and enforcement (200.339), each a Condition, never a veto. */
 const discretionary: Requirement[] = [
-  {
+  work({
     id: "specific-conditions",
     name: "Specific conditions",
-    kind: "review",
-    satisfiedBy: any,
-    assignment: grantsManager,
     requires: {
       documents: [{ type: "notice-of-specific-conditions" }, { type: "notice-to-federal-agency" }],
     },
@@ -314,12 +288,10 @@ const discretionary: Requirement[] = [
         ),
       },
     ],
-  },
-  {
+  }),
+  work({
     id: "enforcement",
     name: "Enforcement review",
-    kind: "review",
-    satisfiedBy: any,
     assignment: financeDirector,
     cites: ["cfr-200-339", "cfr-200-332-i", procedures],
     discretionary: true,
@@ -336,7 +308,7 @@ const discretionary: Requirement[] = [
       },
       { name: "Terminate", effect: "satisfies" },
     ],
-  },
+  }),
 ];
 
 const definition: ProcessDefinition = {
@@ -377,7 +349,7 @@ const definition: ProcessDefinition = {
     {
       type: "subaward-agreement",
       checks: [
-        {
+        advises("subaward-agreement", {
           id: "agreement-amount",
           name: "Amount obligated",
           question: "What amount of Federal funds does the agreement obligate in this subaward?",
@@ -386,10 +358,8 @@ const definition: ProcessDefinition = {
             of: "amount",
             compare: { op: "=", with: { field: "amount_obligated" } },
           },
-          reads: [{ document: "subaward-agreement" }],
-          setting: "advise",
           advice: "Correct the agreement or the form so both give the same amount obligated.",
-        },
+        }),
       ],
     },
   ],
@@ -398,7 +368,7 @@ const definition: ProcessDefinition = {
 /** An element of 200.332(b)(1) of `type`, required when a date or an amount. */
 const element =
   (type: "text" | "date" | "currency") =>
-  (slug: string, name: string, label: string, description?: string): Fact => ({
+  (slug: string, name: string, label: string, description?: string): TemplateAttribute => ({
     slug,
     name,
     type,
@@ -410,7 +380,12 @@ const text = element("text");
 const day = element("date");
 const amount = element("currency");
 /** A risk factor of 200.332(c), required so the table never reads one left unanswered. */
-const factor = (slug: string, name: string, choices: string[], description: string): Fact => ({
+const factor = (
+  slug: string,
+  name: string,
+  choices: string[],
+  description: string,
+): TemplateAttribute => ({
   slug,
   name,
   type: "select",
@@ -421,7 +396,7 @@ const factor = (slug: string, name: string, choices: string[], description: stri
 const fromAudit = "Copy them from the subrecipient's latest Audit year.";
 
 /** The 14 elements of 200.332(b)(1) as the regulation names them, then the risk factors of 200.332(c). */
-const facts: Fact[] = [
+const facts: TemplateAttribute[] = [
   {
     ...subrecipient,
     label: "Subrecipient's name",

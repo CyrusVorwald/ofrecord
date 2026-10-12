@@ -287,7 +287,7 @@ async function start(
   const facts = Object.fromEntries(
     attributes.map((a) => [a.slug, toLiteral(a, recordValues[a.slug] ?? null)]),
   );
-  const { policies, eligibility, plannable, escalationEligibility, names } = await engineContext(
+  const context = await engineContext(
     ctx.tx,
     input.project_id,
     ctx.actor.id,
@@ -302,11 +302,7 @@ async function start(
       definition,
       facts,
       intake: { formId: intake.formId, formResponseId: intake.responseId, evidenceId: uuidv7() },
-      policies,
-      eligibility,
-      plannable,
-      escalationEligibility,
-      names,
+      ...context,
     },
     actor,
     ctx.now,

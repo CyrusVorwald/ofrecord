@@ -3,7 +3,7 @@ import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { notFound } from "../errors.ts";
-import { pagedRows } from "../pagination.ts";
+import { idPage } from "../pagination.ts";
 import { participantOperations } from "../participants.ts";
 import { implement } from "../registry/definition.ts";
 import { one } from "../session/index.ts";
@@ -40,16 +40,15 @@ const whoami = implement(contracts.whoami, {
 
 const listMembers = implement(contracts.listMembers, {
   scope: "organization",
-  async handler(ctx, input) {
-    return pagedRows<z.input<typeof MemberRow>>(
+  handler: (ctx, input) =>
+    idPage<z.input<typeof MemberRow>>(
       ctx.tx,
       input,
       contracts.listMembers.name,
+      sql`${memberColumns} FROM members m JOIN actors a ON a.id = m.actor_id`,
+      sql`true`,
       sql`m.id`,
-      (p) => sql`SELECT ${memberColumns}
-            FROM members m JOIN actors a ON a.id = m.actor_id WHERE ${p.after} ${p.tail}`,
-    );
-  },
+    ),
 });
 
 /**
@@ -58,47 +57,37 @@ const listMembers = implement(contracts.listMembers, {
  */
 const listActors = implement(contracts.listActors, {
   scope: "organization",
-  async handler(ctx, input) {
-    const ids = input.ids;
-    return pagedRows<z.input<typeof ActorRow>>(
+  handler: (ctx, { ids, ...input }) =>
+    idPage<z.input<typeof ActorRow>>(
       ctx.tx,
       input,
       contracts.listActors.name,
-      sql`id`,
-      (p) => sql`SELECT id, kind, display_name, disabled_at FROM actors
-           WHERE ${ids ? sql`id = ANY(${uuidArray(ids)})` : sql`true`}
-             AND ${p.after} ${p.tail}`,
-    );
-  },
+      sql`id, kind, display_name, disabled_at FROM actors`,
+      ids ? sql`id = ANY(${uuidArray(ids)})` : sql`true`,
+    ),
 });
 
 const listRoles = implement(contracts.listRoles, {
   scope: "organization",
-  async handler(ctx, input) {
-    return pagedRows<z.input<typeof RoleRow>>(
+  handler: (ctx, input) =>
+    idPage<z.input<typeof RoleRow>>(
       ctx.tx,
       input,
       contracts.listRoles.name,
-      sql`id`,
-      (p) =>
-        sql`SELECT id, name, permissions, is_builtin, created_at FROM roles WHERE ${p.after} ${p.tail}`,
-    );
-  },
+      sql`id, name, permissions, is_builtin, created_at FROM roles`,
+    ),
 });
 
 const listProjects = implement(contracts.listProjects, {
   scope: "organization",
-  async handler(ctx, input) {
-    return pagedRows<z.input<typeof ProjectRow>>(
+  handler: (ctx, input) =>
+    idPage<z.input<typeof ProjectRow>>(
       ctx.tx,
       input,
       contracts.listProjects.name,
-      sql`id`,
-      (p) => sql`SELECT ${projectColumns} FROM projects
-           WHERE ${visibleProject}
-             AND (${input.include_archived === true} OR archived_at IS NULL) AND ${p.after} ${p.tail}`,
-    );
-  },
+      sql`${projectColumns} FROM projects`,
+      sql`${visibleProject} AND (${input.include_archived === true} OR archived_at IS NULL)`,
+    ),
 });
 
 const getProject = implement(contracts.getProject, {

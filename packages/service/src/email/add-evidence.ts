@@ -17,7 +17,6 @@ import { cleanError, refused } from "../errors.ts";
 import { refuseArchived } from "../projects.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { runAs } from "../registry/execute.ts";
-import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
 
 /**
@@ -66,23 +65,6 @@ async function requireType(ctx: OperationContext, link: ResolvedLink, slug: stri
   if ("code" in target) throw refused(target);
 }
 
-/** The link a post from the emailed page acts under, checked and left unused, on channel email. */
-export const checkEmailLink = (
-  ctx: OperationContext,
-  executor: ServiceDeps,
-  link: ResolvedLink,
-  signedInAs: string | undefined,
-) =>
-  checkMagicLink(ctx.tx, scopeOf(ctx), {
-    session: ctx.session,
-    linkId: link.id,
-    signedInAs,
-    caseId: link.caseId,
-    requirementId: link.requirementId,
-    defaults: executor.defaults,
-    channel: "email",
-  });
-
 export async function emailAddEvidence(
   executor: ServiceDeps,
   link: ResolvedLink,
@@ -93,7 +75,7 @@ export async function emailAddEvidence(
   const contentType = file.contentType.trim() || UNKNOWN_CONTENT_TYPE;
   const slug = input.documentTypeSlug;
   const caller: CallerContext = { session: link.session, actor: link.actor, channel: "email" };
-  const check = (ctx: OperationContext) => checkEmailLink(ctx, executor, link, input.signedInAs);
+  const check = (ctx: OperationContext) => checkMagicLink(ctx, link, input.signedInAs);
 
   const reserved = await runAs(executor, caller, EMAIL_ADD_EVIDENCE_OPERATION, async (ctx) => {
     await check(ctx);

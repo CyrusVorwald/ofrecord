@@ -102,6 +102,8 @@ describe.skipIf(!hasDatabase())("following and the inbox's notices", () => {
   it("emails a comment on a followed case after the wait to a person who chose it", async () => {
     await h.run("update-notification-preferences", "reviewer", { commented: "immediate" });
     const at = await h.purchaseToApproval({ vendor: "Emailed comment" });
+    // After the reviewer's last decision, which read their row of the case.
+    h.clock.advance(1000);
     const comment = await h.run<{ id: string }>("create-comment", "requester", {
       case_id: at.case.id,
       body: "The vendor confirmed the delivery date.",

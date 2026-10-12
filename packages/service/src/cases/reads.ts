@@ -37,6 +37,7 @@ import { notFound } from "../errors.ts";
 import { actorNames, participantParties } from "../members.ts";
 import {
   idKey,
+  idPage,
   instantKey,
   type KeysetSort,
   pagedRows,
@@ -66,7 +67,14 @@ import {
 } from "./evidence-items.ts";
 import { withHistorySentences } from "./history-names.ts";
 import { loadCase, organizationNames } from "./load-state.ts";
-import { assignmentColumns, caseColumnsOf, historyColumns, historyCutAt } from "./rows.ts";
+import {
+  assignmentColumns,
+  assignmentOpenedAt,
+  caseColumnsOf,
+  caseIn,
+  historyColumns,
+  historyCutAt,
+} from "./rows.ts";
 import { caseFacts } from "./summary.ts";
 
 /**
@@ -449,32 +457,19 @@ const explainCase = implement(contracts.explainCase, {
   },
 });
 
-/** The Case a read names in its Project, which the session sees, or not found. */
-async function caseIn(tx: Tx, input: { project_id: string; case_id: string }) {
-  const c = await one<{ id: string }>(
-    tx,
-    sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
-  );
-  if (!c) throw notFound("That case was not found.");
-  return c;
-}
-
 const getCaseHistory = implement(contracts.getCaseHistory, {
   scope: "project",
   async handler(ctx, input) {
     const c = await caseIn(ctx.tx, input);
-    const found = await pagedRows<
+    const found = await idPage<
       Omit<z.input<typeof HistoryEntryPublic>, keyof HistoryNameFields | "sentence">
     >(
       ctx.tx,
       input,
       contracts.getCaseHistory.name,
+      sql`${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id`,
+      sql`h.case_id = ${c.id} AND ${historyCutAt(c.id, input.as_of ?? null)}`,
       sql`h.id`,
-      (
-        p,
-      ) => sql`SELECT ${historyColumns} FROM case_history h LEFT JOIN case_requirements cr ON cr.id = h.case_requirement_id
-           WHERE h.case_id = ${c.id} AND ${historyCutAt(c.id, input.as_of ?? null)}
-             AND ${p.after} ${p.tail}`,
     );
     // Addressed to the caller now; a read as of an instant, like an Audit package, names everyone.
     const reader = input.as_of ? undefined : ctx.actor.id;
@@ -541,9 +536,6 @@ const getEvidence = implement(contracts.getEvidence, {
   },
 });
 
-/** When open Assignment `a` opened, as the lateral join `opened` reads it (`assignmentOpenedAt`). */
-const openedAt = sql`COALESCE(opened.occurred_at, a.created_at)`;
-
 /**
  * The keyset `list-assignments` pages on, each ending in the id, so every order is total: by
  * creation, the id; by deadline, its Requirement's, those with one first, soonest first, then its
@@ -557,7 +549,8 @@ function assignmentSort(input: {
   const { sort, direction } = input;
   const name = `${contracts.listAssignments.name}:${sort}:${direction}`;
   if (sort === "created") return { name, direction, keys: [idKey(sql`a.id`)] };
-  if (sort === "opened") return { name, direction, keys: [instantKey(openedAt), idKey(sql`a.id`)] };
+  if (sort === "opened")
+    return { name, direction, keys: [instantKey(assignmentOpenedAt), idKey(sql`a.id`)] };
   return {
     name,
     direction,
@@ -639,14 +632,12 @@ const assignmentTables = sql`assignments a
  */
 const assignmentRows = (ctx: OperationContext, mine: boolean, keys: SQL = sql``) =>
   sql`SELECT ${assignmentColumns}${keys}, a.project_id, cr.kind AS requirement_kind, cr.spec,
-             c.number AS case_number, c.title AS case_title, c.process_version_id, ${openedAt} AS since,
+             c.number AS case_number, c.title AS case_title, c.process_version_id, ${assignmentOpenedAt} AS since,
              c.process_id, pr.name AS process_name,
              ${unreadCount(ctx.actor.id, sql`a.case_id`)} AS unread_comments,
              ${mine ? sql`CASE WHEN ${waitingOn(uuid(ctx.actor.id))} THEN NULL ELSE ${delegatorOf(ctx.actor.id, ctx.now)} END` : sql`NULL::uuid`} AS on_behalf_of
         FROM ${assignmentTables}
-        JOIN processes pr ON pr.id = c.process_id
-        LEFT JOIN LATERAL (SELECT h.occurred_at FROM case_history h
-          WHERE h.case_id = a.case_id AND h.created_at = a.created_at ORDER BY h.sequence LIMIT 1) opened ON true`;
+        JOIN processes pr ON pr.id = c.process_id`;
 
 /**
  * Assignment rows as `list-assignments` answers them: what each asks of the reader and its case's

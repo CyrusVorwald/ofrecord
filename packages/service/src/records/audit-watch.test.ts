@@ -102,12 +102,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
   beforeAll(async () => {
     h = await createHarness();
     projectId = h.organization.projectId;
-    processId = (
-      await h.run<{ process: { id: string } }>("enable-template", "admin", {
-        project_id: projectId,
-        template: "single-audit-follow-up",
-      })
-    ).process.id;
+    processId = (await h.enable("single-audit-follow-up")).process.id;
     await h.grantRole("reviewer", "Grants manager");
     await h.grantRole("approver", "Finance director");
     h.deps.ports.auditFilings = {
@@ -341,14 +336,8 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
 
   it("an archived project is skipped, and a process whose intake form has a require check cannot start cases", async () => {
     const other = await h.run<{ id: string }>("create-project", "admin", { name: "Archived" });
-    const enabled = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-      project_id: other.id,
-      template: "single-audit-follow-up",
-    });
-    await h.run("enable-template", "admin", {
-      project_id: other.id,
-      template: "subaward-monitoring",
-    });
+    const enabled = await h.enable("single-audit-follow-up", other.id);
+    await h.enable("subaward-monitoring", other.id);
     const process = await h.run<{
       current_version: { id: string; definition: ProcessDefinition };
     }>("get-process", "admin", { project_id: other.id, process_id: enabled.process.id });
@@ -611,22 +600,14 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
       h.clock.set(new Date("2027-06-30T12:00:00Z"));
       yearsAt = (await h.run<{ id: string }>("create-project", "admin", { name: "Yearly starts" }))
         .id;
-      yearProcess = (
-        await h.run<{ process: { id: string } }>("enable-template", "admin", {
-          project_id: yearsAt,
-          template: "single-audit-follow-up",
-        })
-      ).process.id;
+      yearProcess = (await h.enable("single-audit-follow-up", yearsAt)).process.id;
       await h.grantRole("reviewer", "Grants manager", yearsAt);
       await fails(
         startsWatch(true),
         "attribute-missing",
         "Subaward needs an attribute with the slug party.",
       );
-      await h.run("enable-template", "admin", {
-        project_id: yearsAt,
-        template: "subaward-monitoring",
-      });
+      await h.enable("subaward-monitoring", yearsAt);
       const objects = await h.run<{ items: { id: string; slug: string }[] }>(
         "list-objects",
         "admin",

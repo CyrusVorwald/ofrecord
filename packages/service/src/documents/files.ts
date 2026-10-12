@@ -38,10 +38,7 @@ export function fileSizeText(bytes: number): string {
 export const UNKNOWN_CONTENT_TYPE = "application/octet-stream";
 
 const sizeIssue = (message: string, details: Record<string, unknown> = {}) =>
-  new ServiceError("invalid", message, {
-    ...details,
-    issues: [{ path: ["size_bytes"], message }],
-  });
+  new ServiceError("invalid", message, { ...details, issues: [{ path: ["size_bytes"], message }] });
 
 /** A file over `max`; `details.too_large` lets a page answer 413. */
 export const fileTooLarge = (max: number) =>
@@ -246,11 +243,8 @@ export async function signedFile(
 
 /** Refuses a new Version for an archived Document. */
 export function requireNotArchived(document: { archived_at: unknown }): void {
-  if (document.archived_at)
-    throw refused({
-      code: "document-archived",
-      message: "An archived document takes no new versions.",
-    });
+  const message = "An archived document takes no new versions.";
+  if (document.archived_at) throw refused({ code: "document-archived", message });
 }
 
 /**
@@ -291,7 +285,7 @@ export async function reserveUpload(
 ) {
   checkFileSize(input.sizeBytes, MAX_UPLOAD_BYTES);
   const reserved = await reservePendingUpload(ctx, input);
-  const upload = await ctx.ports.storage
+  const { expiresAt, ...upload } = await ctx.ports.storage
     .signedUploadUrl({
       key: reserved.key,
       contentType: input.contentType,
@@ -302,15 +296,7 @@ export async function reserveUpload(
       if (!isPortError(error, "invalid_input")) throw error;
       throw invalidFields([{ path: ["content_type"], message: "That file type is not valid." }]);
     });
-  return {
-    file_id: reserved.id,
-    upload: {
-      url: upload.url,
-      method: upload.method,
-      headers: upload.headers,
-      expires_at: upload.expiresAt.toISOString(),
-    },
-  };
+  return { file_id: reserved.id, upload: { ...upload, expires_at: expiresAt.toISOString() } };
 }
 
 /**

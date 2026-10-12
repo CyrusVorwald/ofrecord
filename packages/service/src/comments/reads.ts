@@ -34,6 +34,10 @@ export const columnsAsOf = (at: Date | null) => {
 export const createdBy = (at: Date | null) =>
   sql`(${at}::timestamptz IS NULL OR created_at <= ${at}::timestamptz)`;
 
+/** The Comments as of an instant created by then that `where` keeps, `keys` after the columns. */
+export const commentRowsAt = (at: Date | null, where: SQL, keys: SQL = sql``) =>
+  sql`SELECT ${columnsAsOf(at)}${keys} FROM ${commentsAt(at)} WHERE ${where} AND ${createdBy(at)}`;
+
 /**
  * Every Comment on a Case as of an instant, in thread order (docs/audit-package.md, section 10):
  * by creation time, then id, top-level and replies alike. A Comment its author deleted at or before
@@ -42,7 +46,7 @@ export const createdBy = (at: Date | null) =>
 export async function commentsAsOf(tx: Tx, caseId: string, at: Date) {
   return rows<z.input<typeof CommentRow>>(
     tx,
-    sql`SELECT ${columnsAsOf(at)} FROM ${commentsAt(at)} WHERE case_id = ${caseId} AND ${createdBy(at)} ORDER BY created_at, id`,
+    sql`${commentRowsAt(at, sql`case_id = ${caseId}`)} ORDER BY created_at, id`,
   );
 }
 
@@ -57,14 +61,11 @@ export function commentVersionsAsOf(tx: Tx, caseId: string, at: Date) {
 
 /** A Comment as it is now, or undefined when the session cannot see it. */
 export const commentNow = (tx: Tx, id: string) =>
-  one<z.input<typeof CommentRow>>(
-    tx,
-    sql`SELECT ${columnsAsOf(null)} FROM ${commentsAt(null)} WHERE id = ${id}`,
-  );
+  one<z.input<typeof CommentRow>>(tx, commentRowsAt(null, sql`id = ${id}`));
 
 /** Comments as they are now by id, those the session cannot see or `where` refuses left out. */
 export const commentsNow = (tx: Tx, ids: readonly string[], where: SQL) =>
   rows<z.input<typeof CommentRow>>(
     tx,
-    sql`SELECT ${columnsAsOf(null)} FROM ${commentsAt(null)} WHERE id = ANY(${uuidArray([...ids])}) AND ${where} ORDER BY id`,
+    sql`${commentRowsAt(null, sql`id = ANY(${uuidArray([...ids])}) AND ${where}`)} ORDER BY id`,
   );

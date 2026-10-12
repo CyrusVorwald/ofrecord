@@ -6,9 +6,11 @@ import { checksCeilingInForce, offeredCeiling, storedSettings } from "../checks/
 import { createWorker } from "../jobs/worker.ts";
 import { asSystem } from "../permissions.ts";
 import type { ServiceDefaults, ServiceDeps } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { noticeCeilingChange } from "./ceiling-seen.ts";
+import { addGrants } from "./writes.ts";
 
 /**
  * The notice as a profile raises its check ceiling (docs/assisted-submission.md, Privacy and data
@@ -156,7 +158,13 @@ describe.skipIf(!hasDatabase())("the notice as a profile raises its ceiling", ()
   });
 
   it("tells only active administrators of the whole Organization, and drops a notice once its recipient no longer is one", async () => {
-    await h.grantRole("reviewer", "Admin");
+    // Admin over one Project, which the operations refuse, as a grant written before that rule.
+    const roleId = await h.roleId("Admin");
+    await h.inContext("admin", (ctx) =>
+      addGrants(ctx.tx, scopeOf(ctx), h.people.reviewer.memberId, [
+        { roleId, projectId: h.organization.projectId },
+      ]),
+    );
     await h.grantRole("approver", "Admin", null);
     const restore = await h.removeMember("approver");
     await h.grantRole("requester", "Admin", null);

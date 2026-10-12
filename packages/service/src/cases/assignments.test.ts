@@ -576,7 +576,8 @@ describe.skipIf(!hasDatabase())("assignments", () => {
         body: { requirement_id: "budget", outcome: "Approve" },
       }),
     );
-    const lock = statements.findIndex((s) => s.includes("pg_advisory_xact_lock"));
+    // The events lock is the last advisory lock; the decider's inbox lock comes before it.
+    const lock = statements.findLastIndex((s) => s.includes("pg_advisory_xact_lock"));
     const lastDecisionsRead = statements.findLastIndex((s) => s.includes("FROM decisions d"));
     const lastEvidenceRead = statements.findLastIndex((s) => s.includes("FROM evidence e"));
     expect(lock).toBeGreaterThan(-1);

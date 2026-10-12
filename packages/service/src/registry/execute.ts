@@ -14,7 +14,6 @@ import {
 } from "../errors.ts";
 import { newestEventSequence, newestSequenceIn } from "../events.ts";
 import { readProject, refuseIfArchived } from "../projects.ts";
-import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
 import { runInContext } from "./context.ts";
@@ -83,8 +82,7 @@ export async function execute(
     });
     if (typeof claimed !== "string") {
       if (claimed.status >= 400) throw fromStored(claimed.body);
-      const syncId =
-        claimed.syncId ?? (await newestEventSequence(executor.db, caller.session)) ?? 0;
+      const syncId = claimed.syncId ?? (await newestEventSequence(executor.db, caller.session));
       return { status: claimed.status, body: claimed.body, replayed: true, syncId };
     }
     claim = claimed;
@@ -102,15 +100,12 @@ export async function execute(
         await checkScope(ctx, op, input);
         if (caller.magicLink) {
           // Used before the command runs, in its transaction: a refusal rolls the use back too.
-          await consumeMagicLink(ctx.tx, scopeOf(ctx), {
-            session: ctx.session,
-            linkId: caller.magicLink.id,
-            signedInAs: caller.magicLink.signedInAs,
+          const { id, signedInAs } = caller.magicLink;
+          const target = {
             caseId: String(input.case_id),
             requirementId: String(input.requirement_id),
-            defaults: executor.defaults,
-            channel: caller.channel,
-          });
+          };
+          await consumeMagicLink(ctx, { id, ...target }, signedInAs);
         }
         const result = await op.handler(ctx, input, prepared);
         return op.output.parse(serialize(result));

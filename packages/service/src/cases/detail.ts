@@ -125,10 +125,9 @@ export async function caseDetail(
     title: caseTitle,
     process_name: loaded.processName,
     process_version_number: loaded.versionNumber,
-    facts: (await caseFacts(ctx.tx, loaded, asOf)).map((f) => ({
-      slug: f.slug,
-      label: f.label,
-      text: f.value,
+    facts: (await caseFacts(ctx.tx, loaded, asOf)).map(({ value, ...f }) => ({
+      ...f,
+      text: value,
     })),
     evaluation,
     // An Assignment's deadline is its Requirement's, as of the read's instant.

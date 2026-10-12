@@ -121,10 +121,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       "Requester",
       "Viewer",
     ]);
-    const again = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-      project_id: h.organization.projectId,
-      template: "purchase-request",
-    });
+    const again = await h.enable("purchase-request");
     expect(again.process.id).toBe(installed.process.id);
     await expect(
       h.run("enable-template", "admin", { project_id: h.organization.projectId, template: "nope" }),
@@ -195,10 +192,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       object: { ...object, attributes: [...object.attributes, reference] },
     };
     try {
-      const { process } = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-        project_id: project.id,
-        template: "referring",
-      });
+      const { process } = await h.enable("referring", project.id);
       return h.run<{ object_attributes: Installed[] }>("get-process", "admin", {
         project_id: project.id,
         process_id: process.id,
@@ -512,10 +506,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
 
   it("names the project's policy in a sentence where it takes the organization's slug", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Own rules" });
-    const enabled = await h.run<{ object_id: string }>("enable-template", "admin", {
-      project_id: project.id,
-      template: "purchase-request",
-    });
+    const enabled = await h.enable("purchase-request", project.id);
     await h.run("create-policy", "admin", {
       project_id: project.id,
       name: "Own procurement",
@@ -681,29 +672,17 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       name: "Away",
       slug: "away-policy",
     });
-    await h.run("create-form", "admin", {
-      project_id: projectId,
-      name: "Old",
-      slug: "old-form",
-      schema,
-    });
     await h.run("create-document-type", "admin", { slug: "retired", name: "Retired" });
-    // Archived by the owner: no operation archives a form or a document type.
+    // Archived by the owner: no operation archives a document type.
     await h.db.transaction(async (tx) => {
-      for (const table of ["forms", "document_types"])
-        await tx.execute(sql`ALTER TABLE ${sql.identifier(table)} NO FORCE ROW LEVEL SECURITY`);
-      await tx.execute(sql`UPDATE forms SET archived_at = now() WHERE slug = 'old-form'`);
+      await tx.execute(sql`ALTER TABLE document_types NO FORCE ROW LEVEL SECURITY`);
       await tx.execute(sql`UPDATE document_types SET archived_at = now() WHERE slug = 'retired'`);
-      for (const table of ["forms", "document_types"])
-        await tx.execute(sql`ALTER TABLE ${sql.identifier(table)} FORCE ROW LEVEL SECURITY`);
+      await tx.execute(sql`ALTER TABLE document_types FORCE ROW LEVEL SECURITY`);
     });
-    const [role] = await h.sql("admin", (tx) =>
-      rows<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = 'Requester'`),
-    );
     await h.run("invite-member", "admin", {
       email: "invited@example.org",
       display_name: "Ivy Invited",
-      grants: [{ role_id: role?.id, project_id: projectId }],
+      grants: [{ role_id: await h.roleId("Requester"), project_id: projectId }],
     });
     await h.run("create-attribute", "admin", {
       process_id: installed.process.id,
@@ -723,9 +702,6 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         .filter((f) => f.code === "unknown-reference")
         .map((f) => f.message);
     const budget = (patch: object) => withRequirement("budget", patch);
-    expect(await unknown({ ...purchaseRequest, intake: "old-form" })).toEqual([
-      "Purchase request refers to old-form, which does not exist.",
-    ]);
     expect(await unknown({ ...purchaseRequest, intake: "away-form" })).toEqual([
       "Purchase request refers to away-form, which does not exist.",
     ]);
@@ -835,11 +811,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
     const project = await h.run<{ id: string; name: string }>("create-project", "admin", {
       name: "Closed shop",
     });
-    const enabled = await h.run<{ object_id: string; process: { id: string } }>(
-      "enable-template",
-      "admin",
-      { project_id: project.id, template: "purchase-request" },
-    );
+    const enabled = await h.enable("purchase-request", project.id);
     await h.run("archive-project", "admin", { project_id: project.id });
     const sentence =
       "Closed shop is archived, so its cases can be read but nothing starts or changes in it.";
@@ -898,10 +870,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
       )?.enabled_process_id;
     const other = await h.run<{ id: string }>("create-project", "admin", { name: "Templates" });
     expect(await enabled({ project_id: other.id })).toBeNull();
-    const done = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-      project_id: other.id,
-      template: "purchase-request",
-    });
+    const done = await h.enable("purchase-request", other.id);
     expect(await enabled({ project_id: other.id })).toBe(done.process.id);
     expect(await enabled({ project_id: h.organization.projectId })).toBe(installed.process.id);
     expect(await enabled({})).toBeNull();

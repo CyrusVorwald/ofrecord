@@ -38,12 +38,12 @@ import {
   missing,
   ofEntry,
   type Planned,
+  type PlannedScope,
   planOf,
   RETURN_REASON,
   type Read,
   type Returning,
   reasonOf,
-  type Scope,
   type Sources,
 } from "./sources.ts";
 
@@ -371,7 +371,7 @@ export async function planAsks(
   at: {
     c: CaseRow;
     spec: Requirement | null | undefined;
-    scope: Omit<Scope, "attachedTo">;
+    scope: Omit<PlannedScope, "attachedTo">;
     sources: Sources;
     files: (Item & Bound)[];
   },

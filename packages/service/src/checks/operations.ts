@@ -3,14 +3,13 @@ import {
   ASKS_LINE,
   ASKS_UNAVAILABLE,
   CHECK_ADVICE,
-  commandAuthority,
   decisionEvidenceIds,
   requesterSummary,
+  unavailableSentence,
 } from "@ofrecord/engine";
 import type { Check, CheckRunView, ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
-import { actorFor } from "../cases/actor.ts";
 import { loadCase } from "../cases/load-state.ts";
 import { notFound, refused } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
@@ -24,7 +23,7 @@ import {
 } from "../registry/definition.ts";
 import { runAs } from "../registry/execute.ts";
 import { one, type Tx } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { jsonb, uuidArray } from "../sql.ts";
 import { getCheckAccuracy, provingChecks } from "./accuracy.ts";
 import { candidates, planSuggestions, refuseUnasked, reopenedBy } from "./asks.ts";
 import { checksCeilingInForce } from "./ceiling.ts";
@@ -84,11 +83,19 @@ export async function newestRun(
 /**
  * Writes new runs as the caller, now, and announces each that belongs to a Case, a sampled clear or
  * not sure result left out (docs/assisted-submission.md, Sampling), and a Return's suggestion not
- * at all, since it changes nothing a page shows. Answers their ids.
+ * at all, since it changes nothing a page shows. The instant is read once their Cases are locked,
+ * since a package shares that lock and reads a Case's runs by it: a run whose answer lands after a
+ * package was read is recorded after that package's `as_of`. Answers their ids.
  */
 async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string[]> {
   const rows = runs.map((run) => ({ ...run, id: uuidv7() }));
   const json = (value: unknown) => (value === null ? null : jsonb(value));
+  const caseIds = [...new Set(rows.flatMap((r) => (r.case_id ? [r.case_id] : [])))];
+  if (caseIds.length > 0)
+    await ctx.tx.execute(
+      sql`SELECT FROM cases WHERE id = ANY(${uuidArray(caseIds)}) ORDER BY id FOR NO KEY UPDATE`,
+    );
+  const now = ctx.clock.now();
   if (rows.length > 0)
     await ctx.tx.execute(
       sql`INSERT INTO check_runs (id, organization_id, project_id, process_id, process_version_id, check_id, check_snapshot, attached_to, moment,
@@ -99,7 +106,7 @@ async function insertRuns(ctx: OperationContext, runs: NewRun[]): Promise<string
               (r) => sql`(
                 ${r.id}, ${ctx.session.organizationId}, ${r.project_id}, ${r.process_id}, ${r.process_version_id}, ${r.check_id}, ${jsonb(r.check_snapshot)}, ${r.attached_to}, ${r.moment},
                 ${r.case_id}, ${r.case_requirement_id}, ${r.decision_id}, ${r.ask_id}, ${jsonb(r.inputs)}, ${r.input_hash}, ${jsonb(r.questions)}, ${json(r.answers)}, ${r.result}, ${r.unavailable_reason}, ${r.confidence}, ${json(r.compared)}, ${r.steering_suspected},
-                ${r.setting_authored}, ${r.setting_in_force}, ${r.threshold}, ${r.sampled}, ${r.adapter}, ${r.model_name}, ${r.model_version}, ${r.input_units}, ${r.output_units}, ${r.latency_ms}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
+                ${r.setting_authored}, ${r.setting_in_force}, ${r.threshold}, ${r.sampled}, ${r.adapter}, ${r.model_name}, ${r.model_version}, ${r.input_units}, ${r.output_units}, ${r.latency_ms}, ${ctx.channel}, ${now}, ${ctx.actor.id})`,
             ),
             sql`, `,
           )}`,
@@ -136,9 +143,9 @@ interface Lookup {
 
 /**
  * `checks-unavailable` without an adapter or at `off`; else the stored run each planned Check may
- * reuse, and, `limited` to a moment, `checks-limited` when the Actor's runs asked at it (while
- * filling a Form, or a Return's suggestions) in the last minute and those still to ask pass the
- * limit, before any call.
+ * reuse, and, `limited`, `checks-limited` when the Actor's runs in the last minute (a Return's
+ * suggestions, or every other run of theirs for a Form's) and those still to ask pass the limit,
+ * before any call.
  */
 async function lookup(
   ctx: OperationContext,
@@ -149,7 +156,7 @@ async function lookup(
   if (ceiling === "off")
     throw refused({
       code: "checks-unavailable",
-      message: "Checks are unavailable in this deployment.",
+      message: unavailableSentence() as string,
     });
   const model = ctx.ports.model as Asking["model"];
   const description = model.describe();
@@ -159,7 +166,8 @@ async function lookup(
   const counted = limited
     ? await one<{ n: number }>(
         ctx.tx,
-        sql`SELECT count(*)::int AS n FROM check_runs WHERE created_by_actor_id = ${ctx.actor.id} AND moment = ${limited}
+        sql`SELECT count(*)::int AS n FROM check_runs WHERE created_by_actor_id = ${ctx.actor.id}
+             AND ${limited === "return" ? sql`moment = 'return'` : sql`moment <> 'return'`}
              AND created_at > ${ctx.now}::timestamptz - interval '60 seconds'`,
       )
     : undefined;
@@ -297,7 +305,7 @@ const getCheckRun = implement(contracts.getCheckRun, {
 
 /**
  * What a Return may ask for, as the reviewer writes its reason (docs/assisted-submission.md, Return
- * asks): the caller refused as `decide` would refuse them, the candidates, and, while Checks run
+ * asks): the caller refused as `decide` would refuse them, by the engine's trial of it, the candidates, and, while Checks run
  * and the reason is not blank, one yes or no run each, asked outside any transaction and limited
  * apart from a Form's. The line says when no run answered.
  */
@@ -309,9 +317,6 @@ const suggestReturnAsks = implement(contracts.suggestReturnAsks, {
       ctx.require("project.assignments.complete", input.project_id);
       refuseIfArchived(await readProject(ctx.tx, input.project_id, { lock: false, visible: true }));
       const loaded = await loadCase(ctx, { caseId: input.case_id, projectId: input.project_id });
-      const actor = actorFor(ctx, input.project_id);
-      const denied = commandAuthority({ state: loaded.state, actor }, "decide");
-      if (denied) throw refused(denied);
       const decision = {
         command: "decide" as const,
         requirementId: input.requirement_id,

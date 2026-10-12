@@ -26,7 +26,12 @@ export async function createOrganizationCommand(
   args: CreateOrganizationArgs,
 ) {
   const existing = await service.findOrganization(args.slug);
-  if (existing) return { created: false as const, organizationId: existing.id };
+  if (existing)
+    return {
+      created: false as const,
+      organizationId: existing.id,
+      systemActorId: existing.systemActorId,
+    };
   const created = await service.createOrganization({
     name: args.name,
     slug: args.slug,

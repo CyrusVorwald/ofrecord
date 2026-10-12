@@ -176,12 +176,7 @@ function requirementHealth(
     const due = deadlineOf(c, id, openedAt);
     return due !== undefined && due < at.asOf;
   });
-  const none = {
-    submitted: null,
-    returned_at_least_once: null,
-    returned_share: null,
-    top_asks: null,
-  };
+  const none = { submitted: null, returned_at_least_once: null, returned_share: null };
   return {
     requirement_id: id,
     requirement_name: at.name,
@@ -191,7 +186,7 @@ function requirementHealth(
     open_hours: { ...spread(ages), longest: ages.length ? Math.max(...ages) : null },
     overdue: overdue.length,
     returnable: at.returns,
-    ...(at.returns ? returnShare(cases, id, at.versions, at.labelOf) : none),
+    ...(at.returns ? returnShare(cases, id, at.versions, at.labelOf) : { ...none, top_asks: null }),
   };
 }
 

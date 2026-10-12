@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { above, checksCeilingInForce, offeredCeiling, storedSettings } from "../checks/ceiling.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
-import { activeGrants, systemActorOf } from "../permissions.ts";
+import { holdersOf, systemActorOf } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
 import type { ServiceDeps } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
@@ -64,12 +64,7 @@ export async function noticeCeilingChange(deps: ServiceDeps, organizationId: str
       const after = await checksCeilingInForce(ctx.tx, ctx, organizationId);
       if (!above(after.allowed, before.allowed)) return;
       // Each active Member who manages the whole Organization, told once of the raise the entry records.
-      const managers = await rows<{ actor_id: string }>(
-        ctx.tx,
-        sql`SELECT DISTINCT g.actor_id FROM ${activeGrants} WHERE g.project_id IS NULL
-             AND g.member_status = 'active' AND 'org.manage' = ANY(g.permissions) ORDER BY g.actor_id`,
-      );
-      for (const { actor_id } of managers)
+      for (const actor_id of await holdersOf(ctx.tx, "org.manage"))
         await createNotice(ctx.tx, scopeOf(ctx), {
           kind: "checks_ceiling_raised",
           key: noticeKey.ceilingRaised(entry, actor_id),

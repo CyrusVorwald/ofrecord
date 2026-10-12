@@ -30,10 +30,6 @@ export interface ClaimedJob {
   created_by_actor_id: string;
 }
 
-/** Inserts the job in the caller's transaction; returns null when the key already has a pending job. */
-export const enqueue = async (tx: Tx, scope: Scope, job: JobSpec): Promise<string | null> =>
-  (await enqueueAll(tx, scope, [job]))[0] ?? null;
-
 /**
  * Inserts jobs in one statement, so a fan-out such as one job per open Case writes a row each
  * without a statement each; answers the ids inserted, less a job whose key has a pending one.

@@ -7,6 +7,7 @@ import { timelineSentences } from "../audit-package/html.ts";
 import { rows } from "../session/index.ts";
 import { type AuditScenario, auditScenario, unresolvedIds } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { loadCase } from "./load-state.ts";
 
 /**
  * The shared reads as of an instant (docs/api-surface.md, `as_of`): what the Audit package reads is
@@ -214,8 +215,32 @@ describe.skipIf(!hasDatabase())("reads as of an instant", () => {
       record_id: recordId,
       values: { vendor: "Sentinel After" },
     });
+    await h.drain();
     expect(await title()).toBe("Sentinel After");
     expect(await title(between)).toBe("Sentinel Before");
+  });
+
+  it("asks a Role pool by the grants in force at the instant, as the package's requirements read", async () => {
+    const started = await h.startPurchase({ amount: "500", vendor: "Pooled" });
+    const fern = (await h.addMember("fern", "Fern Finance", "Finance")).actor.id;
+    h.clock.advance(60_000);
+    const before = h.clock.now();
+    h.clock.advance(60_000);
+    const [grant] = await h.sql("admin", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT rg.id FROM role_grants rg JOIN members m ON m.id = rg.member_id WHERE m.actor_id = ${fern}`,
+      ),
+    );
+    await h.run("revoke-role", "admin", { role_grant_id: grant?.id });
+    const askedAt = async (asOf: Date) =>
+      (
+        await h.sql("admin", (tx) =>
+          loadCase({ tx, now: asOf }, { caseId: started.case.id, projectId: s.projectId, asOf }),
+        )
+      ).state.eligibility.budget;
+    expect(await askedAt(before)).toContain(fern);
+    expect(await askedAt(h.clock.now())).not.toContain(fern);
   });
 
   it("finds no case as of an instant before it started, and the started case at its start", async () => {

@@ -4,8 +4,8 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { rows, withSession } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { jobById } from "../testing/jobs.ts";
-import { claim, complete, enqueue, fail, reclaim } from "./queue.ts";
+import { enqueue, jobById } from "../testing/jobs.ts";
+import { claim, complete, fail, reclaim } from "./queue.ts";
 import { createWorker, type JobKind, type WorkerOptions } from "./worker.ts";
 
 /** How many more times enqueuing a `record-job-failure` follow-up throws, to test the fallback. */

@@ -1,19 +1,16 @@
-import { type OperationDefinition, pathFields, unwrapped } from "@ofrecord/schemas";
+import { ApiErrorBody, type OperationDefinition, pathFields, unwrapped } from "@ofrecord/schemas";
 import { z } from "zod";
 import type { Operation } from "./definition.ts";
 
 /**
- * Keys the API adds beside an operation's output, and beside an error but `changes`, which a
- * conflict carries and a process version's output declares too: no output may declare these.
+ * Keys the API adds beside an operation's output (`meta`), and beside an error (`ApiErrorBody`) but
+ * the two an output declares as well: `changes`, a process version's, and `checks`, an Evidence
+ * item's. No output may declare these.
  */
 export const reservedOutputKeys = [
   "meta",
-  "error",
-  "issues",
-  "refusal",
-  "current",
-  "report",
-] as const;
+  ...Object.keys(ApiErrorBody.shape).filter((key) => key !== "changes" && key !== "checks"),
+];
 
 /** The single operation registry, built once from every group; REST, OpenAPI, and MCP are emitted from it. */
 export class Registry {
@@ -23,7 +20,6 @@ export class Registry {
     for (const op of operations) this.add(op);
   }
 
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
   private add(operation: Operation): void {
     if (this.byName.has(operation.name)) {
       throw new Error(`Operation ${operation.name} is registered twice.`);
@@ -47,22 +43,18 @@ export class Registry {
     }
     // A query string carries text, so a boolean read from it must accept "true" and "false"
     // (packages/schemas/src/inputs.ts, queryBoolean); z.coerce.boolean() would read "false" as true.
-    if (operation.method === "GET") {
-      for (const [field, schema] of Object.entries(operation.input.shape)) {
-        if (unwrapped(schema as z.ZodType) instanceof z.ZodBoolean) {
-          throw new Error(
-            `Operation ${operation.name} reads ${field} from the query; use queryBoolean.`,
-          );
-        }
-      }
-    }
-    if (operation.output instanceof z.ZodObject) {
-      for (const key of reservedOutputKeys) {
-        if (key in operation.output.shape) {
-          throw new Error(`Operation ${operation.name} declares ${key}, which the API reserves.`);
-        }
-      }
-    }
+    const shape = operation.input.shape as Record<string, z.ZodType>;
+    const boolean = Object.keys(shape).find(
+      (f) => unwrapped(shape[f] as z.ZodType) instanceof z.ZodBoolean,
+    );
+    if (operation.method === "GET" && boolean)
+      throw new Error(
+        `Operation ${operation.name} reads ${boolean} from the query; use queryBoolean.`,
+      );
+    const output = operation.output instanceof z.ZodObject ? operation.output.shape : {};
+    const reserved = reservedOutputKeys.find((key) => key in output);
+    if (reserved)
+      throw new Error(`Operation ${operation.name} declares ${reserved}, which the API reserves.`);
     this.byName.set(operation.name, operation);
   }
 

@@ -75,8 +75,15 @@ export {
 } from "./history-sentence.ts";
 export {
   type AssignmentNoticeKind,
+  asOfBeforeStart,
+  caseLabel,
+  caseLine,
+  caseStarted,
+  caseSubject,
+  commentNotice,
   type InboxReasonKind,
   inboxReason,
+  jobFailure,
   noticeLead,
   participantNotice,
   participantPage,

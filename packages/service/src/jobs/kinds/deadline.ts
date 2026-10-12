@@ -1,4 +1,4 @@
-import { evaluate } from "@ofrecord/engine";
+import { evaluate, jobFailure } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { loadRequirementSpec } from "../../cases/catalog.ts";
@@ -68,7 +68,7 @@ export const deadline = defineJobKind({
     const spec = await loadRequirementSpec(ctx.tx, job.payload.case_requirement_id);
     const name = spec?.name ?? "a requirement";
     return {
-      title: `Deadline tracking failed: ${name}`,
+      title: jobFailure.name("Deadline tracking", name),
       what: `track the deadline for ${name}`,
       caseId: job.payload.case_id,
     };
