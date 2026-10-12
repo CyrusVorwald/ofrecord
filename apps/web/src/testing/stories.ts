@@ -662,6 +662,15 @@ const unsentRoute: Route = [
   },
 ];
 
+/**
+ * Whether the Project has a delivery failure, the one-row read that shows its View: none, answered
+ * apart from a story's own case lists, which a story counts.
+ */
+const deliveryFailingRoute: Route = [
+  /GET .*\/cases\?.*delivery_failed=true.*limit=1/,
+  () => json(200, { items: [], next_cursor: null, total: 0, group_totals: null }),
+];
+
 export function mockApi(handlers: Route[]) {
   unsentSaved.length = 0;
   spyOn(window, "fetch").mockImplementation(async (input, init) => {
@@ -670,7 +679,9 @@ export function mockApi(handlers: Route[]) {
     const line = `${request.method} ${url.pathname}${url.search}`;
     const body =
       request.method === "GET" ? {} : ((await request.clone().json()) as Record<string, unknown>);
-    const handler = [unsentRoute, ...handlers].find(([pattern]) => pattern.test(line));
+    const handler = [unsentRoute, deliveryFailingRoute, ...handlers].find(([pattern]) =>
+      pattern.test(line),
+    );
     return handler
       ? handler[1](request, body)
       : json(404, { error: { code: "not_found", message: "Not found.", request_id: "req-404" } });

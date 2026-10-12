@@ -111,7 +111,13 @@ function ofProject(event: Event): Record<string, string> {
 }
 /** A change to the case: its own reads, and the counts its process's and its record's lists show. */
 function caseChanged(event: Event): QueryKey[] {
-  return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.lists("record-cases")];
+  return [
+    ...ofCase(event),
+    keys.lists("processes", ofProject(event)),
+    keys.lists("record-cases"),
+    // Whether the Project still has a delivery failure, which shows its View (delivery-failing.ts).
+    keys.lists("delivery-failing", ofProject(event)),
+  ];
 }
 /**
  * A comment's row, and the unread counts of the case's row and My work's, reach the store; a

@@ -31,6 +31,7 @@ import {
   viewFrom,
   viewOf,
 } from "@/lib/case-list";
+import { useShownBuiltInViews } from "@/lib/delivery-failing";
 import { useFocusOn } from "@/lib/focus";
 import { uuidv7 } from "@/lib/ids";
 import { useOnline } from "@/lib/online";
@@ -91,15 +92,16 @@ export function ViewsBar({
       ? [pendingRow(creating, projectId, session)]
       : []),
   ];
+  const current = viewFrom(search, saved);
+  const builtIn = useShownBuiltInViews(builtInViews, projectId, current.id);
   const views: View[] = [
-    ...builtInViews,
+    ...builtIn,
     ...saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row), row })),
   ];
-  const current = viewFrom(search, saved);
   const { row } = current;
   const changed = !sameList(search, current.search);
   const failed = writes.create.error ?? writes.update.error ?? writes.remove.error;
-  const tabbed = builtInViews.length + SAVED_TABS;
+  const tabbed = builtIn.length + SAVED_TABS;
   const inline = views.filter((v, i) => i < tabbed || v.id === current.id);
   const overflow = views.slice(tabbed).filter((v) => v.id !== current.id);
   const clear = () => {

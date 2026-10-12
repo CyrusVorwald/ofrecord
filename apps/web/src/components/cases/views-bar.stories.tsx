@@ -4,6 +4,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { Toaster } from "@/components/toaster";
 import { validateCasesSearch } from "@/lib/case-list";
+import { deliveryFailing } from "@/lib/delivery-failing";
 import { failure, json } from "@/testing/fixtures";
 import {
   listQueries,
@@ -80,7 +81,6 @@ export const BuiltInAndSaved: Story = {
       "Active",
       "Waiting on me",
       "Overdue",
-      "Delivery failed",
       "All",
       "Sentinel my open cases",
       "Sentinel team overdue",
@@ -420,13 +420,41 @@ const many = Array.from({ length: 12 }, (_, n) =>
   }),
 );
 
+/**
+ * Delivery failed is a built-in View the bar shows only while the Project has a case it lists, so a
+ * Project whose notices all arrived carries no tab for it, as Linear shows no control with nothing behind it.
+ */
+export const DeliveryFailed: Story = {
+  name: "Delivery failed",
+  globals: wide,
+  parameters: {
+    queries: [
+      ...listQueries([mine, shared]),
+      [deliveryFailing(PROJECT_ID).queryKey, { items: [{}], total: 1, next_cursor: null }],
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const tab = tabs(canvas).getByRole("link", { name: "Delivery failed" });
+    await expect(
+      tabs(canvas)
+        .getAllByRole("link")
+        .map((link) => link.textContent)
+        .slice(0, 5),
+    ).toEqual(["Active", "Waiting on me", "Overdue", "Delivery failed", "All"]);
+    await userEvent.click(tab);
+    await expect(address(canvas)).toHaveTextContent(
+      "?view=delivery-failed&delivery_failed=true&final_state=active",
+    );
+  },
+};
+
 /** Saved Views past the first few wait under More views, the reader's own apart from the shared. */
 export const MoreViews: Story = {
   name: "More views",
   globals: wide,
   parameters: { queries: listQueries(many) },
   play: async ({ canvas, userEvent }) => {
-    await expect(tabs(canvas).getAllByRole("link")).toHaveLength(8);
+    await expect(tabs(canvas).getAllByRole("link")).toHaveLength(7);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
     await userEvent.click(canvas.getByRole("button", { name: "More views" }));
     const menu = within(await within(document.body).findByRole("menu"));

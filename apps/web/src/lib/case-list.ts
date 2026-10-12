@@ -198,6 +198,9 @@ export function searchOf(view: Pick<ViewRow, "process_id" | "definition">): Case
 export type View = { id: string; name: string; search: CasesSearch; row?: ViewRow };
 const all: View = { id: "all", name: "All", search: {} };
 
+/** The built-in View shown only while a Project holds a case it lists (`useShownBuiltInViews`). */
+export const DELIVERY_FAILED_VIEW = "delivery-failed";
+
 /** The Views every list has, as code; the sidebar opens the first. */
 export const builtInViews: View[] = [
   { id: "active", name: "Active", search: { final_state: "active" } },
@@ -206,7 +209,7 @@ export const builtInViews: View[] = [
   // DocuSign's Failed Delivery report: a notice bounced, was blocked, was marked as spam, or its
   // link was not opened by its deadline, and no one has sorted it out yet.
   {
-    id: "delivery-failed",
+    id: DELIVERY_FAILED_VIEW,
     name: "Delivery failed",
     search: { delivery_failed: true, final_state: "active" },
   },
@@ -236,7 +239,7 @@ export function emptyTitle(
     active: `No active cases in ${project}`,
     mine: `Nothing in ${project} is waiting on you`,
     overdue: `No active case in ${project} is overdue`,
-    "delivery-failed": `Every notice in ${project} reached its person`,
+    [DELIVERY_FAILED_VIEW]: `Every notice in ${project} reached its person`,
   };
   const title = view.row ? "No cases match this view" : inProject[view.id];
   return title ? { kind: "view", title } : { kind: "none", title: "No cases yet" };
