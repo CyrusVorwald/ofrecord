@@ -1,14 +1,8 @@
-import { decisionEvidenceIds, decisionSentence, evaluate, withChecksLine } from "@ofrecord/engine";
-import type {
-  AssignmentRow,
-  CaseDetail,
-  Evaluation,
-  EvidenceCheck,
-  requirementKinds,
-} from "@ofrecord/schemas";
+import { decisionEvidenceIds, decisionSentence, evaluate } from "@ofrecord/engine";
+import type { AssignmentRow, CaseDetail, requirementKinds } from "@ofrecord/schemas";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
-import { caseChecks, checkAdvice } from "../checks/case-checks.ts";
+import { caseChecks, checkAdvice, withChecks } from "../checks/case-checks.ts";
 import { decideNotes } from "../checks/views.ts";
 import { following } from "../notifications/follow.ts";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
@@ -187,36 +181,5 @@ export async function caseDetail(
       ),
       policy_versions: d.policy_version_ids.flatMap((id) => cited.get(id) ?? []),
     })),
-  };
-}
-
-/**
- * The evaluation with each requirement still to be worked given its Checks' line among the
- * conditions of its decision (`checklist`): the newest shown result of each Check on the case's
- * current evidence and on the requirement itself.
- */
-function withChecks(
-  evaluation: Evaluation,
-  evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
-  own: Record<string, EvidenceCheck[]>,
-): Evaluation {
-  const onEvidence = evidence
-    .filter((item) => item.superseded_by_evidence_id === null)
-    .flatMap((item) => item.checks);
-  const resultsOf = (runs: EvidenceCheck[]) =>
-    runs.flatMap((run) => (run.result ? [{ name: run.check_name, result: run.result }] : []));
-  return {
-    ...evaluation,
-    requirements: evaluation.requirements.map((r) =>
-      r.checklist.length === 0
-        ? r
-        : {
-            ...r,
-            checklist: withChecksLine(
-              r.checklist,
-              resultsOf([...onEvidence, ...(own[r.id] ?? [])]),
-            ),
-          },
-    ),
   };
 }

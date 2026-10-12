@@ -1,5 +1,5 @@
-import { type CaseState, CHECK_ADVICE } from "@ofrecord/engine";
-import { EvidenceCheck } from "@ofrecord/schemas";
+import { type CaseState, CHECK_ADVICE, withChecksLine } from "@ofrecord/engine";
+import { type Evaluation, EvidenceCheck } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
@@ -86,3 +86,34 @@ export const checkAdvice = (items: { checks: unknown[] }[], checks: CaseChecks) 
   [...items.map((i) => i.checks), ...Object.values(checks.requirements)].some((r) => r.length)
     ? CHECK_ADVICE
     : null;
+
+/**
+ * The evaluation with each requirement still to be worked given its Checks' line among the
+ * conditions of its decision (`checklist`): the newest shown result of each Check on the case's
+ * current evidence and on the requirement itself.
+ */
+export function withChecks(
+  evaluation: Evaluation,
+  evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
+  own: Record<string, EvidenceCheck[]>,
+): Evaluation {
+  const onEvidence = evidence
+    .filter((item) => item.superseded_by_evidence_id === null)
+    .flatMap((item) => item.checks);
+  const resultsOf = (runs: EvidenceCheck[]) =>
+    runs.flatMap((run) => (run.result ? [{ name: run.check_name, result: run.result }] : []));
+  return {
+    ...evaluation,
+    requirements: evaluation.requirements.map((r) =>
+      r.checklist.length === 0
+        ? r
+        : {
+            ...r,
+            checklist: withChecksLine(
+              r.checklist,
+              resultsOf([...onEvidence, ...(own[r.id] ?? [])]),
+            ),
+          },
+    ),
+  };
+}

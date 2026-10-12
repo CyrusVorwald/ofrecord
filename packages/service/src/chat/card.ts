@@ -87,6 +87,35 @@ function evidenceBlock(view: CardView, caseUrl: string): ChatBlock[] {
   ];
 }
 
+/** How many of the decision's conditions a card shows; the rest are in OfRecord. */
+const CARD_CONDITIONS = 3;
+
+/**
+ * The decision's conditions, short, as Adaptive Card text: the engine's lines the web app and the
+ * emailed page show, those not yet met first when there are more than fit, each after a mark, the
+ * met muted; then how many more are in OfRecord, which Open in OfRecord shows. Only beside a
+ * decision the person may make, as on the page.
+ */
+function conditionBlocks(view: CardView): ChatBlock[] {
+  const lines = view.requirement.checklist;
+  if (!lines.length || view.cannotDecide || view.outcomes.length === 0) return [];
+  const unmet = lines.filter((l) => !l.met);
+  const shown = new Set([...unmet, ...lines.filter((l) => l.met)].slice(0, CARD_CONDITIONS));
+  const rest = lines.length - shown.size;
+  return [
+    ...lines
+      .filter((l) => shown.has(l))
+      .map((l) => ({
+        kind: "text" as const,
+        text: `${l.met ? "✓" : "○"} ${l.sentence}`,
+        ...(l.met ? { muted: true } : {}),
+      })),
+    ...(rest > 0
+      ? [{ kind: "text" as const, text: approvalCard.moreConditions(rest), muted: true }]
+      : []),
+  ];
+}
+
 /** What the Requirement asks of this person, as the emailed page says it. */
 function askedBlocks(view: CardView): ChatBlock[] {
   const r = view.requirement;
@@ -124,6 +153,7 @@ export function openCard(
     ...top(frame),
     blocks: [
       ...askedBlocks(view),
+      ...conditionBlocks(view),
       ...(view.case.facts.length ? [{ kind: "facts" as const, items: view.case.facts }] : []),
       ...evidenceBlock(view, frame.caseUrl),
       ...lines.map((text) => ({ kind: "text" as const, text })),

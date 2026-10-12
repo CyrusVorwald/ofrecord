@@ -17,6 +17,7 @@ import {
 } from "@ofrecord/engine";
 import type {
   Channel,
+  ChecklistLine,
   CheckRunView,
   CommentRow,
   EvidenceKind,
@@ -44,6 +45,7 @@ import {
 } from "../cases/summary.ts";
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
 import { returnedAsks } from "../checks/asks-standing.ts";
+import { caseChecks, withChecks } from "../checks/case-checks.ts";
 import { heldCheck, holds, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
@@ -100,6 +102,11 @@ export interface LandingView {
     waitingOn: string[];
     /** The engine's sentences for Evidence the Requirement still needs; empty when nothing is missing. */
     missing: string[];
+    /**
+     * What must be true before a decision completes it, the same lines the web app shows above
+     * its decision, the Checks' line among them; empty once it is no longer to be worked.
+     */
+    checklist: ChecklistLine[];
   };
   /**
    * The Evidence a decision cites, as `get-case` gives it (`decision_evidence_ids`), in that order:
@@ -308,7 +315,18 @@ export async function landingFor(
     const { tx, now } = ctx;
     const actor = actorFor(ctx, link.projectId);
     const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
-    const evaluation = evaluate(loaded.state, now, actor, link.actor.id);
+    // The conditions of the decision carry the Checks' line, as the web app's do (`get-case`).
+    const checks = await caseChecks(ctx, loaded, null);
+    const shown = await evidenceItems(
+      ctx,
+      { caseId: link.caseId, state: loaded.state, asOf: null },
+      checks,
+    );
+    const evaluation = withChecks(
+      evaluate(loaded.state, now, actor, link.actor.id),
+      shown,
+      checks.requirements,
+    );
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
     if (!requirement) throw new Error("The link's requirement is not on its case.");
     const names = loaded.state.names.actors;
@@ -318,11 +336,7 @@ export async function landingFor(
 
     const heading = await readCaseHeading(tx, loaded.row.id);
     const requirementNames = new Map(evaluation.requirements.map((r) => [r.id, r.name]));
-    const items = new Map(
-      (await evidenceItems(ctx, { caseId: link.caseId, state: loaded.state, asOf: null })).map(
-        (e) => [e.id, e],
-      ),
-    );
+    const items = new Map(shown.map((e) => [e.id, e]));
     const evidence = decisionEvidenceIds(loaded.state).flatMap((id) => items.get(id) ?? []);
 
     const decide = evaluation.actions.find(
@@ -378,6 +392,7 @@ export async function landingFor(
           .filter((id) => id !== link.actor.id)
           .map((id) => names[id] ?? "Someone"),
         missing: requirement.evidence.missing,
+        checklist: requirement.checklist,
       },
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
       evidence: evidence.map((e) => {

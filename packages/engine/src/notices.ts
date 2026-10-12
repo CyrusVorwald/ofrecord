@@ -1,4 +1,4 @@
-import { formatDate, joinNames, stop } from "./text.ts";
+import { count, formatDate, joinNames, stop } from "./text.ts";
 
 /** The kinds of notice that ask the reader to work an open Assignment. */
 export type AssignmentNoticeKind =
@@ -144,6 +144,9 @@ export const approvalCard = {
   needsFile: "This still needs a file. Open it in OfRecord to add it.",
   held: "A check holds this decision. Open it in OfRecord to decide.",
   openToDecide: "Open it in OfRecord to decide.",
+  /** The decision's conditions a card leaves out for length. */
+  moreConditions: (n: number): string =>
+    `${count(n, "more condition")} ${n === 1 ? "is" : "are"} in OfRecord.`,
   changed: "The case changed since this card was sent. Look again before you decide.",
   noLongerNeeded: "This no longer needs you.",
   connect:

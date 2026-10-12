@@ -254,6 +254,20 @@ ${fieldProblem(`${field}-error`, problem)}
 }
 
 /**
+ * What must be true before the decision completes the Requirement, at the top of the form, as the
+ * web app lists it above its decision (GitHub's merge box): the engine's lines, each after a mark
+ * that says whether it holds, the met ones muted. Static, so it needs no script.
+ */
+function conditionsList(view: LandingView) {
+  const lines = view.requirement.checklist;
+  if (!lines.length) return "";
+  return html`<ul aria-label="Before you decide" class="flex flex-col gap-2">${lines.map(
+    (l) =>
+      html`<li class="flex gap-3">${raw(l.met ? ui.iconChecked : ui.iconUnchecked)}<p class="${l.met ? "text-pretty text-muted-foreground" : "text-pretty"}"><span class="sr-only">${l.met ? "Met: " : "Not yet: "}</span>${l.sentence}</p></li>`,
+  )}</ul>`;
+}
+
+/**
  * What a Return asks the requester to fix, named by hand (A; docs/assisted-submission.md, Return
  * asks): a checkbox per candidate, labelled by its sentence, each posting what it is about and the
  * Outcomes it belongs to; the server keeps a tick for one of those and drops it for any other. No
@@ -300,6 +314,7 @@ ${fieldProblem("reason-error", missing)}
   return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
 <button type="submit" formmethod="dialog" hidden></button>
 ${view.evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
+${conditionsList(view)}
 ${checksList(view, typed)}
 ${
   rest.length

@@ -59,6 +59,7 @@ const view: LandingView = {
     overdue: true,
     waitingOn: [],
     missing: [],
+    checklist: [],
   },
   // In the order the read model gives them: toward no Requirement first, then by Requirement.
   evidence: [
@@ -299,6 +300,20 @@ app.get("/landing/acknowledge", (c) =>
   }),
 );
 app.get("/landing/checks", (c) => landingPage(c, 200, "s", { ...view, checks }));
+app.get("/landing/conditions", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    requirement: {
+      ...view.requirement,
+      checklist: [
+        { kind: "evidence", met: true, sentence: "Everything it asks for is added: Desk quote." },
+        { kind: "separation", met: true, sentence: "You did not submit this case." },
+        { kind: "deadline", met: false, sentence: "It was due 2 days ago." },
+        { kind: "others", met: false, sentence: "After yours, 1 more approval is needed." },
+      ],
+    },
+  }),
+);
 app.get("/landing/held", (c) =>
   landingPage(
     c,
@@ -688,6 +703,24 @@ describe("the decision form", () => {
           : "primary",
       text: m[3],
     }));
+
+  it("lists the decision's conditions above its buttons, each marked, the met muted, with no script", async () => {
+    const form = await formOf("/landing/conditions");
+    const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+    const lines = [...list.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1] as string);
+    expect(lines.map((l) => l.replace(/<[^>]+>/g, ""))).toEqual([
+      "Met: Everything it asks for is added: Desk quote.",
+      "Met: You did not submit this case.",
+      "Not yet: It was due 2 days ago.",
+      "Not yet: After yours, 1 more approval is needed.",
+    ]);
+    expect(lines[0]).toContain("text-success");
+    expect(lines[0]).toContain("text-muted-foreground");
+    expect(lines[3]).not.toContain("text-pretty text-muted-foreground");
+    inOrder(form, ['aria-label="Before you decide"', 'value="Approve"']);
+    expect(await text("/landing/conditions")).not.toContain("<script");
+    expect(await formOf("/landing/outcomes")).not.toContain("Before you decide");
+  });
 
   it("puts the satisfying Outcome first, then the reason, then the rest in the Requirement's order", async () => {
     const form = await formOf("/landing/outcomes");

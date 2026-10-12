@@ -193,6 +193,19 @@ describeDb("approval cards in Teams", () => {
     );
     expect(texts).toContain("Approval");
     expect(texts).toContain("To choose Return or Reject, open it in OfRecord.");
+    // The decision's conditions, short: those not met first when more than three, the rest linked out.
+    const conditions = texts.filter((t) => /^[✓○] /.test(t));
+    expect(conditions).toEqual([
+      "✓ The Reviewed milestone is reached.",
+      "○ The check Quoted amount found a concern.",
+      "✓ You did not submit this case or decide Quote and justification.",
+    ]);
+    expect(texts).toContain("1 more condition is in OfRecord.");
+    const muted = card.blocks
+      .filter((b) => b.kind === "text" && b.muted)
+      .map((b) => b.kind === "text" && b.text);
+    expect(muted).toContain("✓ The Reviewed milestone is reached.");
+    expect(muted).not.toContain("○ The check Quoted amount found a concern.");
     const facts = card.blocks.find((b) => b.kind === "facts");
     expect(facts).toMatchObject({
       items: expect.arrayContaining([
