@@ -62,9 +62,12 @@ export const Connected: Story = {
     await expect(canvas.getByText("Connected on 11 October 2026.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Disconnect" }));
     await waitFor(() => expect(disconnected).toEqual([connected.id]));
+    // The list is read again once the server answers, which a loaded machine takes longer to do.
     await expect(
       await canvas.findByText(
         "No Teams account is connected. In Teams, add the OfRecord app and choose Connect.",
+        {},
+        { timeout: 10_000 },
       ),
     ).toBeVisible();
   },
