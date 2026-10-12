@@ -187,6 +187,31 @@ describe("a deadline from a fact, to the next business day", () => {
   });
 });
 
+describe("200.512's next business day, by the observed holiday (owner decided 2026-10-11)", () => {
+  it("passes over the day federal offices close, not the day the holiday names", () => {
+    // 4 July 2026 is a Saturday; offices close on Friday the 3rd, so a single audit due on the 3rd
+    // is due on Monday the 6th, and one due on Saturday the 4th is due then too.
+    const fact = (day: string) =>
+      caseWith({
+        definition: withRequirement("legal", {
+          deadlineBusinessDays: undefined,
+          deadlineFrom: { fact: "fiscal_year_end", days: 0, months: 9, nextBusinessDay: true },
+        }),
+        facts: { amount: 30000, fiscal_year_end: day },
+        openedAt: { legal: new Date("2025-10-01T15:00:00Z") },
+        calendar: newYork,
+      });
+    const dueOn = (day: string) =>
+      evaluate(fact(day), new Date("2026-06-01T12:00:00Z")).requirements.find(
+        (r) => r.id === "legal",
+      )?.dueOn;
+    expect(dueOn("2025-10-03")).toBe("2026-07-06");
+    expect(dueOn("2025-10-04")).toBe("2026-07-06");
+    // 2 July is a working day and stands.
+    expect(dueOn("2025-10-02")).toBe("2026-07-02");
+  });
+});
+
 describe("verification of deadlines", () => {
   const messages = (requirement: Partial<Requirement>, code: string) =>
     verify(withRequirement("legal", requirement), references)

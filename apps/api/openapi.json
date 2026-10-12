@@ -9514,12 +9514,19 @@
           },
           "slug": {
             "type": "string"
+          },
+          "who_reviews": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "slug",
           "name",
           "description",
+          "who_reviews",
           "installs",
           "enabled_process_id"
         ],
@@ -20472,6 +20479,184 @@
         "x-ofrecord-refusals": [
           "project-archived"
         ],
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/organization/recompute-deadlines": {
+      "post": {
+        "description": "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. A change of the calendar otherwise reaches only cases started after it.",
+        "operationId": "recompute-deadlines",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "cases": {
+                          "type": "integer"
+                        },
+                        "moved": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "cases",
+                        "moved"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-confirmation": "Count the open deadlines again in the organization's working calendar.",
+        "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
       }

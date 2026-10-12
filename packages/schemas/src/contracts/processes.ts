@@ -201,6 +201,11 @@ const TemplateSummary = z
     slug: z.string(),
     name: z.string(),
     description: z.string(),
+    /**
+     * What to settle before the first case (wave 4): who reviews, where the person who starts a
+     * case may not review it; null when the template asks nothing first.
+     */
+    who_reviews: z.string().nullable(),
     installs: z.object({
       process: z.string(),
       object: z.string(),

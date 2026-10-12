@@ -19,7 +19,6 @@ import {
 import { type SQL, sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import { labelled } from "../members.ts";
-import { calendarOf } from "../organization/calendar.ts";
 import {
   type AttributeDef,
   attributesOfObject,
@@ -71,12 +70,8 @@ interface HistoryRow {
   attribute_slug: string | null;
 }
 
-/** The Organization's working calendar as the state carries it: absent until one is confirmed. */
-const calendarPart = (calendar: WorkingCalendar | undefined) => (calendar ? { calendar } : {});
-
-/** The calendar a read of several Cases read once with the names, else the Project's Organization's. */
-const caseCalendar = (tx: Tx, projectId: string, names: OrganizationNames | undefined) =>
-  names ? names.calendar : calendarOf(tx, { projectId });
+/** The case's working calendar as the state carries it: absent when it counts in UTC, every day. */
+const calendarPart = (calendar: WorkingCalendar | null) => (calendar ? { calendar } : {});
 
 export async function loadCase(
   /**
@@ -104,16 +99,23 @@ export async function loadCase(
       process_object_id: string;
       process_name: string;
       title: string;
+      calendar: WorkingCalendar | null;
     }
   >(
     tx,
-    sql`SELECT ${caseColumns}, cases.title, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
+    sql`SELECT ${caseColumns}, cases.title, cases.calendar, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
          WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR UPDATE OF cases` : sql``}`,
   );
   if (!found || (input.projectId && found.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
   }
-  const { process_object_id: processObjectId, process_name: processName, title, ...row } = found;
+  const {
+    process_object_id: processObjectId,
+    process_name: processName,
+    title,
+    calendar: caseCalendar,
+    ...row
+  } = found;
   const asOf = input.asOf ?? null;
   // A Case read as of an instant before it started did not exist yet.
   if (asOf && asOf < row.started_at) throw notFound("That case was not found.");
@@ -195,7 +197,7 @@ export async function loadCase(
     names,
     lastSequence,
     submitterId: row.created_by_actor_id,
-    ...calendarPart(await caseCalendar(tx, row.project_id, input.names)),
+    ...calendarPart(caseCalendar),
   };
   return {
     row: asOf
@@ -515,8 +517,6 @@ export interface OrganizationNames {
   projects: Record<string, string>;
   actors: Record<string, string>;
   documentTypes: Record<string, string>;
-  /** Its working calendar, read once with the names by a read of several Cases. */
-  calendar?: WorkingCalendar | undefined;
 }
 
 /** The Organization's names, in three statements, however many Cases a read then loads. */

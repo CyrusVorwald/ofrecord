@@ -45,7 +45,8 @@ function observed(day: Date): Date {
 }
 
 /**
- * The eleven legal public holidays of 5 U.S.C. 6103(a) whose observed day falls in `year`, by rule,
+ * The eleven legal public holidays of 5 U.S.C. 6103(a) whose observed day, the day federal offices
+ * close and the one 2 CFR 200.512 passes over (owner decided 2026-10-11), falls in `year`, by rule,
  * so no list is kept and no service is called: New Year's Day (observed on 31 December of the year
  * before when 1 January is a Saturday), Birthday of Martin Luther King, Jr., Washington's Birthday,
  * Memorial Day, Juneteenth, Independence Day, Labor Day, Columbus Day, Veterans Day, Thanksgiving

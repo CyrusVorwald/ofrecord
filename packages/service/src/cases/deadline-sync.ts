@@ -12,15 +12,18 @@ const HOUR_MS = 3_600_000;
 /**
  * Brings each open Requirement's stored deadline, and its open Assignments', to the one the
  * evaluation reads now, with a wake-up call for each that moved (docs/process-definition.md,
- * Deadlines). Only what the case's history does not hold moves one: a change of the Organization's
- * calendar, which its audit entry records. Run under the Case lock, after a projection repair.
+ * Deadlines). Only what the case's history does not hold moves one: an administrator's recompute
+ * onto the Organization's calendar, which its audit entry records. Takes the Case lock.
  */
 export async function syncDeadlines(
   ctx: Pick<OperationContext, "tx" | "defaults">,
   scope: Scope,
   caseId: string,
 ): Promise<number> {
-  const loaded = await loadCase({ tx: ctx.tx, now: scope.now, defaults: ctx.defaults }, { caseId });
+  const loaded = await loadCase(
+    { tx: ctx.tx, now: scope.now, defaults: ctx.defaults },
+    { caseId, forUpdate: true },
+  );
   if (loaded.row.final_state) return 0;
   const evaluation = evaluate(loaded.state, scope.now);
   const stored = await rows<{ id: string; requirement_id: string; due_at: Date | null }>(

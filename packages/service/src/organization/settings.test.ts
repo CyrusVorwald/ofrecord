@@ -152,7 +152,7 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       );
     });
 
-    it("moves the open deadlines it counts, and their assignments, when it changes", async () => {
+    it("leaves open deadlines as they were set until an owner recomputes them, audited", async () => {
       const c = await h.submittedPurchase();
       const legal = async () =>
         (
@@ -178,6 +178,16 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         holidays: "none",
       });
       await h.drain();
+      // A calendar change reaches only cases started after it: this deadline stays as it was set.
+      expect(await legal()).toBe(was);
+      await fails(h.run("recompute-deadlines", "reviewer", {}), "not_permitted");
+      const done = await h.run<{ cases: number; moved: number }>(
+        "recompute-deadlines",
+        "admin",
+        {},
+      );
+      expect(done.cases).toBeGreaterThanOrEqual(1);
+      expect(done.moved).toBeGreaterThanOrEqual(1);
       const now = await legal();
       expect(now).not.toBe(was);
       // Local midnight in Auckland, which is never midnight UTC.
@@ -185,13 +195,11 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       expect((await stored()).map((r) => [r.cr.toISOString(), r.a.toISOString()])).toEqual([
         [now, now],
       ]);
-      const calls = await h.sql("admin", (tx) =>
-        rows<{ due_at: string }>(
-          tx,
-          sql`SELECT payload->>'due_at' AS due_at FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${c.id}`,
-        ),
-      );
-      expect(calls.map((j) => j.due_at)).toContain(now);
+      expect(
+        await h.auditDetails("deadlines.recomputed", h.organization.organizationId),
+      ).toContainEqual(done);
+      // Again, nothing is left to move.
+      expect(await h.run("recompute-deadlines", "admin", {})).toEqual({ cases: 0, moved: 0 });
     });
   });
 

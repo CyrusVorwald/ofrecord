@@ -568,6 +568,8 @@ export const subawardSlugs = [
 export const subawardMonitoringTemplate = {
   name: "subaward-monitoring",
   title: "Subaward monitoring",
+  whoReviews:
+    "Whoever starts a case cannot review it, so give the Grants manager role to a second person before the first case. An office of one turns this off as an organization owner, on the record.",
   description:
     "A subaward under 2 CFR 200.332, from the subrecipient determination to closeout, monitored as its risk calls for.",
   object: objectOf("Subaward", "Subawards", "subaward", facts),

@@ -138,6 +138,7 @@ export const template = (fields: Partial<TemplateSummary> = {}): TemplateSummary
   slug: "purchase-request",
   name: "Purchase request",
   description: "Sentinel a purchase reviewed by finance and legal, then approved.",
+  who_reviews: null,
   installs: {
     process: "Purchase request",
     object: "Purchase request",

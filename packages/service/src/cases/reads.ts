@@ -665,12 +665,7 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
     ctx.tx,
     found.map((a) => a.process_version_id),
   );
-  const names = found.length
-    ? {
-        ...(await organizationNames(ctx.tx)),
-        calendar: await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }),
-      }
-    : undefined;
+  const names = found.length ? await organizationNames(ctx.tx) : undefined;
   const read = new Map<
     string,
     { asks: ReturnType<typeof asks>; facts: { label: string; text: string }[] }

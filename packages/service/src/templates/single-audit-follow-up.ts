@@ -328,6 +328,8 @@ export const auditYearSlugs = [
 export const singleAuditFollowUpTemplate = {
   name: "single-audit-follow-up",
   title: "Single audit follow-up",
+  whoReviews:
+    "Whoever starts a case cannot review it, so give the Grants manager role to a second person before the first case. An office of one turns this off as an organization owner, on the record.",
   description:
     "A subrecipient's fiscal year: its single audit obtained and reviewed, and its findings decided under 2 CFR 200.521.",
   object: objectOf("Audit year", "Audit years", "audit-year", facts),

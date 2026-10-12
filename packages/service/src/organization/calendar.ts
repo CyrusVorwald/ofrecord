@@ -39,5 +39,13 @@ export async function calendarOf(
   };
 }
 
+/**
+ * The Organization's calendar as a case keeps it (`cases.calendar`, the engine's shape), read in
+ * the statement that writes it; null while it has none.
+ */
+export const calendarJson = (organizationId: string) =>
+  sql`(SELECT jsonb_build_object('timeZone', calendar_time_zone, 'workingDays', to_jsonb(calendar_working_days), 'holidays', calendar_holidays)
+         FROM organization_settings WHERE organization_id = ${organizationId} AND calendar_time_zone IS NOT NULL)`;
+
 export const calendarShown = (c: WorkingCalendar | undefined): CalendarShown | null =>
   c ? { time_zone: c.timeZone, working_days: c.workingDays, holidays: c.holidays } : null;

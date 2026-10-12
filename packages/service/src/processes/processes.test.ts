@@ -75,6 +75,8 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         name: "Purchase request",
         description:
           "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
+        // Its requester is not its Finance or Legal reviewer, so it asks no one first.
+        who_reviews: null,
         installs: {
           process: "Purchase request",
           object: "Purchase request",
@@ -89,6 +91,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         slug: t.name,
         name: t.title,
         description: t.description,
+        who_reviews: t.whoReviews,
         installs: {
           process: t.process.definition.name,
           object: t.object.name,

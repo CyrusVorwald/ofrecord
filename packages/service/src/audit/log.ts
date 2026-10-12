@@ -36,6 +36,7 @@ export const auditKinds = [
   "check.decided",
   "check.setting_changed",
   "separation.turned_off",
+  "deadlines.recomputed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

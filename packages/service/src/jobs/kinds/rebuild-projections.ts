@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { syncDeadlines } from "../../cases/deadline-sync.ts";
 import { repairProjections } from "../../cases/projections.ts";
 import { reevaluateCase as reevaluate } from "../../cases/reevaluate.ts";
 import type { OperationContext } from "../../registry/definition.ts";
@@ -20,10 +19,7 @@ async function caseFailure(ctx: OperationContext, job: { payload: { case_id: str
   return { title: `Status refresh failed: ${n}`, what: `refresh the status of ${n}`, caseId };
 }
 
-/**
- * Projections rebuild on request, under the Case lock (cases/projections.ts), and the stored
- * deadlines follow the evaluation, which a change of the Organization's calendar moves.
- */
+/** Projections rebuild on request, under the Case lock (cases/projections.ts). */
 export const rebuildProjections = defineJobKind({
   name: "rebuild-projections",
   payload: z.object({ case_id: z.string() }),
@@ -31,7 +27,6 @@ export const rebuildProjections = defineJobKind({
   leaseSeconds: 300,
   async handler(ctx, job) {
     await repairProjections(ctx, scopeOf(ctx), job.payload.case_id);
-    await syncDeadlines(ctx, scopeOf(ctx), job.payload.case_id);
   },
   failure: caseFailure,
 });

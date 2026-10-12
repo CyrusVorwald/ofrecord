@@ -493,6 +493,27 @@ export const updateOrganizationSettings = contract({
     "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them.",
 });
 
+export const recomputeDeadlines = contract({
+  name: "recompute-deadlines",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/organization/recompute-deadlines",
+  input: z.strictObject({}),
+  output: z.object({
+    /** The open cases moved onto the Organization's calendar. */
+    cases: z.int(),
+    /** The open deadlines that fell on another instant once counted in it. */
+    moved: z.int(),
+  }),
+  permissions: ["org.manage"],
+  archived: "allowed",
+  confirmation: "Count the open deadlines again in the organization's working calendar.",
+  description:
+    "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. A change of the calendar otherwise reaches only cases started after it.",
+});
+
 export const updateProjectAuditWatch = contract({
   name: "update-project-audit-watch",
   group: "organization",
@@ -536,5 +557,6 @@ export const organizationContracts = [
   disableExternalParticipant,
   getOrganizationSettings,
   updateOrganizationSettings,
+  recomputeDeadlines,
   updateProjectAuditWatch,
 ];

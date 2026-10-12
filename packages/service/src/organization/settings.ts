@@ -3,14 +3,16 @@ import { DEFAULT_REMINDERS } from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
+import { syncDeadlines } from "../cases/deadline-sync.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { refused } from "../errors.ts";
-import { reprojectOpenCases } from "../jobs/kinds/rebuild-projections.ts";
+import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
+import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
-import { type CalendarShown, calendarOf, calendarShown } from "./calendar.ts";
+import { type CalendarShown, calendarJson, calendarOf, calendarShown } from "./calendar.ts";
 import { type RemindersShown, reminderDefaultOf, remindersShown } from "./reminders.ts";
 
 /**
@@ -71,8 +73,8 @@ async function setCeiling(ctx: OperationContext, to: ChecksCeiling | null): Prom
 }
 
 /**
- * Sets the working calendar, audited when it changes (docs/process-definition.md, Deadlines). The
- * open cases are re-projected, so the deadlines it counts move and their wake-up calls with them.
+ * Sets the working calendar, audited when it changes (docs/process-definition.md, Deadlines). It
+ * reaches the cases started from then on; open cases keep theirs until `recompute-deadlines`.
  */
 async function setCalendar(ctx: OperationContext, to: CalendarShown): Promise<void> {
   const organizationId = ctx.session.organizationId;
@@ -93,7 +95,6 @@ async function setCalendar(ctx: OperationContext, to: CalendarShown): Promise<vo
     from,
     to: next,
   });
-  await reprojectOpenCases.enqueue(ctx.tx, scopeOf(ctx), { project_ids: null });
 }
 
 /**
@@ -132,4 +133,41 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
   },
 });
 
-export const settingsOperations = [getOrganizationSettings, updateOrganizationSettings];
+/**
+ * Moves every open case onto the Organization's working calendar and counts its open deadlines
+ * again (docs/process-definition.md, Deadlines), as the System, which reads every case; audited
+ * with how many cases and deadlines moved. A calendar change alone reaches only cases started
+ * after it, so no deadline moves unless an administrator asks.
+ */
+const recomputeDeadlines = implement(contracts.recomputeDeadlines, {
+  scope: "organization",
+  async handler(ctx) {
+    const organizationId = ctx.session.organizationId;
+    const scope = scopeOf(ctx);
+    const { cases, moved } = await asSystem(ctx.tx, ctx.session, async (tx, system) => {
+      const changed = await rows<{ id: string }>(
+        tx,
+        sql`UPDATE cases SET calendar = ${calendarJson(organizationId)}
+             WHERE organization_id = ${organizationId} AND final_state IS NULL
+               AND calendar IS DISTINCT FROM ${calendarJson(organizationId)}
+            RETURNING id`,
+      );
+      let count = 0;
+      for (const c of changed)
+        count += await syncDeadlines(
+          { tx, defaults: ctx.defaults },
+          { ...scope, actorId: system.id },
+          c.id,
+        );
+      return { cases: changed.length, moved: count };
+    });
+    await record(ctx, "deadlines.recomputed", "organization", organizationId, { cases, moved });
+    return { cases, moved };
+  },
+});
+
+export const settingsOperations = [
+  getOrganizationSettings,
+  updateOrganizationSettings,
+  recomputeDeadlines,
+];

@@ -393,6 +393,7 @@ const listTemplates = implement(contracts.listTemplates, {
           slug: t.name,
           name: t.title,
           description: t.description,
+          who_reviews: t.whoReviews ?? null,
           installs: {
             process: t.process.definition.name,
             object: t.object.name,

@@ -132,6 +132,13 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation: "Change the organization's settings.",
   },
+  "recompute-deadlines": {
+    method: "POST",
+    path: "/organization/recompute-deadlines",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation: "Count the open deadlines again in the organization's working calendar.",
+  },
   "update-project-audit-watch": {
     method: "PATCH",
     path: "/projects/{project_id}/audit-watch",

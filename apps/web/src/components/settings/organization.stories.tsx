@@ -320,3 +320,27 @@ export const RemindersChange: Story = {
     ).toBeVisible();
   },
 };
+
+/**
+ * Once confirmed, a change reaches new cases only, said under the sentence; Recompute open deadlines
+ * counts the open ones again and says how many moved.
+ */
+export const CalendarRecompute: Story = {
+  parameters: { queries: queries({ ...unset, calendar: newYork }) },
+  beforeEach: () =>
+    mockApi([
+      [
+        /POST \/api\/v1\/organization\/recompute-deadlines$/,
+        () => json(200, { cases: 3, moved: 7 }),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(
+        "A change reaches cases started after it. Open deadlines keep the day they were set.",
+      ),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Recompute open deadlines" }));
+    await expect(await canvas.findByText("7 open deadlines moved in 3 cases.")).toBeVisible();
+  },
+};

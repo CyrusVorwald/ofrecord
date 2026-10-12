@@ -100,6 +100,7 @@ export function CalendarSection({
         </div>
       </div>
       {save.error && !editing && <ErrorMessage error={save.error} />}
+      {calendar && <Recompute />}
     </Section>
   );
 }
@@ -191,5 +192,36 @@ function CalendarForm({
         <ErrorMessage error={save.error} />
       )}
     </form>
+  );
+}
+
+/**
+ * A change of the calendar reaches only cases started after it, so open deadlines keep the day
+ * they were set; an owner may count them again in it, which the audit log records with how many
+ * moved (docs/process-definition.md, Deadlines).
+ */
+function Recompute() {
+  const recompute = useWrite("recompute-deadlines", {
+    invalidates: [keys.lists("cases"), keys.lists("assignments")],
+  });
+  const offline = useOfflineReason();
+  const done = recompute.data;
+  return (
+    <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+      <p className="text-muted-foreground" role="status">
+        {done
+          ? `${done.moved} open ${done.moved === 1 ? "deadline" : "deadlines"} moved in ${done.cases} ${done.cases === 1 ? "case" : "cases"}.`
+          : "A change reaches cases started after it. Open deadlines keep the day they were set."}
+      </p>
+      <CommandButton
+        variant="ghost"
+        touch
+        pending={recompute.isPending}
+        aria-describedby={offline}
+        onClick={() => recompute.mutate({})}
+      >
+        Recompute open deadlines
+      </CommandButton>
+    </div>
   );
 }
