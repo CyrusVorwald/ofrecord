@@ -38,7 +38,17 @@ export type {
   SourceItem,
   SourceListing,
 } from "./document-source.ts";
-export type { EmailAddress, EmailPort, OutboundEmail } from "./email.ts";
+export {
+  type DeliveryFailure,
+  type DeliveryReport,
+  deliveryFailures,
+  type EmailAddress,
+  type EmailPort,
+  type OutboundEmail,
+  type SendResult,
+  simulatedFailure,
+  simulatedFailureDomains,
+} from "./email.ts";
 export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
 export { boundedFetch } from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";

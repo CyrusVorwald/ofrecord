@@ -44,6 +44,7 @@ type Requirement = {
   outcomes?: Outcome[];                    // default by kind: Approve for review and approval, Submit for submission, Acknowledge
                                            // for acknowledgement (all satisfies); plus Return (returns) for every kind but acknowledgement, when there is something to return to
   reassignableByAssignee?: boolean;        // default true for submission and acknowledgement, false otherwise
+  nudge?: boolean;                         // wave 4: added, it holds no final Milestone and no close-case
   deadlineHours?: number;                  // from the moment the Requirement first opens
   deadlineFrom?: { fact: string; months?: number; days?: number; monthEnd?: boolean };   // 2: counted from a date Attribute; months at most 1,200, days at most 36,600
   escalation?: { afterHours: number; to: AssignmentPolicy };   // 2: an additional Assignment; never a state change

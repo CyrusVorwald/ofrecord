@@ -15,6 +15,7 @@ export const auditKinds = [
   "magic_link.issued",
   "magic_link.used",
   "magic_link.rejected",
+  "notice.undelivered",
   "command_refused",
   "process_version.saved",
   "job_failed",

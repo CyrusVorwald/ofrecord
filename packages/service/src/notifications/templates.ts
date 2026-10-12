@@ -1,4 +1,4 @@
-import { inboxReason, noticeLead, participantNotice } from "@ofrecord/engine";
+import { deliveryFailure, inboxReason, noticeLead, participantNotice } from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import { linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
@@ -39,6 +39,12 @@ export interface AssignmentNotice extends Addressed {
      * failure's sentence its addition recorded.
      */
     raised?: string;
+    /**
+     * For an acknowledgement raised because a notice did not reach its person (delivery.ts): the
+     * engine's sentence its addition recorded, "Rowan Reviewer's notice bounced. Check the address
+     * or reassign."
+     */
+    undelivered?: string;
     /** For a Requirement of a Condition (2), its `whyRequired`: who set it, and to the owner the hint. */
     condition?: string;
     /** Escalated from a Party with no one invited, the engine's sentence saying so (2). */
@@ -199,6 +205,8 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
   }
   if (c.requirement.raised && c.kind !== "resent")
     return [c.requirement.raised, ACKNOWLEDGE_FAILURE];
+  if (c.requirement.undelivered && c.kind !== "resent")
+    return [c.requirement.undelivered, deliveryFailure.acknowledge];
   const lead = noticeLead(c.kind, {
     requirement: c.requirement.name,
     caseNumber: c.case.number,

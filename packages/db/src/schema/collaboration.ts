@@ -7,6 +7,7 @@ import {
   jsonb,
   pgTable,
   text,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -231,6 +232,8 @@ export const magicLinks = pgTable(
     assignmentId: uuid("assignment_id").notNull(),
     expiresAt: timestamptz("expires_at").notNull(),
     usedAt: timestamptz("used_at"),
+    /** The first time its page was opened, by a GET; a failure to open it by its deadline is reported. */
+    openedAt: timestamptz("opened_at"),
     revokedAt: timestamptz("revoked_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -276,6 +279,8 @@ export const notificationDropReasons = [
   "digested",
   /** An External Participant's notice where the deployment sends them no links (2). */
   "external_off",
+  /** The mail provider refused it at once; a `delivery_failures` row records how. */
+  "undeliverable",
 ] as const;
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;
@@ -383,6 +388,104 @@ export const notifications = pgTable(
       index("notifications_held_idx")
         .on(t.organizationId, t.actorId)
         .where(sql`${t.held} and ${t.sentAt} is null and ${t.droppedAt} is null`),
+    ];
+  },
+);
+
+/**
+ * What a person has typed and not sent (wave 4; docs/data-model.md, Collaboration): a comment, a
+ * reply, a decision's reason, or a Return's own asks, one row per person, case or Record, and
+ * place, kept so it survives a reload and follows them to another device, as Slack keeps drafts.
+ * Their own alone: no one else reads it, the System Actor included, and it is never part of the
+ * record, an event others read, or an Audit package. Deleted when sent or cleared, and purged by the
+ * worker 30 days after it last changed. Only `body` changes.
+ */
+export const unsentTexts = pgTable(
+  "unsent_texts",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    actorId: uuid("actor_id").notNull(),
+    /** Its case's or Record's Project, null for a Record of no Project; it says where, not whose. */
+    projectId: uuid("project_id"),
+    caseId: uuid("case_id"),
+    recordId: uuid("record_id"),
+    /** `comment`, `reply:<comment id>`, `reason:<requirement id>`, or `asks:<requirement id>`. */
+    place: text("place").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("unsent_texts", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.recordId, (): Scoped => records),
+      c.actor(t.actorId),
+      c.check("subject", sql`(${t.caseId} is null) <> (${t.recordId} is null)`),
+      c.check(
+        "place",
+        sql`${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$'`,
+      ),
+      c.check("body", sql`length(${t.body}) between 1 and 20000`),
+      unique("unsent_texts_place_unique")
+        .on(t.organizationId, t.actorId, t.caseId, t.recordId, t.place)
+        .nullsNotDistinct(),
+      index("unsent_texts_updated_at_idx").on(t.updatedAt),
+    ];
+  },
+);
+
+/**
+ * How a notice failed to reach its person, as DocuSign names its failures: the provider's report of
+ * a bounce, a block, or a spam complaint, or an emailed link not opened before it expired
+ * (docs/data-model.md, Collaboration; docs/api-surface.md, Notices). Append-only: one row per
+ * notice and failure, and one `unopened` per Assignment and person. Read as the Case is read.
+ * `raised_requirement_id` names the acknowledgement raised for it, if one was; `said` keeps the
+ * provider's words for the audit, never shown to a person.
+ */
+export const deliveryFailureKinds = ["bounced", "blocked", "complained", "unopened"] as const;
+export const deliveryFailures = pgTable(
+  "delivery_failures",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    assignmentId: uuid("assignment_id").notNull(),
+    /** The notice that failed; null for `unopened`, which a link answers for. */
+    notificationId: uuid("notification_id"),
+    /** The link not opened, for `unopened`; not referenced, since links are purged once expired. */
+    magicLinkId: uuid("magic_link_id"),
+    /** The person the notice was for. */
+    actorId: uuid("actor_id").notNull(),
+    failure: text("failure", { enum: deliveryFailureKinds }).notNull(),
+    raisedRequirementId: text("raised_requirement_id"),
+    said: text("said").notNull().default(""),
+    occurredAt: timestamptz("occurred_at").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("delivery_failures", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.assignmentId, (): Scoped => assignments),
+      c.ref(t.notificationId, (): Scoped => notifications),
+      c.actor(t.actorId),
+      c.oneOf(t.failure, deliveryFailureKinds),
+      c.check("subject", sql`(${t.failure} = 'unopened') = (${t.notificationId} is null)`),
+      c.check("said", sql`length(${t.said}) <= 500`),
+      c.index(t.caseId),
+      uniqueIndex("delivery_failures_notification_unique")
+        .on(t.notificationId, t.failure)
+        .where(sql`${t.notificationId} is not null`),
+      uniqueIndex("delivery_failures_unopened_unique")
+        .on(t.assignmentId, t.actorId)
+        .where(sql`${t.failure} = 'unopened'`),
     ];
   },
 );

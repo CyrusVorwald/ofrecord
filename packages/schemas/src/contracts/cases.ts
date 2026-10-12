@@ -289,6 +289,11 @@ export const caseFilters = {
   final_state: z.enum(caseStates).optional(),
   assignee_actor_id: actorOrMe.optional(),
   overdue: queryBoolean,
+  /**
+   * Active cases where a notice did not reach its person (bounced, blocked, marked as spam, or not
+   * opened before it expired) and the acknowledgement raised for it, or else the assignment, is still open.
+   */
+  delivery_failed: queryBoolean,
   stage_id: definitionId.optional(),
   requirement_id: definitionId.optional(),
   milestone_id: definitionId.optional(),
@@ -330,7 +335,7 @@ export const listCases = contract({
   }),
   permissions: ["project.read"],
   description:
-    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
+    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. Delivery failed keeps the active cases where a notice did not reach its person and that is not yet sorted out. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
 });
 
 export const getCase = contract({

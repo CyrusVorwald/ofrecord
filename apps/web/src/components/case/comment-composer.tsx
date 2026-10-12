@@ -10,6 +10,7 @@ import { uuidv7 } from "@/lib/ids";
 import { SEND_KEYS, SendKeyHint } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { type Comment, type CommentSubject, commentList } from "@/lib/tables";
+import { useUnsentText } from "@/lib/unsent";
 import { useWrite } from "@/lib/writes";
 import type { CommentEditorHandle } from "./comment-editor";
 
@@ -32,9 +33,6 @@ export interface CommentEdit {
   error: unknown;
   onSave: (body: string) => void;
 }
-
-/** What each field holds unsent, by subject and thread, in this tab's memory alone. */
-const drafts = new Map<string, string>();
 
 /** Where a comment is: its subject, a case or a record, and the project holding it. */
 export interface CommentPlace {
@@ -61,12 +59,20 @@ export function CommentComposer({
   onEditLast?: () => boolean;
   onClose?: () => void;
 }) {
-  const draft = `${Object.values(place.subject)[0]}:${parentId ?? ""}`;
   const words = parentId ? replyWords : commentWords;
-  const [text, setText] = useState(() => drafts.get(draft) ?? "");
+  const editor = useRef<CommentEditorHandle>(null);
+  // Unsent words are kept on the server for the writer alone, so a reload or another device has them.
+  const unsent = useUnsentText(
+    place.subject,
+    parentId ? `reply:${parentId}` : "comment",
+    (body) => {
+      typed.current = body;
+      editor.current?.setMarkdown(body);
+    },
+  );
+  const text = unsent.text;
   const typed = useRef(text);
   const [posted, setPosted] = useState("");
-  const editor = useRef<CommentEditorHandle>(null);
   const { actor } = useSession();
   const { queryKey } = commentList(place.subject);
   const write = useWrite<"create-comment", Comment>("create-comment", {
@@ -79,14 +85,13 @@ export function CommentComposer({
   });
   const keep = (value: string) => {
     typed.current = value;
-    setText(value);
-    if (value) drafts.set(draft, value);
-    else drafts.delete(draft);
+    unsent.keep(value);
   };
   const send = () => {
     const body = typed.current.trim();
     if (!body) return;
-    keep("");
+    typed.current = "";
+    unsent.clear();
     editor.current?.setMarkdown("");
     setPosted("");
     write.mutate(

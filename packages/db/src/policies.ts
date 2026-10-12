@@ -123,6 +123,11 @@ const EVENT_SUBJECT = [
   `(type LIKE 'view.%' AND ((payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}))`,
   `(type IN ${INBOX_EVENTS} AND (payload->>'actor_id')::uuid = ${ACTOR})`,
 ].join(" OR ");
+/** The worker, on an unsent text untouched for 30 days. */
+const WORKER_STALE = `${WORKER} AND updated_at < now() - interval '30 days'`;
+/** An unsent text's case or Record, which its writer reads. */
+const UNSENT_SUBJECT =
+  "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records))";
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 
@@ -319,6 +324,17 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
+  },
+  /**
+   * Unsent words are their writer's alone, the System Actor's jobs included: written only about a
+   * case or Record the writer reads; the worker reads and deletes a row 30 days after it last
+   * changed, and nothing sooner (wave 4).
+   */
+  unsent_texts: {
+    select: read(`(${OWN_KEY}) OR (${WORKER_STALE})`),
+    insert: write(`actor_id = ${ACTOR} AND ${UNSENT_SUBJECT} AND (${HOME})`),
+    update: both(OWN_KEY, `actor_id = ${ACTOR} AND ${UNSENT_SUBJECT} AND (${HOME})`),
+    delete: read(`(${OWN_KEY}) OR (${WORKER_STALE})`),
   },
   /**
    * How a Member hears of each kind of notice is theirs alone; the System Actor, which records each
@@ -557,6 +573,14 @@ export const ownerScopes: Partial<
     ["case_id", "cases", "case"],
   ],
   magic_links: [["assignment_id", "assignments", "assignment"]],
+  unsent_texts: [
+    ["case_id", "cases", "case"],
+    ["record_id", "records", "record"],
+  ],
+  delivery_failures: [
+    ["case_id", "cases", "case"],
+    ["assignment_id", "assignments", "assignment"],
+  ],
   pending_uploads: [["document_id", "documents", "document"]],
   audit_packages: [["case_id", "cases", "case"]],
   audit_package_cases: [["case_id", "cases", "case"]],

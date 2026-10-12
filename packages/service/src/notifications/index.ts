@@ -2,6 +2,7 @@ import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
 import { type CaseState, evaluate, inboxReason } from "@ofrecord/engine";
+import type { SendResult } from "@ofrecord/ports";
 import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
@@ -28,6 +29,12 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
+import {
+  DELIVERY_REQUIREMENT_PREFIX,
+  enqueueFailure,
+  enqueueOpenedCheck,
+  noticeReference,
+} from "./delivery-queue.ts";
 import { modesOf } from "./preferences.ts";
 import {
   type Addressed,
@@ -434,6 +441,10 @@ async function assignmentDrop(
       ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
         ? { raised: requirement.changedBy.reason }
         : {}),
+      // A delivery failure's acknowledgement opens with the engine's sentence its addition recorded.
+      ...(requirement.id.startsWith(DELIVERY_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
+        ? { undelivered: requirement.changedBy.reason }
+        : {}),
       ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
       ...(requirement.noOneInvited ? { uninvited: requirement.noOneInvited.sentence } : {}),
       // The deadline as the Case page says it.
@@ -714,13 +725,20 @@ async function deliver(
   recipient: Recipient,
   content: NoticeContent,
   attempt: number,
-  mail: { thread?: string; fromName?: string; replyTo?: { address: string; name: string } } = {},
+  mail: {
+    thread?: string;
+    fromName?: string;
+    replyTo?: { address: string; name: string };
+    /** The emailed link it carries, checked for opening when it expires (delivery.ts). */
+    link?: { id: string; expiresAt: Date };
+  } = {},
 ): Promise<void> {
   const rendered = renderNotice(content);
   const host = hostOf(ctx.publicUrl);
   const about = mail.thread ?? (notice.case_id ? `case-${notice.case_id}` : undefined);
   const thread = about ? `<${about}@${host}>` : undefined;
   const sent = await ctx.ports.email.send({
+    reference: noticeReference(ctx.session.organizationId, notice.id),
     to: [{ address: recipient.email, name: headerText(recipient.display_name) }],
     ...rendered,
     subject: headerText(rendered.subject),
@@ -733,10 +751,33 @@ async function deliver(
       ? { replyTo: { address: mail.replyTo.address, name: headerText(mail.replyTo.name) } }
       : {}),
   });
+  if ("refused" in sent) return undeliverable(ctx, notice, sent);
   await ctx.tx.execute(
     sql`UPDATE notifications SET sent_at = ${ctx.now}, provider_message_id = ${sent.providerMessageId} WHERE id = ${notice.id}`,
   );
+  if (mail.link) await watchOpening(ctx, mail.link);
 }
+
+/** A notice the provider refused at once: dropped as `undeliverable`, its failure recorded by a job. */
+async function undeliverable(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  sent: Extract<SendResult, { refused: unknown }>,
+): Promise<void> {
+  await ctx.tx.execute(
+    sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = 'undeliverable' WHERE id = ${notice.id}`,
+  );
+  await enqueueFailure(ctx.tx, scopeOf(ctx), {
+    notification_id: notice.id,
+    failure: sent.refused,
+    said: sent.said,
+    at: ctx.now.toISOString(),
+  });
+}
+
+/** Checks a sent link for opening when it expires (delivery.ts). */
+const watchOpening = (ctx: OperationContext, link: { id: string; expiresAt: Date }) =>
+  enqueueOpenedCheck(ctx.tx, scopeOf(ctx), link);
 
 /** The link an Assignment's notice carries, minted for its recipient as the notice is sent. */
 const freshLink = (
@@ -805,6 +846,7 @@ async function sendToParticipant(
     link: { url: link.url, expiresAt: link.expiresAt },
   };
   await deliver(ctx, notice, recipient, content, attempt, {
+    link,
     thread: `requirement-${checked.caseRequirementId}`,
     fromName: `${recipient.organization} via OfRecord`,
     ...(inviter ? { replyTo: { address: inviter.email, name: inviter.display_name } } : {}),
@@ -890,6 +932,7 @@ export const sendNotification = defineJobKind({
       organizationName: recipient.organization,
     };
     let content: NoticeContent;
+    let link: { id: string; expiresAt: Date } | undefined;
     const toOrganization = await organizationContent(ctx, notice, recipient, addressed);
     if (toOrganization) {
       content = toOrganization;
@@ -907,7 +950,8 @@ export const sendNotification = defineJobKind({
           assignmentId: notice.assignment_id,
           actorId: notice.actor_id,
         });
-      const link = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
+      const issued = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
+      link = issued;
       const returned = await returnedContent(ctx, notice, checked.requirements);
       content = {
         // An Assignment's notice, as the database's check holds: no comment kind names one.
@@ -915,7 +959,7 @@ export const sendNotification = defineJobKind({
         ...addressed,
         case: await noticeCase(ctx.tx, checked.loaded, notice.actor_id),
         requirement: checked.requirement,
-        link: { url: link.url, expiresAt: link.expiresAt },
+        link: { url: issued.url, expiresAt: issued.expiresAt },
         ...(returned ? { returned } : {}),
         ...(notice.detail.escalated === true ? { escalated: true } : {}),
       };
@@ -929,6 +973,6 @@ export const sendNotification = defineJobKind({
           : { what: notice.detail.what as string, attempts: notice.detail.attempts as number },
       };
     }
-    await deliver(ctx, notice, recipient, content, job.attempts);
+    await deliver(ctx, notice, recipient, content, job.attempts, link ? { link } : {});
   },
 });

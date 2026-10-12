@@ -76,6 +76,8 @@ export {
 export {
   type AssignmentNoticeKind,
   approvalCard,
+  type DeliveryFailureKind,
+  deliveryFailure,
   type InboxReasonKind,
   inboxReason,
   noticeLead,

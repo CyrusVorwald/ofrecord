@@ -76,6 +76,8 @@ export function expectedVisible(
       case "case_participants":
         return home(r) && (value(r, "actor_id") === me || me === systemActorId);
       case "idempotency_keys":
+      // A person's unsent words: theirs alone, the System Actor's jobs included (wave 4).
+      case "unsent_texts":
         return home(r) && value(r, "actor_id") === me;
       case "records":
         return ownedNullable(r, () => created(r) || named("cases", "record_id", r.id));

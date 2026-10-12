@@ -66,6 +66,7 @@ const filterNames: Record<FilterKey, string> = {
   final_state: "State",
   assignee_actor_id: "Waiting on",
   overdue: "Overdue",
+  delivery_failed: "Delivery failed",
   party_record_id: "Party",
 };
 const groupNames: Record<(typeof caseGroups)[number], string> = {
@@ -140,6 +141,12 @@ export function FilterBar({
       {
         key: "overdue",
         items: [{ key: "overdue", label: "Overdue", patch: { overdue: true } }],
+      },
+      {
+        key: "delivery_failed",
+        items: [
+          { key: "delivery_failed", label: "Delivery failed", patch: { delivery_failed: true } },
+        ],
       },
       ...(parties?.length
         ? [{ key: "party_record_id" as const, items: parties.map(partyOption) }]

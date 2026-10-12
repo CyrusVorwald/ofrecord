@@ -9,6 +9,10 @@ import { decideChecks } from "../../checks/decide.ts";
 import { versionChecks } from "../../checks/upload-job.ts";
 import { SOURCE_CHECK_JOB } from "../../documents/source-check.ts";
 import { resurfaceInbox } from "../../inbox/index.ts";
+import {
+  CHECK_NOTICE_OPENED_JOB,
+  RECORD_DELIVERY_FAILURE_JOB,
+} from "../../notifications/delivery-queue.ts";
 import { SEND_DIGESTS_JOB } from "../../notifications/digest.ts";
 import { RAISED_REQUIREMENT_PREFIX, SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
 import { rows } from "../../session/index.ts";
@@ -36,9 +40,12 @@ async function declaredKinds(): Promise<Set<string>> {
 }
 
 describe("job kinds", () => {
-  it("say what they were for, so a failure is raised, except sending a notice, recording a failure, checking a file or a requirement, ending a snooze, the hourly summaries, and the approval card's jobs", () => {
+  it("say what they were for, so a failure is raised, except sending a notice, recording a failure or a notice's, checking a file, a requirement, or a link's opening, ending a snooze, the hourly summaries, and the approval card's jobs", () => {
+    // A failure to record a notice's failure is audited, never raised: raising it would mail again.
     const quiet = [
       SEND_NOTIFICATION_JOB,
+      RECORD_DELIVERY_FAILURE_JOB,
+      CHECK_NOTICE_OPENED_JOB,
       resurfaceInbox.name,
       SEND_DIGESTS_JOB,
       RECORD_JOB_FAILURE_JOB,

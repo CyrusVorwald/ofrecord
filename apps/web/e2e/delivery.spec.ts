@@ -1,0 +1,71 @@
+import type { CaseDetail } from "@ofrecord/schemas";
+import type { Page } from "../src/lib/collections.ts";
+import { api } from "./support/api.ts";
+import { requireService } from "./support/env.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
+import { reportBounce } from "./support/notices.ts";
+import { axe } from "./support/page.ts";
+import { pollOptions } from "./support/poll.ts";
+import { driveToApproval } from "./support/purchase.ts";
+
+// Nothing is silently undeliverable (docs/api-surface.md, Notices, Delivery failures): the
+// approver's notice bounces, the requester is asked to sort it out in the engine's words, and the
+// case is listed under Delivery failed until they do.
+
+const databaseUrl = requireService("DATABASE_URL");
+const SENTENCE = "Ada Approver's notice bounced. Check the address or reassign.";
+
+test("a bounced notice asks the requester, and Delivery failed lists the case until they acknowledge it", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  test.skip(!databaseUrl, "DATABASE_URL is needed to report the bounce.");
+  test.setTimeout(120_000);
+  const reviewer = await person("reviewer");
+  const requester = await signedIn("requester");
+  const run = marker();
+  const driven = await driveToApproval({
+    requester: requester.ctx,
+    reviewer: reviewer.ctx,
+    marker: run,
+    baseURL: origin,
+  });
+  // The approver's notice goes out from the worker; then the provider reports it bounced.
+  await expect
+    .poll(() => reportBounce(databaseUrl as string, driven.caseId), pollOptions)
+    .toBe(true);
+  const asRequester = api(requester.ctx);
+  const listed = () =>
+    asRequester
+      .get<Page<{ id: string }>>(
+        `/api/v1/projects/${driven.projectId}/cases?delivery_failed=true&limit=200`,
+      )
+      .then((p) => p.items.some((c) => c.id === driven.caseId));
+  await expect.poll(listed, pollOptions).toBe(true);
+
+  await page.goto(
+    "/projects/purchasing/cases?view=delivery-failed&delivery_failed=true&final_state=active",
+  );
+  const row = page.getByRole("link", { name: new RegExp(run) }).first();
+  await expect(row).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await row.click();
+  // A nudge on the case for the requester, and its page says what happened in the engine's words.
+  await page
+    .getByRole("link", { name: /^Delivery failed: Approval/ })
+    .first()
+    .click();
+  await expect(page.getByText(SENTENCE).first()).toBeVisible();
+
+  // Acknowledged, it leaves the View; the record of the bounce stays on the case.
+  const detail = await asRequester.get<CaseDetail>(driven.casePath);
+  const raised = detail.evaluation.requirements.find((r) => r.id.startsWith("delivery-failed-"));
+  expect(raised?.name).toBe("Delivery failed: Approval");
+  await asRequester.post(`${driven.casePath}/decide`, {
+    requirement_id: raised?.id,
+    outcome: "Acknowledge",
+  });
+  await expect.poll(listed, pollOptions).toBe(false);
+});

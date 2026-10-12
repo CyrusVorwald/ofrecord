@@ -810,6 +810,18 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
   },
+  "list-unsent-texts": {
+    method: "GET",
+    path: "/unsent-texts",
+    pathFields: [],
+    permissions: [],
+  },
+  "save-unsent-text": {
+    method: "POST",
+    path: "/unsent-texts",
+    pathFields: [],
+    permissions: [],
+  },
   "list-audit-events": {
     method: "GET",
     path: "/audit-events",

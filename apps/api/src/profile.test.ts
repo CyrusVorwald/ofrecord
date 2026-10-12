@@ -17,6 +17,51 @@ async function tempDir(prefix: string) {
 }
 
 describe("profile loader", () => {
+  it("builds SES in its region from its secret, reading only signed reports, and refuses without them", async () => {
+    const dir = await tempDir("ofrecord-profiles-");
+    const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
+    dev.adapters.email_out = "ses";
+    await writeFile(join(dir, "dev.json"), JSON.stringify(dev));
+    const dataDir = await tempDir("ofrecord-profile-");
+    const ses = {
+      SES_REGION: "us-gov-west-1",
+      SES_TOPIC_ARN: "arn:aws-us-gov:sns:us-gov-west-1:123456789012:ofrecord-email",
+      OFRECORD_SECRET_SES_CREDENTIALS: "AKIDEXAMPLE:secret\n",
+    };
+    const profile = await loadProfile({
+      name: "dev",
+      env: { OFRECORD_DATA_DIR: dataDir, ...ses },
+      profilesDir: dir,
+    });
+    const unsigned = new Request("https://app.test/hooks/email", {
+      method: "POST",
+      body: JSON.stringify({
+        Type: "Notification",
+        MessageId: "m",
+        TopicArn: ses.SES_TOPIC_ARN,
+        Message: "{}",
+        Timestamp: "2026-10-11T00:00:00Z",
+        SignatureVersion: "2",
+        Signature: "AAAA",
+        SigningCertURL: "https://evil.test/cert.pem",
+      }),
+    });
+    await expect(profile.ports.email.deliveryReports?.read(unsigned)).rejects.toSatisfy((e) =>
+      isPortError(e, "unauthorized"),
+    );
+    await expect(
+      loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
+    ).rejects.toThrow("The ses adapter needs SES_REGION and SES_TOPIC_ARN.");
+    const { OFRECORD_SECRET_SES_CREDENTIALS: _key, ...keyless } = ses;
+    await expect(
+      loadProfile({
+        name: "dev",
+        env: { OFRECORD_DATA_DIR: dataDir, ...keyless },
+        profilesDir: dir,
+      }),
+    ).rejects.toThrow("No secret named ses-credentials is configured.");
+  });
+
   it("loads the dev profile and builds every port", async () => {
     const dataDir = await tempDir("ofrecord-profile-");
     const documentsDir = await tempDir("ofrecord-documents-");

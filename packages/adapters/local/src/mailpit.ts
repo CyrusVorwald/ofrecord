@@ -1,8 +1,15 @@
-import { type EmailAddress, type EmailPort, type OutboundEmail, PortError } from "@ofrecord/ports";
+import {
+  type EmailAddress,
+  type EmailPort,
+  type OutboundEmail,
+  PortError,
+  simulatedFailure,
+} from "@ofrecord/ports";
 
 /**
  * Mailpit, the development mail sink. Sends through its HTTP API rather than SMTP so the adapter is a
- * single request.
+ * single request. Mail to a simulated failure's domain (`simulatedFailureDomains`) is refused with
+ * that failure and never reaches Mailpit, as a provider refuses an address it knows bounces.
  */
 export interface MailpitOptions {
   /** Base URL of the Mailpit HTTP API, such as http://localhost:8025. */
@@ -38,6 +45,8 @@ export function mailpitEmail({ url, from, fetch: fetchFn = fetch }: MailpitOptio
       if (message.to.length === 0) {
         throw new PortError("provider_error", "The message names no recipient.");
       }
+      const refused = simulatedFailure(message);
+      if (refused) return refused;
       const result = await call<{ ID: string }>(fetchFn, `${base}/api/v1/send`, {
         method: "POST",
         headers: { "content-type": "application/json" },

@@ -217,3 +217,28 @@ export function yearNotStarted(named: string | null, fiscalYearEnd: Date, cause?
 /** What the watch says of an Object it reads that lacks a fixed slug (2); an Object not there is the Subaward. */
 export const slugLacked = (object: string | undefined, slug: string): string =>
   `${object ?? "Subaward"} needs an attribute with the slug ${slug}.`;
+
+/** How a notice failed to reach its person (docs/api-surface.md, Notices, Delivery failures). */
+export type DeliveryFailureKind = "bounced" | "blocked" | "complained" | "unopened";
+
+/**
+ * A delivery failure as DocuSign names it, in one sentence each and what to do: the acknowledgement
+ * it raises is named by `title`, and its reason, the history entry, and its notice say `sentence`:
+ * "Rowan Reviewer's notice bounced. Check the address or reassign." A complaint is the person's own
+ * act, so it asks the reader to reassign or ask them directly rather than check an address.
+ */
+export const deliveryFailure = {
+  /** The acknowledgement's description, after the sentence its reason gives. */
+  acknowledge: "Acknowledge this once it is sorted out.",
+  title: (failure: DeliveryFailureKind, requirement: string): string =>
+    `${failure === "unopened" ? "Notice not opened" : "Delivery failed"}: ${requirement}`,
+  sentence(failure: DeliveryFailureKind, person: string): string {
+    const said: Record<DeliveryFailureKind, string> = {
+      bounced: `${person}'s notice bounced. Check the address or reassign.`,
+      blocked: `${person}'s notice was blocked. Check the address or reassign.`,
+      complained: `${person} marked their notice as spam. Ask them another way or reassign.`,
+      unopened: `${person} has not opened their notice, and its link expired. Check the address or reassign.`,
+    };
+    return said[failure];
+  },
+};

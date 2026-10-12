@@ -28,6 +28,8 @@ const emitsNothing: Record<string, string> = {
     "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
   "operation:generate-cases-audit-package":
     "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
+  "operation:save-unsent-text":
+    "Unsent words are the writer's alone, never an event anyone reads; each device reads them when the place opens (wave 4).",
   "operation:follow-case":
     "Following is the caller's own, and the answer carries it; no one else reads it, and the notices it brings emit their own.",
   "operation:unfollow-case":

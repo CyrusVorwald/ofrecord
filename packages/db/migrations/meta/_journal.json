@@ -400,6 +400,20 @@
       "when": 1791763507882,
       "tag": "0056_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1791763600000,
+      "tag": "0057_delivery_failures",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1791765614262,
+      "tag": "0058_unsent_texts",
+      "breakpoints": true
     }
   ]
 }

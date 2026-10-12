@@ -125,6 +125,10 @@ export const tableGrants = {
   policies: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   policy_versions: { policy: "nullable_project", update: [], delete: false },
   case_history: { policy: "case", update: [], delete: false },
+  /** A person's own unsent words; written, read, and deleted by them alone, purged by the worker. */
+  unsent_texts: { policy: "home", update: ["body"], delete: true },
+  /** Append-only: a notice that did not reach its person, read as its Case. */
+  delivery_failures: { policy: "case", update: [], delete: false },
   decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false, freeze: [] },
   /** `case_id` once, from null, by trigger: a run joins its Case and changes nothing else (A). */
   check_runs: { policy: "project", update: ["case_id"], delete: false, freeze: [] },
@@ -186,7 +190,12 @@ export const tableGrants = {
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],
     delete: true,
   },
-  magic_links: { policy: "project", update: ["used_at", "revoked_at"], delete: true, freeze: [] },
+  magic_links: {
+    policy: "project",
+    update: ["used_at", "revoked_at", "opened_at"],
+    delete: true,
+    freeze: [],
+  },
   notifications: {
     policy: "nullable_project",
     update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id"],

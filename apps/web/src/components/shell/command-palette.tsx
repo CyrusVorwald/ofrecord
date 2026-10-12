@@ -41,6 +41,7 @@ import {
   searchOf,
   viewFrom,
 } from "@/lib/case-list";
+import { useShownBuiltInViews } from "@/lib/delivery-failing";
 import { focusShown } from "@/lib/focus";
 import { useOnline } from "@/lib/online";
 import { openState } from "@/lib/open-state";
@@ -299,6 +300,7 @@ function builtInGroups({
   project,
   projects,
   saved,
+  builtIn,
   place,
   session,
   online,
@@ -307,6 +309,8 @@ function builtInGroups({
   project: Project | undefined;
   projects: Project[];
   saved: ViewRow[];
+  /** The built-in Views the Project's list shows now. */
+  builtIn: typeof builtInViews;
   place: Place;
   session: Session;
   online: boolean;
@@ -315,7 +319,7 @@ function builtInGroups({
   const listShown = (p: Project) => place.list?.params.projectSlug === p.slug;
   const current = project && listShown(project) && place.list && viewFrom(place.list.search, saved);
   const views = [
-    ...builtInViews,
+    ...builtIn,
     ...saved.map((row) => ({ id: row.id, name: row.name, search: searchOf(row) })),
   ];
   const create =
@@ -418,7 +422,8 @@ function PaletteList({
   const session = useSession();
   const online = useOnline();
   // What the palette lists is fixed as it opens, so nothing moves under a reader about to press Enter.
-  const [fixed] = useState(() => ({ registered: registeredGroups(), saved, place }));
+  const builtIn = useShownBuiltInViews(builtInViews, project?.id);
+  const [fixed] = useState(() => ({ registered: registeredGroups(), saved, place, builtIn }));
   const go = (to: NavigateOptions) => () => navigate(to);
   const offered = [
     ...fixed.registered,
@@ -426,6 +431,7 @@ function PaletteList({
       project,
       projects,
       saved: fixed.saved,
+      builtIn: fixed.builtIn,
       place: fixed.place,
       session,
       online,

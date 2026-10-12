@@ -55,7 +55,9 @@ const projectProcesses = keys.lists("processes", { project_id: projectId });
 const everyRecordsCases = keys.lists("record-cases");
 // The case lists, My work's rows, the comments now, and the Views are the store's, which the delta
 // keeps current (src/lib/replica.ts), so no event reads them again.
+const projectFailing = keys.lists("delivery-failing", { project_id: projectId });
 const caseChanged = [theCase, previews, projectProcesses, everyRecordsCases];
+const noticeFailed = [...caseChanged, projectFailing];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
 const commentChanged = [keys.underCase(caseId, "comment-versions")];
@@ -83,6 +85,10 @@ const expected: Record<
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,
   "assignment.overdue": caseChanged,
+  "notice.bounced": noticeFailed,
+  "notice.blocked": noticeFailed,
+  "notice.complained": noticeFailed,
+  "notice.unopened": noticeFailed,
   "document_version.ready": [],
   "document_version.failed": [],
   "document_version.stale": [theCase, previews],
