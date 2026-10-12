@@ -49,14 +49,18 @@ export function deadlineWords(
   onDay = false,
 ): string | undefined {
   const from = r.deadlineFrom;
-  if (!from)
+  if (!from) {
+    if (r.deadlineBusinessDays !== undefined)
+      return onDay ? undefined : `within ${count(r.deadlineBusinessDays, "business day")}`;
     return r.deadlineHours === undefined ? undefined : `within ${count(r.deadlineHours, "hour")}`;
+  }
   const parts = [
     from.months ? count(from.months, "month") : "",
     from.days ? count(from.days, "day") : "",
   ].filter(Boolean);
   const ends = from.monthEnd && from.months && !onDay ? ", from month end to month end" : "";
-  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}${ends}`;
+  const rolls = from.nextBusinessDay ? ", or the next business day" : "";
+  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}${ends}${rolls}`;
 }
 
 /**

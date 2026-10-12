@@ -248,6 +248,12 @@ export const findings = {
     message: `${requirement} has two deadlines. Keep one.`,
     requirementIds: [id],
   }),
+  reviewWithoutDeadline: (requirement: string, id: string): Finding => ({
+    code: "review-without-deadline",
+    level: "warning",
+    message: `${requirement} has no deadline, so it can wait forever.`,
+    requirementIds: [id],
+  }),
   deadlineEmpty: (requirement: string, attribute: string, id: string): Finding => ({
     code: "deadline-empty",
     level: "blocking",

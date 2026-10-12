@@ -6617,6 +6617,9 @@
       },
       "OrganizationSettings": {
         "properties": {
+          "calendar": {
+            "$ref": "#/components/schemas/WorkingCalendarRead"
+          },
           "checks_ceiling": {
             "enum": [
               "off",
@@ -6666,7 +6669,8 @@
           "checks_ceiling",
           "checks_ceiling_default",
           "checks_ceiling_profile",
-          "checks_ceiling_in_force"
+          "checks_ceiling_in_force",
+          "calendar"
         ],
         "type": "object"
       },
@@ -7733,6 +7737,11 @@
             },
             "type": "array"
           },
+          "deadlineBusinessDays": {
+            "maximum": 3660,
+            "minimum": 1,
+            "type": "integer"
+          },
           "deadlineFrom": {
             "additionalProperties": false,
             "properties": {
@@ -7752,6 +7761,9 @@
                 "maximum": 1200,
                 "minimum": 0,
                 "type": "integer"
+              },
+              "nextBusinessDay": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -10282,6 +10294,73 @@
           "permissions"
         ],
         "type": "object"
+      },
+      "WorkingCalendar": {
+        "additionalProperties": false,
+        "properties": {
+          "holidays": {
+            "enum": [
+              "us_federal",
+              "none"
+            ],
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "working_days": {
+            "items": {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "time_zone",
+          "working_days",
+          "holidays"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "WorkingCalendarRead": {
+        "additionalProperties": false,
+        "properties": {
+          "holidays": {
+            "enum": [
+              "us_federal",
+              "none",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "working_days": {
+            "items": {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "time_zone",
+          "working_days",
+          "holidays"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
       }
     },
     "securitySchemes": {
@@ -20299,7 +20378,7 @@
     },
     "/api/v1/organization/settings": {
       "get": {
-        "description": "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force.",
+        "description": "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; and the working calendar, null until one is confirmed.",
         "operationId": "get-organization-settings",
         "parameters": [
           {
@@ -20385,7 +20464,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets the check ceiling for the organization, never above the profile's; null unsets it, so the deployment's default applies.",
+        "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; and the working calendar deadlines count in, whose change moves the open deadlines it counts.",
         "operationId": "update-organization-settings",
         "parameters": [
           {
@@ -20413,6 +20492,9 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "calendar": {
+                    "$ref": "#/components/schemas/WorkingCalendar"
+                  },
                   "checks_ceiling": {
                     "enum": [
                       "off",
@@ -20427,14 +20509,11 @@
                     ]
                   }
                 },
-                "required": [
-                  "checks_ceiling"
-                ],
                 "type": "object"
               }
             }
           },
-          "required": true
+          "required": false
         },
         "responses": {
           "200": {
@@ -20572,7 +20651,7 @@
         "tags": [
           "organization"
         ],
-        "x-ofrecord-confirmation": "Change the check ceiling.",
+        "x-ofrecord-confirmation": "Change the organization's settings.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "checks-ceiling-above-profile"
@@ -24378,6 +24457,11 @@
                         },
                         "type": "array"
                       },
+                      "deadlineBusinessDays": {
+                        "maximum": 3660,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
                       "deadlineFrom": {
                         "additionalProperties": false,
                         "properties": {
@@ -24397,6 +24481,9 @@
                             "maximum": 1200,
                             "minimum": 0,
                             "type": "integer"
+                          },
+                          "nextBusinessDay": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -30840,6 +30927,11 @@
                               },
                               "type": "array"
                             },
+                            "deadlineBusinessDays": {
+                              "maximum": 3660,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
                             "deadlineFrom": {
                               "additionalProperties": false,
                               "properties": {
@@ -30859,6 +30951,9 @@
                                   "maximum": 1200,
                                   "minimum": 0,
                                   "type": "integer"
+                                },
+                                "nextBusinessDay": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -33197,6 +33292,11 @@
                               },
                               "type": "array"
                             },
+                            "deadlineBusinessDays": {
+                              "maximum": 3660,
+                              "minimum": 1,
+                              "type": "integer"
+                            },
                             "deadlineFrom": {
                               "additionalProperties": false,
                               "properties": {
@@ -33216,6 +33316,9 @@
                                   "maximum": 1200,
                                   "minimum": 0,
                                   "type": "integer"
+                                },
+                                "nextBusinessDay": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [

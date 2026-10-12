@@ -117,6 +117,9 @@ export async function partyFixture(
                 documents: [{ type: "financial-report" }, { type: "performance-report" }],
               },
               outcomes: [{ name: "Submit", effect: "satisfies" }],
+              // A submission by the Party: its own deadline, if any, comes from the patches.
+              deadlineBusinessDays: undefined,
+              distinctFromSubmitter: undefined,
             }
           : r.id === REVIEW
             ? {

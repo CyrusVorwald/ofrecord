@@ -46,7 +46,7 @@ const submit: Outcome[] = [{ name: "Submit", effect: "satisfies" }];
 /**
  * Quarter `n`'s reports, the subrecipient's submission by link, due 30 days after the quarter ends
  * (200.328(c)), counted from the budget period's start; then the grants manager's review, which may
- * return them with asks and has no deadline of its own, since it comes to them when they arrive.
+ * return them with asks and is due 30 days after the reports are, so it never waits unseen.
  */
 const quarter = (n: number): Requirement[] => [
   {
@@ -62,11 +62,20 @@ const quarter = (n: number): Requirement[] => [
     escalation: chased,
     outcomes: submit,
   },
-  reviewOf(`q${n}`, `Quarter ${n} review`, ["cfr-200-332-e", procedures]),
+  reviewOf(`q${n}`, `Quarter ${n} review`, ["cfr-200-332-e", procedures], {
+    fact: "budget_period_start",
+    months: 3 * n,
+    days: 59,
+  }),
 ];
 
-/** The grants manager's review of `of`-reports: Accept, or Return to them with asks. */
-function reviewOf(of: string, name: string, cites: string[]): Requirement {
+/** The grants manager's review of `of`-reports, due as `due` says: Accept, or Return to them with asks. */
+function reviewOf(
+  of: string,
+  name: string,
+  cites: string[],
+  due: Requirement["deadlineFrom"],
+): Requirement {
   return {
     id: `${of}-review`,
     name,
@@ -76,6 +85,7 @@ function reviewOf(of: string, name: string, cites: string[]): Requirement {
     assignment: grantsManager,
     distinctFromSubmitter: true,
     cites,
+    deadlineFrom: due,
     outcomes: [...accept, { name: "Return", effect: "returns", returns: [`${of}-reports`] }],
   };
 }
@@ -164,6 +174,7 @@ const beforeAward: Requirement[] = [
     satisfiedBy: any,
     assignment: grantsManager,
     distinctFromSubmitter: true,
+    deadlineBusinessDays: 5,
     cites: ["cfr-200-331"],
     outcomes: [
       { name: "Subaward", effect: "satisfies" },
@@ -178,6 +189,7 @@ const beforeAward: Requirement[] = [
     satisfiedBy: any,
     assignment: grantsManager,
     distinctFromSubmitter: true,
+    deadlineBusinessDays: 10,
     requires: { documents: [{ type: "sam-exclusion-record" }] },
     cites: ["cfr-200-332-a", "cfr-200-214", "cfr-180-300"],
     enforcement: "strict",
@@ -194,6 +206,7 @@ const beforeAward: Requirement[] = [
     satisfiedBy: any,
     assignment: grantsManager,
     distinctFromSubmitter: true,
+    deadlineBusinessDays: 15,
     requires: { documents: [{ type: "risk-assessment-memo" }] },
     cites: ["cfr-200-332-c", procedures],
     enforcement: "mandatory",
@@ -218,6 +231,7 @@ const beforeAward: Requirement[] = [
     satisfiedBy: any,
     assignment: financeDirector,
     distinctFromSubmitter: true,
+    deadlineBusinessDays: 20,
     distinctFrom: ["agreement"],
     cites: ["cfr-200-332-b", "cfr-200-332-d"],
     outcomes: [
@@ -273,7 +287,10 @@ const closeout: Requirement[] = [
     escalation: chased,
     outcomes: submit,
   },
-  reviewOf("final", "Final review", ["cfr-200-344", "cfr-200-332-e", procedures]),
+  reviewOf("final", "Final review", ["cfr-200-344", "cfr-200-332-e", procedures], {
+    fact: "period_of_performance_end",
+    days: 120,
+  }),
   {
     id: "records-considered",
     name: "Records adjustment considered",
@@ -290,6 +307,7 @@ const closeout: Requirement[] = [
     satisfiedBy: any,
     assignment: financeDirector,
     distinctFromSubmitter: true,
+    deadlineFrom: { fact: "period_of_performance_end", months: 12, nextBusinessDay: true },
     cites: ["cfr-200-344"],
     outcomes: [
       { name: "Approve", effect: "satisfies" },
@@ -307,6 +325,7 @@ const discretionary: Requirement[] = [
     satisfiedBy: any,
     assignment: grantsManager,
     distinctFromSubmitter: true,
+    deadlineBusinessDays: 10,
     requires: {
       documents: [{ type: "notice-of-specific-conditions" }, { type: "notice-to-federal-agency" }],
     },
@@ -331,6 +350,7 @@ const discretionary: Requirement[] = [
     satisfiedBy: any,
     assignment: financeDirector,
     distinctFromSubmitter: true,
+    deadlineBusinessDays: 10,
     cites: ["cfr-200-339", "cfr-200-332-i", procedures],
     discretionary: true,
     plannableBy: ["Finance director"],

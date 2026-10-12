@@ -2,7 +2,7 @@ import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
 import { idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
-import { checksCeilings } from "../lists.ts";
+import { checksCeilings, holidaySets } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ParticipantRow } from "./data.ts";
@@ -387,6 +387,32 @@ export const revokeRole = contract({
 
 const ceiling = z.enum(checksCeilings);
 
+/** Whether this runtime knows the IANA time zone `zone`. */
+function knownZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The Organization's working calendar (docs/process-definition.md, Deadlines): the time zone its
+ * days are counted in, its working days of the week, 0 Sunday to 6 Saturday, and the holidays it
+ * skips. Deadlines in business days, and from a fact, count in it.
+ */
+const WorkingCalendar = z
+  .strictObject({
+    time_zone: z.string().refine(knownZone, "Choose a time zone."),
+    working_days: z
+      .array(z.int().min(0).max(6))
+      .min(1, "Choose at least one working day.")
+      .refine((days) => new Set(days).size === days.length, "Name each working day once."),
+    holidays: z.enum(holidaySets),
+  })
+  .meta({ id: "WorkingCalendar" });
+
 /**
  * The Organization's settings (docs/api-surface.md, Organization). `checks_ceiling` is as stored,
  * null when unset; the rest are display fields: what unset means in this deployment, the profile's
@@ -398,6 +424,8 @@ const OrganizationSettings = z
     checks_ceiling_default: ceiling,
     checks_ceiling_profile: ceiling,
     checks_ceiling_in_force: ceiling,
+    /** The working calendar as confirmed; null until an owner confirms one, and deadlines count in UTC, every day. */
+    calendar: WorkingCalendar.nullable(),
   })
   .meta({ id: "OrganizationSettings" });
 
@@ -412,7 +440,7 @@ export const getOrganizationSettings = contract({
   output: OrganizationSettings,
   permissions: [],
   description:
-    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force.",
+    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; and the working calendar, null until one is confirmed.",
 });
 
 export const updateOrganizationSettings = contract({
@@ -422,15 +450,18 @@ export const updateOrganizationSettings = contract({
   tier: 2,
   method: "PATCH",
   path: "/organization/settings",
-  input: z.strictObject({ checks_ceiling: ceiling.nullable() }),
+  input: z.strictObject({
+    checks_ceiling: ceiling.nullable().optional(),
+    calendar: WorkingCalendar.optional(),
+  }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
   // No project is named.
   archived: "allowed",
-  confirmation: "Change the check ceiling.",
+  confirmation: "Change the organization's settings.",
   errors: ["checks-ceiling-above-profile"],
   description:
-    "Sets the check ceiling for the organization, never above the profile's; null unsets it, so the deployment's default applies.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; and the working calendar deadlines count in, whose change moves the open deadlines it counts.",
 });
 
 export const updateProjectAuditWatch = contract({

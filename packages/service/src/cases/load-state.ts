@@ -8,7 +8,7 @@ import type {
   PolicyVersion,
   Reassignment,
 } from "@ofrecord/engine";
-import { endOf, historyCommand } from "@ofrecord/engine";
+import { endOf, historyCommand, type WorkingCalendar } from "@ofrecord/engine";
 import {
   type CaseRow,
   type EvidenceKind,
@@ -19,6 +19,7 @@ import {
 import { type SQL, sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
 import { labelled } from "../members.ts";
+import { calendarOf } from "../organization/calendar.ts";
 import {
   type AttributeDef,
   attributesOfObject,
@@ -69,6 +70,13 @@ interface HistoryRow {
   detail: unknown;
   attribute_slug: string | null;
 }
+
+/** The Organization's working calendar as the state carries it: absent until one is confirmed. */
+const calendarPart = (calendar: WorkingCalendar | undefined) => (calendar ? { calendar } : {});
+
+/** The calendar a read of several Cases read once with the names, else the Project's Organization's. */
+const caseCalendar = (tx: Tx, projectId: string, names: OrganizationNames | undefined) =>
+  names ? names.calendar : calendarOf(tx, { projectId });
 
 export async function loadCase(
   /**
@@ -187,6 +195,7 @@ export async function loadCase(
     names,
     lastSequence,
     submitterId: row.created_by_actor_id,
+    ...calendarPart(await caseCalendar(tx, row.project_id, input.names)),
   };
   return {
     row: asOf
@@ -506,6 +515,8 @@ export interface OrganizationNames {
   projects: Record<string, string>;
   actors: Record<string, string>;
   documentTypes: Record<string, string>;
+  /** Its working calendar, read once with the names by a read of several Cases. */
+  calendar?: WorkingCalendar | undefined;
 }
 
 /** The Organization's names, in three statements, however many Cases a read then loads. */

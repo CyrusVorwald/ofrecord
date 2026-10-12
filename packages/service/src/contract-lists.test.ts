@@ -43,6 +43,7 @@ const bindings: Record<string, () => void> = {
   checkSettings: same(schemas.checkSettings, stored.checkSettings),
   checkUnavailableReasons: same(schemas.checkUnavailableReasons, stored.checkUnavailableReasons),
   checksCeilings: same(schemas.checksCeilings, stored.checksCeilings),
+  holidaySets: same(schemas.holidaySets, stored.holidaySets),
   // The columns are free text; every channel the service and the API write is one of the list.
   channels: () => {
     const written = [

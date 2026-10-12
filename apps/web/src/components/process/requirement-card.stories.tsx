@@ -238,6 +238,37 @@ export const DueAfterADate: Story = {
   },
 };
 
+/**
+ * Business days: the count is sent as typed, and a deadline after a date may move to the next
+ * business day; changing the kind clears the other.
+ */
+export const DueInBusinessDays: Story = {
+  beforeEach: recordingChecks,
+  play: async ({ canvas }) => {
+    checked.length = 0;
+    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+    await userEvent.click(card(canvas, "budget"));
+    const fields = opened(canvas, "Sentinel budget review");
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "business");
+    await userEvent.type(fields.getByRole("spinbutton", { name: "Due within business days" }), "5");
+    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    await waitFor(() => expect(budget()?.deadlineBusinessDays).toBe(5));
+    await expect(budget()?.deadlineHours).toBeUndefined();
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "fact");
+    await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due after" }), "accepted");
+    await userEvent.type(fields.getByRole("spinbutton", { name: "Months after" }), "9");
+    await userEvent.click(fields.getByRole("checkbox", { name: "Or the next business day" }));
+    await waitFor(() =>
+      expect(budget()?.deadlineFrom).toEqual({
+        fact: "accepted",
+        months: 9,
+        nextBusinessDay: true,
+      }),
+    );
+    await expect(budget()?.deadlineBusinessDays).toBeUndefined();
+  },
+};
+
 /** The budget review of the story's draft with `patch` over it. */
 const withBudget = (patch: Partial<ProcessDefinition["requirements"][number]>) => ({
   ...parallel,

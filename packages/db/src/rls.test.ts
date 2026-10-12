@@ -553,6 +553,13 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       as(session).query(`UPDATE organization_settings SET ${column} = 'off' WHERE id = $1`, [id]);
     expect((await set(fx.A.admin, row(fx.B))).rowCount).toBe(0);
     expect((await set(fx.A.admin, row(fx.B), "profile_ceiling_seen")).rowCount).toBe(0);
+    // Nor its working calendar (wave 4), which the service writes whole.
+    const calendar = (session: Session, id: string | undefined) =>
+      as(session).query(
+        `UPDATE organization_settings SET calendar_time_zone = 'UTC', calendar_working_days = '{1,2,3,4,5}', calendar_holidays = 'none' WHERE id = $1`,
+        [id],
+      );
+    expect((await calendar(fx.A.admin, row(fx.B))).rowCount).toBe(0);
     expect(
       await as(fx.A.admin).insert("organization_settings", {
         id: uuidv7(),
@@ -565,7 +572,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       async (c) =>
         (
           await c.query(
-            `UPDATE organization_settings SET checks_ceiling = NULL, profile_ceiling_seen = 'decide' WHERE id = $1`,
+            `UPDATE organization_settings SET checks_ceiling = NULL, profile_ceiling_seen = 'decide', calendar_time_zone = 'America/New_York', calendar_working_days = '{1,2,3,4,5}', calendar_holidays = 'us_federal' WHERE id = $1`,
             [row(fx.A)],
           )
         ).rowCount,

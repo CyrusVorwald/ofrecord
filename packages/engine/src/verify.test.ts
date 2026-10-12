@@ -735,6 +735,7 @@ describe("verify", () => {
     expect(report.blocking).toBe(true);
     expect(report.findings.map((f) => f.message)).toEqual([
       "Security review refers to Nobody, which does not exist.",
+      "Security review has no deadline, so it can wait forever.",
       "Security review could be decided by the person who submitted the case.",
     ]);
     const finance = verifyRequirement(
@@ -745,6 +746,7 @@ describe("verify", () => {
         satisfiedBy: { any: true },
         assignment: { role: "Finance" },
         distinctFromSubmitter: true,
+        deadlineBusinessDays: 3,
       },
       purchaseRequest,
       { ...references, roles: references.roles.filter((x) => x !== "Legal") },

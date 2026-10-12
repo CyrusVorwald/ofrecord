@@ -11,6 +11,7 @@ import type {
   ProcessDefinition,
   Requirement,
 } from "@ofrecord/schemas";
+import type { WorkingCalendar } from "./calendar.ts";
 
 /**
  * Everything the engine reads about one Case (docs/case-model.md, Evaluation). The service assembles
@@ -145,6 +146,8 @@ export interface CaseState {
    * the service does not say, as for a preview of a case not yet started.
    */
   submitterId?: string;
+  /** The Organization's working calendar; absent, deadlines count in UTC, every day a working day. */
+  calendar?: WorkingCalendar;
 }
 
 export interface Actor {

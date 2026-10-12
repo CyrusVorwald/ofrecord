@@ -1,5 +1,6 @@
 import type { ConditionSpec, RequirementStatus } from "@ofrecord/schemas";
-import { addCalendar, DAY_MS, parseDay } from "../dates.ts";
+import { ALWAYS, addWorkingDays, endOfDay, localDay, nextWorkingDay } from "../calendar.ts";
+import { addCalendar, parseDay } from "../dates.ts";
 import {
   type Normalized,
   type NormalizedRequirement,
@@ -225,19 +226,35 @@ export const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | unde
   openedAt && deadlineHours ? new Date(openedAt.getTime() + deadlineHours * HOUR_MS) : undefined;
 
 /**
+ * The day a Requirement's deadline falls on, when it is a day (docs/process-definition.md,
+ * Deadlines): a date fact's plus its months and days, moved to the next working day under
+ * `nextBusinessDay`, none while the fact is not set; or the `deadlineBusinessDays`th working day
+ * after the day it opened, in the calendar's zone.
+ */
+function dueDay(r: NormalizedRequirement, state: CaseState, openedAt: Date | undefined) {
+  const calendar = state.calendar ?? ALWAYS;
+  const from = r.deadlineFrom;
+  if (from) {
+    const fact = openedAt ? parseDay(state.facts[from.fact]) : undefined;
+    const day = fact && addCalendar(fact, from.months ?? 0, from.days ?? 0, from.monthEnd);
+    return day && from.nextBusinessDay ? nextWorkingDay(day, calendar) : day;
+  }
+  if (!openedAt || !r.deadlineBusinessDays) return undefined;
+  return addWorkingDays(localDay(openedAt, calendar.timeZone), r.deadlineBusinessDays, calendar);
+}
+
+/**
  * The deadline of a Requirement that has opened (docs/process-definition.md, Deadlines): counted
- * from the opening, or from a date fact, falling due at the next midnight UTC after its day, and
- * none while the fact is not set; with when its escalation is due.
+ * from the opening in hours, or a day from a date fact or in working days, which falls due at the
+ * midnight that ends it in the calendar's zone, UTC without one; with when its escalation is due.
  */
 function deadlineOf(
   r: NormalizedRequirement,
   state: CaseState,
   openedAt: Date | undefined,
 ): Pick<RequirementAnalysis, "dueAt" | "dueOn" | "escalatesAt"> {
-  const from = r.deadlineFrom;
-  const fact = from && openedAt ? parseDay(state.facts[from.fact]) : undefined;
-  const day = from && fact && addCalendar(fact, from.months ?? 0, from.days ?? 0, from.monthEnd);
-  const dueAt = from ? day && new Date(day.getTime() + DAY_MS) : dueAtOf(openedAt, r.deadlineHours);
+  const day = dueDay(r, state, openedAt);
+  const dueAt = day ? endOfDay(day, state.calendar ?? ALWAYS) : dueAtOf(openedAt, r.deadlineHours);
   if (!dueAt) return {};
   return {
     dueAt,

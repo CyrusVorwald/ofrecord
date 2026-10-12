@@ -31,6 +31,7 @@ import {
   insertFormResponse,
   loadFormVersion,
 } from "../forms/index.ts";
+import { calendarOf } from "../organization/calendar.ts";
 import { startable } from "../processes/index.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import {
@@ -307,6 +308,7 @@ async function start(
       plannable,
       escalationEligibility,
       names,
+      calendar: await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }),
     },
     actor,
     ctx.now,

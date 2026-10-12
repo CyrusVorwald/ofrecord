@@ -35,6 +35,7 @@ import { decideNotes } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
 import { actorNames, participantParties } from "../members.ts";
+import { calendarOf } from "../organization/calendar.ts";
 import {
   idKey,
   instantKey,
@@ -277,6 +278,10 @@ export const caseListRows = (ctx: OperationContext, keys: SQL, joins: SQL = sql`
             ) q
         ) o ON true`;
 
+/** Whether a Requirement's deadline is a day: counted from a fact or in business days. */
+const endsDay = (spec: Pick<Requirement, "deadlineFrom" | "deadlineBusinessDays"> | undefined) =>
+  spec?.deadlineFrom !== undefined || spec?.deadlineBusinessDays !== undefined;
+
 export type ListedRow = z.input<typeof CaseRow> & ListedCase;
 
 /** A page of case-list rows as the list answers them, each summary named for the caller. */
@@ -289,6 +294,9 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
   const named = [...new Set(found.flatMap((c) => c.open_requirements.flatMap((q) => q.actor_ids)))];
   const actors = await actorNames(ctx.tx, named);
   const parties = await participantParties(ctx.tx, named);
+  // A deadline that is a day is named in the Organization's zone (docs/process-definition.md).
+  const zone =
+    (await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }))?.timeZone ?? "UTC";
   // A participant by their name alone where the row's title already names their Party (2).
   const namesFor = (title: string | null) => {
     const shown = [...parties].filter(([, p]) => p.name !== null && p.name === title);
@@ -312,7 +320,7 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
         id: q.id,
         name: catalog.name(q.id) ?? q.id,
         due_at: dueAt ? dueAt.toISOString() : null,
-        due_text: dueAt ? dueText(dueAt, catalog.spec(q.id)?.deadlineFrom !== undefined) : null,
+        due_text: dueAt ? dueText(dueAt, endsDay(catalog.spec(q.id)), zone) : null,
         overdue: dueAt !== null && dueAt.getTime() < ctx.now.getTime(),
         waiting_on_actor_ids: actorIds,
         waiting_on_role: q.role,
@@ -657,7 +665,12 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
     ctx.tx,
     found.map((a) => a.process_version_id),
   );
-  const names = found.length ? await organizationNames(ctx.tx) : undefined;
+  const names = found.length
+    ? {
+        ...(await organizationNames(ctx.tx)),
+        calendar: await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }),
+      }
+    : undefined;
   const read = new Map<
     string,
     { asks: ReturnType<typeof asks>; facts: { label: string; text: string }[] }

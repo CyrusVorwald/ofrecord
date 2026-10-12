@@ -28,7 +28,13 @@ export const tableGrants = {
   /** Read in every visible Organization, written in the home one only (policies.ts). */
   organization_settings: {
     policy: "organization",
-    update: ["checks_ceiling", "profile_ceiling_seen"],
+    update: [
+      "checks_ceiling",
+      "profile_ceiling_seen",
+      "calendar_time_zone",
+      "calendar_working_days",
+      "calendar_holidays",
+    ],
     delete: false,
   },
   projects: {
@@ -95,7 +101,14 @@ export const tableGrants = {
   },
   assignments: {
     policy: "case",
-    update: ["assignee_role", "barred_actor_ids", "status", "completed_by_history_id", "closed_at"],
+    update: [
+      "assignee_role",
+      "barred_actor_ids",
+      "status",
+      "completed_by_history_id",
+      "closed_at",
+      "due_at",
+    ],
     delete: false,
   },
   document_types: { policy: "organization", update: [], delete: false },

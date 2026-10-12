@@ -166,6 +166,7 @@ describe("assignments", () => {
       assigneeActorId: null,
       assigneeRole: "Approver",
       barredActorIds: ["ana"],
+      dueAt: new Date("2026-05-12T00:00:00.000Z"),
     });
     const before = caseWith({ decisions: [decision(2, "documents", "ana")] });
     expect(

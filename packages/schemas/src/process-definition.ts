@@ -271,6 +271,12 @@ export const Requirement = z
       outcomes: z.array(Outcome).min(1).optional(),
       reassignableByAssignee: z.boolean().optional(),
       deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
+      /** Working days after the day it opens, in the Organization's calendar (docs/process-definition.md, Deadlines). */
+      deadlineBusinessDays: z
+        .int("Enter a whole number of business days.")
+        .min(1, "A deadline is a number of business days above 0.")
+        .max(3660, "Enter 3,660 or fewer business days.")
+        .optional(),
       deadlineFrom: z
         .strictObject({
           fact: z.string().min(1, "Choose a date attribute."),
@@ -286,6 +292,8 @@ export const Requirement = z
             .optional(),
           /** A fact on its month's last day counts its months to the last day of the month reached. */
           monthEnd: z.boolean().optional(),
+          /** A due day that is not a working day moves to the next one (2 CFR 200.512(a)(1)). */
+          nextBusinessDay: z.boolean().optional(),
         })
         .optional(),
       escalation: z

@@ -34,6 +34,18 @@ const settingsOf = (r: Requirement) => ({
 });
 
 /**
+ * The deadline a version replaces, as its change says it: hours against hours and business days
+ * against business days the old number alone, "now due within 48 hours, not 72"; else in full.
+ */
+function formerDeadline(p: Requirement, q: Requirement, words: string): string | number {
+  if (p.deadlineFrom || q.deadlineFrom) return words;
+  if (p.deadlineHours !== undefined && q.deadlineHours !== undefined) return p.deadlineHours;
+  if (p.deadlineBusinessDays !== undefined && q.deadlineBusinessDays !== undefined)
+    return p.deadlineBusinessDays;
+  return words;
+}
+
+/**
  * What `after` changes from `before`, one sentence each: the requirements, the stages, the
  * milestones, and the rule tables, each in `after`'s order with those removed last, then the checks, then the process. Against no version
  * every part is added, a requirement with its sentence. Parts are matched by id, so a rename reads
@@ -118,13 +130,11 @@ export function definitionChanges(
           `${r} may ${q.distinctFromSubmitter ? "no longer" : "now"} be decided by the person who submitted the case.`,
         );
       const [dueWas, due] = [deadlineWords(p, attributes), deadlineWords(q, attributes)];
-      // Hours against hours say the old number alone: "now due within 48 hours, not 72".
-      const hours = !p.deadlineFrom && !q.deadlineFrom;
       if (dueWas !== due)
         out.push(
           due === undefined
             ? `${r} no longer has a deadline.`
-            : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${hours ? p.deadlineHours : dueWas}`}.`,
+            : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${formerDeadline(p, q, dueWas)}`}.`,
         );
       if (!same(p.escalation, q.escalation))
         out.push(

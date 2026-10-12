@@ -339,6 +339,13 @@ function Separation({
   );
 }
 
+/** Which kind of deadline a requirement has, as the Due select names it. */
+const dueKindOf = (r: Requirement): string => {
+  if (r.deadlineFrom) return "fact";
+  if (r.deadlineBusinessDays !== undefined) return "business";
+  return r.deadlineHours !== undefined ? "hours" : "";
+};
+
 /** A number field's value as the definition holds it: none when empty. */
 const numberOf = (value: string) => (value === "" ? undefined : Number(value));
 
@@ -353,11 +360,12 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
     attributeList({ object_id: editing.objectId, process_id: editing.processId }),
   ).data.items.filter((a) => !a.archived_at && a.type === "date");
   const from = r.deadlineFrom;
-  const [due, setDue] = useState(from ? "fact" : r.deadlineHours !== undefined ? "hours" : "");
+  const [due, setDue] = useState(dueKindOf(r));
   const choose = (kind: string) => {
     setDue(kind);
     update({
       deadlineHours: undefined,
+      deadlineBusinessDays: undefined,
       deadlineFrom: kind === "fact" ? { fact: "" } : undefined,
       ...(kind ? {} : { escalation: undefined }),
     });
@@ -380,11 +388,24 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
     <>
       <Select id={fieldId(id, "due")} label="Due" value={due} onChange={choose} problem={undefined}>
         <NativeSelectOption value="">No deadline</NativeSelectOption>
+        <NativeSelectOption value="business">Business days after it opens</NativeSelectOption>
         <NativeSelectOption value="hours">Hours after it opens</NativeSelectOption>
         {(due === "fact" || dates.length > 0) && (
           <NativeSelectOption value="fact">After a date</NativeSelectOption>
         )}
       </Select>
+      {due === "business" && (
+        <TextField
+          id={fieldId(id, "deadlineBusinessDays")}
+          label="Due within business days"
+          type="number"
+          min={1}
+          inputMode="numeric"
+          value={r.deadlineBusinessDays ?? ""}
+          onChange={(event) => update({ deadlineBusinessDays: numberOf(event.target.value) })}
+          problem={problems.deadlineBusinessDays}
+        />
+      )}
       {due === "hours" && (
         <TextField
           id={fieldId(id, "deadlineHours")}
@@ -419,6 +440,14 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
           </Select>
           {count("months", "Months after")}
           {count("days", "Days after")}
+          <Check
+            label="Or the next business day"
+            id={fieldId(id, "nextBusinessDay")}
+            checked={from.nextBusinessDay === true}
+            onChange={(on) =>
+              update({ deadlineFrom: { ...from, nextBusinessDay: on || undefined } })
+            }
+          />
         </>
       )}
       {due && (

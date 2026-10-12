@@ -304,8 +304,11 @@ describe("deadlines from a fact", () => {
       actors.ana,
       at(10),
     );
+    // Legal review and Approval open too, each due in business days, every day one without a calendar.
     expect(r.entry.detail.deadlines).toEqual([
       { requirement_id: "budget", due_at: "2026-10-01T00:00:00.000Z", due_on: "2026-09-30" },
+      { requirement_id: "legal", due_at: "2026-05-07T00:00:00.000Z", due_on: "2026-05-06" },
+      { requirement_id: "approval", due_at: "2026-05-12T00:00:00.000Z", due_on: "2026-05-11" },
     ]);
     expect(sentenceOf(r, "ana")).toBe("Ana Ruiz changed the case details.");
   });
@@ -369,6 +372,8 @@ describe("escalation", () => {
     expect(started.timers).toEqual([
       { requirementId: "budget", kind: "escalate", at: at(130) },
       { requirementId: "budget", kind: "due", at: at(82) },
+      { requirementId: "legal", kind: "due", at: new Date("2026-05-07T00:00:00.000Z") },
+      { requirementId: "approval", kind: "due", at: new Date("2026-05-12T00:00:00.000Z") },
     ]);
   });
 
@@ -409,6 +414,7 @@ describe("escalation", () => {
     const s = submitted({
       definition: withRequirement("approval", {
         deadlineHours: 24,
+        deadlineBusinessDays: undefined,
         escalation: { afterHours: 1, to: { role: "Finance lead" } },
       }),
       eligibility: { ...caseWith().eligibility, approval: ["kim"] },

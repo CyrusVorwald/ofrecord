@@ -130,7 +130,7 @@ export const operations = {
     path: "/organization/settings",
     pathFields: [],
     permissions: ["org.manage"],
-    confirmation: "Change the check ceiling.",
+    confirmation: "Change the organization's settings.",
   },
   "update-project-audit-watch": {
     method: "PATCH",

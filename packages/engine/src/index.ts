@@ -20,6 +20,17 @@ import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
 export {
+  ALWAYS,
+  addWorkingDays,
+  endOfDay,
+  isWorkingDay,
+  localDay,
+  localTime,
+  subtractWorkingDays,
+  usFederalHolidays,
+  type WorkingCalendar,
+} from "./calendar.ts";
+export {
   type AskKind,
   askStanding,
   CHECK_ADVICE,

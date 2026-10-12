@@ -234,6 +234,7 @@ describe("how the engine writes", () => {
       findings.deadlineFactType(r.name, name.attribute, "r"),
       findings.deadlineFactType(r.name, name.attribute, "r", true),
       findings.deadlineTwice(r.name, "r"),
+      findings.reviewWithoutDeadline(r.name, "r"),
       findings.deadlineEmpty(r.name, name.attribute, "r"),
       findings.escalationWithoutDeadline(r.name, "r"),
       findings.escalationUnderAll(r.name, "r"),
@@ -320,6 +321,7 @@ describe("how the engine writes", () => {
       ["deadline-fact-type", "blocking", ["r"], [], []],
       ["deadline-fact-type", "blocking", ["r"], [], []],
       ["deadline-twice", "blocking", ["r"], [], []],
+      ["review-without-deadline", "warning", ["r"], [], []],
       ["deadline-empty", "blocking", ["r"], [], []],
       ["escalation-without-deadline", "blocking", ["r"], [], []],
       ["escalation-under-all", "blocking", ["r"], [], []],
@@ -409,9 +411,9 @@ describe("how the engine writes", () => {
         budget:
           "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
         legal:
-          "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, mandatory.",
+          "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
         approval:
-          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification.",
+          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification, due within 10 business days.",
       },
       stages: {
         review: "Review begins when the case starts and completes at the Reviewed milestone.",
@@ -542,6 +544,7 @@ describe("how the engine writes", () => {
           appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">=", value: 1000 }] }] },
           distinctFrom: ["documents", "budget"],
           deadlineHours: 24,
+          deadlineBusinessDays: undefined,
           outcomes: [{ name: "Approve", effect: "satisfies" }],
           requireSignIn: true,
         },
@@ -594,7 +597,7 @@ describe("how the engine writes", () => {
       "Approval no longer waits for the Reviewed milestone.",
       "Approval now applies when Amount is at least 1,000.",
       "Approval now needs a different decider from Budget review.",
-      "Approval is now due within 24 hours.",
+      "Approval is now due within 24 hours, not within 10 business days.",
       "Approval is now mandatory.",
       "The outcomes of Approval changed.",
       "Other settings of Approval changed.",
@@ -626,8 +629,8 @@ describe("how the engine writes", () => {
     expect(first).toEqual([
       "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
       "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
-      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification.",
+      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification, due within 10 business days.",
       "Review stage added.",
       "Decision stage added.",
       "Reviewed milestone added.",
@@ -1861,7 +1864,7 @@ describe("how the engine writes", () => {
       historySentence(entry, historyNames),
     ];
     expect(rendered).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} form response, under Procurement policy, by someone other than whoever submitted the case, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} form response, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
       `Legal review now asks for the ${name.form} form response.`,
       "Legal review is now added only when needed.",
       `Legal review may now be added by anyone with the ${name.role} or Requester role.`,
@@ -2091,10 +2094,10 @@ describe("how the engine writes", () => {
     ].map((f) => (typeof f === "string" ? f : f.message));
     const sentences = [...definitions, ...changes, ...explanations, ...found];
     expect(sentences).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 or Vendor is new or ${name.attribute} is not on or after 1 May 2026 or Amount is not from 0 (left out) to 100 (left out), under Procurement policy, by someone other than whoever submitted the case, mandatory.`,
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, by someone other than whoever submitted the case, mandatory.`,
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, by someone other than whoever submitted the case, mandatory.`,
-      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, by someone other than whoever submitted the case, mandatory.",
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 or Vendor is new or ${name.attribute} is not on or after 1 May 2026 or Amount is not from 0 (left out) to 100 (left out), under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the one rule that matches.`,
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the rules that match, which must agree.`,
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches.`,
@@ -2224,7 +2227,7 @@ describe("how the engine writes", () => {
       }),
     ];
     expect(sentences).toEqual([
-      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, strict.",
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, strict.",
       "Legal review is now strict.",
       "The outcomes of Legal review changed.",
       "Legal review is no longer strict.",
@@ -2708,7 +2711,10 @@ describe("how the engine writes", () => {
       },
       {
         ...sustained.state.names,
-        requirements: { "management-decision": "Management decision" },
+        requirements: {
+          "audit-review": "Audit review",
+          "management-decision": "Management decision",
+        },
         milestones: {},
         outcomes: {},
         evidence: {},
@@ -2772,12 +2778,12 @@ describe("how the engine writes", () => {
     ];
     expect(sentences).toEqual([
       "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), by someone other than whoever submitted the case, due 6 months after Audit accepted, mandatory.",
-      "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, by someone other than whoever submitted the case, due 9 months after Fiscal year end, from month end to month end, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
-      "It is due on 30 September 2026, 9 months after Fiscal year end.",
+      "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, by someone other than whoever submitted the case, due 9 months after Fiscal year end, from month end to month end, or the next business day, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
+      "It is due on 30 September 2026, 9 months after Fiscal year end, or the next business day.",
       "It has no deadline until Audit accepted is set.",
       "It is due on 20 November 2026, 6 months after Audit accepted.",
       "It was due on 20 November 2026, 6 months after Audit accepted.",
-      "Rowan Reviewer changed the case details. Management decision is now due on 20 November 2026, not 15 November 2026.",
+      "Rowan Reviewer changed the case details. Audit review is now due on 20 August 2026, not 15 August 2026. Management decision is now due on 20 November 2026, not 15 November 2026.",
       "Ada Approver set the condition Carry out the corrective action for finding 2026-002 on Management decision on 3 November 2026. It blocks the end of the case until it is met.",
       "Ada Approver set the condition Restore the match documentation on Enforcement review on 2 February 2027. It blocks the end of the case until it is met.",
       "Site visit applies when Monitoring level is high, under 2 CFR 200.332(f), Subrecipient monitoring procedures, and 2 CFR 200.332(c). Repeat finding is yes. Monitoring level is high: rule 5 matched. A repeat finding shows corrective action did not hold.",

@@ -251,11 +251,21 @@ const isJudgement = (r: { kind: string }) => r.kind === "review" || r.kind === "
 const attributeName = (slug: string, references: References): string =>
   attributeOf(references, slug)?.name ?? slug;
 
-/** What a deadline counted from a fact needs: a `date` Attribute that exists, months or days, and no second deadline. */
+/** How many kinds of deadline a Requirement sets: hours, business days, a fact. */
+const deadlineKinds = (r: NormalizedRequirement): number =>
+  [r.deadlineHours, r.deadlineBusinessDays, r.deadlineFrom].filter((x) => x !== undefined).length;
+
+/**
+ * What a deadline needs: one kind at most, and for one counted from a fact a `date` Attribute that
+ * exists and months or days; a review or approval with none can wait forever, which is said.
+ */
 function deadlineFindings(r: NormalizedRequirement, references: References): Finding[] {
-  const from = r.deadlineFrom;
-  if (!from) return [];
   const out: Finding[] = [];
+  const kinds = deadlineKinds(r);
+  if (kinds > 1) out.push(findings.deadlineTwice(r.name, r.id));
+  if (kinds === 0 && isJudgement(r)) out.push(findings.reviewWithoutDeadline(r.name, r.id));
+  const from = r.deadlineFrom;
+  if (!from) return out;
   const attribute = attributeOf(references, from.fact);
   if (!attribute) out.push(findings.unknownReference(r.name, from.fact, r.id));
   else if (attribute.type !== "date" || attribute.multiValue)
@@ -264,7 +274,6 @@ function deadlineFindings(r: NormalizedRequirement, references: References): Fin
     );
   if (!from.months && !from.days)
     out.push(findings.deadlineEmpty(r.name, attribute?.name ?? from.fact, r.id));
-  if (r.deadlineHours !== undefined) out.push(findings.deadlineTwice(r.name, r.id));
   return out;
 }
 
@@ -280,8 +289,7 @@ function escalationFindings(r: NormalizedRequirement, references: References): F
   const to = r.escalation?.to;
   if (!to) return [];
   const out: Finding[] = [];
-  if (!r.deadlineFrom && r.deadlineHours === undefined)
-    out.push(findings.escalationWithoutDeadline(r.name, r.id));
+  if (deadlineKinds(r) === 0) out.push(findings.escalationWithoutDeadline(r.name, r.id));
   if ("all" in r.satisfiedBy) out.push(findings.escalationUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.escalationToSame(r.name, r.id));
   if ("partyAttribute" in to) {
