@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Difference } from "./difference.ts";
-import { finalStates } from "./lists.ts";
+import { chatIdentityBases, chatPlatforms, finalStates } from "./lists.ts";
 import { ConditionSpec, Requirement } from "./process-definition.ts";
 
 /**
@@ -109,6 +109,20 @@ export const HistoryDetail = z
       .optional(),
     /** On a Check's Decision, the Checks it rested on, which its sentence names (A). */
     checks: z.array(z.object({ name: z.string(), confidence: z.number() })).optional(),
+    /**
+     * On a Decision from a button on an approval card (ADR 0018, Channel and record): the
+     * platform's ids for where it was pressed, and how the person's chat identity was established.
+     */
+    chat: z
+      .object({
+        platform: z.enum(chatPlatforms),
+        tenant_id: z.string(),
+        conversation_id: z.string(),
+        activity_id: z.string().nullable(),
+        interaction_id: z.string(),
+        identity: z.enum(chatIdentityBases),
+      })
+      .optional(),
   })
   .meta({ id: "HistoryDetail" });
 export type HistoryDetail = z.infer<typeof HistoryDetail>;

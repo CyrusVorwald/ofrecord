@@ -31,6 +31,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "comment_versions",
     "audit_events",
     "events",
+    "chat_interactions",
   ]);
 });
 

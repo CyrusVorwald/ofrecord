@@ -16,6 +16,7 @@ import {
   returnedLead,
 } from "@ofrecord/engine";
 import type {
+  Channel,
   CheckRunView,
   CommentRow,
   EvidenceKind,
@@ -228,28 +229,44 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
   };
 }
 
+/**
+ * Whom the page is to and what it is about: the recipient and their Organization, and the Case and
+ * Requirement of their Assignment. An emailed link is one; an approval card's copy is another
+ * (ADR 0018: the card is the emailed page's content).
+ */
+export type LandingTarget = Pick<
+  ResolvedLink,
+  "session" | "actor" | "email" | "organization" | "projectId" | "caseId" | "requirementId"
+>;
+
+/** Whom a page is to: its recipient by their own name, and their Organization. */
+const addressedTo = (target: LandingTarget, whyYouMayAct?: string | null) => ({
+  recipient: {
+    actorId: target.actor.id,
+    name: target.actor.displayName,
+    email: target.email,
+    ...(whyYouMayAct ? { whyYouMayAct } : {}),
+  },
+  organization: { name: target.organization.name, slug: target.organization.slug },
+});
+
 /** Whom a link's page is to: the link's life, its recipient by their own name, and their Organization. */
 const addressed = (link: ResolvedLink, whyYouMayAct?: string | null) => ({
   link: { id: link.id, life: linkLife(link.expiresAt) },
-  recipient: {
-    actorId: link.actor.id,
-    name: link.actor.displayName,
-    email: link.email,
-    ...(whyYouMayAct ? { whyYouMayAct } : {}),
-  },
-  organization: { name: link.organization.name, slug: link.organization.slug },
+  ...addressedTo(link, whyYouMayAct),
 });
 
-/** The link's own Actor on channel email, reading under the link's session. */
+/** The target's own Actor on `channel`, email unless said, reading under the target's session. */
 const readAs = <T>(
   deps: ServiceDeps,
-  link: ResolvedLink,
+  target: LandingTarget,
   operation: string,
   fn: (ctx: OperationContext) => Promise<T>,
+  channel: Channel = "email",
 ): Promise<T> =>
   runInContext(
     deps,
-    { session: link.session, actor: link.actor, channel: "email" },
+    { session: target.session, actor: target.actor, channel },
     { auditSubject: { kind: "operation", detail: { operation } } },
     fn,
   );
@@ -260,8 +277,33 @@ export async function emailLanding(
   secret: string,
   signedInAs: string | undefined,
 ): Promise<LandingView> {
+  const page = await landingFor(deps, link, {
+    returnTo: `/email/${secret}`,
+    signedInAs,
+    channel: "email",
+    operation: "email-landing",
+  });
+  return { link: { id: link.id, life: linkLife(link.expiresAt) }, ...page };
+}
+
+/**
+ * The emailed page's view for any target (ADR 0018): an emailed link's, or an approval card's,
+ * read on that surface's channel. `signedInAs` is who the surface shows signed in, for a
+ * Requirement that needs sign-in; `returnTo` is where its sign-in lands.
+ */
+export async function landingFor(
+  deps: ServiceDeps,
+  link: LandingTarget,
+  options: {
+    returnTo: string;
+    signedInAs: string | undefined;
+    channel: Channel;
+    operation: string;
+  },
+): Promise<Omit<LandingView, "link">> {
+  const { signedInAs } = options;
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-  return readAs(deps, link, "email-landing", async (ctx) => {
+  const read = async (ctx: OperationContext) => {
     const { tx, now } = ctx;
     const actor = actorFor(ctx, link.projectId);
     const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
@@ -310,11 +352,11 @@ export async function emailLanding(
     };
     const params = new URLSearchParams({
       organization: link.organization.slug,
-      return_to: `/email/${secret}`,
+      return_to: options.returnTo,
       login_hint: link.email,
     });
     return {
-      ...addressed(link, requirement.whyYouMayAct),
+      ...addressedTo(link, requirement.whyYouMayAct),
       case: {
         id: loaded.row.id,
         ...heading,
@@ -373,7 +415,8 @@ export async function emailLanding(
         sentence: "This decision needs you to sign in first.",
       },
     };
-  });
+  };
+  return readAs(deps, link, options.operation, read, options.channel);
 }
 
 /**
@@ -623,7 +666,7 @@ async function returnedTo(
 /** The Checks of the link's Requirement when it is a submission, read only. */
 async function submissionChecks(
   ctx: OperationContext,
-  link: ResolvedLink,
+  link: LandingTarget,
   kind: string,
 ): Promise<LandingView["checks"]> {
   const scope = {

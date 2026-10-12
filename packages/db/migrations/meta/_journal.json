@@ -393,6 +393,13 @@
       "when": 1791744074382,
       "tag": "0055_participant_acted_index",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1791763507882,
+      "tag": "0056_chat",
+      "breakpoints": true
     }
   ]
 }

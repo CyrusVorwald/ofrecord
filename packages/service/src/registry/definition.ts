@@ -1,6 +1,12 @@
 import type { Db } from "@ofrecord/db";
 import type { Clock, Ports } from "@ofrecord/ports";
-import type { ActorKind, Channel, ChecksCeiling, OperationDefinition } from "@ofrecord/schemas";
+import type {
+  ActorKind,
+  Channel,
+  ChecksCeiling,
+  HistoryDetail,
+  OperationDefinition,
+} from "@ofrecord/schemas";
 import type { z } from "zod";
 import type { OutboundEvent } from "../events.ts";
 import type { EffectivePermissions } from "../permissions.ts";
@@ -67,6 +73,11 @@ export interface CallerContext {
    * on the same browser, if any, for Requirements that need sign-in.
    */
   magicLink?: { id: string; signedInAs?: string };
+  /**
+   * Set when a person pressed a button on an approval card (ADR 0018, Channel and record): the
+   * platform's ids and how their chat identity was established, kept in the history entry's detail.
+   */
+  chat?: NonNullable<HistoryDetail["chat"]>;
 }
 
 /** What a handler receives: the caller's context inside an open transaction. */

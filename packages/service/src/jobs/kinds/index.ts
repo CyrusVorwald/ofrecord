@@ -1,4 +1,5 @@
 import { generateAuditPackage } from "../../audit-package/job.ts";
+import { chatJobKinds } from "../../chat/jobs.ts";
 import { decideChecks } from "../../checks/decide.ts";
 import { versionChecks } from "../../checks/upload-job.ts";
 import { documentProcessing } from "../../documents/processing.ts";
@@ -17,7 +18,7 @@ import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuil
  * cases, a document version is processed after
  * its bytes are confirmed, sources are polled for changes, an Audit package is generated, a file added
  * to a case is checked, a requirement a check may decide is checked and decided, a notice is sent, a snoozed inbox group comes back, each hour the daily summaries due are sent, and each day a Project that watches single audits reads the FAC. Each but the
- * notice, the snooze, and the summary says what it was for, so a job that runs out of attempts is raised to a person; a failing
+ * notice, the snooze, the summary, and the approval card's jobs (ADR 0018), whose card says it, says what it was for, so a job that runs out of attempts is raised to a person; a failing
  * mailer is only audited, never raised, so it cannot cause more mail. Recording a failure is built
  * into every worker (jobs/worker.ts), so it is not listed here.
  */
@@ -37,5 +38,6 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     sendDigests,
     auditWatchSweep,
     auditWatchParty,
+    ...chatJobKinds,
   ].map((kind) => [kind.name, kind]),
 );

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
-import type { ModelPort, OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
+import type { ChatPort, ModelPort, OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { type FakeClock, fakeClock } from "@ofrecord/ports/testing";
 import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
@@ -268,6 +268,8 @@ export const untilWaiting = (h: Harness, where: SQL, n = 1) =>
 export interface HarnessOptions {
   defaults?: Partial<ServiceDefaults>;
   publicUrl?: string;
+  /** A chat adapter, so approval cards are sent (ADR 0018); none by default. */
+  chat?: ChatPort;
   /** A real PDF renderer in place of the static fake; the caller closes it. */
   pdfRenderer?: PdfRendererPort;
 }
@@ -287,7 +289,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
   const deps: ServiceDeps = {
     db,
-    ports: ports.ports,
+    ports: { ...ports.ports, ...(options.chat ? { chat: options.chat } : {}) },
     clock,
     defaults: {
       require_sign_in_for_decisions: false,

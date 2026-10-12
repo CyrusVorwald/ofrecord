@@ -34,6 +34,7 @@ const getMeta = implement(contracts.getMeta, {
       webhooks: false,
       mcp: false,
       mcp_tier4_enabled: ctx.defaults.mcp_tier4_enabled,
+      chat_teams: ctx.ports.chat?.platform === "teams",
     },
     toolsets: [],
   }),

@@ -876,6 +876,25 @@ export const operations = {
     pathFields: [],
     permissions: [],
   },
+  "list-chat-identities": {
+    method: "GET",
+    path: "/chat-identities",
+    pathFields: [],
+    permissions: [],
+  },
+  "connect-chat-identity": {
+    method: "POST",
+    path: "/chat-identities",
+    pathFields: [],
+    permissions: [],
+    confirmation: "Connect this Teams account. It can then decide as you on approval cards.",
+  },
+  "disconnect-chat-identity": {
+    method: "DELETE",
+    path: "/chat-identities/{chat_identity_id}",
+    pathFields: ["chat_identity_id"],
+    permissions: [],
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

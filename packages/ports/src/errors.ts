@@ -31,6 +31,8 @@ type PdfRendererErrorCode = "render_failed" | "unavailable";
 type ModelErrorCode = "timeout" | "provider_error" | "invalid_input" | "refused";
 /** A malformed UEI or day is `invalid_input`, never sent; a 429 is `provider_error` naming the status. */
 type AuditFilingsErrorCode = "invalid_input" | "timeout" | "provider_error";
+/** `invalid_token` for an inbound request that is not verified; the rest as the model's. */
+type ChatErrorCode = "invalid_token" | "invalid_input" | "timeout" | "provider_error";
 
 export type PortErrorCode =
   | IdentityErrorCode
@@ -41,7 +43,8 @@ export type PortErrorCode =
   | DocumentProcessingErrorCode
   | PdfRendererErrorCode
   | ModelErrorCode
-  | AuditFilingsErrorCode;
+  | AuditFilingsErrorCode
+  | ChatErrorCode;
 
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;

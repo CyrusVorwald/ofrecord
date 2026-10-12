@@ -4,6 +4,7 @@ export * from "./attributes.ts";
 export * from "./audit.ts";
 export * from "./case-state.ts";
 export * from "./cases.ts";
+export * from "./chat.ts";
 export * from "./checks.ts";
 export * from "./collaboration.ts";
 export * from "./documents.ts";

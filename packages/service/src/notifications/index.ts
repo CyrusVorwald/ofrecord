@@ -10,6 +10,7 @@ import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { caseFacts, participantHeading, readCaseHeading } from "../cases/summary.ts";
+import { queueCardPost } from "../chat/queue.ts";
 import { commentNow } from "../comments/reads.ts";
 import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -830,6 +831,9 @@ async function sendDigest(ctx: OperationContext, notice: NoticeRow, attempt: num
   await deliver(ctx, notice, recipient as Recipient, built.content, attempt);
 }
 
+/** The notices of an Assignment that also send its approval card (ADR 0018). */
+const cardKinds: readonly NoticeKind[] = ["assigned", "reassigned", "returned"];
+
 /**
  * Sends one notice. The row is locked and a notice already sent or dropped is left alone, so a
  * retried or repeated job sends once; an Assignment notice is re-checked and dropped when the
@@ -897,6 +901,12 @@ export const sendNotification = defineJobKind({
         link: { url: signInLink(ctx.publicUrl, recipient, commented.page) },
       };
     } else if (checked && notice.assignment_id && notice.kind !== "job_failed") {
+      // The approval card goes to Teams beside the email, where the person connected an account.
+      if (ctx.ports.chat && cardKinds.includes(notice.kind))
+        await queueCardPost(ctx.tx, scopeOf(ctx), {
+          assignmentId: notice.assignment_id,
+          actorId: notice.actor_id,
+        });
       const link = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
       const returned = await returnedContent(ctx, notice, checked.requirements);
       content = {

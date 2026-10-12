@@ -42,6 +42,14 @@ const emitsNothing: Record<string, string> = {
   "operation:update-notification-preferences":
     "Notice settings and the time zone are the caller's own, and the answer carries them; no client holds them as a row.",
   "job:send-digests": "A daily summary goes by email; it changes no row a client holds.",
+  "operation:connect-chat-identity":
+    "A Teams account is the caller's own, and the answer carries it; no client holds it as a row.",
+  "operation:disconnect-chat-identity":
+    "A Teams account is the caller's own, and the answer carries it; no client holds it as a row.",
+  "job:chat-decide":
+    "It runs `decide` through the registry, which emits as any decision does; the card's copy is no row a client holds.",
+  "job:chat-post-card": "A card goes to Teams; it changes no row a client holds.",
+  "job:chat-cards-sync": "It rewrites cards in Teams; it changes no row a client holds.",
 };
 
 /**

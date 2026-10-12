@@ -35,6 +35,8 @@ export const auditKinds = [
   "check.overridden",
   "check.decided",
   "check.setting_changed",
+  "chat_identity.connected",
+  "chat_identity.revoked",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

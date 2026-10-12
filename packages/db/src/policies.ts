@@ -565,6 +565,8 @@ export const ownerScopes: Partial<
     ["process_id", "processes", "process"],
   ],
   events: [["case_id", "cases", "case"]],
+  chat_cards: [["case_id", "cases", "case"]],
+  chat_interactions: [["case_id", "cases", "case"]],
 };
 
 /**

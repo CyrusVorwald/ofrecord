@@ -37,6 +37,8 @@ const bindings: Record<string, () => void> = {
   },
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
+  chatIdentityBases: same(schemas.chatIdentityBases, stored.chatIdentityBases),
+  chatPlatforms: same(schemas.chatPlatforms, stored.chatPlatforms),
   checkRunAttachments: same(schemas.checkRunAttachments, stored.checkRunAttachments),
   checkRunMoments: same(schemas.checkRunMoments, stored.checkRunMoments),
   checkRunResults: same(schemas.checkRunResults, stored.checkRunResults),

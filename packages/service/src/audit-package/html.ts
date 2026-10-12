@@ -67,6 +67,7 @@ const channels: Record<string, string> = {
   api: "API",
   system: "System",
   fac: "FAC",
+  teams: "Teams",
 };
 const channel = (c: string): string => channels[c] ?? c;
 

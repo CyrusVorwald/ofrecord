@@ -12,6 +12,11 @@ export interface IdentityClaims {
   emailVerified?: boolean;
   /** The raw ID token, kept for `id_token_hint` at sign-out; never read for claims. */
   idToken?: string;
+  /**
+   * When Microsoft Entra issued the token: the tenant (`tid`) and the person's object id there
+   * (`oid`), which match the same person in Teams (ADR 0018, Who is signed in).
+   */
+  entra?: { tenantId: string; objectId: string };
 }
 
 export interface SignInStart {
