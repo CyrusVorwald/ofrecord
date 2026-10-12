@@ -399,6 +399,7 @@ test("the subrecipient's person sends returned reports again from her phone, the
     });
     const award = (partyId: string) =>
       awardedSubaward({
+        starter: admin.ctx,
         reviewer: reviewer.ctx,
         approver: approver.ctx,
         baseURL: origin,
