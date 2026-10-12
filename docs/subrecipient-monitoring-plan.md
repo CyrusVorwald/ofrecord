@@ -1,5 +1,7 @@
 # Subrecipient monitoring template plan
 
+Status: T0 to T4 shipped on 2026-10-10, and EP3 made the templates ask the subrecipient directly on 2026-10-11; what the plan left is on the [backlog](backlog.md).
+
 The owner chose subrecipient monitoring under 2 CFR 200 as the first Phase 2 template (Core depth plan, Answered 3). This plan ships it on the engine as it stands after the core depth slice: deadlines from a fact, escalation, rule tables, `strict`, `plannableBy`, Conditions, a Party's Cases, and multi-Case packages. It adds a Party field to Forms, lets a seed Attribute name the Party Object, and changes three engine sentences: escalation in days, the `monthEnd` deadline clause, and the rule table facts named in "why this applies". The templates are what a pass-through entity runs under 2 CFR 200.332. The customer is the strategy's beachhead: a re-granting nonprofit with 8 to 12 subrecipients, which buys the per-subrecipient file its auditor samples (`~/dev/decision-infra/docs/business.md`, `discovery/01-jtbd.md` D1). The public records sources (the FAC and SAM.gov) are a separate plan, `docs/public-records-plan.md`, briefed by this one.
 
 Like the other specifications, this plan capitalizes the terms the glossary defines; every sentence quoted as the product's follows "How the product writes". Research, sources, and dates are in [docs/research/subrecipient-monitoring.md](research/subrecipient-monitoring.md). "Subrecipient" is the regulation's spelling and the users' word, so the templates, Roles, Objects, and this plan use it.
@@ -8,7 +10,7 @@ Like the other specifications, this plan capitalizes the terms the glossary defi
 
 ## Patterns
 
-Each package applies a known pattern, recorded in `DECISIONS.md` by T0.
+Each package applies a known pattern, named below; `DECISIONS.md` points here.
 
 - The risk evaluation is a DMN decision table with the `first` hit policy, as a priority scorecard: an override row first, then the conditions that raise the level, worst first, and `otherwise` low. Rows, not weighted scores, so each level names the rule that set it (Principle 8).
 - Monitoring by risk is the risk-based supervision of bank examiners and of the single audit's own major program determination (200.518 to 200.520): one floor for everyone, more Requirements as the level rises, each applying by the table's result.
@@ -96,8 +98,7 @@ The 200.512(a) clock: the audit is due 30 days after the auditee receives the au
 | A month deadline that keeps the month's end (`deadlineFrom.monthEnd`) | No (T3) | the single audit's day would be a day early for a 30 June year end |
 | A Subaward reading its subrecipient's latest Audit year (facts across Cases) | Yes | Latest audit, Repeat finding, and Open corrective action are copied by hand onto the Subaward; Audit review's hint says so |
 | A Case citing another Case's Decisions (OPEN_QUESTIONS 25) | Yes, Answered 3 | the management decision letter's Version is added as Evidence toward the Subaward's enforcement or desk review; Versions are shared across Cases |
-| Public records sources, the FAC and SAM.gov | Yes | the grants manager enters Audit accepted from fac.gov and adds the SAM.gov record as a document; `docs/public-records-plan.md` |
-| A Case started each fiscal year | Yes | started by hand from the Party's page until the public records plan's P3, where the System starts the next year when the fiscal year ends, behind a Project setting |
+| SAM.gov, and the FAC's live adapter | Yes | the grants manager adds the SAM.gov record as a document; the FAC watch and the System's start of each fiscal year's Case shipped in the public records plan's P2 and P3 on the `file` adapter, and the live `fac` adapter is its P4 |
 | A Requirement that recurs per period | Yes | four quarterly Requirements authored with fact deadlines; an annual subaward is the common case |
 | A subaward amendment (200.332(b): unavailable information provided when obtained) | Yes | the record is edited and the change is on the timeline; the agreement is not re-approved |
 | A non-intake Form that sets facts, and the web's `set-fact` | Yes | the factors are intake fields saved to the Subaward; reassessment edits them on the record page, which records the change on the Case |
@@ -243,7 +244,7 @@ T3 is mostly data: two definitions, two Forms, two tables, seven Checks, typed b
 
 ## Answered
 
-The owner answered on 2026-10-10 by taking the recommendations below; `DECISIONS.md` records the reasons.
+The owner answered on 2026-10-10 by taking the recommendations below.
 
 1. **Is withholding payments a Condition the Finance director verifies, or a veto lifted by override?** A Condition. 200.339(a) says "until the subrecipient takes corrective action"; a veto would block closeout, which 200.344(a) requires regardless, would make routine release a break-glass act, and would hand the vetoing Role `project.override`, the case OPEN_QUESTIONS 27 is waiting on.
 2. **Do the FAC and SAM.gov sources ship under their own plan, and may their adapter start an Audit year Case when the FAC shows a new filing for a watched Party?** Their own plan: a new port, ADR 0011, an adapter package, two outside services with keys, and three unverified facts. Starting a Case decides nothing and is what makes the FAC watch the strategy's signature; the plan should allow it as the System, behind a Project setting.
@@ -251,20 +252,4 @@ The owner answered on 2026-10-10 by taking the recommendations below; `DECISIONS
 
 ## Left
 
-Each item with what brings it forward:
-
-- A Condition reaching another Case (a finding holding the next award or draw) comes once Cases cite one another (OPEN_QUESTIONS 25).
-- A Subaward reading its subrecipient's latest Audit year comes with facts across Cases, with the same question.
-- A deadline on a Condition comes with this template's first customer asking for the corrective action timetable to be told overdue.
-- A recurring Requirement per period comes with a template needing monthly reports or a multi-year subaward.
-- A Requirement's opening day (`opensFrom` beside `deadlineFrom`), so a quarterly ask is asked when its quarter opens and its link is minted then; until then the later quarters' links live 30 days and the expired page offers a new one.
-- An escalation on a Condition's provision, so a Condition asking a Party with no one invited reaches the Grants manager, comes with a Condition's deadline.
-- A Case started each fiscal year by hand comes to an end with the public records plan's P3; Automations cover the rest.
-- A subaward amendment that re-runs the agreement and its approval comes with the first customer's modification.
-- Cited Decisions across Cases come when the first customer's binder asks for them (Answered 3).
-- The subrecipient's list of open asks comes with the portal; a monitoring edge comes with the Organization tree.
-- "Whichever is earlier" deadlines and the next business day (200.512(a)(1) names Saturdays, Sundays, and Federal holidays) come once a customer's auditor tests the day; a Federal holiday calendar is the cost.
-- A dated pre-2024 Policy version comes once a customer audits older Federal awards.
-- The rule-table editor comes with the first customer that changes a row.
-- Views in a template, and an Attribute filter on `list-cases`, come once the fiscal-year package is asked for by filter.
-- The agreement, risk memo, SAM record, and notice Checks come with this template's evaluation set, before any Check is raised past `advise`.
+The largest items wait on cited Decisions across Cases, a Requirement's opening day, a deadline on a Condition, and a recurring Requirement; a Case started each fiscal year shipped with the public records plan's P3. Each item this plan left, with what brings it forward, is on the [backlog](backlog.md).

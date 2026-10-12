@@ -1,6 +1,8 @@
 # Public records plan
 
-This plan reads one public registry, the Federal Audit Clearinghouse (FAC), for the subrecipients a Project already has Cases about, and lets the System start each subrecipient's next Audit year Case when its fiscal year ends. It adds one port, `audit-filings`, its contract suite, a `file` adapter in `adapters/local`, an adapter package with `fac`, ADR 0011, one table, one operation, and two job kinds. It serves the Single audit follow-up template ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md), the gaps table's rows on public records and on a Case each fiscal year; Answered 2). SAM.gov exclusions wait for v1.5's screening at onboarding (Left). Packages are marked P.
+Status: P0 to P3 shipped on 2026-10-11; P4 (the `fac` adapter) and P5 (the setting in the web app) wait for a customer's Project, and both are on the [backlog](backlog.md).
+
+This plan reads one public registry, the Federal Audit Clearinghouse (FAC), for the subrecipients a Project already has Cases about, and lets the System start each subrecipient's next Audit year Case when its fiscal year ends. What shipped added one port, `audit-filings`, its contract suite, a `file` adapter in `adapters/local`, ADR 0011, one table, one operation, and two job kinds; the adapter package with `fac` is P4, not built, and a profile selecting `fac` refuses to start ("not included in this build"). It serves the Single audit follow-up template ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md), the gaps table's rows on public records and on a Case each fiscal year; Answered 2). SAM.gov exclusions wait for v1.5's screening at onboarding (Left). Packages are marked P.
 
 Like the other specifications, this plan capitalizes the terms the glossary defines; every sentence quoted as the product's follows "How the product writes". "Source" is the glossary's word for where a Version's bytes came from, so this plan says "registry" for the FAC. Research is in [docs/research/subrecipient-monitoring.md](research/subrecipient-monitoring.md), Public sources and The registry.
 
@@ -111,7 +113,7 @@ This plan, its row in `docs/README.md`, the roadmap line pointing to it, the reg
 - Case model, Commands: `start-case` gains "or the System, for a Project that watches single audits".
 - Data model: `project_audit_watches`; channel `fac`. API surface: `update-project-audit-watch`, tier 2; `get-project`'s field. Security: the egress row names `api.fac.gov`.
 - Roadmap: "set facts and add Evidence as the System and may add a discretionary Requirement" becomes "set facts as the System on the registry's channel, never over a person's value; add Evidence once `reference` Evidence exists; start a Case on a timer behind a Project setting".
-- `DECISIONS.md` records the patterns and decisions below.
+- `DECISIONS.md` records the reasons the decisions below leave out.
 
 ### P1. The port, the file adapter, and the profile
 
@@ -210,14 +212,4 @@ None is the owner's. The one the SAM.gov half raises, whether the company regist
 
 ## Left
 
-Each item with what brings it forward:
-
-- SAM.gov exclusions come with v1.5's screening at onboarding, as an `exclusions` port setting a raw fact the Exclusion check reads, with the company's own SAM registration for a system account; an exclusion after award is 2 CFR 180.310's question for Enforcement review.
-- `reference` Evidence for a FAC report comes with cited Decisions.
-- A tool that turns the FAC's bulk download into the `file` adapter's JSON comes with a boundary customer.
-- One bulk read per deployment comes when per-Party calls near the key's limit.
-- Matching our own subawards by `passthrough_id`, the number we assigned, comes when the Subaward records its number.
-- `additional_ueis` and several UEIs per Party come with a customer whose subrecipient files under two.
-- A "last read" line in Settings comes when a customer asks whether the watch ran.
-- The setting becomes the first Automation when Automations come.
-- Other registries (USAspending, state registries) join as ports when a template needs one.
+P4 and P5 wait for a customer's Project, and SAM.gov exclusions for v1.5's screening at onboarding. Each item this plan left, with what brings it forward, is on the [backlog](backlog.md).
