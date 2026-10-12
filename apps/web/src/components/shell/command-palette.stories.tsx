@@ -168,6 +168,7 @@ export const Opens: Story = {
       "Active",
       "Waiting on me",
       "Overdue",
+      "Delivery failed",
       "All",
       "Big spend",
       "Sign out",
@@ -212,10 +213,15 @@ export const Opens: Story = {
 export const Filters: Story = {
   play: async ({ userEvent }) => {
     await opened(userEvent);
-    // Overdue matches too, by its keyword: "Overdue view".
+    // Overdue and Delivery failed match too, by their keywords: "Overdue view", "failed view".
     await userEvent.keyboard("revi");
     await waitFor(() =>
-      expect(options()).toEqual(["Open Budget review", "Open Legal review", "Overdue"]),
+      expect(options()).toEqual([
+        "Open Budget review",
+        "Open Legal review",
+        "Overdue",
+        "Delivery failed",
+      ]),
     );
     await expect(highlighted()).toBe("Open Budget review");
     await expect(palette().queryByRole("group", { name: "Go to" })).toBeNull();
@@ -255,9 +261,9 @@ export const Keys: Story = {
     await waitFor(() => expect(highlighted()).toBe("Open Budget review"));
     for (const key of ["{ArrowDown}", "{ArrowDown}", "{ArrowDown}"]) await userEvent.keyboard(key);
     await waitFor(() => expect(highlighted()).toBe("Inbox"));
-    for (let n = 0; n < 13; n++) await userEvent.keyboard("{ArrowDown}");
+    for (let n = 0; n < 14; n++) await userEvent.keyboard("{ArrowDown}");
     await waitFor(() => expect(highlighted()).toBe("Sign out"));
-    for (let n = 0; n < 10; n++) await userEvent.keyboard("{ArrowUp}");
+    for (let n = 0; n < 11; n++) await userEvent.keyboard("{ArrowUp}");
     await waitFor(() => expect(highlighted()).toBe("Open Laptop quote"));
     await userEvent.keyboard("{Enter}");
     await closed();

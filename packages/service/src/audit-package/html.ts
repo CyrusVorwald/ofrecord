@@ -267,6 +267,7 @@ const filterLabels: Record<string, string> = {
   final_state: "State",
   assignee_actor_id: "Waiting on",
   overdue: "Overdue",
+  delivery_failed: "Delivery failed",
   stage_id: "Stage",
   requirement_id: "Requirement",
   milestone_id: "Milestone",

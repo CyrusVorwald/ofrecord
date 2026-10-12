@@ -1,0 +1,115 @@
+import { type DeliveryReport, type EmailPort, PortError } from "@ofrecord/ports";
+import { sql } from "@ofrecord/service/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "./app.ts";
+import { DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
+import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+
+/**
+ * The mail provider's reports (docs/api-surface.md, Notices, Delivery failures), through an email
+ * adapter that reads them as Postmark's does: proven by its credentials, then recorded.
+ */
+const reportingEmail = (send: EmailPort["send"]): EmailPort => ({
+  send,
+  deliveryReports: {
+    async read(request) {
+      if (request.headers.get("authorization") !== "Basic right") {
+        throw new PortError("unauthorized", "Not the provider.");
+      }
+      const body = (await request.json().catch(() => null)) as
+        | (Omit<DeliveryReport, "at"> & { at: string })[]
+        | null;
+      if (!Array.isArray(body)) throw new PortError("invalid_input", "Not a report.");
+      return body.map((r) => ({ ...r, at: new Date(r.at) }));
+    },
+  },
+});
+
+describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
+  let t: TestApp;
+  let reporting: ReturnType<typeof createApp>;
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    await t.harness.installPurchaseRequest();
+    const email = reportingEmail((m) => t.profile.ports.email.send(m));
+    reporting = createApp({
+      profile: { ...t.profile, ports: { ...t.profile.ports, email } },
+      db: t.harness.db,
+      databaseUrl: process.env.DATABASE_URL as string,
+    });
+  });
+  afterAll(async () => {
+    await reporting.close();
+    await t.close();
+  });
+
+  const post = (body: string, authorization = "Basic right") =>
+    reporting.app.request(DELIVERY_REPORTS_PATH, {
+      method: "POST",
+      headers: { authorization, "content-type": "application/json" },
+      body,
+    });
+
+  it("is not bound where the email adapter reads no reports", async () => {
+    const response = await t.app.request(DELIVERY_REPORTS_PATH, { method: "POST", body: "[]" });
+    expect(response.status).not.toBe(200);
+  });
+
+  it("refuses a report that is not the provider's or does not parse, and records one that is", async () => {
+    const h = t.harness;
+    const at = await h.purchaseToApproval();
+    await h.drain();
+    const [notice] = (
+      await h.sql("system", (tx) =>
+        tx.execute(
+          sql`SELECT id, provider_message_id FROM notifications WHERE case_id = ${at.case.id} AND actor_id = ${h.people.approver.id} AND sent_at IS NOT NULL`,
+        ),
+      )
+    ).rows as { id: string; provider_message_id: string }[];
+    if (!notice) throw new Error("The approver was not told.");
+    const report = JSON.stringify([
+      {
+        reference: `${h.organization.organizationId}:${notice.id}`,
+        providerMessageId: notice.provider_message_id,
+        failure: "bounced",
+        said: "HardBounce",
+        at: h.clock.now().toISOString(),
+      },
+    ]);
+    expect((await post(report, "Basic wrong")).status).toBe(401);
+    expect((await post("not json")).status).toBe(400);
+    // A cross-site form post is not refused by the origin check: the adapter's proof stands in.
+    const taken = await post(report);
+    expect(taken.status).toBe(200);
+    expect(await taken.json()).toEqual({ taken: 1 });
+    await h.drain();
+    const failures = (
+      await h.sql("system", (tx) =>
+        tx.execute(sql`SELECT failure FROM delivery_failures WHERE case_id = ${at.case.id}`),
+      )
+    ).rows;
+    expect(failures).toEqual([{ failure: "bounced" }]);
+  });
+
+  it("stamps the first time an emailed link's page opens", async () => {
+    const h = t.harness;
+    await h.purchaseToApproval({ vendor: "Opened" });
+    await h.drain();
+    const { secret, link } = await h.linkFor("approver", "Approval is waiting on you.");
+    const openedAt = async () =>
+      (
+        (
+          await h.sql("system", (tx) =>
+            tx.execute(sql`SELECT opened_at FROM magic_links WHERE id = ${link.id}`),
+          )
+        ).rows[0] as { opened_at: string | null }
+      ).opened_at;
+    expect(await openedAt()).toBeNull();
+    expect((await t.app.request(`/email/${secret}`)).status).toBe(200);
+    const first = await openedAt();
+    expect(first).toBeTruthy();
+    h.clock.advance(60_000);
+    await t.app.request(`/email/${secret}`);
+    expect(await openedAt()).toEqual(first);
+  });
+});

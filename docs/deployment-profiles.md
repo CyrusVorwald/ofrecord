@@ -114,12 +114,24 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `OFRECORD_AUDIT_FILINGS_FILE` | `dev/audit-filings.json`, the sample's UEIs with no filings; `pnpm dev:demo` writes `.data/audit-filings.json`, which a server started for the demo names here; required when `audit_filings` is `file`, and refused at startup when no file is there | the `file` adapter for audit filings, read on each lookup |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |
 | `OFRECORD_SECRET_<NAME>` | dev defaults for `oidc-client-secret` and `storage-signing` | secrets through the KMS port |
-| `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter |
+| `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter; `EMAIL_FROM` is the Postmark adapter's sender too |
+| `OFRECORD_SECRET_POSTMARK_SERVER_TOKEN`, `OFRECORD_SECRET_POSTMARK_WEBHOOK` (wave 4) | unset; required when `email_out` is `postmark` | the `postmark` adapter: its server token (`postmark-server-token`), and the `user:password` written into its bounce and spam complaint webhooks' URL (`postmark-webhook`) |
+| `POSTMARK_URL` (wave 4) | unset: Postmark's own API | the `postmark` adapter's API, for a test; https outside `dev` |
 | `MODEL_DECISIONS_URL` (A) | unset; required when `model_decisions` is `endpoint`, and https outside `dev` | the `endpoint` adapter, with the secret `model-decisions-key` |
 | `OFRECORD_SECRET_JEV_KEY` (A) | unset | the `jev` adapter, as the secret `jev-key` |
 | `OFRECORD_SECRET_ANTHROPIC_KEY` (A) | unset | the `claude` adapter, as the secret `anthropic-key`, when its entry names `key` |
 | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_AUDIENCE` (A) | unset; required when the `claude` entry names `federation`; `ANTHROPIC_WORKSPACE_ID` alone is read with `key` too, for a key scoped to a person | the `claude` adapter's token exchange, and the workspace a key names |
 | `CHROMIUM_PATH` | unset: the headless shell `playwright-core install` placed in its cache (playwright-core never downloads a browser itself) | the Chromium PDF renderer; points at the image's headless shell |
+
+### Email delivery reports (wave 4)
+
+An email adapter may read its provider's delivery reports ([API and MCP surface](api-surface.md), Notices, Delivery failures). The `postmark` adapter sends through Postmark's `POST /email` on the `outbound` message stream, with the notice's reference as metadata, and reads the bounce and spam complaint webhooks Postmark posts to `https://<public URL>/hooks/email`. Postmark signs no webhook; it authenticates one by HTTP Basic credentials written into the webhook's URL in its settings, `https://<user>:<password>@<host>/hooks/email`, which the adapter compares in constant time with the secret `postmark-webhook`; the deployment may also allow only Postmark's published address ranges to that path. Configure the webhook for Bounce and Spam Complaint, with the message content off. The `mailpit` adapter reads no reports; it refuses mail to any address at three reserved domains with their failure, never reaching Mailpit, so a person, a test, or the demo can watch a failure raised:
+
+| Domain | Failure |
+|---|---|
+| `bounce.ofrecord.test` | bounced |
+| `blocked.ofrecord.test` | blocked |
+| `complaint.ofrecord.test` | complained |
 
 ### Signed URLs in the local adapter
 

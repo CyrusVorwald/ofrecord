@@ -557,6 +557,10 @@ export const ownerScopes: Partial<
     ["case_id", "cases", "case"],
   ],
   magic_links: [["assignment_id", "assignments", "assignment"]],
+  delivery_failures: [
+    ["case_id", "cases", "case"],
+    ["assignment_id", "assignments", "assignment"],
+  ],
   pending_uploads: [["document_id", "documents", "document"]],
   audit_packages: [["case_id", "cases", "case"]],
   audit_package_cases: [["case_id", "cases", "case"]],

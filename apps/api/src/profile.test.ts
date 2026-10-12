@@ -17,6 +17,34 @@ async function tempDir(prefix: string) {
 }
 
 describe("profile loader", () => {
+  it("builds Postmark from its two secrets, reading delivery reports, and refuses without them", async () => {
+    const dir = await tempDir("ofrecord-profiles-");
+    const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
+    dev.adapters.email_out = "postmark";
+    await writeFile(join(dir, "dev.json"), JSON.stringify(dev));
+    const dataDir = await tempDir("ofrecord-profile-");
+    const secrets = {
+      OFRECORD_SECRET_POSTMARK_SERVER_TOKEN: "token\n",
+      OFRECORD_SECRET_POSTMARK_WEBHOOK: "postmark:s3cret",
+    };
+    const profile = await loadProfile({
+      name: "dev",
+      env: { OFRECORD_DATA_DIR: dataDir, ...secrets },
+      profilesDir: dir,
+    });
+    const report = new Request("https://app.test/hooks/email", {
+      method: "POST",
+      headers: { authorization: `Basic ${Buffer.from("postmark:s3cret").toString("base64")}` },
+      body: JSON.stringify({ RecordType: "Bounce", Type: "HardBounce", MessageID: "pm-1" }),
+    });
+    expect(await profile.ports.email.deliveryReports?.read(report)).toMatchObject([
+      { providerMessageId: "pm-1", failure: "bounced" },
+    ]);
+    await expect(
+      loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
+    ).rejects.toThrow("No secret named postmark-server-token is configured.");
+  });
+
   it("loads the dev profile and builds every port", async () => {
     const dataDir = await tempDir("ofrecord-profile-");
     const documentsDir = await tempDir("ofrecord-documents-");

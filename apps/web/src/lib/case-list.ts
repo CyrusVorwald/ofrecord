@@ -19,6 +19,8 @@ export interface CasesSearch {
   /** `me`, or an Actor's id. */
   assignee_actor_id?: string;
   overdue?: boolean;
+  /** Active cases where a notice did not reach its person and that is not yet sorted out. */
+  delivery_failed?: boolean;
   /** A Party's cases: those about it or holding it in a current value. */
   party_record_id?: string;
   q?: string;
@@ -39,6 +41,7 @@ export const filterKeys = [
   "final_state",
   "assignee_actor_id",
   "overdue",
+  "delivery_failed",
   "party_record_id",
 ] as const;
 /** The filters only a saved View carries. */
@@ -80,6 +83,7 @@ export function validateCasesSearch(search: Record<string, unknown>): CasesSearc
     final_state: oneOf(search.final_state, caseStates),
     assignee_actor_id: search.assignee_actor_id === "me" ? "me" : id(search.assignee_actor_id),
     overdue: typeof search.overdue === "boolean" ? search.overdue : undefined,
+    delivery_failed: search.delivery_failed === true ? true : undefined,
     party_record_id: id(search.party_record_id),
     q: text(typeof search.q === "number" ? String(search.q) : search.q),
     stage_id: text(search.stage_id),
@@ -199,6 +203,13 @@ export const builtInViews: View[] = [
   { id: "active", name: "Active", search: { final_state: "active" } },
   { id: "mine", name: "Waiting on me", search: { assignee_actor_id: "me", final_state: "active" } },
   { id: "overdue", name: "Overdue", search: { overdue: true, final_state: "active" } },
+  // DocuSign's Failed Delivery report: a notice bounced, was blocked, was marked as spam, or its
+  // link was not opened by its deadline, and no one has sorted it out yet.
+  {
+    id: "delivery-failed",
+    name: "Delivery failed",
+    search: { delivery_failed: true, final_state: "active" },
+  },
   all,
 ];
 
@@ -225,6 +236,7 @@ export function emptyTitle(
     active: `No active cases in ${project}`,
     mine: `Nothing in ${project} is waiting on you`,
     overdue: `No active case in ${project} is overdue`,
+    "delivery-failed": `Every notice in ${project} reached its person`,
   };
   const title = view.row ? "No cases match this view" : inProject[view.id];
   return title ? { kind: "view", title } : { kind: "none", title: "No cases yet" };

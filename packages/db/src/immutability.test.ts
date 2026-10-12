@@ -27,6 +27,7 @@ it("holds the append-only tables to the reviewed list", () => {
     "evidence",
     "policy_versions",
     "case_history",
+    "delivery_failures",
     "audit_package_cases",
     "comment_versions",
     "audit_events",
@@ -138,8 +139,11 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
     expect(await set("revoked_at = NULL")).toBe(REFUSED);
   });
 
-  it("uses and revokes a link once, and changes nothing else", async () => {
+  it("opens, uses, and revokes a link once, and changes nothing else", async () => {
     const set = admin().updater("magic_links", project().magicLinkId);
+    expect(await set("opened_at = now()")).toBeNull();
+    expect(await set("opened_at = now() + interval '1 hour'")).toBe(REFUSED);
+    expect(await set("opened_at = NULL")).toBe(REFUSED);
     expect(await set("used_at = now()")).toBeNull();
     expect(await set("used_at = now()")).toBe(REFUSED);
     expect(await set("used_at = NULL")).toBe(REFUSED);

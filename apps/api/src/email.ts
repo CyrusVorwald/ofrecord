@@ -290,6 +290,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   email.get("/:link", async (c) => {
     const o = await opened(c);
     if ("page" in o) return o.page;
+    // Its notice arrived: a link never opened by its deadline is reported (docs/api-surface.md).
+    await service.markLinkOpened(o.link);
     const done = c.req.query("done");
     const typed: Typed = done === "comment" || done === "file" ? { done } : {};
     if (participating(o)) return again(c, 200, o, typed);

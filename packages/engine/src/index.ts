@@ -75,6 +75,8 @@ export {
 } from "./history-sentence.ts";
 export {
   type AssignmentNoticeKind,
+  type DeliveryFailureKind,
+  deliveryFailure,
   type InboxReasonKind,
   inboxReason,
   noticeLead,

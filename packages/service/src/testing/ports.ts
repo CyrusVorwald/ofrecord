@@ -10,7 +10,14 @@ import type {
   Ports,
   StoragePort,
 } from "@ofrecord/ports";
-import { cleanText, isStorageKey, isTextType, mediaType, PortError } from "@ofrecord/ports";
+import {
+  cleanText,
+  isStorageKey,
+  isTextType,
+  mediaType,
+  PortError,
+  simulatedFailure,
+} from "@ofrecord/ports";
 import {
   collect,
   layoutTextPdf,
@@ -85,7 +92,10 @@ function recordingEmail(): EmailPort & { sent: OutboundEmail[] } {
   const sent: OutboundEmail[] = [];
   return {
     sent,
+    // Refuses a simulated failure's domain as the local adapter does, keeping nothing.
     async send(message) {
+      const refused = simulatedFailure(message);
+      if (refused) return refused;
       sent.push(message);
       return { providerMessageId: `m-${sent.length}` };
     },

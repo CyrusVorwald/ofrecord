@@ -14,6 +14,7 @@ import {
   mailpitEmail,
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
+import { postmarkEmail } from "@ofrecord/adapter-postmark";
 import type { Db } from "@ofrecord/db";
 import type { Clock, HttpSurface, KmsPort, ModelPort, Ports } from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
@@ -103,9 +104,17 @@ const buildIdentity = (l: Loading, kms: KmsPort) =>
       }),
   });
 
-const buildEmail = (l: Loading) =>
+const buildEmail = (l: Loading, kms: KmsPort) =>
   build("email_out", l.spec.adapters.email_out, {
     mailpit: () => mailpitEmail({ url: l.settings.MAILPIT_URL, from: l.settings.EMAIL_FROM }),
+    // Postmark's server token, and the Basic credentials its webhooks carry (`user:password`).
+    postmark: async () =>
+      postmarkEmail({
+        ...(l.settings.POSTMARK_URL ? { url: l.settings.POSTMARK_URL } : {}),
+        serverToken: (await kms.getSecret("postmark-server-token")).trim(),
+        webhookCredentials: (await kms.getSecret("postmark-webhook")).trim(),
+        from: l.settings.EMAIL_FROM,
+      }),
   });
 
 const buildStorage = (l: Loading, kms: KmsPort) =>
@@ -258,7 +267,7 @@ export async function loadProfile({
     );
   }
   // Plain HTTP is a development convenience and nothing else; an address never carries a password.
-  for (const name of ["OIDC_ISSUER", "MODEL_DECISIONS_URL"] as const) {
+  for (const name of ["OIDC_ISSUER", "MODEL_DECISIONS_URL", "POSTMARK_URL"] as const) {
     const url = URL.parse(l.settings[name] ?? "");
     if (url && ((!dev && url.protocol !== "https:") || url.username || url.password))
       throw new Error(`${name} must be https outside dev, with no user name or password.`);
@@ -268,7 +277,7 @@ export async function loadProfile({
   const kms = await buildKms(l);
   const model = await buildModel(l, kms);
   const identity = await buildIdentity(l, kms);
-  const email = await buildEmail(l);
+  const email = await buildEmail(l, kms);
   const storage = await buildStorage(l, kms);
   const documentSources = await buildDocumentSources(l);
   const documentProcessing = await buildDocumentProcessing(l);

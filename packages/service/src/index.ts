@@ -1,8 +1,10 @@
+import type { DeliveryReport } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
 import {
   type LinkRejection,
   linkForOpenAssignment,
+  markLinkOpened,
   type Resolved,
   type ResolvedLink,
   recordLinkRejection,
@@ -48,6 +50,7 @@ import { formOperations } from "./forms/index.ts";
 import { inboxOperations } from "./inbox/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
+import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
 import { organizationOperations } from "./organization/index.ts";
@@ -198,6 +201,11 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       emailComment(executor, link, input),
     /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
     resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
+    /** The first open of a link's page, which says its notice arrived (delivery.ts). */
+    markLinkOpened: (link: ResolvedLink) => markLinkOpened(db, link, clock.now()),
+    /** The mail provider's delivery reports, as the email adapter read them; answers how many it took. */
+    recordDeliveryReports: (reports: readonly DeliveryReport[]) =>
+      recordDeliveryReports(db, clock.now(), reports),
   };
 }
 

@@ -80,6 +80,7 @@ export const BuiltInAndSaved: Story = {
       "Active",
       "Waiting on me",
       "Overdue",
+      "Delivery failed",
       "All",
       "Sentinel my open cases",
       "Sentinel team overdue",
@@ -425,7 +426,7 @@ export const MoreViews: Story = {
   globals: wide,
   parameters: { queries: listQueries(many) },
   play: async ({ canvas, userEvent }) => {
-    await expect(tabs(canvas).getAllByRole("link")).toHaveLength(7);
+    await expect(tabs(canvas).getAllByRole("link")).toHaveLength(8);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(1280);
     await userEvent.click(canvas.getByRole("button", { name: "More views" }));
     const menu = within(await within(document.body).findByRole("menu"));

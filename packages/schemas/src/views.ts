@@ -37,6 +37,7 @@ export const CaseViewFilters = z
   .strictObject({
     ...listFilters,
     overdue: z.boolean().optional(),
+    delivery_failed: z.boolean().optional(),
     started_from: instant.optional(),
     started_until: instant.optional(),
   })

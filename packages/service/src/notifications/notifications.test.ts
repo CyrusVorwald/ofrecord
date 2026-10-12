@@ -196,6 +196,21 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     for (const n of open) expectDropped(n, "case_ended");
   });
 
+  it("drops a notice the mail provider refused at once as undeliverable (delivery.test.ts)", async () => {
+    const email = h.ports.email;
+    const original = email.send.bind(email);
+    email.send = async () => ({ refused: "bounced", said: "Simulated." });
+    try {
+      const c = await h.submittedPurchase();
+      await h.drain();
+      const refused = (await notices(c.id)).filter((n) => n.drop_reason === "undeliverable");
+      expect(refused.length).toBeGreaterThan(0);
+      for (const notice of refused) expectDropped(notice, "undeliverable");
+    } finally {
+      email.send = original;
+    }
+  });
+
   it("drops a notice as no email when its recipient is no longer an active Member", async () => {
     const c = await h.submittedPurchase();
     await h.drain();

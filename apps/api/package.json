@@ -25,6 +25,7 @@
     "@ofrecord/adapter-jev": "workspace:*",
     "@ofrecord/adapter-local": "workspace:*",
     "@ofrecord/adapter-oidc": "workspace:*",
+    "@ofrecord/adapter-postmark": "workspace:*",
     "@ofrecord/db": "workspace:*",
     "@ofrecord/engine": "workspace:*",
     "@ofrecord/ports": "workspace:*",

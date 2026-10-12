@@ -65,6 +65,29 @@ describe("mailpit email", () => {
     });
   });
 
+  it("refuses mail to a simulated failure's domain without calling Mailpit", async () => {
+    let called = 0;
+    const fake = (async () => {
+      called++;
+      return Response.json({ ID: "never" });
+    }) as typeof fetch;
+    const email = mailpitEmail({
+      url: "http://mail.test",
+      from: { address: "no-reply@ofrecord.local" },
+      fetch: fake,
+    });
+    const message = { subject: "s", text: "t", html: "<p>h</p>" };
+    for (const [domain, failure] of [
+      ["bounce.ofrecord.test", "bounced"],
+      ["Blocked.Ofrecord.Test", "blocked"],
+      ["complaint.ofrecord.test", "complained"],
+    ]) {
+      const result = await email.send({ ...message, to: [{ address: `rowan@${domain}` }] });
+      expect(result).toMatchObject({ refused: failure });
+    }
+    expect(called).toBe(0);
+  });
+
   it("refuses a failed send, an unreachable service, and an empty recipient list", async () => {
     const failing = (async () =>
       new Response("no", { status: 500, statusText: "Broken" })) as typeof fetch;
@@ -99,13 +122,15 @@ describe.skipIf(!url)("mailpit end to end", () => {
       from: { address: "no-reply@ofrecord.local", name: "OfRecord" },
     });
     const messageId = `case-12.${randomBytes(6).toString("hex")}@ofrecord.local`;
-    const { providerMessageId } = await email.send({
+    const sent = await email.send({
       to: [{ address: "approver@example.com", name: "Ada Approver" }],
       subject: "Purchase request 12 needs your approval",
       text: "Open the link to approve.",
       html: '<p>Open the <a href="http://localhost:3000/a/1">link</a> to approve.</p>',
       headers: { "Message-ID": `<${messageId}>`, "X-OfRecord-Case": "12" },
     });
+    if (!("providerMessageId" in sent)) throw new Error("Mailpit refused the message.");
+    const { providerMessageId } = sent;
     const read = async (path: string) => {
       const at = `${base.replace(/\/+$/, "")}/api/v1/message/${providerMessageId}${path}`;
       return (await (await fetch(at)).json()) as Record<string, unknown>;

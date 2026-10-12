@@ -1517,6 +1517,9 @@
               }
             ]
           },
+          "delivery_failed": {
+            "type": "boolean"
+          },
           "final_state": {
             "enum": [
               "active",
@@ -1575,6 +1578,9 @@
                 "type": "string"
               }
             ]
+          },
+          "delivery_failed": {
+            "type": "boolean"
           },
           "final_state": {
             "enum": [
@@ -9111,6 +9117,10 @@
               "assignment.reassigned",
               "assignment.closed",
               "assignment.overdue",
+              "notice.bounced",
+              "notice.blocked",
+              "notice.complained",
+              "notice.unopened",
               "document_version.ready",
               "document_version.failed",
               "document_version.stale",
@@ -22535,6 +22545,16 @@
                           }
                         ]
                       },
+                      "delivery_failed": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
                       "final_state": {
                         "enum": [
                           "active",
@@ -23230,7 +23250,7 @@
     },
     "/api/v1/projects/{project_id}/cases": {
       "get": {
-        "description": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
+        "description": "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. Delivery failed keeps the active cases where a notice did not reach its person and that is not yet sorted out. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
         "operationId": "list-cases",
         "parameters": [
           {
@@ -23287,6 +23307,14 @@
           {
             "in": "query",
             "name": "overdue",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "delivery_failed",
             "required": false,
             "schema": {
               "type": "boolean"

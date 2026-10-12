@@ -624,6 +624,18 @@ async function seedCase(
         ...by.base,
       })
     : undefined;
+  // The asked person's link went unopened past its deadline: read as the Case is.
+  if (assignmentId && input.assigneeActorId) {
+    await s.insert("delivery_failures", {
+      id: uuidv7(),
+      case_id: caseId,
+      assignment_id: assignmentId,
+      actor_id: input.assigneeActorId,
+      failure: "unopened",
+      occurred_at: new Date(),
+      ...by.base,
+    });
+  }
   const { documentId, documentVersionId } = input.cites ?? (await seedDocument(s, ctx, by));
   await s.insert("evidence", {
     id: uuidv7(),
@@ -1374,6 +1386,17 @@ async function seedProject(
     actor_id: adminActorId,
     kind: "assigned",
     key: `assigned:${assignmentId}:${adminActorId}`,
+    ...base,
+  });
+  await s.insert("delivery_failures", {
+    id: uuidv7(),
+    case_id: caseId,
+    assignment_id: assignmentId,
+    notification_id: notificationId,
+    actor_id: adminActorId,
+    failure: "bounced",
+    said: "HardBounce",
+    occurred_at: new Date(),
     ...base,
   });
   const eventId = await s.insert("events", {
