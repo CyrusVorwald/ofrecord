@@ -132,7 +132,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready).toMatchObject({
       status: "ready",
       failure_reason: null,
-      generator_version: "ofrecord-audit-package/8",
+      generator_version: "ofrecord-audit-package/9",
       file: {
         content_type: "application/zip",
         original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`,
@@ -163,6 +163,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       "csv/decisions.csv",
       "csv/evidence.csv",
       "csv/history.csv",
+      "csv/opens.csv",
       "csv/policy_versions.csv",
       "csv/requirements.csv",
       "csv/shares.csv",
@@ -909,7 +910,8 @@ describe.skipIf(!hasDatabase())("audit packages of a case with check runs", () =
     expect(Object.keys(c?.returned_asks ?? {})).toEqual(["documents"]);
     const html = h.ports.staticPdf.lastHtml ?? "";
     expect(html).toContain("11. Automated checks");
-    expect(html).toContain("12. Integrity");
+    expect(html).toContain("12. Certificate");
+    expect(html).toContain("13. Integrity");
     expect(html).toContain(
       "Results are printed as stored. Nothing was run again to build this package.",
     );

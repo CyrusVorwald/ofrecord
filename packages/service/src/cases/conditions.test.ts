@@ -1,5 +1,6 @@
 import { htmlText } from "@ofrecord/ports/testing";
 import type {
+  AuditBundle,
   CaseDetail,
   HistoryEntryPublic,
   ProcessDefinition,
@@ -324,7 +325,10 @@ describe.skipIf(!hasDatabase())("conditions", () => {
       lines.findIndex((l) => l.includes("5. Evidence")),
     );
     expect(section.join(" ")).toContain(`Conditions created ${text}`);
-    expect(uuidsIn(section.join("\n"))).toEqual([]);
+    // Only the Case id, in each section's stamp, and the Decision ids are printed (docs/audit-package.md).
+    const packaged = (JSON.parse(first.packageJson) as AuditBundle).cases[0];
+    const decisionIds = new Set([packaged?.id, ...(packaged?.decisions ?? []).map((d) => d.id)]);
+    expect(uuidsIn(section.join("\n")).filter((id) => !decisionIds.has(id))).toEqual([]);
     const requirements = lines.slice(lines.findIndex((l) => l.includes("9. Requirements")));
     expect(requirements.join(" ")).toContain(`${text} Condition Mandatory Open`);
     const [header, ...decisions] = parseCsv(first.csv["csv/decisions.csv"] as string);

@@ -160,6 +160,8 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     h.clock.advance(MINUTE);
     const before = h.clock.now();
     h.clock.advance(MINUTE);
+    // The approver first opens the approval after the as-of time.
+    await h.run("record-case-open", "approver", { project_id: projectId, case_id: caseId });
     await h.run("update-record", "requester", {
       record_id: started.case.record_id,
       values: { vendor: "Contoso Ltd" },
@@ -220,6 +222,10 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     expect(approval(now)).not.toContain("open");
     // The Requirements at the time.
     expect(then.requirements_as_of.find((r) => r.id === "documents")?.status).toBe("satisfied");
+    // An open after the as-of time is not in the package.
+    const opened = (c: typeof then) => c.opens.filter((o) => o.actor_id === h.people.approver.id);
+    expect(opened(then)).toEqual([]);
+    expect(opened(now)).toHaveLength(1);
   });
 
   it("gives a case with runs the same bytes twice, and a case without runs none of their keys, columns, or files", async () => {
@@ -243,10 +249,10 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       "case_number,sequence,id,occurred_at,command,sentence,state_after,requirement_id,requirement_name,actor_id,actor_name,on_behalf_of_actor_id,on_behalf_of_name,authority,channel,reason,process_version_id,process_version_name,decision_id,attribute_value_id,evidence_ids,policy_version_ids,open_requirements_after,milestone_names_after,xid",
     );
     expect(header("csv/decisions.csv")).toBe(
-      "case_number,sequence,id,occurred_at,requirement_id,requirement_name_snapshot,outcome,effect,actor_id,actor_name,actor_display_name_snapshot,authority,on_behalf_of_actor_id,on_behalf_of_name,channel,rationale,evidence_ids,policy_version_ids,due_at_snapshot,deadline_met,superseded_by_sequence,reconfirms_decision_id",
+      "case_number,sequence,id,occurred_at,requirement_id,requirement_name_snapshot,outcome,effect,actor_id,actor_name,actor_display_name_snapshot,authority,on_behalf_of_actor_id,on_behalf_of_name,channel,rationale,evidence_ids,policy_version_ids,due_at_snapshot,deadline_met,superseded_by_sequence,reconfirms_decision_id,identification_method,identity_provider,identified_by",
     );
     expect(none.html).not.toContain("Automated checks");
-    expect(none.html).toContain("11. Integrity");
+    expect(none.html).toContain("12. Integrity");
   });
 
   it("gives a reopened case the same bytes twice, its summary listing each end and reopening, and a case never reopened none of it", async () => {

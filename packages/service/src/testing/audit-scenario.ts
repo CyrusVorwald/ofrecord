@@ -26,6 +26,7 @@ export interface AuditScenario {
     requirementAdded: Date;
     quoteReplaced: Date;
     reconfirmed: Date;
+    opened: Date;
     reviewed: Date;
     commented: Date;
     replyDeleted: Date;
@@ -110,6 +111,18 @@ export async function auditScenario(h: Harness): Promise<AuditScenario> {
   await command("reconfirm", "requester", { decision_id: submission?.id });
   at.reconfirmed = h.clock.now();
 
+  // The reviewer opens the case and the newer quote before deciding (the certificate's Opened).
+  tick();
+  await command("record-case-open", "reviewer", {});
+  const items = await h.run<{ items: { id: string; document_version_id: string | null }[] }>(
+    "list-evidence",
+    "reviewer",
+    { project_id: projectId, case_id: caseId },
+  );
+  const newer = items.items.find((x) => x.document_version_id === quote.versionIds[1]);
+  await command("record-case-open", "reviewer", { evidence_id: newer?.id });
+  at.opened = h.clock.now();
+
   tick();
   await decide("reviewer", "budget", "Approve", "Within the quarter's budget.");
   tick();
@@ -134,8 +147,17 @@ export async function auditScenario(h: Harness): Promise<AuditScenario> {
   await h.run("delete-comment", "reviewer", { comment_id: reply.id });
   at.replyDeleted = h.clock.now();
 
+  // The approver opens the case from a Teams card's link and decides signed in to the web app.
   tick();
-  await decide("approver", "approval", "Approve", "Approved within delegated limits.");
+  await command("record-case-open", "approver", { from: "teams" });
+  tick();
+  await h.run("decide", h.caller("approver", { channel: "web" }), {
+    project_id: projectId,
+    case_id: caseId,
+    requirement_id: "approval",
+    outcome: "Approve",
+    rationale: "Approved within delegated limits.",
+  });
   at.approved = h.clock.now();
   tick();
   return {
@@ -252,7 +274,7 @@ export const zipText = (zip: Uint8Array): Record<string, string> =>
   Object.fromEntries(readZip(zip).map((e) => [e.path, new TextDecoder().decode(e.data)]));
 
 /**
- * The PDF's numbered section titles, 2 to 12, in order, after the cover: the scenario's quote is
+ * The PDF's numbered section titles, 2 to 13, in order, after the cover: the scenario's quote is
  * checked when it is added, so its package prints Automated checks before Integrity.
  */
 export const SECTION_TITLES = [
@@ -266,6 +288,7 @@ export const SECTION_TITLES = [
   "Requirements",
   "Shares and comments",
   "Automated checks",
+  "Certificate",
   "Integrity",
 ] as const;
 
@@ -315,7 +338,8 @@ const noSpace = (s: string) => s.replace(/\s+/g, "");
 export function expectCriterionTwo(bundle: AuditBundle, text: string): void {
   const c = bundle.cases[0];
   if (!c) throw new Error("The package holds no case.");
-  const sections = sectionsOf(text);
+  // The page bands fall where a page breaks, which may be inside a block.
+  const sections = sectionsOf(withoutBands(text));
   const decisions = sections.get(4) ?? "";
   const evidence = sections.get(5) ?? "";
   expect(c.decisions.length).toBeGreaterThan(0);
@@ -363,6 +387,13 @@ export function expectCriterionTwo(bundle: AuditBundle, text: string): void {
       );
   }
 }
+
+/** A package's text without its page bands: "Package hash … · Page n of m" and "Case n · Case id … · As of …". */
+const withoutBands = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .replace(/Package hash [0-9a-f]{64} · Page \d+ of \d+ ?/g, "")
+    .replace(/Case \d+ · Case id [0-9a-f-]{36} · As of \d+ \w+ \d{4}, [\d:]+ UTC ?/g, "");
 
 /** UUIDs anywhere in a text, in either case, not only whole values. */
 export const uuidsIn = (text: string): string[] =>
