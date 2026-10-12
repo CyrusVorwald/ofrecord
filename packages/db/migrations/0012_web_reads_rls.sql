@@ -45,7 +45,7 @@ GRANT SELECT, INSERT ON "events" TO ofrecord_app;--> statement-breakpoint
 REVOKE UPDATE, DELETE ON "events" FROM ofrecord_app;--> statement-breakpoint
 CREATE TRIGGER events_owner_scope BEFORE INSERT OR UPDATE ON "events" FOR EACH ROW EXECUTE FUNCTION enforce_owner_scope('case_id', 'cases', 'case');--> statement-breakpoint
 
--- Events written before events carried their Project take their subject's (packages/db, backfills.ts, eventProjectBackfill).
+-- Events written before events carried their Project take their subject's.
 ALTER TABLE "events" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "cases" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "records" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint

@@ -213,3 +213,20 @@ export function pagedRows<T extends { id: string }>(
 ): Promise<Page<T>> {
   return pagedRowsBy<T>(tx, input, { name: list, direction: "asc", keys: [idKey(column)] }, build);
 }
+
+/** A page of rows by id: `from` the columns and tables, `where` the rows the list keeps. */
+export const idPage = <T extends { id: string }>(
+  tx: Tx,
+  input: PageInput,
+  list: string,
+  from: SQL,
+  where: SQL = sql`true`,
+  column: SQL = sql`id`,
+): Promise<Page<T>> =>
+  pagedRows<T>(
+    tx,
+    input,
+    list,
+    column,
+    (p) => sql`SELECT ${from} WHERE ${where} AND ${p.after} ${p.tail}`,
+  );

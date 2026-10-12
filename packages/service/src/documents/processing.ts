@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { jobFailure } from "@ofrecord/engine";
 import type { ExtractedText } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -172,7 +173,7 @@ export const documentProcessing = defineJobKind({
     );
     if (!version) return null;
     return {
-      title: `Processing failed: ${version.name}`,
+      title: jobFailure.name("Processing", version.name),
       what: `process ${version.name}`,
       ownerActorIds: [version.created_by_actor_id],
       projectId: version.project_id,

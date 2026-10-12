@@ -331,6 +331,18 @@ if (
   failures.push(
     `size-report did not refuse the grown package and print the other:\n${size.output}`,
   );
+// Growth a commit made after the baseline last changed refuses within the allowance too.
+const landed = rewritten(
+  "tools/size-baseline.json",
+  (text) =>
+    text.replace(
+      /("@ofrecord\/ports": \{\s*"lines": )(\d+)/,
+      (_, key, n) => `${key}${Number(n) - 3}`,
+    ),
+  () => run("env", "SIZE_BASELINE_AT=0", "node", "tools/size-report.ts"),
+);
+if (!landed.status || !landed.output.includes("@ofrecord/ports grew 3 lines in a commit after"))
+  failures.push(`size-report did not refuse committed growth with no reason:\n${landed.output}`);
 const baselineTree = "tools/tree-baseline.json";
 const swappedOut = (
   JSON.parse(readFileSync(baselineTree, "utf8")) as { apps: Record<string, string[]> }

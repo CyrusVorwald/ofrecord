@@ -7,9 +7,9 @@ import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { repairProjections } from "../cases/projections.ts";
-import { enqueue } from "../jobs/queue.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, noticeIdOf } from "../testing/harness.ts";
+import { enqueue } from "../testing/jobs.ts";
 import { noticesOf, type PartyFixture, partyFixture } from "../testing/participants.ts";
 import { sendDigests } from "./digest.ts";
 import { createNotice, SEND_NOTIFICATION_JOB } from "./index.ts";
@@ -22,6 +22,7 @@ interface NoticeRow {
   actor_id: string;
   assignment_id: string | null;
   sent_at: Date | null;
+  send_after: Date;
   dropped_at: Date | null;
   drop_reason: string | null;
   provider_message_id: string | null;
@@ -36,10 +37,9 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     actorId: h.people.admin.id,
     now: h.clock.now(),
   });
-  let processId: string;
   beforeAll(async () => {
     h = await createHarness();
-    processId = (await h.installPurchaseRequest()).processId;
+    await h.installPurchaseRequest();
     // These tests read each notice as sent at once, not held for the daily summary.
     await h.noticesAtOnce();
   });
@@ -52,21 +52,13 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     h.sql("system", (tx) =>
       rows<NoticeRow & { requirement_id: string | null }>(
         tx,
-        sql`SELECT n.id, n.kind, n.actor_id, n.assignment_id, n.sent_at, n.dropped_at, n.drop_reason, n.provider_message_id, n.detail, cr.requirement_id
+        sql`SELECT n.id, n.kind, n.actor_id, n.assignment_id, n.sent_at, n.send_after, n.dropped_at, n.drop_reason, n.provider_message_id, n.detail, cr.requirement_id
               FROM notifications n
               LEFT JOIN assignments a ON a.id = n.assignment_id
               LEFT JOIN case_requirements cr ON cr.id = a.case_requirement_id
              WHERE n.case_id = ${caseId} AND n.kind NOT IN ('decided', 'commented') ORDER BY n.id`,
       ),
     );
-
-  const roleId = async (name: string) => {
-    const [role] = await h.sql("admin", (tx) =>
-      rows<{ id: string }>(tx, sql`SELECT id FROM roles WHERE name = ${name}`),
-    );
-    if (!role) throw new Error(`No ${name} role.`);
-    return role.id;
-  };
 
   const messageOf = (notice: { id: string }): OutboundEmail[] =>
     h.ports.email.sent.filter((m) => noticeIdOf(m) === notice.id);
@@ -230,11 +222,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const reviewer = (await notices(c.id)).filter((n) => n.actor_id === h.people.reviewer.id);
     expect(reviewer.every((n) => n.sent_at !== null)).toBe(true);
     // Granted the Role again, they are told after all, once.
-    const finance = await roleId("Finance");
-    await h.service.ensureRoleGrants(h.caller("admin").session, h.people.admin.memberId, [
-      { roleId: finance, projectId: projectId() },
-    ]);
-    await h.drain();
+    await h.grantRole("admin", "Finance");
     const again = (await notices(c.id)).filter((n) => n.actor_id === h.people.admin.id);
     expect(again.map((n) => `${n.kind}:${n.requirement_id}:${n.drop_reason}`)).toEqual([
       "assigned:budget:not_eligible",
@@ -314,31 +302,15 @@ describe.skipIf(!hasDatabase())("notifications", () => {
   });
 
   it("a requester is not told of another requester's quote and justification; the starter still is", async () => {
-    const sasha = await h.service.createMember(h.caller("admin").session, {
-      email: "sasha@example.com",
-      displayName: "Sasha Second",
-      issuer: "https://idp.test",
-      subject: "sasha",
-      status: "active",
-      grants: [{ roleId: await roleId("Requester"), projectId: projectId() }],
-    });
-    const intake_values = {
-      amount: { amount: "12.00", currency: "USD" },
+    const sasha = await h.addMember("sasha", "Sasha Second");
+    const theirs = await h.startPurchase({
+      amount: "12.00",
       vendor: "Tape",
       reason: "Tape",
-    };
-    const theirs = await h.service.execute(
-      "start-case",
-      {
-        session: { organizationId: h.organization.organizationId, actorId: sasha.actorId },
-        actor: { id: sasha.actorId, kind: "member", displayName: "Sasha Second" },
-        channel: "api",
-      },
-      { project_id: projectId(), process_id: processId, intake_values },
-    );
+      by: sasha,
+    });
     await h.drain();
-    const caseOf = (body: unknown) => (body as { case: { id: string } }).case.id;
-    expect(await notices(caseOf(theirs.body))).toEqual([]);
+    expect(await notices(theirs.case.id)).toEqual([]);
     // Returned, Riley's own case goes back to Riley and not to Sasha, who holds the same Role.
     const at = await h.purchaseToApproval();
     await h.drain();
@@ -494,14 +466,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     await h.drain();
     const before = await notices(at.case.id);
     // A new grant re-projects the open Cases it reaches, as the seed and grant changes do.
-    const grant = async () =>
-      h.service.ensureRoleGrants(
-        { organizationId: h.organization.organizationId, actorId: h.people.admin.id },
-        h.people.admin.memberId,
-        [{ roleId: await roleId("Approver"), projectId: projectId() }],
-      );
-    expect(await grant()).toBe(1);
-    await h.drain();
+    await h.grantRole("admin", "Approver");
     const after = await notices(at.case.id);
     const fresh = after.filter((n) => !before.some((b) => b.id === n.id));
     expect(fresh.map((n) => `${n.kind}:${n.requirement_id}:${n.actor_id}`)).toEqual([
@@ -557,8 +522,10 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     const invited = await h.service.createMember(h.caller("admin").session, {
       email: "nia@example.com",
       displayName: "Nia New",
-      grants: [{ roleId: await roleId("Approver"), projectId: projectId() }],
+      grants: [{ roleId: await h.roleId("Approver"), projectId: projectId() }],
     });
+    const instant = new Date(h.clock.now().getTime() + 90_000);
+    h.clock.set(instant);
     await h.service.signIn({
       organizationSlug: h.slug,
       claims: {
@@ -571,30 +538,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     await h.drain();
     const told = (await notices(at.case.id)).filter((n) => n.actor_id === invited.actorId);
     expect(told.map((n) => `${n.kind}:${n.requirement_id}`)).toEqual(["assigned:approval"]);
-    expect(told[0]?.sent_at).toBeTruthy();
-  });
-
-  it("stamps what an invite's repair records with the service's clock", async () => {
-    const at = await h.purchaseToApproval();
-    await h.drain();
-    const instant = new Date(h.clock.now().getTime() + 90_000);
-    h.clock.set(instant);
-    const joined = await h.service.createMember(h.caller("admin").session, {
-      email: "omar@example.com",
-      displayName: "Omar Onboard",
-      issuer: "https://idp.test",
-      subject: "omar",
-      status: "active",
-      grants: [{ roleId: await roleId("Approver"), projectId: projectId() }],
-    });
-    await h.drain();
-    const told = await h.sql("system", (tx) =>
-      rows<{ send_after: Date }>(
-        tx,
-        sql`SELECT send_after FROM notifications WHERE case_id = ${at.case.id} AND actor_id = ${joined.actorId}`,
-      ),
-    );
-    expect(told.map((n) => n.send_after)).toEqual([instant]);
+    expect(told[0]).toMatchObject({ send_after: instant, sent_at: expect.any(Date) });
   });
 
   it("drops a notice about a comment once it is deleted, read, no longer mentions them, or its case is out of their reach", async () => {
@@ -613,6 +557,10 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       case_id: caseId,
       read_through: seen.created_at,
     });
+    h.clock.advance(1000);
+    // Read in the inbox, a mention tells nobody either.
+    const inboxed = await post(`${at("admin")} in the inbox.`);
+    await h.run("mark-inbox-read", "admin", { group_keys: [`case:${caseId}`] });
     h.clock.advance(1000);
     const deleted = await post(`${at("reviewer")} one.`);
     await h.run("delete-comment", "requester", { comment_id: deleted.id });
@@ -646,6 +594,7 @@ describe.skipIf(!hasDatabase())("notifications", () => {
       return n;
     };
     expectDropped(await about(seen), "read");
+    expectDropped(await about(inboxed), "read");
     expectDropped(await about(deleted), "comment_deleted");
     expectDropped(await about(unmentioned), "not_mentioned");
     expectDropped(await about(unread), "not_eligible");

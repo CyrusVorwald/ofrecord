@@ -88,7 +88,7 @@ export interface OperationContext extends CallerContext {
   /** Work that undoes an external effect if the transaction rolls back, such as removing bytes just stored. */
   onRollback(fn: () => Promise<void>): void;
   /**
-   * Queues events for the transaction's outbox. They are written as its last statement, under the
+   * Queues events for the transaction's change feed. They are written as its last statement, under the
    * Organization's events lock, which is then held only until commit (DECISIONS.md, events last).
    */
   emit(events: readonly OutboundEvent[]): void;

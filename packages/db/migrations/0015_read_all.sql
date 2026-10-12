@@ -1,4 +1,4 @@
--- Roles that read every case hold project.cases.read_all (packages/db, backfills.ts, readAllBackfill).
+-- Roles that read every case hold project.cases.read_all.
 ALTER TABLE "roles" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 UPDATE "roles"
    SET permissions = array_append(permissions, 'project.cases.read_all')

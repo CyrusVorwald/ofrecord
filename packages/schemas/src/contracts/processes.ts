@@ -62,14 +62,14 @@ export const listProcesses = contract({
   path: "/projects/{project_id}/processes",
   input: z.object({
     project_id: rowId,
-    /** Only the processes a case can start under: not archived, with a current version. */
+    /** Only the processes a case can start under: those with a current version. */
     startable: queryBoolean,
     ...pageInput,
   }),
   output: page(ProcessListItem),
   permissions: ["project.read"],
   description:
-    "The processes of a project, or only those a case can start under: not archived, with a current version.",
+    "The processes of a project, or only those a case can start under: those with a current version.",
 });
 
 export const getProcess = contract({

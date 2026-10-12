@@ -125,11 +125,7 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
     const other = await h.run<{ id: string; slug: string }>("create-project", "admin", {
       name: "Facilities",
     });
-    const enabled = await h.run<{ object_id: string; process: { id: string } }>(
-      "enable-template",
-      "admin",
-      { project_id: other.id, template: "purchase-request" },
-    );
+    const enabled = await h.enable("purchase-request", other.id);
     await supplierOn(enabled.object_id);
     const theirs = await h.run<{ case: { id: string; record_id: string } }>("start-case", "admin", {
       project_id: other.id,

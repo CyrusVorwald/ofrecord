@@ -1,3 +1,4 @@
+import { refusals } from "@ofrecord/engine";
 import type {
   Check,
   CheckInput,
@@ -24,12 +25,12 @@ import {
   type Item,
   itemColumns,
   type Planned,
+  type PlannedScope,
   planOf,
   type Read,
   reader,
   reasonOf,
   returnsOf,
-  type Scope,
   type Sources,
   textRendition,
 } from "./sources.ts";
@@ -40,11 +41,11 @@ import {
  * Form's draft has no row, so its fields are kept by hash alone; a Case's fields, facts, files,
  * and Return reason name their rows.
  */
-type RunsInput = z.output<typeof runChecks.input>;
+export type RunsInput = z.output<typeof runChecks.input>;
 type Reader = (read: CheckInput) => Found;
 
 /** The Check as it will run against what `read` finds. */
-function plan(check: Check, read: Reader, scope: Scope): Planned {
+function plan(check: Check, read: Reader, scope: PlannedScope): Planned {
   const w = check.answer.type === "value" ? check.answer.compare.with : null;
   return planOf(
     check,
@@ -74,7 +75,7 @@ async function planFilling(tx: Tx, input: RunsInput): Promise<Planned[]> {
     "form_field",
     fieldEntries(schema, values, { form_version_id: version.id }),
   );
-  const scope: Scope = {
+  const scope: PlannedScope = {
     attachedTo: "form",
     moment: "filling",
     projectId: input.project_id,
@@ -114,7 +115,7 @@ async function planSubmit(tx: Tx, input: RunsInput): Promise<Planned[]> {
     tx,
     sql`SELECT id, requirement_id, spec FROM case_requirements WHERE case_id = ${c.id} AND requirement_id = ${requirementId}`,
   );
-  if (!cr) throw notFound("That requirement is not on this case.");
+  if (!cr) throw notFound(refusals.unknownRequirement().message);
   const requirement = c.definition.requirements.find((r) => r.id === requirementId) ?? cr.spec;
   const items = await rows<Item & { sequence: number; at: Date }>(
     tx,

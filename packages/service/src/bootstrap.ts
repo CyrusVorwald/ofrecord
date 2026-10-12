@@ -6,7 +6,6 @@ import { sql } from "drizzle-orm";
 import { invalid, notFound } from "./errors.ts";
 import { createNotice, noticeKey } from "./notifications/index.ts";
 import {
-  addGrants,
   ensureRole,
   insertMember,
   insertProject,
@@ -17,6 +16,7 @@ import {
 import { builtinRoles } from "./permissions.ts";
 import { insertAttribute } from "./records/index.ts";
 import { type BoundSession, one, rows, withSession } from "./session/index.ts";
+import { options } from "./templates/subrecipient.ts";
 
 /**
  * Creating an Organization and provisioning Members are not registry operations: the first happens
@@ -36,12 +36,7 @@ const partyAttributes: {
     slug: "kind",
     name: "Kind",
     type: "select",
-    config: {
-      options: [
-        { id: "person", label: "Person" },
-        { id: "organization", label: "Organization" },
-      ],
-    },
+    config: { options: options("Person", "Organization") },
   },
   { slug: "email", name: "Email", type: "email", is_multi_value: true },
   { slug: "phone", name: "Phone", type: "phone", is_multi_value: true },
@@ -182,20 +177,6 @@ export async function createMember(
   );
 }
 
-/** `addGrants` in a transaction of its own; answers how many were added. For the seed and tests. */
-export async function ensureRoleGrants(
-  db: Db,
-  session: BoundSession,
-  memberId: string,
-  grants: { roleId: string; projectId: string | null }[],
-  now: Date,
-): Promise<number> {
-  return withSession(db, session, async (tx) => {
-    const done = await addGrants(tx, { ...session, now }, memberId, grants);
-    return done.filter((g) => g.added).length;
-  });
-}
-
 export interface SignedIn {
   session: BoundSession;
   actor: { id: string; kind: "member"; displayName: string };
@@ -282,19 +263,4 @@ export async function signIn(
     actor: { id: member.actor_id, kind: "member", displayName: member.display_name },
     member: { id: member.id, email: member.email },
   };
-}
-
-/** The Member with an address, whatever their status, under a bound session; for operator commands. */
-export async function findMemberByEmail(
-  db: Db,
-  session: BoundSession,
-  email: string,
-): Promise<{ id: string } | null> {
-  const found = await withSession(db, session, (tx) =>
-    one<{ id: string }>(
-      tx,
-      sql`SELECT id FROM members WHERE lower(email) = ${email.toLowerCase()}`,
-    ),
-  );
-  return found ?? null;
 }

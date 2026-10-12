@@ -11,7 +11,6 @@ import type {
 import { endOf, historyCommand } from "@ofrecord/engine";
 import {
   type CaseRow,
-  type EvidenceKind,
   HistoryDetail,
   ProcessDefinition,
   type Requirement,
@@ -100,7 +99,7 @@ export async function loadCase(
   >(
     tx,
     sql`SELECT ${caseColumns}, cases.title, p.object_id AS process_object_id, p.name AS process_name FROM cases JOIN processes p ON p.id = cases.process_id
-         WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR UPDATE OF cases` : sql``}`,
+         WHERE cases.id = ${input.caseId} ${input.forUpdate ? sql`FOR NO KEY UPDATE OF cases` : sql``}`,
   );
   if (!found || (input.projectId && found.project_id !== input.projectId)) {
     throw notFound("That case was not found.");
@@ -156,7 +155,7 @@ export async function loadCase(
   const facts: CaseState["facts"] = Object.fromEntries(
     attributes.map((a) => [a.slug, toLiteral(a, values[a.slug] ?? null)]),
   );
-  const { policies, eligibility, plannable, escalationEligibility, names } = await engineContext(
+  const context = await engineContext(
     tx,
     row.project_id,
     row.created_by_actor_id,
@@ -166,6 +165,7 @@ export async function loadCase(
     { facts, links: defaults?.external_participant_links ?? true },
     documentNames,
     input.names,
+    asOf,
   );
 
   const delegations = await projectDelegations(tx, row.project_id, asOf, now);
@@ -179,12 +179,8 @@ export async function loadCase(
     changes,
     reassignments,
     openedAt,
-    policies,
-    eligibility,
-    plannable,
-    escalationEligibility,
+    ...context,
     delegations,
-    names,
     lastSequence,
   };
   return {
@@ -247,47 +243,25 @@ function readHistory(
 
 /** The Case's Decisions through an entry, in entry order, as the engine reads them. */
 async function readDecisions(tx: Tx, caseId: string, lastSequence: number): Promise<Decision[]> {
-  const decisionRows = await rows<{
-    id: string;
-    sequence: number;
-    occurred_at: Date;
-    requirement_id: string;
-    actor_id: string;
-    on_behalf_of_actor_id: string | null;
-    outcome: string;
-    effect: string;
-    rationale: string | null;
-    evidence_ids: string[];
-    policy_version_ids: string[];
-    due_at_snapshot: Date | null;
-    authority: Decision["authority"];
-    reconfirms_decision_id: string | null;
-  }>(
+  const found = await rows<Record<string, unknown>>(
     tx,
-    sql`SELECT d.id, h.sequence::int AS sequence, h.occurred_at, cr.requirement_id, d.actor_id, d.on_behalf_of_actor_id, d.outcome, d.effect, d.rationale,
-               d.evidence_ids, d.policy_version_ids, d.due_at_snapshot, d.authority, d.reconfirms_decision_id
+    sql`SELECT d.id, h.sequence::int AS sequence, h.occurred_at AS at,
+               CASE WHEN d.reconfirms_decision_id IS NULL THEN 'decide' ELSE 'reconfirm' END AS kind,
+               cr.requirement_id AS "requirementId", d.actor_id AS "actorId",
+               COALESCE(d.on_behalf_of_actor_id, d.actor_id) AS "deciderId", d.outcome, d.effect,
+               NULLIF(d.rationale, '') AS rationale, d.evidence_ids AS "evidenceIds",
+               d.policy_version_ids AS "policyVersionIds", d.due_at_snapshot AS "dueAt", d.authority,
+               d.reconfirms_decision_id AS "reconfirmsDecisionId"
           FROM decisions d
           JOIN case_history h ON h.id = d.history_id
           JOIN case_requirements cr ON cr.id = d.case_requirement_id
          WHERE d.case_id = ${caseId} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
   );
-  return decisionRows.map((d) => ({
-    id: d.id,
-    sequence: d.sequence,
-    at: d.occurred_at,
-    kind: d.reconfirms_decision_id ? ("reconfirm" as const) : ("decide" as const),
-    requirementId: d.requirement_id,
-    actorId: d.actor_id,
-    deciderId: d.on_behalf_of_actor_id ?? d.actor_id,
-    outcome: d.outcome,
-    effect: d.effect as Decision["effect"],
-    ...(d.rationale ? { rationale: d.rationale } : {}),
-    evidenceIds: d.evidence_ids,
-    policyVersionIds: d.policy_version_ids,
-    ...(d.due_at_snapshot ? { dueAt: d.due_at_snapshot } : {}),
-    authority: d.authority,
-    ...(d.reconfirms_decision_id ? { reconfirmsDecisionId: d.reconfirms_decision_id } : {}),
-  }));
+  // The optional fields are absent, not null, as the engine's own Decisions leave them.
+  return found.map(
+    (d) =>
+      Object.fromEntries(Object.entries(d).filter(([, v]) => v !== null)) as unknown as Decision,
+  );
 }
 
 /**
@@ -300,29 +274,17 @@ async function readEvidence(
   lastSequence: number,
   asOf: Date | null,
 ): Promise<{ evidence: EvidenceItem[]; documentNames: Record<string, string> }> {
-  const evidenceRows = await rows<{
-    id: string;
-    sequence: number;
-    occurred_at: Date;
-    kind: EvidenceKind;
-    requirement_id: string | null;
-    role: string | null;
-    document_version_id: string | null;
-    document_id: string | null;
-    document_type_slug: string | null;
-    document_current_version_id: string | null;
-    document_name: string | null;
-    document_archived: boolean | null;
-    source_changed_at: Date | null;
-    form_response_id: string | null;
-    form_id: string | null;
-    form_slug: string | null;
-    added_by: string;
-  }>(
+  // A change at the source counts from when the poll saw it, so a read as of earlier ignores it.
+  const until = sql`${asOf ?? sql`'infinity'`}::timestamptz`;
+  const found = await rows<Record<string, unknown>>(
     tx,
-    sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at, h.actor_id AS added_by, e.kind, cr.requirement_id, e.role, e.document_version_id, dv.document_id,
-               d.document_type_slug, ${currentVersionAt(sql`d`, asOf)} AS document_current_version_id, d.name AS document_name,
-               d.archived_at IS NOT NULL AS document_archived, dv.source_changed_at, e.form_response_id, fv.form_id, f.slug AS form_slug
+    sql`SELECT e.id, h.sequence::int AS sequence, h.occurred_at AS at, e.kind, cr.requirement_id AS "requirementId",
+               e.role, dv.document_id AS "documentId", e.document_version_id AS "documentVersionId",
+               d.document_type_slug AS "documentTypeSlug", ${currentVersionAt(sql`d`, asOf)} AS "documentCurrentVersionId",
+               CASE WHEN dv.source_changed_at <= ${until} THEN true END AS "sourceChanged",
+               CASE WHEN d.archived_at <= ${until} THEN true END AS "documentArchived",
+               fv.form_id AS "formId", f.slug AS "formSlug", e.form_response_id AS "formResponseId",
+               h.actor_id AS "addedBy", d.name AS "documentName"
           FROM evidence e
           JOIN case_history h ON h.id = e.history_id
           LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
@@ -334,42 +296,25 @@ async function readEvidence(
          WHERE e.case_id = ${caseId} AND h.sequence <= ${lastSequence} ORDER BY h.sequence`,
   );
   const documentNames: Record<string, string> = {};
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-  const evidence: EvidenceItem[] = evidenceRows.map((e) => {
-    if (e.document_id && e.document_name) documentNames[e.document_id] = e.document_name;
-    // A change at the source counts from when the poll saw it, so a read as of earlier ignores it.
-    const sourceChanged =
-      e.source_changed_at !== null && (asOf === null || e.source_changed_at <= asOf);
-    return {
-      id: e.id,
-      sequence: e.sequence,
-      at: e.occurred_at,
-      kind: e.kind,
-      ...(e.requirement_id ? { requirementId: e.requirement_id } : {}),
-      ...(e.role ? { role: e.role } : {}),
-      ...(e.document_id ? { documentId: e.document_id } : {}),
-      ...(e.document_version_id ? { documentVersionId: e.document_version_id } : {}),
-      ...(e.document_type_slug ? { documentTypeSlug: e.document_type_slug } : {}),
-      ...(e.document_current_version_id
-        ? { documentCurrentVersionId: e.document_current_version_id }
-        : {}),
-      ...(sourceChanged ? { sourceChanged: true as const } : {}),
-      ...(e.document_archived ? { documentArchived: true as const } : {}),
-      ...(e.form_id ? { formId: e.form_id } : {}),
-      ...(e.form_slug ? { formSlug: e.form_slug } : {}),
-      ...(e.form_response_id ? { formResponseId: e.form_response_id } : {}),
-      addedBy: e.added_by,
-    };
+  // The optional fields are absent, not null, as the engine's own Evidence leaves them.
+  const evidence = found.map((row) => {
+    const { documentName, ...e } = Object.fromEntries(
+      Object.entries(row).filter(([, v]) => v !== null && v !== ""),
+    );
+    if (typeof e.documentId === "string" && typeof documentName === "string")
+      documentNames[e.documentId] = documentName;
+    return e as unknown as EvidenceItem;
   });
   return { evidence, documentNames };
 }
 
 /**
- * What the engine reads beside a Case's own rows: the Requirements of the definition with those
- * added to it, the Policies they cite, who is eligible for each and whom each one's escalation
- * names, and the names its sentences use.
- * `starterId` is the Actor who started the Case, whom a Role pool asks as one who can read it, and
- * `party` its values now, by which a `partyAttribute` policy finds its Party (2).
+ * What the engine reads beside a Case's own rows, over the Requirements of the definition with
+ * those added to it: the Policies they cite, who is eligible for each and whom each one's
+ * escalation names, and the names its sentences use.
+ * `starterId` is the Actor who started the Case, whom a Role pool asks as one who can read it,
+ * `party` its values now, by which a `partyAttribute` policy finds its Party (2), and `asOf` the
+ * instant a read is as of, whose grants in force resolve Role pools.
  */
 export async function engineContext(
   tx: Tx,
@@ -381,6 +326,7 @@ export async function engineContext(
   party: PartyFacts,
   documentNames: Record<string, string> = {},
   organization?: OrganizationNames,
+  asOf?: Date | null,
 ) {
   const requirements = RequirementCatalog.of(definition, added).all();
   const policies = await loadPolicies(tx, projectId, requirements);
@@ -390,6 +336,7 @@ export async function engineContext(
     requirements,
     starterId,
     party,
+    asOf,
   );
   const shared = organization ?? (await organizationNames(tx));
   const project = shared.projects[projectId];
@@ -402,7 +349,7 @@ export async function engineContext(
     ...(project ? { project } : {}),
     ...(Object.keys(parties).length ? { parties } : {}),
   };
-  return { requirements, policies, eligibility, plannable, escalationEligibility, names };
+  return { policies, eligibility, plannable, escalationEligibility, names };
 }
 
 /**

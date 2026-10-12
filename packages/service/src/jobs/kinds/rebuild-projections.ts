@@ -1,10 +1,11 @@
+import { caseLabel, jobFailure } from "@ofrecord/engine";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { repairProjections } from "../../cases/projections.ts";
 import { reevaluateCase as reevaluate } from "../../cases/reevaluate.ts";
 import type { OperationContext } from "../../registry/definition.ts";
-import { scopeOf } from "../../scope.ts";
-import { one, rows } from "../../session/index.ts";
+import { type Scope, scopeOf } from "../../scope.ts";
+import { one, rows, type Tx } from "../../session/index.ts";
 import { uuidArray } from "../../sql.ts";
 import { defineJobKind } from "../define.ts";
 
@@ -15,8 +16,12 @@ async function caseFailure(ctx: OperationContext, job: { payload: { case_id: str
     ctx.tx,
     sql`SELECT number FROM cases WHERE id = ${caseId}`,
   );
-  const n = found ? `Case ${found.number}` : "a case";
-  return { title: `Status refresh failed: ${n}`, what: `refresh the status of ${n}`, caseId };
+  const n = found ? caseLabel(found.number) : "a case";
+  return {
+    title: jobFailure.name("Status refresh", n),
+    what: `refresh the status of ${n}`,
+    caseId,
+  };
 }
 
 /** Projections rebuild on request, under the Case lock (cases/projections.ts). */
@@ -30,6 +35,25 @@ export const rebuildProjections = defineJobKind({
   },
   failure: caseFailure,
 });
+
+/**
+ * Repairs, each in a job, every open Case whose Record or own value holds a current reference to
+ * the Record: a renamed Record's referencing Cases, which it titles again, and a Party's, whose
+ * people changed.
+ */
+export async function rebuildCasesReferencing(tx: Tx, scope: Scope, recordId: string) {
+  const open = await rows<{ id: string }>(
+    tx,
+    sql`SELECT DISTINCT c.id FROM cases c
+          JOIN attribute_values v ON (v.record_id = c.record_id OR v.case_id = c.id) AND v.active_until IS NULL
+         WHERE c.final_state IS NULL AND v.reference_record_id = ${recordId} ORDER BY c.id`,
+  );
+  await rebuildProjections.enqueueAll(
+    tx,
+    scope,
+    open.map((c) => ({ case_id: c.id })),
+  );
+}
 
 const literal = z.union([z.string(), z.number(), z.boolean()]);
 
@@ -79,7 +103,7 @@ export const reprojectOpenCases = defineJobKind({
   },
   async failure() {
     return {
-      title: "Status refresh failed",
+      title: jobFailure.name("Status refresh"),
       what: "refresh who open cases ask after a role change",
     };
   },

@@ -8,8 +8,8 @@ import { loadRequirementSpec } from "../cases/catalog.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { ServiceError } from "../errors.ts";
 import { systemActorOf } from "../permissions.ts";
-import type { ActingActor, ServiceDefaults } from "../registry/definition.ts";
-import type { Scope } from "../scope.ts";
+import type { ActingActor, OperationContext, ServiceDefaults } from "../registry/definition.ts";
+import { type Scope, scopeOf } from "../scope.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { hashSecret, newSecret } from "./secrets.ts";
@@ -124,18 +124,10 @@ export async function linkForOpenAssignment(
              AND a.assignee_actor_id = ${input.actorId} AND a.status = 'open'`,
     );
     if (!open) return undefined;
-    const issued = await issueMagicLink(
-      tx,
-      { organizationId, actorId: system.id, now },
-      {
-        actorId: input.actorId,
-        assignmentId: open.id,
-        projectId: open.project_id,
-        publicUrl: options.publicUrl,
-        reason: "demo seed",
-      },
-    );
-    return issued.secret;
+    const scope = { organizationId, actorId: system.id, now };
+    const link = { actorId: input.actorId, assignmentId: open.id, projectId: open.project_id };
+    const { publicUrl } = options;
+    return (await issueMagicLink(tx, scope, { ...link, publicUrl, reason: "demo seed" })).secret;
   });
 }
 
@@ -326,23 +318,22 @@ export async function recordLinkRejection(
  * reason is not permitted.
  */
 function rejected(
-  session: BoundSession,
-  scope: Scope,
-  channel: string,
+  ctx: OperationContext,
   linkId: string,
   reason: Exclude<LinkRejection, "unknown">,
 ): ServiceError {
+  const scope = scopeOf(ctx);
   const error = new ServiceError(
     reason === "used" ? "conflict" : "not_permitted",
     linkRejectionMessages[reason],
     { link_rejection: reason },
   );
   error.afterRollback = (runIn) =>
-    runIn(session, async (tx) => {
+    runIn(ctx.session, async (tx) => {
       await audit(tx, scope, {
         kind: "magic_link.rejected",
         actorId: scope.actorId,
-        channel,
+        channel: ctx.channel,
         subjectKind: "magic_link",
         subjectId: linkId,
         detail: { reason },
@@ -356,9 +347,11 @@ interface CheckedLink {
   id: string;
   actorId: string;
   assignmentId: string;
-  caseRequirementId: string;
   spec: Requirement | undefined;
 }
+
+/** The link a post acts under and the Case and Requirement it names. */
+type LinkTarget = Pick<ResolvedLink, "id" | "caseId" | "requirementId">;
 
 /**
  * Checks the link inside the caller's transaction without using it: locks the Case and then the
@@ -373,55 +366,41 @@ interface CheckedLink {
  * Case again later in this transaction is a no-op.
  */
 export async function checkMagicLink(
-  tx: Tx,
-  scope: Scope,
-  input: {
-    /** The session the post runs under, which audits a refusal. */
-    session: BoundSession;
-    linkId: string;
-    signedInAs: string | undefined;
-    caseId: string;
-    requirementId: string;
-    defaults: ServiceDefaults;
-    channel: string;
-  },
+  ctx: OperationContext,
+  link: LinkTarget,
+  signedInAs: string | undefined,
 ): Promise<CheckedLink> {
-  await tx.execute(sql`SELECT 1 FROM cases WHERE id = ${input.caseId} FOR UPDATE`);
+  const { tx } = ctx;
+  const scope = scopeOf(ctx);
+  await tx.execute(sql`SELECT 1 FROM cases WHERE id = ${link.caseId} FOR NO KEY UPDATE`);
   const row = await one<LinkRow>(
     tx,
-    sql`SELECT ${linkColumns} FROM magic_links WHERE id = ${input.linkId} FOR UPDATE`,
+    sql`SELECT ${linkColumns} FROM magic_links WHERE id = ${link.id} FOR UPDATE`,
   );
-  const reject = (reason: Exclude<LinkRejection, "unknown">) =>
-    rejected(input.session, scope, input.channel, input.linkId, reason);
+  const reject = (reason: Exclude<LinkRejection, "unknown">) => rejected(ctx, link.id, reason);
   if (!row || row.actor_id !== scope.actorId) throw reject("revoked");
   if (row.used_at) throw reject("used");
   if (row.revoked_at) throw reject("revoked");
   if (row.expires_at.getTime() <= scope.now.getTime()) throw reject("expired");
   // A removed Member's, disabled participant's, or disabled Actor's link stops working
   // (docs/security.md, magic links), and a participant's where links are off.
-  const recipient = await recipientOf(tx, row.actor_id, input.defaults.external_participant_links);
+  const recipient = await recipientOf(tx, row.actor_id, ctx.defaults.external_participant_links);
   if (!recipient) throw reject("revoked");
   const target = await assignmentTarget(tx, row.assignment_id);
   if (
     target?.status !== "open" ||
-    target.case_id !== input.caseId ||
-    target.requirement_id !== input.requirementId
+    target.case_id !== link.caseId ||
+    target.requirement_id !== link.requirementId
   ) {
     throw reject("revoked");
   }
   const spec = await loadRequirementSpec(tx, target.case_requirement_id);
   // A participant has no sign-in to require: the floor governs Members (2).
-  if (recipient.kind === "member" && requiresSignIn(input.defaults, spec)) {
-    if (input.signedInAs === undefined) throw reject("sign_in_required");
-    if (input.signedInAs !== row.actor_id) throw reject("wrong_actor");
+  if (recipient.kind === "member" && requiresSignIn(ctx.defaults, spec)) {
+    if (signedInAs === undefined) throw reject("sign_in_required");
+    if (signedInAs !== row.actor_id) throw reject("wrong_actor");
   }
-  return {
-    id: row.id,
-    actorId: row.actor_id,
-    assignmentId: row.assignment_id,
-    caseRequirementId: target.case_requirement_id,
-    spec,
-  };
+  return { id: row.id, actorId: row.actor_id, assignmentId: row.assignment_id, spec };
 }
 
 /**
@@ -431,11 +410,13 @@ export async function checkMagicLink(
  * leaves the link usable; a second use waits on the lock and answers a conflict.
  */
 export async function consumeMagicLink(
-  tx: Tx,
-  scope: Scope,
-  input: Parameters<typeof checkMagicLink>[2],
+  ctx: OperationContext,
+  link: LinkTarget,
+  signedInAs: string | undefined,
 ): Promise<void> {
-  const row = await checkMagicLink(tx, scope, input);
+  const { tx } = ctx;
+  const scope = scopeOf(ctx);
+  const row = await checkMagicLink(ctx, link, signedInAs);
   await tx.execute(sql`UPDATE magic_links SET used_at = ${scope.now} WHERE id = ${row.id}`);
   await tx.execute(
     sql`UPDATE magic_links SET revoked_at = ${scope.now}
@@ -445,10 +426,10 @@ export async function consumeMagicLink(
   await audit(tx, scope, {
     kind: "magic_link.used",
     actorId: scope.actorId,
-    channel: input.channel,
+    channel: ctx.channel,
     subjectKind: "magic_link",
     subjectId: row.id,
-    detail: { assignment_id: row.assignmentId, case_id: input.caseId },
+    detail: { assignment_id: row.assignmentId, case_id: link.caseId },
   });
 }
 

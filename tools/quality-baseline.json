@@ -1,6 +1,6 @@
 {
   "date": "2026-10-12",
-  "reason": "jscpd now reads the stories and the browser tests (tools/quality.ts, consolidation pass W), which it ignored; after the pass deleted the duplicate keyboard and empty-pane stories, the copied Mailpit step and decide predicate, and the Phase 1 exit walk, the 87 clones left in them are baselined here to fall from",
+  "reason": "jscpd now reads the stories and the browser tests (tools/quality.ts, consolidation pass W), which it ignored; after the pass deleted the duplicate keyboard and empty-pane stories, the copied Mailpit step and decide predicate, and the Phase 1 exit walk, the 87 clones left in them are baselined here to fall from; and consolidation fix pass S: eight service suppressions go by extraction (compareKey, checkEntries, planAssignments closes in one branch, landingEvidence, checkField, isCurrencyOf, and Registry.add finding the first bad field and key), and the bundle's actorIdsNamed builds one list with flatMap.",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -37,19 +37,10 @@
     "packages/engine/src/writing.test.ts: it(\"writes every history sentence by the rules\", () => {",
     "packages/service/src/audit-package/acceptance.test.ts: it(\"criterion 2: every entry, Evidence item, and Policy version is in the PDF\", () => {",
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {",
-    "packages/service/src/audit-package/bundle.ts: function actorIdsNamed(parts: {",
-    "packages/service/src/audit-package/bundle.ts: return (a: T, b: T): number => {",
-    "packages/service/src/audit-package/zip.ts: export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Date }): Uint8Array {",
-    "packages/service/src/cases/load-state.ts: const evidence: EvidenceItem[] = evidenceRows.map((e) => {",
-    "packages/service/src/cases/projections.ts: async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promise<Reconciled> {",
     "packages/service/src/cases/start-case.ts: async function resolveRecord(",
-    "packages/service/src/email/landing.ts: evidence: evidence.map((e) => {",
     "packages/service/src/email/landing.ts: return readAs(deps, link, \"email-landing\", async (ctx) => {",
-    "packages/service/src/forms/index.ts: export function checkFormValues(",
     "packages/service/src/notifications/index.ts: async handler(ctx, job) {",
-    "packages/service/src/records/values.ts: check(value, field) {",
     "packages/service/src/registry/execute.ts: export async function execute(",
-    "packages/service/src/registry/index.ts: private add(operation: Operation): void {",
     "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {",
     "packages/service/src/testing/audit-scenario.ts: export function parseCsv(text: string): string[][] {",
     "tools/banned-words.ts: const visit = function* (node: ts.Node): Generator<{ text: string; pos: number }> {"

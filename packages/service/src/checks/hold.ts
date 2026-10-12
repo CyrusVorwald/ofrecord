@@ -7,7 +7,6 @@ import type {
   Refusal,
   StoredCheckOverride,
 } from "@ofrecord/schemas";
-import type { runChecks } from "@ofrecord/schemas/contracts/checks";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalidFields, isServiceError, type ServiceError } from "../errors.ts";
@@ -17,11 +16,13 @@ import { runAs } from "../registry/execute.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { above, checksCeilingInForce } from "./ceiling.ts";
-import { planRuns } from "./inputs.ts";
+import { planRuns, type RunsInput } from "./inputs.ts";
 import { newestRun, runPlanned } from "./operations.ts";
 import { settingInForce } from "./run.ts";
 import type { Planned } from "./sources.ts";
 import { askTextOf, storedRun, viewsOf } from "./views.ts";
+
+export type { RunsInput };
 
 /**
  * Holding a submission (docs/assisted-submission.md, Holding a submission): a `require` Check in
@@ -29,7 +30,6 @@ import { askTextOf, storedRun, viewsOf } from "./views.ts";
  * gives a reason. The runs a submit lacks are asked for before its transaction opens; under the
  * lock the rows are read again and the hashes compared, and no model is called.
  */
-export type RunsInput = z.output<typeof runChecks.input>;
 type Given = NonNullable<z.output<typeof Decide>["check_overrides"]>[number];
 export type Refuse = (refusal: Refusal, details?: Record<string, unknown>) => ServiceError;
 
@@ -49,7 +49,8 @@ export interface Standing {
   run: CheckRunView | null;
 }
 
-export const holds = (s: Standing) => above(s.setting, "advise");
+/** Whether a Check may hold a submit: its setting in force is above advise. */
+export const mayHold = (s: Standing) => above(s.setting, "advise");
 /** A concern, or a Check that could not run; a Return's ask holds on a concern alone (Return asks). */
 export const raised = (run: CheckRunView | null) =>
   run?.result === "concern" || (run?.result === "unavailable" && run.attached_to !== "return_ask");
@@ -118,7 +119,7 @@ export async function prepareHold(
     // A reason answers the run it names, which is not asked again; a Return's asks, and the
     // Checks they name, are checked at either setting.
     return (found ?? [])
-      .filter((s) => (holds(s) || asked(s.planned)) && !named.has(s.run?.id ?? ""))
+      .filter((s) => (mayHold(s) || asked(s.planned)) && !named.has(s.run?.id ?? ""))
       .map((s) => s.planned);
   });
   if (missing.length) await runPlanned(deps, caller, missing);
@@ -180,7 +181,7 @@ export async function holdUnderLock(
   if (outside.length) throw invalidFields(outside);
   if (new Set(reasons.map((o) => o.run?.check_id)).size < reasons.length)
     throw invalidFields([{ path: ["check_overrides"], message: "Each check takes one reason." }]);
-  const holding = found.filter(holds);
+  const holding = found.filter(mayHold);
   const stale = reasons.some(
     (o) => holding.some(ofCheck(o.run)) && !holding.some((s) => s.run?.id === o.check_run_id),
   );

@@ -52,17 +52,14 @@ export async function createSession(
       sql`INSERT INTO sessions (id, organization_id, actor_id, token_hash, id_token_encrypted, last_seen_at, expires_at, created_by_actor_id)
           VALUES (${id}, ${session.organizationId}, ${actor.id}, ${hashSecret(token)}, ${encrypted}, ${input.now}, ${expiresAt}, ${actor.id})`,
     );
-    await audit(
-      tx,
-      { organizationId: session.organizationId, actorId: actor.id, now: input.now },
-      {
-        kind: "sign_in.succeeded",
-        actorId: actor.id,
-        channel: input.channel,
-        subjectKind: "session",
-        subjectId: id,
-      },
-    );
+    const scope = { organizationId: session.organizationId, actorId: actor.id, now: input.now };
+    await audit(tx, scope, {
+      kind: "sign_in.succeeded",
+      actorId: actor.id,
+      channel: input.channel,
+      subjectKind: "session",
+      subjectId: id,
+    });
   });
   return { id, token, expiresAt };
 }
@@ -152,21 +149,15 @@ export async function revokeSession(
     );
     // A second sign-out of the same session finds nothing to revoke and records nothing.
     if (!row) return null;
-    await audit(
-      tx,
-      {
-        organizationId: resolved.session.organizationId,
-        actorId: resolved.actor.id,
-        now: input.now,
-      },
-      {
-        kind: "sign_out",
-        actorId: resolved.actor.id,
-        channel: input.channel,
-        subjectKind: "session",
-        subjectId: resolved.id,
-      },
-    );
+    const actorId = resolved.actor.id;
+    const scope = { organizationId: resolved.session.organizationId, actorId, now: input.now };
+    await audit(tx, scope, {
+      kind: "sign_out",
+      actorId,
+      channel: input.channel,
+      subjectKind: "session",
+      subjectId: resolved.id,
+    });
     return row.id_token_encrypted;
   });
   if (!encrypted) return { idToken: null };

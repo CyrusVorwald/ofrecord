@@ -1,5 +1,5 @@
 ALTER TABLE "cases" ADD COLUMN "title" text;--> statement-breakpoint
--- Every earlier Case takes its Record's display name (packages/db, backfills.ts, caseTitleBackfill).
+-- Every earlier Case takes its Record's display name.
 ALTER TABLE "cases" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attribute_values" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "attributes" NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint

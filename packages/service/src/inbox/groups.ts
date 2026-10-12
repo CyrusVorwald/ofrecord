@@ -23,12 +23,12 @@ export const mine = (me: string): SQL =>
  * One row per group of the caller's notices, as table `g`, with their state of it: `done` when
  * every notice is at or before the Done mark; `unread` when one after it is newer than the read
  * mark; `snoozed` while the snooze stands and no notice is newer than it; and `moved`, when it
- * last came into the inbox. `kinds` and `bys` are of the notices still shown.
+ * last came into the inbox: its newest notice, or the end of a snooze no newer notice woke. `kinds` and `bys` are of the notices still shown.
  */
 export const inboxGroups = (me: string, now: Date): SQL =>
   sql`(SELECT g.*, s.snoozed_until, s.read_through, s.done_through, s.marked_unread_at,
               COALESCE(s.snoozed_until > ${now} AND g.newest <= s.snoozed_at, false) AS snoozed,
-              GREATEST(g.newest, COALESCE(s.unsnoozed_at, CASE WHEN s.snoozed_until <= ${now} THEN s.snoozed_until END)) AS moved
+              GREATEST(g.newest, COALESCE(s.unsnoozed_at, CASE WHEN s.snoozed_until <= ${now} AND g.newest <= s.snoozed_at THEN s.snoozed_until END)) AS moved
          FROM (
            SELECT m.group_key, (array_agg(m.case_id))[1] AS case_id, (array_agg(m.project_id))[1] AS project_id,
                   max(m.created_at) AS newest,

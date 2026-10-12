@@ -75,7 +75,13 @@ import {
 } from "./history-sentence.ts";
 import { evidenceStanding } from "./index.ts";
 import {
+  asOfBeforeStart,
+  caseLine,
+  caseStarted,
+  caseSubject,
+  commentNotice,
   inboxReason,
+  jobFailure,
   noticeLead,
   participantNotice,
   participantPage,
@@ -1536,6 +1542,51 @@ describe("how the engine writes", () => {
       `${name.requirement} is open again.`,
     ]);
     expectWritten(leads, sampleNames);
+  });
+
+  it("names a case and writes what a comment's and a failed job's notices say, by the rules", () => {
+    const started = startSentence({ x: name.actor }, "x", new Date("2026-06-01T12:00:00Z"));
+    const sentences = [
+      caseStarted(name.project, 12, started),
+      commentNotice.lead("mentioned", name.actor, 12),
+      commentNotice.lead("replied", name.actor, 12),
+      commentNotice.lead("commented", name.actor, 12),
+      commentNotice.summaryLine("mentioned", name.actor, "Check the quote."),
+      jobFailure.sentence(`track the deadline for ${name.requirement}`, 1),
+      jobFailure.sentence(`track the deadline for ${name.requirement}`, 5),
+      asOfBeforeStart(new Date("2026-06-01T14:05:00Z")),
+      asOfBeforeStart(new Date("2026-06-01T14:05:00Z"), 4),
+      ...noticeLead("returned", {
+        requirement: name.requirement,
+        caseNumber: 12,
+        returned: { byName: name.actor },
+      }),
+    ];
+    expect(sentences).toEqual([
+      `${name.project}, Case 12. Started by ${name.actor} on 1 June 2026.`,
+      `${name.actor} mentioned you on Case 12.`,
+      `${name.actor} replied to your comment on Case 12.`,
+      `${name.actor} commented on Case 12.`,
+      `${name.actor} mentioned you: Check the quote.`,
+      `OfRecord could not track the deadline for ${name.requirement} after 1 try.`,
+      `OfRecord could not track the deadline for ${name.requirement} after 5 tries.`,
+      "Choose a time after the case started on 1 June 2026, 14:05:00 UTC.",
+      "Choose a time after Case 4 started on 1 June 2026, 14:05:00 UTC.",
+      `${name.actor} returned Case 12 to you from a requirement no longer on the case.`,
+      `${name.requirement} is open again.`,
+    ]);
+    expectWritten(sentences, [...sampleNames, "OfRecord"]);
+    expect([
+      caseLine(name.project, 12),
+      caseSubject(name.project, 12),
+      jobFailure.name("Source watch"),
+      jobFailure.name("Processing", "quote.pdf"),
+    ]).toEqual([
+      `${name.project}, Case 12`,
+      `${name.project} (Case 12)`,
+      "Source watch failed",
+      "Processing failed: quote.pdf",
+    ]);
   });
 
   it("words each inbox row's reason by its kind, by the rules", () => {

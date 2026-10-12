@@ -357,15 +357,6 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
         slug,
       });
     const versionless = await create("versionless");
-    const archived = await create("archived");
-    // No operation archives a process yet; the database owner does, seeing the admin's rows.
-    const changed = await h.sql("admin", async (tx) => {
-      await tx.execute(sql`RESET ROLE`);
-      return tx.execute(
-        sql`UPDATE processes SET current_version_id = ${purchase.processVersionId}, archived_at = now() WHERE id = ${archived.id}`,
-      );
-    });
-    expect(changed.rowCount).toBe(1);
     const list = (startable?: boolean) =>
       h
         .run<{ items: { id: string }[] }>("list-processes", "requester", {
@@ -373,21 +364,17 @@ describe.skipIf(!hasDatabase())("start-case, field by field", () => {
           ...(startable === undefined ? {} : { startable }),
         })
         .then((page) => page.items.map((p) => p.id));
-    expect(await list()).toEqual(
-      expect.arrayContaining([purchase.processId, versionless.id, archived.id]),
-    );
+    expect(await list()).toEqual(expect.arrayContaining([purchase.processId, versionless.id]));
     expect(await list(true)).toEqual([purchase.processId]);
     // What the list leaves out, start refuses.
-    for (const process_id of [versionless.id, archived.id]) {
-      const refused = await failure(
-        h.run("start-case", "requester", {
-          project_id: purchase.projectId,
-          process_id,
-          intake_values: {},
-        }),
-      );
-      expect(refused.code).toBe("not_found");
-    }
+    const refused = await failure(
+      h.run("start-case", "requester", {
+        project_id: purchase.projectId,
+        process_id: versionless.id,
+        intake_values: {},
+      }),
+    );
+    expect(refused.code).toBe("not_found");
   });
 
   it("refuses a reader without project.write, whatever the form holds", async () => {

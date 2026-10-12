@@ -9,7 +9,7 @@
 const MENTION_LEADS_MS = 72 * 3_600_000;
 
 /** The kinds that lead whatever their age: they ask the reader to act. */
-const urgent = new Set(["returned", "overdue"]);
+export const urgent = ["returned", "overdue"];
 const addressed = new Set(["mentioned", "replied"]);
 
 export interface Ranked {
@@ -20,7 +20,7 @@ export interface Ranked {
 
 /** How a notice ranks within its group, lower first. */
 const tierOf = (n: Ranked, now: Date): number => {
-  if (urgent.has(n.kind)) return 0;
+  if (urgent.includes(n.kind)) return 0;
   if (addressed.has(n.kind) && now.getTime() - n.created_at.getTime() <= MENTION_LEADS_MS) return 1;
   return 2;
 };

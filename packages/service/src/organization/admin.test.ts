@@ -1,3 +1,4 @@
+import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
@@ -428,7 +429,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
     if ((await grantsOf(admin)).every((g) => g.id !== own.id)) {
       // The Admin lost theirs: Pat, the administrator left, grants it back.
       const signed = await signIn("pat-again", "pat@example.com");
-      await h.service.execute(
+      await h.run(
         "grant-role",
         { session: signed.session, actor: signed.actor, channel: "api" },
         { member_id: admin, role_id: roles.Admin, project_id: null },
@@ -552,11 +553,7 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
   });
 
   it("update-project renames; archive-project is refused over open cases, and an archived project's cases are read and never changed", async () => {
-    const installed = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-      project_id: facilities,
-      template: "purchase-request",
-    });
-    facilitiesProcess = installed.process.id;
+    facilitiesProcess = (await h.enable("purchase-request", facilities)).process.id;
     await fails(
       h.run("update-project", "approver", { project_id: projectId, name: "Buying" }),
       "not_permitted",
@@ -614,6 +611,16 @@ describe.skipIf(!hasDatabase())("organization administration", () => {
       "Facilities and Grounds is archived, so its cases can be read but nothing starts or changes in it.";
     await fails(start(), "project-archived", sentence);
     await fails(h.run("close-case", "admin", { ...at, reason: "Again." }), "project-archived");
+    // An upload there tells someone who cannot see the Project nothing of it, not that it is archived.
+    const upload = { kind: "document", file_id: uuidv7(), document_type_slug: "quote" };
+    await expect(
+      h.run("add-evidence", "requester", {
+        ...at,
+        ...upload,
+        original_name: "q.txt",
+        requirement_id: "documents",
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
     await fails(
       h.run("enable-template", "admin", { project_id: facilities, template: "purchase-request" }),
       "project-archived",

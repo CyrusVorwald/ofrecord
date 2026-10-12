@@ -75,7 +75,8 @@ export interface Planned {
   askedBy?: "advise" | "require";
 }
 
-export type Scope = Omit<
+/** A planned run less its Check and what it reads: where it runs, at what moment, for whom. */
+export type PlannedScope = Omit<
   Planned,
   "check" | "inputs" | "parts" | "unavailable" | "expected" | "inputHash"
 >;
@@ -127,7 +128,7 @@ const currencyOf = (v: { type: string; value: unknown }) =>
  */
 export function planOf(
   check: Check,
-  scope: Scope,
+  scope: PlannedScope,
   found: Read[],
   compared: Read | null,
   salt: unknown[] = [],

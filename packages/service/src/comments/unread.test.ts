@@ -17,10 +17,9 @@ import {
  */
 describe.skipIf(!hasDatabase())("unread comments", () => {
   let h: Harness;
-  let processId: string;
   beforeAll(async () => {
     h = await createHarness();
-    processId = (await h.installPurchaseRequest()).processId;
+    await h.installPurchaseRequest();
     // These tests read each notice as sent at once, not held for the daily summary.
     await h.noticesAtOnce();
   });
@@ -212,17 +211,8 @@ describe.skipIf(!hasDatabase())("unread comments", () => {
       ),
     );
     expect(stored?.us).toBe(999);
-    const elsewhere = (
-      await h.run<{ case: { id: string } }>("start-case", "admin", {
-        project_id: project_id(),
-        process_id: processId,
-        intake_values: {
-          amount: { amount: "10", currency: "USD" },
-          vendor: "Not theirs",
-          reason: "Because",
-        },
-      })
-    ).case.id;
+    const elsewhere = (await h.startPurchase({ amount: "10", vendor: "Not theirs", by: "admin" }))
+      .case.id;
     await expect(markRead("requester", elsewhere, later)).rejects.toSatisfy(isNotFound);
     // A case it can read, named under another project, is not found either.
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Elsewhere" });

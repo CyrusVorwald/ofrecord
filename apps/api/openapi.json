@@ -28951,7 +28951,7 @@
     },
     "/api/v1/projects/{project_id}/processes": {
       "get": {
-        "description": "The processes of a project, or only those a case can start under: not archived, with a current version.",
+        "description": "The processes of a project, or only those a case can start under: those with a current version.",
         "operationId": "list-processes",
         "parameters": [
           {

@@ -172,7 +172,7 @@ P0 first. P1 any time after. P2 after P1 and T3 (the slugs). P3 after P2 and T2.
 - Evaluation never reads a registry, a model, or a Check run.
 - Reviews, approvals, waivers, and judgements stay with people; the System sets raw Facts and starts Cases.
 - A registry never overrules a person.
-- Every write is classified: `update-project-audit-watch` is a soft write; the job's writes are `update-record` (soft) and `start-case`, under the Case row lock.
+- Every write is classified: `update-project-audit-watch` is a soft write; the job's writes are `update-record` (soft), under the Record's row lock and a share lock on each open Case, and `start-case`, under a lock on the subrecipient's year so two runs start it once.
 - Boundary profiles call nothing outside the boundary.
 - The Audit package prints stored results.
 

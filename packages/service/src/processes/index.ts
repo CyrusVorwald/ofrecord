@@ -43,10 +43,10 @@ const processColumns = sql`processes.id, processes.project_id, object_id, name, 
 const versionColumns = sql`id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, created_by_actor_id AS saved_by_actor_id, created_at`;
 
 /**
- * A Process a case can start under: not archived, with a current version. `start-case` finds its
+ * A Process a case can start under: one with a current version. `start-case` finds its
  * Process by it and `list-processes` filters by it, so the list never offers what start refuses.
  */
-export const startable = sql`archived_at IS NULL AND current_version_id IS NOT NULL`;
+export const startable = sql`current_version_id IS NOT NULL`;
 
 const processVersions = { table: sql`process_versions`, parentColumn: sql`process_id` };
 
@@ -59,10 +59,11 @@ async function loadProcess(tx: Tx, projectId: string, processId: string) {
   return process;
 }
 
-async function loadProcessVersion(tx: Tx, versionId: string) {
+/** A Process version, of a Process in `projectId` when named, or not found. */
+async function loadProcessVersion(tx: Tx, versionId: string, projectId?: string) {
   const version = await one<z.input<typeof ProcessVersionRow>>(
     tx,
-    sql`SELECT ${versionColumns} FROM process_versions WHERE id = ${versionId}`,
+    sql`SELECT ${versionColumns} FROM process_versions WHERE id = ${versionId} ${projectId ? sql`AND project_id = ${projectId}` : sql``}`,
   );
   if (!version) throw notFound("That process version was not found.");
   return version;
@@ -97,16 +98,6 @@ async function check(
   };
 }
 
-/** A version of a Process in the Project, or not found. */
-async function versionIn(ctx: OperationContext, projectId: string, versionId: string) {
-  const version = await one<z.input<typeof ProcessVersionRow>>(
-    ctx.tx,
-    sql`SELECT ${versionColumns} FROM process_versions WHERE id = ${versionId} AND project_id = ${projectId}`,
-  );
-  if (!version) throw notFound("That process version was not found.");
-  return version;
-}
-
 /**
  * Saves version n+1 and moves the pointer under the process's row lock; refuses on blocking
  * findings, and with `base` (null for none), a save after another version, so of two saves one wins.
@@ -119,15 +110,16 @@ async function saveVersion(
   base?: string | null,
 ) {
   const parent = { table: sql`processes`, id: process.id, name: process.name };
+  const changed = {
+    code: "process-changed",
+    missing: "That process version was not found.",
+  } as const;
   const { current, next: versionNumber } = await refuseStaleBase(
     ctx.tx,
     parent,
     processVersions,
     base,
-    {
-      code: "process-changed",
-      missing: "That process version was not found.",
-    },
+    changed,
   );
   // What it changes from the version it replaces: the base, or the current one read under the lock.
   const { sentences, report, changes, settingChanges, figures } = await check(
@@ -278,7 +270,7 @@ const listProcessVersions = implement(contracts.listProcessVersions, {
 const getProcessVersion = implement(contracts.getProcessVersion, {
   scope: "project",
   handler(ctx, input) {
-    return versionIn(ctx, input.project_id, input.process_version_id);
+    return loadProcessVersion(ctx.tx, input.process_version_id, input.project_id);
   },
 });
 
@@ -292,7 +284,7 @@ const checkProcess = implement(contracts.checkProcess, {
     );
     if (!object) throw notFound("That object was not found.");
     if (input.base_version_id) {
-      const version = await versionIn(ctx, input.project_id, input.base_version_id);
+      const version = await loadProcessVersion(ctx.tx, input.base_version_id, input.project_id);
       if (input.process_id && version.process_id !== input.process_id)
         throw notFound("That process version was not found.");
     }
@@ -458,15 +450,9 @@ async function installTemplate(ctx: OperationContext, projectId: string, t: Temp
       name: t.process.definition.name,
       slug: t.process.slug,
     });
-    process_version = await saveVersion(
-      ctx,
-      await loadProcess(ctx.tx, projectId, id),
-      t.process.definition,
-      {
-        kind: "template",
-        name: t.name,
-      },
-    );
+    const source = { kind: "template", name: t.name };
+    const created = await loadProcess(ctx.tx, projectId, id);
+    process_version = await saveVersion(ctx, created, t.process.definition, source);
     process = await loadProcess(ctx.tx, projectId, id);
   }
   return {

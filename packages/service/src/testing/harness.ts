@@ -65,10 +65,12 @@ export interface Harness {
   /** Runs `fn` as a handler runs, as `person`: the events it queues are written last. */
   inContext<T>(person: Person, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
   /**
-   * Grants a Role by name to a person, Organization-wide when `projectId` is null, through
-   * `ensureRoleGrants`: open Cases the grant reaches are re-projected.
+   * Grants a Role by name to a person as the Admin, Organization-wide when `projectId` is null,
+   * through `grant-role`: open Cases the grant reaches are re-projected.
    */
   grantRole(person: Person, role: string, projectId?: string | null): Promise<void>;
+  /** The id of the Role named `name`. */
+  roleId(name: string): Promise<string>;
   /**
    * A Document, or `documentId`, with ready Versions added by `by`, the requester unless named,
    * each holding `text`, or its name and number.
@@ -144,12 +146,14 @@ export interface Harness {
    * the reviewer Finance and Legal, the approver Approver; the requester holds Requester already.
    */
   installPurchaseRequest(): Promise<PurchaseRequest>;
+  /** Enables a template as the Admin, in the Organization's Project unless `projectId` is named. */
+  enable(template: string, projectId?: string): Promise<Enabled>;
   /** Starts a purchase request from inline intake values, as the requester unless `by` is named. */
   startPurchase<T = StartedCase>(input: {
     amount: string;
     vendor?: string;
     reason?: string;
-    by?: Person;
+    by?: Person | CallerContext;
     processId?: string;
     recordId?: string | undefined;
   }): Promise<T>;
@@ -186,6 +190,12 @@ export interface PurchaseRequest {
   formId: string;
 }
 
+type Enabled = {
+  object_id: string;
+  form_id: string;
+  process: { id: string; current_version_id: string };
+};
+
 interface SeededDocument {
   documentId: string;
   versionIds: string[];
@@ -195,6 +205,29 @@ interface SeededDocument {
 export type StartedCase = z.infer<typeof CommandResult>;
 
 export const hasDatabase = () => databaseUrl() !== undefined;
+
+/** A request through an emailed link, as the API builds it. */
+export const linkCaller = (link: ResolvedLink, signedInAs?: string): CallerContext => ({
+  session: link.session,
+  actor: link.actor,
+  channel: "email",
+  magicLink: { id: link.id, ...(signedInAs ? { signedInAs } : {}) },
+});
+
+/** A decision through the link, toward its own Case and Requirement unless `body` names others. */
+export const decideByLink = (
+  h: Harness,
+  link: ResolvedLink,
+  outcome: string,
+  { signedInAs, ...body }: { signedInAs?: string } & Record<string, unknown> = {},
+) =>
+  h.runFull("decide", linkCaller(link, signedInAs), {
+    project_id: link.projectId,
+    case_id: link.caseId,
+    requirement_id: link.requirementId,
+    outcome,
+    ...body,
+  });
 
 /** Runs a data migration of `packages/db/migrations` again as the owner, as a deploy would over rows already there. */
 export async function applyMigration(h: Harness, file: string): Promise<void> {
@@ -417,12 +450,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     role,
     projectId = organization.projectId,
   ) => {
-    // As the Admin would grant it: an identical grant is not added twice, and the open Cases the
-    // grant reaches are re-projected once the repair jobs run.
-    const roleId = await roleIdNamed(role);
-    await service.ensureRoleGrants(caller("admin").session, people[person].memberId, [
-      { roleId, projectId },
-    ]);
+    // An identical grant is not added twice, and the open Cases the grant reaches are re-projected
+    // once the repair jobs run.
+    await runFull("grant-role", "admin", {
+      member_id: people[person].memberId,
+      role_id: await roleIdNamed(role),
+      project_id: projectId,
+    });
     await drain();
   };
   const seedDocument: Harness["seedDocument"] = async ({
@@ -468,17 +502,11 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   };
   const worker = service.worker({ id: `test-${slug}`, concurrency: 8 });
   let purchase: PurchaseRequest | undefined;
+  const enable: Harness["enable"] = async (template, projectId = organization.projectId) =>
+    (await runFull("enable-template", "admin", { project_id: projectId, template })).body as never;
   const installPurchaseRequest: Harness["installPurchaseRequest"] = async () => {
     const projectId = organization.projectId;
-    const installed = await runFull("enable-template", "admin", {
-      project_id: projectId,
-      template: "purchase-request",
-    });
-    const body = installed.body as {
-      object_id: string;
-      process: { id: string; current_version_id: string };
-      form_id: string;
-    };
+    const body = await enable("purchase-request");
     if (!purchase) {
       await grantRole("reviewer", "Finance");
       await grantRole("reviewer", "Legal");
@@ -695,8 +723,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     inContext: (person, fn) =>
       runInContext(deps, caller(person), { auditSubject: { kind: "operation", detail: {} } }, fn),
     grantRole,
+    roleId: roleIdNamed,
     seedDocument,
     installPurchaseRequest,
+    enable,
     startPurchase,
     bindQuoteAndJustification,
     purchaseToApproval,

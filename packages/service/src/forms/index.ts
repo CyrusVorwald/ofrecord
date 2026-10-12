@@ -12,7 +12,7 @@ import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, invalidFields, isServiceError, notFound, slugTaken } from "../errors.ts";
 import { definitionChanged } from "../events.ts";
-import { pagedRows } from "../pagination.ts";
+import { idPage } from "../pagination.ts";
 import { mayDefine } from "../projects.ts";
 import { checkElement, type TypedField } from "../records/values.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
@@ -50,9 +50,20 @@ export async function loadFormVersion(tx: Tx, versionId: string) {
 export function findIntakeForm(tx: Tx, projectId: string, slug: string, lock = sql``) {
   return one<{ id: string; name: string; current_version_id: string | null }>(
     tx,
-    sql`SELECT id, name, current_version_id FROM forms WHERE slug = ${slug} AND archived_at IS NULL AND (project_id IS NULL OR project_id = ${projectId})
+    sql`SELECT id, name, current_version_id FROM forms WHERE slug = ${slug} AND (project_id IS NULL OR project_id = ${projectId})
          ORDER BY project_id NULLS LAST LIMIT 1 ${lock}`,
   );
+}
+
+/** A field's value as stored, or its problem; nothing for an empty one the form does not require. */
+function checkField(f: FormField, v: unknown): { value: unknown } | { message: string } | null {
+  if (isEmpty(v, f.type)) return f.required ? { message: `${f.label} is required.` } : null;
+  try {
+    return { value: f.type === "multi_select" ? checkMulti(f, v) : checkElement(typed(f), v) };
+  } catch (error) {
+    if (!isServiceError(error, "invalid")) throw error;
+    return { message: error.message };
+  }
 }
 
 /**
@@ -60,7 +71,6 @@ export function findIntakeForm(tx: Tx, projectId: string, slug: string, lock = s
  * field's type. Answers the values as stored and each field's problem at `[prefix, slug]`, in the
  * form's order, then any value for a field the form lacks.
  */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 export function checkFormValues(
   schema: FormSchema,
   values: Record<string, unknown>,
@@ -69,17 +79,9 @@ export function checkFormValues(
   const out: Record<string, unknown> = {};
   const issues: Issue[] = [];
   for (const f of schema.fields) {
-    const v = values[f.slug];
-    if (isEmpty(v, f.type)) {
-      if (f.required) issues.push({ path: [prefix, f.slug], message: `${f.label} is required.` });
-      continue;
-    }
-    try {
-      out[f.slug] = f.type === "multi_select" ? checkMulti(f, v) : checkElement(typed(f), v);
-    } catch (error) {
-      if (!isServiceError(error, "invalid")) throw error;
-      issues.push({ path: [prefix, f.slug], message: error.message });
-    }
+    const checked = checkField(f, values[f.slug]);
+    if (checked && "message" in checked) issues.push({ path: [prefix, f.slug], ...checked });
+    else if (checked) out[f.slug] = checked.value;
   }
   const slugs = new Set(schema.fields.map((f) => f.slug));
   for (const key of Object.keys(values)) {
@@ -173,17 +175,14 @@ export async function ensureForm(
 
 const listForms = implement(contracts.listForms, {
   scope: "handler",
-  async handler(ctx, input) {
-    return pagedRows<z.input<typeof FormRow>>(
+  handler: (ctx, input) =>
+    idPage<z.input<typeof FormRow>>(
       ctx.tx,
       input,
       contracts.listForms.name,
-      sql`id`,
-      (p) => sql`SELECT ${formColumns} FROM forms
-           WHERE ${orgOrProject(input.project_id, ctx)}
-             AND ${p.after} ${p.tail}`,
-    );
-  },
+      sql`${formColumns} FROM forms`,
+      orgOrProject(input.project_id, ctx),
+    ),
 });
 
 const getForm = implement(contracts.getForm, {
@@ -203,13 +202,13 @@ const listFormVersions = implement(contracts.listFormVersions, {
   async handler(ctx, input) {
     const form = await loadForm(ctx.tx, input.form_id);
     ctx.permissions.requireOn(form.project_id, "read");
-    return pagedRows<z.input<typeof FormVersionRow>>(
+    const from = sql`${versionColumns} FROM form_versions`;
+    return idPage<z.input<typeof FormVersionRow>>(
       ctx.tx,
       input,
       contracts.listFormVersions.name,
-      sql`id`,
-      (p) =>
-        sql`SELECT ${versionColumns} FROM form_versions WHERE form_id = ${form.id} AND ${p.after} ${p.tail}`,
+      from,
+      sql`form_id = ${form.id}`,
     );
   },
 });
@@ -243,8 +242,8 @@ async function refuseMissingAttributes(tx: Tx, form: z.input<typeof FormRow>, sc
     sql`SELECT o.name, (SELECT json_object_agg(a.slug, json_build_object('name', a.name, 'type', a.type)) FROM attributes a WHERE a.object_id = o.id) AS attributes
           FROM objects o
          WHERE o.id IN (SELECT p.object_id FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-                         WHERE v.definition->>'intake' = ${form.slug} AND p.archived_at IS NULL
-                           AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id AND f.archived_at IS NULL)`})
+                         WHERE v.definition->>'intake' = ${form.slug}
+                           AND ${form.project_id ? sql`p.project_id = ${form.project_id}` : sql`NOT EXISTS (SELECT 1 FROM forms f WHERE f.slug = ${form.slug} AND f.project_id = p.project_id)`})
          ORDER BY o.name`,
   );
   const issues = schema.fields.flatMap(({ attribute, type }, i) => {

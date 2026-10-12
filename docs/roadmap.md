@@ -26,7 +26,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 
 - External Participants: by emailed link first ([External Participants plan](external-participants-plan.md)), then the portal (a session by emailed one-time code, a list of open asks), server-rendered, themed per Organization; Shares to non-tenants.
 - Organization tree with ownership and monitoring edges, Shares, roll-ups; the monitoring isolation test.
-- Case mailboxes: inbound email only to system-owned addresses; never mailbox read scopes on user mailboxes.
+- Case mailboxes: inbound email only to system-owned addresses; never mailbox read scopes on user mailboxes. Bounces: the email port reports a provider's bounce, which drops the notice and tells the people the ask belongs to, so an emailed ask that never arrived does not wait unseen (`DECISIONS.md`, bounces).
 - Escalation on overdue Requirements: an additional Assignment to a named assignment policy after a delay; never a state change.
 - Deadlines from a fact: a Requirement's deadline counted in calendar months from a date fact, such as six months from an audit's acceptance or nine from a fiscal year end; flagged and never enforced, like every deadline.
 - Public records sources: a port per public registry (the Federal Audit Clearinghouse first, SAM exclusions with v1.5's screening) whose adapters set facts as the System on the registry's channel, never over a person's value, add Evidence once `reference` Evidence exists, and never decide; the System starts a Case on a timer behind a Project setting; boundary profiles read an imported file ([Public records plan](public-records-plan.md), ADR 0011).

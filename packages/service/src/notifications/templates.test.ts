@@ -1,3 +1,4 @@
+import { jobFailure } from "@ofrecord/engine";
 import { describe, expect, it } from "vitest";
 import { palette } from "../palette.ts";
 import { escapeHtml } from "../text.ts";
@@ -8,7 +9,6 @@ import {
   type DecisionNotice,
   type DigestNotice,
   type FailureNotice,
-  failureSentence,
   type InvitationNotice,
   type NoticeCase,
   type NoticeContent,
@@ -134,7 +134,7 @@ const digest = (extra: Partial<DigestNotice> = {}): DigestNotice => ({
 });
 const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
 /** What a raised acknowledgement's addition recorded as its reason (raise.ts). */
-const raised = failureSentence("track the deadline for Approval", 3);
+const raised = jobFailure.sentence("track the deadline for Approval", 3);
 const toRequester = { recipientName: "Riley Requester" };
 
 /** An External Participant's notices (2): Dana Reyes, invited for Ferncliff Housing Alliance by Avery Admin. */

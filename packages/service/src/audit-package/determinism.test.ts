@@ -9,7 +9,7 @@ import { loadCase } from "../cases/load-state.ts";
 import { rows } from "../session/index.ts";
 import { type AuditScenario, auditScenario, readZip } from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
-import { emailFile, type PartyFixture, partyFixture, REPORTS } from "../testing/participants.ts";
+import { type PartyFixture, partyFixture, submitReports } from "../testing/participants.ts";
 import { buildBundle, packageBundle } from "./bundle.ts";
 import { assemblePackage } from "./job.ts";
 
@@ -490,7 +490,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     );
   });
 
-  it("gives one package for an instant while a Version whose processing began before it is still processing", async () => {
+  it("gives one package for an instant while a Version's processing and its checks, begun before it, still run", async () => {
     const started = await h.startPurchase({ amount: "30000", vendor: "Interleaved" });
     const caseId = started.case.id;
     const { quote } = await h.bindQuoteAndJustification(caseId);
@@ -516,10 +516,20 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       .finally(() => {
         h.ports.documentProcessing.failing = false;
       });
-    // Processing starts at T0 and waits in its extraction.
+    // Processing starts at T0 and waits in its extraction, and its checks wait for the model.
     const entered = Promise.withResolvers<void>();
     const released = Promise.withResolvers<void>();
+    const answered = Promise.withResolvers<void>();
     let first = true;
+    const model = h.deps.ports.model as NonNullable<typeof h.deps.ports.model>;
+    const answer = model.answer?.bind(model) as NonNullable<typeof model.answer>;
+    h.useModel({
+      describe: model.describe?.bind(model) as NonNullable<typeof model.describe>,
+      answer: async (input) => {
+        await answered.promise;
+        return answer(input);
+      },
+    });
     h.ports.documentProcessing.hold = async () => {
       if (!first) return;
       first = false;
@@ -554,17 +564,28 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
         await other.runOnce();
         before = await hashOf(asked.id);
       }
-      // The processing finishes later.
+      // The model answers, and the processing finishes, later.
       h.clock.advance(1000);
     } finally {
       h.ports.documentProcessing.hold = null;
+      answered.resolve();
       released.resolve();
       await draining;
+      h.useModel(model);
     }
     expect(before).toMatch(/^[0-9a-f]{64}$/);
     const again = await ask(asOf);
     await h.drain();
     expect(await hashOf(again.id)).toBe(before);
+    // The checks answered after the instant record a later one, so neither package shows them.
+    const runs = await h.sql("admin", (tx) =>
+      rows<{ at: Date }>(
+        tx,
+        sql`SELECT created_at AS at FROM check_runs WHERE case_id = ${caseId}`,
+      ),
+    );
+    expect(runs.length).toBeGreaterThan(0);
+    expect(runs.filter((r) => r.at <= asOf)).toEqual([]);
     // The new Version did become current, after the instant.
     expect(stale(await bundleAt(caseId, asOf))).toEqual([]);
     expect(stale(await bundleAt(caseId, h.clock.now()))).toHaveLength(1);
@@ -735,10 +756,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
 
   it("names a record titled by a reference as the referenced record read at the instant, the same twice", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Audit years" });
-    const enabled = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-      project_id: project.id,
-      template: "single-audit-follow-up",
-    });
+    const enabled = await h.enable("single-audit-follow-up", project.id);
     const party = await h.run<{ id: string }>("create-record", "admin", {
       object_id: h.organization.partyObjectId,
       values: { name: "Fabrikam" },
@@ -783,11 +801,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
 
   it("names the record by the rule every read as of an instant names it, so an attribute archived by then titles nothing", async () => {
     const project = await h.run<{ id: string }>("create-project", "admin", { name: "Untitled" });
-    const enabled = await h.run<{ object_id: string; form_id: string; process: { id: string } }>(
-      "enable-template",
-      "admin",
-      { project_id: project.id, template: "purchase-request" },
-    );
+    const enabled = await h.enable("purchase-request", project.id);
     const started = await h.run<{ case: { id: string; number: number } }>("start-case", "admin", {
       project_id: project.id,
       process_id: enabled.process.id,
@@ -847,18 +861,7 @@ describe.skipIf(!hasDatabase())("audit package determinism with an External Part
     await f.invite(f.ferncliff, "dana@ferncliff.example", "Dana Reyes");
     const c = await f.start(f.ferncliff);
     const { link } = await f.linkTo("dana@ferncliff.example");
-    for (const [type, text] of [
-      ["financial-report", "Financial."],
-      ["performance-report", "Performance."],
-    ] as const) {
-      await h.service.emailAddEvidence(link, { file: emailFile(text), documentTypeSlug: type });
-    }
-    await h.service.execute("decide", f.callerOf(link), {
-      project_id: f.projectId,
-      case_id: c.id,
-      requirement_id: REPORTS,
-      outcome: "Submit",
-    });
+    await submitReports(h, link);
     h.clock.advance(MINUTE);
     const at = h.clock.now();
     const bundle = () =>

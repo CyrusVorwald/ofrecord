@@ -99,6 +99,14 @@ const dated = (format: (date: Date) => string) => (v: unknown) => {
 const numberText = (v: unknown): string =>
   typeof v === "number" ? groupDigits(String(v)) : plainText(v);
 
+/** Whether `currency` is a code, refusing one other than the Attribute's own. */
+function isCurrencyOf(field: TypedField, currency: unknown): currency is string {
+  if (typeof currency !== "string" || !currencyCode.safeParse(currency).success) return false;
+  const named = field.config.currency;
+  if (typeof named === "string" && currency !== named) throw bad(field, `an amount in ${named}`);
+  return true;
+}
+
 const text: AttributeType = {
   check(value, field) {
     if (typeof value !== "string") throw bad(field, "text");
@@ -212,14 +220,10 @@ const attributeTypes = {
   },
   currency: {
     // Stored as typed, less grouping commas and leading zeros: "01,250.5" is "1250.5".
-    // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
     check(value, field) {
       const { amount, currency } = (value ?? {}) as { amount?: unknown; currency?: unknown };
-      if (typeof currency !== "string" || !currencyCode.safeParse(currency).success)
+      if (!isCurrencyOf(field, currency))
         throw invalid(`${field.name} needs a three-letter currency code.`);
-      const named = field.config.currency;
-      if (typeof named === "string" && currency !== named)
-        throw bad(field, `an amount in ${named}`);
       const typed = typeof amount === "string" ? amount.trim() : "";
       const [, sign, whole, fraction = ""] =
         /^(-?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$/.exec(typed) ?? [];
@@ -555,7 +559,6 @@ const activeAt = (asOf: Date | null) =>
     ? sql`active_from <= ${asOf} AND (active_until IS NULL OR active_until > ${asOf})`
     : sql`active_until IS NULL`;
 
-/** One owner's rows keyed by Attribute slug; a multi-value Attribute is an array. */
 /** What a read keys by slug: each value, or the id of the row that holds it. */
 type Held = "value" | "id";
 

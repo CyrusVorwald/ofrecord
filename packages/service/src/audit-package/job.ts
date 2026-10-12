@@ -1,11 +1,6 @@
-import { canonical } from "@ofrecord/engine";
+import { canonical, caseLabel, jobFailure } from "@ofrecord/engine";
 import type { PdfRendererPort } from "@ofrecord/ports";
-import type {
-  AuditBundle,
-  AuditFilterTerm,
-  AuditManifest,
-  AuditPackageFormat,
-} from "@ofrecord/schemas";
+import type { AuditBundle, AuditFilterTerm, AuditPackageFormat } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -55,16 +50,6 @@ export const AUDIT_PACKAGE_REVOKED_REASON =
 /** The page size every Audit package PDF uses. */
 const PDF_FORMAT = "Letter" as const;
 
-interface AssembledPackage {
-  packageJson: string;
-  csv: Record<string, string>;
-  html: string | null;
-  pdf: Uint8Array | null;
-  manifest: AuditManifest;
-  manifestJson: string;
-  zip: Uint8Array;
-}
-
 /**
  * The files of a package from its bundle, in their fixed order. The bundle and the formats decide
  * `package.json`, the CSVs, and the HTML; the instant and the requester's name decide the manifest
@@ -76,7 +61,7 @@ export async function assemblePackage(input: {
   generatedAt: Date;
   generatedBy: { actor_id: string; display_name: string };
   pdfRenderer: PdfRendererPort;
-}): Promise<AssembledPackage> {
+}) {
   const { bundle } = input;
   const packageJson = `${canonical(bundle, 2)}\n`;
   const packageHash = sha256Hex(packageJson);
@@ -311,9 +296,9 @@ export const generateAuditPackage = defineJobKind({
            WHERE p.id = ${job.payload.audit_package_id}`,
     );
     if (!row) return null;
-    const named = row.number === null ? `${row.cases} cases` : `Case ${row.number}`;
+    const named = row.number === null ? `${row.cases} cases` : caseLabel(row.number);
     return {
-      title: `Audit package failed: ${named}`,
+      title: jobFailure.name("Audit package", named),
       what: `generate the audit package for ${named}`,
       ownerActorIds: [row.generated_by_actor_id],
       projectId: row.project_id,

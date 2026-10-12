@@ -102,11 +102,12 @@ export async function labelled(
 
 /**
  * The Party each External Participant among `actorIds` is invited for: its Record, its display
- * name now, and whether its Kind is a person; and the participant's own display name.
+ * name now or at `asOf`, and whether its Kind is a person; and the participant's own display name.
  */
 export async function participantParties(
   tx: Tx,
   actorIds: readonly string[],
+  asOf: Date | null = null,
 ): Promise<
   Map<string, { recordId: string; name: string | null; person: boolean; displayName: string }>
 > {
@@ -128,7 +129,7 @@ export async function participantParties(
   const names = await recordDisplayNames(
     tx,
     found.map((f) => ({ record_id: f.party_record_id, number: 0 })),
-    null,
+    asOf,
   );
   return new Map(
     found.map((f) => [

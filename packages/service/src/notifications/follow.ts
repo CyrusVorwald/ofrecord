@@ -5,7 +5,7 @@ import { asSystem } from "../permissions.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
-import { createNotices, noticeKey } from "./index.ts";
+import { createNotices, type NoticeInput, noticeKey } from "./index.ts";
 
 /**
  * Following (ADR 0016; docs/api-surface.md, Inbox): a person follows a Case they take part in,
@@ -89,24 +89,37 @@ export async function noticeDecided(
     outcome: string;
   },
 ): Promise<void> {
-  const followers = await followersOf(tx, scope, input.caseId, [scope.actorId]);
+  await tellFollowers(tx, scope, input, "decided", input.decisionId, [scope.actorId], {
+    detail: {
+      decision_id: input.decisionId,
+      by_actor_id: input.byActorId,
+      requirement_id: input.requirementId,
+      requirement_name: input.requirementName,
+      outcome: input.outcome,
+    },
+  });
+}
+
+/** One notice of `kind` about `subjectId` to each follower of the Case but those `except` names. */
+async function tellFollowers(
+  tx: Tx,
+  scope: Scope,
+  c: { projectId: string; caseId: string },
+  kind: "decided" | "commented",
+  subjectId: string,
+  except: string[],
+  notice: Pick<NoticeInput, "detail" | "sendAfter">,
+): Promise<void> {
+  const followers = await followersOf(tx, scope, c.caseId, except);
+  const of = { projectId: c.projectId, caseId: c.caseId, assignmentId: null, ...notice };
   await createNotices(
     tx,
     scope,
     followers.map((actorId) => ({
-      kind: "decided" as const,
-      key: noticeKey.of("decided", input.decisionId, actorId),
+      kind,
+      key: noticeKey.of(kind, subjectId, actorId),
       actorId,
-      projectId: input.projectId,
-      caseId: input.caseId,
-      assignmentId: null,
-      detail: {
-        decision_id: input.decisionId,
-        by_actor_id: input.byActorId,
-        requirement_id: input.requirementId,
-        requirement_name: input.requirementName,
-        outcome: input.outcome,
-      },
+      ...of,
     })),
   );
 }
@@ -127,20 +140,17 @@ export async function noticeCommented(
     sendAfter: Date;
   },
 ): Promise<void> {
-  const followers = await followersOf(tx, scope, input.caseId, [scope.actorId, ...input.told]);
-  await createNotices(
+  await tellFollowers(
     tx,
     scope,
-    followers.map((actorId) => ({
-      kind: "commented" as const,
-      key: noticeKey.of("commented", input.commentId, actorId),
-      actorId,
-      projectId: input.projectId,
-      caseId: input.caseId,
-      assignmentId: null,
+    input,
+    "commented",
+    input.commentId,
+    [scope.actorId, ...input.told],
+    {
       sendAfter: input.sendAfter,
       detail: { comment_id: input.commentId, by_actor_id: scope.actorId },
-    })),
+    },
   );
 }
 

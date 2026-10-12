@@ -4,11 +4,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
-  emailFile,
   type PartyFixture,
   partyFixture,
   REPORTS,
   REVIEW,
+  submitReports,
 } from "../testing/participants.ts";
 
 /**
@@ -114,18 +114,7 @@ describe.skipIf(!hasDatabase())("asking a party's people", () => {
     });
     const c = await f.start(f.marrow);
     const { link } = await f.linkTo("owen@marrow.example");
-    for (const [type, text] of [
-      ["financial-report", "Financial."],
-      ["performance-report", "Performance."],
-    ] as const) {
-      await h.service.emailAddEvidence(link, { file: emailFile(text), documentTypeSlug: type });
-    }
-    await h.service.execute("decide", f.callerOf(link), {
-      project_id: f.projectId,
-      case_id: c.id,
-      requirement_id: REPORTS,
-      outcome: "Submit",
-    });
+    await submitReports(h, link);
     const record = await h.seedDocument({
       name: "Exclusion record",
       typeSlug: "sam-exclusion-record",

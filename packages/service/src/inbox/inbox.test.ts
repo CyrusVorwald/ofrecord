@@ -1,9 +1,18 @@
 import type { InboxGroupState, InboxRow, SyncRow } from "@ofrecord/schemas";
 import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { newestEventSequence } from "../events.ts";
-import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
+import { rows } from "../session/index.ts";
+import { lockTx } from "../sql.ts";
+import {
+  createHarness,
+  type Harness,
+  hasDatabase,
+  type Person,
+  untilWaiting,
+} from "../testing/harness.ts";
 
 /**
  * The inbox (ADR 0016; docs/api-surface.md, Inbox): a person's notices one row per case, their own
@@ -99,6 +108,35 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     expect((await rowFor("reviewer", c.id))?.unread).toBe(true);
     const unreadOnly = await rowFor("reviewer", c.id, { unread_only: true });
     expect(unreadOnly).toBeDefined();
+    // Read again, the row is no longer marked unread, as the client shows it at once.
+    await write("mark-inbox-read", "reviewer", { group_keys: [key] });
+    expect((await rowFor("reviewer", c.id))?.marked_unread_at).toBeNull();
+  });
+
+  it("writes one person's inbox in turn, so no write loses another's marks", async () => {
+    const c = await h.submittedPurchase({ vendor: "In turn" });
+    const key = keyOf(c.id);
+    const held = Promise.withResolvers<void>();
+    const locked = Promise.withResolvers<void>();
+    const holding = h.sql("reviewer", async (tx) => {
+      await lockTx(tx, "inbox", h.people.reviewer.id);
+      locked.resolve();
+      await held.promise;
+    });
+    await locked.promise;
+    const done = write("mark-inbox-done", "reviewer", { group_keys: [key] });
+    const read = write("mark-inbox-read", "reviewer", { group_keys: [key] });
+    await untilWaiting(h, sql`wait_event_type = 'Lock' AND wait_event = 'advisory'`, 2);
+    held.resolve();
+    await Promise.all([holding, done, read]);
+    const [state] = await h.sql("reviewer", (tx) =>
+      rows<{ read_through: Date | null; done_through: Date | null }>(
+        tx,
+        sql`SELECT read_through, done_through FROM inbox_states WHERE group_key = ${key}`,
+      ),
+    );
+    expect(state?.read_through).not.toBeNull();
+    expect(state?.done_through).not.toBeNull();
   });
 
   it("marks read and Done a row whose notices are stamped after now", async () => {
@@ -171,6 +209,7 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
 
     await write("snooze-inbox", "reviewer", { group_keys: [key], until });
     h.clock.advance(1_000);
+    const woken = h.clock.now().toISOString();
     await comment("requester", c.id, "One more thing.");
     expect((await rowFor("reviewer", c.id))?.main.kind).toBe("commented");
 
@@ -180,6 +219,8 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     h.clock.advance(3_600_000 + 1_000);
     await h.drain();
     expect((await rowFor("reviewer", later.id))?.moved_to_inbox_at).toBe(wake);
+    // The snooze the comment woke does not bring its row back again when it would have ended.
+    expect((await rowFor("reviewer", c.id))?.moved_to_inbox_at).toBe(woken);
   });
 
   it("filters by kind, by who caused a notice, by process, and pages in either order", async () => {
@@ -208,6 +249,10 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     // Viewing the case reads the approver's row.
     expect((await rowFor("approver", at.case.id))?.unread).toBe(true);
     const view = { project_id: h.organization.projectId, case_id: at.case.id };
+    // A viewing reads up to what it was shown, not up to now.
+    const before = new Date(h.clock.now().getTime() - 3_600_000).toISOString();
+    await h.run("mark-case-read", "approver", { ...view, read_through: before });
+    expect((await rowFor("approver", at.case.id))?.unread).toBe(true);
     await h.run("mark-case-read", "approver", {
       ...view,
       read_through: h.clock.now().toISOString(),

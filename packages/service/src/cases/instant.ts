@@ -23,9 +23,10 @@ export async function entryInstant(tx: Tx, caseId: string, now: Date): Promise<D
 }
 
 /**
- * The instant the rows of a projection repair record, read once the Case row is locked: `now`,
- * unless the Case's latest entry is as late or later, then a millisecond after that entry, so a
- * read as of that entry or earlier is unchanged by the repair.
+ * The instant the rows of a projection repair record, read once the Case row is locked: `now`, a
+ * clock reading the caller takes after the lock, as `entryInstant`'s, unless the Case's latest
+ * entry is as late or later, then a millisecond after that entry, so a read as of that entry or
+ * earlier is unchanged by the repair.
  */
 export async function repairInstant(tx: Tx, caseId: string, now: Date): Promise<Date> {
   const latest = await latestEntry(tx, caseId);

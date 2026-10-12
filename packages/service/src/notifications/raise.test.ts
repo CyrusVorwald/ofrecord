@@ -4,11 +4,11 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentProcessing, PROCESS_VERSION_JOB } from "../documents/processing.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
-import { enqueue } from "../jobs/queue.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../jobs/record-failure.ts";
 import type { JobKind, Worker } from "../jobs/worker.ts";
 import { one, rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { enqueue } from "../testing/jobs.ts";
 import { SEND_NOTIFICATION_JOB, sendNotification } from "./index.ts";
 
 const broken = (kind: JobKind): JobKind => ({

@@ -5,7 +5,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "./audit/log.ts";
 import { invalid, notFound, ServiceError } from "./errors.ts";
-import { rebuildProjections } from "./jobs/kinds/rebuild-projections.ts";
+import { rebuildCasesReferencing } from "./jobs/kinds/rebuild-projections.ts";
 import { participantParties } from "./members.ts";
 import { asSystem } from "./permissions.ts";
 import { recordDisplayNames } from "./records/display-name.ts";
@@ -58,28 +58,6 @@ async function partyRecord(tx: Tx, recordId: string): Promise<void> {
   if (!found.archived) return;
   const names = await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null);
   throw invalid(`${names.text(recordId) ?? "That party"} is archived.`);
-}
-
-/**
- * The repair of each open Case whose Party fact names the Record, read as the System, which reads
- * them all: it asks the Party's people now, opening their Assignments or closing them.
- */
-async function repairCasesOf(ctx: OperationContext, recordId: string): Promise<void> {
-  const open = await asSystem(ctx.tx, ctx.session, (tx) =>
-    rows<{ id: string }>(
-      tx,
-      sql`SELECT DISTINCT c.id FROM cases c
-            JOIN attribute_values v ON (v.record_id = c.record_id OR v.case_id = c.id) AND v.active_until IS NULL
-            JOIN attributes t ON t.id = v.attribute_id AND t.type = 'record_reference'
-           WHERE c.final_state IS NULL AND v.value->>'record_id' = ${recordId}
-           ORDER BY c.id`,
-    ),
-  );
-  await rebuildProjections.enqueueAll(
-    ctx.tx,
-    scopeOf(ctx),
-    open.map((c) => ({ case_id: c.id })),
-  );
 }
 
 /** The audit entry and the Party Record's event of a change to its people. */
@@ -170,7 +148,9 @@ const inviteExternalParticipant = implement(contracts.inviteExternalParticipant,
     const row = await participantRow(ctx.tx, actorId);
     if (existing && !returning) return row;
     await recorded(ctx, "external_participant.invited", row, { email: row.email, returning });
-    await repairCasesOf(ctx, input.record_id);
+    await asSystem(ctx.tx, ctx.session, (tx) =>
+      rebuildCasesReferencing(tx, scopeOf(ctx), input.record_id),
+    );
     return row;
   },
 });
@@ -200,7 +180,9 @@ const disableExternalParticipant = implement(contracts.disableExternalParticipan
     await recorded(ctx, "external_participant.disabled", row, {
       revoked_link_ids: revoked.map((l) => l.id),
     });
-    await repairCasesOf(ctx, row.party_record_id);
+    await asSystem(ctx.tx, ctx.session, (tx) =>
+      rebuildCasesReferencing(tx, scopeOf(ctx), row.party_record_id),
+    );
     return row;
   },
 });

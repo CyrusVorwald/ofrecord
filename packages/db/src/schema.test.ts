@@ -133,16 +133,20 @@ describe.skipIf(!databaseUrl())("schema structure", () => {
     expect(await insert(p.id, p.documentVersionId)).toBe("23505");
   });
 
-  it("refuses a notice or a link whose Project differs from its Assignment's", async () => {
+  it("refuses a notice or a link whose Project differs from its Assignment's, and a notice not by the System", async () => {
     const [p, other] = fx.B.projects;
     const notice = (projectId: string) =>
-      adminB().insert("notifications", rowOf.notification(fx.B, p, { project_id: projectId }));
+      actingAs(client, fx.B.system).insert(
+        "notifications",
+        rowOf.notification(fx.B, p, { project_id: projectId }),
+      );
     const link = (projectId: string) =>
       adminB().insert("magic_links", rowOf.magicLink(fx.B, p, { project_id: projectId }));
     expect(await notice(other.id)).toBe("23514");
     expect(await link(other.id)).toBe("23514");
     expect(await notice(p.id)).toBeNull();
     expect(await link(p.id)).toBeNull();
+    expect(await adminB().insert("notifications", rowOf.notification(fx.B, p))).toBe("42501");
   });
 
   it("refuses an Audit package or an upload whose Project differs from its Case's or Document's", async () => {

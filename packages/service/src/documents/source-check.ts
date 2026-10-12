@@ -1,10 +1,11 @@
+import { jobFailure } from "@ofrecord/engine";
 import { isPortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { currentEvidence } from "../cases/rows.ts";
 import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { activeGrants } from "../permissions.ts";
+import { holdersOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -93,18 +94,13 @@ export const checkSourceVersions = defineJobKind({
       const source = sources[version.source];
       // A source this deployment no longer has cannot be asked; the Version is left as it is.
       if (!source) continue;
-      let head: { version: string } | null;
-      try {
-        head = await source.head({
-          account: version.source_account,
-          itemId: version.source_item_id,
-        });
-      } catch (error) {
-        // A source that is away is asked again at the next run.
-        if (isPortError(error)) continue;
+      const item = { account: version.source_account, itemId: version.source_item_id };
+      // A source that is away is asked again at the next run.
+      const head = await source.head(item).catch((error: unknown) => {
+        if (isPortError(error)) return undefined;
         throw error;
-      }
-      if (head?.version !== version.source_version) changed.push(version);
+      });
+      if (head !== undefined && head?.version !== version.source_version) changed.push(version);
     }
     await worker.transaction(async (ctx) => {
       await markSourceChanged(ctx, changed);
@@ -130,15 +126,10 @@ export const checkSourceVersions = defineJobKind({
   },
   /** No Case and no one person: those who manage the Organization's definitions are told. */
   async failure(ctx) {
-    const managers = await rows<{ actor_id: string }>(
-      ctx.tx,
-      sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
-           WHERE 'org.definitions.manage' = ANY(g.permissions) AND g.project_id IS NULL`,
-    );
     return {
-      title: "Source watch failed",
+      title: jobFailure.name("Source watch"),
       what: "look for changes to documents at their source",
-      ownerActorIds: managers.map((m) => m.actor_id),
+      ownerActorIds: await holdersOf(ctx.tx, "org.definitions.manage"),
       projectId: null,
     };
   },

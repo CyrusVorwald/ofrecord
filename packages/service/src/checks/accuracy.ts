@@ -15,7 +15,7 @@ import { asSystem } from "../permissions.ts";
 import { type Scan, scanProcess } from "../processes/history-scan.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { checkEnvironment } from "./ceiling.ts";
+import { checkEnvironment, describedModel } from "./ceiling.ts";
 import { PROVEN_AT } from "./sample.ts";
 import {
   type Figures,
@@ -36,7 +36,7 @@ import { hidden, type Row, recordedBy } from "./views.ts";
  */
 type Model = Pick<ModelDescription, "adapter" | "model">;
 
-interface Scope {
+interface RunFilter {
   projectId: string;
   processId: string;
   asOf: Date;
@@ -47,7 +47,7 @@ interface Scope {
   track?: string;
 }
 
-async function loadRuns(tx: Tx, at: Scope): Promise<ScoredRun[]> {
+async function loadRuns(tx: Tx, at: RunFilter): Promise<ScoredRun[]> {
   const { model, track } = at;
   const found = await rows<ScoredRun>(
     tx,
@@ -64,13 +64,16 @@ async function loadRuns(tx: Tx, at: Scope): Promise<ScoredRun[]> {
   return track ? found.filter((r) => trackOf(r.check_snapshot) === track) : found;
 }
 
+/** How many Cases one read of their history scores at a time. */
+const CASES_PER_SCAN = 60;
+
 /**
  * The figures of `check` under `model`, on its own track, as of `asOf`, over the Cases `tx` reads,
  * newest Cases first, a batch at a time, until `enough` are scored, and over the newest `enough`.
  */
 async function figuresAt(
   tx: Tx,
-  at: Omit<Scope, "checkId" | "track" | "model">,
+  at: Omit<RunFilter, "checkId" | "track" | "model">,
   check: Check,
   model: Model,
   enough = Number.POSITIVE_INFINITY,
@@ -78,8 +81,8 @@ async function figuresAt(
   const runs = await loadRuns(tx, { ...at, checkId: check.id, model, track: trackOf(check) });
   const cases = [...new Set(runs.map((r) => r.case_id))].reverse();
   const pairs: Pair[] = [];
-  for (let i = 0; i < cases.length && figuresOf(pairs).scored < enough; i += PROVEN_AT) {
-    const scan = await scanProcess(tx, { ...at, caseIds: cases.slice(i, i + PROVEN_AT) });
+  for (let i = 0; i < cases.length && figuresOf(pairs).scored < enough; i += CASES_PER_SCAN) {
+    const scan = await scanProcess(tx, { ...at, caseIds: cases.slice(i, i + CASES_PER_SCAN) });
     pairs.push(...scoreRuns(scan, runs));
   }
   const scored = pairs.filter((p) => p.score !== "not_scored");
@@ -93,7 +96,7 @@ async function figuresAt(
  */
 async function isProving(
   ctx: { tx: Tx; session: { organizationId: string } },
-  at: Omit<Scope, "checkId" | "track" | "model">,
+  at: Omit<RunFilter, "checkId" | "track" | "model">,
   check: Check,
   model: Model,
 ): Promise<boolean> {
@@ -190,7 +193,7 @@ export async function verifiedChecks(
       ? [{ check, from }]
       : [];
   });
-  const { answer, describe } = ctx.ports.model;
+  const described = describedModel(ctx.ports.model);
   const wanted = definitionChecks(definition).filter(
     (c) =>
       risesToDecide(c.setting, current[c.id]) ||
@@ -198,13 +201,13 @@ export async function verifiedChecks(
       changes.some((x) => x.check.id === c.id),
   );
   const figures: Record<string, Figures> = {};
-  if (scope.processId && answer && describe)
+  if (scope.processId && described)
     for (const check of wanted)
       figures[check.id] = await figuresAt(
         ctx.tx,
         { projectId: scope.projectId, processId: scope.processId, asOf: ctx.now },
         check,
-        describe(),
+        described,
       );
   return { environment: { ...environment, current, figures }, changes, figures };
 }
@@ -285,8 +288,7 @@ export const getCheckAccuracy = implement(contracts.getCheckAccuracy, {
       caseIds: [...new Set(runs.map((r) => r.case_id))],
     });
     const pairs = scoreRuns(scan, runs);
-    const { answer, describe } = ctx.ports.model;
-    const model = answer && describe ? describe() : undefined;
+    const model = describedModel(ctx.ports.model) ?? undefined;
     const checks = [];
     for (const [id, list] of [...Map.groupBy(runs, (r) => r.check_id)].sort(([a], [b]) =>
       byCodeUnit(a, b),

@@ -5,7 +5,7 @@ import * as contracts from "@ofrecord/schemas/contracts/documents";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { invalid, notFound, slugTaken } from "../errors.ts";
-import { pagedRows } from "../pagination.ts";
+import { idPage } from "../pagination.ts";
 import { refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { runAs } from "../registry/execute.ts";
@@ -182,12 +182,12 @@ export function documentsByIds(ctx: OperationContext, ids: readonly string[]) {
 const listDocumentTypes = implement(contracts.listDocumentTypes, {
   scope: "organization",
   async handler(ctx, input) {
-    return pagedRows<z.input<typeof DocumentTypeRow>>(
+    const from = sql`${typeColumns} FROM document_types`;
+    return idPage<z.input<typeof DocumentTypeRow>>(
       ctx.tx,
       input,
       contracts.listDocumentTypes.name,
-      sql`id`,
-      (p) => sql`SELECT ${typeColumns} FROM document_types WHERE ${p.after} ${p.tail}`,
+      from,
     );
   },
 });
@@ -204,16 +204,14 @@ const createDocumentType = implement(contracts.createDocumentType, {
 const listDocuments = implement(contracts.listDocuments, {
   scope: "handler",
   async handler(ctx, input) {
-    return pagedRows<z.input<typeof DocumentRow>>(
+    return idPage<z.input<typeof DocumentRow>>(
       ctx.tx,
       input,
       contracts.listDocuments.name,
-      sql`id`,
-      (p) => sql`SELECT ${documentColumns} FROM documents
-           WHERE ${orgOrProject(input.project_id, ctx)}
+      sql`${documentColumns} FROM documents`,
+      sql`${orgOrProject(input.project_id, ctx)}
              AND (${input.document_type_slug ?? null}::text IS NULL OR document_type_slug = ${input.document_type_slug ?? null}::text)
-             AND (${input.include_archived ?? false}::boolean OR archived_at IS NULL)
-             AND ${p.after} ${p.tail}`,
+             AND (${input.include_archived ?? false}::boolean OR archived_at IS NULL)`,
     );
   },
 });
@@ -273,13 +271,12 @@ const listDocumentVersions = implement(contracts.listDocumentVersions, {
   async handler(ctx, input) {
     const document = await loadDocument(ctx.tx, input.document_id);
     ctx.permissions.requireOn(document.project_id, "read");
-    return pagedRows<z.input<typeof DocumentVersionRow>>(
+    return idPage<z.input<typeof DocumentVersionRow>>(
       ctx.tx,
       input,
       contracts.listDocumentVersions.name,
-      sql`id`,
-      (p) =>
-        sql`SELECT ${versionColumns} FROM document_versions WHERE document_id = ${document.id} AND ${p.after} ${p.tail}`,
+      sql`${versionColumns} FROM document_versions`,
+      sql`document_id = ${document.id}`,
     );
   },
 });

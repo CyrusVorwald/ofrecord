@@ -68,8 +68,8 @@ interface Prepared {
   offset: number;
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Date }): Uint8Array {
+/** Refuses entries no ZIP without ZIP64 holds, before any work: too many, a bad or repeated path, or 4 GiB. */
+function checkEntries(entries: readonly ZipEntry[]): void {
   if (entries.length > MAX_ENTRIES) {
     throw new RangeError(`A ZIP without ZIP64 holds at most ${MAX_ENTRIES} entries.`);
   }
@@ -87,8 +87,24 @@ export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Da
       throw new RangeError("A ZIP without ZIP64 must stay under 4 GiB.");
     }
   }
+}
 
-  const { date, time } = dosDateTime(options.modifiedAt);
+/** What a local header and its central directory record share, from `at`: version needed to name length. */
+function writeShared(header: Buffer, at: number, p: Prepared, dos: { date: number; time: number }) {
+  header.writeUInt16LE(VERSION_NEEDED, at);
+  header.writeUInt16LE(UTF8_NAME, at + 2);
+  header.writeUInt16LE(p.method, at + 4);
+  header.writeUInt16LE(dos.time, at + 6);
+  header.writeUInt16LE(dos.date, at + 8);
+  header.writeUInt32LE(p.crc, at + 10);
+  header.writeUInt32LE(p.body.byteLength, at + 14);
+  header.writeUInt32LE(p.size, at + 18);
+  header.writeUInt16LE(p.name.byteLength, at + 22);
+}
+
+export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Date }): Uint8Array {
+  checkEntries(entries);
+  const dos = dosDateTime(options.modifiedAt);
   const prepared: Prepared[] = [];
   const chunks: Uint8Array[] = [];
   let offset = 0;
@@ -106,16 +122,8 @@ export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Da
     };
     const header = Buffer.alloc(LOCAL_HEADER_SIZE);
     header.writeUInt32LE(LOCAL_FILE_HEADER, 0);
-    header.writeUInt16LE(VERSION_NEEDED, 4);
-    header.writeUInt16LE(UTF8_NAME, 6);
-    header.writeUInt16LE(p.method, 8);
-    header.writeUInt16LE(time, 10);
-    header.writeUInt16LE(date, 12);
-    header.writeUInt32LE(p.crc, 14);
-    header.writeUInt32LE(p.body.byteLength, 18);
-    header.writeUInt32LE(p.size, 22);
-    header.writeUInt16LE(p.name.byteLength, 26);
-    header.writeUInt16LE(0, 28);
+    writeShared(header, 4, p, dos);
+    // 28: extra field length, 0 as allocated.
     chunks.push(header, p.name, p.body);
     offset += header.byteLength + p.name.byteLength + p.body.byteLength;
     prepared.push(p);
@@ -126,19 +134,8 @@ export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Da
     const header = Buffer.alloc(CENTRAL_HEADER_SIZE);
     header.writeUInt32LE(CENTRAL_DIRECTORY_HEADER, 0);
     header.writeUInt16LE(VERSION_MADE_BY, 4);
-    header.writeUInt16LE(VERSION_NEEDED, 6);
-    header.writeUInt16LE(UTF8_NAME, 8);
-    header.writeUInt16LE(p.method, 10);
-    header.writeUInt16LE(time, 12);
-    header.writeUInt16LE(date, 14);
-    header.writeUInt32LE(p.crc, 16);
-    header.writeUInt32LE(p.body.byteLength, 20);
-    header.writeUInt32LE(p.size, 24);
-    header.writeUInt16LE(p.name.byteLength, 28);
-    header.writeUInt16LE(0, 30); // extra field length
-    header.writeUInt16LE(0, 32); // comment length
-    header.writeUInt16LE(0, 34); // disk number start
-    header.writeUInt16LE(0, 36); // internal attributes
+    writeShared(header, 6, p, dos);
+    // 30 to 36: extra field and comment lengths, disk number start, internal attributes; 0 as allocated.
     header.writeUInt32LE(FILE_ATTRIBUTES, 38);
     header.writeUInt32LE(p.offset, 42);
     chunks.push(header, p.name);
@@ -147,13 +144,12 @@ export function writeZip(entries: readonly ZipEntry[], options: { modifiedAt: Da
 
   const end = Buffer.alloc(END_SIZE);
   end.writeUInt32LE(END_OF_CENTRAL_DIRECTORY, 0);
-  end.writeUInt16LE(0, 4); // this disk
-  end.writeUInt16LE(0, 6); // disk with the central directory
+  // 4 and 6: this disk and the disk with the central directory, 0 as allocated.
   end.writeUInt16LE(prepared.length, 8);
   end.writeUInt16LE(prepared.length, 10);
   end.writeUInt32LE(offset - directoryStart, 12);
   end.writeUInt32LE(directoryStart, 16);
-  end.writeUInt16LE(0, 20); // comment length
+  // 20: comment length, 0 as allocated.
   chunks.push(end);
 
   return Buffer.concat(chunks);

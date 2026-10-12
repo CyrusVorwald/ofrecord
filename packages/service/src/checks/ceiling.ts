@@ -33,10 +33,14 @@ export const lowest = (...values: ChecksCeiling[]): ChecksCeiling =>
 export const highest = (...values: ChecksCeiling[]): ChecksCeiling =>
   checksCeilings[Math.max(...values.map((v) => checksCeilings.indexOf(v)))] ?? "off";
 
+/** What the typed-decision adapter describes of itself, or null where it makes no typed decisions. */
+export const describedModel = (model: ModelPort) =>
+  model.answer && model.describe ? model.describe() : null;
+
 /** `off` without typed decisions, `advise` for a model that reports no confidence, else `decide`. */
 const adapterCeiling = (model: ModelPort): ChecksCeiling => {
-  if (!model.answer || !model.describe) return "off";
-  return model.describe().reportsConfidence ? "decide" : "advise";
+  const described = describedModel(model);
+  return !described ? "off" : described.reportsConfidence ? "decide" : "advise";
 };
 
 /** The lower of the profile's ceiling and the adapter's: what an Organization is told of. */
@@ -100,8 +104,7 @@ export async function checkEnvironment(
   organizationId: string,
 ): Promise<Pick<CheckEnvironment, "ceiling" | "model">> {
   const inForce = await checksCeilingInForce(tx, deps, organizationId);
-  const { answer, describe } = deps.ports.model;
-  const model = answer && describe ? describe() : null;
+  const model = describedModel(deps.ports.model);
   return {
     ceiling: inForce.allowed,
     model: model && { answerTypes: model.answerTypes, reportsConfidence: model.reportsConfidence },

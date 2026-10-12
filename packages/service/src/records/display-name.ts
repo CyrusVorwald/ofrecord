@@ -1,4 +1,4 @@
-import { byCodeUnit } from "@ofrecord/engine";
+import { byCodeUnit, caseLabel } from "@ofrecord/engine";
 import { type SQL, sql } from "drizzle-orm";
 import type { OutboundEvent } from "../events.ts";
 import { rows, type Tx } from "../session/index.ts";
@@ -46,7 +46,7 @@ export const recordDisplayName = (
   values: readonly TitleValue[],
   caseNumber: number,
   named?: (recordId: string) => string | null,
-): string => recordText(values, named) ?? `Case ${caseNumber}`;
+): string => recordText(values, named) ?? caseLabel(caseNumber);
 
 /** The title values the Records hold, now or at `asOf`, by Record. */
 async function titleValues(tx: Tx, recordIds: readonly string[], asOf: Date | null) {
