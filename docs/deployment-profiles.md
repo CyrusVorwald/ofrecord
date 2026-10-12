@@ -55,7 +55,7 @@ The profile's allowed-service list is the one source of truth for where the API 
 
 ## Profile file
 
-A profile is a committed JSON file, since a YAML parser would be a dependency for a trusted configuration file, under `apps/api/profiles`, selected by `OFRECORD_PROFILE` (a name, or a path ending in `.json`) and validated at startup. It names its shape (`dev`, `saas`, `state-local`, `federal-civilian`, or `il5`), selects an adapter for every port, and sets the defaults; where each adapter points comes from the environment (below) or is pinned in the adapter. The shape says which typed-decision adapters the file may select and fills the defaults it leaves out (Checks per shape). A profile is of shape `dev` exactly when it is named `dev`, so no other profile borrows the dev allowances or the dev secrets.
+A profile is a committed JSON file, since a YAML parser would be a dependency for a trusted configuration file, under `apps/api/profiles`, selected by `OFRECORD_PROFILE` (a name, or a path ending in `.json`) and validated at startup. It names its shape (`dev`, `saas`, `state-local`, `federal-civilian`, or `il5`) and its `organization_mode` (`multi-tree` for many Organization trees, `single-tree` for one, which then requires `OFRECORD_ORGANIZATION`; the file sets it whatever its shape), selects an adapter for every port, and sets the defaults; where each adapter points comes from the environment (below) or is pinned in the adapter. The shape says which typed-decision adapters the file may select and fills the defaults it leaves out (Checks per shape). It also says which audit filings adapters the file may select: any in dev, `fac`, `file`, or `none` in SaaS, and `file` or `none` in every other shape, since a boundary calls nothing outside it. A profile is of shape `dev` exactly when it is named `dev`, so no other profile borrows the dev allowances or the dev secrets.
 
 ```json
 {
@@ -92,7 +92,7 @@ A profile file sets `require_sign_in_for_decisions` and `mcp_tier4_enabled` (2) 
 
 ### Environment
 
-Defaults apply to the `dev` profile only. Every other profile must set each variable below; only `OFRECORD_ORGANIZATION` (unless single-tree), `CHROMIUM_PATH`, `MODEL_DECISIONS_URL` (unless `model_decisions` is `endpoint`), `OFRECORD_SECRET_JEV_KEY` (unless it is `jev`), `OFRECORD_SECRET_ANTHROPIC_KEY` (unless it is `claude` and the entry names `key`), `OFRECORD_AUDIT_FILINGS_FILE` (unless `audit_filings` is `file`), and the `ANTHROPIC_` settings (unless the `claude` entry names `federation`) may be left unset. An `http:` issuer is accepted in `dev` only; any other profile refuses to start on one. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root. The database login role must be a member of `ofrecord_app`: the service sets that role at the start of every transaction.
+Defaults apply to the `dev` profile only. Every other profile must set each variable below; only `OFRECORD_ORGANIZATION` (unless single-tree), `CHROMIUM_PATH`, `MODEL_DECISIONS_URL` (unless `model_decisions` is `endpoint`), `OFRECORD_SECRET_JEV_KEY` (unless it is `jev`), `OFRECORD_SECRET_ANTHROPIC_KEY` (unless it is `claude` and the entry names `key`), `OFRECORD_AUDIT_FILINGS_FILE` (unless `audit_filings` is `file`), the `ANTHROPIC_` settings (unless the `claude` entry names `federation`), and `PORT`, `NODE_ENV`, and `WEB_DIST`, which the server's start reads with the same defaults in every profile, may be left unset. An `http:` issuer is accepted in `dev` only; any other profile refuses to start on one. Relative directories resolve from the repository root. `pnpm dev` reads `.env` at the repository root. The database login role must be a member of `ofrecord_app`: the service sets that role at the start of every transaction.
 
 | Variable | Default (dev profile) | Read by |
 |---|---|---|
@@ -111,7 +111,8 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `OFRECORD_SECRET_ANTHROPIC_KEY` (A) | unset | the `claude` adapter, as the secret `anthropic-key`, when its entry names `key` |
 | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_AUDIENCE` (A) | unset; required when the `claude` entry names `federation`; `ANTHROPIC_WORKSPACE_ID` alone is read with `key` too, for a key scoped to a person | the `claude` adapter's token exchange, and the workspace a key names |
 | `PORT` | `API_PORT`, the checkout's slot in `.env`, else 3001 | the HTTP listener, as a host or CI sets it |
-| `NODE_ENV` | unset; `production` serves the built web app from `apps/web/dist` in the same process | the server's start |
+| `NODE_ENV` | unset; `production` serves the built web app in the same process | the server's start |
+| `WEB_DIST` | unset: `apps/web/dist` | where `NODE_ENV=production` serves the built web app from |
 | `CHROMIUM_PATH` | unset: the headless shell `playwright-core install` placed in its cache (playwright-core never downloads a browser itself) | the Chromium PDF renderer; points at the image's headless shell |
 
 ### Signed URLs in the local adapter

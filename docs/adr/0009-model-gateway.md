@@ -25,7 +25,7 @@ The earlier draft of this ADR built a gateway service, `apps/gateway`, so that t
 
 The port is the typed `predict` contract the product owns: `AnswerInput`, `AnswerOutput`, and `ModelDescription`, as a model-serving platform's predict API serves classifiers and judges alike. `describe()` is the model card. The product owns the thresholds, the evaluation set, and scoring.
 
-- `jev`: a field mapping to `/v1/systemone`, pinned to `jev-1.13.0`, never an alias. `yes_no` is a noul, and `choice` maps one to one. A `score` maps to levels when its range holds 10 values or fewer, and is `unsupported` otherwise; `value` is `unsupported`. An answer from any model but the pinned one is `provider_error`.
+- `jev`: a field mapping to `/v1/systemone`, pinned to `jev-1.13.0`, never an alias. `yes_no` maps to Jev's `noul` type, and `choice` maps one to one. A `score` maps to levels when its range holds 10 values or fewer, and is `unsupported` otherwise; `value` is `unsupported`. An answer from any model but the pinned one is `provider_error`.
 - `claude`: the Messages API on `claude-haiku-5-5`, with `thinking` disabled and one fixed structured-output schema, ids and ranges checked in code. The model states yes as an integer 0 to 100 and an integer per choice. In SaaS it calls Anthropic directly with `inference_geo: "us"`, the workspace held to `us`.
 
 Three corrections to the earlier draft:

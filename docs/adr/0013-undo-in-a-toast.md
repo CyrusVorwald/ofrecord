@@ -1,6 +1,6 @@
 # ADR 0013: Undo for soft writes is a toast, and a delete is held until it closes
 
-**Status:** Accepted. Supersedes ADR 0003's sentence "Soft data gets ordinary undo." The write classes and every other invariant of ADR 0003 stand.
+**Status:** Accepted. Supersedes ADR 0003's sentence "Soft data gets ordinary undo." The write classes and every other invariant of ADR 0003 stand. Amended by [ADR 0014](0014-undo-toast-timing-and-place.md): a toast stays eight seconds at the bottom right, so "five seconds" below reads eight, and an undo says it was done.
 
 ## Context
 

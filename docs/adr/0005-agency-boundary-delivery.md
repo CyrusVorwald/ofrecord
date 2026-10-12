@@ -1,6 +1,6 @@
 # ADR 0005: Agency-boundary delivery first, built to the FedRAMP High baseline
 
-**Status:** Accepted
+**Status:** Accepted. Its "model gateway" is read through [ADR 0009](0009-model-gateway.md): model calls go through provider adapters in process, egress set by the profile, with no gateway service.
 
 ## Context
 

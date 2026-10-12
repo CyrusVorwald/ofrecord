@@ -77,7 +77,7 @@ Evidence superseding cited Evidence, a fact change, the reopening of a dependenc
 | Authority | Meaning | Source |
 |---|---|---|
 | eligibility | may work toward a Requirement | the assignment policy |
-| office (2) | may decide for an office | `member_offices` plus the Role the policy names |
+| office (2, not built yet) | may decide for an office | `member_offices` plus the Role the policy names |
 | delegation (2) | may decide on behalf of another Actor | an active delegation |
 | route | may add, remove, or reopen Requirements; close, reopen, or migrate a Case | `project.route`, or, to add a discretionary Requirement by its id, a Role its `plannableBy` names (2) |
 | waive | may waive a `mandatory` or `standard` Requirement | `project.waive` |
