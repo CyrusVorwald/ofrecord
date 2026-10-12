@@ -244,6 +244,18 @@ function partyFindings(r: NormalizedRequirement, n: Normalized, references: Refe
   ];
 }
 
+/**
+ * Reminders that come after the deadline they are for: the first is due after a Requirement's
+ * shortest deadline in business days, so it never comes before it.
+ */
+function reminderFindings(n: Normalized, requirements: NormalizedRequirement[]): Finding[] {
+  const first = n.definition.reminders?.firstAfterDays;
+  if (first === undefined || n.definition.reminders?.max === 0) return [];
+  return requirements
+    .filter((r) => r.deadlineBusinessDays !== undefined && first >= r.deadlineBusinessDays)
+    .map((r) => findings.reminderAfterDeadline(r.name, r.id));
+}
+
 /** A review or an approval: the judgements separation of duties and deadlines are for. */
 const isJudgement = (r: { kind: string }) => r.kind === "review" || r.kind === "approval";
 
@@ -368,6 +380,7 @@ function structureFindings(n: Normalized, references: References): Finding[] {
   out.push(...requirements.flatMap((r) => sodOrderFindings(r, n, edges)));
   if (requirements.some((r) => r.distinctFromSubmitter || sodPartners(r, n).length > 0))
     out.push(findings.sodUnverified());
+  out.push(...reminderFindings(n, requirements));
   for (const m of n.milestones.values()) {
     for (const id of m.requires) {
       const r = n.requirements.get(id);

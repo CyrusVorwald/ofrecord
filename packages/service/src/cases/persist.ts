@@ -10,6 +10,7 @@ import { versionChecks } from "../checks/upload-job.ts";
 import type { OutboundEvent } from "../events.ts";
 import { readCaseGroup } from "../inbox/state.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
+import { scheduleReminders } from "../jobs/kinds/reminder.ts";
 import { enqueueAll } from "../jobs/queue.ts";
 import { noticeDecided } from "../notifications/follow.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
@@ -134,6 +135,13 @@ export async function persistResult(input: PersistInput): Promise<string> {
     returning: returningOf(result.decision, result.state.changes),
     skipActorId: w.scope.actorId,
     sendAfterOf: heldWhile(result.after, deciding, input.now),
+  });
+  await scheduleReminders(w, w.scope, {
+    caseId: w.caseId,
+    projectId: w.projectId,
+    state: result.state,
+    evaluation: result.after,
+    opened: done.opened,
   });
   if (result.decision) await noticeDecision(w, result, input.ctx.actor.kind);
   await enqueueAll(w.tx, w.scope, decideAfter(w, result, deciding));

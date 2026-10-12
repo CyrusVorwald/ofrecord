@@ -572,7 +572,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       async (c) =>
         (
           await c.query(
-            `UPDATE organization_settings SET checks_ceiling = NULL, profile_ceiling_seen = 'decide', calendar_time_zone = 'America/New_York', calendar_working_days = '{1,2,3,4,5}', calendar_holidays = 'us_federal' WHERE id = $1`,
+            `UPDATE organization_settings SET checks_ceiling = NULL, profile_ceiling_seen = 'decide', calendar_time_zone = 'America/New_York', calendar_working_days = '{1,2,3,4,5}', calendar_holidays = 'us_federal', reminder_first_after_days = 1, reminder_every_days = 2, reminder_warn_before_days = 1, reminder_max = 5 WHERE id = $1`,
             [row(fx.A)],
           )
         ).rowCount,

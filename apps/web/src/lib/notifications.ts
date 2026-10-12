@@ -60,6 +60,8 @@ export const atOnceLabels: Record<AtOnceNoticeKind, string> = {
   reassigned: "Something is reassigned to you",
   returned: "A case is returned to you",
   overdue: "Something waiting on you is overdue",
+  reminder: "A reminder of something still waiting on you",
+  due_soon: "Something waiting on you is due soon",
   resent: "A new link you asked for",
   invited: "An invitation to join",
   job_failed: "Something OfRecord could not do for you",

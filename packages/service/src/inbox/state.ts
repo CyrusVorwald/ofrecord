@@ -135,12 +135,19 @@ export async function writeStates(
 }
 
 /** The kinds a viewing of the case does not read: what asks the reader to act, and the System's. */
-const important = ["overdue", "returned", "job_failed", "checks_ceiling_raised"];
+const important = [
+  "overdue",
+  "due_soon",
+  "reminder",
+  "returned",
+  "job_failed",
+  "checks_ceiling_raised",
+];
 
 /**
  * Marks the Member's group of a case read now, as viewing the case reads it; but, as Linear's
  * `markNonImportantNotificationsAsRead` spares SLA, reminder, and urgent notices, it leaves a group
- * that holds an unread overdue deadline, Return, or System notice to be read in the inbox.
+ * that holds an unread overdue deadline, reminder, Return, or System notice to be read in the inbox.
  */
 export async function readCaseGroup(
   tx: Tx,

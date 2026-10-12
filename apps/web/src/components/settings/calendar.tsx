@@ -92,6 +92,7 @@ export function CalendarSection({
             ref={change}
             variant={calendar ? "outline" : "ghost"}
             data-touch
+            aria-label="Change the working calendar"
             onClick={() => setEditing(true)}
           >
             Change

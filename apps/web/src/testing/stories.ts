@@ -767,6 +767,8 @@ export function assignmentRow(
     overdue: false,
     status: "open",
     completed_by_history_id: null,
+    reminders_sent: 0,
+    reminders_max: 5,
     created_at: "2026-09-20T09:00:00.000Z",
     updated_at: "2026-09-20T09:00:00.000Z",
     ask: `Sentinel decide on approval ${n}.`,

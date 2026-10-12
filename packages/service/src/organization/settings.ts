@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { DEFAULT_REMINDERS } from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
@@ -10,6 +11,7 @@ import { scopeOf } from "../scope.ts";
 import { lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
 import { type CalendarShown, calendarOf, calendarShown } from "./calendar.ts";
+import { type RemindersShown, reminderDefaultOf, remindersShown } from "./reminders.ts";
 
 /**
  * The Organization's settings (docs/api-surface.md, Organization): the check ceiling and the
@@ -24,8 +26,13 @@ async function shown(ctx: OperationContext) {
     checks_ceiling_profile: c.profile,
     checks_ceiling_in_force: c.ceiling,
     calendar: calendarShown(await calendarOf(ctx.tx, { organizationId })),
+    reminders: storedReminders(await reminderDefaultOf(ctx.tx, { organizationId })),
+    reminders_default: remindersShown(DEFAULT_REMINDERS),
   };
 }
+
+const storedReminders = (r: Awaited<ReturnType<typeof reminderDefaultOf>>) =>
+  r ? remindersShown(r) : null;
 
 const getOrganizationSettings = implement(contracts.getOrganizationSettings, {
   scope: "organization",
@@ -89,6 +96,30 @@ async function setCalendar(ctx: OperationContext, to: CalendarShown): Promise<vo
   await reprojectOpenCases.enqueue(ctx.tx, scopeOf(ctx), { project_ids: null });
 }
 
+/**
+ * Sets the Organization's default reminders, or with null unsets them, audited when they change
+ * (docs/process-definition.md, Reminders). Each Assignment keeps the cap in force when it opened.
+ */
+async function setReminders(ctx: OperationContext, to: RemindersShown | null): Promise<void> {
+  const organizationId = ctx.session.organizationId;
+  const from = storedReminders(await reminderDefaultOf(ctx.tx, { organizationId }));
+  if (JSON.stringify(from) === JSON.stringify(to)) return;
+  await ensureRow(ctx);
+  await ctx.tx.execute(
+    sql`UPDATE organization_settings
+           SET reminder_first_after_days = ${to?.first_after_days ?? null},
+               reminder_every_days = ${to?.every_days ?? null},
+               reminder_warn_before_days = ${to?.warn_before_days ?? null},
+               reminder_max = ${to?.max ?? null}
+         WHERE organization_id = ${organizationId}`,
+  );
+  await record(ctx, "settings.changed", "organization", organizationId, {
+    setting: "reminders",
+    from,
+    to,
+  });
+}
+
 const updateOrganizationSettings = implement(contracts.updateOrganizationSettings, {
   scope: "organization",
   async handler(ctx, input) {
@@ -96,6 +127,7 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
     await lockTx(ctx.tx, "organization_settings", ctx.session.organizationId);
     if (input.checks_ceiling !== undefined) await setCeiling(ctx, input.checks_ceiling);
     if (input.calendar) await setCalendar(ctx, input.calendar);
+    if (input.reminders !== undefined) await setReminders(ctx, input.reminders);
     return shown(ctx);
   },
 });

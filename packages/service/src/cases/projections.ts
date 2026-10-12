@@ -12,6 +12,7 @@ import type { Evaluation } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { revokeLinksForAssignments } from "../auth/magic-links.ts";
 import type { OutboundEvent } from "../events.ts";
+import { scheduleReminders } from "../jobs/kinds/reminder.ts";
 import {
   noticeKey,
   noticeOpenedAssignments,
@@ -441,6 +442,13 @@ export async function repairProjections(
         actorId,
         earlier.get(`${assignmentId}:${actorId}`)?.count ?? 0,
       ),
+  });
+  await scheduleReminders(ctx, rowsAt, {
+    caseId: loaded.row.id,
+    projectId: loaded.row.project_id,
+    state: loaded.state,
+    evaluation,
+    opened,
   });
   ctx.emit(assignmentEvents(report.assignments, reconcile).map((e) => ({ ...e, at: scope.now })));
   // What the repair changed on the case's own row, so a client reads it again (ADR 0012).

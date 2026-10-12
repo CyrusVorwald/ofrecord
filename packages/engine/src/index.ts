@@ -19,17 +19,7 @@ import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
-export {
-  ALWAYS,
-  addWorkingDays,
-  endOfDay,
-  isWorkingDay,
-  localDay,
-  localTime,
-  subtractWorkingDays,
-  usFederalHolidays,
-  type WorkingCalendar,
-} from "./calendar.ts";
+export type { WorkingCalendar } from "./calendar.ts";
 export {
   type AskKind,
   askStanding,
@@ -97,6 +87,7 @@ export {
 export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason, storedStatus } from "./projections.ts";
 export { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
+export { DEFAULT_REMINDERS, type Reminder, type Reminders, reminderTimes } from "./reminders.ts";
 export {
   ASKS_LINE,
   ASKS_UNAVAILABLE,

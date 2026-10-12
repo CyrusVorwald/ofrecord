@@ -15,6 +15,7 @@ import { mayRun, useSession } from "@/lib/session";
 import { organizationSettingsOptions } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { CalendarSection } from "./calendar";
+import { RemindersSection } from "./reminders";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Settings = Output<"get-organization-settings">;
@@ -34,6 +35,7 @@ export function OrganizationPage() {
   return (
     <SettingsLayout section="Organization">
       <CalendarSection calendar={settings.calendar} manages={manages} />
+      <RemindersSection settings={settings} manages={manages} />
       <Section title="Checks">
         <Facts
           facts={[

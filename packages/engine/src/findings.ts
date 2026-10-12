@@ -248,6 +248,12 @@ export const findings = {
     message: `${requirement} has two deadlines. Keep one.`,
     requirementIds: [id],
   }),
+  reminderAfterDeadline: (requirement: string, id: string): Finding => ({
+    code: "reminder-after-deadline",
+    level: "warning",
+    message: `The first reminder comes after ${requirement} is already due.`,
+    requirementIds: [id],
+  }),
   reviewWithoutDeadline: (requirement: string, id: string): Finding => ({
     code: "review-without-deadline",
     level: "warning",

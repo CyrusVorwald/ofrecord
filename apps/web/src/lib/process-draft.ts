@@ -175,6 +175,12 @@ export const setDescription = (def: Definition, description: string) =>
 
 export const setIntake = (def: Definition, intake: string): Definition => ({ ...def, intake });
 
+/** The Process's own reminders, or none, so the Organization's default applies. */
+export function setReminders(def: Definition, reminders: Definition["reminders"]): Definition {
+  const { reminders: _, ...rest } = def;
+  return reminders ? { ...rest, reminders } : rest;
+}
+
 /**
  * The requirements with no stage, when there are any or no stages at all, then each stage's; within
  * a group, a requirement in the tier after the latest of what it waits for in that group, directly

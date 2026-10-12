@@ -31,6 +31,8 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       checks_ceiling_profile: "require",
       checks_ceiling_in_force: "require",
       calendar: null,
+      reminders: null,
+      reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
     });
   });
 
@@ -191,5 +193,27 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       );
       expect(calls.map((j) => j.due_at)).toContain(now);
     });
+  });
+
+  it("sets and unsets the default reminders, audited each time, and refuses a negative cap", async () => {
+    const before = (await changes()).length;
+    const set = { first_after_days: 2, every_days: 3, warn_before_days: 1, max: 4 };
+    expect(await h.run("update-organization-settings", "admin", { reminders: set })).toMatchObject({
+      reminders: set,
+    });
+    expect(await h.run("update-organization-settings", "admin", { reminders: null })).toMatchObject(
+      {
+        reminders: null,
+      },
+    );
+    expect((await changes()).slice(before)).toEqual([
+      { setting: "reminders", from: null, to: set },
+      { setting: "reminders", from: set, to: null },
+    ]);
+    await expect(
+      h.run("update-organization-settings", "admin", { reminders: { ...set, max: -1 } }),
+    ).rejects.toHaveProperty("details.issues", [
+      { path: ["reminders", "max"], message: "Enter 0 or more reminders." },
+    ]);
   });
 });

@@ -56,6 +56,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Snooze** | A Member's own choice to hide a row of their Inbox until a time. It comes back to the top then, or sooner when a newer notice arrives. Nobody else sees it, and it changes nothing about the Case. My work has no snooze: what waits on a person stays in view. |
 | **Escalation** | An additional Assignment made when a Requirement stays overdue; never a state change. |
 | **Working calendar** | An Organization's time zone, working days of the week, and holiday set (US federal or none), which deadlines in business days and from a fact count in. Until an owner confirms one, deadlines count in UTC, every day. |
+| **Reminder** | A notice that an open Assignment is still waiting, sent on a schedule of three numbers (first after, then every, a warning before the deadline) and a cap. Recorded as a case event. Never decides. |
 | **Business day** | A day the working calendar works. "Due within 3 business days" falls due at the midnight that ends the third. |
 | **Decision** | An immutable, attributable judgement: this Actor, exercising this authority, chose this Outcome about this Evidence under these Policy versions, with this rationale, at this time. The product says "reason" to people; the API field is `rationale`. |
 | **Authority** | Why an Actor may act: eligibility, office, delegation, route change, waiver, override, or a Check set to decide (A). |

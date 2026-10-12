@@ -413,6 +413,30 @@ const WorkingCalendar = z
   })
   .meta({ id: "WorkingCalendar" });
 
+/** A count of working days in a reminder default, from `min`. */
+const days = (min: number, what: string) =>
+  z
+    .int("Enter a whole number of business days.")
+    .min(min, `${what} is ${min} or more business days.`)
+    .max(365, `${what} is 365 or fewer business days.`);
+
+/**
+ * Reminders as three numbers and a cap (docs/process-definition.md, Reminders): the first after
+ * `first_after_days` working days, then every `every_days`, a warning `warn_before_days` before the
+ * deadline (0: none), at most `max` to one assignment (0: none).
+ */
+const RemindersSetting = z
+  .strictObject({
+    first_after_days: days(1, "The first reminder"),
+    every_days: days(1, "The time between reminders"),
+    warn_before_days: days(0, "The warning"),
+    max: z
+      .int("Enter a whole number of reminders.")
+      .min(0, "Enter 0 or more reminders.")
+      .max(20, "Enter 20 or fewer reminders."),
+  })
+  .meta({ id: "RemindersSetting" });
+
 /**
  * The Organization's settings (docs/api-surface.md, Organization). `checks_ceiling` is as stored,
  * null when unset; the rest are display fields: what unset means in this deployment, the profile's
@@ -426,6 +450,10 @@ const OrganizationSettings = z
     checks_ceiling_in_force: ceiling,
     /** The working calendar as confirmed; null until an owner confirms one, and deadlines count in UTC, every day. */
     calendar: WorkingCalendar.nullable(),
+    /** The default reminders as set; null when unset, and `reminders_default` applies. */
+    reminders: RemindersSetting.nullable(),
+    /** What a Process that sets no reminders gets while the Organization sets none. */
+    reminders_default: RemindersSetting,
   })
   .meta({ id: "OrganizationSettings" });
 
@@ -440,7 +468,7 @@ export const getOrganizationSettings = contract({
   output: OrganizationSettings,
   permissions: [],
   description:
-    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; and the working calendar, null until one is confirmed.",
+    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar, null until one is confirmed; and the default reminders as set, with the deployment's.",
 });
 
 export const updateOrganizationSettings = contract({
@@ -453,6 +481,7 @@ export const updateOrganizationSettings = contract({
   input: z.strictObject({
     checks_ceiling: ceiling.nullable().optional(),
     calendar: WorkingCalendar.optional(),
+    reminders: RemindersSetting.nullable().optional(),
   }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
@@ -461,7 +490,7 @@ export const updateOrganizationSettings = contract({
   confirmation: "Change the organization's settings.",
   errors: ["checks-ceiling-above-profile"],
   description:
-    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; and the working calendar deadlines count in, whose change moves the open deadlines it counts.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them.",
 });
 
 export const updateProjectAuditWatch = contract({

@@ -64,6 +64,24 @@ export function deadlineWords(
 }
 
 /**
+ * A Process's reminders, after "Reminders come": "first after 1 business day, then every 2
+ * business days, with a warning 1 business day before the deadline, at most 5 to each
+ * assignment"; with a cap of 0, "never".
+ */
+export function remindersWords(r: NonNullable<ProcessDefinition["reminders"]>): string {
+  if (r.max === 0) return "never";
+  return [
+    `first after ${count(r.firstAfterDays, "business day")}`,
+    `then every ${count(r.everyDays, "business day")}`,
+    r.warnBeforeDays > 0 &&
+      `with a warning ${count(r.warnBeforeDays, "business day")} before the deadline`,
+    r.max !== undefined && `at most ${r.max} to each assignment`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
  * "escalated to anyone with the Finance lead role 36 hours after it is overdue", in days when the
  * hours are whole days, "30 days after"; undefined for none.
  */

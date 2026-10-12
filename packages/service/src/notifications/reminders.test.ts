@@ -1,0 +1,109 @@
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rows } from "../session/index.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+
+const HOUR = 3_600_000;
+
+/**
+ * Reminders (docs/process-definition.md, Reminders): three numbers and a cap, the Organization's
+ * default here, each reminder told to the people asked, counted on the Assignment, and recorded as
+ * the case event `assignment.reminded`; none past the cap, none once decided, and no outcome on
+ * timeout.
+ */
+describe.skipIf(!hasDatabase())("reminders", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+    await h.run("update-organization-settings", "admin", {
+      reminders: { first_after_days: 1, every_days: 1, warn_before_days: 0, max: 2 },
+    });
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  const budgetOf = async (caseId: string) =>
+    (
+      await h.sql("admin", (tx) =>
+        rows<{ id: string; reminders_sent: number; reminders_max: number; status: string }>(
+          tx,
+          sql`SELECT a.id, a.reminders_sent, a.reminders_max, a.status FROM assignments a
+                JOIN case_requirements cr ON cr.id = a.case_requirement_id
+               WHERE a.case_id = ${caseId} AND cr.requirement_id = 'budget'
+               ORDER BY a.created_at`,
+        ),
+      )
+    )[0];
+  const reminded = (caseId: string) =>
+    h.sql("admin", (tx) =>
+      rows<{ payload: Record<string, unknown> }>(
+        tx,
+        sql`SELECT payload FROM events WHERE type = 'assignment.reminded' AND case_id = ${caseId} ORDER BY sequence`,
+      ),
+    );
+  const noticesTo = (caseId: string, actorId: string) =>
+    h.sql("system", (tx) =>
+      rows<{ kind: string; detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT kind, detail FROM notifications WHERE case_id = ${caseId} AND actor_id = ${actorId} AND kind IN ('reminder', 'due_soon') ORDER BY created_at`,
+      ),
+    );
+
+  it("reminds the people asked, each one an event, up to the cap, and decides nothing", async () => {
+    const c = await h.submittedPurchase();
+    expect(await budgetOf(c.id)).toMatchObject({ reminders_sent: 0, reminders_max: 2 });
+    for (let day = 0; day < 4; day++) {
+      h.clock.advance(24 * HOUR);
+      await h.drain();
+    }
+    const budget = await budgetOf(c.id);
+    expect(budget).toMatchObject({ reminders_sent: 2, reminders_max: 2, status: "open" });
+    const events = (await reminded(c.id)).filter((e) => e.payload.requirement_id === "budget");
+    expect(events.map((e) => [e.payload.number, e.payload.max, e.payload.warning])).toEqual([
+      [1, 2, false],
+      [2, 2, false],
+    ]);
+    const told = await noticesTo(c.id, h.people.reviewer.id);
+    expect(told.filter((n) => n.kind === "reminder").length).toBeGreaterThanOrEqual(2);
+    // Past its deadline the review is overdue, and still open: no deadline decides it.
+    const detail = await h.run<{
+      evaluation: { requirements: { id: string; status: string; overdue: boolean }[] };
+    }>("get-case", "admin", { project_id: h.organization.projectId, case_id: c.id });
+    expect(detail.evaluation.requirements.find((r) => r.id === "budget")).toMatchObject({
+      status: "open",
+      overdue: true,
+    });
+  });
+
+  it("stops once the requirement is decided", async () => {
+    const c = await h.submittedPurchase();
+    await h.decide("reviewer", c.id, "budget", "Approve");
+    h.clock.advance(3 * 24 * HOUR);
+    await h.drain();
+    expect((await reminded(c.id)).filter((e) => e.payload.requirement_id === "budget")).toEqual([]);
+  });
+
+  it("warns before the deadline with a due-soon notice, under the cap the assignment opened with", async () => {
+    const before = await h.run<{ reminders: unknown }>("get-organization-settings", "admin", {});
+    expect(before.reminders).toEqual({
+      first_after_days: 1,
+      every_days: 1,
+      warn_before_days: 0,
+      max: 2,
+    });
+    await h.run("update-organization-settings", "admin", {
+      reminders: { first_after_days: 2, every_days: 2, warn_before_days: 1, max: 3 },
+    });
+    const c = await h.submittedPurchase();
+    // Budget review is due 72 hours after it opened: the warning comes on the day before.
+    for (let day = 0; day < 3; day++) {
+      h.clock.advance(24 * HOUR);
+      await h.drain();
+    }
+    const kinds = (await noticesTo(c.id, h.people.reviewer.id)).map((n) => n.kind);
+    expect(kinds).toContain("due_soon");
+    const budget = await budgetOf(c.id);
+    expect(budget?.reminders_max).toBe(3);
+  });
+});

@@ -3,6 +3,7 @@ import { browserTimeZone } from "@/lib/notifications";
 
 export type WorkingCalendar = NonNullable<Output<"get-organization-settings">["calendar"]>;
 export type HolidaySet = WorkingCalendar["holidays"];
+export type RemindersSetting = Output<"get-organization-settings">["reminders_default"];
 
 /** The days of the week by their number, 0 Sunday to 6 Saturday, in the order a week is read. */
 export const weekdays: [number, string][] = [
@@ -50,4 +51,38 @@ export const calendarSentence = (c: WorkingCalendar): string =>
  */
 export function suggestedCalendar(zone = browserTimeZone() ?? "UTC"): WorkingCalendar {
   return { time_zone: zone, working_days: [1, 2, 3, 4, 5], holidays: "us_federal" };
+}
+
+/**
+ * How many reminders an open Assignment was sent of the most it may be (docs/process-definition.md,
+ * Reminders), "Reminded 2 of 5 times.", the cap kept visible as DocuSign keeps its count; null
+ * before the first.
+ */
+export function remindedText(
+  assignments: { reminders_sent: number; reminders_max: number }[],
+): string | null {
+  const sent = Math.max(0, ...assignments.map((a) => a.reminders_sent));
+  if (sent === 0) return null;
+  const max = Math.max(...assignments.map((a) => a.reminders_max));
+  return `Reminded ${sent} of ${max} ${max === 1 ? "time" : "times"}.`;
+}
+
+const days = (n: number) => `${n} business ${n === 1 ? "day" : "days"}`;
+
+/**
+ * The default reminders in one sentence, as the engine says a Process's: "Reminders come first
+ * after 1 business day, then every 2 business days, with a warning 1 business day before the
+ * deadline, at most 5 to each assignment."
+ */
+export function remindersSentence(r: RemindersSetting): string {
+  if (r.max === 0) return "No reminders are sent.";
+  const parts = [
+    `first after ${days(r.first_after_days)}`,
+    `then every ${days(r.every_days)}`,
+    ...(r.warn_before_days > 0
+      ? [`with a warning ${days(r.warn_before_days)} before the deadline`]
+      : []),
+    `at most ${r.max} to each assignment`,
+  ];
+  return `Reminders come ${parts.join(", ")}.`;
 }

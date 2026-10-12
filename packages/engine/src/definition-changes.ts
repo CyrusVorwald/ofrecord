@@ -6,6 +6,7 @@ import {
   decisionsNeeded,
   escalationWords,
   plannedBy,
+  remindersWords,
   requirementClauses,
   sentenceNames,
   tableClauses,
@@ -198,6 +199,12 @@ export function definitionChanges(
     if (before.intake !== after.intake) out.push("The intake form changed.");
     if ((before.description ?? "") !== (after.description ?? ""))
       out.push("The description of the process changed.");
+    if (!same(before.reminders, after.reminders))
+      out.push(
+        after.reminders
+          ? `Reminders now come ${remindersWords(after.reminders)}.`
+          : "Reminders now follow the organization's default.",
+      );
     const rest = (d: ProcessDefinition) => [d.name, d.impact];
     if (!same(rest(before), rest(after))) out.push("Other settings of the process changed.");
   }

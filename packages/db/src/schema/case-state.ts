@@ -120,6 +120,13 @@ export const assignments = pgTable(
      * projection repair, which names no entry. Null while open and on rows closed before it existed.
      */
     closedAt: timestamptz("closed_at"),
+    /**
+     * Reminders sent while it waits, and the most it may be sent, its Process's or its
+     * Organization's when it opened (docs/process-definition.md, Reminders); each sent is an
+     * `assignment.reminded` event on its Case.
+     */
+    remindersSent: integer("reminders_sent").notNull().default(0),
+    remindersMax: integer("reminders_max").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -134,6 +141,7 @@ export const assignments = pgTable(
       c.ref(t.completedByHistoryId, (): Scoped => caseHistory),
       c.oneOf(t.status, assignmentStatuses),
       c.check("assignee", sql`${t.assigneeActorId} is null or ${t.assigneeRole} is null`),
+      c.check("reminders", sql`${t.remindersSent} >= 0 and ${t.remindersMax} >= 0`),
       c.index(t.assigneeActorId, t.status),
       c.index(t.caseRequirementId),
       c.index(t.caseId),

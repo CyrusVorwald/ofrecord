@@ -41,6 +41,7 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,
   "assignment.overdue": caseChanged,
+  "assignment.reminded": caseChanged,
   // A version is read fresh whenever it is used, so its own events make nothing stale.
   "document_version.ready": () => [],
   "document_version.failed": () => [],

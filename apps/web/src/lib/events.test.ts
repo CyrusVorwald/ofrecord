@@ -83,6 +83,7 @@ const expected: Record<
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,
   "assignment.overdue": caseChanged,
+  "assignment.reminded": caseChanged,
   "document_version.ready": [],
   "document_version.failed": [],
   "document_version.stale": [theCase, previews],

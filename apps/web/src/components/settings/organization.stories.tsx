@@ -20,6 +20,8 @@ const unset: Settings = {
   checks_ceiling_profile: "require",
   checks_ceiling_in_force: "require",
   calendar: null,
+  reminders: null,
+  reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
 };
 const queries = (settings: Settings, reader = administrator()) => [
   [keys.organizationSettings(), settings],
@@ -45,6 +47,7 @@ const meta = {
               ? { checks_ceiling: body.checks_ceiling as Settings["checks_ceiling"] }
               : {}),
             ...("calendar" in body ? { calendar: body.calendar as Settings["calendar"] } : {}),
+            ...("reminders" in body ? { reminders: body.reminders as Settings["reminders"] } : {}),
           };
           return json(200, current);
         },
@@ -124,6 +127,8 @@ const above: Settings = {
   checks_ceiling_profile: "advise",
   checks_ceiling_in_force: "advise",
   calendar: null,
+  reminders: null,
+  reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
 };
 const refusal = "Sentinel this deployment allows check settings up to advise.";
 
@@ -206,7 +211,7 @@ export const CalendarToConfirm: Story = {
     await expect(
       canvas.queryByText("Until you confirm it, deadlines count in UTC, every day."),
     ).toBeNull();
-    await expect(canvas.getByRole("button", { name: "Change" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Change the working calendar" })).toBeVisible();
   },
 };
 
@@ -223,7 +228,7 @@ export const CalendarChange: Story = {
         "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays.",
       ),
     ).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Change" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
     const form = within(canvas.getByRole("form", { name: "Working calendar" }));
     await expect(form.getByRole("combobox", { name: "Time zone" })).toHaveValue("America/New_York");
     await expect(form.getAllByRole("checkbox")).toHaveLength(7);
@@ -240,7 +245,9 @@ export const CalendarChange: Story = {
         "Deadlines count in America/New_York, Monday to Thursday, with no holidays.",
       ),
     ).toBeVisible();
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Change" })).toHaveFocus());
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Change the working calendar" })).toHaveFocus(),
+    );
   },
 };
 
@@ -263,7 +270,7 @@ export const CalendarProblem: Story = {
       ],
     ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Change" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
     const form = within(canvas.getByRole("form", { name: "Working calendar" }));
     for (const day of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"])
       await userEvent.click(form.getByRole("checkbox", { name: day }));
@@ -281,6 +288,35 @@ export const CalendarReadOnly: Story = {
         "Deadlines count in UTC, every day, until an organization owner confirms a working calendar.",
       ),
     ).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Change" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Change the working calendar" })).toBeNull();
+  },
+};
+
+/**
+ * The default reminders read as one sentence, the deployment's until set; Change opens the three
+ * numbers and the cap, Save sends them, and the sentence reads them back.
+ */
+export const RemindersChange: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(
+        "Reminders come first after 1 business day, then every 2 business days, with a warning 1 business day before the deadline, at most 5 to each assignment. A process may set its own.",
+      ),
+    ).toBeVisible();
+    const section = within(canvas.getByRole("region", { name: "Reminders" }));
+    await userEvent.click(section.getByRole("button", { name: "Change the reminders" }));
+    const form = within(canvas.getByRole("form", { name: "Reminders" }));
+    const max = form.getByRole("spinbutton", { name: "At most" });
+    await userEvent.clear(max);
+    await userEvent.type(max, "3");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toEqual({
+        reminders: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 3 },
+      }),
+    );
+    await expect(
+      await canvas.findByText(/at most 3 to each assignment\. A process may set its own\.$/),
+    ).toBeVisible();
   },
 };

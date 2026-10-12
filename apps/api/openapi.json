@@ -566,6 +566,12 @@
           "project_id": {
             "type": "string"
           },
+          "reminders_max": {
+            "type": "integer"
+          },
+          "reminders_sent": {
+            "type": "integer"
+          },
           "requirement_id": {
             "type": "string"
           },
@@ -620,6 +626,8 @@
           "completed_by_history_id",
           "created_at",
           "updated_at",
+          "reminders_sent",
+          "reminders_max",
           "process_id",
           "process_name",
           "ask",
@@ -684,6 +692,12 @@
           "project_id": {
             "type": "string"
           },
+          "reminders_max": {
+            "type": "integer"
+          },
+          "reminders_sent": {
+            "type": "integer"
+          },
           "requirement_id": {
             "type": "string"
           },
@@ -731,7 +745,9 @@
           "status",
           "completed_by_history_id",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "reminders_sent",
+          "reminders_max"
         ],
         "type": "object"
       },
@@ -5717,6 +5733,8 @@
               "reassigned",
               "returned",
               "overdue",
+              "reminder",
+              "due_soon",
               "mentioned",
               "replied",
               "commented",
@@ -6490,6 +6508,8 @@
                 "reassigned",
                 "returned",
                 "overdue",
+                "reminder",
+                "due_soon",
                 "resent",
                 "invited",
                 "job_failed",
@@ -6663,6 +6683,12 @@
               "unknown"
             ],
             "type": "string"
+          },
+          "reminders": {
+            "$ref": "#/components/schemas/RemindersSetting"
+          },
+          "reminders_default": {
+            "$ref": "#/components/schemas/RemindersSetting"
           }
         },
         "required": [
@@ -6670,7 +6696,9 @@
           "checks_ceiling_default",
           "checks_ceiling_profile",
           "checks_ceiling_in_force",
-          "calendar"
+          "calendar",
+          "reminders",
+          "reminders_default"
         ],
         "type": "object"
       },
@@ -6968,6 +6996,9 @@
           "name": {
             "minLength": 1,
             "type": "string"
+          },
+          "reminders": {
+            "$ref": "#/components/schemas/Reminders"
           },
           "requirements": {
             "items": {
@@ -7643,6 +7674,72 @@
           "sentence"
         ],
         "type": "object"
+      },
+      "Reminders": {
+        "additionalProperties": false,
+        "properties": {
+          "everyDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "firstAfterDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max": {
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "warnBeforeDays": {
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "firstAfterDays",
+          "everyDays",
+          "warnBeforeDays"
+        ],
+        "type": "object"
+      },
+      "RemindersSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "every_days": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "first_after_days": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max": {
+            "maximum": 20,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "warn_before_days": {
+            "maximum": 365,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_after_days",
+          "every_days",
+          "warn_before_days",
+          "max"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
       },
       "RenditionInfo": {
         "properties": {
@@ -9127,6 +9224,7 @@
               "assignment.reassigned",
               "assignment.closed",
               "assignment.overdue",
+              "assignment.reminded",
               "document_version.ready",
               "document_version.failed",
               "document_version.stale",
@@ -17025,6 +17123,8 @@
                   "reassigned",
                   "returned",
                   "overdue",
+                  "reminder",
+                  "due_soon",
                   "mentioned",
                   "replied",
                   "commented",
@@ -20378,7 +20478,7 @@
     },
     "/api/v1/organization/settings": {
       "get": {
-        "description": "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; and the working calendar, null until one is confirmed.",
+        "description": "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar, null until one is confirmed; and the default reminders as set, with the deployment's.",
         "operationId": "get-organization-settings",
         "parameters": [
           {
@@ -20464,7 +20564,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; and the working calendar deadlines count in, whose change moves the open deadlines it counts.",
+        "description": "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them.",
         "operationId": "update-organization-settings",
         "parameters": [
           {
@@ -20507,6 +20607,9 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "reminders": {
+                    "$ref": "#/components/schemas/RemindersSetting"
                   }
                 },
                 "type": "object"
@@ -30860,6 +30963,9 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "reminders": {
+                        "$ref": "#/components/schemas/Reminders"
+                      },
                       "requirements": {
                         "items": {
                           "additionalProperties": false,
@@ -33224,6 +33330,9 @@
                         "maxLength": 200,
                         "minLength": 1,
                         "type": "string"
+                      },
+                      "reminders": {
+                        "$ref": "#/components/schemas/Reminders"
                       },
                       "requirements": {
                         "items": {

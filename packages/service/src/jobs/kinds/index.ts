@@ -10,9 +10,11 @@ import { auditWatchParty, auditWatchSweep } from "../../records/audit-watch.ts";
 import type { JobKind } from "../worker.ts";
 import { deadline } from "./deadline.ts";
 import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuild-projections.ts";
+import { reminder } from "./reminder.ts";
 
 /**
  * The Phase 1 job kinds, each declared beside the work it does: a deadline re-checks at fire time,
+ * as an Assignment's reminder does (wave 4),
  * projections rebuild on request and after a role change, a Record's change re-evaluates its open
  * cases, a document version is processed after
  * its bytes are confirmed, sources are polled for changes, an Audit package is generated, a file added
@@ -24,6 +26,7 @@ import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuil
 export const jobKinds: Record<string, JobKind> = Object.fromEntries(
   [
     deadline,
+    reminder,
     rebuildProjections,
     reprojectOpenCases,
     reevaluateCase,

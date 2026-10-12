@@ -1,11 +1,19 @@
 import { formatDate, stop } from "./text.ts";
 
 /** The kinds of notice that ask the reader to work an open Assignment. */
-export type AssignmentNoticeKind = "assigned" | "reassigned" | "returned" | "overdue" | "resent";
+export type AssignmentNoticeKind =
+  | "assigned"
+  | "reassigned"
+  | "returned"
+  | "overdue"
+  | "resent"
+  | "reminder"
+  | "due_soon";
 
 /**
  * What a notice of an open Assignment says first, by its kind (docs/api-surface.md, Notices):
- * "Approval is waiting on you.", "Approval is overdue.", and for a Return, who returned the Case
+ * "Approval is waiting on you.", "Approval is overdue.", a reminder's "Approval is still waiting on
+ * you." and the warning before its deadline, "Approval is due soon.", and for a Return, who returned the Case
  * and from where, with the reason they gave, then that the Requirement is open again. An
  * Assignment an escalation opened says so: "Approval is overdue and was escalated to you."
  */
@@ -37,6 +45,8 @@ export function noticeLead(
     ],
     overdue: [`${name} is overdue.`],
     resent: [`Here is a new link for ${name}.`],
+    reminder: [`${name} is still waiting on you.`],
+    due_soon: [`${name} is due soon.`],
   };
   return leads[kind];
 }
@@ -69,6 +79,8 @@ export const participantNotice = {
       returned: `${organization} sent ${what} back and asks for more.`,
       overdue: `${input.condition ? "The condition" : what} for ${organization} is overdue.`,
       resent: `Here is a new link for ${what}.`,
+      reminder: `${organization} still asks ${input.party ?? "you"} for ${what}.`,
+      due_soon: `${input.condition ? "The condition" : what} for ${organization} is due soon.`,
     };
     return leads[kind];
   },
@@ -123,6 +135,8 @@ export type InboxReasonKind =
   | "reassigned"
   | "returned"
   | "overdue"
+  | "reminder"
+  | "due_soon"
   | "mentioned"
   | "replied"
   | "commented"
@@ -165,6 +179,8 @@ export function inboxReason(
     returned: () =>
       quoting(`${by} returned it to you${input.fromName ? ` from ${input.fromName}` : ""}`),
     overdue: () => `${requirement} is overdue`,
+    reminder: () => `${requirement} is still waiting on you`,
+    due_soon: () => `${requirement} is due soon`,
     mentioned: () => quoting(`${by} mentioned you`),
     replied: () => quoting(`${by} replied to your comment`),
     commented: () => quoting(`${by} commented`),

@@ -83,7 +83,7 @@ const isHoliday = (day: Date, calendar: WorkingCalendar): boolean => {
 };
 
 /** Whether a day is one the calendar works: a working day of the week and not a holiday. */
-export const isWorkingDay = (day: Date, calendar: WorkingCalendar): boolean =>
+const isWorkingDay = (day: Date, calendar: WorkingCalendar): boolean =>
   // A calendar that works no day of the week counts every day, so no deadline runs forever.
   (calendar.workingDays.length === 0 || calendar.workingDays.includes(day.getUTCDay())) &&
   !isHoliday(day, calendar);

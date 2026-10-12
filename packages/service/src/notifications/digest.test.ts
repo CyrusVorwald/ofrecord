@@ -104,6 +104,8 @@ describe.skipIf(!hasDatabase())("notification settings and the daily summary", (
         "reassigned",
         "returned",
         "overdue",
+        "reminder",
+        "due_soon",
         "resent",
         "invited",
         "job_failed",

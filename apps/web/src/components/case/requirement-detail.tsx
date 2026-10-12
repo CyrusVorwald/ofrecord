@@ -15,6 +15,7 @@ import { Overdue, RequirementStatusBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
+import { remindedText } from "@/lib/calendar";
 import { type Act, type CaseSearch, submitting } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
@@ -346,8 +347,17 @@ function Where({
           {requirement.overdue && <Overdue />}
         </p>
       )}
+      <Reminded detail={detail} requirementId={requirement.id} />
     </div>
   );
+}
+
+/** How often the requirement's open assignments were reminded, of the most they may be. */
+function Reminded({ detail, requirementId }: { detail: CaseDetail; requirementId: string }) {
+  const text = remindedText(
+    detail.assignments.filter((a) => a.requirement_id === requirementId && a.status === "open"),
+  );
+  return text ? <p className="text-sm text-muted-foreground">{text}</p> : null;
 }
 
 /** The decision the reader may make, or the engine's reason they may not in its place. */

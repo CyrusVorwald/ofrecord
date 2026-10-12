@@ -4,8 +4,10 @@ import { ItemMedia } from "@ofrecord/ui/components/item";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import {
+  AlarmClockIcon,
   ArrowRightLeftIcon,
   AtSignIcon,
+  BellRingIcon,
   CircleCheckIcon,
   CircleDotIcon,
   ClockIcon,
@@ -48,6 +50,8 @@ const kindGlyphs: Record<InboxNoticeKind, LucideIcon> = {
   reassigned: ArrowRightLeftIcon,
   returned: Undo2Icon,
   overdue: ClockIcon,
+  reminder: BellRingIcon,
+  due_soon: AlarmClockIcon,
   mentioned: AtSignIcon,
   replied: ReplyIcon,
   commented: MessageSquareIcon,
