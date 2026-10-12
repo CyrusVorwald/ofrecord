@@ -723,7 +723,7 @@ ${table(
     row([e(f.path), `<span class="hash">${e(f.sha256)}</span>`, String(f.size_bytes)]),
   ),
 )}
-<p class="muted">The package hash is the SHA-256 of package.json. package.pdf is this document; its hash is in manifest.json.</p>
+<p class="muted">The package hash is the SHA-256 of package.json. package.html and package.pdf are this document; their hashes are in manifest.json.</p>
 ${cases
   .map(
     ({ integrity, display_name: name }) =>
@@ -746,7 +746,7 @@ const code = (text: string) => `<code>${e(text)}</code>`;
 const HOW_TO_CHECK = `<h3>How to check this package</h3>
 <ol>
 <li>Compute the SHA-256 of package.json: ${code("shasum -a 256 package.json")} on macOS or Linux, or ${code("Get-FileHash package.json")} in Windows PowerShell. It must equal the package hash at the foot of every page and in manifest.json.</li>
-<li>Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs was changed after the package was made. package.pdf is listed in manifest.json only.</li>
+<li>Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs was changed after the package was made. package.html and package.pdf are listed in manifest.json only.</li>
 <li>To show a document is the one decided on, compute the SHA-256 of a copy of its bytes and compare it with the SHA-256 the decisions and evidence sections print beside it.</li>
 <li>Each case id names its case in OfRecord and is ${code("cases[].id")} in package.json. A decision id names one decision: ${code("decisions[].id")} in package.json and ${code("id")} in csv/decisions.csv. Neither ever changes. History sequence numbers count the commands applied to a case from 1, with no gaps, as the lines above confirm.</li>
 <li>Opened means OfRecord first served the page or file to that person, not that they read it. An emailed link shows control of the mailbox it was sent to, not who held it.</li>

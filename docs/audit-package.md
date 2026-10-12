@@ -18,13 +18,14 @@ The bundle an auditor receives for one Case or a set of Cases. It joins the case
 ```
 manifest.json      inputs, as_of, generated_at, generated_by, generator version, package hash, hash of every other file
 package.json
+package.html       the PDF's own document, self-contained, readable in any browser without OfRecord (with pdf)
 package.pdf
 csv/               actors, assignments, attribute_history, cases, comments, comment_versions (only when a comment was edited), decisions, evidence, history, opens, policy_versions, requirements, shares;
                    check_runs when the Case has Check runs (A)
 files/             only with include_file_content: <sha256>-<original_name>
 ```
 
-Entries are written in that order: `manifest.json`, `package.json`, `package.pdf` when asked, then the CSV files sorted by name. Every entry carries `generated_at` as its time, so the same files at the same instant give the same ZIP bytes.
+Entries are written in that order: `manifest.json`, `package.json`, `package.html` and `package.pdf` when the PDF is asked, then the CSV files sorted by name. Every entry carries `generated_at` as its time, so the same files at the same instant give the same ZIP bytes.
 
 Generation metadata lives in `manifest.json` and in the cover's generated line of the PDF, nowhere else. The hashes:
 
@@ -32,7 +33,7 @@ Generation metadata lives in `manifest.json` and in the cover's generated line o
 - **Manifest hash**: SHA-256 of `manifest.json`, on the row as `manifest_hash`.
 - **ZIP hash**: SHA-256 of the ZIP, on its File as `sha256` and in the audit event and event as `file_sha256`. It changes with `generated_at`.
 
-`manifest.json` lists every other file with its SHA-256 and size; the PDF's own hash is there and nowhere in the PDF.
+`manifest.json` lists every other file with its SHA-256 and size; the HTML's and the PDF's own hashes are there and nowhere in either. `package.html` is the exact document the PDF is rendered from, so the two hold the same content; on screen every section shows its stamp, which print leaves to the PDF's bands.
 
 ## PDF sections
 
@@ -91,7 +92,7 @@ One file per array, flattened, with a header row (`opens.csv`: `case_number`, `i
 - The Attributes in a package are those created by the last entry by `as_of` (judged by the database's clock, which `attributes.created_at` and the entry's `created_at` share) and any that held a value by then; one added later is left out.
 - `as_of` filters both stores, and Comments and Shares by timestamp. A value closed after `as_of` reads as still active, a Decision superseded after it as not superseded, a Comment deleted after it as not deleted, an Assignment closed after it as open, and a Case ended after it as not ended; the definition is the one in force at the last entry by `as_of`, so a Case read as of before a migration shows its first version only.
 - Requirement and Outcome names come from the snapshots on `decisions` and from the version in force at each entry, never from the current version. Where no snapshot exists, a package uses current names: Actors (beside the names their Decisions recorded), Attributes, Documents, document types, the Organization, Project, Process, Object, Forms, and Policies. Renaming one of them changes a regenerated package's `package.json` for the same `as_of`.
-- `package.json` is canonical JSON (RFC 8785 member order and number form), indented by two spaces, with a trailing newline; the manifest is written the same way. Regenerating with the same inputs produces an identical `package.json` and identical CSV files; at the same instant, identical HTML and ZIP bytes too. At a later instant only `generated_at`, the manifest, the PDF's cover line, and the hashes that cover them change.
+- `package.json` is canonical JSON (RFC 8785 member order and number form), indented by two spaces, with a trailing newline; the manifest is written the same way. Regenerating with the same inputs produces an identical `package.json` and identical CSV files; at the same instant, identical HTML and ZIP bytes too. At a later instant only `generated_at`, the manifest, the cover line of the HTML and the PDF, and the hashes that cover them change.
 - The PDF is rendered from the JSON. A test renders the same bundle twice and diffs the text layer.
 - The generator version in the manifest (`ofrecord-audit-package/9`) moves whenever the same Case and `as_of` would give different bytes. It moves once in a release, with the first change that alters what the package prints for some Case, and the release's later changes keep that version; the assisted submission slice (A) moved it to 7, the core depth slice to 8, and wave 4's certificate to 9.
 - Check runs (A) are ordered by creation time, then `id`, and cut at `as_of` like everything else. The generator reads stored runs and never calls a model, so a package for the same `as_of` is the same bytes whatever model the deployment uses now; a test generates with an adapter that throws on any call.

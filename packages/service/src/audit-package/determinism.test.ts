@@ -77,9 +77,9 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     const { generated_at: b, files: fb, ...restLater } = later.manifest;
     expect(a).not.toBe(b);
     expect(restLater).toEqual(restFirst);
-    // package.json and the CSVs keep their hashes; only the PDF, whose cover says when, differs.
+    // package.json and the CSVs keep their hashes; only the HTML and the PDF, whose cover says when, differ.
     const differing = fb.filter((f, i) => f.sha256 !== fa[i]?.sha256).map((f) => f.path);
-    expect(differing).toEqual(["package.pdf"]);
+    expect(differing).toEqual(["package.html", "package.pdf"]);
     expect(later.manifest.package_hash).toBe(first.manifest.package_hash);
     expect(Buffer.from(later.zip).equals(Buffer.from(first.zip))).toBe(false);
     expect(readZip(later.zip).map((e) => e.path)).toEqual(readZip(first.zip).map((e) => e.path));

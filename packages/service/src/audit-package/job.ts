@@ -101,7 +101,7 @@ export async function assemblePackage(input: {
       footerHtml: packageFooterHtml(packageHash),
     });
   }
-  const files = packageFiles({ packageJson, pdf, csv });
+  const files = packageFiles({ packageJson, html, pdf, csv });
   const manifest = buildManifest({
     caseIds: bundle.filter.case_ids,
     asOf: bundle.as_of,

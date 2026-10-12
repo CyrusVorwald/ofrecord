@@ -24,12 +24,17 @@ export const packageFileName = (stem: string, asOf: Date): string =>
 
 const MANIFEST_PATH = "manifest.json";
 const PACKAGE_JSON_PATH = "package.json";
+const PACKAGE_HTML_PATH = "package.html";
 const PACKAGE_PDF_PATH = "package.pdf";
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** The package's files other than the manifest: `package.json`, the PDF when asked, then `csv/*` sorted. */
+/**
+ * The package's files other than the manifest: `package.json`, the HTML the PDF is rendered from and
+ * the PDF when asked, then `csv/*` sorted.
+ */
 export function packageFiles(input: {
   packageJson: string;
+  html?: string | null;
   pdf: Uint8Array | null;
   csv: Record<string, string>;
 }): ZipEntry[] {
@@ -38,6 +43,7 @@ export function packageFiles(input: {
     .map(([path, text]) => ({ path, data: utf8(text) }));
   return [
     { path: PACKAGE_JSON_PATH, data: utf8(input.packageJson) },
+    ...(input.html ? [{ path: PACKAGE_HTML_PATH, data: utf8(input.html) }] : []),
     ...(input.pdf ? [{ path: PACKAGE_PDF_PATH, data: input.pdf }] : []),
     ...csv,
   ];
