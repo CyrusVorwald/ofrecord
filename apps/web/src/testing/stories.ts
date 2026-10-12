@@ -653,6 +653,10 @@ export function mockApi(handlers: Route[]) {
   });
 }
 
+/** A story's viewport, as the stories' globals name it: wide, 1440 px, or a phone, 390 px. */
+export const wide = { viewport: { value: "wide" } };
+export const phone = { viewport: { value: "phone" } };
+
 /** Each dry run confirms its Outcome in a sentinel of its own. */
 export const previews: Route = [
   /\?dry_run=true$/,
@@ -1065,7 +1069,7 @@ export const listQueries = (saved: ViewRow[] = []) =>
         next_cursor: null,
       },
     ],
-    [viewList(PROJECT_ID).queryKey, page(saved)],
+    [viewList(PROJECT_ID).queryKey, page(saved), { model: "view", scope: `project:${PROJECT_ID}` }],
   ] as const;
 
 /** `get-document-version` for an item, whose file is at `link`. */

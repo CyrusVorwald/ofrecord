@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, screen, spyOn, waitFor, within } from "storybook/test";
 import { ApiError } from "@/lib/api";
-import { caseQueries, caseRow, GRANT_ID, openRequirement } from "@/testing/stories";
+import { caseQueries, caseRow, GRANT_ID, openRequirement, phone, wide } from "@/testing/stories";
 import { CaseList } from "./case-list";
 
 const budget = openRequirement({
@@ -42,8 +42,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const wide = { viewport: { value: "wide" } };
-const phone = { viewport: { value: "phone" } };
 const oneRow = (fields: Parameters<typeof caseRow>[1]) => ({ rows: [caseRow(1234, fields)] });
 /** The one of an element's copies a screen shows: marks sit beside the title, or on a phone's second line. */
 const shown = (elements: HTMLElement[]) => elements.filter((el) => el.checkVisibility());

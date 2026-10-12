@@ -1,11 +1,14 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
-import { ApiError, apiFetch, type Input } from "./api";
-import { writeCaseDetail } from "./case";
-import { type Body, type Result, retryInFlight } from "./command";
+import type { QueryClient } from "@tanstack/react-query";
+import { ApiError, type Input } from "./api";
+import {
+  type Answered,
+  type Body,
+  commandInput,
+  type Result,
+  readAfter,
+  sendCommand,
+} from "./command";
 import { uuidv7 } from "./ids";
-import { filters, keys } from "./keys";
-import { replicaOf } from "./replica";
-import { ECHO_MS, laterOrSame } from "./sync";
 import { say } from "./toasts";
 
 // Acting on many rows at once (docs/client-architecture.md, Selection and bulk actions): one
@@ -42,13 +45,6 @@ export async function eachLimited<T, R>(
   return results;
 }
 
-/** The newest change-feed position of `ids`, or undefined when none is known. */
-export const newestOf = (ids: readonly (string | undefined)[]): string | undefined =>
-  ids.reduce<string | undefined>(
-    (newest, id) => (id === undefined || (newest && laterOrSame(newest, id)) ? newest : id),
-    undefined,
-  );
-
 /** A row a bulk action could not change, by its case's number, and why. */
 export interface Skipped {
   id: string;
@@ -84,137 +80,37 @@ export function bulkSentence(
   return [done, failed].filter(Boolean).join(" ");
 }
 
-/** What a bulk action sent for one row: its change-feed position, or why it was refused. */
-export type Sent<T> =
-  | { row: T; ok: true; syncId: string | undefined }
-  | { row: T; ok: false; error: unknown };
+/** What a bulk action sent for one row: the command's answer, or why it was refused. */
+export type Sent<T> = { row: T; ok: true; sent: Answered } | { row: T; ok: false; error: unknown };
 
 /**
- * Sends `send` for every row, `limit` at a time, each with its own idempotency key; a request the
- * server still holds is asked again once, as a single command is.
+ * Sends one command for every row, `limit` at a time, each with its own idempotency key, each by
+ * the path a single command takes (`sendCommand`).
  */
-export async function sendEach<T>(
+export async function sendEach<T, N extends "claim-assignment" | "decide">(
+  queryClient: QueryClient,
   rows: readonly T[],
-  send: (
-    row: T,
-    options: { idempotencyKey: string; onSyncId: (id: string) => void },
-  ) => Promise<unknown>,
+  command: N,
+  inputOf: (row: T) => Input<N>,
   limit = SOFT_LIMIT,
 ): Promise<Sent<T>[]> {
-  const settled = await eachLimited(rows, limit, async (row) => {
-    let syncId: string | undefined;
-    const options = { idempotencyKey: uuidv7(), onSyncId: (id: string) => (syncId = id) };
-    await retryInFlight(() => send(row, options));
-    return syncId;
-  });
+  const settled = await eachLimited(rows, limit, (row) =>
+    sendCommand(queryClient, command, inputOf(row), uuidv7()),
+  );
   return settled.map((result, index) => {
     const row = rows[index] as T;
     return result.status === "fulfilled"
-      ? { row, ok: true, syncId: result.value }
+      ? { row, ok: true, sent: result.value }
       : { row, ok: false, error: result.reason };
   });
 }
 
-/**
- * Once every row has answered, waits for the newest change among them to reach the store (settle
- * on echo), then reads `invalidates` again, and `unechoed` too when it did not arrive in time: one
- * read for the lot, however many rows were sent.
- */
-export async function settleAll(
-  queryClient: QueryClient,
-  syncIds: readonly (string | undefined)[],
-  reads: { invalidates: QueryKey[]; unechoed?: QueryKey[] },
-): Promise<void> {
-  const newest = newestOf(syncIds);
-  const echoed =
-    newest !== undefined && (await replicaOf(queryClient).sync.settle(newest, ECHO_MS));
-  const all = echoed ? reads.invalidates : [...reads.invalidates, ...(reads.unechoed ?? [])];
-  await Promise.all(all.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-}
-
-/**
- * A command's confirmed answer, put where a single command puts it: the case in its cache entry
- * and the store at the answer's position, and the case's previews dropped. The wait for its own
- * change is asked for first, which holding the answer would otherwise make look arrived.
- */
-async function holdAnswer(queryClient: QueryClient, result: Result, syncId: string | undefined) {
-  const { sync, store } = replicaOf(queryClient);
-  const echoed = syncId === undefined ? Promise.resolve(false) : sync.settle(syncId, ECHO_MS);
-  queryClient.removeQueries({ queryKey: keys.casePreviews(result.case.id) });
-  await writeCaseDetail(queryClient, result, syncId);
-  if (syncId !== undefined) store.confirm(result, syncId);
-  return echoed;
-}
-
-/** A command a bulk action sends for one row: the case it runs on and its body. */
-interface CaseCommand<N extends "claim-assignment" | "decide"> {
-  projectId: string;
-  caseId: string;
-  body: Body<N>;
-  expectedVersion?: number | undefined;
-}
-
-/**
- * Sends one case command and holds its answer as a single command's is; resolves to whether its own
- * change reached the store in time. A refusal that carries the case as it now is puts that in the
- * cache, and a conflict drops the case's previews, so the next look is at the case as it stands.
- */
-export async function sendCaseCommand<N extends "claim-assignment" | "decide">(
-  queryClient: QueryClient,
-  command: N,
-  { projectId, caseId, body, expectedVersion }: CaseCommand<N>,
-  options: { idempotencyKey: string; onSyncId?: (id: string) => void },
-): Promise<{ result: Result; echoed: Promise<boolean> }> {
-  let syncId: string | undefined;
-  const input = {
-    ...body,
-    project_id: projectId,
-    case_id: caseId,
-    ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
-  } as Input<N>;
-  try {
-    const result = (await retryInFlight(() =>
-      apiFetch(command, input, {
-        idempotencyKey: options.idempotencyKey,
-        onSyncId: (id) => {
-          syncId = id;
-          options.onSyncId?.(id);
-        },
-      }),
-    )) as Result;
-    return { result, echoed: holdAnswer(queryClient, result, syncId) };
-  } catch (error) {
-    if (error instanceof ApiError && error.current)
-      await writeCaseDetail(queryClient, error.current);
-    if (error instanceof ApiError && error.code === "conflict")
-      queryClient.removeQueries({ queryKey: keys.casePreviews(caseId) });
-    throw error;
-  }
-}
-
-/**
- * What every bulk case command reads again once all have answered: the lists only the server can
- * judge, when a change did not reach the store in time, and the counts and each case's own lists.
- */
-async function readAfterCommands(
-  queryClient: QueryClient,
-  answered: readonly { projectId: string; caseId: string; echoed: boolean }[],
-) {
-  const projects = [...new Set(answered.map((a) => a.projectId))];
-  const unechoed = answered.some((a) => !a.echoed);
-  const reads: Promise<unknown>[] = [
-    ...projects.map((project_id) =>
-      queryClient.invalidateQueries({ queryKey: keys.lists("processes", { project_id }) }),
-    ),
-    ...answered.map((a) => queryClient.invalidateQueries(filters.caseLists(a.caseId))),
-  ];
-  if (unechoed) {
-    reads.push(queryClient.invalidateQueries({ queryKey: keys.lists("assignments") }));
-    for (const project_id of projects)
-      reads.push(queryClient.invalidateQueries({ queryKey: keys.lists("cases", { project_id }) }));
-  }
-  await Promise.all(reads);
-}
+/** Once every row has answered, what their commands read again, once for the lot (`readAfter`). */
+export const settleEach = (queryClient: QueryClient, sent: readonly Sent<unknown>[]) =>
+  readAfter(
+    queryClient,
+    sent.flatMap((s) => (s.ok ? [s.sent] : [])),
+  );
 
 /**
  * Where one decision of a bulk decide stands: waiting its turn, sending, answered and waiting for
@@ -260,25 +156,27 @@ export async function sendDecisions(
     onStatus(id, status);
   };
   for (const item of items) tell(item.id, { state: "waiting" });
-  const settling: Promise<{ projectId: string; caseId: string; echoed: boolean }>[] = [];
+  const sent: Answered[] = [];
   await eachLimited(items, limit, async (item) => {
     tell(item.id, { state: "sending" });
     try {
-      const { result, echoed } = await sendCaseCommand(queryClient, "decide", item, {
-        idempotencyKey: uuidv7(),
-      });
-      tell(item.id, { state: "sent" });
-      settling.push(
-        echoed.then((arrived) => {
-          tell(item.id, { state: "done", result });
-          return { projectId: item.projectId, caseId: item.caseId, echoed: arrived };
-        }),
+      const { result, echoed } = await sendCommand(
+        queryClient,
+        "decide",
+        commandInput(item.body, item),
+        uuidv7(),
       );
+      tell(item.id, { state: "sent" });
+      const done = echoed.then((arrived) => {
+        tell(item.id, { state: "done", result });
+        return arrived;
+      });
+      sent.push({ result, echoed: done });
     } catch (error) {
       tell(item.id, refusalOf(error));
     }
   });
-  await readAfterCommands(queryClient, await Promise.all(settling));
+  await readAfter(queryClient, sent);
   return final;
 }
 

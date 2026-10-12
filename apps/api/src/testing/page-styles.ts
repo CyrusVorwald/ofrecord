@@ -6,7 +6,6 @@ import {
   alertTitleClasses,
   alertVariants,
 } from "@ofrecord/ui/classes/alert";
-import { badgeVariants } from "@ofrecord/ui/classes/badge";
 import { buttonVariants } from "@ofrecord/ui/classes/button";
 import { cardClasses, cardContentClasses } from "@ofrecord/ui/classes/card";
 import { commentClasses } from "@ofrecord/ui/classes/comment";
@@ -31,7 +30,8 @@ import { Scanner } from "@tailwindcss/oxide";
  * is an object of classes by element.
  */
 const recipes: Record<string, string | Record<string, string>> = {
-  button: cn(buttonVariants({ size: "touch" })),
+  // The page's one lead control, the decision's satisfying Outcome among them: the brand button.
+  button: cn(buttonVariants({ variant: "brand", size: "touch" })),
   buttonOutline: cn(buttonVariants({ variant: "outline", size: "touch" })),
   buttonDestructive: cn(buttonVariants({ variant: "destructive", size: "touch" })),
   label: labelClasses,
@@ -46,7 +46,6 @@ const recipes: Record<string, string | Record<string, string>> = {
   alertSuccess: cn(alertVariants({ variant: "success" })),
   alertTitle: alertTitleClasses,
   alertDescription: alertDescriptionClasses,
-  badgeWarning: cn(badgeVariants({ variant: "warning" })),
   comment: commentClasses,
 };
 
@@ -77,7 +76,7 @@ const checkClasses = {
   unchecked: "mt-0.5 size-5 shrink-0 text-muted-foreground",
 };
 
-/** The icons the pages draw: an alert's, by its variant, a checklist's two, and the native select's arrow. */
+/** The icons the pages draw: an alert's, by its variant, a checklist's two, a passed deadline's clock, and the native select's arrow. */
 async function icons(): Promise<Record<string, string>> {
   return {
     iconAlert: await icon("circle-alert"),
@@ -85,6 +84,7 @@ async function icons(): Promise<Record<string, string>> {
     iconInfo: await icon("info"),
     iconChecked: await icon("circle-check", checkClasses.checked),
     iconUnchecked: await icon("circle", checkClasses.unchecked),
+    iconOverdue: await icon("clock", "size-4 shrink-0"),
     selectIcon: await icon("chevron-down", nativeSelectIconClasses),
   };
 }

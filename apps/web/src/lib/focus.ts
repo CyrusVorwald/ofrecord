@@ -43,19 +43,28 @@ export function useFocusOn() {
   return setId;
 }
 
+/** Focus is nowhere in particular: on the page's body or its content, where a page lands. */
+const landed = () => {
+  const at = document.activeElement;
+  return !at || at === document.body || at.id === "main";
+};
+
 /**
- * Keeps focus on the element a write settled on, by its id, for `ms` after: a row the client store
- * draws anew as the write's own change arrives takes focus back each time it is shown again, while
- * focus has fallen to the page's body.
+ * Keeps focus on an element, by its id, for `ms` after: a row the client store draws anew as a
+ * write's own change arrives, or a list's row recalled as Back returns to it, takes focus back each
+ * time it is shown again while focus has landed nowhere. `find` resolves the id, the document's
+ * element by default.
  */
-export function useFocusKept(ms = 2000) {
+export function useFocusKept(
+  ms = 2000,
+  find: (id: string) => HTMLElement | null | undefined = (id) => document.getElementById(id),
+) {
   const [kept, setKept] = useState<{ id: string; until: number } | null>(null);
   useEffect(() => {
     if (!kept) return;
     if (Date.now() > kept.until) return setKept(null);
-    const target = document.getElementById(kept.id);
-    const lost = document.activeElement === document.body || document.activeElement === null;
-    if (target && lost && onScreen(target)) target.focus();
+    const target = find(kept.id);
+    if (target && landed() && onScreen(target)) target.focus({ preventScroll: true });
   });
   return (id: string) => setKept({ id, until: Date.now() + ms });
 }

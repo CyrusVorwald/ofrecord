@@ -14,10 +14,14 @@ export type Markup = ReturnType<typeof html>;
 export type PageStatus = 200 | 202 | 400 | 403 | 404 | 409 | 410 | 413 | 422 | 500 | 503;
 
 /**
- * A page that posts only to the app, runs no script, loads nothing, allows only its own stylesheet
- * by its hash, takes no base address, and is never framed.
+ * A page runs no script, loads nothing, allows only its own stylesheet by its hash, takes no base
+ * address, and is never framed; it posts only to the app unless it signs out (`signOutPolicy`).
  */
-export const pagePolicy = `default-src 'none'; style-src ${pageStyleSource}; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`;
+const policy = (formAction: string) =>
+  `default-src 'none'; style-src ${pageStyleSource};${formAction} frame-ancestors 'none'; base-uri 'none'`;
+export const pagePolicy = policy(" form-action 'self';");
+/** A page with the sign-out form: sign-out ends at the identity provider, so form posts may leave. */
+export const signOutPolicy = policy("");
 
 /** What the server's own pages and redirects add to every response's headers: never stored or indexed. */
 export async function pageHeaders(c: Context, next: () => Promise<void>): Promise<void> {
@@ -44,6 +48,13 @@ export function page(
     status,
   );
 }
+
+/**
+ * Whose page this is: the Organization, and the person the link was sent to when that is shown; on
+ * a participant's page, with the way out beside their name, at the top where it is read first.
+ */
+export const header = (organization: string, recipient?: string, notYou = false) =>
+  html`<header class="flex flex-col gap-0.5 text-sm"><p class="font-medium">${organization}</p>${recipient ? html`<p class="text-muted-foreground">For ${recipient}${notYou ? " · Not you? Close this page." : ""}</p>` : ""}</header>`;
 
 /** The page's one heading. */
 export const heading = (title: string) =>

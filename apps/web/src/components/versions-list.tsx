@@ -1,8 +1,8 @@
-import { Item } from "@ofrecord/ui/components/item";
 import { cn } from "@ofrecord/ui/lib/utils";
 import type { ReactNode } from "react";
 import { ActorName } from "@/components/actor-name";
 import { type Fact, Facts } from "@/components/facts";
+import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { textLink } from "@/components/tab-link";
 import type { LinkRender } from "@/components/version-editor";
@@ -41,9 +41,14 @@ export function VersionsList<V extends { id: string; version_number: number }>({
 }) {
   return (
     <Section title="Versions" level={level}>
-      <ul aria-label="Versions" className="-mx-3 flex flex-col">
+      <ListGroup name="Versions" layout="plain">
         {versions.map((v) => (
-          <Item key={v.id} render={<li />} className="items-start max-md:flex-col max-md:gap-1">
+          <ListRow
+            layout="plain"
+            key={v.id}
+            render={<li />}
+            className="items-start max-md:flex-col max-md:gap-1"
+          >
             <div className="flex min-w-32 gap-2">
               {v.id === currentId ? (
                 <>
@@ -61,9 +66,9 @@ export function VersionsList<V extends { id: string; version_number: number }>({
             <div className="min-w-0 flex-1">
               <Facts facts={facts(v)} />
             </div>
-          </Item>
+          </ListRow>
         ))}
-      </ul>
+      </ListGroup>
     </Section>
   );
 }

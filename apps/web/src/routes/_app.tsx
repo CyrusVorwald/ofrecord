@@ -1,5 +1,5 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { onlineManager, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, useParams } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { NotHere } from "@/components/empty-states";
@@ -9,7 +9,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import { PageHeader } from "@/components/shell/page-header";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
 import { useReportTimeZone } from "@/lib/notifications";
-import { useOnline } from "@/lib/online";
+import { probeConnection, useOnline } from "@/lib/online";
 import { isSignedOut, sessionOptions, useSession, useSessionEnded } from "@/lib/session";
 import { actorDirectory, inboxCount, projectList } from "@/lib/tables";
 
@@ -66,6 +66,11 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
   const online = useOnline();
   const sessionEnded = useSessionEnded();
   useEffect(() => subscribeToEvents(queryClient, setStream), [queryClient]);
+  // While the stream is down the server is probed; once it is open, the server answered.
+  useEffect(() => {
+    if (stream === "down") return probeConnection();
+    onlineManager.setOnline(true);
+  }, [stream]);
   useReportTimeZone(queryClient, session);
 
   return (

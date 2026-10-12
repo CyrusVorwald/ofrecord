@@ -10,7 +10,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { html } from "hono/html";
 import { z } from "zod";
 import { type CallerDeps, callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
-import { lead, page } from "./pages.ts";
+import { header, lead, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
 /**
@@ -93,7 +93,7 @@ function failurePage(
     c,
     status,
     title,
-    html`${options.organization ? html`<header class="text-sm font-medium">${options.organization}</header>` : ""}
+    html`${options.organization ? header(options.organization) : ""}
 ${lead(
   title,
   html`<p class="text-pretty">${body}</p>

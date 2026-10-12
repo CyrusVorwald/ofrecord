@@ -430,8 +430,9 @@ export interface ParticipantView {
   }[];
   /** The line above the satisfying Outcome once every type asked for is here. */
   ready?: string;
-  /** What happens once they have acted. */
+  /** What happens once they have acted, under "Sent", or "Acknowledged" for an acknowledgement. */
   next: string;
+  done: "Sent" | "Acknowledged";
   /** "Avery Admin at Kettle Basin Community Action Agency added you for Ferncliff Housing Alliance." */
   addedYou: string;
   outcomes: RequirementEvaluation["outcomes"];
@@ -481,6 +482,7 @@ export async function participantView(
       returned,
       evidence: await towardEvidence(tx, loaded, link),
       next: participantPage.next(organization, requirement.kind === "acknowledgement"),
+      done: requirement.kind === "acknowledgement" ? "Acknowledged" : "Sent",
       addedYou: participantPage.addedYou(
         (await inviterOf(tx, link.actor.id))?.display_name ?? null,
         organization,
@@ -743,7 +745,7 @@ function reasonBeside(next: UsedLinkView["next"], rationale: string | null): str
 export async function emailUsedLink(
   deps: ServiceDeps,
   used: { organizationId: string; actorId: string; linkId: string },
-): Promise<UsedLinkView | undefined> {
+): Promise<UsedLinkView | ParticipantUsedView | undefined> {
   const { actorId } = used;
   const bound = await linkSession(deps.db, {
     organization_id: used.organizationId,
@@ -811,6 +813,15 @@ export async function emailUsedLink(
   );
 }
 
+/** A participant's used link (2): the Case's title for their Party, its Process and number, and the Decision. */
+interface ParticipantUsedView {
+  recipient: string;
+  title: string | null;
+  /** "Subaward monitoring, Case 4" */
+  caseLine: string;
+  decided?: string;
+}
+
 /**
  * A participant's used link (2): the Case's name and number and the Decision it recorded, read
  * under the System's session, and nothing else, as the participant's page allowlists it.
@@ -819,7 +830,7 @@ async function participantUsedLink(
   deps: ServiceDeps,
   used: { actorId: string; linkId: string },
   session: BoundSession,
-): Promise<UsedLinkView | undefined> {
+): Promise<ParticipantUsedView | undefined> {
   return withSession(deps.db, session, async (tx) => {
     // The Decision recorded when the link was used: its entry's instant is never earlier.
     const target = await one<{
@@ -838,13 +849,11 @@ async function participantUsedLink(
     );
     if (!target) return undefined;
     const heading = await participantHeading(tx, target.case_id, used.actorId);
-    const line = `${heading.processName}, Case ${heading.number}`;
     const { outcome, occurred_at: at } = target;
     return {
       recipient: target.display_name,
-      case: { ...heading, title: heading.title ?? line, untitled: !heading.title, started: "" },
-      next: { open: [] },
-      facts: [],
+      title: heading.title,
+      caseLine: `${heading.processName}, Case ${heading.number}`,
       ...(outcome && at
         ? {
             decided: decisionSentence(
@@ -866,7 +875,7 @@ async function participantUsedLink(
  */
 export interface RejectedLinkView {
   organization: string;
-  used?: UsedLinkView;
+  used?: UsedLinkView | ParticipantUsedView;
 }
 
 export async function emailRejectedLink(

@@ -180,12 +180,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   // Errors thrown here, including the origin check's refusal, are pages too.
   email.onError((error, c) => {
     if (error instanceof HTTPException && error.status === 403) {
-      return notice(
-        c,
-        403,
-        "Nothing was recorded",
-        "This form was sent from another site, so nothing was recorded.",
-      );
+      return notice(c, 403, "Nothing was recorded", "This form was sent from another site.");
     }
     console.error(c.get("requestId"), error);
     return notice(c, 500, "Something went wrong", "Nothing was recorded. Try again later.");
@@ -256,8 +251,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       return signInPage(c, 403, {
         organization: o.link.organization.name,
         recipient: o.link.actor.displayName,
-        ...(rejection === "wrong_actor"
-          ? { signedInAs: o.signedIn?.actor.displayName ?? "someone else" }
+        ...(rejection === "wrong_actor" && o.signedIn
+          ? { signedInAs: o.signedIn.actor.displayName }
           : {}),
         signIn: view.signIn,
       });
@@ -341,7 +336,8 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
         actorId: link.actor.id,
         linkId: link.id,
       });
-      if (!shown?.decided) throw new Error("The recorded decision is not readable.");
+      if (!shown?.decided || "caseLine" in shown)
+        throw new Error("The recorded decision is not readable.");
       return decidedPage(c, {
         ...shown,
         decided: shown.decided,
@@ -349,12 +345,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
       });
     } catch (error) {
       console.error(c.get("requestId"), error);
-      return notice(
-        c,
-        200,
-        "Your decision was recorded",
-        "Your decision was recorded. This page could not be shown.",
-      );
+      return notice(c, 200, "Your decision was recorded", "This page could not be shown.");
     }
   });
 

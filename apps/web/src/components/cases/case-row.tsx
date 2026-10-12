@@ -1,7 +1,7 @@
 import type { CaseListItem } from "@ofrecord/schemas";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
-import { RowAge, rowLink, UnreadMark } from "@/components/list-rows";
+import { RowAge, rowLink, UnreadDot } from "@/components/list-rows";
 import { Overdue, WaitingOnYou } from "@/components/status";
 import type { useListNavigation } from "@/hooks/use-list-navigation";
 import { caseStateLabels } from "@/lib/format";
@@ -44,8 +44,8 @@ export function CaseRow({
     >
       <span className="relative w-22 shrink-0 text-muted-foreground tabular-nums">
         {/* In the row's gutter, so the dots line up down the list (Linear). */}
-        <UnreadMark
-          count={row.unread_comments}
+        <UnreadDot
+          unread={row.unread_comments > 0}
           label="Unread comments"
           className="absolute top-1/2 -left-3 -translate-y-1/2"
         />

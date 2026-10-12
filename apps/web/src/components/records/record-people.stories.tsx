@@ -8,6 +8,7 @@ import {
   directoryQuery,
   mockApi,
   people,
+  phone,
   recordId,
   session,
 } from "@/testing/stories";
@@ -79,7 +80,6 @@ export const Some: Story = {
   },
 };
 
-const phone = { viewport: { value: "phone" } };
 /** At 390 px each row is still two lines, the second cut at its end, with no page scroll. */
 export const Phone: Story = {
   name: "Two lines, phone",

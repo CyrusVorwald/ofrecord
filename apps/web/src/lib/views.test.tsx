@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failure, json, PROJECT_ID as projectId } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { uuidv7 } from "./ids";
+import { hold, replicaOf } from "./replica";
 import type { Session } from "./session";
 import { recreated, reverted, useViewWrites, viewList } from "./views";
 
@@ -63,10 +64,15 @@ const writesSent = () =>
   );
 const keyOf = (call: [string, RequestInit | undefined] | undefined) =>
   (call?.[1]?.headers as Record<string, string> | undefined)?.["idempotency-key"];
+/** The Views the store shows, by name: a write changes them there alone. */
+const shown = () =>
+  [...replicaOf(queryClient).store.collections.view.state.values()].flatMap((row) =>
+    row.data ? [row.data as ViewRow] : [],
+  );
 const listed = () =>
-  queryClient
-    .getQueryData<{ items: ViewRow[] }>(viewList(projectId).queryKey)
-    ?.items.map((v) => v.name);
+  shown()
+    .map((v) => v.name)
+    .sort();
 
 function writes() {
   return renderHook(
@@ -84,7 +90,11 @@ const create = (name: string) => ({ project_id: projectId, id: uuidv7(), name, d
 beforeEach(() => {
   focusManager.setFocused(true);
   queryClient = new QueryClient({ defaultOptions: { mutations: { retryDelay: 0 } } });
-  queryClient.setQueryData(viewList(projectId).queryKey, { items: [zeta], next_cursor: null });
+  const { queryKey } = viewList(projectId);
+  queryClient.setQueryData(queryKey, { items: [zeta], next_cursor: null });
+  hold(queryClient, queryKey, "view", [{ id: zeta.id, data: zeta }], "1", {
+    scope: `project:${projectId}`,
+  });
 });
 afterEach(() => {
   focusManager.setFocused(undefined);
@@ -146,10 +156,7 @@ describe("saving a view", () => {
 });
 
 describe("changing and deleting a view", () => {
-  const shared = () =>
-    queryClient
-      .getQueryData<{ items: ViewRow[] }>(viewList(projectId).queryKey)
-      ?.items.find((v) => v.id === zeta.id)?.is_shared;
+  const shared = () => shown().find((v) => v.id === zeta.id)?.is_shared;
 
   it("shows the change at once, before the server answers", async () => {
     let answer = () => {};

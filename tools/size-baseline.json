@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-11",
+  "date": "2026-10-12",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -16,8 +16,8 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3758,
-      "reason": "EP3: the demo's participant invited per subrecipient, acting from their page through asParticipant with one link per Requirement, Owen disabled, the Return with asks, and the dev Organization named for the pass-through when the demo creates it, 3758 lines (+90)"
+      "lines": 3751,
+      "reason": "Consolidation pass W: the server pages share their upload form, decision form, evidence item, due line, and link classes, the policy built from its parts, projectWith and a thin grant-role helper in the demo, 3751 lines (-7). This entry corrects the history: EP1's '+116' (8e8e847) was about 90 of 41cf4cd's demo notices and e13bed6, and EP1's own 26."
     },
     "@ofrecord/db": {
       "lines": 2787,
@@ -36,16 +36,16 @@
       "reason": "EP2: ParticipantRow's last acted and disabled by, and the evaluation's noOneInvited, 6590 lines (+2)"
     },
     "@ofrecord/service": {
-      "lines": 23046,
-      "reason": "EP3: the quarterly and final reports as the subrecipient's submissions with the grants manager's reviews, the liaison Role gone, a Condition's file by the engine's rule, the introduction on the ask due first, the escalation saying no one is invited, linkForOpenAssignment for the demo narrowed to participants, ParticipantView.decisions deleted, 23046 lines (+80)"
+      "lines": 23052,
+      "reason": "Consolidation W: the participant's used-link view and done word on ParticipantView, 6 lines (+6)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27838,
-      "reason": "EP2: record-people.tsx 262, requirement-detail 32 (the no-one-invited link), the record route and page 9, section 6 (its anchor), inline-confirm 2; stories are not counted, 27838 lines (+311)"
+      "lines": 27703,
+      "reason": "Consolidation pass W: one command path (sendCommand, readAfter), the cache patch and the store's CaseDetail, record and document models gone, the shared split view, ListRow's plain layout for the settings lists, one unread dot, and the probe in place of the in-memory comment queue, 27703 lines (-135). This entry corrects the history: EP1's '+152' (8e8e847) was wave 3's cleanup, about 134 (0470460, a062b45, e13bed6), and EP1's own 18; 553ec8d's '+978' was wave 1 slice 7's 618 raw and the 611 raw of slices 963ca22, afae5aa, 9f57ff6, and 605753a, which recorded nothing, and wave 1's 317 more were charged to T2 (35089b2)."
     },
     "tools": {
       "lines": 1085,

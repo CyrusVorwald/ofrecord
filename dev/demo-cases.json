@@ -95,7 +95,7 @@
     "amount": 1960,
     "category": "services",
     "reason": "Printed annual report, 300 copies",
-    "path": "budget",
+    "path": "reviews",
     "daysAgo": 6
   },
   {
@@ -103,7 +103,7 @@
     "amount": 4380,
     "category": "equipment",
     "reason": "Ergonomic assessments and keyboard trays",
-    "path": "budget",
+    "path": "reviews",
     "daysAgo": 5
   },
   {
@@ -111,7 +111,7 @@
     "amount": 9600,
     "category": "software",
     "reason": "Form builder seats for the permitting team",
-    "path": "budget",
+    "path": "reviews",
     "daysAgo": 1
   },
   {
@@ -119,7 +119,7 @@
     "amount": 820,
     "category": "services",
     "reason": "Same day courier account for the clerk's office",
-    "path": "budget",
+    "path": "reviews",
     "daysAgo": 0.3
   },
   {

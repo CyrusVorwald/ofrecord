@@ -1,13 +1,13 @@
 import type { DelegationRow } from "@ofrecord/schemas";
 import { delegableKinds } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
-import { Item } from "@ofrecord/ui/components/item";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { Check, Select, selectOptions, TextField, useProblems } from "@/components/fields";
+import { ListGroup, ListRow } from "@/components/list-rows";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
@@ -76,11 +76,11 @@ export function DelegationsPage() {
           No delegations. Delegate your decisions while you are away.
         </p>
       ) : (
-        <ul aria-label="Delegations" className="-mx-3 flex flex-col">
+        <ListGroup name="Delegations" layout="plain">
           {delegations.map((d) => (
             <DelegationItem key={d.id} delegation={d} item={itemProps(d.id)} />
           ))}
-        </ul>
+        </ListGroup>
       )}
     </SettingsLayout>
   );
@@ -107,11 +107,12 @@ function DelegationItem({
   const whose = from === useSession().actor.id ? "your" : `${nameOf(from) ?? "Unknown"}'s`;
   const past = delegation.standing === "ended" || delegation.standing === "revoked";
   return (
-    <Item
+    <ListRow
+      layout="plain"
       render={<li />}
       id={rowId(delegation.id)}
       {...item}
-      className="flex-col items-start gap-1 hover:bg-muted/50 data-[active]:bg-muted"
+      className="flex-col items-start gap-1"
     >
       <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
         <span className={`min-w-0 flex-1 text-pretty ${past ? "text-muted-foreground" : ""}`}>
@@ -139,7 +140,7 @@ function DelegationItem({
         )}
       </div>
       {revoke.error && <ErrorMessage error={revoke.error} />}
-    </Item>
+    </ListRow>
   );
 }
 

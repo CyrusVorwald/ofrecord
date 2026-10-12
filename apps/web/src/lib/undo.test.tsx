@@ -53,7 +53,6 @@ const held = () =>
       useHeldWrite("delete-comment", {
         invalidates: [comments],
         idOf: (input) => input.comment_id,
-        title: "Comment deleted",
       }),
     undefined,
     wrap,
@@ -113,7 +112,7 @@ afterEach(() => {
 describe("a held write", () => {
   it("shows at once and sends nothing until its toast has closed, then sends once", async () => {
     const { result, unmount } = held();
-    act(() => result.current.hold({ comment_id: COMMENT }));
+    act(() => result.current.hold({ comment_id: COMMENT }, "Deleted your comment"));
     expect(result.current.stateOf(COMMENT)).toEqual({ state: "held" });
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS - 100));
     expect(fetch).not.toHaveBeenCalled();
@@ -132,7 +131,7 @@ describe("a held write", () => {
 
   it("is dropped unsent by Undo", async () => {
     const { result, unmount } = held();
-    act(() => result.current.hold({ comment_id: COMMENT }));
+    act(() => result.current.hold({ comment_id: COMMENT }, "Deleted your comment"));
     act(() => undoLatest());
     expect(result.current.stateOf(COMMENT)).toBeUndefined();
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS * 2));
@@ -142,7 +141,7 @@ describe("a held write", () => {
 
   it("is sent at once as the page unloads, under the key its toast would send it with", async () => {
     const { result, unmount } = held();
-    act(() => result.current.hold({ comment_id: COMMENT }));
+    act(() => result.current.hold({ comment_id: COMMENT }, "Deleted your comment"));
     window.dispatchEvent(new Event("pagehide"));
     expect(calls()).toEqual([
       {
@@ -167,7 +166,7 @@ describe("a held write", () => {
       }),
     );
     const { result, unmount } = held();
-    act(() => result.current.hold({ comment_id: COMMENT }));
+    act(() => result.current.hold({ comment_id: COMMENT }, "Deleted your comment"));
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
     await vi.waitFor(() => expect(result.current.stateOf(COMMENT)?.state).toBe("failed"));
     unmount();
@@ -187,7 +186,6 @@ describe("a held write in the store", () => {
         useHeldWrite("delete-comment", {
           invalidates: [comments],
           idOf: (input) => input.comment_id,
-          title: "Comment deleted",
           store: {
             model: "comment",
             edit: (store, { comment_id }) =>
@@ -206,7 +204,7 @@ describe("a held write in the store", () => {
 
   it("hides the comment in the store at once, and Undo puts it back unsent", async () => {
     const { result, unmount } = heldInStore();
-    act(() => result.current.hold({ comment_id: COMMENT }));
+    act(() => result.current.hold({ comment_id: COMMENT }, "Deleted your comment"));
     expect(stored()).toMatchObject({ body: null });
     act(() => undoLatest());
     await vi.waitFor(() => expect(stored()).toMatchObject({ body: "Looks right." }));
@@ -222,7 +220,7 @@ describe("a held write in the store", () => {
       }),
     );
     const { result, unmount } = heldInStore();
-    act(() => result.current.hold({ comment_id: COMMENT }));
+    act(() => result.current.hold({ comment_id: COMMENT }, "Deleted your comment"));
     expect(stored()).toMatchObject({ body: null });
     await act(() => vi.advanceTimersByTimeAsync(UNDO_MS + 100));
     await vi.waitFor(() => expect(result.current.stateOf(COMMENT)?.state).toBe("failed"));

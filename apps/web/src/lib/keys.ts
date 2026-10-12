@@ -4,8 +4,9 @@ import type { QueryFilters } from "@tanstack/react-query";
 
 type Params = Record<string, unknown>;
 
-const underCaseOf = (params: Params) =>
-  typeof params.case_id === "string" ? ["case", params.case_id] : [];
+// A case's comments key apart: the store keeps them current, so the case's own changes leave them be.
+const underCaseOf = (table: string, params: Params) =>
+  typeof params.case_id === "string" && table !== "comments" ? ["case", params.case_id] : [];
 
 export const keys = {
   session: () => ["session"] as const,
@@ -27,7 +28,7 @@ export const keys = {
   /** A table's lists outside any case, or those whose parameters include `params`. */
   lists: (table: string, params: Params = {}) => [table, params] as const,
   list: (table: string, params: Params, paging: "all" | "pages") => [
-    ...underCaseOf(params),
+    ...underCaseOf(table, params),
     table,
     params,
     paging,
@@ -47,7 +48,6 @@ export const keys = {
       definition,
       base,
     ] as const,
-  /** How many assignments wait on the reader, under the assignments so their invalidation reaches it. */
   /** How many inbox groups are unread, apart from the inbox's lists so their reads leave it be. */
   inboxCount: () => ["inbox-count"] as const,
   /**

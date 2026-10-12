@@ -50,20 +50,19 @@ const failures: string[] = [];
 // 1. Duplication.
 const roots = [
   "apps/web/src",
+  "apps/web/e2e",
   "apps/api/src",
   "tools",
   ...readdirSync("packages").map((p) => `packages/${p}/src`),
   ...readdirSync("packages/adapters").map((p) => `packages/adapters/${p}/src`),
 ].filter((root) => sourceFiles.some((f) => f.startsWith(`${root}/`)));
 const ignores = [
-  // A test states its setup in full, and a story is one written-out state.
+  // A test states its setup in full; a story and a browser test are held to the rest's rule.
   "**/*.test.ts",
   "**/*.test.tsx",
-  "**/*.stories.tsx",
   // Test support.
   "**/testing/**",
   "**/fixtures/**",
-  "**/e2e/**",
   // Generated.
   "**/*.gen.*",
   "**/routeTree.gen.ts",

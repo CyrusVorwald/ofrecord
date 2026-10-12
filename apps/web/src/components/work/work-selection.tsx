@@ -11,13 +11,12 @@ import {
   bulkSentence,
   type Sent,
   type Sorted,
-  sendCaseCommand,
   sendEach,
-  settleAll,
+  settleEach,
   sortRows,
 } from "@/lib/bulk";
 import type { BulkRow } from "@/lib/bulk-decide";
-import { keys } from "@/lib/keys";
+import { commandInput } from "@/lib/command";
 import { useOnline } from "@/lib/online";
 import { rowOwner } from "@/lib/owner";
 import { useSession } from "@/lib/session";
@@ -28,26 +27,14 @@ type Row = WorkRow;
 const numberOf = (row: Row) => row.case_number;
 type Send = (rows: Row[]) => Promise<Sent<Row>[]>;
 
-/** What the bar's writes read again once all rows have answered. */
-const reads = {
-  invalidates: [],
-  unechoed: [keys.lists("assignments")],
-};
-
-/** Takes or releases each row, a command each (2), the answers held as a single one's are. */
+/** Takes or releases each row, a command each (2), sent as a single one is. */
 const claimEach =
   (queryClient: QueryClient, release: boolean): Send =>
   (rows) =>
-    sendEach(rows, (row, options) =>
-      sendCaseCommand(
-        queryClient,
-        "claim-assignment",
-        {
-          projectId: row.project_id,
-          caseId: row.case_id,
-          body: { requirement_id: row.requirement_id, ...(release ? { release: true } : {}) },
-        },
-        options,
+    sendEach(queryClient, rows, "claim-assignment", (row) =>
+      commandInput<"claim-assignment">(
+        { requirement_id: row.requirement_id, ...(release ? { release: true } : {}) },
+        { projectId: row.project_id, caseId: row.case_id },
       ),
     );
 
@@ -79,12 +66,7 @@ type Verb = (typeof verbs)[keyof typeof verbs];
 function useBulkRun() {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const settle = (sent: Sent<Row>[]) =>
-    settleAll(
-      queryClient,
-      sent.map((s) => (s.ok ? s.syncId : undefined)),
-      reads,
-    );
+  const settle = (sent: Sent<Row>[]) => settleEach(queryClient, sent);
   const reverse = async (changed: Row[], undo: Send) => {
     const sent = await undo(changed);
     await settle(sent);
@@ -157,31 +139,25 @@ export function WorkSelection({
       ? `Case ${row.case_number} asks for a file, not a decision.`
       : undefined,
   );
-  const actions: BarAction[] = [];
-  if (take.ok.length)
-    actions.push(
-      barAction({
-        id: "bulk-take",
-        label: "Take",
-        key: claimKeys.take,
-        kind: "command",
-        ...of(take),
-        run: () =>
-          run(take, verbs.take, claimEach(queryClient, false), claimEach(queryClient, true)),
-      }),
-    );
-  if (release.ok.length)
-    actions.push(
-      barAction({
-        id: "bulk-release",
-        label: "Release",
-        key: claimKeys.release,
-        kind: "command",
-        ...of(release),
-        run: () =>
-          run(release, verbs.release, claimEach(queryClient, true), claimEach(queryClient, false)),
-      }),
-    );
+  const actions: BarAction[] = [
+    barAction({
+      id: "bulk-take",
+      label: "Take",
+      key: claimKeys.take,
+      kind: "command",
+      ...of(take),
+      run: () => run(take, verbs.take, claimEach(queryClient, false), claimEach(queryClient, true)),
+    }),
+    barAction({
+      id: "bulk-release",
+      label: "Release",
+      key: claimKeys.release,
+      kind: "command",
+      ...of(release),
+      run: () =>
+        run(release, verbs.release, claimEach(queryClient, true), claimEach(queryClient, false)),
+    }),
+  ];
   return (
     <SelectedRows
       selection={selection}

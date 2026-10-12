@@ -1,6 +1,6 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
-import { Item, ItemActions, ItemContent } from "@ofrecord/ui/components/item";
+import { ItemActions, ItemContent } from "@ofrecord/ui/components/item";
 import { Separator } from "@ofrecord/ui/components/separator";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -10,6 +10,7 @@ import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
 import { problemAt, TextField } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
+import { ListGroup, ListRow } from "@/components/list-rows";
 import { ProcessReport } from "@/components/process/report";
 import { Section } from "@/components/section";
 import { PageHeading } from "@/components/shell/page-header";
@@ -208,11 +209,11 @@ function Templates({ project }: { project: Project }) {
   const templates = useSuspenseQuery(templateList(project.id)).data.items;
   return (
     <Section title="Templates">
-      <ul className="-mx-3 flex flex-col">
+      <ListGroup name="Templates" layout="plain">
         {templates.map((t) => (
           <TemplateRow key={t.slug} template={t} project={project} />
         ))}
-      </ul>
+      </ListGroup>
     </Section>
   );
 }
@@ -247,7 +248,7 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
     enable.data?.process_version.verification_report ??
     (enable.error instanceof ApiError ? enable.error.report : undefined);
   return (
-    <Item render={<li />} className="items-start max-md:flex-col">
+    <ListRow layout="plain" render={<li />} className="items-start max-md:flex-col">
       <ItemContent className="min-w-0 gap-2">
         <h3 className="font-medium">{t.name}</h3>
         <p className="text-muted-foreground">{t.description}</p>
@@ -282,6 +283,6 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
           Enable
         </CommandButton>
       )}
-    </Item>
+    </ListRow>
   );
 }

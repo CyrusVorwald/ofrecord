@@ -4,6 +4,7 @@ import { CasesAuditPackage } from "@/components/cases/cases-audit-package";
 import { Pending } from "@/components/error-message";
 import { Section } from "@/components/section";
 import { ShowMore } from "@/components/show-more";
+import { useStoredRows } from "@/lib/replica";
 import { recordCases } from "@/lib/tables";
 
 /**
@@ -17,7 +18,7 @@ export function RecordCases({ recordId }: { recordId: string }) {
   );
   const { data, error } = query;
   const projects = data?.pages[0]?.projects ?? [];
-  const rows = data?.pages.flatMap((page) => page.items) ?? [];
+  const rows = useStoredRows("case", data?.pages.flatMap((page) => page.items) ?? []).rows;
   const showProcess = new Set(rows.map((row) => row.process_id)).size > 1;
   return (
     <Section title="Cases">

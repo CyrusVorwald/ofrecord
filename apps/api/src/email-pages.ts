@@ -15,36 +15,48 @@ import {
 } from "@ofrecord/service";
 import type { Context } from "hono";
 import { html, raw } from "hono/html";
-import { heading, type Markup, notice, type PageStatus, page, pagePolicy } from "./pages.ts";
+import {
+  header,
+  heading,
+  lead,
+  type Markup,
+  notice,
+  type PageStatus,
+  page,
+  signOutPolicy,
+} from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
-/**
- * The views of the emailed pages (docs/product-principles.md, 5; docs/api-surface.md, Emailed
- * pages): the page a link opens, the page after a decision, the pages for a link that does not
- * open or needs a sign-in, and the forms on them. No script; every action is a form post back to
- * the link's own path. Every sentence about the Case is the engine's or the service's.
- */
-
-/** A page with the sign-out form: sign-out ends at the identity provider, so form posts may leave. */
-const policyWithSignOut = pagePolicy.replace(" form-action 'self';", "");
+/** The views of the emailed pages and their forms; email.ts says what they are for. */
 
 const base = (secret: string) => `/email/${secret}`;
 
-/**
- * Whose page this is: the Organization, and the person the link was sent to when that is shown; on
- * a participant's page, with the way out beside their name, at the top where it is read first.
- */
-const header = (organization: string, recipient?: string, notYou = false) =>
-  html`<header class="flex flex-col gap-0.5 text-sm"><p class="font-medium">${organization}</p>${recipient ? html`<p class="text-muted-foreground">For ${recipient}${notYou ? " · Not you? Close this page." : ""}</p>` : ""}</header>`;
+/** A heading and the muted line under it. */
+const headed = (title: string, line: string) =>
+  html`<div class="flex flex-col gap-1.5">${heading(title)}<p class="text-sm text-pretty text-muted-foreground">${line}</p></div>`;
 
 /** The Case as the page's heading: its title, then its Process, number, and who started it when. */
-const caseHeading = (c: CaseHeading) =>
-  html`<div class="flex flex-col gap-1.5">${heading(c.title)}
-<p class="text-sm text-pretty text-muted-foreground">${startedSentence(c)}</p></div>`;
+const caseHeading = (c: CaseHeading) => headed(c.title, startedSentence(c));
+
+/** A section's heading under the page's. */
+const subheading = (title: string) =>
+  html`<h2 class="text-lg font-semibold tracking-tight">${title}</h2>`;
+
+/** A link drawn as the design system's, 44 px tall to a thumb. */
+const linkClasses =
+  "flex min-h-11 w-fit items-center rounded-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** A bordered group of choices with its legend. */
+const fieldsetClasses = "flex flex-col gap-3 rounded-md border p-4";
+
+/** One radio or checkbox with its label, 44 px tall. */
+const choice = (type: string, name: string, value: string, on: boolean, label: string) =>
+  html`<label class="flex min-h-11 items-center gap-3"><input type="${type}" name="${name}" value="${value}"${on ? html` checked` : ""} class="size-5 shrink-0 accent-primary">${label}</label>`;
 
 /** The closing lines under a page's content. */
 const footer = (lines: string[]) =>
   html`<footer class="flex flex-col gap-1 border-t pt-6 text-sm text-muted-foreground">${lines.map((l) => html`<p>${l}</p>`)}</footer>`;
+const thanks = footer(["Thank you. You can close this page."]);
 
 const alertStyles = {
   default: { classes: ui.alert, icon: ui.iconInfo, role: "" },
@@ -61,9 +73,9 @@ function alert(variant: keyof typeof alertStyles, title: string, description?: s
 /** Why something was not recorded or added, above the form it concerns. */
 const refusal = (title: string, sentence: string) => alert("destructive", title, sentence);
 
-/** The way to sign in when a decision needs it. */
-const signInButton = (href: string) =>
-  html`<a href="${href}" class="${ui.button}">Sign in to decide</a>`;
+/** Why a decision needs a sign-in, and the way to sign in. */
+const signInPrompt = (signIn: Pick<LandingView["signIn"], "href" | "sentence">) =>
+  html`<p class="text-pretty">${signIn.sentence}</p><a href="${signIn.href}" class="${ui.button}">Sign in to decide</a>`;
 
 function resendForm(secret: string) {
   return html`<form method="post" action="${base(secret)}/resend" class="flex flex-col gap-4">
@@ -72,29 +84,37 @@ function resendForm(secret: string) {
 </form>`;
 }
 
+/** A used link's Case: a Member's by its heading, a participant's by its title for their Party (2). */
+const usedHeading = (used: NonNullable<RejectedLinkView["used"]>) =>
+  "caseLine" in used
+    ? used.title
+      ? headed(used.title, used.caseLine)
+      : heading(used.caseLine)
+    : caseHeading(used.case);
+
 /**
- * The page for a link that does not open: 404 when unknown, 410 with a resend form otherwise. It
- * names the Organization when the link names one, and for a used link, its Case and the Decision
- * it recorded (`RejectedLinkView`).
+ * The page for a link that does not open: 404 when unknown, 410 with a resend form otherwise, or
+ * 409 for a post to a used link. It names the Organization when the link names one, and for a used
+ * link, its Case and the Decision it recorded (`RejectedLinkView`).
  */
 export function rejectionPage(
   c: Context,
   secret: string,
   reason: LinkRejection,
-  status?: PageStatus,
+  usedStatus?: 409 | 410,
   shown?: RejectedLinkView,
 ) {
   const title = linkRejectionMessages[reason];
   if (reason === "unknown") {
-    return notice(c, status ?? 404, title, "Check that you opened the whole link from the email.");
+    return notice(c, 404, title, "Check that you opened the whole link from the email.");
   }
   const used = shown?.used;
   return page(
     c,
-    status ?? 410,
+    usedStatus ?? 410,
     title,
     html`${shown ? header(shown.organization, used?.recipient) : ""}
-${used ? html`${caseHeading(used.case)}${alert("default", title, used.decided)}` : heading(title)}
+${used ? html`${usedHeading(used)}${alert("default", title, used.decided)}` : heading(title)}
 ${resendForm(secret)}`,
   );
 }
@@ -121,12 +141,13 @@ export function signInPage(
     status,
     title,
     html`${header(view.organization, view.recipient)}
-<div class="flex flex-col gap-4">${heading(title)}${
-      view.signedInAs
-        ? signedInAsSomeoneElse(view.signedInAs, view.recipient)
-        : html`<p class="text-pretty">${view.signIn.sentence}</p>${signInButton(view.signIn.href)}`
-    }</div>`,
-    view.signedInAs ? { csp: policyWithSignOut } : {},
+${lead(
+  title,
+  view.signedInAs
+    ? signedInAsSomeoneElse(view.signedInAs, view.recipient)
+    : signInPrompt(view.signIn),
+)}`,
+    view.signedInAs ? { csp: signOutPolicy } : {},
   );
 }
 
@@ -169,38 +190,63 @@ const describedBy = (id: string, problem: string | undefined, help = "") =>
       ? html` aria-describedby="${help}"`
       : "";
 
+/** The card a file is added on, posting to the link's evidence path, with Add file at its end. */
+const uploadCard = (secret: string, fields: Markup) =>
+  html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
+<div class="${ui.cardContent} flex flex-col gap-5 text-base">${fields}
+<button type="submit" class="${ui.buttonOutline}">Add file</button>
+</div>
+</form>`;
+
+type Choice = { slug: string; name: string };
+
+/** "What is it?": the types to choose from, `chosen` selected, else a prompt when `required`. */
+const typeSelect = (types: Choice[], chosen?: string, required = false, below: Markup[] = []) =>
+  html`<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
+<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug"${required ? html` required` : ""} data-size="touch" class="${ui.select}">${required && !chosen ? html`<option value="" selected disabled>Choose one</option>` : ""}${types.map(
+    (t) =>
+      html`<option value="${t.slug}"${t.slug === chosen ? html` selected` : ""}>${t.name}</option>`,
+  )}</select>${raw(ui.selectIcon)}</div>${below}</div>`;
+
+/** The file to add, labelled with what it is and its limit, a refusal said at it. */
+const fileField = (label: string, maxBytes: number, problem: string | undefined) =>
+  html`<div class="flex flex-col gap-2"><label for="upload-file" class="${ui.label}">${label}, up to ${fileSizeText(maxBytes)}</label>
+${fieldProblem("upload-error", problem)}
+<input id="upload-file" type="file" name="file" required${describedBy("upload-error", problem)} data-size="touch" class="${ui.input}"></div>`;
+
+/** Where a file is added: "File added" once one was, so the redirect lands on it, then the form. */
+const uploadSection = (typed: Typed, ...parts: (Markup | string)[]) =>
+  html`<div id="upload" class="flex flex-col gap-6">${typed.done === "file" ? alert("success", "File added") : ""}${parts}</div>`;
+
 /**
  * The form to add a file the Requirement asks for, shown above the decision form. The types
  * still missing come first in the list, and the first of them is chosen; a type whose file would
  * be a new version of a document already added says so under the list. A name is asked for only
- * when some type makes a new document.
+ * when some type makes a new document. A refused file says why at the file.
  */
 function uploadForm(secret: string, view: LandingView, typed: Typed) {
   const { upload } = view;
-  const refused = typed.uploadRefusal ? refusal("Not added", typed.uploadRefusal) : "";
+  const problem = typed.uploadRefusal;
   // Nothing more can be added now, but the reason the last file was not still shows.
-  if (!upload.allowed) return refused;
-  return html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
-<div class="${ui.cardContent} flex flex-col gap-5 text-base">
-${upload.stillNeeded ? html`<p class="text-pretty">${upload.stillNeeded}</p>` : ""}
-${refused}
-<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
-<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug" data-size="touch" class="${ui.select}">${upload.accepts.map(
-    (t, i) => html`<option value="${t.slug}"${i === 0 ? html` selected` : ""}>${t.name}</option>`,
-  )}</select>${raw(ui.selectIcon)}</div>
-${upload.accepts.flatMap((t) => (t.replaces ? [html`<p class="text-sm text-pretty text-muted-foreground">${t.replaces.sentence}</p>`] : []))}</div>
-<div class="flex flex-col gap-2"><label for="upload-file" class="${ui.label}">File, up to ${fileSizeText(upload.maxBytes)}</label>
-<input id="upload-file" type="file" name="file" required data-size="touch" class="${ui.input}"></div>
+  if (!upload.allowed) return problem ? refusal("Not added", problem) : "";
+  const replaces = upload.accepts.map((t) =>
+    t.replaces
+      ? html`<p class="text-sm text-pretty text-muted-foreground">${t.replaces.sentence}</p>`
+      : html``,
+  );
+  return uploadCard(
+    secret,
+    html`${upload.stillNeeded ? html`<p class="text-pretty">${upload.stillNeeded}</p>` : ""}
+${typeSelect(upload.accepts, upload.accepts[0]?.slug, false, replaces)}
+${fileField("File", upload.maxBytes, problem)}
 ${
   upload.accepts.some((t) => !t.replaces)
     ? html`<div class="flex flex-col gap-2"><label for="upload-name" class="${ui.label}">Name</label>
 <p id="upload-name-help" class="text-sm text-muted-foreground">Leave it empty to use the file's name.</p>
 <input id="upload-name" type="text" name="name" maxlength="${MAX_NAME_LENGTH}" aria-describedby="upload-name-help" data-size="touch" class="${ui.input}"></div>`
     : ""
-}
-<button type="submit" class="${ui.buttonOutline}">Add file</button>
-</div>
-</form>`;
+}`,
+  );
 }
 
 /**
@@ -237,12 +283,11 @@ function checksList(view: LandingView, typed: Typed) {
     const given = asked.given.find((g) => g.runId === id);
     const problem = asked.problems[id];
     const field = `check-reason-${id}`;
-    return html`<li><fieldset class="flex flex-col gap-3 rounded-md border p-4">
+    return html`<li><fieldset class="${fieldsetClasses}">
 <legend class="px-1 font-medium">${held.ask_id ? held.sentence : held.check_name}</legend>
 ${held.ask_id ? "" : html`<p class="text-pretty">${held.sentence}</p>`}${held.prompt ? html`<p class="text-sm text-pretty text-muted-foreground">${held.prompt}</p>` : ""}
-<div class="flex flex-col">${Object.entries(checkOverrideReasonLabels).map(
-      ([kind, label]) =>
-        html`<label class="flex min-h-11 items-center gap-3"><input type="radio" name="reason_kind_${id}" value="${kind}"${given?.kind === kind ? html` checked` : ""} class="size-5 shrink-0 accent-primary">${label}</label>`,
+<div class="flex flex-col">${Object.entries(checkOverrideReasonLabels).map(([kind, label]) =>
+      choice("radio", `reason_kind_${id}`, kind, given?.kind === kind, label),
     )}</div>
 <div class="flex flex-col gap-2"><label for="${field}" class="${ui.label}">${CHECK_REASON_FIELD_LABEL}</label>
 ${fieldProblem(`${field}-error`, problem)}
@@ -264,15 +309,47 @@ function asksFieldset(view: LandingView, typed: Typed) {
   if (!view.asks) return "";
   const problem = typed.asks?.problem;
   const given = new Set(typed.asks?.given ?? []);
-  return html`<fieldset class="flex flex-col gap-3 rounded-md border p-4" aria-describedby="${`asks-help${problem ? " asks-error" : ""}`}">
+  return html`<fieldset class="${fieldsetClasses}" aria-describedby="${`asks-help${problem ? " asks-error" : ""}`}">
 <legend class="px-1 font-medium">Asks</legend>
 <p id="asks-help" class="text-sm text-muted-foreground">Tick what the requester must fix if you send this back.</p>
 ${fieldProblem("asks-error", problem)}
 <div class="flex flex-col">${view.asks.candidates.map((c) => {
     const value = JSON.stringify({ about: c.about, outcomes: c.outcomes });
-    return html`<label class="flex min-h-11 items-center gap-3"><input type="checkbox" name="asks" value="${value}"${given.has(value) ? html` checked` : ""} class="size-5 shrink-0 accent-primary">${c.text}</label>`;
+    return choice("checkbox", "asks", value, given.has(value), c.text);
   })}</div>
 </fieldset>`;
+}
+
+/** An Outcome's button, posting its name: the satisfying one in the brand colour, a rejection or veto destructive. */
+const outcomeButton = (o: { name: string; effect: string }) =>
+  html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" || o.effect === "vetoes" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
+
+/**
+ * The decision's form, posting to the link's decide path and opening at `#decision` when refused,
+ * with the Evidence it cites. Enter in a field submits the form by its first button, which, by the
+ * dialog method, posts nothing.
+ */
+const decisionShell = (secret: string, evidence: { id: string }[], inner: Markup) =>
+  html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
+<button type="submit" formmethod="dialog" hidden></button>
+${evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
+${inner}
+</form>`;
+
+/** The decision's reason, `label`led, its help under the label and a missing one said between. */
+function reasonField(label: string, help: string, typed: Typed) {
+  const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
+  return html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">${label}</label>
+<p id="reason-help" class="text-sm text-muted-foreground">${help}</p>
+${fieldProblem("reason-error", missing)}
+<textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>`;
+}
+
+/** A refusal said nowhere else, above the form it concerns: "Not recorded" and why. */
+function notRecorded(typed: Typed, saidAtField: (code: string) => boolean, more?: string) {
+  const code = typed.refusal?.code ?? "";
+  const said = [saidAtField(code) ? undefined : typed.refusal?.message, more].filter(Boolean);
+  return said.length ? refusal("Not recorded", said.join(" ")) : "";
 }
 
 /**
@@ -287,26 +364,19 @@ ${fieldProblem("asks-error", problem)}
 function decisionForm(secret: string, view: LandingView, typed: Typed) {
   const first = view.outcomes.filter((o) => o.effect === "satisfies");
   const rest = view.outcomes.filter((o) => o.effect !== "satisfies");
-  const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
   // The field posts with every button, so it says the hint of each Outcome that sets a condition (2).
   const hints = [...new Set(view.outcomes.flatMap((o) => o.conditionHint ?? []))];
-  const button = (o: LandingView["outcomes"][number]) =>
-    html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" || o.effect === "vetoes" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
-  const reason = html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">Reason</label>
-<p id="reason-help" class="text-sm text-muted-foreground">${view.reasonHelp}</p>
-${fieldProblem("reason-error", missing)}
-<textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>${hints.length ? conditionField(hints.join(" "), typed) : ""}`;
-  // Enter in a field submits the form by its first button, which, by the dialog method, posts nothing.
-  return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
-<button type="submit" formmethod="dialog" hidden></button>
-${view.evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
-${checksList(view, typed)}
+  const reason = html`${reasonField("Reason", view.reasonHelp, typed)}${hints.length ? conditionField(hints.join(" "), typed) : ""}`;
+  return decisionShell(
+    secret,
+    view.evidence,
+    html`${checksList(view, typed)}
 ${
   rest.length
-    ? html`${first.map(button)}<div class="mt-5 flex flex-col gap-3 border-t pt-6">${reason}${asksFieldset(view, typed)}<div class="mt-2 flex flex-col gap-3">${rest.map(button)}</div></div>`
-    : html`${reason}<div class="mt-2 flex flex-col gap-3">${first.map(button)}</div>`
-}
-</form>`;
+    ? html`${first.map(outcomeButton)}<div class="mt-5 flex flex-col gap-3 border-t pt-6">${reason}${asksFieldset(view, typed)}<div class="mt-2 flex flex-col gap-3">${rest.map(outcomeButton)}</div></div>`
+    : html`${reason}<div class="mt-2 flex flex-col gap-3">${first.map(outcomeButton)}</div>`
+}`,
+  );
 }
 
 /** Whether a refusal is about the Condition's text, which is said at its field (2). */
@@ -328,27 +398,33 @@ ${fieldProblem("condition-error", missing)}
 /** What the person can do here: the decision form, or why not. */
 function actions(secret: string, view: LandingView, typed: Typed, signedInAs?: string) {
   if (signedInAs) return signedInAsSomeoneElse(signedInAs, view.recipient.name);
-  if (view.signIn.required && !view.signIn.satisfied) {
-    return html`<div class="flex flex-col gap-4"><p class="text-pretty">${view.signIn.sentence}</p>
-${signInButton(view.signIn.href)}</div>`;
-  }
-  const done = typed.done === "file" ? alert("success", "File added") : "";
+  if (view.signIn.required && !view.signIn.satisfied)
+    return html`<div class="flex flex-col gap-4">${signInPrompt(view.signIn)}</div>`;
   // A refusal of the asks shows above the form when the page has no group to show it at.
-  const said = [
-    typed.refusal?.code === "rationale-required" || atCondition(typed.refusal?.code)
-      ? undefined
-      : typed.refusal?.message,
+  const refused = notRecorded(
+    typed,
+    (code) => code === "rationale-required" || atCondition(code),
     view.asks ? undefined : typed.asks?.problem,
-  ].filter(Boolean);
-  const refused = said.length ? refusal("Not recorded", said.join(" ")) : "";
+  );
   const decide =
     view.cannotDecide || view.outcomes.length === 0
       ? alert("default", "You cannot decide now", view.cannotDecide)
       : html`${refused}${decisionForm(secret, view, typed)}`;
-  // The upload's redirect lands here, so "File added" shows however long the page above it is.
-  return html`<div id="upload" class="flex flex-col gap-6">${done}${uploadForm(secret, view, typed)}
-${decide}${commentForm(secret, view, typed)}</div>`;
+  return uploadSection(
+    typed,
+    uploadForm(secret, view, typed),
+    decide,
+    commentForm(secret, view, typed),
+  );
 }
+
+/** A deadline, the engine's sentence; once passed, with the clock, in amber. */
+const dueLine = (r: { due?: string; overdue: boolean }) =>
+  r.due
+    ? r.overdue
+      ? html`<p class="flex items-center gap-2 text-warning">${raw(ui.iconOverdue)}${r.due}</p>`
+      : html`<p>${r.due}</p>`
+    : "";
 
 /** The facts as a list of labels and values, divided. */
 const facts = (items: { label: string; value: string }[]) =>
@@ -363,9 +439,9 @@ const facts = (items: { label: string; value: string }[]) =>
 function asked(view: LandingView) {
   const r = view.requirement;
   return html`<section class="flex flex-col gap-3">
-<h2 class="text-lg font-semibold tracking-tight">${r.name}</h2>
+${subheading(r.name)}
 ${r.explanation ? html`<p class="text-pretty">${r.explanation}</p>` : ""}
-${r.due ? html`<p class="flex flex-wrap items-center gap-2">${r.due}${r.overdue ? html`<span class="${ui.badgeWarning}">Overdue</span>` : ""}</p>` : ""}
+${dueLine(r)}
 ${
   r.missing.length
     ? html`<div class="flex flex-col gap-1"><p>Still needed:</p><ul class="list-disc space-y-1 pl-5">${r.missing.map((m) => html`<li>${m}</li>`)}</ul></div>`
@@ -387,23 +463,13 @@ function evidence(secret: string, view: LandingView) {
     if (last && last.toward === e.towardName) last.items.push(e);
     else groups.push({ ...(e.towardName ? { toward: e.towardName } : {}), items: [e] });
   }
-  const item = (e: (typeof shown)[number]) =>
-    html`<li class="flex flex-col gap-0.5 wrap-anywhere">${
-      e.downloadable
-        ? html`<a href="${base(secret)}/evidence/${e.id}" class="flex min-h-11 w-fit items-center rounded-xs font-medium underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">${e.label}</a>`
-        : html`<span class="font-medium">${e.label}</span>`
-    }${
-      e.file || e.version
-        ? html`<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground">${e.file ? html`<span>${e.file}</span>` : ""}${e.version ? html`<span>${e.version}</span>` : ""}</p>`
-        : ""
-    }</li>`;
   return html`<section class="flex flex-col gap-3">
-<h2 class="text-lg font-semibold tracking-tight">Evidence</h2>
+${subheading("Evidence")}
 ${
   shown.length
     ? groups.map(
         (g) =>
-          html`<div class="flex flex-col gap-2">${g.toward ? html`<h3 class="text-sm text-muted-foreground">${g.toward}</h3>` : ""}<ul class="flex flex-col gap-1">${g.items.map(item)}</ul></div>`,
+          html`<div class="flex flex-col gap-2">${g.toward ? html`<h3 class="text-sm text-muted-foreground">${g.toward}</h3>` : ""}<ul class="flex flex-col gap-1">${g.items.map((e) => fileItem(secret, e))}</ul></div>`,
       )
     : html`<p class="text-muted-foreground">Nothing has been added to this case yet.</p>`
 }
@@ -423,7 +489,7 @@ function comments(view: LandingView) {
         : html`<div class="${ui.comment.body}">${raw(commentHtml(c.body, { names: view.names, classes: ui.comment }))}</div>`
     }${c.replies.length ? html`<ul class="mt-3 ml-6 flex flex-col gap-4 border-l pl-4">${c.replies.map(item)}</ul>` : ""}</li>`;
   return html`<section class="flex flex-col gap-3">
-<h2 class="text-lg font-semibold tracking-tight">Comments</h2>
+${subheading("Comments")}
 ${view.earlierText ? html`<p class="text-sm text-muted-foreground">${view.earlierText}</p>` : ""}
 <ul class="flex flex-col gap-5">${view.comments.map(item)}</ul>
 </section>`;
@@ -447,14 +513,14 @@ export function landingPage(
     view.case.title,
     html`${header(view.organization.name, view.recipient.name)}
 ${caseHeading(view.case)}
-${view.case.ended ? alert("default", "This case has ended", view.case.ended) : ""}
+${view.case.ended ? alert("default", view.case.ended) : ""}
 ${asked(view)}
 ${facts(view.case.facts)}
 ${evidence(secret, view)}
 ${comments(view)}
 ${actions(secret, view, typed, other)}
-${footer([view.link.life, `Not ${view.recipient.name}? Please close this page.`])}`,
-    other ? { csp: policyWithSignOut } : {},
+${footer([view.link.life, `Not ${view.recipient.name}? Close this page.`])}`,
+    other ? { csp: signOutPolicy } : {},
   );
 }
 
@@ -477,7 +543,7 @@ ${caseHeading(view.case)}
 ${alert("success", "Decision recorded", view.decided)}
 ${
   next.ended || next.open.length
-    ? html`<section class="flex flex-col gap-3"><h2 class="text-lg font-semibold tracking-tight">What happens next</h2>${
+    ? html`<section class="flex flex-col gap-3">${subheading("What happens next")}${
         next.ended
           ? html`<p class="text-pretty">${next.ended}</p>`
           : html`<dl class="flex flex-col gap-3">${next.open.map((r) => html`<div class="flex flex-col gap-0.5"><dt class="font-medium">${r.name}</dt><dd class="text-pretty text-muted-foreground">${r.explanation}</dd></div>`)}</dl>`
@@ -490,13 +556,9 @@ ${
     : ""
 }
 ${facts(view.facts)}
-${footer(["Thank you. You can close this page."])}`,
+${thanks}`,
   );
 }
-
-/** A heading and the muted line under it. */
-const headed = (title: string, line: string) =>
-  html`<div class="flex flex-col gap-1.5">${heading(title)}<p class="text-sm text-pretty text-muted-foreground">${line}</p></div>`;
 
 /** The Return in force: who sent it back and why, then each thing it asks, in their words. */
 function returnedTo(view: ParticipantView) {
@@ -507,13 +569,15 @@ ${r.reason ? html`<p class="text-pretty wrap-anywhere whitespace-pre-line">${r.r
 ${r.asks.length ? html`<ul class="list-disc space-y-1 pl-5">${r.asks.map((a) => html`<li class="wrap-anywhere">${a.text}</li>`)}</ul>` : ""}</section>`;
 }
 
-/** A file toward the Requirement: its name, a link when it is theirs, then its type and size, when, and who added it. */
-const fileItem = (secret: string, e: ParticipantView["evidence"][number]) =>
+type Item = { id: string; label: string; downloadable: boolean; file?: string | null };
+
+/** An Evidence item: its name, a link when it may be downloaded, then its file, version, when, and who added it. */
+const fileItem = (secret: string, e: Item & Partial<ParticipantView["evidence"][number]>) =>
   html`<li class="flex flex-col gap-0.5 wrap-anywhere">${
     e.downloadable
-      ? html`<a href="${base(secret)}/evidence/${e.id}" class="flex min-h-11 w-fit items-center rounded-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">${e.label}</a>`
+      ? html`<a href="${base(secret)}/evidence/${e.id}" class="${linkClasses}">${e.label}</a>`
       : html`<span>${e.label}</span>`
-  }<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground">${[e.file, e.version, e.when, e.added].flatMap((x) => (x ? [html`<span>${x}</span>`] : []))}</p></li>`;
+  }<p class="flex flex-wrap gap-x-3 text-sm text-muted-foreground empty:hidden">${[e.file, e.version, e.when, e.added].flatMap((x) => (x ? [html`<span>${x}</span>`] : []))}</p></li>`;
 
 /**
  * What is asked for, as a checklist of the document types, each ticked on the next render once a
@@ -523,7 +587,7 @@ const fileItem = (secret: string, e: ParticipantView["evidence"][number]) =>
 function neededList(secret: string, view: ParticipantView) {
   if (!view.needed.length) return "";
   const files = (slug: string | null) => view.evidence.filter((e) => e.typeSlug === slug);
-  return html`<section class="flex flex-col gap-3"><h2 class="text-lg font-semibold tracking-tight">Asked for</h2>
+  return html`<section class="flex flex-col gap-3">${subheading("Asked for")}
 <ul class="flex flex-col gap-4">${view.needed.map(
     (t) =>
       html`<li class="flex gap-3">${raw(t.missing ? ui.iconUnchecked : ui.iconChecked)}<div class="flex min-w-0 flex-1 flex-col gap-1"><p class="font-medium">${t.name}<span class="sr-only">${t.missing ? ", still needed" : ", added"}</span></p>${
@@ -548,25 +612,14 @@ function participantUpload(secret: string, view: ParticipantView, typed: Typed) 
   const missing = upload.accepts.filter((t) => t.missing);
   const choices = missing.length ? missing : upload.accepts;
   const [first] = choices;
-  const form = html`<form method="post" action="${base(secret)}/evidence" enctype="multipart/form-data" class="${ui.card}">
-<div class="${ui.cardContent} flex flex-col gap-5 text-base">
-${
-  choices.length > 1
-    ? html`<div class="flex flex-col gap-2"><label for="upload-type" class="${ui.label}">What is it?</label>
-<div class="${ui.selectWrapper}" data-size="touch"><select id="upload-type" name="document_type_slug" required data-size="touch" class="${ui.select}">${upload.chosen ? "" : html`<option value="" selected disabled>Choose one</option>`}${choices.map(
-        (t) =>
-          html`<option value="${t.slug}"${t.slug === upload.chosen ? html` selected` : ""}>${t.name}</option>`,
-      )}</select>${raw(ui.selectIcon)}</div></div>`
-    : html`<input type="hidden" name="document_type_slug" value="${first?.slug ?? ""}">`
-}
-<div class="flex flex-col gap-2"><label for="upload-file" class="${ui.label}">${choices.length > 1 ? "File" : (first?.name ?? "File")}, up to ${fileSizeText(upload.maxBytes)}</label>
-${fieldProblem("upload-error", problem)}
-<input id="upload-file" type="file" name="file" required${describedBy("upload-error", problem)} data-size="touch" class="${ui.input}"></div>
-<button type="submit" class="${ui.buttonOutline}">Add file</button>
-</div>
-</form>`;
+  const several = choices.length > 1;
+  const form = uploadCard(
+    secret,
+    html`${several ? typeSelect(choices, upload.chosen, true) : html`<input type="hidden" name="document_type_slug" value="${first?.slug ?? ""}">`}
+${fileField(several ? "File" : (first?.name ?? "File"), upload.maxBytes, problem)}`,
+  );
   if (missing.length) return form;
-  return html`<details${problem ? html` open` : ""}><summary class="flex min-h-11 w-fit cursor-pointer items-center rounded-xs underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Add or replace a file</summary>
+  return html`<details${problem ? html` open` : ""}><summary class="${linkClasses} cursor-pointer">Add or replace a file</summary>
 <div class="mt-3">${form}</div></details>`;
 }
 
@@ -577,21 +630,14 @@ ${fieldProblem("upload-error", problem)}
  */
 function participantDecision(secret: string, view: ParticipantView, typed: Typed) {
   if (!view.outcomes.length) return "";
-  const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
-  const other = typed.refusal && !missing ? refusal("Not recorded", typed.refusal.message) : "";
-  const button = (o: ParticipantView["outcomes"][number]) =>
-    html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : ui.buttonOutline}">${o.name}</button>`;
-  return html`${other}<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
-<button type="submit" formmethod="dialog" hidden></button>
-${view.evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
-${view.ready ? html`<p class="text-pretty">${view.ready}</p>` : ""}
-${view.outcomes.filter((o) => o.effect === "satisfies").map(button)}
-<div class="mt-3 flex flex-col gap-2"><label for="reason" class="${ui.label}">Note</label>
-<p id="reason-help" class="text-sm text-muted-foreground">${view.noteHelp}</p>
-${fieldProblem("reason-error", missing)}
-<textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>
-${view.outcomes.filter((o) => o.effect !== "satisfies").map(button)}
-</form>`;
+  return html`${notRecorded(typed, (code) => code === "rationale-required")}${decisionShell(
+    secret,
+    view.evidence,
+    html`${view.ready ? html`<p class="text-pretty">${view.ready}</p>` : ""}
+${view.outcomes.filter((o) => o.effect === "satisfies").map(outcomeButton)}
+<div class="mt-3">${reasonField("Note", view.noteHelp, typed)}</div>
+${view.outcomes.filter((o) => o.effect !== "satisfies").map(outcomeButton)}`,
+  )}`;
 }
 
 /**
@@ -617,20 +663,16 @@ export function participantPage(
 ${headed(view.ask, view.caseLine)}
 ${returnedTo(view)}
 ${r.hint ? html`<p class="text-pretty">${r.hint}</p>` : ""}
-${r.due ? html`<p class="flex flex-wrap items-center gap-2">${r.due}${r.overdue ? html`<span class="${ui.badgeWarning}">Overdue</span>` : ""}</p>` : ""}
+${dueLine(r)}
 ${neededList(secret, view)}
-<div id="upload" class="flex flex-col gap-6">${typed.done === "file" ? alert("success", "File added") : ""}${participantUpload(secret, view, typed)}
-${participantDecision(secret, view, typed)}</div>
+${uploadSection(typed, participantUpload(secret, view, typed), participantDecision(secret, view, typed))}
 ${footer([view.addedYou, view.link.life])}`,
   );
 }
 
-/**
- * The page after a participant acts: "Sent", or "Acknowledged" for an acknowledgement, the files
- * it sent, and what happens next.
- */
+/** The page after a participant acts: `done`, the files it sent, and what happens next. */
 export function participantDonePage(c: Context, view: ParticipantView) {
-  const title = view.requirement.kind === "acknowledgement" ? "Acknowledged" : "Sent";
+  const title = view.done;
   return page(
     c,
     200,
@@ -639,6 +681,6 @@ export function participantDonePage(c: Context, view: ParticipantView) {
 ${headed(title, view.caseLine)}
 ${view.evidence.length ? html`<ul class="flex flex-col gap-1">${view.evidence.map((e) => html`<li class="wrap-anywhere">${e.label}</li>`)}</ul>` : ""}
 <p class="text-pretty">${view.next}</p>
-${footer(["Thank you. You can close this page."])}`,
+${thanks}`,
   );
 }

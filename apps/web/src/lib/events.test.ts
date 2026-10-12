@@ -52,10 +52,9 @@ const previews = keys.casePreviews(caseId);
 const projectCases = keys.lists("cases", { project_id: projectId });
 const everyAssignmentList = keys.lists("assignments");
 const projectProcesses = keys.lists("processes", { project_id: projectId });
-const everyRecordsCases = keys.lists("record-cases");
-// The case lists, My work's rows, the comments now, and the Views are the store's, which the delta
-// keeps current (src/lib/replica.ts), so no event reads them again.
-const caseChanged = [theCase, previews, projectProcesses, everyRecordsCases];
+// The case lists, a record's cases, My work's rows, the comments now, and the Views are the store's,
+// which the delta keeps current (src/lib/replica.ts), so no event reads them again.
+const caseChanged = [theCase, previews, projectProcesses];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
 const commentChanged = [keys.underCase(caseId, "comment-versions")];
@@ -94,7 +93,7 @@ const expected: Record<
   "record.updated": [
     keys.everyCase(),
     projectCases,
-    everyRecordsCases,
+    keys.lists("record-cases"),
     keys.lists("records"),
     keys.lists("record-history", { record_id: subject }),
   ],
@@ -205,11 +204,17 @@ describe("invalidationsFor", () => {
     expect(reaches(recordHistory.infiniteListOptions({ record_id: "other" }).queryKey)).toBe(false);
   });
 
-  it.each(["case.ended", "assignment.created", "record.updated"] as const)(
-    "%s reaches a record's cases",
-    (type) => {
+  it.each([
+    ["record.updated", true],
+    ["case.ended", false],
+    ["comment.created", false],
+  ] as const)(
+    "%s reaches a record's cases: %s, the store keeping them current",
+    (type, reached) => {
       const read = recordCases.infiniteListOptions({ record_id: "party-1", limit: 50 }).queryKey;
-      expect(invalidationsFor(message(type)).some((key) => partialMatchKey(read, key))).toBe(true);
+      expect(invalidationsFor(message(type)).some((key) => partialMatchKey(read, key))).toBe(
+        reached,
+      );
     },
   );
 
@@ -343,7 +348,6 @@ describe("subscribeToEvents", () => {
       [{ queryKey: theCase }, { cancelRefetch: false }],
       [{ queryKey: previews }, { cancelRefetch: false }],
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
-      [{ queryKey: everyRecordsCases }, { cancelRefetch: false }],
     ]);
 
     // A refused stream is not reopened by the browser, so the client does it.

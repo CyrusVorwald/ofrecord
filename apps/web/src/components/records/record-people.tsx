@@ -7,7 +7,7 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
-import { ListRow, RowContent, RowReason, RowTitle } from "@/components/list-rows";
+import { ListGroup, ListRow, RowContent, RowReason, RowTitle } from "@/components/list-rows";
 import { RowMenu } from "@/components/row-menu";
 import { Section } from "@/components/section";
 import { inGroup, useActions } from "@/lib/actions";
@@ -91,7 +91,7 @@ export function RecordPeople({
       {people.length === 0 ? (
         !inviting && <p className="text-muted-foreground">No one is invited.</p>
       ) : (
-        <ul aria-label="People" className="-mx-3 flex flex-col">
+        <ListGroup name="People" layout="plain">
           {people.map((person) => (
             <PersonRow
               key={person.actor_id}
@@ -101,7 +101,7 @@ export function RecordPeople({
               onDone={() => focusOn(rowId(person.actor_id))}
             />
           ))}
-        </ul>
+        </ListGroup>
       )}
     </Section>
   );

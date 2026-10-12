@@ -30,7 +30,11 @@ const bare = (node: ts.Expression): ts.Expression =>
 const isArray = (node: ts.Expression | undefined) =>
   node !== undefined && ts.isArrayLiteralExpression(bare(node));
 
+/** A file that could hold a key, which alone is parsed: the walk is slow on a loaded machine. */
+const mayHoldKeys = /queryKey|invalidates|QueryData|QueryState|removeQueries/;
+
 function literalKeys(path: string, text = readFileSync(path, "utf8")): string[] {
+  if (!mayHoldKeys.test(text)) return [];
   const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
   const found: string[] = [];
   const visit = (node: ts.Node) => {
@@ -69,8 +73,8 @@ describe("query keys", () => {
     expect(scanned.flatMap((path) => literalKeys(path))).toEqual([]);
   });
 
-  it("nest a case's comments under the case, so its every event reads them again", () => {
-    expect(commentList({ case_id: "c1" }).queryKey.slice(0, 2)).toEqual([...keys.case("c1")]);
+  it("keep a case's comments apart from the case, so its events leave the stored list be", () => {
+    expect(partialMatchKey(commentList({ case_id: "c1" }).queryKey, keys.case("c1"))).toBe(false);
   });
 
   it("reach every list of attributes, the applicability picker's among them, from one write", () => {

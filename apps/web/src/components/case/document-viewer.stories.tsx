@@ -18,6 +18,7 @@ import {
   storyCase,
   textRendition,
   watchEngines,
+  wide,
 } from "@/testing/stories";
 import { CommandPalette } from "../shell/command-palette";
 import { DocumentViewer, OPEN_DEADLINE_MS } from "./document-viewer";
@@ -50,19 +51,21 @@ const answers =
 
 const region = async () => within(await screen.findByRole("region", { name: /./ }));
 /**
- * The first page, which waits on PDFium's first start in the file: its code served and its
- * WebAssembly fetched and compiled, about 15 s beside other suites, well inside the viewer's own
- * `OPEN_DEADLINE_MS`.
+ * How long a story waits on a fresh PDFium start: its code served and its WebAssembly fetched and
+ * compiled, about 15 s beside other suites, well inside the viewer's own `OPEN_DEADLINE_MS`.
  */
+const PDFIUM_MS = 30_000;
+
+/** The first page drawn, within the one PDFium budget. */
 const firstPage = async (viewer: Awaited<ReturnType<typeof region>>) => {
-  const page = await viewer.findByRole("img", { name: "Page 1" }, { timeout: 30_000 });
+  const until = Date.now() + PDFIUM_MS;
+  const page = await viewer.findByRole("img", { name: "Page 1" }, { timeout: PDFIUM_MS });
   await waitFor(
     () => expect(page.querySelector("img")?.getBoundingClientRect().width).toBeGreaterThan(100),
-    { timeout: 15_000 },
+    { timeout: Math.max(until - Date.now(), 5000) },
   );
   return page;
 };
-const wide = { viewport: { value: "wide" } };
 const couldNotShow = "This file could not be shown here. Download it to read it.";
 
 const meta = {
@@ -93,7 +96,8 @@ export const Pdf: Story = {
   play: async ({ userEvent }) => {
     const viewer = await region();
     const heading = viewer.getByRole("heading", { name: "Laptop quote" });
-    await expect(heading).toHaveFocus();
+    // Focus moves in an effect after the region commits.
+    await waitFor(() => expect(heading).toHaveFocus());
     await expect(viewer.getByText("Sentinel the quote changed after it was added.")).toBeVisible();
     const page = await firstPage(viewer);
     await expect(viewer.getByRole("group", { name: "Pages of Laptop quote" })).toBeVisible();
@@ -145,7 +149,9 @@ export const Pdf: Story = {
     await waitFor(() => expect(field).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await userEvent.click(viewer.getByRole("button", { name: "Search" }));
-    await expect(viewer.getByRole("searchbox", { name: "Search in the document" })).toHaveFocus();
+    await waitFor(() =>
+      expect(viewer.getByRole("searchbox", { name: "Search in the document" })).toHaveFocus(),
+    );
     await userEvent.type(viewer.getByRole("searchbox"), "warranty");
     await expect((await viewer.findAllByText("1 of 2"))[0]).toBeVisible();
     const outlined = () => document.querySelector("[data-active-match]")?.getBoundingClientRect();
@@ -309,7 +315,9 @@ export const CouldNotRead: Story = {
     await userEvent.click(viewer.getByRole("button", { name: "Try again" }));
     await firstPage(viewer);
     await expect(viewer.queryByRole("alert")).toBeNull();
-    await expect(viewer.getByRole("heading", { name: "Laptop quote" })).toHaveFocus();
+    await waitFor(() =>
+      expect(viewer.getByRole("heading", { name: "Laptop quote" })).toHaveFocus(),
+    );
   },
 };
 
@@ -417,7 +425,7 @@ export const NotAPdf: Story = {
   ]),
   play: async () => {
     const viewer = await region();
-    await expect(await viewer.findByText(couldNotShow, {}, { timeout: 15_000 })).toBeVisible();
+    await expect(await viewer.findByText(couldNotShow, {}, { timeout: PDFIUM_MS })).toBeVisible();
     // The failure replaces the loading state: no spinner over it, and nothing still opening.
     await new Promise((resolve) => setTimeout(resolve, 600));
     await expect(viewer.queryByRole("status")).toBeNull();
@@ -515,7 +523,7 @@ export const HugePage: Story = {
   ]),
   play: async ({ userEvent }) => {
     const viewer = await region();
-    await viewer.findByRole("img", { name: "Page 1" }, { timeout: 15_000 });
+    await viewer.findByRole("img", { name: "Page 1" }, { timeout: PDFIUM_MS });
     await userEvent.click(viewer.getByRole("button", { name: /^Zoom, / }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "100%" }));
     const pixels = () => {

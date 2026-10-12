@@ -2,11 +2,13 @@ import { textareaClasses } from "@ofrecord/ui/classes/textarea";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { lazy, type Ref, Suspense, useId, useRef, useState } from "react";
+import { OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError, type Input } from "@/lib/api";
 import { COMPOSER, composerFocusWanted, useMentionable } from "@/lib/comments";
 import { uuidv7 } from "@/lib/ids";
+import { useOnline } from "@/lib/online";
 import { SEND_KEYS, SendKeyHint } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { type Comment, type CommentSubject, commentList } from "@/lib/tables";
@@ -69,9 +71,8 @@ export function CommentComposer({
   const editor = useRef<CommentEditorHandle>(null);
   const { actor } = useSession();
   const { queryKey } = commentList(place.subject);
-  const write = useWrite<"create-comment", Comment>("create-comment", {
+  const write = useWrite("create-comment", {
     invalidates: [queryKey],
-    patch: { queryKey, items: (rows, input) => [...rows, pendingRow(place, input, actor.id)] },
     store: {
       model: "comment",
       edit: (store, input) => store.insert(pendingRow(place, input, actor.id)),
@@ -208,6 +209,9 @@ function CommentField({
   const mentionable = useMentionable(place.subject, place.projectId);
   const problem = bodyProblem(error);
   const { label, placeholder } = words;
+  // Offline, a comment is refused at the field and its text kept, as Slack refuses one.
+  const online = useOnline();
+  const send = () => online && onSend();
   return (
     <div className={cn("@container flex flex-col gap-2", standing && "group")}>
       <Suspense
@@ -229,7 +233,7 @@ function CommentField({
           id={fieldId}
           label={label}
           placeholder={placeholder}
-          describedBy={`${id}-hint${problem ? ` ${id}-error` : ""}`}
+          describedBy={`${id}-hint${problem ? ` ${id}-error` : ""}${online ? "" : ` ${id}-offline`}`}
           invalid={problem !== undefined}
           initial={text}
           compact={standing}
@@ -238,7 +242,7 @@ function CommentField({
           onFocus={mentionable.want}
           {...(onEditLast ? { onEmptyArrowUp: onEditLast } : {})}
           onChange={onChange}
-          onSubmit={onSend}
+          onSubmit={send}
           onEscape={onEscape ?? (() => sendButton.current?.focus())}
         />
       </Suspense>
@@ -252,9 +256,9 @@ function CommentField({
           ref={sendButton}
           size="sm"
           touch
-          disabled={!sendable}
+          disabled={!sendable || !online}
           focusableWhenDisabled
-          onClick={onSend}
+          onClick={send}
           aria-keyshortcuts={SEND_KEYS}
           className="max-md:w-full md:pointer-events-auto"
         >
@@ -283,6 +287,7 @@ function CommentField({
           </span>
         </p>
       </div>
+      <OfflineNote id={`${id}-offline`}>You are offline. Comments need a connection.</OfflineNote>
       {/* An edit's field opens again with its problem; the composer's stays where it was. */}
       <FieldProblem id={id} problem={problem} alert={!editor} />
       {error && !problem ? <ErrorMessage error={error} /> : null}

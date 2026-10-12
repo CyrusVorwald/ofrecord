@@ -2,6 +2,7 @@ import type { HistoryEntryPublic } from "@ofrecord/schemas";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
+import { isDecide } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase, submitDocuments } from "./support/purchase.ts";
 
@@ -96,7 +97,7 @@ test("an approver delegates approvals in settings, and the delegate decides for 
       const approve = approval.getByRole("button", { name: "Approve" });
       await expect(approve).toHaveAccessibleDescription(/.+/);
       const [answer] = await Promise.all([
-        page.waitForResponse((r) => r.url().endsWith("/decide") && !r.url().includes("dry_run")),
+        page.waitForResponse((r) => isDecide(r.url())),
         approve.click(),
       ]);
       expect(answer.status()).toBe(200);

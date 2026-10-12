@@ -1,5 +1,6 @@
 import { useRouter } from "@tanstack/react-router";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useFocusKept } from "@/lib/focus";
 import { cursors, usePrimaryList } from "@/lib/list-cursor";
 import { extend, nonePicked, type Picked, pickAll, pickOnly, prune, toggle } from "@/lib/selection";
 
@@ -92,10 +93,11 @@ export function useListNavigation(
     const key = primary && entry();
     if (key) cursors.set(key, { id, index: ids.indexOf(id) });
   };
+  const keep = useFocusKept(2000, (id) => items.current.get(id));
   useRecall(primary ? entry : undefined, ids, at, (id) => {
     setActive(id);
     setEngaged(true);
-    if (landed()) focus(id, { preventScroll: true });
+    keep(id);
   });
 
   const asked = useRef<{ before: Set<string>; began: boolean } | null>(null);
@@ -257,12 +259,6 @@ function rowKey(
   return event.key === "Enter" && opens ? { kind: "open" } : undefined;
 }
 
-/** Focus is nowhere in particular: on the page's body or its content, where a page lands. */
-const landed = () => {
-  const at = document.activeElement;
-  return !at || at === document.body || at.id === "main";
-};
-
 /** The history entry the page is shown under, read when asked; none outside a router. */
 function useHistoryEntry() {
   const router = useRouter({ warn: false });
@@ -272,8 +268,8 @@ function useHistoryEntry() {
 /**
  * Once the list has rows, puts the cursor where it was when the reader left this history entry:
  * on the same row if it is still there, else on the row now at its place; with none, on the row
- * `held` names, as an address that replaced the entry holds it. Again a frame later, for a page
- * whose arrival moved focus after the rows were drawn.
+ * `held` names, as an address that replaced the entry holds it. `recall` keeps focus there while
+ * the page settles (`useFocusKept`).
  */
 function useRecall(
   entry: (() => string | undefined) | undefined,
@@ -287,9 +283,7 @@ function useRecall(
     pending.current = false;
     const key = entry();
     const id = recalledRow(ids, key ? cursors.get(key) : undefined, held);
-    if (id === undefined) return;
-    recall(id);
-    requestAnimationFrame(() => recall(id));
+    if (id !== undefined) recall(id);
   });
 }
 

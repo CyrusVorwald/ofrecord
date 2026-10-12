@@ -1,10 +1,10 @@
 import { Button } from "@ofrecord/ui/components/button";
-import { Item } from "@ofrecord/ui/components/item";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import { NotHere } from "@/components/empty-states";
+import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import { focusShown } from "@/lib/focus";
@@ -42,20 +42,21 @@ export function ProjectsPage() {
     { primary: true },
   );
   const list = (projects: Project[], label: string) => (
-    <ul aria-label={label} className="-mx-3 flex flex-col">
+    <ListGroup name={label} layout="plain">
       {projects.map((p) => (
         <li key={p.id}>
-          <Item
+          <ListRow
+            layout="plain"
             render={<Link to="/settings/projects/$slug" params={{ slug: p.slug }} />}
             {...itemProps(p.slug)}
-            className="flex-nowrap data-[active]:bg-muted max-md:min-h-11"
+            className="flex-nowrap max-md:min-h-11"
           >
             <span className="min-w-0 truncate font-medium">{p.name}</span>
             <span className="min-w-0 truncate text-muted-foreground max-md:hidden">{p.slug}</span>
-          </Item>
+          </ListRow>
         </li>
       ))}
-    </ul>
+    </ListGroup>
   );
   return (
     <SettingsLayout

@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { organizationSlug, requireService } from "./support/env.ts";
@@ -7,7 +10,7 @@ import { axe, openSidebar } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
-import type { SignedIn } from "./support/session.ts";
+import { type SignedIn, signedInPage } from "./support/session.ts";
 
 async function openSettings(page: Page) {
   await openSidebar(page);
@@ -35,6 +38,50 @@ async function removeIfLeft(admin: SignedIn, email: string) {
     cursor = left ? null : read.next_cursor;
   } while (cursor);
 }
+
+/**
+ * An operator creates an Organization with the CLI, which invites its administrator by email; on a
+ * first sign-in the administrator's first screen has no project and leads to making one. An
+ * organization has no delete, so each run adds one, `exit-<marker>`, to the database.
+ */
+test("an operator creates an organization, whose administrator starts with no project", async ({
+  page,
+  playwright,
+  origin,
+}) => {
+  const inbox = requireService("MAILPIT_URL");
+  test.skip(
+    !requireService("DATABASE_URL") || !inbox,
+    "The CLI needs DATABASE_URL and MAILPIT_URL.",
+  );
+  const slug = `exit-${marker()}`;
+  const name = `Exit ${slug}`;
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      "apps/api/src/create-organization.ts",
+      ...["--slug", slug, "--name", name],
+      ...["--admin-email", "admin@example.com", "--admin-name", "Avery Admin"],
+    ],
+    { cwd: fileURLToPath(new URL("../../../", import.meta.url)), env: process.env },
+  );
+  expect(stdout).toContain(`created organization ${slug}`);
+  await expect
+    .poll(async () => (await search(inbox as string, `to:admin@example.com ${slug}`)).length, {
+      message: `the invitation to ${name}`,
+      ...pollOptions,
+    })
+    .toBeGreaterThan(0);
+  const admin = await signedInPage({ playwright, page, baseURL: origin }, "admin", slug);
+  try {
+    await page.goto("/");
+    await expect(page.getByText("No open projects")).toBeVisible();
+    await page.getByRole("link", { name: "New project" }).click();
+    await expect(page).toHaveURL("/settings/projects");
+  } finally {
+    await admin.ctx.dispose();
+  }
+});
 
 test("an administrator invites a member, grants and revokes a role, and removes them", async ({
   page,

@@ -3,17 +3,14 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { axe, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
 
 // The case page against the running app: the reader's own `get-case` sentences, deciding, and a case that moves.
 
 const casePage = (caseId: string, requirement?: string) =>
   `/projects/purchasing/cases/${caseId}${requirement ? `?requirement=${requirement}` : ""}`;
-const decideAnswer = (page: Page) =>
-  page.waitForResponse(
-    (r) => /\/decide$/.test(new URL(r.url()).pathname) && !r.url().includes("dry_run"),
-  );
+const decideAnswer = (page: Page) => page.waitForResponse((r) => isDecide(r.url()));
 /** A requirement's row in the list, which a phone hides while a requirement is open. */
 const row = (page: Page, requirement: string) =>
   page.locator(`a[href$="requirement=${requirement}"]`).last();
@@ -135,7 +132,7 @@ test("d goes to the decision's Approve, and 3 to Reject, sending nothing", async
 }) => {
   const decided: string[] = [];
   page.on("request", (r) => {
-    if (/\/decide$/.test(new URL(r.url()).pathname) && !r.url().includes("dry_run")) {
+    if (isDecide(r.url())) {
       decided.push(r.url());
     }
   });
@@ -210,7 +207,7 @@ test("the header opens the decision with focus on Approve", async ({ page, atApp
   await expect(decide).toBeInViewport();
   const decided: string[] = [];
   page.on("request", (r) => {
-    if (/\/decide$/.test(new URL(r.url()).pathname) && !r.url().includes("dry_run")) {
+    if (isDecide(r.url())) {
       decided.push(r.url());
     }
   });

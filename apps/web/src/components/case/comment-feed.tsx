@@ -12,7 +12,6 @@ import { FieldProblem } from "@/components/field-problem";
 import { useMayComment } from "@/lib/comments";
 import { focusShown } from "@/lib/focus";
 import { formatDateTime } from "@/lib/format";
-import { useOnline } from "@/lib/online";
 import { firstNew, later, useMarkRead } from "@/lib/read-marker";
 import { mayRun, moderates, useSession } from "@/lib/session";
 import { type Comment, commentList, commentVersions, useActorNames } from "@/lib/tables";
@@ -123,7 +122,7 @@ export function CommentFeed({
       editing={editing === comment.id}
       onEdit={() => setEditing(comment.id)}
       onEditEnd={() => setEditing(null)}
-      onDelete={() => deletes.hold({ comment_id: comment.id })}
+      onDelete={(title) => deletes.hold({ comment_id: comment.id }, title)}
       deleteError={deletes.error(comment.id)}
       {...(onReply ? { onReply } : {})}
     />
@@ -303,13 +302,13 @@ function CommentRow({
   onEdit: () => void;
   onEditEnd: () => void;
   onReply?: () => void;
-  onDelete: () => void;
+  /** Deletes the comment under a toast saying `title`, which names whose it was. */
+  onDelete: (title: string) => void;
   /** Why the server refused the delete the toast held. */
   deleteError: Error | undefined;
 }) {
   const session = useSession();
   const nameOf = useActorNames();
-  const online = useOnline();
   const { projectId } = place;
   const own = comment.author_actor_id === session.actor.id;
   const live = !comment.pending && !comment.saving && comment.deleted_at === null;
@@ -321,7 +320,7 @@ function CommentRow({
   const editable = live && own && mayComment && mayRun(session, "update-comment", projectId);
   const editedAt = comment.body === null ? null : comment.edited_at;
   const [history, setHistory] = useState(false);
-  const waiting = waitingLabel(comment, online);
+  const waiting = waitingLabel(comment);
   const name = nameOf(comment.author_actor_id) ?? "Unknown";
   const focusRow = () => focusShown(document.getElementById(rowId(comment.id)));
   // A browser that refuses the clipboard says so at the row.
@@ -387,7 +386,7 @@ function CommentRow({
                     {
                       label: "Delete",
                       run: () => {
-                        onDelete();
+                        onDelete(own ? "Deleted your comment" : `Deleted ${name}'s comment`);
                         // On the row once the menu and its control, which leave with the comment, are gone.
                         requestAnimationFrame(focusRow);
                       },
@@ -420,7 +419,7 @@ function CommentRow({
 
 /**
  * Deleting a comment, Gmail's Undo send: the comment shows as deleted at once, in the store and so
- * wherever it shows, and the toast says "Comment deleted" with Undo; the delete is sent once the
+ * wherever it shows, and the toast says whose, "Deleted your comment", with Undo; the delete is sent once the
  * toast closes, and Undo sends nothing and puts the comment back.
  */
 function useDeleteComment(place: CommentPlace) {
@@ -428,7 +427,6 @@ function useDeleteComment(place: CommentPlace) {
   const remove = useHeldWrite("delete-comment", {
     invalidates: [commentList(place.subject).queryKey],
     idOf: (input) => input.comment_id,
-    title: "Comment deleted",
     store: {
       model: "comment",
       edit: (store, { comment_id }) =>
@@ -457,9 +455,8 @@ const deleted = (comment: Comment, actorId: string): Comment => ({
   deleted_by_actor_id: comment.deleted_by_actor_id ?? actorId,
 });
 
-function waitingLabel(comment: Comment, online: boolean): string | null {
+function waitingLabel(comment: Comment): string | null {
   if (!comment.pending && !comment.saving) return null;
-  if (!online) return "Waiting for a connection";
   return comment.saving ? "Saving" : "Sending";
 }
 
@@ -528,13 +525,8 @@ function CommentContent({
 
 /** Saving a comment's new body, shown at once in place and marked "Saving" until it is read again. */
 function useSave(queryKey: QueryKey) {
-  return useWrite<"update-comment", Comment>("update-comment", {
+  return useWrite("update-comment", {
     invalidates: [queryKey],
-    patch: {
-      queryKey,
-      items: (rows, { comment_id, body }) =>
-        rows.map((c) => (c.id === comment_id ? { ...c, body, saving: true as const } : c)),
-    },
     store: {
       model: "comment",
       edit: (store, { comment_id, body }) =>

@@ -163,7 +163,7 @@ test("Decide on 3 shows each confirmation, approves each case, and all three lea
   const approve = panel.getByRole("button", { name: "Approve 3 cases" });
   await expect(approve).toBeEnabled();
   await approve.click();
-  await expect(panel.getByRole("status")).toHaveText("Approved 3.");
+  await expect(panel.getByRole("status")).toHaveText("Chose Approve on 3.");
   await panel.getByRole("button", { name: "Done" }).click();
   for (const row of rows) await expect(row).toHaveCount(0);
   await expect(page.getByText("Nothing is waiting on you")).toBeVisible();
@@ -218,7 +218,7 @@ test("a case changed underneath is refused with what changed, and stays selected
   });
   await approve.click();
   await expect(panel.getByRole("status").filter({ hasText: /needs a look/ })).toHaveText(
-    "Approved 2. 1 needs a look.",
+    "Chose Approve on 2. 1 needs a look.",
   );
   const refused = panel
     .getByRole("region", { name: "Cases to decide on" })

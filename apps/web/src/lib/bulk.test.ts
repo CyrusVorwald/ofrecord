@@ -7,13 +7,10 @@ import {
   type DecideItem,
   type DecideStatus,
   eachLimited,
-  newestOf,
   sendDecisions,
-  settleAll,
   sortRows,
 } from "./bulk";
 import { keys } from "./keys";
-import { replicaOf } from "./replica";
 
 let queryClient: QueryClient;
 beforeEach(() => {
@@ -140,6 +137,23 @@ describe("sendDecisions", () => {
     ]);
   });
 
+  it("reads a refused case again, as a single command does after any answer but a network failure", async () => {
+    serve((n) =>
+      n === 2
+        ? json(
+            422,
+            failure("refused", "Approval is not open.", {
+              refusal: { code: "not-open", message: "Approval is not open." },
+            }),
+          )
+        : json(200, commandResult(detailOf(n))),
+    );
+    for (const n of [1, 2]) queryClient.setQueryData(keys.caseDetail(caseId(n)), detailOf(n, 3));
+    await sendDecisions(queryClient, [1, 2].map(item), () => {});
+    expect(queryClient.getQueryState(keys.caseDetail(caseId(2)))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(keys.caseDetail(caseId(1)))?.isInvalidated).toBe(false);
+  });
+
   it("reads the lists and counts again once for all the cases, not once each", async () => {
     serve((n) => json(200, commandResult(detailOf(n))));
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
@@ -150,32 +164,6 @@ describe("sendDecisions", () => {
       ).length;
     expect(readsOf(keys.lists("assignments"))).toBe(1);
     expect(readsOf(keys.lists("cases", { project_id: PROJECT_ID }))).toBe(1);
-  });
-});
-
-describe("settleAll", () => {
-  it("waits once, for the newest change of them all, and reads again only what did not arrive", async () => {
-    const { sync } = replicaOf(queryClient);
-    const settle = vi.spyOn(sync, "settle").mockResolvedValue(true);
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    await settleAll(queryClient, ["9", undefined, "12", "10"], {
-      invalidates: [keys.lists("processes", { project_id: PROJECT_ID })],
-      unechoed: [keys.lists("assignments")],
-    });
-    expect(settle).toHaveBeenCalledOnce();
-    expect(settle.mock.calls[0]?.[0]).toBe("12");
-    expect(invalidate).toHaveBeenCalledOnce();
-    settle.mockResolvedValue(false);
-    await settleAll(queryClient, ["13"], {
-      invalidates: [keys.lists("processes", { project_id: PROJECT_ID })],
-      unechoed: [keys.lists("assignments")],
-    });
-    expect(invalidate).toHaveBeenCalledTimes(3);
-  });
-
-  it("knows the newest position by number, not by text", () => {
-    expect(newestOf(["9", "10", undefined])).toBe("10");
-    expect(newestOf([undefined])).toBeUndefined();
   });
 });
 
