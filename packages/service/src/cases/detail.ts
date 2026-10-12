@@ -203,7 +203,8 @@ function withChecks(
   const onEvidence = evidence
     .filter((item) => item.superseded_by_evidence_id === null)
     .flatMap((item) => item.checks);
-  const resultsOf = (runs: EvidenceCheck[]) => runs.flatMap((run) => run.result ?? []);
+  const resultsOf = (runs: EvidenceCheck[]) =>
+    runs.flatMap((run) => (run.result ? [{ name: run.check_name, result: run.result }] : []));
   return {
     ...evaluation,
     requirements: evaluation.requirements.map((r) =>

@@ -15,6 +15,7 @@ import {
   reviewerSentences,
   type StoredRun,
   trackRecordSentence,
+  withChecksLine,
 } from "./check-sentences.ts";
 
 const run = (patch: Partial<StoredRun> = {}): StoredRun => ({
@@ -354,5 +355,39 @@ describe("where a return's ask stands", () => {
     expect(stands("other", true, "unsure")).toBe("judge");
     expect(stands("other", true, null)).toBe("to_do");
     expect(stands("other", true, null, true)).toBe("judge");
+  });
+});
+
+describe("withChecksLine", () => {
+  const waits = {
+    kind: "dependencies" as const,
+    met: true,
+    sentence: "Budget review is satisfied.",
+  };
+  const due = { kind: "deadline" as const, met: true, sentence: "It is due on 3 May 2026." };
+  it("puts the Checks' line after what it waits for, naming a lone Check and counting several", () => {
+    expect(withChecksLine([waits, due], [{ name: "Vendor", result: "clear" }])).toEqual([
+      waits,
+      { kind: "checks", met: true, sentence: "The checks found no concern." },
+      due,
+    ]);
+    expect(
+      withChecksLine(
+        [due],
+        [
+          { name: "Vendor", result: "concern" },
+          { name: "Amount", result: "unavailable" },
+          { name: "Dates", result: "unavailable" },
+        ],
+      ),
+    ).toEqual([
+      {
+        kind: "checks",
+        met: false,
+        sentence: "The check Vendor found a concern. 2 checks could not run.",
+      },
+      due,
+    ]);
+    expect(withChecksLine([due], [])).toEqual([due]);
   });
 });
