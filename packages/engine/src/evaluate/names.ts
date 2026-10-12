@@ -9,7 +9,7 @@ import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
  * reader is named so; a sentence that opens with the name capitalizes it.
  */
 export const actorName = (actors: Record<string, string>, id: string, reader?: string): string =>
-  id === reader ? "you" : (actors[id] ?? "Someone");
+  id === reader ? "you" : (actors[id] ?? "someone");
 
 /** A name from a map by id, or the id itself when the map does not name it. */
 export const nameOrId = (names: Record<string, string>, id: string): string => names[id] ?? id;

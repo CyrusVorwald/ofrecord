@@ -88,7 +88,7 @@ const bindings: Record<string, () => void> = {
     stored.requirementStatuses,
   ),
   versionStatuses: same(schemas.versionStatuses, stored.documentVersionStatuses),
-  // Views of Records arrive with package 11: the column allows them, no Phase 1 operation saves one.
+  // Phase 1 saves no View of Records: the column allows them, no operation saves one.
   viewTargets: within(schemas.viewTargets, stored.viewTargets),
 };
 
@@ -101,18 +101,15 @@ const schemasOwned: Record<string, string> = {
     "The deadline groups list-assignments filters by, derived from a deadline on read; nothing stores them.",
   inboxNoticeKinds:
     "The notice kinds list-inbox lists and filters by; a subset of the stored kinds, which heldNoticeKinds and atOnceNoticeKinds bind.",
-  inboxOrders: "The orders list-inbox offers; nothing stores them.",
-  snoozedFilters:
-    "Which snoozed groups list-inbox keeps; a filter of the read, which nothing stores.",
   authorities:
     "Written by the engine and read back as history; the column is free text the engine alone fills.",
   caseGroups: "How list-cases groups its rows; a View stores it as JSON under its own schema.",
   caseSorts: "The orders list-cases offers; a View stores one as JSON under its own schema.",
   caseStates: "finalStates, which is bound, with active first.",
-  caseViewColumns: "A View's columns, stored as JSON under the View's own schema.",
   checkOverrideReasonKinds:
     "Stored inside case_history.check_overrides as JSON the service alone writes, read by StoredCheckOverride.",
   comparisons: "Part of the Process definition, stored as JSON under its own schema.",
+  compareOps: "Part of a Check in the Process definition, stored as JSON under its own schema.",
   countedAttributeTypes:
     "The types the service holds to one value or makes several (`holdsOne` and Choices in records), which the web reads to offer Multiple values; nothing stores them.",
   delegationStandings:

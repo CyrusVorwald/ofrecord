@@ -56,7 +56,7 @@ export const addRequirement: Handler<Input<"add-requirement">> = {
       }
     } else {
       const defined = ctx.analysis.normalized.requirements.get(id);
-      if (!defined?.discretionary && !existing) return refusals.notDiscretionary(id);
+      if (!defined?.discretionary && !existing) return refusals.notDiscretionary(name);
     }
     if (!ctx.input.reason.trim()) return refusals.reasonRequired("add", name);
     return null;
@@ -200,14 +200,11 @@ export const reassign: Handler<Input<"reassign">> = {
         : releaseRefusal(a, ctx.actor, ctx.state);
     const refused = reassignRefusal(a, ctx.actor, ctx.state);
     if (refused) return refused;
-    if (ctx.input.actorIds !== null && ctx.input.actorIds.length === 0) {
+    if (ctx.input.actorIds !== null && ctx.input.actorIds.length === 0)
       return refusals.reassignNoOne(a.spec.name);
-    }
     for (const id of ctx.input.actorIds ?? []) {
       const name = actorName(ctx.state.names.actors, id);
-      if (!a.eligible.includes(id)) {
-        return refusals.reassignNotEligible(name, a.spec.name);
-      }
+      if (!a.eligible.includes(id)) return refusals.reassignNotEligible(name, a.spec.name);
       const other = a.barred.get(id);
       if (other)
         return refusals.reassignBarred(name, a.spec.name, requirementName(ctx.analysis, other));

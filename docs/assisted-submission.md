@@ -515,7 +515,7 @@ Runs with the rest of verification on `check-process` and `save-process-version`
 | `check-no-input` | blocking | `reads` is empty | "{check} reads nothing, so it has nothing to answer from." |
 | `check-threshold-range` | blocking | `threshold` or `sample` outside 0 to 1 | "{check} has a {field} of {value}, which is not between 0 and 1." |
 | `check-threshold-missing` | blocking | `decide` with no `threshold` | "{check} decides on its own, so it needs a threshold." |
-| `check-expects-unknown` | blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "{check} expects {answer}, which is not one of its answers."; with fewer than two choices, "{check} needs at least two choices." |
+| `check-expects-unknown` | blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "{check} expects {answer}, which its answers do not include."; with fewer than two choices, "{check} needs at least two choices." |
 | `check-compare-type` | blocking | a `value` answer compared with a field or fact of another type: a number goes with a number or rating, an amount with a currency or number, a date with a date or timestamp | "{check} compares {a type} with {input}, which is {another type}." |
 | `check-return-reason` | blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Requirement's `returns` Outcome names, the default from `dependsOn` included | "{check} reads the reviewer's reason, but nothing returns {item}." |
 | `check-never-runs` | warning | a Form or document type with Checks that the Process never asks for | "{check} is attached to {item}, which this process never asks for." |
@@ -523,7 +523,7 @@ Runs with the rest of verification on `check-process` and `save-process-version`
 | `checks-unavailable` | warning | the definition has Checks and the adapter is absent or the ceiling is `off` | "Checks are unavailable in this deployment, so {check} will not run." |
 | `check-unsupported-answer` | warning | the adapter lacks the answer type | "{check} asks for {an answer type}, which this deployment's model cannot give." |
 | `check-weakens-separation` | warning | a `decide` Check on a Requirement that names another, or is named by another, in `distinctFrom` | "{check} may decide {requirement}, so {other} will not be compared with a person's decision." |
-| `check-unproven` | warning | the setting rises to `decide` with fewer than 60 scored submissions | "{check} is set to decide but has {n} scored submissions." |
+| `check-unproven` | warning | the setting rises to `decide` with fewer than 60 scored submissions | "{check} is set to decide but has {n} of the 60 scored runs it needs." |
 | `check-setting-raised` | ok | the setting is higher than in the current version | "{check} moves from {old} to {new}. Reviewers agreed with it in {hits} of {scored} scored runs." |
 | `check-reads` | ok | any Check | "{check} sends {inputs} to the model this deployment uses." |
 

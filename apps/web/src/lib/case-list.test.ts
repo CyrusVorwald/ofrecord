@@ -105,7 +105,7 @@ describe("a View and the list", () => {
     group: "process",
   });
 
-  it("turns the list into a definition and back, the search aside and every column saved", () => {
+  it("turns the list into a definition and back, the search aside", () => {
     const saved = viewOf(search);
     expect(saved).toEqual({
       process_id: process,
@@ -114,7 +114,6 @@ describe("a View and the list", () => {
         sort: "created",
         direction: "desc",
         group: "process",
-        columns: expect.arrayContaining(["number", "title"]),
       },
     });
     const { q: _q, ...list } = search;

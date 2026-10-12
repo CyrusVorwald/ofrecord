@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rowId } from "./inputs.ts";
+import { key, rowId } from "./inputs.ts";
 import { ASK_TEXT_MAX } from "./limits.ts";
 import { checkOverrideReasonKinds } from "./lists.ts";
 
@@ -7,7 +7,6 @@ import { checkOverrideReasonKinds } from "./lists.ts";
  * Return asks (A; docs/assisted-submission.md, Return asks): the things a Return asks the requester
  * to fix, each about a Check, a document entry, an intake field, or in the reviewer's own words.
  */
-const key = z.string().min(1);
 export const ReturnAskAbout = z
   .union([
     z.strictObject({ check: key }),

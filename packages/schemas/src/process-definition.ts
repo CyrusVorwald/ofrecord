@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { named } from "./inputs.ts";
+import { key, named } from "./inputs.ts";
 
 /**
  * Phase 1 Process definition (docs/process-definition.md, Schema), with the Checks of the assisted
@@ -172,9 +172,9 @@ export const STEERING_PROBE =
 /** A Check's setting, as authored and as in force on a run; `off` never runs. */
 export const checkSettings = ["advise", "require", "decide"] as const;
 const valueKinds = ["number", "amount", "date"] as const;
-const compareOps = ["=", "<", "<=", ">", ">="] as const;
+/** How a Check compares a value it finds: equal, or one of the `comparisons`. */
+export const compareOps = ["=", ...comparisons] as const;
 
-const key = z.string().min(1);
 const choice = z.strictObject({ id: key, label: key });
 /** A score's bound, which the editor leaves out while its field is empty. */
 const bound = z.number({ error: "Enter a number." });

@@ -46,21 +46,22 @@ import {
   at,
   caseWith,
   change,
+  decide,
   decision,
   document,
+  okAt,
   policies,
   reassignment,
   reconfirmation,
+  upload,
 } from "./fixtures/state.ts";
 import {
-  decide,
   fact,
   people,
   singleAuditFollowUp,
   subawardMonitoring,
   subrecipientCase,
   subrecipientReferences,
-  upload,
 } from "./fixtures/subrecipient.ts";
 import { largeOrNew, vendorRisk, withTable } from "./fixtures/tables.ts";
 import {
@@ -98,7 +99,7 @@ import {
   returnedLead,
 } from "./return-ask-sentences.ts";
 import type { Actor, CaseState, Delegation, Fact } from "./state.ts";
-import { capitalize } from "./text.ts";
+import { capitalize, describeTests } from "./text.ts";
 import { verify } from "./verify.ts";
 import { unavailableSentence } from "./verify-checks.ts";
 
@@ -133,7 +134,7 @@ const nouns = [
   "Organizations?",
   "Audit packages?",
 ];
-const capitalNoun = new RegExp(`\\b(?:${nouns.join("|")})\\b`, "g");
+const capitalNoun = new RegExp(`\\b(?:${[...nouns, "Someone"].join("|")})\\b`, "g");
 
 /** What a sentence breaks, once the names in it are set aside. */
 function breaches(sentence: string, names: readonly string[]): string[] {
@@ -150,6 +151,8 @@ function breaches(sentence: string, names: readonly string[]): string[] {
   if (/["“”‘]|(^|[\s(])'|'($|[\s.,;:)])/.test(text)) out.push("quotation mark");
   if (!sentence.trim().endsWith(".")) out.push("no full stop");
   if (sentence.includes("—")) out.push("em-dash");
+  if (/(^|[.!?]\s+)[a-z]/.test(text)) out.push("lowercase opening");
+  if (/\b(?!sign-in\b|for-profit\b)[a-z]+(?:-[a-z0-9]+)+\b/.test(text)) out.push("raw id");
   if (/\bsteps?\b/i.test(sentence)) out.push('"step"');
   return out;
 }
@@ -188,6 +191,11 @@ describe("how the engine writes", () => {
     expect(breaches("Approval waits for itself", [])).toEqual(["no full stop"]);
     expect(breaches("The next step is Approval.", [])).toEqual(['"step"']);
     expect(breaches("Final Decision is reached.", ["Final Decision"])).toEqual([]);
+    expect(breaches("Started by Someone on 1 May 2026.", [])).toEqual(['capitalized "Someone"']);
+    expect(breaches("vendor-record-review is not on the case.", [])).toEqual([
+      "lowercase opening",
+      "raw id",
+    ]);
   });
 
   it("writes every finding by the rules", () => {
@@ -206,7 +214,6 @@ describe("how the engine writes", () => {
       findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "strict" }),
       findings.noFinal(),
       findings.neverSatisfies(r.name, "r"),
-      findings.nonHumanJudgement(r.name, "approval", "r"),
       findings.partyAttributeJudgement(r.name, name.attribute, "r", "review"),
       findings.partyAttributeNotParty(r.name, name.attribute, "r"),
       findings.partyAttributeVerifier(r.name, name.attribute, "r", name.outcome),
@@ -234,7 +241,7 @@ describe("how the engine writes", () => {
       findings.ruleUnreachable(name.other, 3),
       findings.ruleGap(
         name.other,
-        `${name.attribute} is from 25,000 (left out) to 50,000 (left out)`,
+        `${name.attribute} is from 25,000 (not included) to 50,000 (not included)`,
       ),
       findings.deadlineFactType(r.name, name.attribute, "r"),
       findings.deadlineFactType(r.name, name.attribute, "r", true),
@@ -267,7 +274,7 @@ describe("how the engine writes", () => {
       findings.checksUnavailable(c),
       findings.checkUnsupportedAnswer(onR, "a score"),
       findings.checkWeakensSeparation(onR, o),
-      findings.checkUnproven(onR, 12),
+      findings.checkUnproven(onR, 12, 60),
       findings.checkSettingRaised(onR, "advise", "require", 40, 50),
       findings.checkReads(onR, `${name.field}, quote, and the reviewer's reason`),
     ];
@@ -294,7 +301,6 @@ describe("how the engine writes", () => {
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
       ["no-final", "blocking", [], [], []],
       ["never-satisfies", "blocking", ["r"], [], []],
-      ["non-human-judgement", "blocking", ["r"], [], []],
       ["party-attribute-judgement", "blocking", ["r"], [], []],
       ["party-attribute-not-party", "blocking", ["r"], [], []],
       ["party-attribute-verifier", "blocking", ["r"], [], []],
@@ -395,6 +401,7 @@ describe("how the engine writes", () => {
       [
         ...sampleNames,
         ...definitionNames(purchaseRequest),
+        "r-condition-1-provide",
         "Procurement policy",
         "Delegation of authority",
         "Vendor Form Check",
@@ -418,9 +425,10 @@ describe("how the engine writes", () => {
           "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
       },
       stages: {
-        review: "Review begins when the case starts and completes at the Reviewed milestone.",
+        review:
+          "The Review stage begins when the case starts and completes at the Reviewed milestone.",
         decision:
-          "Decision begins at the Reviewed milestone and completes at the Approved milestone.",
+          "The Decision stage begins at the Reviewed milestone and completes at the Approved milestone.",
       },
       milestones: {
         reviewed: "Reviewed requires Quote and justification, Budget review, and Legal review.",
@@ -493,7 +501,7 @@ describe("how the engine writes", () => {
       `${name.requirement}: an acknowledgement by ana@example.org or sam@example.org, asking for the quote, by someone other than whoever decided documents or budget.`,
     );
     expect(sampled.stages).toEqual({
-      s: `${name.other} begins when the case starts and completes at gone.`,
+      s: `The ${name.other} stage begins when the case starts and completes at gone.`,
     });
     expect(sampled.milestones).toEqual({
       m: `${name.milestone} requires nothing.`,
@@ -736,7 +744,7 @@ describe("how the engine writes", () => {
       refusals.notClaimed(name.actor, r),
       refusals.alreadyPresent(r),
       refusals.requirementUnnamed(),
-      refusals.notDiscretionary("vendor-record-review"),
+      refusals.notDiscretionary(name.requirement),
       refusals.invalidRequirement([`${r} waits for itself.`]),
       refusals.reassignNotEligible(name.actor, r),
       refusals.reassignBarred(name.actor, r, name.other),
@@ -846,10 +854,7 @@ describe("how the engine writes", () => {
       ["not-claimed", `${name.actor} did not take ${r}, so there is nothing to release.`],
       ["already-present", `${r} is already on this case.`],
       ["requirement-unnamed", "Name the requirement to add."],
-      [
-        "not-discretionary",
-        "vendor-record-review is not a requirement this process adds when needed.",
-      ],
+      ["not-discretionary", `${r} is not added only when needed.`],
       ["invalid-requirement", `${r} waits for itself.`],
       ["reassign-not-eligible", `${name.actor} is not among the people asked on ${r}.`],
       [
@@ -911,7 +916,7 @@ describe("how the engine writes", () => {
         "has not been decided yet",
         "is still open",
         "is already satisfied",
-        "has been waived",
+        "is already waived",
         "has been vetoed",
         "needs to be reconfirmed",
         "no longer applies",
@@ -1046,10 +1051,10 @@ describe("how the engine writes", () => {
       }
       const act = input.command === "decide" ? input : undefined;
       sentences.push(
-        consequence(p.before, p.after, {
+        `Doing this ${consequence(p.before, p.after, {
           caseName: "Case 4",
           ...(act ? { requirementId: act.requirementId, outcome: act.outcome } : {}),
-        }),
+        })}`,
       );
     }
     for (const input of [
@@ -1164,7 +1169,10 @@ describe("how the engine writes", () => {
       "means the Reviewed milestone would no longer be reached. Waiting on Sam Lee for Budget review.",
       "opens Budget review and Legal review. Waiting on Sam Lee for Budget review and on Lee Park for Legal review.",
     ]);
-    expectWritten(sentences, [...stateNames(caseWith())]);
+    expectWritten(
+      sentences.map((fragment) => `Doing this ${fragment}`),
+      [...stateNames(caseWith())],
+    );
     // A start previewed by its requester, as the case reads to them.
     const started = consequence(emptyEvaluation, evaluate(caseWith(), at(9), undefined, "ana"), {
       caseName: "the case",
@@ -1172,7 +1180,7 @@ describe("how the engine writes", () => {
     expect(started).toBe(
       "introduces Quote and justification, Budget review, Legal review, and Approval. Waiting on you for Quote and justification.",
     );
-    expectWritten([started], [...stateNames(caseWith()), "You", "you"]);
+    expectWritten([`Starting it ${started}`], [...stateNames(caseWith()), "You", "you"]);
   });
 
   it("says when a requirement a command introduces asks no one", () => {
@@ -1499,7 +1507,7 @@ describe("how the engine writes", () => {
     ];
     expect(lines).toEqual([
       `Started by ${name.actor} on 1 May 2026.`,
-      "Started by Someone on 1 May 2026.",
+      "Started by someone on 1 May 2026.",
       "Started by System on 1 July 2027.",
       "No subaward of Ferncliff Housing Alliance in this project covers the year ending 30 June 2027, so its audit year was not started.",
       "The audit year of Ferncliff Housing Alliance ending 30 June 2027 was not started: Only a person can start a case of this process, since its intake form has a check set to require.",
@@ -1905,14 +1913,14 @@ describe("how the engine writes", () => {
       historySentence(entry, historyNames),
     ];
     expect(rendered).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} form response, under Procurement policy, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
-      `Legal review now asks for the ${name.form} form response.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} response, under Procurement policy, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
+      `Legal review now asks for the ${name.form} response.`,
       "Legal review is now added only when needed.",
       `Legal review may now be added by anyone with the ${name.role} or Requester role.`,
-      `Legal review no longer asks for the ${name.form} form response.`,
+      `Legal review no longer asks for the ${name.form} response.`,
       "Legal review is no longer added only when needed.",
       `Legal review may no longer be added by anyone with the ${name.role} or Requester role.`,
-      `The ${name.form} form response is missing.`,
+      `The ${name.form} response is missing.`,
       "This reopens the case.",
       "Reopening Case 4 returns it to active. Waiting on Ana Ruiz for Quote and justification.",
       `${name.actor} reopened the case: Resumed. ${name.attribute} changed while the case was ended.`,
@@ -2135,7 +2143,7 @@ describe("how the engine writes", () => {
     ].map((f) => (typeof f === "string" ? f : f.message));
     const sentences = [...definitions, ...changes, ...explanations, ...found];
     expect(sentences).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 or Vendor is new or ${name.attribute} is not on or after 1 May 2026 or Amount is not from 0 (left out) to 100 (left out), under Procurement policy, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, Vendor is new, ${name.attribute} is not on or after 1 May 2026, or Amount is not from 0 (not included) to 100 (not included), under Procurement policy, mandatory.`,
       `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, mandatory.`,
       `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, mandatory.`,
       "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, mandatory.",
@@ -2163,7 +2171,7 @@ describe("how the engine writes", () => {
       "Two tables share the id risk.",
       "Legal review applies when Vendor risk is high, under Procurement policy.",
       "Every approved case passes Legal review.",
-      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.",
+      "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.",
     ]);
     expectWritten(sentences, [
       ...sampleNames,
@@ -2538,7 +2546,7 @@ describe("how the engine writes", () => {
         historyNames,
       ),
     ];
-    const setThis = `${name.actor} set the condition ${name.field} on Legal review on 1 May 2026.`;
+    const setThis = `${name.actor} set a condition on Legal review on 1 May 2026: ${name.field}.`;
     expect(sentences).toEqual([
       `${setThis} ${hint} It blocks the Approved milestone until it is met.`,
       setThis,
@@ -2589,7 +2597,10 @@ describe("how the engine writes", () => {
       definitionSentences(partyReports, {
         policies: [],
         attributes: [{ slug: "party", name: "Subrecipient", type: "record_reference" }],
-        documentTypes: [],
+        documentTypes: [
+          { slug: "financial-report", name: "Financial report" },
+          { slug: "performance-report", name: "Performance report" },
+        ],
       }).requirements["q2-reports"] as string,
       `Waiting on ${participantLabel("Dana Reyes", "Ferncliff Housing Alliance")}.`,
       ...(["assigned", "reassigned", "returned", "overdue", "resent"] as const).map((kind) =>
@@ -2815,15 +2826,15 @@ describe("how the engine writes", () => {
       }),
     ];
     expect(sentences).toEqual([
-      "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), due 6 months after Audit accepted, mandatory.",
+      "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not set to no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), due 6 months after Audit accepted, mandatory.",
       "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, due 9 months after Fiscal year end, from month end to month end, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
       "It is due on 30 September 2026, 9 months after Fiscal year end.",
       "It has no deadline until Audit accepted is set.",
       "It is due on 20 November 2026, 6 months after Audit accepted.",
       "It was due on 20 November 2026, 6 months after Audit accepted.",
       "Rowan Reviewer changed the case details. Management decision is now due on 20 November 2026, not 15 November 2026.",
-      "Ada Approver set the condition Carry out the corrective action for finding 2026-002 on Management decision on 3 November 2026. It blocks the end of the case until it is met.",
-      "Ada Approver set the condition Restore the match documentation on Enforcement review on 2 February 2027. It blocks the end of the case until it is met.",
+      "Ada Approver set a condition on Management decision on 3 November 2026: Carry out the corrective action for finding 2026-002. It blocks the end of the case until it is met.",
+      "Ada Approver set a condition on Enforcement review on 2 February 2027: Restore the match documentation. It blocks the end of the case until it is met.",
       "Site visit applies when Monitoring level is high, under 2 CFR 200.332(f), Subrecipient monitoring procedures, and 2 CFR 200.332(c). Repeat finding is yes. Monitoring level is high: rule 5 matched. A repeat finding shows corrective action did not hold.",
       "Exclusion check is strict and cannot be waived.",
       "Single audit obtained is overdue and was escalated to you.",
@@ -2841,6 +2852,104 @@ describe("how the engine writes", () => {
         "Ada Approver",
         "Carry out the corrective action for finding 2026-002",
         "Restore the match documentation",
+      ],
+    );
+  });
+
+  it("writes the explanations no other case here reads, by the rules", () => {
+    const ok = okAt(at(10));
+    const quote = document(2, "documents", "doc-quote", "v1");
+    const just = document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" });
+    const base = renamed(
+      caseWith({
+        evidence: [quote, just],
+        decisions: [
+          decision(3, "documents", "ana", { outcome: "Submit", evidenceIds: [quote.id, just.id] }),
+          decision(4, "budget", "sam"),
+          decision(5, "legal", "lee"),
+        ],
+        lastSequence: 5,
+      }),
+    );
+    const read = (s: CaseState, when = at(10), reader?: string) => {
+      const e = evaluate(s, when, actors.kim, reader);
+      return [
+        ...e.requirements.flatMap((r) => [
+          r.explanation,
+          r.whyRequired,
+          r.dueSentence,
+          r.whyYouMayAct,
+          ...r.needsReconfirmation.map((x) => x.trigger),
+        ]),
+        ...e.stages.map((x) => x.explanation),
+        ...e.blockers,
+      ].filter((x): x is string => typeof x === "string");
+    };
+    // A Return reopens what it sends back, and the Approval waits for its resubmission.
+    const returned = ok(
+      base,
+      decide("approval", "Return", { rationale: "The quote is old" }),
+      actors.kim,
+    );
+    const remove = {
+      command: "remove-requirement",
+      requirementId: "budget",
+      reason: "Below the bar",
+    } as const;
+    const extra: Requirement = {
+      id: "extra",
+      name: "Insurance Record Check",
+      kind: "review",
+      satisfiedBy: { atLeast: 2 },
+      assignment: { role: "Finance" },
+      outcomes: [{ name: "Approve", effect: "satisfies" }],
+    };
+    const add = {
+      command: "add-requirement",
+      requirement: extra,
+      reason: "Insurer asks",
+      references,
+    } as const;
+    const sentences = [
+      ...read(returned.state),
+      ...read(ok(base, remove, actors.kim).state),
+      ...read(ok(base, add, actors.kim).state),
+      ...read({ ...base, policies: base.policies.filter((p) => p.versionId !== "pp-v2") }),
+      ...read(renamed(caseWith()), at(9)),
+      ...read(renamed(caseWith()), at(200)),
+      ...read(partyCase({ names: { ...partyCase().names, parties: {} } }), at(10), "dana"),
+      consequence(evaluate(base, at(10)), returned.after, {
+        caseName: "Case 4",
+        requirementId: "approval",
+        outcome: "Return",
+      }),
+      `${describeTests(name.attribute, { not: ["a", "b"] })}.`,
+    ];
+    const said = sentences.join(" ");
+    for (const part of [
+      "returned it from",
+      "waits for it to be resubmitted",
+      "was removed.",
+      "was removed by",
+      "was added by",
+      "(no version in force today)",
+      "It is due on",
+      "days ago.",
+      "You were asked to act on this requirement.",
+      "stage is active",
+      "stage begins at",
+      "pending.",
+      "neither",
+    ])
+      expect(said).toContain(part);
+    expectWritten(
+      sentences.map((x) => (/^[a-z]/.test(x) ? `Returning it ${x}` : x)),
+      [
+        ...stateNames(base),
+        ...stateNames(partyCase()),
+        "Insurance Record Check",
+        name.attribute,
+        "you",
       ],
     );
   });

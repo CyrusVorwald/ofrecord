@@ -142,11 +142,10 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     expect((await failure(ask({ filter: { final_state: "rejected" } }, "admin"))).message).toBe(
       "No cases match this filter.",
     );
-    expect(
-      (await failure(ask({ case_ids: [theirs], filter: { final_state: "active" } }, "admin")))
-        .message,
-    ).toBe("Name the cases or a filter, not both.");
-    expect((await failure(ask({}))).message).toBe("Name the cases or a filter.");
+    for (const wrong of [{ case_ids: [theirs], filter: { final_state: "active" } }, {}])
+      expect((await failure(ask(wrong, "admin"))).details.issues).toEqual([
+        { path: [], message: "Name the cases or a filter, not both." },
+      ]);
   });
 
   it("gives one case asked for by id on either path the same package", async () => {

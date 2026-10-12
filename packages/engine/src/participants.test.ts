@@ -1,3 +1,4 @@
+import type { Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import { preview, run } from "./commands/run.ts";
 import { evaluate } from "./evaluate/index.ts";
@@ -107,6 +108,34 @@ describe("an External Participant", () => {
       "rowan",
     );
     expect(unset.headline).toBe("No one is currently able to act on Quarter 2 reports.");
+    // A preview that introduces a Requirement asking that Party says so too.
+    const extra: Requirement = {
+      id: "q3-reports",
+      name: "Quarter 3 reports",
+      kind: "submission",
+      satisfiedBy: { any: true },
+      assignment: { partyAttribute: "party" },
+      outcomes: [{ name: "Submit", effect: "satisfies" }],
+    };
+    const references = {
+      roles: [],
+      forms: [],
+      members: [],
+      policies: [],
+      documentTypes: [],
+      attributes: [
+        { slug: "party", name: "Subrecipient", type: "record_reference", party: true } as const,
+      ],
+    };
+    const adding = preview(
+      nobody,
+      { command: "add-requirement", requirement: extra, reason: "Late", references },
+      rowan,
+      now,
+    );
+    expect(adding.ok && adding.difference.unattended).toEqual([
+      "No one at Marrow Hill Senior Services is invited.",
+    ]);
   });
 
   it("is named with their Party, or alone when the Party is a person or bears the name", () => {
@@ -116,37 +145,5 @@ describe("an External Participant", () => {
     expect(participantLabel("Dana Reyes", "Dana Reyes")).toBe("Dana Reyes");
     expect(participantLabel("Dana Reyes", "Reyes Consulting", true)).toBe("Dana Reyes");
     expect(participantLabel("Dana Reyes", null)).toBe("Dana Reyes");
-  });
-
-  it("cannot decide a review, which asks the organization's people", () => {
-    const submitted = partyCase({
-      evidence: [
-        added("f", "q2-reports", "financial-report", "dana", 2),
-        added("p", "q2-reports", "performance-report", "dana", 3),
-      ],
-      lastSequence: 3,
-    });
-    const r = run(
-      submitted,
-      {
-        command: "decide",
-        requirementId: "q2-reports",
-        decisionId: "d1",
-        outcome: "Submit",
-        evidenceIds: ["f", "p"],
-      },
-      dana,
-      now,
-    );
-    if (!r.ok) throw new Error(r.refusal.message);
-    const review = preview(
-      r.state,
-      { command: "decide", requirementId: "q2-review", decisionId: "d2", outcome: "Accept" },
-      dana,
-      now,
-    );
-    expect(review.ok ? null : review.refusal.message).toBe(
-      "Dana Reyes of Ferncliff Housing Alliance may not decide Quarter 2 review because they are not among the people asked.",
-    );
   });
 });

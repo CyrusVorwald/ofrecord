@@ -340,15 +340,15 @@ describe.skipIf(!hasDatabase())("adding an uploaded file to a requirement", () =
     const fileId = await upload("Quote of the wrong shape.");
     const read = vi.spyOn(h.ports.storage, "read");
     try {
-      for (const [field, extra] of [
-        ["document_type_slug", { document_type_slug: undefined }],
-        ["original_name", { original_name: undefined }],
-        ["requirement_id", { requirement_id: undefined }],
-        ["role", { role: "quote" }],
+      // Each issue names its own field, in its own words.
+      for (const [field, extra, said] of [
+        ["document_type_slug", { document_type_slug: undefined }, "Choose a document type."],
+        ["original_name", { original_name: undefined }, "Enter the file's name."],
+        ["requirement_id", { requirement_id: undefined }, "Choose a requirement."],
+        ["role", { role: "quote" }, "An uploaded file takes no role."],
       ] as const) {
         await expect(add(started.case.id, fileId, "quote", extra), field).rejects.toSatisfy(
-          (e) =>
-            isServiceError(e, "invalid") && JSON.stringify(e.details).includes("takes no role"),
+          (e) => isServiceError(e, "invalid") && JSON.stringify(e.details).includes(said),
         );
       }
       expect(read).not.toHaveBeenCalled();

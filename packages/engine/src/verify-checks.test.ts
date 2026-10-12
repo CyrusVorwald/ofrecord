@@ -228,7 +228,7 @@ describe("verify, on a definition's checks", () => {
         }),
       );
     expect(found(choice(["a", "b"], ["a", "y", "z"]), "check-expects-unknown")).toEqual([
-      blocking("Quote check expects y and z, which is not one of its answers.", ["documents"]),
+      blocking("Quote check expects y and z, which its answers do not include.", ["documents"]),
     ]);
     for (const one of [choice(["a"], ["a"]), choice(["a"], []), choice([], ["z"])])
       expect(messages(one, "check-expects-unknown")).toEqual([
@@ -241,10 +241,10 @@ describe("verify, on a definition's checks", () => {
         check("c", "Quote check", { answer: { type: "score", min: 1, max: 5, expectAtLeast } }),
       );
     expect(messages(score(6), "check-expects-unknown")).toEqual([
-      "Quote check expects 6, which is not one of its answers.",
+      "Quote check expects 6, which its answers do not include.",
     ]);
     expect(messages(score(0), "check-expects-unknown")).toEqual([
-      "Quote check expects 0, which is not one of its answers.",
+      "Quote check expects 0, which its answers do not include.",
     ]);
     expect(messages(score(1), "check-expects-unknown")).toEqual([]);
     expect(messages(score(5), "check-expects-unknown")).toEqual([]);
@@ -542,7 +542,7 @@ describe("verify, on a definition's checks", () => {
     expect(found(d, "check-unproven")).toEqual([
       {
         level: "warning",
-        message: "Quote check is set to decide but has 0 scored submissions.",
+        message: "Quote check is set to decide but has 0 of the 60 scored runs it needs.",
         checkIds: ["c"],
         requirementIds: ["documents"],
       },
@@ -551,9 +551,9 @@ describe("verify, on a definition's checks", () => {
       messages(d, "check-unproven", checkReferences(environment(env)));
     expect(
       unproven({ current: { c: "advise" }, figures: { c: { hits: 59, scored: 59 } } }),
-    ).toEqual(["Quote check is set to decide but has 59 scored submissions."]);
+    ).toEqual(["Quote check is set to decide but has 59 of the 60 scored runs it needs."]);
     expect(unproven({ figures: { c: { hits: 1, scored: 1 } } })).toEqual([
-      "Quote check is set to decide but has 1 scored submission.",
+      "Quote check is set to decide but has 1 of the 60 scored runs it needs.",
     ]);
     expect(
       unproven({ current: { c: "require" }, figures: { c: { hits: 60, scored: 60 } } }),

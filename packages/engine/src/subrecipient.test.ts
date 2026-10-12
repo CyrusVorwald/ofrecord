@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { type CommandInput, run } from "./commands/run.ts";
 import { evaluate } from "./evaluate/index.ts";
+import { decide, okAt, upload } from "./fixtures/state.ts";
 import {
-  decide,
   fact,
   people,
   singleAuditFollowUp,
   subawardMonitoring,
   subrecipientCase,
-  upload,
 } from "./fixtures/subrecipient.ts";
 import { fileTarget } from "./index.ts";
 import type { Actor, CaseState, Fact } from "./state.ts";
@@ -19,12 +18,8 @@ import type { Actor, CaseState, Fact } from "./state.ts";
  */
 
 const when = (day: string) => new Date(`${day}T10:00:00Z`);
-type Ran = Extract<ReturnType<typeof run>, { ok: true }>;
-function ok(state: CaseState, input: CommandInput, actor: Actor, at = when("2026-10-01")): Ran {
-  const r = run(state, input, actor, at);
-  if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
-  return r;
-}
+const ok = okAt(when("2026-10-01"));
+type Ran = ReturnType<typeof ok>;
 const refusal = (state: CaseState, input: CommandInput, actor: Actor) => {
   const r = run(state, input, actor, when("2026-10-01"));
   return r.ok ? null : r.refusal.message;
@@ -372,7 +367,7 @@ describe("single audit follow-up", () => {
     const year = auditYear({ federal_expenditures: 400000 });
     // No rule matched, so every input of the table says why it applies.
     expect(evaluate(year, when("2026-01-02")).requirements[1]?.whyRequired).toBe(
-      "Audit exemption confirmed applies when Audit required is no and Entity type is not for-profit, under 2 CFR 200.501, 2 CFR 200.332(g), and Subrecipient monitoring procedures. Entity type is nonprofit, Federal expenditures is 400,000, and Fiscal year end is 31 December 2025. No rule of Audit required matched, so it is no.",
+      "Audit exemption confirmed applies when Audit required is no and Entity type is not set to for-profit, under 2 CFR 200.501, 2 CFR 200.332(g), and Subrecipient monitoring procedures. Entity type is nonprofit, Federal expenditures is 400,000, and Fiscal year end is 31 December 2025. No rule of Audit required matched, so it is no.",
     );
     expect(ok(year, decide("exemption", "Accept"), rowan).ended).toMatchObject({
       state: "approved",

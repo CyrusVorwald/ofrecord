@@ -1,4 +1,4 @@
-import { formatDate, groupDigits } from "@ofrecord/engine";
+import { DAY_MS, dayOf, formatDate, groupDigits, parseDay } from "@ofrecord/engine";
 
 /**
  * Values compared in code (docs/assisted-submission.md, The Check: comparisons run in code): the
@@ -16,18 +16,15 @@ interface Parsed {
   text: string;
 }
 
-const DAY_MS = 86_400_000;
 const months =
   "january february march april may june july august september october november december".split(
     " ",
   );
 
 /** The day of a calendar date, or null for one that does not exist. */
-function day(year: number, month: number, date: number): Parsed | null {
-  const at = new Date(Date.UTC(year, month - 1, date));
-  if (at.getUTCFullYear() !== year || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== date)
-    return null;
-  return { value: String(at.getTime() / DAY_MS), text: formatDate(at) };
+function day(year: string, month: number, date: string): Parsed | null {
+  const at = parseDay(`${year}-${String(month).padStart(2, "0")}-${date.padStart(2, "0")}`);
+  return at ? { value: String(at.getTime() / DAY_MS), text: formatDate(at) } : null;
 }
 
 /** A month by its whole name or its first three letters; 0 for any other word. */
@@ -42,13 +39,13 @@ const month = (name: string) => {
  */
 function parseDate(text: string): Parsed | null {
   const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text);
-  if (iso) return day(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+  if (iso) return day(iso[1] as string, Number(iso[2]), iso[3] as string);
   const dayFirst = /\b(\d{1,2}) ([a-z]{3,9})\.?,? (\d{4})\b/i.exec(text);
   if (dayFirst && month(dayFirst[2] as string))
-    return day(Number(dayFirst[3]), month(dayFirst[2] as string), Number(dayFirst[1]));
+    return day(dayFirst[3] as string, month(dayFirst[2] as string), dayFirst[1] as string);
   const monthFirst = /\b([a-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/i.exec(text);
   if (monthFirst && month(monthFirst[1] as string))
-    return day(Number(monthFirst[3]), month(monthFirst[1] as string), Number(monthFirst[2]));
+    return day(monthFirst[3] as string, month(monthFirst[1] as string), monthFirst[2] as string);
   return null;
 }
 
@@ -84,10 +81,8 @@ export function expectedValue(type: string, value: unknown): string | null {
   if (type === "number" || type === "rating")
     return typeof value === "number" ? decimal(String(value)) : null;
   if (type === "currency") return decimal(String((value as { amount?: unknown } | null)?.amount));
-  if (typeof value !== "string") return null;
-  if (type === "date") return parseDate(value)?.value ?? null;
-  const at = Date.parse(value);
-  return type === "timestamp" && Number.isFinite(at) ? String(Math.floor(at / DAY_MS)) : null;
+  const at = type === "date" || type === "timestamp" ? dayOf(value) : undefined;
+  return at === undefined ? null : String(at / DAY_MS);
 }
 
 /** A decimal string as an integer of `scale` decimal places. */

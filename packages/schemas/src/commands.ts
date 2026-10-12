@@ -78,7 +78,8 @@ const Reconfirm = z.object({ decision_id: rowId, on_behalf_of: rowId.optional() 
 
 /**
  * A ready Version, a form response, or an uploaded file (`file_id` from `create-upload`), which
- * needs its type, the file's own name, and the requirement, and takes no role.
+ * needs its type, the file's own name, and the requirement, and takes no role; each problem at its
+ * field.
  */
 export const AddEvidence = z
   .object({
@@ -97,10 +98,19 @@ export const AddEvidence = z
     requirement_id: requirementId.optional(),
     role: z.string({ error: "Choose a role." }).optional(),
   })
-  .refine(
-    (b) => !b.file_id || (b.document_type_slug && b.original_name && b.requirement_id && !b.role),
-    "A file_id needs document_type_slug, original_name, and requirement_id, and takes no role.",
-  );
+  .superRefine((b, ctx) => {
+    const at = (field: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: [field], message });
+    if (b.kind === "form_response" && !b.form_response_id)
+      at("form_response_id", "Name the form response to add.");
+    if (b.kind === "document" && !b.file_id && !b.document_version_id)
+      at("document_version_id", "Name the document version to add.");
+    if (!b.file_id) return;
+    if (!b.document_type_slug) at("document_type_slug", "Choose a document type.");
+    if (b.original_name === undefined) at("original_name", "Enter the file's name.");
+    if (!b.requirement_id) at("requirement_id", "Choose a requirement.");
+    if (b.role) at("role", "An uploaded file takes no role.");
+  });
 
 export const SetFact = z.object({
   attribute: z.string({ error: "Choose an attribute." }),
@@ -115,7 +125,7 @@ export const AddRequirement = z
   })
   .refine(
     (b) => !(b.requirement_id && b.requirement),
-    "Give requirement_id or requirement, not both.",
+    "Choose a requirement or describe a new one, not both.",
   );
 
 /** Removing, waiving, reopening, or overriding the veto on a Requirement: which one, and why. */

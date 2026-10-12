@@ -19,27 +19,10 @@ import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
-export {
-  type AskKind,
-  askStanding,
-  CHECK_ADVICE,
-  checkDecidedSentence,
-  checkDecideNote,
-  checkedFor,
-  heldPrompt,
-  heldSentence,
-  overrideConfirmation,
-  overrideSentence,
-  provingSentence,
-  requesterSentence,
-  requesterSummary,
-  reviewerSentences,
-  type StoredRun,
-  trackRecordSentence,
-} from "./check-sentences.ts";
+export * from "./check-sentences.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
-export { addCalendar, parseDay } from "./dates.ts";
+export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
 export { isSatisfying, normalize } from "./definition.ts";
 export { definitionChanges } from "./definition-changes.ts";
 export { attributeUses, definitionSentences } from "./definition-sentences.ts";
@@ -60,48 +43,13 @@ export {
 export { asks, evaluate } from "./evaluate/index.ts";
 /** How an External Participant is named, and how their page credits a Member's file (2). */
 export { addedByOrganization, participantLabel } from "./evaluate/names.ts";
-export { dueAtOf, endOf } from "./evaluate/requirements.ts";
-export {
-  type HistoryNameFields,
-  type HistoryNames,
-  type HistorySentenceEntry,
-  historyLabels,
-  historyNameFields,
-  historySentence,
-  historyStateSentence,
-  openSentence,
-  standingSentence,
-  startSentence,
-} from "./history-sentence.ts";
-export {
-  type AssignmentNoticeKind,
-  asOfBeforeStart,
-  caseLabel,
-  caseLine,
-  caseStarted,
-  caseSubject,
-  commentNotice,
-  type InboxReasonKind,
-  inboxReason,
-  jobFailure,
-  noticeLead,
-  participantNotice,
-  participantPage,
-  slugLacked,
-  yearNotStarted,
-} from "./notices.ts";
+export { endOf } from "./evaluate/requirements.ts";
+export * from "./history-sentence.ts";
+export * from "./notices.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason, storedStatus } from "./projections.ts";
 export { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
-export {
-  ASKS_LINE,
-  ASKS_UNAVAILABLE,
-  type AskSubject,
-  askStandingSentence,
-  askTally,
-  askText,
-  returnedLead,
-} from "./return-ask-sentences.ts";
+export * from "./return-ask-sentences.ts";
 export type * from "./state.ts";
 export { isPending, isWorkable } from "./status.ts";
 /**
@@ -120,7 +68,7 @@ export {
   stop,
 } from "./text.ts";
 export { memberKey, verify } from "./verify.ts";
-export { raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
+export { PROVEN_AT, raisedFrom, risesToDecide, unavailableSentence } from "./verify-checks.ts";
 export { requirementSpecOf };
 
 /** The desired Assignments for a Case as it stands; the service re-projects on Role grant changes. */

@@ -88,22 +88,15 @@ export function endOf<C extends { kind: string }>(
 
 /** Sorting every history-derived input once makes the evaluation independent of input order. */
 export function ordered(state: CaseState): CaseState {
-  const bySequence = <T extends { sequence: number; id?: string }>(list: T[]) =>
-    [...list].sort((a, b) => a.sequence - b.sequence || byCodeUnit(a.id ?? "", b.id ?? ""));
-  const changeKey = (c: Change) => ("requirementId" in c ? c.requirementId : "");
+  const by = <T extends { sequence: number }>(list: T[], key: (x: T) => string) =>
+    [...list].sort((a, b) => a.sequence - b.sequence || byCodeUnit(key(a), key(b)));
   return {
     ...state,
-    evidence: bySequence(state.evidence),
-    decisions: bySequence(state.decisions),
-    changes: [...state.changes].sort(
-      (a, b) => a.sequence - b.sequence || byCodeUnit(changeKey(a), changeKey(b)),
-    ),
-    factChanges: [...state.factChanges].sort(
-      (a, b) => a.sequence - b.sequence || byCodeUnit(a.attribute, b.attribute),
-    ),
-    reassignments: [...state.reassignments].sort(
-      (a, b) => a.sequence - b.sequence || byCodeUnit(a.requirementId, b.requirementId),
-    ),
+    evidence: by(state.evidence, (e) => e.id),
+    decisions: by(state.decisions, (d) => d.id),
+    changes: by(state.changes, (c) => ("requirementId" in c ? c.requirementId : "")),
+    factChanges: by(state.factChanges, (f) => f.attribute),
+    reassignments: by(state.reassignments, (r) => r.requirementId),
   };
 }
 
@@ -121,9 +114,8 @@ type Base = Pick<
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
   const set = new Map<string, Base>();
-  for (const r of n.requirements.values()) {
+  for (const r of n.requirements.values())
     if (!r.discretionary) set.set(r.id, { id: r.id, spec: r, origin: "definition", present: true });
-  }
   for (const c of state.changes) {
     if (c.kind === "added") {
       const spec = c.spec
@@ -185,10 +177,9 @@ type Unblocked = Omit<
 
 /** The waiver in force: the last one, unless a later reopen or Return lifted it. */
 function waiverOf(state: CaseState, id: string, present: boolean) {
-  const waivers = state.changes.filter(
+  const last = state.changes.findLast(
     (c): c is Change & { kind: "waived" } => c.kind === "waived" && c.requirementId === id,
   );
-  const last = waivers.at(-1);
   if (!present || !last) return undefined;
   const lifted = state.changes.some(
     (c) =>
@@ -220,10 +211,6 @@ function baseStatusOf(
 
 const HOUR_MS = 3_600_000;
 
-/** When a Requirement opened at `openedAt` falls due under `deadlineHours` (docs/process-definition.md, Deadlines). */
-export const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | undefined) =>
-  openedAt && deadlineHours ? new Date(openedAt.getTime() + deadlineHours * HOUR_MS) : undefined;
-
 /**
  * The deadline of a Requirement that has opened (docs/process-definition.md, Deadlines): counted
  * from the opening, or from a date fact, falling due at the next midnight UTC after its day, and
@@ -237,7 +224,10 @@ function deadlineOf(
   const from = r.deadlineFrom;
   const fact = from && openedAt ? parseDay(state.facts[from.fact]) : undefined;
   const day = from && fact && addCalendar(fact, from.months ?? 0, from.days ?? 0, from.monthEnd);
-  const dueAt = from ? day && new Date(day.getTime() + DAY_MS) : dueAtOf(openedAt, r.deadlineHours);
+  const hours = r.deadlineHours;
+  const dueAt = from
+    ? day && new Date(day.getTime() + DAY_MS)
+    : openedAt && hours && new Date(openedAt.getTime() + hours * HOUR_MS);
   if (!dueAt) return {};
   return {
     dueAt,
@@ -386,20 +376,21 @@ export function analyze(input: CaseState, now: Date): CaseAnalysis {
   const n = normalize(input.definition);
   const state = ordered(input);
   const evidence = analyzeEvidence(state);
-  const unblocked = new Map<string, Unblocked>();
-  for (const base of requirementSet(state, n).values()) {
-    unblocked.set(base.id, analyzeUnblocked(base, state, evidence));
-  }
+  const unblocked = new Map(
+    [...requirementSet(state, n)].map(([id, base]) => [
+      id,
+      analyzeUnblocked(base, state, evidence),
+    ]),
+  );
   withdrawConditions(unblocked, state);
   const milestones = analyzeMilestones(n, unblocked);
   const ended = endOf(state.changes);
-  const requirements = new Map<string, RequirementAnalysis>();
-  for (const [id, a] of unblocked) {
-    requirements.set(
+  const requirements = new Map(
+    [...unblocked].map(([id, a]) => [
       id,
       analyzeBlocking(a, state, now, unblocked, milestones, ended !== undefined),
-    );
-  }
+    ]),
+  );
   const order = displayOrder(n, [...requirements.keys()]);
   return { normalized: n, evidence, requirements, order, milestones, ...(ended ? { ended } : {}) };
 }

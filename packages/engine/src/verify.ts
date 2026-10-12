@@ -24,6 +24,7 @@ import {
   requirementNode,
 } from "./definition.ts";
 import { literalsOf } from "./evaluate/applicability.ts";
+import { isConditionPart } from "./evaluate/conditions.ts";
 import { findings } from "./findings.ts";
 import type { References } from "./state.ts";
 import {
@@ -77,81 +78,81 @@ function referenceFindings(n: Normalized, references: References): Finding[] {
     for (const id of m.requires)
       if (!requirementIds.has(id)) out.push(findings.unknownReference(m.name, id));
   }
-  for (const id of Object.keys(d.impact?.perRequirement ?? {})) {
+  for (const id of Object.keys(d.impact?.perRequirement ?? {}))
     if (!requirementIds.has(id)) out.push(findings.unknownReference(d.name, id));
-  }
   return out;
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
+/** Whether whom the assignment asks can satisfy its rule: someone named, enough of them, no role under `all`. */
+function assignmentFindings(r: NormalizedRequirement): Finding[] {
+  const unsatisfiable = (why: string) => [findings.unsatisfiable(r.name, why, r.id)];
+  if ("members" in r.assignment) {
+    const distinct = new Set(r.assignment.members.map(memberKey)).size;
+    if (distinct === 0) return unsatisfiable("no one is asked to decide it");
+    if ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > distinct)
+      return unsatisfiable(
+        `it asks for ${count(r.satisfiedBy.atLeast, "decision")} but names ${count(distinct, "person", "people")}`,
+      );
+  } else if ("role" in r.assignment) {
+    if (r.assignment.role.trim() === "") return unsatisfiable("no one is asked to decide it");
+    if ("all" in r.satisfiedBy)
+      return unsatisfiable(
+        "everyone designated must decide it, but a role names no one in particular",
+      );
+  }
+  return [];
+}
+
+/** An Outcome that satisfies, and each Return naming another Requirement. */
+const outcomeFindings = (r: NormalizedRequirement): Finding[] => [
+  ...(r.outcomes.some((o) => isSatisfying(o.effect))
+    ? []
+    : [findings.neverSatisfies(r.name, r.id)]),
+  ...r.outcomes.flatMap((o) => {
+    if (o.effect !== "returns") return [];
+    if (o.returns.includes(r.id)) return [findings.returnSelf(r.name, r.id)];
+    return o.returns.length === 0 ? [findings.returnEmpty(r.name, r.id)] : [];
+  }),
+];
+
+/** Document entries told apart by neither role nor type: a role tells them apart whatever their types; without one, the type must. */
+function duplicateRoleFindings(r: NormalizedRequirement, references: References): Finding[] {
+  const documents = r.requires?.documents ?? [];
+  const keys = documents.map((doc) => (doc.role ? `role:${doc.role}` : `type:${doc.type}`));
+  return documents.flatMap((doc, i) =>
+    keys.indexOf(keys[i] as string) < i
+      ? [
+          findings.duplicateDocumentRole(
+            r.name,
+            documentAsk(doc, bySlug(references.documentTypes)).label,
+            r.id,
+          ),
+        ]
+      : [],
+  );
+}
+
 function requirementFindings(
   r: NormalizedRequirement,
   n: Normalized,
   references: References,
 ): Finding[] {
-  const out: Finding[] = [];
-  if ("members" in r.assignment) {
-    const distinct = new Set(r.assignment.members.map(memberKey)).size;
-    if (distinct === 0)
-      out.push(findings.unsatisfiable(r.name, "no one is asked to decide it", r.id));
-    else if ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > distinct) {
-      out.push(
-        findings.unsatisfiable(
-          r.name,
-          `it asks for ${count(r.satisfiedBy.atLeast, "decision")} but names ${count(distinct, "person", "people")}`,
-          r.id,
-        ),
-      );
-    }
-  } else if ("role" in r.assignment) {
-    if (r.assignment.role.trim() === "") {
-      out.push(findings.unsatisfiable(r.name, "no one is asked to decide it", r.id));
-    } else if ("all" in r.satisfiedBy) {
-      out.push(
-        findings.unsatisfiable(
-          r.name,
-          "everyone designated must decide it, but a role names no one in particular",
-          r.id,
-        ),
-      );
-    }
-  } else {
-    // Phase 3 policies reach here only past the schema.
-    const policy = r.assignment as { agent?: string; automation?: string };
-    if ((policy.agent || policy.automation) && (r.kind === "review" || r.kind === "approval")) {
-      out.push(findings.nonHumanJudgement(r.name, r.kind, r.id));
-    }
-  }
-  if (!r.outcomes.some((o) => isSatisfying(o.effect)))
-    out.push(findings.neverSatisfies(r.name, r.id));
-  for (const o of r.outcomes) {
-    if (o.effect !== "returns") continue;
-    if (o.returns.includes(r.id)) out.push(findings.returnSelf(r.name, r.id));
-    else if (o.returns.length === 0) out.push(findings.returnEmpty(r.name, r.id));
-  }
-  // A role tells entries apart whatever their types; without one, the type must.
-  const seen = new Set<string>();
-  for (const doc of r.requires?.documents ?? []) {
-    const key = doc.role ? `role:${doc.role}` : `type:${doc.type}`;
-    if (seen.has(key)) {
-      const { label } = documentAsk(doc, bySlug(references.documentTypes));
-      out.push(findings.duplicateDocumentRole(r.name, label, r.id));
-    }
-    seen.add(key);
-  }
-  out.push(
+  const stages = [...n.stages.values()].filter((s) => s.requirements.includes(r.id));
+  return [
+    ...assignmentFindings(r),
+    ...outcomeFindings(r),
+    ...duplicateRoleFindings(r, references),
     ...partyFindings(r, n, references),
     ...deadlineFindings(r, references),
     ...escalationFindings(r, references),
     ...conditionFindings(r, n, references),
-  );
-  if ((r.distinctFrom ?? []).includes(r.id)) out.push(findings.sodSelfReference(r.name, r.id));
-  if (r.plannableBy?.length && !r.discretionary)
-    out.push(findings.plannableNotDiscretionary(r.name, r.id));
-  const stages = [...n.stages.values()].filter((s) => s.requirements.includes(r.id));
-  if (stages.length > 1) out.push(findings.stageMembership(r.name, r.id));
-  out.push(...applicabilityFindings(r, references));
-  return out;
+    ...((r.distinctFrom ?? []).includes(r.id) ? [findings.sodSelfReference(r.name, r.id)] : []),
+    ...(r.plannableBy?.length && !r.discretionary
+      ? [findings.plannableNotDiscretionary(r.name, r.id)]
+      : []),
+    ...(stages.length > 1 ? [findings.stageMembership(r.name, r.id)] : []),
+    ...applicabilityFindings(r, references),
+  ];
 }
 
 /** `test-type-mismatch` for the first literal of the wrong type, as `item` compares `what`. */
@@ -281,10 +282,8 @@ function escalationFindings(r: NormalizedRequirement, references: References): F
   if ("all" in r.satisfiedBy) out.push(findings.escalationUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.escalationToSame(r.name, r.id));
   if ("partyAttribute" in to) {
-    out.push(
-      findings.partyAttributeEscalation(r.name, attributeName(to.partyAttribute, references), r.id),
-    );
-    return out;
+    const party = attributeName(to.partyAttribute, references);
+    return [...out, findings.partyAttributeEscalation(r.name, party, r.id)];
   }
   for (const x of unknownNamed(to, references))
     out.push(findings.unknownReference(r.name, x, r.id));
@@ -346,70 +345,77 @@ function sodOrderFindings(
     .map((other) => findings.sodUnordered({ requirement: r, other }));
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-function structureFindings(n: Normalized, references: References): Finding[] {
-  const out: Finding[] = [];
-  const edges = graph(n);
-  const cycle = findCycle(edges);
-  if (cycle) out.push(cycleFinding(cycle, n));
-  const requirements = [...n.requirements.values()];
-  out.push(...requirements.flatMap((r) => sodOrderFindings(r, n, edges)));
-  if (requirements.some((r) => sodPartners(r, n).length > 0)) out.push(findings.sodUnverified());
-  for (const m of n.milestones.values()) {
-    for (const id of m.requires) {
+/** Each Requirement a Milestone requires that is discretionary or never applies. */
+const milestoneFindings = (n: Normalized, references: References): Finding[] =>
+  [...n.milestones.values()].flatMap((m) =>
+    m.requires.flatMap((id) => {
       const r = n.requirements.get(id);
-      if (!r) continue;
-      if (r.discretionary) {
-        out.push(findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }));
-      }
-      if (!satisfiable(r, references)) {
-        out.push(findings.unreachableMilestone({ milestone: m, requirement: r }));
-      }
-    }
-  }
+      if (!r) return [];
+      const i = { milestone: m, requirement: r };
+      return [
+        ...(r.discretionary ? [findings.milestoneRequiresDiscretionary(i)] : []),
+        ...(satisfiable(r, references) ? [] : [findings.unreachableMilestone(i)]),
+      ];
+    }),
+  );
+
+/**
+ * Whether a case can end, and whether each final approved Milestone requires every mandatory
+ * Requirement, through its listed Requirements' dependencies too; each one every such Milestone
+ * holds is said to hold.
+ */
+function endingFindings(n: Normalized, edges: ReturnType<typeof graph>): Finding[] {
   const finals = [...n.milestones.values()].filter((m) => m.final);
-  const rejects = [...n.requirements.values()].some((r) =>
-    r.outcomes.some((o) => o.effect === "rejects"),
-  );
-  if (finals.length === 0 && !rejects) out.push(findings.noFinal());
+  const requirements = [...n.requirements.values()];
+  const rejects = requirements.some((r) => r.outcomes.some((o) => o.effect === "rejects"));
   const approved = finals.filter((m) => m.final === "approved");
-  const mandatory = [...n.requirements.values()].filter(
-    (r) => r.enforcement !== "standard" && !r.discretionary,
-  );
-  const holds = new Set(mandatory.map((r) => r.id));
-  for (const m of approved) {
+  const mandatory = requirements.filter((r) => r.enforcement !== "standard" && !r.discretionary);
+  const bypasses = approved.flatMap((m) => {
     const covered = new Set<string>(m.requires);
     for (const node of ancestors(edges, milestoneNode(m.id)))
       if (isRequirementNode(node)) covered.add(nodeId(node));
-    for (const r of mandatory) {
-      if (!covered.has(r.id)) {
-        holds.delete(r.id);
-        out.push(
-          findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: r.enforcement }),
-        );
-      }
-    }
-  }
-  if (approved.length > 0) {
-    for (const r of mandatory) if (holds.has(r.id)) out.push(findings.mandatoryHolds(r.name, r.id));
-  }
+    return mandatory
+      .filter((r) => !covered.has(r.id))
+      .map((r) => ({ milestone: m, requirement: r, enforcement: r.enforcement }));
+  });
+  const holding = approved.length
+    ? mandatory.filter((r) => !bypasses.some((b) => b.requirement === r))
+    : [];
+  return [
+    ...(finals.length === 0 && !rejects ? [findings.noFinal()] : []),
+    ...bypasses.map(findings.mandatoryBypass),
+    ...holding.map((r) => findings.mandatoryHolds(r.name, r.id)),
+  ];
+}
+
+function structureFindings(n: Normalized, references: References): Finding[] {
+  const edges = graph(n);
+  const cycle = findCycle(edges);
+  const requirements = [...n.requirements.values()];
   const names = {
     attributes: bySlug(references.attributes),
     tables: tableNames(n.definition.tables),
   };
   const policyNames = bySlug(references.policies);
-  for (const r of n.requirements.values()) {
-    if (!r.appliesWhen) continue;
-    out.push(
-      findings.applicabilityExplained(
-        r.name,
-        describeApplicability(r.appliesWhen, names),
-        (r.cites ?? []).map((p) => policyNames[p] ?? p),
-        r.id,
-      ),
-    );
-  }
-  return out;
+  return [
+    ...(cycle ? [cycleFinding(cycle, n)] : []),
+    ...requirements.flatMap((r) => sodOrderFindings(r, n, edges)),
+    ...(requirements.some((r) => sodPartners(r, n).length > 0) ? [findings.sodUnverified()] : []),
+    ...milestoneFindings(n, references),
+    ...endingFindings(n, edges),
+    ...requirements.flatMap((r) =>
+      r.appliesWhen
+        ? [
+            findings.applicabilityExplained(
+              r.name,
+              describeApplicability(r.appliesWhen, names),
+              (r.cites ?? []).map((p) => policyNames[p] ?? p),
+              r.id,
+            ),
+          ]
+        : [],
+    ),
+  ];
 }
 
 /** Names the smallest node in the cycle and the one it waits for; a cycle of one waits for itself. */
@@ -432,7 +438,7 @@ const levelRank = { blocking: 0, warning: 1, ok: 2 } as const;
 function report(list: Finding[]): VerificationReport {
   const seen = new Set<string>();
   const distinct = list.filter((f) => {
-    const key = `${f.code}|${f.message}|${f.checkIds}`;
+    const key = `${f.code}|${f.message}|${f.checkIds}|${f.requirementIds}|${f.milestoneIds}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -453,9 +459,7 @@ const duplicateIdFindings = (lists: Record<string, { id: string }[]>): Finding[]
 
 /** Each Requirement that takes an id a Condition's Requirements are given (2). */
 const reservedIdFindings = (requirements: Requirement[]): Finding[] =>
-  requirements
-    .filter((r) => /-condition-[1-9]\d*-(provide|verify)$/.test(r.id))
-    .map((r) => findings.reservedId(r.name, r.id));
+  requirements.filter((r) => isConditionPart(r.id)).map((r) => findings.reservedId(r.name, r.id));
 
 /** Verification on `check-process` and `save-process-version` (docs/process-definition.md). */
 export function verify(definition: ProcessDefinition, references: References): VerificationReport {

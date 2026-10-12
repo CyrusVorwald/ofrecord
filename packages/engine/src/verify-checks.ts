@@ -121,9 +121,10 @@ function placementFindings(a: Attached, n: Normalized): Finding[] {
   if (r.kind === "review" || r.kind === "approval")
     out.push(findings.checkDecidesJudgement(a, r.name, r.kind));
   if ("all" in r.satisfiedBy) out.push(findings.checkCannotSatisfy(a, r.name));
-  for (const o of n.requirements.values())
+  for (const o of n.requirements.values()) {
     if (o.id !== r.id && (o.distinctFrom?.includes(r.id) || r.distinctFrom?.includes(o.id)))
       out.push(findings.checkWeakensSeparation({ check: a.check, requirement: r }, o));
+  }
   return out;
 }
 
@@ -220,13 +221,18 @@ export const raisedFrom = (
   current: CheckCeiling | undefined,
 ): current is CheckCeiling => current !== undefined && above(setting, current);
 
+/** How many scored runs a Check needs before it decides alone (docs/assisted-submission.md, Proving). */
+export const PROVEN_AT = 60;
+
 /** A setting raised from the current version's, with the figures; a rise to decide on too few. */
 function raiseFindings(a: Attached, environment: CheckEnvironment): Finding[] {
   const { id, setting } = a.check;
   const current = environment.current[id];
   const { hits, scored } = environment.figures[id] ?? { hits: 0, scored: 0 };
   return [
-    ...(risesToDecide(setting, current) && scored < 60 ? [findings.checkUnproven(a, scored)] : []),
+    ...(risesToDecide(setting, current) && scored < PROVEN_AT
+      ? [findings.checkUnproven(a, scored, PROVEN_AT)]
+      : []),
     ...(raisedFrom(setting, current)
       ? [findings.checkSettingRaised(a, current, setting, hits, scored)]
       : []),

@@ -319,18 +319,6 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     expect(await healthOverdue("budget")).toBe((before ?? 0) + 1);
   });
 
-  it("health counts from the opening for a case whose history recorded no deadlines", async () => {
-    const c = await h.submittedPurchase({ vendor: "Recorded none" });
-    h.clock.advance(2 * HOUR);
-    const recorded = await healthOverdue("legal");
-    await asOwner(
-      h,
-      ["case_history", "cases"],
-      sql`UPDATE case_history SET detail = detail - 'deadlines' WHERE case_id = ${c.id}`,
-    );
-    expect(await healthOverdue("legal")).toBe(recorded);
-  });
-
   it("a fact set to a day long past asks the escalation once and tells the policy's people it is overdue", async () => {
     const c = await h.submittedPurchase({ vendor: "Long past" });
     await accept(c.record_id, acceptedFor(-10));

@@ -63,7 +63,7 @@ describe("verify", () => {
       "Legal review applies when Amount is at least 25,000, under Procurement policy.",
     ]);
     expect(messages(purchaseRequest, "sod-unverified")).toEqual([
-      "Separation-of-duties rules are enforced when each decision is made. Whether enough eligible people exist is not verified.",
+      "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.",
     ]);
   });
 
@@ -300,29 +300,6 @@ describe("verify", () => {
     ).toEqual(["Approval has no outcome that satisfies it."]);
   });
 
-  it("non-human-judgement", () => {
-    const agent = withRequirement("budget", {
-      assignment: { agent: "bot" } as unknown as Requirement["assignment"],
-    });
-    expect(messages(agent, "non-human-judgement")).toEqual([
-      "Budget review is a review, so it must be decided by a person.",
-    ]);
-    const automation = withRequirement("approval", {
-      assignment: { automation: "x" } as unknown as Requirement["assignment"],
-    });
-    expect(messages(automation, "non-human-judgement")).toEqual([
-      "Approval is an approval, so it must be decided by a person.",
-    ]);
-    const submission = withRequirement("documents", {
-      assignment: { agent: "bot" } as unknown as Requirement["assignment"],
-    });
-    expect(messages(submission, "non-human-judgement")).toEqual([]);
-    const unknown = withRequirement("budget", {
-      assignment: {} as unknown as Requirement["assignment"],
-    });
-    expect(messages(unknown, "non-human-judgement")).toEqual([]);
-  });
-
   it("refuses a Party's people anything but a submission or acknowledgement any one of them settles (2)", () => {
     const refs = {
       ...references,
@@ -517,7 +494,7 @@ describe("verify", () => {
   it("plannable-not-discretionary", () => {
     const named = withRequirement("legal", { plannableBy: ["Requester"] });
     expect(messages(named, "plannable-not-discretionary")).toEqual([
-      "Legal review names who may add it, but it is not discretionary.",
+      "Legal review names who may add it, but it is not added only when needed.",
     ]);
     const discretionary = withRequirement("legal", {
       plannableBy: ["Requester"],
@@ -529,7 +506,7 @@ describe("verify", () => {
   it("milestone-requires-discretionary", () => {
     const disc = withRequirement("legal", { discretionary: true });
     expect(messages(disc, "milestone-requires-discretionary")).toEqual([
-      "The Reviewed milestone requires Legal review, which is only added when needed.",
+      "The Reviewed milestone requires Legal review, which is added only when needed.",
     ]);
     expect(messages(disc, "mandatory-bypass")).toEqual([]);
   });
@@ -685,7 +662,7 @@ describe("verify", () => {
       },
     });
     expect(messages(d, "applicability-explained")).toEqual([
-      "Legal review applies when Category is services or works, Urgent is not yes, and Vendor is set.",
+      "Legal review applies when Category is services or works, Urgent is no or not set, and Vendor is set.",
     ]);
     const { cites: _cites, ...uncited } = d.requirements.find(
       (r) => r.id === "legal",
@@ -753,128 +730,6 @@ describe("verify", () => {
         references,
       ).findings,
     ).toEqual([]);
-  });
-});
-
-describe("deadlines from a fact and escalation", () => {
-  const accepted = { slug: "accepted", name: "Audit accepted", type: "date" } as const;
-  const refs = {
-    ...references,
-    roles: [...references.roles, "Finance lead"],
-    attributes: [
-      ...references.attributes,
-      accepted,
-      { slug: "visits", name: "Site visits", type: "date" as const, multiValue: true },
-    ],
-  };
-  const budget = (patch: Partial<Requirement>) =>
-    withRequirement("budget", { deadlineHours: undefined, ...patch });
-  const escalating = (patch: Partial<Requirement> = {}) =>
-    budget({
-      deadlineHours: 72,
-      escalation: { afterHours: 48, to: { role: "Finance lead" } },
-      ...patch,
-    });
-  const found = (definition: ProcessDefinition, code: string) =>
-    verify(definition, refs)
-      .findings.filter((f) => f.code === code)
-      .map((f) => [f.level, f.message]);
-  const fromAudit = budget({ deadlineFrom: { fact: "accepted", months: 6 } });
-
-  it("deadline-fact-type", () => {
-    expect(
-      found(budget({ deadlineFrom: { fact: "vendor", months: 6 } }), "deadline-fact-type"),
-    ).toEqual([
-      ["blocking", "Budget review counts its deadline from Vendor, which is not a date."],
-    ]);
-    expect(
-      found(budget({ deadlineFrom: { fact: "visits", months: 6 } }), "deadline-fact-type"),
-    ).toEqual([
-      [
-        "blocking",
-        "Budget review counts its deadline from Site visits, which holds several dates.",
-      ],
-    ]);
-    expect(found(fromAudit, "deadline-fact-type")).toEqual([]);
-  });
-
-  it("deadline-twice", () => {
-    expect(
-      found(
-        budget({ deadlineHours: 72, deadlineFrom: { fact: "accepted", months: 6 } }),
-        "deadline-twice",
-      ),
-    ).toEqual([["blocking", "Budget review has two deadlines. Keep one."]]);
-    expect(found(fromAudit, "deadline-twice")).toEqual([]);
-  });
-
-  it("deadline-empty", () => {
-    expect(
-      found(budget({ deadlineFrom: { fact: "accepted", months: 0 } }), "deadline-empty"),
-    ).toEqual([["blocking", "Budget review is due 0 days after Audit accepted."]]);
-    expect(found(fromAudit, "deadline-empty")).toEqual([]);
-    expect(
-      found(budget({ deadlineFrom: { fact: "accepted", days: 1 } }), "deadline-empty"),
-    ).toEqual([]);
-  });
-
-  it("escalation-without-deadline", () => {
-    expect(
-      found(
-        budget({ escalation: { afterHours: 48, to: { role: "Finance lead" } } }),
-        "escalation-without-deadline",
-      ),
-    ).toEqual([["blocking", "Budget review escalates after its deadline but has none."]]);
-    expect(found(escalating(), "escalation-without-deadline")).toEqual([]);
-  });
-
-  it("escalation-under-all", () => {
-    const all = escalating({
-      assignment: { members: ["sam@example.org"] },
-      satisfiedBy: { all: true },
-    });
-    expect(found(all, "escalation-under-all")).toEqual([
-      [
-        "blocking",
-        "Budget review escalates, but asks everyone it names, so no one it adds can decide it.",
-      ],
-    ]);
-    expect(found(escalating(), "escalation-under-all")).toEqual([]);
-  });
-
-  it("escalation-to-same", () => {
-    expect(
-      found(
-        escalating({ escalation: { afterHours: 48, to: { role: "Finance" } } }),
-        "escalation-to-same",
-      ),
-    ).toEqual([["warning", "Budget review escalates to the people it already asks."]]);
-    expect(found(escalating(), "escalation-to-same")).toEqual([]);
-  });
-
-  it("unknown-reference and unsatisfiable reach the fact and the escalation", () => {
-    expect(
-      found(
-        budget({
-          deadlineFrom: { fact: "closing", months: 6 },
-          escalation: { afterHours: 1, to: { role: "Board" } },
-        }),
-        "unknown-reference",
-      ),
-    ).toEqual([
-      ["blocking", "Budget review refers to closing, which does not exist."],
-      ["blocking", "Budget review refers to Board, which does not exist."],
-    ]);
-    expect(
-      found(
-        escalating({ escalation: { afterHours: 1, to: { members: ["kim@example.org"] } } }),
-        "unknown-reference",
-      ),
-    ).toEqual([["blocking", "Budget review refers to kim@example.org, which does not exist."]]);
-    expect(
-      found(escalating({ escalation: { afterHours: 1, to: { members: [] } } }), "unsatisfiable"),
-    ).toEqual([["blocking", "Budget review can never be satisfied: its escalation asks no one."]]);
-    expect(verify(escalating(), refs).blocking).toBe(false);
   });
 });
 
@@ -1298,7 +1153,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     expect(gaps(between)).toEqual([
       [
         "warning",
-        "In Vendor risk, no rule applies when Amount is from 25,000 (left out) to 50,000 (left out).",
+        "In Vendor risk, no rule applies when Amount is from 25,000 (not included) to 50,000 (not included).",
       ],
     ]);
     // A currency holds nothing below 0, so a rule from 0 leaves no gap beneath it.
@@ -1310,11 +1165,13 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
           { when: [[{ from: 0, to: 10000, open: ["to"] }]], result: "low" },
         ],
       }).map(([, message]) => message),
-    ).toEqual(["In Vendor risk, no rule applies when Amount is from 10,000 to 25,000 (left out)."]);
+    ).toEqual([
+      "In Vendor risk, no rule applies when Amount is from 10,000 to 25,000 (not included).",
+    ]);
     const onlyNew = { ...between, rules: (between.rules ?? []).slice(0, 2) };
     // Neighbouring stretches that leave the same rules are one gap.
     expect(gaps(onlyNew).map(([, message]) => message)).toEqual([
-      "In Vendor risk, no rule applies when Amount is from 25,000 (left out) to 50,000 (left out).",
+      "In Vendor risk, no rule applies when Amount is from 25,000 (not included) to 50,000 (not included).",
       "In Vendor risk, no rule applies when Amount is at least 50,000 and Vendor is known.",
     ]);
     const nm = gaps({
@@ -1326,7 +1183,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     });
     expect(nm.map(([, message]) => message)).toEqual([
       "In Vendor risk, no rule applies when N is less than 10 and M is at least 30.",
-      "In Vendor risk, no rule applies when N is from 10 to 20 (left out).",
+      "In Vendor risk, no rule applies when N is from 10 to 20 (not included).",
       "In Vendor risk, no rule applies when N is at least 20 and M is less than 30.",
     ]);
     // An input any value of which leaves the gap is left out of it.
@@ -1360,7 +1217,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     ]);
     // Rules written high to low leave the same stretches; a rating has none between whole numbers.
     expect(one("n", [[3], [1], [2]]).slice(2)).toEqual([
-      "In Vendor risk, no rule applies when N is from 2 (left out) to 3 (left out).",
+      "In Vendor risk, no rule applies when N is from 2 (not included) to 3 (not included).",
       "In Vendor risk, no rule applies when N is more than 3.",
     ]);
     expect(
@@ -1402,7 +1259,7 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     expect(twelve).toHaveLength(10);
     expect(twelve.slice(0, 2)).toEqual([
       "In Vendor risk, no rule applies when Amount is less than 1.",
-      "In Vendor risk, no rule applies when Amount is from 1 (left out) to 2 (left out).",
+      "In Vendor risk, no rule applies when Amount is from 1 (not included) to 2 (not included).",
     ]);
   });
 

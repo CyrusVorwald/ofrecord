@@ -257,6 +257,24 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
     );
   });
 
+  it("names a value out of bounds or not among the options in plain language", async () => {
+    const list = (input: object) =>
+      h.run("list-cases", "requester", { project_id: pr.projectId, ...input });
+    await expect(list({ limit: 201 })).rejects.toSatisfy(
+      refusedAt("limit", "Enter a number of at most 200."),
+    );
+    await expect(list({ sort: "nope" })).rejects.toSatisfy(
+      refusedAt("sort", "Choose one of the options."),
+    );
+    await expect(
+      h.run("generate-cases-audit-package", "admin", {
+        project_id: pr.projectId,
+        case_ids: [uuidv7()],
+        formats: [],
+      }),
+    ).rejects.toSatisfy(refusedAt("formats", "Choose at least 1."));
+  });
+
   it("holds a slug to 100 characters", async () => {
     const long = `a${"b".repeat(100)}`;
     await expect(

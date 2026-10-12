@@ -375,7 +375,7 @@ describe("notice templates", () => {
 
   it("says after the lead who set a condition and its hint (2)", () => {
     const condition =
-      "Rowan Reviewer set the condition Provide the insurance certificate on Legal review on 1 June 2026. Name what the vendor must send. It blocks the Approved milestone until it is met.";
+      "Rowan Reviewer set a condition on Legal review on 1 June 2026: Provide the insurance certificate. Name what the vendor must send. It blocks the Approved milestone until it is met.";
     const { text } = renderNotice(
       assignment("assigned", {
         requirement: { name: "Provide the insurance certificate", condition, overdue: false },

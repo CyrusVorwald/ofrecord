@@ -71,17 +71,32 @@ const typeSentences: Record<string, string> = {
   number: "Enter a number.",
   string: "Enter text.",
 };
+/** A bound a value breaks, by what holds it: "Enter at most 320 characters.", "Choose at most 100.". */
+const boundSentence = (origin: string, side: "most" | "least", n: number | bigint): string =>
+  origin === "string"
+    ? n === 1 && side === "least"
+      ? "Enter a value."
+      : `Enter at ${side} ${n} characters.`
+    : origin === "array" || origin === "set"
+      ? `Choose at ${side} ${n}.`
+      : `Enter a number of at ${side} ${n}.`;
 /**
- * How a contract is parsed: a value of the wrong type, where the contract names no sentence of its
- * own, reads in plain language rather than as zod's "Invalid input: expected int, received number".
+ * How a contract is parsed: where the contract names no sentence of its own, a value of the wrong
+ * type, out of bounds, not one of the options, or in the wrong format reads in plain language
+ * rather than as zod's "Invalid input: expected int, received number".
  */
 export const plainParse: z.core.ParseContext<z.core.$ZodIssue> = {
-  error: (issue) =>
-    issue.code !== "invalid_type"
-      ? undefined
-      : issue.input === undefined
-        ? "Enter a value."
-        : (typeSentences[issue.expected] ?? "This value has the wrong type."),
+  error: (issue) => {
+    if (issue.code === "too_big") return boundSentence(issue.origin, "most", issue.maximum);
+    if (issue.code === "too_small") return boundSentence(issue.origin, "least", issue.minimum);
+    if (issue.code === "invalid_value") return "Choose one of the options.";
+    if (issue.code === "invalid_format")
+      return issue.format === "email" ? "Enter an email address." : "Enter it in the right format.";
+    if (issue.code !== "invalid_type") return undefined;
+    return issue.input === undefined
+      ? "Enter a value."
+      : (typeSentences[issue.expected] ?? "This value has the wrong type.");
+  },
 };
 /** A 400 naming each field's problem; its message is the one problem's, else how many there are. */
 export const invalidFields = (issues: readonly Issue[]) =>
