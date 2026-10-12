@@ -250,6 +250,7 @@ export function RequirementDetail({
         requirement={requirement}
         barred={barredReader?.reason}
         deciding={deciding}
+        conditionsClassName={hide}
         fileLeads={fileLeads}
         onBehalfOf={decides[0]?.onBehalfOf}
         onDecided={onDecided ?? announce}
@@ -385,12 +386,15 @@ const conditionsSayDeadline = (
 function Decision({
   barred,
   deciding,
+  conditionsClassName,
   ...panel
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   barred: string | undefined;
   deciding: boolean;
+  /** Hides the conditions beside an open document, where the decision stands alone. */
+  conditionsClassName: string | undefined;
   fileLeads: boolean;
   onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
@@ -399,7 +403,9 @@ function Decision({
   if (!deciding) return null;
   return (
     <div className="flex flex-col gap-4">
-      <DecisionConditions lines={panel.requirement.checklist} />
+      <div className={cn("empty:hidden", conditionsClassName)}>
+        <DecisionConditions lines={panel.requirement.checklist} />
+      </div>
       <DecisionPanel {...panel} />
     </div>
   );

@@ -77,7 +77,7 @@ test("a mention opens at its comment, outlined; e marks it done and z brings it 
 
   await page.keyboard.press("e");
   await expect(row).toHaveCount(0);
-  await expect(toast(page, "Marked done")).toBeVisible();
+  await expect(toast(page, `Done for Case ${atApproval.caseNumber}`)).toBeVisible();
   // The pane says what is left, never empty under the reader.
   await expect(page.getByText(/unread notices?$|^No unread notices$/)).toBeVisible();
   await page.keyboard.press("z");

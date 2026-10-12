@@ -17,25 +17,35 @@ const changed = () => {
 
 /**
  * Says `title` in a toast. With `undo`, it offers Undo, which Ctrl or Cmd with Z presses on the
- * newest; once the undo is done, a toast of its own says "Undone" over `title`, as Linear's "Undo
- * …" toast confirms one. An undo that could not be done answers `false` and says why itself.
- * `onClose` runs once it closes any other way: timed out, dismissed, or pushed out.
+ * newest; once the undo is done, a toast of its own names what it undid, "Undone: Done for Case 8",
+ * as Linear's "Undo set priority of DX-44 to Urgent." names it. An undo that could not be done
+ * answers `false` and says why itself. `onClose` runs once it closes any other way: timed out,
+ * dismissed, or pushed out. `until` watches the change's subject and calls back once it is gone,
+ * deleted elsewhere: the toast closes with its Undo, which never outlives what it would undo.
  */
-export function say(title: string, options: { undo?: () => unknown; onClose?: () => void } = {}) {
-  const { undo, onClose } = options;
+export function say(
+  title: string,
+  options: {
+    undo?: () => unknown;
+    onClose?: () => void;
+    until?: (gone: () => void) => () => void;
+  } = {},
+) {
+  const { undo, onClose, until } = options;
   let undone = false;
   const press = async () => {
     if (undone) return;
     undone = true;
     toast.close(id);
-    if ((await undo?.()) !== false)
-      toast.add({ title: "Undone", description: title, timeout: UNDO_MS });
+    if ((await undo?.()) !== false) toast.add({ title: `Undone: ${title}`, timeout: UNDO_MS });
   };
+  let stop = () => {};
   const id = toast.add({
     title,
     timeout: UNDO_MS,
     ...(undo ? { actionProps: { children: "Undo", onClick: () => void press() } } : {}),
     onClose: () => {
+      stop();
       undoable = undoable.filter((entry) => entry.id !== id);
       changed();
       if (!undone) onClose?.();
@@ -45,6 +55,11 @@ export function say(title: string, options: { undo?: () => unknown; onClose?: ()
     undoable = [...undoable, { id, undo: () => void press() }];
     changed();
   }
+  if (until)
+    stop = until(() => {
+      undone = true;
+      toast.close(id);
+    });
   return id;
 }
 

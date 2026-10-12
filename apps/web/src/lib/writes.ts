@@ -309,7 +309,19 @@ type Send = <M extends OperationName>(operation: M, input: Input<M>) => Promise<
 export interface Undo {
   title: string;
   revert?: ((send: Send) => unknown) | undefined;
+  /** The row the change was made to, whose toast closes, Undo and all, once it is deleted elsewhere. */
+  subject?: { model: SoftModel; id: string } | undefined;
 }
+
+/** Calls `gone` once the store no longer holds `subject`'s row, or holds it emptied by the delta. */
+const watchSubject =
+  (queryClient: QueryClient, subject: NonNullable<Undo["subject"]>) => (gone: () => void) => {
+    const { store } = replicaOf(queryClient);
+    const subscription = store.collections[subject.model].subscribeChanges(() => {
+      if (!store.get(subject.model, subject.id)?.data) gone();
+    });
+    return () => subscription.unsubscribe();
+  };
 
 /**
  * Sends `revert` as an undo: a refusal is said where the Undo was pressed, the toast, as Linear
@@ -345,8 +357,12 @@ export function useUndoableWrite<N extends OperationName, T = never>(
     ...rest,
     onSuccess: (output, input, context) => {
       const toast = undo(input, output, context);
-      const revert = toast?.revert;
-      if (toast) say(toast.title, revert ? { undo: runUndo(() => revert(send)) } : {});
+      if (!toast) return;
+      const { revert, subject } = toast;
+      say(toast.title, {
+        ...(revert ? { undo: runUndo(() => revert(send)) } : {}),
+        ...(subject ? { until: watchSubject(queryClient, subject) } : {}),
+      });
     },
   });
 }
