@@ -160,11 +160,15 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
     );
   const isIdColumn = (column: string) => column === "id" || /_ids?$/.test(column);
 
-  it("shows no raw id in the HTML or the PDF, and ids in the CSVs only in id columns", () => {
-    // Decided: the Integrity section prints file paths and hashes, never ids, so no document text
-    // holds a UUID at all.
-    expect(uuidsIn(h.ports.staticPdf.lastHtml ?? "")).toEqual([]);
-    expect(uuidsIn(pdfText)).toEqual([]);
+  it("shows no raw id in the HTML or the PDF but the case's and the decisions', and ids in the CSVs only in id columns", () => {
+    // The Case id and each Decision id are printed beside what they name, so a printed page matches
+    // the record (docs/audit-package.md, Never in a package); no other id reaches the document.
+    const c = bundle.cases[0];
+    const printed = new Set([c?.id, ...(c?.decisions ?? []).map((d) => d.id)]);
+    const others = (text: string) => uuidsIn(text).filter((id) => !printed.has(id));
+    expect(others(h.ports.staticPdf.lastHtml ?? "")).toEqual([]);
+    expect(others(pdfText)).toEqual([]);
+    expect(uuidsIn(h.ports.staticPdf.lastHtml ?? "")).toContain(c?.id);
     for (const [path, { header, rows }] of csvFiles()) {
       for (const [i, column] of header.entries()) {
         if (isIdColumn(column)) continue;
@@ -172,6 +176,47 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
         expect(found, `${path} ${column}`).toEqual([]);
       }
     }
+  });
+
+  it("prints a certificate: each person, how they were identified, and when they were asked, opened, and decided", () => {
+    const c = bundle.cases[0];
+    if (!c) throw new Error("no case");
+    const from = pdfText.indexOf("12. Certificate");
+    const certificate = pdfText.slice(from, pdfText.indexOf("13. Integrity", from));
+    const approver = h.people.approver;
+    const approval = c.decisions.find((d) => d.requirement_id === "approval");
+    expect(approval?.identification_method).toBe("signed_in");
+    expect(certificate).toContain(approver.displayName);
+    expect(certificate).toContain(approver.email);
+    expect(certificate).toContain("Signed in through");
+    expect(certificate).toContain("web app, from Teams");
+    // When the approver's notice went out, beside when they were asked, from the narrow read.
+    const approvalAssignments = new Set(
+      c.assignments.filter((a) => a.requirement_id === "approval").map((a) => a.id),
+    );
+    const sent = c.notices.find((n) => approvalAssignments.has(n.assignment_id));
+    expect(sent?.channel).toBe("email");
+    expect(certificate).toMatch(/(Role notified|Notified) \d+ \w+ \d{4}, [\d:]+ UTC, email/);
+    expect(text("csv/notices.csv")).toContain(",Approval,email,");
+    expect(certificate.replace(/\s+/g, "")).toContain(`Decisionid${approval?.id}`);
+    // The reviewer opened the case and the newer quote, which the certificate names with its hash.
+    // Budget, Legal, and Security review waited on the reviewer, then the quote; then the approver.
+    expect(c.opens.map((o) => [o.actor_id, o.channel, o.document_version_id !== null])).toEqual([
+      [h.people.reviewer.id, "web", false],
+      [h.people.reviewer.id, "web", false],
+      [h.people.reviewer.id, "web", false],
+      [h.people.reviewer.id, "web", true],
+      [approver.id, "teams", false],
+    ]);
+    expect(certificate).toContain("Files opened");
+    expect(certificate.replace(/\s+/g, "")).toContain(
+      (c.evidence.find((x) => x.document?.version.id === s.quote.versionIds[1])?.document?.file
+        .sha256 ?? "missing") as string,
+    );
+    // Every page names the case by its id, and the package tells how to check it.
+    expect(pdfText).toContain(`Case id ${c.id}`);
+    expect(pdfText).toContain("How to check this package");
+    expect(text("csv/opens.csv")).toContain(`,${approver.displayName},teams,`);
   });
 
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -216,6 +261,7 @@ describe.skipIf(!hasDatabase())("audit package acceptance", () => {
       "completed_by_history_id",
       "parent_comment_id",
       "check_run_ids",
+      "assignment_id",
     ]);
     const all = csvFiles();
     const listed = new Set(

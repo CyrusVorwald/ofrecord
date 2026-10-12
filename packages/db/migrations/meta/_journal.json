@@ -435,6 +435,20 @@
       "when": 1791772800002,
       "tag": "0061_case_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1791773200779,
+      "tag": "0062_case_opens_identification",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1791778236561,
+      "tag": "0063_assignment_notices",
+      "breakpoints": true
     }
   ]
 }

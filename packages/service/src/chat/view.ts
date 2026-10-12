@@ -96,6 +96,8 @@ export async function addressedCard(
     new URL(publicUrl).origin,
   );
   caseUrl.searchParams.set("requirement", found.requirement_id);
+  // The case page records its first open as from the card (docs/audit-package.md, Certificate).
+  caseUrl.searchParams.set("via", "teams");
   const heading = await readCaseHeading(tx, card.case_id);
   const spec = await loadRequirementSpec(tx, found.case_requirement_id);
   return {

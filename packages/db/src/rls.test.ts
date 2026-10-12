@@ -950,6 +950,103 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await as(fx.B.system).ids("case_reads")).toContain(theirs);
     });
 
+    it("keeps a first open the opener's own to write, read as its case, and never changed", async () => {
+      const { session, actorId, projectId, asked, other: kit } = lee();
+      const view = (caseId: string, actor = actorId, by = actorId) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        case_id: caseId,
+        actor_id: actor,
+        assignment_id: asked.assignmentId,
+        channel: "web",
+        opened_at: new Date(),
+        created_by_actor_id: by,
+      });
+      // Nobody records an open for someone else; the System Actor does, for a participant's link.
+      expect(await as(session).insert("case_opens", view(asked.caseId, kit.session.actorId))).toBe(
+        "42501",
+      );
+      // A case they cannot read takes no open of theirs.
+      expect(await as(session).insert("case_opens", view(kit.caseId))).toBe("23503");
+      const mine = view(asked.caseId);
+      expect(await as(session).insert("case_opens", mine)).toBeNull();
+      // At most once per person and Assignment.
+      expect(await as(session).insert("case_opens", view(asked.caseId))).toBe("23505");
+      expect(await as(session).ids("case_opens")).toContain(mine.id);
+      expect(
+        await as(session).state("UPDATE case_opens SET channel = 'email' WHERE id = $1", [mine.id]),
+      ).toBe("42501");
+      expect(await as(session).state("DELETE FROM case_opens WHERE id = $1", [mine.id])).toBe(
+        "42501",
+      );
+      const system = fx.B.system;
+      const bySystem = view(asked.caseId, kit.session.actorId, system.actorId);
+      expect(await as(system).insert("case_opens", bySystem)).toBeNull();
+      // A reader of the case who is neither reads it as the case; another Organization never does.
+      expect(await as(fx.B.admin).ids("case_opens")).toContain(bySystem.id);
+      expect(await as(fx.A.admin).ids("case_opens")).not.toContain(mine.id);
+    });
+
+    it("shows when an assignment's notice went out to readers of its case, and nothing else of the notice", async () => {
+      const { session, actorId, projectId, asked, other: kit } = lee();
+      const system = fx.B.system;
+      const noticeId = uuidv7();
+      const notice = {
+        id: noticeId,
+        organization_id: fx.B.id,
+        project_id: projectId,
+        case_id: asked.caseId,
+        assignment_id: asked.assignmentId,
+        actor_id: actorId,
+        kind: "resent",
+        key: `resent:${noticeId}`,
+        created_by_actor_id: system.actorId,
+      };
+      expect(await as(system).insert("notifications", notice)).toBeNull();
+      // Sending it, as the System Actor's job does, writes the narrow row by trigger.
+      expect(
+        await as(system).state("UPDATE notifications SET sent_at = now() WHERE id = $1", [
+          noticeId,
+        ]),
+      ).toBeNull();
+      // Its reader sees when and how, and only that: the columns are the narrow set.
+      const seen = await as(fx.B.admin).rows<Record<string, unknown>>(
+        "SELECT * FROM assignment_notices WHERE id = $1",
+        [noticeId],
+      );
+      expect(seen).toHaveLength(1);
+      expect(Object.keys(seen[0] ?? {}).sort()).toEqual([
+        "assignment_id",
+        "case_id",
+        "channel",
+        "created_at",
+        "created_by_actor_id",
+        "id",
+        "organization_id",
+        "project_id",
+        "sent_at",
+      ]);
+      expect(seen[0]).toMatchObject({ assignment_id: asked.assignmentId, channel: "email" });
+      // The notice itself stays its recipient's and the System Actor's alone.
+      expect(await as(fx.B.admin).ids("notifications")).not.toContain(noticeId);
+      // Another Member who does not read the case sees nothing; nobody but the System writes or changes it.
+      expect(await as(kit.session).ids("assignment_notices")).not.toContain(noticeId);
+      const forged = { ...notice, id: uuidv7(), channel: "email", sent_at: new Date() };
+      const { actor_id: _a, kind: _k, key: _key, ...narrow } = forged;
+      expect(
+        await as(session).insert("assignment_notices", { ...narrow, created_by_actor_id: actorId }),
+      ).toBe("42501");
+      expect(
+        await as(system).state("UPDATE assignment_notices SET channel = 'teams' WHERE id = $1", [
+          noticeId,
+        ]),
+      ).toBe("42501");
+      expect(
+        await as(system).state("DELETE FROM assignment_notices WHERE id = $1", [noticeId]),
+      ).toBe("42501");
+    });
+
     it("shows an inbox event to the Member it names and the System Actor alone, not to a reader of the case", async () => {
       const inbox = fx.rows.filter(
         (r) =>

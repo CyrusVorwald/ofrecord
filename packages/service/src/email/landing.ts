@@ -34,6 +34,7 @@ import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
+import { type Opener, openAssignments, openEvidence } from "../cases/opens.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import {
   type CaseHeading,
@@ -951,6 +952,29 @@ export async function emailEvidenceUrl(
             LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
            WHERE e.id = ${evidenceId} AND e.case_id = ${link.caseId} AND e.kind = 'document' ${own}`,
     );
-    return bound ? ((await signedFile(ctx, bound.file_id))?.url ?? null) : null;
+    if (!bound) return null;
+    await openEvidence(ctx.tx, linkOpener(link, ctx.now), evidenceId);
+    return (await signedFile(ctx, bound.file_id))?.url ?? null;
   });
+}
+
+/** Who opened a link's page: its own recipient, on channel `email`, at `now`. */
+const linkOpener = (link: ResolvedLink, now: Date): Opener => ({
+  organizationId: link.organization.id,
+  projectId: link.projectId,
+  caseId: link.caseId,
+  actorId: link.actor.id,
+  channel: "email",
+  at: now,
+});
+
+/**
+ * The first open of the link's Assignment by its recipient (docs/audit-package.md, Certificate),
+ * recorded when the page shows them what is asked, not its sign-in wall. A mail scanner that fetches
+ * the link is recorded too; docs/security.md says what an open proves.
+ */
+export async function emailOpened(deps: ServiceDeps, link: ResolvedLink): Promise<void> {
+  await readAs(deps, link, "email-opened", (ctx) =>
+    openAssignments(ctx.tx, linkOpener(link, ctx.now), link.assignmentId),
+  );
 }

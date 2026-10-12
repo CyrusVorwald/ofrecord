@@ -1,5 +1,7 @@
 import type { HistoryEntryPublic } from "@ofrecord/schemas";
+import { identificationText } from "@ofrecord/schemas/identification";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
+import { cn } from "@ofrecord/ui/lib/utils";
 import type { ReactNode } from "react";
 import { DisclosureTrigger } from "@/components/disclosure-trigger";
 import { formatDateTime } from "@/lib/format";
@@ -34,6 +36,11 @@ export function HistoryRow({
             <Id term="Transaction">{entry.xid}</Id>
             <Id term="Recorded">{entry.occurred_at}</Id>
             {entry.decision_id && <Id term="Decision">{entry.decision_id}</Id>}
+            {entry.identification && (
+              <Id term="Identified by" plain>
+                {identificationText(entry.identification.method, entry.identification.provider)}
+              </Id>
+            )}
             {entry.evidence_ids.length > 0 && (
               <Id term="Evidence">{entry.evidence_ids.join(" ")}</Id>
             )}
@@ -47,11 +54,14 @@ export function HistoryRow({
   );
 }
 
-function Id({ term, children }: { term: string; children: ReactNode }) {
+/** One identifier, monospaced and selected whole; `plain` for words, such as how a person was identified. */
+function Id({ term, plain, children }: { term: string; plain?: boolean; children: ReactNode }) {
   return (
     <div className="flex flex-col sm:flex-row sm:gap-3">
       <dt className="shrink-0 font-sans sm:w-28">{term}</dt>
-      <dd className="min-w-0 select-all wrap-anywhere">{children}</dd>
+      <dd className={cn("min-w-0 wrap-anywhere", plain ? "font-sans" : "select-all")}>
+        {children}
+      </dd>
     </div>
   );
 }

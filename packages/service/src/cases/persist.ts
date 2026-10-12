@@ -14,13 +14,14 @@ import { scheduleReminders } from "../jobs/kinds/reminder.ts";
 import { enqueueAll } from "../jobs/queue.ts";
 import { noticeDecided } from "../notifications/follow.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
-import type { ActingActor, OperationContext } from "../registry/definition.ts";
+import type { CallerContext, OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { exactlyOne, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { withHistorySentences } from "./history-names.ts";
+import { identificationOf, restsOnSignIn } from "./identification.ts";
 import type { LoadedCase } from "./load-state.ts";
 import {
   assignmentEvents,
@@ -103,7 +104,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
     requirementRowIds,
   );
   if (result.decision)
-    await insertDecision(w, result, ctx.actor, {
+    await insertDecision(w, result, ctx, {
       checkRunIds: result.decision.authority === "check" ? (input.checks?.runIds ?? []) : [],
       asks: input.asks ?? [],
     });
@@ -362,20 +363,26 @@ async function upsertCaseRequirements(
 async function insertDecision(
   w: Writer,
   out: Result,
-  actor: Pick<ActingActor, "kind" | "displayName">,
+  caller: Pick<CallerContext, "actor" | "channel" | "magicLink" | "chat">,
   { checkRunIds, asks }: { checkRunIds: string[]; asks: StoredReturnAsk[] },
 ): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
+  const actor = caller.actor;
   const requirement = decidedRequirement(out, d.requirementId);
+  // How the person was identified, and the issuer of the sign-in it rests on (docs/security.md).
+  const method = identificationOf(caller);
+  const provider = restsOnSignIn(method)
+    ? sql`(SELECT m.idp_issuer FROM members m WHERE m.actor_id = ${actor.id})`
+    : sql`NULL`;
   // An External Participant's snapshot is their name alone; the Audit package shows their Party (2).
   await w.tx.execute(
     sql`INSERT INTO decisions (id, organization_id, project_id, case_id, case_requirement_id, history_id, requirement_name_snapshot, outcome, effect,
           actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, channel, rationale, evidence_ids, policy_version_ids, due_at_snapshot,
-          reconfirms_decision_id, check_run_ids, asks, occurred_at, created_by_actor_id)
+          reconfirms_decision_id, check_run_ids, asks, identification_method, identity_provider, occurred_at, created_by_actor_id)
         VALUES (${d.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(d.requirementId)}, ${w.historyId}, ${requirement?.name ?? d.requirementId}, ${d.outcome}, ${d.effect},
           ${d.actorId}, ${(actor.kind !== "external_participant" && out.state.names.actors[d.actorId]) || actor.displayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
           ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null},
-          ${uuidArray(checkRunIds)}, ${jsonb(asks)}, ${w.scope.now}, ${w.scope.actorId})`,
+          ${uuidArray(checkRunIds)}, ${jsonb(asks)}, ${method}, ${provider}, ${w.scope.now}, ${w.scope.actorId})`,
   );
 }
 

@@ -466,7 +466,7 @@ const explainCase = implement(contracts.explainCase, {
 });
 
 /** The Case a read names in its Project, which the session sees, or not found. */
-async function caseIn(tx: Tx, input: { project_id: string; case_id: string }) {
+export async function caseIn(tx: Tx, input: { project_id: string; case_id: string }) {
   const c = await one<{ id: string }>(
     tx,
     sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,

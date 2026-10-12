@@ -17,9 +17,11 @@ import {
   type AuditCase,
   type AuditDecision,
   type AuditEvidence,
+  type AuditOpen,
   defaultEnforcement,
   type HistoryCommand,
 } from "@ofrecord/schemas";
+import { identificationText } from "@ofrecord/schemas/identification";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyValueText } from "../cases/history-names.ts";
 import { storedRun } from "../checks/views.ts";
@@ -28,6 +30,7 @@ import { palette } from "../palette.ts";
 import { citedVersionText } from "../policies/cited.ts";
 import { escapeHtml } from "../text.ts";
 import { namesRecorded } from "./bundle.ts";
+import { type CertificateLine, type CertificatePerson, certificateOf } from "./certificate.ts";
 import { type BundleIndex, bundleIndex } from "./lookup.ts";
 
 /**
@@ -84,9 +87,15 @@ const packageTitle = (bundle: AuditBundle): string =>
     ? (bundle.cases[0]?.display_name ?? "")
     : `${bundle.project.name}, ${bundle.cases.length} cases`;
 
-/** "Case 12 · As of 3 May 2026, 14:05:07 UTC", repeated at the top of every page. */
-export const packageHeaderHtml = (bundle: AuditBundle): string =>
-  band(`${e(packageTitle(bundle))} · As of ${e(instant(bundle.as_of))}`);
+/**
+ * "Case 12 · Case id … · As of 3 May 2026, 14:05:07 UTC", repeated at the top of every page; a
+ * package of several Cases names the Project, and each section's stamp its Case.
+ */
+export const packageHeaderHtml = (bundle: AuditBundle): string => {
+  const [only] = bundle.cases;
+  const id = only && bundle.cases.length === 1 ? ` · Case id ${only.id}` : "";
+  return band(`${e(packageTitle(bundle))}${e(id)} · As of ${e(instant(bundle.as_of))}`);
+};
 
 /** "Package hash {hash} · Page n of m", repeated at the bottom of every page. */
 export const packageFooterHtml = (packageHash: string): string =>
@@ -113,6 +122,7 @@ body { font-family: var(--font-sans); font-size: 10pt; line-height: 1.4; }
 h1 { font-size: 20pt; margin: 0 0 6pt; color: var(--primary); }
 h2 { font-size: 14pt; margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 1px solid var(--border); }
 h3 { font-size: 11pt; margin: 12pt 0 4pt; }
+h4 { font-size: 10pt; margin: 8pt 0 4pt; }
 p { margin: 0 0 6pt; }
 section { break-before: page; }
 section.cover { break-before: auto; }
@@ -136,6 +146,8 @@ blockquote { margin: 0 0 6pt; padding-left: 8pt; border-left: 2px solid var(--bo
 code, pre { font-family: "Liberation Mono", "DejaVu Sans Mono", "Courier New", monospace; font-size: 9pt; }
 pre { margin: 0 0 6pt; white-space: pre-wrap; }
 .gap { color: var(--destructive); }
+.stamp { font-size: 8pt; color: var(--muted-foreground); margin: 0 0 8pt; overflow-wrap: anywhere; }
+@media print { .banded .stamp { display: none; } }
 `;
 
 type Entry = AuditCase["history"][number];
@@ -209,7 +221,7 @@ export function timelineSentences(
 
 const row = (cells: string[]): string => `<tr>${cells.map((x) => `<td>${x}</td>`).join("")}</tr>`;
 const table = (headings: string[], rows: string[]): string =>
-  `<table><thead><tr>${headings.map((h) => `<th>${e(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  `<table><thead><tr>${headings.map((h) => `<th scope="col">${e(h)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
 const pairs = (items: [string, string][]): string =>
   `<dl>${items.map(([k, v]) => `<dt>${e(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 
@@ -304,6 +316,7 @@ ${pairs([
   ["Organization", e(bundle.organization.name)],
   ["Project", e(bundle.project.name)],
   ["Case number", String(c.number)],
+  ["Case id", `<span class="hash">${e(c.id)}</span>`],
   ["Record", e(c.record.display_name)],
   ["Process", e(index.versionName(c.process_version_id) ?? c.process.name)],
   ["Status", e(standingOf(c))],
@@ -441,6 +454,8 @@ ${pairs([
     ),
   ],
   ["Channel", e(channel(d.channel))],
+  ["Identified by", e(identificationText(d.identification_method, d.identity_provider))],
+  ["Decision id", `<span class="hash">${e(d.id)}</span>`],
   ["Time", e(when(d.occurred_at))],
   [
     "Deadline",
@@ -698,10 +713,10 @@ ${c.comments.length ? table(["Time", "Author", "Comment"], c.comments.map(commen
 </section>`;
 }
 
-/** Integrity, numbered 12 when a Case has check runs and 11 otherwise, for each Case given. */
+/** Integrity, numbered 13 when a Case has check runs and 12 otherwise, for each Case given. */
 function integrityHtml(meta: PackageMeta, cases: readonly AuditCase[]): string {
   return `<section>
-<h2>${cases.some((c) => c.check_runs) ? 12 : 11}. Integrity</h2>
+<h2>${cases.some((c) => c.check_runs) ? 13 : 12}. Integrity</h2>
 ${pairs([["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`]])}
 ${table(
   ["File", "SHA-256", "Size in bytes"],
@@ -709,7 +724,7 @@ ${table(
     row([e(f.path), `<span class="hash">${e(f.sha256)}</span>`, String(f.size_bytes)]),
   ),
 )}
-<p class="muted">The package hash is the SHA-256 of package.json. package.pdf is this document; its hash is in manifest.json.</p>
+<p class="muted">The package hash is the SHA-256 of package.json. package.html and package.pdf are this document; their hashes are in manifest.json.</p>
 ${cases
   .map(
     ({ integrity, display_name: name }) =>
@@ -720,10 +735,115 @@ ${cases
       )}</p>`,
   )
   .join("\n")}
+${HOW_TO_CHECK}
 </section>`;
 }
 
+/**
+ * How a reader checks the package without OfRecord (docs/audit-package.md, Integrity), as the
+ * institutions that rely on DocuSign's certificate publish how to check it.
+ */
+const code = (text: string) => `<code>${e(text)}</code>`;
+const HOW_TO_CHECK = `<h3>How to check this package</h3>
+<ol>
+<li>Compute the SHA-256 of package.json: ${code("shasum -a 256 package.json")} on macOS or Linux, or ${code("Get-FileHash package.json")} in Windows PowerShell. It must equal the package hash at the foot of every page and in manifest.json.</li>
+<li>Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs was changed after the package was made. package.html and package.pdf are listed in manifest.json only.</li>
+<li>To show a document is the one decided on, compute the SHA-256 of a copy of its bytes and compare it with the SHA-256 the decisions and evidence sections print beside it.</li>
+<li>Each case id names its case in OfRecord and is ${code("cases[].id")} in package.json. A decision id names one decision: ${code("decisions[].id")} in package.json and ${code("id")} in csv/decisions.csv. Neither ever changes. History sequence numbers count the commands applied to a case from 1, with no gaps, as the lines above confirm.</li>
+<li>Opened means the person first acted on the page or file: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it. An emailed link shows control of the mailbox it was sent to, not who held it.</li>
+</ol>`;
+
 const integritySection = ({ c, meta }: CaseView): string => integrityHtml(meta, [c]);
+
+/** Where a first open happened, as the certificate says it. */
+const openedOn: Record<string, string> = {
+  web: "web app",
+  email: "emailed page",
+  teams: "web app, from Teams",
+};
+const openedText = (o: AuditOpen) => `${instant(o.opened_at)}, ${openedOn[o.channel] ?? o.channel}`;
+
+/** When they were asked, and when and how the notice went out: "Notified …, email" beside it. */
+function askedCell(l: CertificateLine): string {
+  const asked = e(l.askedAt ? instant(l.askedAt) : "Not asked");
+  const n = l.notified;
+  if (!n) return asked;
+  const how = n.channel === "teams" ? "Teams" : "email";
+  return `${asked}<br><span class="muted">${e(`${n.pool ? "Role notified" : "Notified"} ${instant(n.sent_at)}, ${how}`)}</span>`;
+}
+
+/** One line of a person's certificate: a Decision, or a Requirement asked and not decided. */
+function certificateLine({ c, index, asOf }: CaseView, l: CertificateLine): string {
+  const d = l.decision;
+  return row([
+    e(index.requirementName(c, l.requirementId) ?? d?.requirement_name_snapshot ?? l.requirementId),
+    askedCell(l),
+    e(l.opened ? openedText(l.opened) : `Not opened by ${asOf}`),
+    e(
+      d
+        ? `${d.outcome}, ${instant(d.occurred_at)}, ${channel(d.channel)}`
+        : `Not decided by ${asOf}`,
+    ),
+    d
+      ? `${e(identificationText(d.identification_method, d.identity_provider))}<br><span class="hash">${e(`Decision id ${d.id}`)}</span>`
+      : "",
+  ]);
+}
+
+/** A file a person opened: its label and SHA-256, and when and where they first opened it. */
+function fileOpened({ c }: CaseView, o: AuditOpen): string {
+  const x = c.evidence.find((item) => item.document?.version.id === o.document_version_id);
+  return row([
+    e(x ? evidenceLabel(c, x) : "A file"),
+    `<span class="hash">${e(x?.document?.file.sha256 ?? "")}</span>`,
+    e(openedText(o)),
+  ]);
+}
+
+/** One person's block: who they are, then a line per Requirement and the files they opened. */
+function certificatePerson(view: CaseView, p: CertificatePerson): string {
+  const actor = view.bundle.actors.find((a) => a.id === p.actorId);
+  const kind = actor?.party
+    ? `${words(actor.kind)} for ${actor.party.name}`
+    : words(actor?.kind ?? "");
+  return `<div class="block">
+<h3>${e(actor?.display_name ?? "Someone")}</h3>
+${pairs([
+  ["Email", e(actor?.email ?? "None")],
+  ["Kind", e(kind)],
+  ["Roles then", e(actor?.roles_as_of.join(", ") || "None")],
+])}
+${
+  p.lines.length
+    ? table(
+        ["Requirement", "Asked", "Opened", "Decided", "Identified by"],
+        p.lines.map((l) => certificateLine(view, l)),
+      )
+    : ""
+}
+${
+  p.files.length
+    ? `<h4>Files opened</h4>\n${table(
+        ["File", "SHA-256", "Opened"],
+        p.files.map((o) => fileOpened(view, o)),
+      )}`
+    : ""
+}
+</div>`;
+}
+
+/**
+ * The certificate (docs/audit-package.md, Certificate), numbered 12 when the Case has check runs
+ * and 11 otherwise, as DocuSign's certificate of completion lists each signer.
+ */
+function certificateSection(view: CaseView): string {
+  const people = certificateOf(view.bundle, view.c);
+  return `<section>
+<h2>${view.c.check_runs ? 12 : 11}. Certificate</h2>
+<p>${e("Each person asked or deciding on this case: how they were identified, and when they were asked, first opened what was asked, and decided. Opened means they first acted on it: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it.")}</p>
+${people.length ? people.map((p) => certificatePerson(view, p)).join("\n") : `<p>${e(`No one was asked or decided by ${view.asOf}.`)}</p>`}
+</section>`;
+}
 
 const pct = (n: number | null) => (n === null ? "None" : `${Math.round(n * 100)}%`);
 const yesNo = (b: boolean) => (b ? "Yes" : "No");
@@ -871,8 +991,19 @@ const caseSections = [
   requirementsSection,
   collaborationSection,
   (view: CaseView) => (view.c.check_runs ? checksSection(view) : ""),
+  certificateSection,
   integritySection,
 ];
+
+/**
+ * Each section opens with its stamp, so the HTML carries the Case id and the package hash on every
+ * page it breaks to; a package of one Case hides it in print, where the bands carry both on every
+ * page (docs/audit-package.md, PDF sections).
+ */
+const stamped = (html: string, stamp: string): string =>
+  html.replace(/^<section[^>]*>/, (open) => `${open}\n<p class="stamp">${e(stamp)}</p>`);
+const caseStamp = (c: AuditCase, meta: PackageMeta) =>
+  `${c.display_name} · Case id ${c.id} · Package hash ${meta.packageHash}`;
 
 /**
  * A package of several Cases as one of them reads it: the Process versions and Policy versions it
@@ -900,20 +1031,26 @@ function caseBundle(bundle: AuditBundle, c: AuditCase): AuditBundle {
 function packageSections(bundle: AuditBundle, meta: PackageMeta): string[] {
   const [only] = bundle.cases;
   if (only && bundle.cases.length === 1)
-    return caseSections.map((section) => section(caseView(bundle, only, meta))).filter(Boolean);
+    return caseSections
+      .map((section) => section(caseView(bundle, only, meta)))
+      .filter(Boolean)
+      .map((html) => stamped(html, caseStamp(only, meta)));
+  const packageStamp = `${packageTitle(bundle)} · Package hash ${meta.packageHash}`;
   // Between the cover and Integrity, which the package has once.
   const perCase = caseSections.slice(1, -1);
   return [
-    packageCover(bundle, meta),
-    packageIndex(bundle, meta.index),
+    stamped(packageCover(bundle, meta), packageStamp),
+    stamped(packageIndex(bundle, meta.index), packageStamp),
     ...bundle.cases.flatMap((c) => {
       const view = caseView(caseBundle(bundle, c), c, meta);
       return perCase
         .map((section) => section(view))
         .filter(Boolean)
-        .map((html) => html.replace("<h2>", `<h2>${e(c.display_name)} · `));
+        .map((html) =>
+          stamped(html.replace("<h2>", `<h2>${e(c.display_name)} · `), caseStamp(c, meta)),
+        );
     }),
-    integrityHtml(meta, bundle.cases),
+    stamped(integrityHtml(meta, bundle.cases), packageStamp),
   ];
 }
 
@@ -928,7 +1065,7 @@ export function renderPackageHtml(bundle: AuditBundle, meta: PackageMeta): strin
 <title>${e(`Audit package, ${packageTitle(bundle)}`)}</title>
 <style>${STYLE}</style>
 </head>
-<body>
+<body${bundle.cases.length === 1 ? ' class="banded"' : ""}>
 ${body}
 </body>
 </html>

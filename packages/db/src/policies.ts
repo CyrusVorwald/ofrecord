@@ -247,6 +247,23 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `(${OWN_KEY} AND (state = 'in_flight' OR expires_at < now())) OR (${WORKER_EXPIRED})`,
     ),
   },
+  /**
+   * A first open is read as its Case is, and written by the person who opened it, or by the System
+   * Actor, under whose session an External Participant's link is read (2).
+   */
+  case_opens: {
+    insert: write(`(${RECIPIENT}) AND (${PROJECTS})`),
+  },
+  /**
+   * The sending of an Assignment's notice is read as its Case (the Audit package's certificate) and
+   * written only as the copy of a notice the session sees sent, or a card it sees posted, by the
+   * triggers on `notifications` and `chat_cards`: same id, Assignment, channel, and instant.
+   */
+  assignment_notices: {
+    insert: write(
+      `((id, assignment_id, channel, sent_at) IN (SELECT n.id, n.assignment_id, 'email', n.sent_at FROM notifications n WHERE n.sent_at IS NOT NULL) OR (id, assignment_id, channel, sent_at) IN (SELECT k.id, k.assignment_id, k.platform, k.updated_at FROM chat_cards k WHERE k.message_id IS NOT NULL)) AND (${PROJECTS})`,
+    ),
+  },
   /** Before a session is bound, an event is written under its Organization's System Actor. */
   audit_events: {
     insert: write(
@@ -591,6 +608,8 @@ export const ownerScopes: Partial<
   events: [["case_id", "cases", "case"]],
   chat_cards: [["case_id", "cases", "case"]],
   chat_interactions: [["case_id", "cases", "case"]],
+  case_opens: [["case_id", "cases", "case"]],
+  assignment_notices: [["case_id", "cases", "case"]],
 };
 
 /**

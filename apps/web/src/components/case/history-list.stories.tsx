@@ -53,7 +53,13 @@ const meta = {
                   evidence_ids: ["0190a000-0000-7000-8000-0000000e0001"],
                   policy_version_ids: ["0190a000-0000-7000-8000-0000000b0001"],
                 }),
-                historyEntry({ decision_id: approved.id }),
+                historyEntry({
+                  decision_id: approved.id,
+                  identification: {
+                    method: "signed_in",
+                    provider: "https://sign-in.example.test/realms/acme",
+                  },
+                }),
               ],
               next_cursor: "cursor-2",
             },
@@ -105,6 +111,12 @@ export const Entries: Story = {
     await expect(await canvas.findByText("0190a000-0000-7000-8000-000000000f01")).toBeVisible();
     await expect(canvas.getByText("0190a000-0000-7000-8000-0000000e0001")).toBeVisible();
     await expect(canvas.getByText("0190a000-0000-7000-8000-0000000b0001")).toBeVisible();
+    // A decision's entry says how its person was identified, in words.
+    const [, decided] = canvas.getAllByRole("button", { name: "Identifiers" });
+    await userEvent.click(decided as HTMLElement);
+    await expect(
+      await canvas.findByText("Signed in through sign-in.example.test/realms/acme"),
+    ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Show more" }));
     await expect(await canvas.findByText("Sentinel the order was cancelled.")).toBeVisible();
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Show more" })).toBeNull());

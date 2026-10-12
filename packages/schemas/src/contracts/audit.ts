@@ -159,10 +159,42 @@ export const listAuditPackages = contract({
     "The audit packages asked for in a project, or for one case, oldest first, or newest first with direction desc.",
 });
 
+/**
+ * The first open of what a Case asks of the caller, and of each Evidence item they open
+ * (docs/audit-package.md, Certificate): without `evidence_id`, each open Assignment on the Case
+ * that waits on the caller; with it, that item's Document Version. Each is recorded once per person,
+ * as `case_opens`, and changes nothing else: no history entry, no event, no notice. `from` names the
+ * approval card in Teams whose link opened the case.
+ */
+export const recordCaseOpen = contract({
+  name: "record-case-open",
+  group: "audit",
+  kind: "write",
+  tier: 1,
+  method: "POST",
+  path: "/projects/{project_id}/cases/{case_id}/opens",
+  input: z.strictObject({
+    project_id: rowId,
+    case_id: rowId,
+    evidence_id: rowId.optional(),
+    from: z.enum(["teams"]).optional(),
+  }),
+  output: z.object({
+    /** How many first opens this call recorded: 0 when each was already recorded or nothing asks the caller. */
+    recorded: z.int(),
+  }),
+  permissions: ["project.read"],
+  // An open is a fact about the reader and changes no record.
+  archived: "allowed",
+  description:
+    "Records that the caller opened the case, for each open assignment that waits on them, or opened one evidence item's document version. Each is recorded once per person; it changes nothing on the case.",
+});
+
 export const auditContracts = [
   listAuditEvents,
   generateAuditPackage,
   generateCasesAuditPackage,
   getAuditPackage,
   listAuditPackages,
+  recordCaseOpen,
 ];
