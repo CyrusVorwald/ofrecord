@@ -85,11 +85,14 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
         JSON.parse(new TextDecoder().decode(files.get("package.json"))),
       );
       expectCriterionTwo(bundle, text);
-      expect(uuidsIn(text)).toEqual([]);
+      // Only the Case id and the Decision ids are printed, each beside what it names.
+      const [c] = bundle.cases;
+      const printed = new Set([c?.id, ...(c?.decisions ?? []).map((d) => d.id)]);
+      expect(uuidsIn(text).filter((id) => !printed.has(id))).toEqual([]);
       pages.forEach((page, i) => {
         expect(page.replace(/\s+/g, "")).toContain(`Packagehash${manifest.package_hash}`);
         expect(page).toContain(`Page ${i + 1} of ${pages.length}`);
-        expect(page).toContain(`Case ${s.caseNumber}`);
+        expect(page).toContain(`Case ${s.caseNumber} · Case id ${c?.id}`);
       });
       expect(text).toContain("Avery Admin added Security review");
       expect(text).toContain("Reply. [deleted at");
