@@ -1,6 +1,6 @@
 # ADR 0009: Model calls without a gateway service: provider adapters in process, egress by the profile, the blind sample as the gate
 
-**Status:** Accepted. The refusal bullet is superseded by ADR 0010. The rule the `rationale` bullet cites, that no model-written text reaches a person, is amended by ADR 0017; dropping `rationale` stands.
+**Status:** Accepted. The refusal bullet is superseded by ADR 0010. The rule the `rationale` bullet cites, that no model-written text reaches a person, is amended by ADR 0017 and again by ADR 0020, for an Agent's own Decisions and the Drafts shown to the people who may confirm them; dropping `rationale` stands.
 
 ## Context
 

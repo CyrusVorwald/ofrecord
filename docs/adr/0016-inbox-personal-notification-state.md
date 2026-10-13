@@ -1,6 +1,6 @@
 # ADR 0016: Inbox, personal notification state
 
-**Status:** Accepted. Supersedes ADR 0012's line on a snooze's event ("A snooze's event (`assignment.snoozed`) is read only by the Member whose snooze it is"), which now reads for the inbox's events; and the snooze on My work that Wave 2 shipped (`assignment_snoozes`, `snooze-assignment`, `unsnooze-assignment`). Every other part of ADR 0012 stands. Its context line "model-written text never reaches a person" is amended by [ADR 0017](0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md).
+**Status:** Accepted. Supersedes ADR 0012's line on a snooze's event ("A snooze's event (`assignment.snoozed`) is read only by the Member whose snooze it is"), which now reads for the inbox's events; and the snooze on My work that Wave 2 shipped (`assignment_snoozes`, `snooze-assignment`, `unsnooze-assignment`). Every other part of ADR 0012 stands. Its context line "model-written text never reaches a person" is amended by [ADR 0017](0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md) and again by [ADR 0020](0020-people-and-agents-decide-under-rules-the-record-proves.md).
 
 ## Context
 
