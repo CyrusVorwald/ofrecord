@@ -113,7 +113,8 @@ describe("registry binding", async () => {
       expect(Boolean(entry.responses["503"]), `${op.name} 503`).toBe(op.unavailable === true);
       expect(Boolean(entry.responses["415"]), `${op.name} 415`).toBe(op.method !== "GET");
       expect(entry["x-ofrecord-confirmation"], op.name).toBe(op.confirmation);
-      expect(entry.security).toEqual([{ session: [] }]);
+      // get-meta answers before sign-in too (docs/security.md).
+      expect(entry.security).toEqual(op.anonymous ? [{}, { session: [] }] : [{ session: [] }]);
       expect(entry["x-ofrecord-tier"]).toBe(op.tier);
       expect(entry["x-ofrecord-since"]).toBe(op.since ?? "2026-10-11");
       expect(entry["x-ofrecord-tier-by-requirement-kind"]).toBe(

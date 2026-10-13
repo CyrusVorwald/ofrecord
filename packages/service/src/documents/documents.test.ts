@@ -281,7 +281,13 @@ describe.skipIf(!hasDatabase())("document operations", () => {
       (e) =>
         isServiceError(e, "invalid") &&
         JSON.stringify(e.details.issues) ===
-          JSON.stringify([{ path: ["note"], message: "A note is at most 1,000 characters." }]),
+          JSON.stringify([
+            {
+              path: ["note"],
+              message: "A note is at most 1,000 characters.",
+              code: "invalid_value",
+            },
+          ]),
     );
     const imported = await h.run<{
       source: string;
