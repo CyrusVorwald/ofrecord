@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-12",
+  "date": "2026-10-13",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -24,8 +24,8 @@
       "reason": "Consolidation fix pass S: backfills.ts goes (its statements live in their migrations), the EP1 widenings move into reviewed policyExtras, the notifications insert policy is the System's alone, 2650 lines (-137)"
     },
     "@ofrecord/engine": {
-      "lines": 6964,
-      "reason": "Consolidation fix pass E: the reconfirm deadlock fixed by reading placed (placeHolder goes); non-human-judgement goes; run and startCase share settle; seven complexity suppressions go by extraction; the sentence builders once (onDay, anyoneWith, appliesWhen, WHEN_NEEDED, theStage, theMilestones, formResponse, the notice leads); refusal and finding factories through one helper each; dueAtOf inlined; PROVEN_AT moves here from the service; every multi-line if or loop body braced, 6964 lines (-139)"
+      "lines": 6987,
+      "reason": "Process ids never reused: verify refuses a part that takes an id an earlier version gave a different part, since migrate-case matches by id (retiredIdFindings, findings.retiredId, References.retiredParts), 6987 lines (+23)"
     },
     "@ofrecord/ports": {
       "lines": 469,
@@ -36,16 +36,16 @@
       "reason": "Consolidation fix pass E: the audit-package selection rule and AddEvidence's shape rules move into the contracts; columns optional and caseViewColumns gone; emailAddress, someNotices, key, compareOps, and the case-fact shape once, 6589 lines (-2)"
     },
     "@ofrecord/service": {
-      "lines": 22538,
-      "reason": "Consolidation fix pass E: compare.ts reads the engine's dates, health.ts drops its unrecorded-deadline fallback, the audit-package and AddEvidence shape checks move into the schemas, plainParse maps zod's bound and option issues to plain sentences, 22538 lines (-10)"
+      "lines": 22561,
+      "reason": "Process ids never reused: check and save pass verification the parts earlier versions gave ids the version edited from lacks (retiredParts in processes/references.ts), 22561 lines (+23)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27691,
-      "reason": "Consolidation fix pass E: the fixed column list a saved View wrote goes with CaseViewDefinition.columns, 27691 lines (-12)"
+      "lines": 27698,
+      "reason": "Process ids never reused: the editor mints a part's id against every saved version, not the draft alone (mintId's saved), 27698 lines (+7)"
     },
     "tools": {
       "lines": 1104,

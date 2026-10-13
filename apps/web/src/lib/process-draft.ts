@@ -47,12 +47,20 @@ export function patched<T extends object>(object: T, patch: Partial<T>, kept = r
 
 /**
  * An id for a new part, from its kind, unique across requirements, stages, and milestones, which
- * `dependsOn` names in one namespace; never shown, and never changed by a rename.
+ * `dependsOn` names in one namespace, of the draft and of each of `saved`, its process's versions,
+ * since a part that took an id an earlier version held would carry that part's decisions
+ * (docs/process-definition.md, Versioning); never shown, and never changed by a rename.
  */
-export const mintId = (def: Definition, kind: "requirement" | "stage" | "milestone"): string =>
+export const mintId = (
+  def: Definition,
+  kind: "requirement" | "stage" | "milestone",
+  saved: Definition[],
+): string =>
   uniqueId(
     kind,
-    [...def.requirements, ...(def.stages ?? []), ...def.milestones].map((p) => p.id),
+    [def, ...saved].flatMap((d) =>
+      [...d.requirements, ...(d.stages ?? []), ...d.milestones].map((p) => p.id),
+    ),
   );
 
 /** `base`, numbered from 2 until no id in `taken` has it. */

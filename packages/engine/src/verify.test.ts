@@ -592,6 +592,55 @@ describe("verify", () => {
     expect(messages({ ...shared, stages: [] }, "duplicate-id")).toEqual([]);
   });
 
+  it("duplicate-id for an id an earlier version gave a different part of its kind", () => {
+    const review = (id: string, name: string, role: string): Requirement => ({
+      id,
+      name,
+      kind: "review",
+      dependsOn: ["documents"],
+      satisfiedBy: { any: true },
+      assignment: { role },
+    });
+    const insurance = review("requirement-2", "Insurance review", "Finance");
+    const renamed = { ...insurance, name: "Insurance check" };
+    const visit = review("requirement-2", "Site visit", "Legal");
+    const [, decision] = purchaseRequest.stages ?? [];
+    // An id an object holds by its prototype is no id an earlier version gave.
+    const odd = review("constructor", "Odd", "Legal");
+    const draftWith = (r: Requirement) => ({
+      ...purchaseRequest,
+      requirements: [...purchaseRequest.requirements, r, odd],
+    });
+    const retiredParts = {
+      requirements: { "requirement-2": [insurance, renamed] },
+      stages: { decision: [{ ...decision, name: "Sign-off" }] },
+      // A milestone's retired id is no requirement's: budget stays free to Budget review.
+      milestones: { budget: [{ id: "budget", name: "Budget checked", requires: [] }] },
+    };
+    const report = verify(draftWith(visit), { ...references, retiredParts });
+    expect(report.blocking).toBe(true);
+    expect(report.findings.filter((f) => f.code === "duplicate-id")).toEqual([
+      findings.retiredId("Site visit", "requirement-2", "Insurance check"),
+      findings.retiredId("Decision", "decision", "Sign-off"),
+    ]);
+    expect(report.findings.find((f) => f.code === "duplicate-id")?.message).toBe(
+      "Site visit takes the id requirement-2, which an earlier version gave Insurance check.",
+    );
+    // A part exactly as any earlier version held it is restored, its keys in any order.
+    const onRequirement = (r: Requirement) =>
+      verify(draftWith(r), { ...references, retiredParts })
+        .findings.filter((f) => f.code === "duplicate-id" && f.message.includes("requirement-2"))
+        .map((f) => f.message);
+    const { id, ...rest } = insurance;
+    expect(onRequirement({ ...rest, id })).toEqual([]);
+    expect(onRequirement(renamed)).toEqual([]);
+    expect(onRequirement({ ...renamed, assignment: { role: "Legal" } })).toEqual([
+      "Insurance check takes the id requirement-2, which an earlier version gave Insurance check.",
+    ]);
+    // A Process with no earlier version retires no id.
+    expect(messages(draftWith(visit), "duplicate-id")).toEqual([]);
+  });
+
   it("reads a dependency named twice as one", () => {
     const twice = withRequirement("budget", { dependsOn: ["documents", "documents"] });
     expect(verify(twice, references).blocking).toBe(false);

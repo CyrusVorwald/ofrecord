@@ -30,6 +30,7 @@ import type { References } from "./state.ts";
 import {
   byCodeUnit,
   bySlug,
+  canonical,
   count,
   describeApplicability,
   documentAsk,
@@ -461,11 +462,31 @@ const duplicateIdFindings = (lists: Record<string, { id: string }[]>): Finding[]
 const reservedIdFindings = (requirements: Requirement[]): Finding[] =>
   requirements.filter((r) => isConditionPart(r.id)).map((r) => findings.reservedId(r.name, r.id));
 
+/**
+ * Each part that takes an id an earlier version gave a different part of its kind, whose Decisions
+ * a Case on that version would carry onto it; a part exactly as an earlier version held it is
+ * restored (docs/process-definition.md, Versioning).
+ */
+const retiredIdFindings = (
+  definition: ProcessDefinition,
+  retired: References["retiredParts"] = {},
+): Finding[] =>
+  (["requirements", "stages", "milestones"] as const).flatMap((kind) => {
+    const held = retired[kind] ?? {};
+    return (definition[kind] ?? []).flatMap((part) => {
+      const earlier = Object.hasOwn(held, part.id) ? (held[part.id] ?? []) : [];
+      const last = earlier.at(-1);
+      const restored = earlier.some((e) => canonical(e) === canonical(part));
+      return last && !restored ? [findings.retiredId(part.name, part.id, last.name)] : [];
+    });
+  });
+
 /** Verification on `check-process` and `save-process-version` (docs/process-definition.md). */
 export function verify(definition: ProcessDefinition, references: References): VerificationReport {
   const n = normalize(definition);
   return report([
     ...reservedIdFindings(definition.requirements),
+    ...retiredIdFindings(definition, references.retiredParts),
     ...duplicateIdFindings({
       requirements: definition.requirements,
       stages: definition.stages ?? [],

@@ -107,13 +107,15 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
   const stack = useCardStack(order, focusOn);
   const { open } = stack;
   const checkOpen = useState<string | null>(null);
+  // A new part takes an id no version of the process held, so no case carries a decision onto it.
+  const saved = versions.map((v) => v.definition);
   const add = (stageId: string | null) => {
-    const id = mintId(definition, "requirement");
+    const id = mintId(definition, "requirement", saved);
     change((def) => addRequirement(def, id, stageId));
     open(id);
   };
   const addOne = (section: Part) => {
-    const id = mintId(definition, section === "stages" ? "stage" : "milestone");
+    const id = mintId(definition, section === "stages" ? "stage" : "milestone", saved);
     change((def) => addPart(def, section, id));
     open(id);
   };

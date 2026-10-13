@@ -110,16 +110,17 @@ describe("the process draft", () => {
   });
 
   it("mints ids from the part's kind, unique across every part, kept through a rename", () => {
-    expect(mintId(purchase, "milestone")).toBe("milestone");
+    expect(mintId(purchase, "milestone", [])).toBe("milestone");
     const staged = addPart(purchase, "stages", "stage");
-    expect(mintId(staged, "stage")).toBe("stage-2");
+    expect(mintId(staged, "stage", [])).toBe("stage-2");
     expect(
       mintId(
         { ...purchase, milestones: [{ id: "requirement", name: "", requires: [] }] },
         "requirement",
+        [],
       ),
     ).toBe("requirement-2");
-    const added = addRequirement(purchase, mintId(purchase, "requirement"), "decision");
+    const added = addRequirement(purchase, mintId(purchase, "requirement", []), "decision");
     expect(added.stages?.[1]?.requirements).toEqual(["approval", "requirement"]);
     expect(
       updateRequirement(added, "requirement", { name: "Sign-off" }).requirements.at(-1),
@@ -130,6 +131,18 @@ describe("the process draft", () => {
       satisfiedBy: { any: true },
       assignment: { role: "" },
     });
+  });
+
+  it("never mints an id a saved version held, the one the draft was edited from included", () => {
+    const v1 = addRequirement(addRequirement(purchase, "requirement", null), "requirement-2", null);
+    const v2 = removeRequirement(v1, "requirement-2");
+    expect(mintId(v2, "requirement", [])).toBe("requirement-2");
+    expect(mintId(v2, "requirement", [v1, v2])).toBe("requirement-3");
+    // Removed and added in one edit, the new part still takes a new id.
+    expect(mintId(v2, "requirement", [v1])).toBe("requirement-3");
+    expect(mintId(purchase, "milestone", [addPart(purchase, "milestones", "milestone")])).toBe(
+      "milestone-2",
+    );
   });
 
   it("removes a requirement from every place that names it, deleting what that empties", () => {

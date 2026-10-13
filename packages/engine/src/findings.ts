@@ -180,6 +180,12 @@ export const findings = {
   /** A Requirement that takes an id a Condition's Requirements are given (2). */
   reservedId: (requirement: string, id: string) =>
     blocking("duplicate-id", `${requirement} takes the id ${id}, which conditions use.`),
+  /** A part that takes an id an earlier version gave another part of its kind, named `earlier`. */
+  retiredId: (part: string, id: string, earlier: string) =>
+    blocking(
+      "duplicate-id",
+      `${part} takes the id ${id}, which an earlier version gave ${earlier}.`,
+    ),
   conditionMissing: (outcome: string, requirement: string, id: string) =>
     blocking(
       "condition-missing",

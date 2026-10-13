@@ -171,6 +171,14 @@ export interface References {
   checks?: CheckEnvironment;
   /** Each Form's fields, which a Check reads; a Form not listed has its field reads left unverified. */
   formFields?: FormReference[];
+  /**
+   * The parts earlier versions of the Process gave each id of a kind that the version a draft is
+   * edited from does not have, oldest first; a part of that kind takes the id again only as one of
+   * them, exactly (docs/process-definition.md, Versioning). Absent for a new Process.
+   */
+  retiredParts?: Partial<
+    Record<"requirements" | "stages" | "milestones", Record<string, { name: string }[]>>
+  >;
 }
 
 export type CheckSetting = Check["setting"];
