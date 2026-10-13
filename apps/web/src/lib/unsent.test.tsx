@@ -188,4 +188,57 @@ describe("unsent words", () => {
     expect(call?.[1]).toMatchObject({ place: "reason:unload", body: "Closing the tab" });
     expect(call?.[2]).toMatchObject({ keepalive: true });
   });
+
+  it("fills an idle field with another device's newer words, and empties it when they were sent there", async () => {
+    let kept: string | undefined = "Started on my phone";
+    vi.mocked(apiFetch).mockImplementation(async (name) =>
+      name === "list-unsent-texts"
+        ? ({
+            items: kept
+              ? [{ ...subject, record_id: null, place: "reason:live", body: kept, updated_at: "x" }]
+              : [],
+          } as never)
+        : ({} as never),
+    );
+    const arrived: string[] = [];
+    const { result } = render("reason:live", (body) => arrived.push(body));
+    await act(async () => vi.runAllTimersAsync());
+    expect(result.current.text).toBe("Started on my phone");
+    kept = "Started on my phone, finished on my laptop";
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: unsentList(subject).queryKey });
+      await vi.runAllTimersAsync();
+    });
+    expect(result.current.text).toBe("Started on my phone, finished on my laptop");
+    kept = undefined;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: unsentList(subject).queryKey });
+      await vi.runAllTimersAsync();
+    });
+    expect(result.current.text).toBe("");
+    expect(arrived).toEqual([
+      "Started on my phone",
+      "Started on my phone, finished on my laptop",
+      "",
+    ]);
+  });
+
+  it("keeps what is being typed here over a read that arrives meanwhile", async () => {
+    vi.mocked(apiFetch).mockImplementation(async (name) =>
+      name === "list-unsent-texts"
+        ? ({
+            items: [
+              { ...subject, record_id: null, place: "asks:mine", body: "Older", updated_at: "x" },
+            ],
+          } as never)
+        : ({} as never),
+    );
+    const { result } = render("asks:mine");
+    act(() => result.current.keep("Typed here"));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: unsentList(subject).queryKey });
+      await vi.runAllTimersAsync();
+    });
+    expect(result.current.text).toBe("Typed here");
+  });
 });

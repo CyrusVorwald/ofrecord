@@ -275,6 +275,22 @@ describe("invalidationsFor", () => {
     expect(invalidationsFor(unknown)).toEqual([]);
   });
 
+  it("reads again the place of the reader's own unsent words another device changed", () => {
+    const changed = (subject: { case_id: string | null; record_id: string | null }) =>
+      invalidationsFor({
+        type: "unsent_text.changed",
+        ...subject,
+        place: "comment",
+        occurred_at: "2026-10-12T10:00:00.000Z",
+      });
+    expect(changed({ case_id: "c1", record_id: null })).toEqual([
+      keys.lists("unsent", { case_id: "c1" }),
+    ]);
+    expect(changed({ case_id: null, record_id: "r1" })).toEqual([
+      keys.lists("unsent", { record_id: "r1" }),
+    ]);
+  });
+
   it("marks nothing for a heartbeat or a reset, which the stream handles itself", () => {
     expect(
       invalidationsFor({ type: "heartbeat", occurred_at: "2026-09-27T10:00:00.000Z" }),

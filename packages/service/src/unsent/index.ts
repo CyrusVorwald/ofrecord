@@ -2,6 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/unsent";
 import { sql } from "drizzle-orm";
 import { notFound } from "../errors.ts";
+import { EVENTS_CHANNEL, type EventNotification } from "../events.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 
@@ -88,7 +89,20 @@ const saveUnsentText = implement(contracts.saveUnsentText, {
             WHERE unsent_texts.client_at <= EXCLUDED.client_at
           RETURNING case_id, record_id, place, body, updated_at`,
     );
-    if (kept) return keptOrEmpty(kept, empty);
+    if (kept) {
+      // The writer's other devices read the place again; the notice carries no words.
+      const notice: EventNotification = {
+        organization_id: ctx.session.organizationId,
+        unsent: {
+          actor_id: me,
+          case_id: kept.case_id,
+          record_id: kept.record_id,
+          place: kept.place,
+        },
+      };
+      await ctx.tx.execute(sql`SELECT pg_notify(${EVENTS_CHANNEL}, ${JSON.stringify(notice)})`);
+      return keptOrEmpty(kept, empty);
+    }
     // Older than the change kept: that one stands.
     const newer = await one<UnsentRow>(
       ctx.tx,

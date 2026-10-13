@@ -67,6 +67,19 @@ export type EventMessage =
     }
   | { type: "heartbeat"; occurred_at: string }
   /**
+   * Sent with no id to its writer's own streams alone when their unsent words at a place change
+   * (wave 4), so their other devices read the place again, as Slack's `draft_update` reaches the
+   * writer's other clients. It carries no words, is no row of `events`, is kept nowhere, and never
+   * moves the cursor.
+   */
+  | {
+      type: "unsent_text.changed";
+      case_id: string | null;
+      record_id: string | null;
+      place: string;
+      occurred_at: string;
+    }
+  /**
    * Sent under the event name `reset` when a stream cannot resume from the cursor it was given
    * (ADR 0012): the client reads everything again, and the stream goes on from the newest event.
    */

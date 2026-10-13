@@ -88,7 +88,7 @@ export type {
   UsedLinkView,
 } from "./email/landing.ts";
 export { isServiceError, ServiceError } from "./errors.ts";
-export { EVENTS_CHANNEL, EventNotification } from "./events.ts";
+export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export type { CallerContext, ServiceDefaults } from "./registry/definition.ts";
 

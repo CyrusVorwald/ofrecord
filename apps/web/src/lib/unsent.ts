@@ -126,6 +126,17 @@ function change(slot: Outgoing, body: string, delay: number) {
   else send();
 }
 
+/** Words typed here and not yet answered by the server. */
+const busy = (slot: Outgoing) => slot.timer !== undefined || slot.waiting || slot.sending;
+
+/**
+ * Whether a read of the place shows another device's newer words, to fill the field with: nothing
+ * typed here waits to be answered, and the read left after the last save here was answered, so it
+ * holds that save or something newer. A read with no time, set by hand, is taken as it is.
+ */
+const newerElsewhere = (slot: Outgoing | undefined, readAt: number | undefined) =>
+  slot === undefined || (!busy(slot) && (readAt ?? Number.POSITIVE_INFINITY) > slot.savedAt);
+
 /** Sends at once what the second after typing still holds. */
 function flush(slot: Outgoing) {
   if (slot.timer === undefined) return;
@@ -172,17 +183,21 @@ export function useUnsentText(
   const [text, setText] = useState(
     () => (subject && bodyIn(queryClient.getQueryData<Listed>(listed.queryKey))) || "",
   );
-  const touched = useRef(text !== "");
   const kept = useQuery({ ...listed, enabled: subject !== undefined });
-  const stored = bodyIn(kept.data);
+  const slot = subject ? slotOf(subject, place) : undefined;
+  // What the server keeps fills the field when it is newer than what was typed here: the first
+  // read, or another device's words, which its change on the event stream reads again (Slack's
+  // `draft_update`), a send there included.
+  const shown = useRef(text);
+  shown.current = text;
   useEffect(() => {
-    if (!stored || touched.current) return;
-    touched.current = true;
+    if (!kept.data || !newerElsewhere(slot, kept.data.readAt)) return;
+    const stored = bodyIn(kept.data) ?? "";
+    if (stored === shown.current) return;
     setText(stored);
     onArrive?.(stored);
-  }, [stored]);
+  }, [kept.data]);
   // A field closed before its second is up still sends what it held.
-  const slot = subject ? slotOf(subject, place) : undefined;
   useEffect(() => () => slot && flush(slot), [slot]);
 
   // What the page read is kept in step, so the field shown again later opens with what is kept now.
@@ -201,7 +216,6 @@ export function useUnsentText(
     );
   };
   const keep = (value: string) => {
-    touched.current = true;
     setText(value);
     remember(value);
     if (slot) change(slot, value, UNSENT_DELAY_MS);
