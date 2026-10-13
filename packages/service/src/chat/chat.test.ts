@@ -352,6 +352,51 @@ describeDb("approval cards in Teams", () => {
     expect(status(copyOf(approverUser).card)).toMatch(/^You chose Approve on .+\.$/);
   });
 
+  it("decides a press on what its own drawing showed, so a refresh on another device never moves it", async () => {
+    const pending = await h.purchaseToApproval({ vendor: "Two devices" });
+    await h.drain();
+    const phone = copyOf(approverUser).card;
+    expect(phone.title).toBe("Two devices");
+    const decideData = (card: ChatCard | undefined) =>
+      card?.actions.find((a) => a.kind === "decide")?.data as Record<string, string> | undefined;
+    // The phone's drawing carries the version and Evidence it showed.
+    expect(decideData(phone)).toMatchObject({ v: expect.stringMatching(/^\d+$/) });
+    // Another quote and justification arrive, and the desktop, showing the same message, refreshes.
+    await h.bindQuoteAndJustification(pending.case.id);
+    const desktop = await h.service.chat.receive({
+      kind: "action",
+      interactionId: "r-desktop",
+      verb: "refresh",
+      data: phone.refresh ?? {},
+      user: approverUser,
+      conversation,
+    });
+    expect(Number(decideData(desktop)?.v)).toBeGreaterThan(Number(decideData(phone)?.v));
+    expect(decideData(desktop)?.e).not.toBe(decideData(phone)?.e);
+    // A press on the phone's older drawing is never recorded against Evidence it did not show.
+    expect(status(await press(approverUser, phone, "press-phone"))).toBe(
+      "Recording your decision…",
+    );
+    await h.drain();
+    const decided = () =>
+      h.sql("system", (tx) =>
+        rows(
+          tx,
+          sql`SELECT outcome FROM decisions WHERE case_id = ${pending.case.id} AND channel = 'teams'`,
+        ),
+      );
+    expect(await decided()).toEqual([]);
+    const again = copyOf(approverUser).card;
+    expect(again.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : []))).toContain(
+      "The case changed since this card was sent. Look again before you decide.",
+    );
+    // The desktop's drawing showed the case as it stands, so a press there decides.
+    if (!desktop) throw new Error("no refreshed drawing");
+    await press(approverUser, desktop, "press-desktop");
+    await h.drain();
+    expect(await decided()).toEqual([{ outcome: "Approve" }]);
+  });
+
   it("asks the person to sign in in OfRecord where decisions need it and the account was only connected", async () => {
     await h.purchaseToApproval({ vendor: "Sign in" });
     await h.drain();

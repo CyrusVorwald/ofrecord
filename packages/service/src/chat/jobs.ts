@@ -46,8 +46,8 @@ async function settle(
 /**
  * The decision a press asked for (ADR 0018, section 5, core 4): `decide` through the registry as
  * the person, on channel `teams`, under the Case lock with the engine's checks at this moment, at
- * the version and with the Evidence the copy showed, keyed by the press so a retry records nothing
- * twice. The press is the person's own act, as on the emailed page. A connected identity counts as
+ * the version and with the Evidence the pressed button carried, the ones that drawing showed (a
+ * refresh on another device never moves them), keyed by the press so a retry records nothing twice. The press is the person's own act, as on the emailed page. A connected identity counts as
  * an emailed link does, so where the Requirement or the profile asks for sign-in, only a
  * same-tenant Entra account decides here. A refusal keeps the engine's sentence on the copy; a
  * changed Case shows the copy again as it now stands and says so; a job out of attempts says
@@ -56,13 +56,20 @@ async function settle(
  */
 export const chatDecide = defineJobKind({
   name: CHAT_DECIDE_JOB,
-  payload: z.object({ card_id: z.string(), interaction_id: z.string(), outcome: z.string() }),
+  payload: z.object({
+    card_id: z.string(),
+    interaction_id: z.string(),
+    outcome: z.string(),
+    /** The version and Evidence the pressed drawing showed, from its button, never the row's. */
+    version: z.number().int().nonnegative(),
+    evidence_ids: z.array(z.string()),
+  }),
   key: (p) => `chat-decide:${p.interaction_id}:${p.card_id}`,
   maxAttempts: 4,
   leaseSeconds: 60,
   async perform(job, worker) {
     const deps = chatDeps(worker);
-    const { card_id, interaction_id, outcome } = job.payload;
+    const { card_id, interaction_id, outcome, version, evidence_ids } = job.payload;
     const found = await worker.transaction(async (ctx) => {
       const card = await cardById(ctx.tx, card_id, true);
       if (card?.state !== "recording") return undefined;
@@ -102,8 +109,8 @@ export const chatDecide = defineJobKind({
           case_id: card.case_id,
           requirement_id: target.requirementId,
           outcome,
-          expected_version: card.shown_version,
-          evidence_ids: card.evidence_ids,
+          expected_version: version,
+          evidence_ids,
         },
       );
       await worker.transaction((ctx) => queueCardSync(ctx.tx, scopeOf(ctx), card.case_id));

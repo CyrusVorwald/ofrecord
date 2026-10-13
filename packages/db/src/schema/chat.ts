@@ -70,8 +70,8 @@ export const chatIdentities = pgTable(
 
 /**
  * One copy of an approval card: one per Assignment and person asked, since a pool asks each person
- * in their own conversation. `shown_version` and `evidence_ids` are what the copy showed, which a
- * press decides on; `revision` counts its changes and `rendered_revision` the last one the platform
+ * in their own conversation. `shown_version` and `evidence_ids` are what the copy showed when it was
+ * posted, kept for diagnosis: a press decides on what its own button carries; `revision` counts its changes and `rendered_revision` the last one the platform
  * holds, so the rewrite job sends each change once.
  */
 export const chatCards = pgTable(

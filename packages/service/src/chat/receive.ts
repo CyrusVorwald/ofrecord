@@ -61,6 +61,20 @@ const goneCard = (): ChatCard => ({
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
+/**
+ * The version and Evidence the pressed drawing showed, from its button (card.ts, `CardShown`), or
+ * undefined when the button carries none that parse, which records nothing and draws the copy anew.
+ */
+function shownOf(
+  data: Record<string, unknown>,
+): { version: number; evidenceIds: string[] } | undefined {
+  const v = text(data.v);
+  const e = text(data.e);
+  const evidenceIds = e ? e.split(",") : [];
+  if (!/^\d{1,15}$/.test(v) || !evidenceIds.every(isUuid)) return undefined;
+  return { version: Number(v), evidenceIds };
+}
+
 type Pressed =
   | { kind: "gone" }
   | { kind: "stranger" }
@@ -97,7 +111,8 @@ async function pressed(
     if (!identity || !owns) return { kind: "stranger" };
     await noteHeard(tx, identity, inbound);
     const outcome = text(inbound.data.outcome);
-    if (inbound.verb !== DECIDE_VERB || card.state !== "open" || !outcome)
+    const shown = shownOf(inbound.data);
+    if (inbound.verb !== DECIDE_VERB || card.state !== "open" || !outcome || !shown)
       return { kind: "current", card, basis: identity.basis };
     const recorded = await one<{ id: string }>(
       tx,
@@ -115,7 +130,13 @@ async function pressed(
     await chatDecide.enqueue(
       tx,
       { organizationId, actorId: system.id, now },
-      { card_id: card.id, interaction_id: inbound.interactionId, outcome },
+      {
+        card_id: card.id,
+        interaction_id: inbound.interactionId,
+        outcome,
+        version: shown.version,
+        evidence_ids: shown.evidenceIds,
+      },
     );
     return { kind: "recording", card };
   });

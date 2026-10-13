@@ -20,6 +20,17 @@ export interface CardData {
   cardId: string;
 }
 
+/**
+ * What one drawing of a copy showed: the Case version and the Evidence it listed. Each decision
+ * button carries them (`v`, and `e` comma-separated), so a press decides on what that drawing
+ * showed, never on what another device's refresh drew since, as GitHub's merge button sends the
+ * head it showed.
+ */
+interface CardShown {
+  version: number;
+  evidenceIds: string[];
+}
+
 /** The verb a card's decision buttons send back; its refresh sends `refresh`. */
 export const DECIDE_VERB = "decide";
 
@@ -138,15 +149,28 @@ function askedBlocks(view: CardView): ChatBlock[] {
 export function openCard(
   frame: CardFrame,
   view: CardView,
-  input: { data: CardData; confirmations: Record<string, string>; note?: string },
+  input: {
+    data: CardData;
+    shown: CardShown;
+    confirmations: Record<string, string>;
+    note?: string;
+  },
 ): ChatCard {
   const offer = offerOf(view);
   const lines = [input.note, offer.line].filter((l): l is string => Boolean(l));
   const data = { o: input.data.organizationId, c: input.data.cardId };
+  const shown = { v: String(input.shown.version), e: input.shown.evidenceIds.join(",") };
   const decide: ChatAction[] = offer.outcomes.flatMap((o) => {
     const confirmation = input.confirmations[o.name];
     return confirmation
-      ? [{ kind: "decide", label: o.name, confirmation, data: { ...data, outcome: o.name } }]
+      ? [
+          {
+            kind: "decide",
+            label: o.name,
+            confirmation,
+            data: { ...data, ...shown, outcome: o.name },
+          },
+        ]
       : [];
   });
   return {
