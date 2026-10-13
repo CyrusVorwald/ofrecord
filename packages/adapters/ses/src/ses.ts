@@ -7,6 +7,7 @@ import {
   PortError,
   type SendResult,
 } from "@ofrecord/ports";
+import { type CredentialSource, refreshing } from "./credentials.ts";
 import { type AwsCredentials, signRequest } from "./sigv4.ts";
 import { parseSns, type SnsMessage, snsAddress, snsVerifier } from "./sns.ts";
 
@@ -19,7 +20,11 @@ import { parseSns, type SnsMessage, snsAddress, snsVerifier } from "./sns.ts";
  */
 export interface SesOptions {
   region: string;
-  credentials: AwsCredentials;
+  /**
+   * A long-lived key, or a source of credentials that end (the container's or instance's role,
+   * `roleCredentials`), read again before each ends.
+   */
+  credentials: AwsCredentials | CredentialSource;
   from: EmailAddress;
   /** The SNS topic SES publishes this deployment's events to; any other is refused. */
   topicArn: string;
@@ -190,6 +195,8 @@ export function sesEmail(options: SesOptions): EmailPort {
   const fetchFn = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());
   const base = (options.url ?? `https://email.${options.region}.amazonaws.com`).replace(/\/+$/, "");
+  const source = options.credentials;
+  const credentials = typeof source === "function" ? refreshing(source, now) : async () => source;
   const sns = snsVerifier({
     region: options.region,
     topicArn: options.topicArn,
@@ -220,7 +227,7 @@ export function sesEmail(options: SesOptions): EmailPort {
         body,
         region: options.region,
         service: "ses",
-        credentials: options.credentials,
+        credentials: await credentials(),
         at: now(),
       });
       let response: Response;

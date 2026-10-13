@@ -47,7 +47,7 @@ Ports are written to the core's needs, not to a provider: identity begins and co
 | Model | Anthropic `api.anthropic.com`, `claude-haiku-5-5`, `us`; TypeSafe `api.typesafe.ai`, `jev-1.13.0`, `us`; Vertex for text (3) | Vertex in boundary, if authorized; an authorized endpoint in boundary for typed decisions (A) | same |
 | Public registries (Phase 2) | FAC `api.fac.gov` | none | none |
 | Identity | WorkOS | none external | none external |
-| Email | Amazon SES, `email.<region>.amazonaws.com`, and SNS's certificates and subscriptions, `sns.<region>.amazonaws.com` | agency M365 | agency mail |
+| Email | Amazon SES, `email.<region>.amazonaws.com`, SNS's certificates and subscriptions, `sns.<region>.amazonaws.com`, and the role's credentials from the link-local container or instance endpoint (`169.254.170.2`, `169.254.169.254`) | agency M365 | agency mail |
 | Observability | Cloud Logging, Cloud Trace | OTel to agency sink | OTel to component sink |
 
 Adding a service to any column is a recorded decision.
@@ -117,7 +117,7 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |
 | `OFRECORD_SECRET_<NAME>` | dev defaults for `oidc-client-secret` and `storage-signing` | secrets through the KMS port |
 | `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter; `EMAIL_FROM` is the SES adapter's sender too |
-| `SES_REGION`, `SES_TOPIC_ARN`, `SES_CONFIGURATION_SET`, `OFRECORD_SECRET_SES_CREDENTIALS` (wave 4) | unset; the region and topic are required when `email_out` is `ses`, and the secret `ses-credentials`, `accessKeyId:secretAccessKey` with `:sessionToken` after for temporary credentials | the `ses` adapter: where it sends, the SNS topic its bounce, complaint, and reject events arrive by (no other is taken), and the configuration set that publishes them |
+| `SES_REGION`, `SES_TOPIC_ARN`, `SES_CONFIGURATION_SET`, `OFRECORD_SECRET_SES_CREDENTIALS` (wave 4) | unset; the region and topic are required when `email_out` is `ses`, and the credentials: the container's or instance's role when the secret `ses-credentials` is unset (the ECS task role or EKS Pod Identity through `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI`, else the instance profile through IMDSv2), read at startup and again five minutes before each set ends, as AWS advises; otherwise the secret's long-lived key, `accessKeyId:secretAccessKey`. Temporary credentials in the secret are refused at startup, since they end within hours and nothing could read them again | the `ses` adapter: where it sends, the SNS topic its bounce, complaint, and reject events arrive by (no other is taken), and the configuration set that publishes them |
 | `SES_URL` (wave 4) | unset: SES's own API in the region | the `ses` adapter's API, for a test; https outside `dev` |
 | `MODEL_DECISIONS_URL` (A) | unset; required when `model_decisions` is `endpoint`, and https outside `dev` | the `endpoint` adapter, with the secret `model-decisions-key` |
 | `OFRECORD_SECRET_JEV_KEY` (A) | unset | the `jev` adapter, as the secret `jev-key` |
