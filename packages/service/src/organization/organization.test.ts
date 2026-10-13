@@ -309,12 +309,13 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
 
   it("emails the administrator a new organization invites, from no one", async () => {
     const email = `admin-${h.slug}@acme.example`;
-    await h.service.createOrganization({
+    const acme = await h.service.createOrganization({
       name: "Acme",
       slug: `acme-${h.slug}`,
       admin: { email, displayName: "Avery Admin" },
     });
-    await h.drain();
+    // The harness's worker keeps to its own Organization; the new one's invitation needs its own.
+    await h.drain(h.service.worker({ id: `acme-${h.slug}`, organizations: [acme.organizationId] }));
     const sent = h.ports.email.sent.filter((m) => m.to.some((t) => t.address === email));
     expect(sent.map((m) => m.subject)).toEqual(["Join Acme on OfRecord"]);
     expect(sent[0]?.text).toContain(`/auth/sign-in?organization=acme-${h.slug}&login_hint=`);

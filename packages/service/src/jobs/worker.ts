@@ -101,6 +101,12 @@ export interface WorkerOptions extends ServiceDeps {
   kinds: Record<string, JobKind>;
   /** Kinds it leaves waiting for another worker, as the demo seed holds its notices until the end. */
   hold?: readonly string[];
+  /**
+   * Only these Organizations' jobs, as a test's worker keeps to its own in a database other tests'
+   * share, where a clock moved days ahead would otherwise claim theirs too. A deployment's worker
+   * claims every Organization's.
+   */
+  organizations?: readonly string[];
   id?: string;
   pollMs?: number;
   concurrency?: number;
@@ -340,7 +346,13 @@ export function createWorker(options: WorkerOptions): Worker {
   const runOnce = async (): Promise<number> => {
     const batch = (async () => {
       const jobs = await withSession(options.db, { worker: true }, (tx) =>
-        claim(tx, { workerId: id, now: options.clock.now(), limit: concurrency, kinds }),
+        claim(tx, {
+          workerId: id,
+          now: options.clock.now(),
+          limit: concurrency,
+          kinds,
+          ...(options.organizations ? { organizations: options.organizations } : {}),
+        }),
       );
       await Promise.all(jobs.map(runJob));
       return jobs.length;

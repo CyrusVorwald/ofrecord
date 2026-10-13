@@ -112,6 +112,26 @@ describe.skipIf(!hasDatabase())("job queue", () => {
     expect(then.map((j) => j.id)).toContain(id);
   });
 
+  it("claims only the named Organizations' jobs when it is given them", async () => {
+    const id = await add("test-own", {});
+    const elsewhere = await withSession(h.db, workerSession, (tx) =>
+      claim(tx, { workerId: "w", now: h.clock.now(), limit: 50, organizations: [uuidv7()] }),
+    );
+    expect(elsewhere.map((j) => j.id)).not.toContain(id);
+    const own = await withSession(h.db, workerSession, (tx) =>
+      claim(tx, {
+        workerId: "w",
+        now: h.clock.now(),
+        limit: 50,
+        organizations: [h.organization.organizationId],
+      }),
+    );
+    expect(own.map((j) => j.id)).toContain(id);
+    expect(new Set(own.map((j) => j.organization_id))).toEqual(
+      new Set([h.organization.organizationId]),
+    );
+  });
+
   it("reclaims an expired lease, and a settle from the worker that lost it changes nothing", async () => {
     const id = (await add("test-lease")) as string;
     const mine = (

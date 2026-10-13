@@ -36,8 +36,8 @@
       "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
     },
     "@ofrecord/service": {
-      "lines": 26115,
-      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
+      "lines": 26131,
+      "reason": "a worker may keep to named organizations, so a test's worker does not claim the jobs of other test files in the shared database"
     },
     "@ofrecord/ui": {
       "lines": 3951,

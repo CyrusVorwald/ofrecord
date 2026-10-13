@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import { sql } from "drizzle-orm";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { jsonb, textArray } from "../sql.ts";
+import { jsonb, textArray, uuidArray } from "../sql.ts";
 
 /**
  * The Postgres job queue (ADR 0004; DECISIONS.md, pg-boss and graphile-worker as references).
@@ -64,15 +64,24 @@ export async function enqueueAll(
 /** Claims up to `limit` due jobs for `workerId` under a worker session. `now` comes from the clock port. */
 export async function claim(
   tx: Tx,
-  input: { workerId: string; now: Date; limit?: number; kinds?: string[] },
+  input: {
+    workerId: string;
+    now: Date;
+    limit?: number;
+    kinds?: string[];
+    organizations?: readonly string[];
+  },
 ): Promise<ClaimedJob[]> {
   // A kind this worker does not know is left for one that does.
   const kindFilter = input.kinds ? sql`AND kind = ANY(${textArray(input.kinds)})` : sql``;
+  const organizationFilter = input.organizations
+    ? sql`AND organization_id = ANY(${uuidArray([...input.organizations])})`
+    : sql``;
   return rows<ClaimedJob>(
     tx,
     sql`WITH next AS (
           SELECT id FROM jobs
-           WHERE completed_at IS NULL AND locked_at IS NULL AND run_at <= ${input.now} ${kindFilter}
+           WHERE completed_at IS NULL AND locked_at IS NULL AND run_at <= ${input.now} ${kindFilter} ${organizationFilter}
            ORDER BY run_at
            LIMIT ${input.limit ?? 1}
            FOR UPDATE SKIP LOCKED

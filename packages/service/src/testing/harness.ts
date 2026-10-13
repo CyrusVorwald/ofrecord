@@ -468,7 +468,12 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     await drain();
     return { documentId, versionIds };
   };
-  const worker = service.worker({ id: `test-${slug}`, concurrency: 8 });
+  // Its own Organization's jobs alone: the database is shared with the other test files.
+  const worker = service.worker({
+    id: `test-${slug}`,
+    concurrency: 8,
+    organizations: [organization.organizationId],
+  });
   let purchase: PurchaseRequest | undefined;
   const installPurchaseRequest: Harness["installPurchaseRequest"] = async () => {
     const projectId = organization.projectId;
