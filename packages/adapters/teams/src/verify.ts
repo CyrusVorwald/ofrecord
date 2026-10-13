@@ -74,9 +74,16 @@ function endorsedForTeams(raw: EndorsedKey[], kid: string | undefined): boolean 
   return endorsements.includes(TEAMS_CHANNEL);
 }
 
-export function verifier(options: { cloud: TeamsCloud; appId: string; clock: Clock }): Verifier {
-  const { cloud, appId, clock } = options;
+export function verifier(options: {
+  cloud: TeamsCloud;
+  appId: string;
+  clock: Clock;
+  log: (message: string) => void;
+}): Verifier {
+  const { cloud, appId, clock, log } = options;
   let keys: Keys | undefined;
+  /** One read of the keys at a time, shared by every request waiting on it. */
+  let reading: Promise<Keys> | undefined;
 
   async function fetchKeys(now: number): Promise<Keys> {
     const metadata = JSON.parse(
@@ -98,9 +105,32 @@ export function verifier(options: { cloud: TeamsCloud; appId: string; clock: Clo
     return { set: createLocalJWKSet(set), raw: set.keys as EndorsedKey[], at: now };
   }
 
-  async function readKeys(now: number): Promise<Keys> {
-    keys = await fetchKeys(now);
-    return keys;
+  /**
+   * The keys read again. When the key service cannot be read and keys are already held, they are
+   * used as they are, as Bot Framework does (`openIdMetadata.js`), rather than failing every
+   * request while Microsoft's key service is away.
+   */
+  function readKeys(now: number): Promise<Keys> {
+    reading ??= fetchKeys(now)
+      .then(
+        (read) => {
+          keys = read;
+          return read;
+        },
+        (error: unknown) => {
+          if (!keys) throw error;
+          // Tried again in five minutes, not on every request while the service is away.
+          keys = { ...keys, at: now - KEYS_TTL_MS + REFETCH_MS };
+          log(
+            `Teams keys could not be read again; the held keys are used. ${(error as Error).message}`,
+          );
+          return keys;
+        },
+      )
+      .finally(() => {
+        reading = undefined;
+      });
+    return reading;
   }
 
   /** The token's claims once it verifies against `held`; refused with jose's reason as the cause. */

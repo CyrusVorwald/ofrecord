@@ -55,6 +55,18 @@ let theirs: KeyPair;
 /** A key the key service publishes, endorsed for Web Chat alone, as Microsoft's keys are endorsed per channel. */
 let webchat: KeyPair & { jwk: JWK };
 let fake: ReturnType<typeof fakeTeams>;
+/** How often the key service was asked, and whether it is away, for the stale-key test. */
+let keyReads = 0;
+let keysDown = false;
+/** The key service's OpenID metadata, counted, or 503 while it is away. */
+function openId(): Response {
+  keyReads += 1;
+  if (keysDown) return new Response(null, { status: 503 });
+  return Response.json({
+    issuer: "https://api.botframework.test",
+    jwks_uri: `${origin}/keys/jwks`,
+  });
+}
 /** What the bot endpoint behind the fake answered, for the loop test. */
 let bot: ChatPort | undefined;
 
@@ -76,11 +88,7 @@ beforeAll(async () => {
   let fakeSurface: ((r: Request) => Promise<Response>) | undefined;
   const served = await serve(async (request) => {
     const path = new URL(request.url).pathname;
-    if (path === "/keys/openid")
-      return Response.json({
-        issuer: "https://api.botframework.test",
-        jwks_uri: `${origin}/keys/jwks`,
-      });
+    if (path === "/keys/openid") return openId();
     if (path === "/keys/jwks") return Response.json({ keys: [ours.jwk, webchat.jwk] });
     if (path === "/bot" && bot) {
       const read = await bot
@@ -285,6 +293,60 @@ describe("the Teams adapter", () => {
       code: "invalid_token",
       message: expect.stringContaining("endorsed"),
     });
+  });
+
+  it("keeps the keys it holds when Microsoft's key service is away, reading them once for requests that arrive together", async () => {
+    let at = Date.now();
+    const logged: string[] = [];
+    const held = teamsChat({
+      cloud: cloud(),
+      appId: APP_ID,
+      tenantId: "home-tenant",
+      appSecret: "secret",
+      clock: { now: () => new Date(at) },
+      log: (m) => logged.push(m),
+    });
+    const body = fixture("invoke-action.json");
+    const { serviceUrl } = JSON.parse(body) as { serviceUrl: string };
+    /** A token issued at the test's own clock, as the connector would issue it then. */
+    const signedAt = async () =>
+      `Bearer ${await new SignJWT({ serviceurl: serviceUrl })
+        .setProtectedHeader({ alg: "RS256", kid: "ours" })
+        .setIssuer("https://api.botframework.test")
+        .setAudience(APP_ID)
+        .setIssuedAt(Math.floor(at / 1000))
+        .setExpirationTime(Math.floor(at / 1000) + 300)
+        .sign(ours.privateKey)}`;
+    keyReads = 0;
+    const together = await Promise.all(
+      [1, 2, 3].map(async () => held.receive({ authorization: await signedAt(), body })),
+    );
+    expect(together.map((r) => r.kind)).toEqual(["action", "action", "action"]);
+    expect(keyReads).toBe(1);
+    // A day later the keys are due to be read again, and the key service is away.
+    keysDown = true;
+    try {
+      at += 25 * 60 * 60 * 1000;
+      expect(await held.receive({ authorization: await signedAt(), body })).toMatchObject({
+        kind: "action",
+      });
+      expect(logged).toEqual([expect.stringContaining("the held keys are used")]);
+      // It is not asked again on every request while it is away.
+      const reads = keyReads;
+      await held.receive({ authorization: await signedAt(), body });
+      expect(keyReads).toBe(reads);
+    } finally {
+      keysDown = false;
+    }
+    // With no keys held, a key service that is away fails the request rather than passing it.
+    keysDown = true;
+    try {
+      await expect(port().receive({ authorization: await sign(body), body })).rejects.toMatchObject(
+        { code: "provider_error" },
+      );
+    } finally {
+      keysDown = false;
+    }
   });
 
   it("builds the fake's activities in the fixtures' shape", () => {

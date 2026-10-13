@@ -30,6 +30,8 @@ export interface TeamsOptions {
   tenantId: string;
   appSecret: string;
   clock: Clock;
+  /** Where a held key set kept in use is said; the process log by default. */
+  log?: (message: string) => void;
 }
 
 /** Teams answers within 5 seconds of a press; an outbound call gets as long. */
@@ -42,7 +44,7 @@ const join = (serviceUrl: string, path: string) =>
 
 export function teamsChat(options: TeamsOptions): ChatPort {
   const { cloud, appId, clock } = options;
-  const checker = verifier({ cloud, appId, clock });
+  const checker = verifier({ cloud, appId, clock, log: options.log ?? console.error });
   let token: { value: string; until: number } | undefined;
 
   async function botToken(): Promise<string> {
