@@ -154,11 +154,15 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       await expect(
         setCalendar({ ...newYork, closed_days: ["2026-12-24", "2026-12-24"] }),
       ).rejects.toHaveProperty("details.issues", [
-        { path: ["calendar", "closed_days"], message: "Name each closed day once." },
+        {
+          path: ["calendar", "closed_days"],
+          message: "Name each closed day once.",
+          code: "invalid_value",
+        },
       ]);
       await expect(setCalendar({ ...newYork, closed_days: ["2026-02-30"] })).rejects.toHaveProperty(
         "details.issues",
-        [{ path: ["calendar", "closed_days", 0], message: "Enter a date." }],
+        [{ path: ["calendar", "closed_days", 0], message: "Enter a date.", code: "invalid_value" }],
       );
       expect(await setCalendar(newYork)).toMatchObject({ calendar: { closed_days: [] } });
     });
