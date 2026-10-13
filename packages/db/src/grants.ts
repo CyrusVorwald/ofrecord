@@ -116,6 +116,7 @@ export const tableGrants = {
       "due_at",
       "reminders_sent",
       "reminders_max",
+      "reminded_at",
     ],
     delete: false,
   },
