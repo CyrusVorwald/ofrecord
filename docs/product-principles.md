@@ -1,6 +1,6 @@
 # Product principles
 
-Better decisions, faster, are the product; proof is the substrate ([ADR 0017](adr/0017-people-and-agents-decide.md)). Each rule is phrased so a change can be checked against it.
+Better decisions, faster, are the product; proof is the substrate ([ADR 0017](adr/0017-people-and-agents-decide.md)). Each part is measured from the history, with baselines taken from existing Cases before any Agent works on them. Faster is the time from a Requirement opening to its satisfaction, which Process health reads without a model ([Assisted submission](assisted-submission.md), Process health). Better is fewer Decisions later returned, reopened, reversed, or found wrong when a person reviews a sample; how often a blind person's Outcome differs from an Agent's measures the Agent, not the Decision. Provable is the share of Decisions an auditor can rebuild from the Audit package alone: who or what decided, under which rule, with what in front of them. An auditor's acceptance is part of provable, not the whole test. Each rule is phrased so a change can be checked against it.
 
 1. **Status is visible without asking.** Any list of Cases shows each Case's active Stage, its open Requirements, who each is waiting on, and whether anything is overdue, in the row.
 2. **Nothing is silently overdue.** A passed deadline flags the Assignment, the Case, and the assignee's list, and emits an event. A scheduled job that fails to run raises an Assignment to its owner.
