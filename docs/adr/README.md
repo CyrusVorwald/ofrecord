@@ -22,6 +22,7 @@ An ADR decides a shape, never a number, a string, or an enum value: those are [D
 | [0014](0014-undo-toast-timing-and-place.md) | An undo toast stays eight seconds at the bottom right, and an undo says it was done | Accepted; supersedes part of 0013 |
 | [0015](0015-system-start-channel.md) | The System starts a Case on its own channel | Accepted; supersedes part of 0011 |
 | [0016](0016-inbox-personal-notification-state.md) | Inbox, personal notification state | Accepted; supersedes part of 0012; amended by 0017 |
-| [0017](0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md) | The assistant acts through the product's MCP tools as the person, and drafts what is sensitive | Accepted; amends 0009 and 0016; amended by 0018 |
+| [0017](0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md) | The assistant acts through the product's MCP tools as the person, and drafts what is sensitive | Accepted; amends 0009 and 0016; amended by 0018; superseded in part by 0020 |
 | [0018](0018-integrations-and-the-extension-platform.md) | Integrations and the extension platform | Accepted; amends 0017; its section 9 settled by 0019 |
 | [0019](0019-api-versioning.md) | API versioning | Accepted; settles part of 0018 |
+| [0020](0020-people-and-agents-decide-under-rules-the-record-proves.md) | People and Agents decide under rules, and the record proves who did what | Accepted; supersedes part of 0017 |
