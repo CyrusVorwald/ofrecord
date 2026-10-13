@@ -390,4 +390,35 @@ describe("withChecksLine", () => {
     ]);
     expect(withChecksLine([due], [])).toEqual([due]);
   });
+
+  it("never says no concern while a Check is still running, naming a lone one and counting several", () => {
+    expect(
+      withChecksLine(
+        [due],
+        [
+          { name: "Vendor on quote", result: "clear" },
+          { name: "Dates", result: "running" },
+        ],
+      ),
+    ).toEqual([
+      { kind: "checks", met: false, sentence: "The check Dates is still running.", running: true },
+      due,
+    ]);
+    expect(
+      withChecksLine(
+        [],
+        [
+          { name: "Vendor on quote", result: "concern" },
+          { name: "Dates", result: "running" },
+          { name: "Amount", result: "running" },
+        ],
+      ),
+    ).toEqual([
+      {
+        kind: "checks",
+        met: false,
+        sentence: "The check Vendor on quote found a concern. 2 checks are still running.",
+      },
+    ]);
+  });
 });

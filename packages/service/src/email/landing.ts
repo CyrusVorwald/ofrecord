@@ -322,11 +322,7 @@ export async function landingFor(
       { caseId: link.caseId, state: loaded.state, asOf: null },
       checks,
     );
-    const evaluation = withChecks(
-      evaluate(loaded.state, now, actor, link.actor.id),
-      shown,
-      checks.requirements,
-    );
+    const evaluation = withChecks(evaluate(loaded.state, now, actor, link.actor.id), shown, checks);
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
     if (!requirement) throw new Error("The link's requirement is not on its case.");
     const names = loaded.state.names.actors;

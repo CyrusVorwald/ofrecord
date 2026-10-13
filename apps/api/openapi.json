@@ -2696,6 +2696,9 @@
           "met": {
             "type": "boolean"
           },
+          "running": {
+            "type": "boolean"
+          },
           "sentence": {
             "type": "string"
           }
@@ -6158,6 +6161,15 @@
       },
       "Issue": {
         "properties": {
+          "code": {
+            "enum": [
+              "unknown_field",
+              "missing_field",
+              "invalid_value",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "message": {
             "type": "string"
           },
@@ -20342,7 +20354,7 @@
     },
     "/api/v1/meta": {
       "get": {
-        "description": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment and the organization make available, and the MCP toolsets offered.",
+        "description": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered. Answered without sign-in too, with no `meta`, so a client can choose an API version before it signs in; every fact in it is the deployment's and none is an organization's.",
         "operationId": "get-meta",
         "parameters": [
           {
@@ -20371,9 +20383,6 @@
                           "$ref": "#/components/schemas/Meta"
                         }
                       },
-                      "required": [
-                        "meta"
-                      ],
                       "type": "object"
                     }
                   ]
@@ -20416,6 +20425,7 @@
           }
         },
         "security": [
+          {},
           {
             "session": []
           }
@@ -38983,7 +38993,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, for them alone, so it survives a reload and follows them to another device. A blank body clears it. Nothing on the record changes, and no one else is told.",
+        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, for them alone, so it survives a reload and follows them to another device. A blank body clears it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
         "operationId": "save-unsent-text",
         "parameters": [
           {
@@ -39017,6 +39027,10 @@
                   },
                   "case_id": {
                     "format": "uuid",
+                    "type": "string"
+                  },
+                  "client_at": {
+                    "format": "date-time",
                     "type": "string"
                   },
                   "place": {

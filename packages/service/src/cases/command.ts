@@ -820,7 +820,7 @@ function commandOperation<N extends CaseCommandName>(
       // The registry parsed the body already; a service method's body, such as the emailed page's
       // file name, is refused here as the registry would refuse it.
       const parsed = body.safeParse(raw, plainParse);
-      if (!parsed.success) throw invalidRequest(parsed.error);
+      if (!parsed.success) throw invalidRequest(parsed.error, body);
       return map(ctx, loaded, parsed.data, vars, prepared);
     },
     ...before,

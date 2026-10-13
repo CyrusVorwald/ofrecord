@@ -328,7 +328,7 @@ export const OfflineWithChangesWaiting: Story = {
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        "You are offline. What you see is what was loaded. 2 changes will be sent when you reconnect.",
+        "You are offline. What you see is what was loaded. 2 changes will be sent when you reconnect, if this tab stays open.",
       ),
     ).toBeVisible();
   },

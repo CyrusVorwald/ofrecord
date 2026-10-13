@@ -5,13 +5,18 @@ import {
   CircleCheckIcon,
   CircleDashedIcon,
   ClockAlertIcon,
+  ClockFadingIcon,
   type LucideIcon,
 } from "lucide-react";
 
-/** The glyph and colour of a line: met is green; an overdue deadline and a check's concern amber. */
+/**
+ * The glyph and colour of a line: met is green; an overdue deadline and a check's concern amber; a
+ * check still running a muted clock, as GitHub's merge box marks a check in progress.
+ */
 function markOf(line: ChecklistLine): { glyph: LucideIcon; className: string } {
   if (line.met) return { glyph: CircleCheckIcon, className: "text-success" };
   if (line.kind === "deadline") return { glyph: ClockAlertIcon, className: "text-warning" };
+  if (line.running) return { glyph: ClockFadingIcon, className: "text-muted-foreground" };
   if (line.kind === "checks") return { glyph: CircleAlertIcon, className: "text-warning" };
   return { glyph: CircleDashedIcon, className: "text-muted-foreground" };
 }

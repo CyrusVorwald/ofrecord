@@ -167,11 +167,23 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       await fails(setCalendar(newYork, "reviewer"), "not_permitted");
       await expect(setCalendar({ ...newYork, time_zone: "Mars/Olympus" })).rejects.toHaveProperty(
         "details.issues",
-        [{ path: ["calendar", "time_zone"], message: "Choose a time zone." }],
+        [
+          {
+            path: ["calendar", "time_zone"],
+            message: "Choose a time zone.",
+            code: "invalid_value",
+          },
+        ],
       );
       await expect(setCalendar({ ...newYork, working_days: [] })).rejects.toHaveProperty(
         "details.issues",
-        [{ path: ["calendar", "working_days"], message: "Choose at least one working day." }],
+        [
+          {
+            path: ["calendar", "working_days"],
+            message: "Choose at least one working day.",
+            code: "invalid_value",
+          },
+        ],
       );
     });
 
@@ -280,7 +292,7 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     await expect(
       h.run("update-organization-settings", "admin", { reminders: { ...set, max: -1 } }),
     ).rejects.toHaveProperty("details.issues", [
-      { path: ["reminders", "max"], message: "Enter 0 or more reminders." },
+      { path: ["reminders", "max"], message: "Enter 0 or more reminders.", code: "invalid_value" },
     ]);
   });
 });

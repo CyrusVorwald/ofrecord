@@ -414,7 +414,13 @@ export const unsentTexts = pgTable(
     recordId: uuid("record_id"),
     /** `comment`, `reply:<comment id>`, `reason:<requirement id>`, or `asks:<requirement id>`. */
     place: text("place").notNull(),
+    /** What was typed; empty once sent or cleared, kept so a save older than the send is refused. */
     body: text("body").notNull(),
+    /**
+     * When the writer's device made this change, as Slack's `client_last_updated_ts`: a save older
+     * than the row's is ignored, so one that lands late never brings back sent words.
+     */
+    clientAt: timestamptz("client_at").notNull().defaultNow(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -431,7 +437,7 @@ export const unsentTexts = pgTable(
         "place",
         sql`${t.place} ~ '^(comment|reply:[0-9a-f-]{36}|reason:[A-Za-z0-9_-]{1,100}|asks:[A-Za-z0-9_-]{1,100})$'`,
       ),
-      c.check("body", sql`length(${t.body}) between 1 and 20000`),
+      c.check("body", sql`length(${t.body}) between 0 and 20000`),
       unique("unsent_texts_place_unique")
         .on(t.organizationId, t.actorId, t.caseId, t.recordId, t.place)
         .nullsNotDistinct(),

@@ -32,6 +32,12 @@ export interface OperationDefinition<
    */
   overridesChecks?: true;
   method: "GET" | "POST" | "PATCH" | "DELETE";
+  /**
+   * Answered without sign-in too, with what the deployment says of itself to anyone
+   * (docs/security.md, What is answered without sign-in), and then with no `meta`: `get-meta`, so a
+   * client can choose an API version before it holds a credential, as GitHub's `GET /versions` lets it.
+   */
+  anonymous?: true;
   /** HTTP status of a success; 200 when absent. */
   status?: 200 | 201 | 202;
   /**

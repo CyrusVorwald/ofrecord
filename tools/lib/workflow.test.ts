@@ -101,6 +101,18 @@ describe("the repository's workflow", () => {
     );
   });
 
+  it("runs the setup action's frozen install in each job that uses it", () => {
+    const setups = steps.filter((s) => s.label.startsWith("./.github/actions/setup"));
+    assert.deepEqual(
+      setups.map((s) => s.job),
+      ["checks", "e2e"],
+    );
+    for (const s of setups) {
+      assert.equal(s.skip, undefined);
+      assert.match(s.command ?? "", /pnpm install --frozen-lockfile/);
+    }
+  });
+
   it("runs the enforcement scripts and the browser tests", () => {
     const run = steps.filter((s) => !s.skip).map((s) => s.label);
     for (const command of ["pnpm check", "pnpm knip", "pnpm test:tools", "pnpm api:compat"]) {

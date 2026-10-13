@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "./api";
+import { ApiError, apiFetch } from "./api";
 import { uuidv7 } from "./ids";
 import { keys } from "./keys";
 
@@ -16,18 +16,157 @@ export const UNSENT_DELAY_MS = 1000;
 /** The caller's unsent words on a case or a record, read when its page opens. */
 export const unsentList = (subject: UnsentSubject) => ({
   queryKey: keys.lists("unsent", subject),
-  queryFn: () => apiFetch("list-unsent-texts", subject),
+  queryFn: async () => {
+    // When the read left, so what it found is weighed against the saves answered before it.
+    const readAt = Date.now();
+    return { ...(await apiFetch("list-unsent-texts", subject)), readAt };
+  },
   // Read when a page opens; this tab's own typing keeps it current after (`remember`), so a read
   // again before a save lands cannot bring back what was just sent.
   staleTime: 5 * 60_000,
   refetchOnWindowFocus: false,
 });
 
-const save = (subject: UnsentSubject, place: string, body: string) =>
-  apiFetch("save-unsent-text", { ...subject, place, body }, { idempotencyKey: uuidv7() }).catch(
-    // The tab still holds them; the next change sends them again.
-    () => undefined,
+/**
+ * One place's words on their way to the server, as Slack's draft sync sends them: one save at a
+ * time and only the newest, each stamped with when it was typed (`client_at`), which the server
+ * weighs so a save that lands late never overtakes a newer one, a send's clear included. A save
+ * that never reached the server waits for the connection to come back; one waiting when the page
+ * unloads goes with it.
+ */
+interface Outgoing {
+  subject: UnsentSubject;
+  place: string;
+  body: string;
+  /** When the newest words were typed, in this tab's order. */
+  at: number;
+  /** The newest words' idempotency key, the same each time they are sent again. */
+  key: string;
+  /** The second after typing, before the newest words are sent. */
+  timer: ReturnType<typeof setTimeout> | undefined;
+  /** The newest words are not sent yet. */
+  waiting: boolean;
+  sending: boolean;
+  /** When the server last answered a save from this tab. */
+  savedAt: number;
+}
+
+const outbox = new Map<string, Outgoing>();
+let lastStamp = 0;
+/** Strictly later than the last, even within one millisecond. */
+const stamp = () => {
+  lastStamp = Math.max(Date.now(), lastStamp + 1);
+  return lastStamp;
+};
+
+function slotOf(subject: UnsentSubject, place: string): Outgoing {
+  const id = JSON.stringify([subject, place]);
+  let slot = outbox.get(id);
+  if (!slot) {
+    slot = {
+      subject,
+      place,
+      body: "",
+      at: 0,
+      key: "",
+      timer: undefined,
+      waiting: false,
+      sending: false,
+      savedAt: 0,
+    };
+    outbox.set(id, slot);
+  }
+  return slot;
+}
+
+const inputOf = (slot: Outgoing) => ({
+  ...slot.subject,
+  place: slot.place,
+  body: slot.body,
+  client_at: new Date(slot.at).toISOString(),
+});
+
+/** Never reached the server, or it failed: sent again once the connection is back. */
+const transient = (error: unknown) =>
+  error instanceof ApiError && (error.status === 0 || error.status >= 500);
+
+function pump(slot: Outgoing) {
+  if (slot.sending || !slot.waiting || !onlineManager.isOnline()) return;
+  slot.sending = true;
+  slot.waiting = false;
+  const at = slot.at;
+  apiFetch("save-unsent-text", inputOf(slot), { idempotencyKey: slot.key }).then(
+    () => {
+      slot.sending = false;
+      slot.savedAt = Date.now();
+      pump(slot);
+    },
+    (error: unknown) => {
+      slot.sending = false;
+      // A refusal is not sent again; words that never arrived are, once connected.
+      if (!transient(error)) return pump(slot);
+      if (slot.at === at) slot.waiting = true;
+    },
   );
+}
+
+/** The newest words at a place, sent after `delay` or at once. */
+function change(slot: Outgoing, body: string, delay: number) {
+  clearTimeout(slot.timer);
+  slot.timer = undefined;
+  slot.body = body;
+  slot.at = stamp();
+  slot.key = uuidv7();
+  const send = () => {
+    slot.timer = undefined;
+    slot.waiting = true;
+    pump(slot);
+  };
+  if (delay > 0) slot.timer = setTimeout(send, delay);
+  else send();
+}
+
+/** Words typed here and not yet answered by the server. */
+const busy = (slot: Outgoing) => slot.timer !== undefined || slot.waiting || slot.sending;
+
+/** Whether words typed in this tab have not yet reached the server. */
+export const unsentWaiting = (): boolean => [...outbox.values()].some(busy);
+
+/**
+ * Whether a read of the place shows another device's newer words, to fill the field with: nothing
+ * typed here waits to be answered, and the read left after the last save here was answered, so it
+ * holds that save or something newer. A read with no time, set by hand, is taken as it is.
+ */
+const newerElsewhere = (slot: Outgoing | undefined, readAt: number | undefined) =>
+  slot === undefined || (!busy(slot) && (readAt ?? Number.POSITIVE_INFINITY) > slot.savedAt);
+
+/** Sends at once what the second after typing still holds. */
+function flush(slot: Outgoing) {
+  if (slot.timer === undefined) return;
+  clearTimeout(slot.timer);
+  slot.timer = undefined;
+  slot.waiting = true;
+  pump(slot);
+}
+
+if (typeof window !== "undefined") {
+  onlineManager.subscribe((online) => {
+    if (online) for (const slot of outbox.values()) pump(slot);
+  });
+  // The page unloading sends what is not yet sent, as a held write is (writes.ts).
+  window.addEventListener("pagehide", () => {
+    for (const slot of outbox.values()) {
+      if (slot.timer === undefined && !slot.waiting) continue;
+      clearTimeout(slot.timer);
+      slot.timer = undefined;
+      slot.waiting = false;
+      apiFetch("save-unsent-text", inputOf(slot), {
+        idempotencyKey: slot.key,
+        keepalive: true,
+      }).catch(() => undefined);
+    }
+  });
+}
 
 /**
  * One place's unsent words: what the page read of the server's, kept in step as they are typed so
@@ -47,25 +186,22 @@ export function useUnsentText(
   const [text, setText] = useState(
     () => (subject && bodyIn(queryClient.getQueryData<Listed>(listed.queryKey))) || "",
   );
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const touched = useRef(text !== "");
   const kept = useQuery({ ...listed, enabled: subject !== undefined });
-  const stored = bodyIn(kept.data);
+  const slot = subject ? slotOf(subject, place) : undefined;
+  // What the server keeps fills the field when it is newer than what was typed here: the first
+  // read, or another device's words, which its change on the event stream reads again (Slack's
+  // `draft_update`), a send there included.
+  const shown = useRef(text);
+  shown.current = text;
   useEffect(() => {
-    if (!stored || touched.current) return;
-    touched.current = true;
+    if (!kept.data || !newerElsewhere(slot, kept.data.readAt)) return;
+    const stored = bodyIn(kept.data) ?? "";
+    if (stored === shown.current) return;
     setText(stored);
     onArrive?.(stored);
-  }, [stored]);
+  }, [kept.data]);
   // A field closed before its second is up still sends what it held.
-  const pending = useRef<(() => void) | undefined>(undefined);
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-      pending.current?.();
-    },
-    [],
-  );
+  useEffect(() => () => slot && flush(slot), [slot]);
 
   // What the page read is kept in step, so the field shown again later opens with what is kept now.
   const remember = (value: string) => {
@@ -73,6 +209,7 @@ export function useUnsentText(
     queryClient.setQueryData(listed.queryKey, (was: Listed | undefined) =>
       was
         ? {
+            ...was,
             items: [
               ...was.items.filter((u) => u.place !== place),
               ...(value ? [{ ...subject, place, body: value } as (typeof was.items)[number]] : []),
@@ -82,24 +219,14 @@ export function useUnsentText(
     );
   };
   const keep = (value: string) => {
-    touched.current = true;
     setText(value);
     remember(value);
-    if (!subject) return;
-    clearTimeout(timer.current);
-    const send = () => {
-      pending.current = undefined;
-      void save(subject, place, value);
-    };
-    pending.current = send;
-    timer.current = setTimeout(send, UNSENT_DELAY_MS);
+    if (slot) change(slot, value, UNSENT_DELAY_MS);
   };
   const clear = () => {
-    clearTimeout(timer.current);
-    pending.current = undefined;
     setText("");
     remember("");
-    if (subject) void save(subject, place, "");
+    if (slot) change(slot, "", 0);
   };
   return { text, keep, clear };
 }

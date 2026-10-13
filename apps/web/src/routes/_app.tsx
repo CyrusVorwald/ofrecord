@@ -8,6 +8,7 @@ import { PageLoading } from "@/components/page-loading";
 import { AppShell } from "@/components/shell/app-shell";
 import { PageHeader } from "@/components/shell/page-header";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { useReportTimeZone } from "@/lib/notifications";
 import { doubtConnection, useOnline, useWaitingWrites, watchConnectivity } from "@/lib/online";
 import { isSignedOut, sessionOptions, useSession, useSessionEnded } from "@/lib/session";
@@ -76,6 +77,8 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
     [queryClient],
   );
   const waiting = useWaitingWrites(queryClient);
+  // The waiting changes are in this tab alone: leaving asks first.
+  useLeaveGuard(queryClient, waiting > 0 || !online);
   useReportTimeZone(queryClient, session);
 
   return (

@@ -2696,6 +2696,9 @@
           "met": {
             "type": "boolean"
           },
+          "running": {
+            "type": "boolean"
+          },
           "sentence": {
             "type": "string"
           }
@@ -6158,6 +6161,15 @@
       },
       "Issue": {
         "properties": {
+          "code": {
+            "enum": [
+              "unknown_field",
+              "missing_field",
+              "invalid_value",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "message": {
             "type": "string"
           },
@@ -10824,8 +10836,14 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "the working calendar adds the DC area's holiday set and an organization's own closed days (wave 4 parity fixes C4 and C5)",
-      "date": "2026-10-13"
+      "reason": "wave 4 fixes merged: the working calendar's holiday set and closed days, package verification, running checks, and unsent order with client_at",
+      "date": "2026-10-13",
+      "allowed_breaking": {
+        "reason": "get-meta answers before sign-in with no meta; the API version is unreleased, and only requests that failed with 401 before now succeed",
+        "changes": [
+          "response-property-became-optional"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -20346,7 +20364,7 @@
     },
     "/api/v1/meta": {
       "get": {
-        "description": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment and the organization make available, and the MCP toolsets offered.",
+        "description": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered. Answered without sign-in too, with no `meta`, so a client can choose an API version before it signs in; every fact in it is the deployment's and none is an organization's.",
         "operationId": "get-meta",
         "parameters": [
           {
@@ -20375,9 +20393,6 @@
                           "$ref": "#/components/schemas/Meta"
                         }
                       },
-                      "required": [
-                        "meta"
-                      ],
                       "type": "object"
                     }
                   ]
@@ -20420,6 +20435,7 @@
           }
         },
         "security": [
+          {},
           {
             "session": []
           }
@@ -38987,7 +39003,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, for them alone, so it survives a reload and follows them to another device. A blank body clears it. Nothing on the record changes, and no one else is told.",
+        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, for them alone, so it survives a reload and follows them to another device. A blank body clears it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
         "operationId": "save-unsent-text",
         "parameters": [
           {
@@ -39021,6 +39037,10 @@
                   },
                   "case_id": {
                     "format": "uuid",
+                    "type": "string"
+                  },
+                  "client_at": {
+                    "format": "date-time",
                     "type": "string"
                   },
                   "place": {

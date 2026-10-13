@@ -54,6 +54,26 @@ export const SomeUnmet: StoryObj = {
   },
 };
 
+/** A check still running: not met, a muted clock, and never "no concern". */
+export const CheckRunning: StoryObj = {
+  render: () => (
+    <DecisionConditions
+      lines={[
+        {
+          kind: "checks",
+          met: false,
+          running: true,
+          sentence: "Sentinel the check Vendor on quote is still running.",
+        },
+      ]}
+    />
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByText("Not yet:", { exact: false })).toBeVisible();
+    await expect(canvasElement.querySelector("svg")).toHaveClass("text-muted-foreground");
+  },
+};
+
 /** A deadline that passed: the clock in amber, not met. */
 export const Overdue: StoryObj = {
   render: () => (

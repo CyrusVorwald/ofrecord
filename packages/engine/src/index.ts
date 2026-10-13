@@ -35,6 +35,7 @@ export {
   requesterSentence,
   requesterSummary,
   reviewerSentences,
+  type ShownResult,
   type StoredRun,
   trackRecordSentence,
   withChecksLine,

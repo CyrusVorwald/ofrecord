@@ -54,11 +54,12 @@ export const getMeta = contract({
   tier: 1,
   method: "GET",
   path: "/meta",
+  anonymous: true,
   input: z.strictObject({}),
   output: MetaOutput,
   permissions: [],
   description:
-    "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment and the organization make available, and the MCP toolsets offered.",
+    "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered. Answered without sign-in too, with no `meta`, so a client can choose an API version before it signs in; every fact in it is the deployment's and none is an organization's.",
 });
 
 export const metaContracts = [getMeta] as const;

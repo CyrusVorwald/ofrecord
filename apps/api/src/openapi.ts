@@ -224,7 +224,8 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
       operationId: op.name,
       tags: [op.group],
       description: op.description,
-      security: [{ session: [] }],
+      // An operation answered without sign-in too lists no requirement beside the session's.
+      security: op.anonymous ? [{}, { session: [] }] : [{ session: [] }],
       ...extensionsOf(op),
       request: requestOf(op),
       responses: {
@@ -234,7 +235,10 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
           headers: successHeaders,
           content: {
             "application/json": {
-              schema: z.intersection(op.output, z.object({ meta: Meta })),
+              schema: z.intersection(
+                op.output,
+                z.object({ meta: op.anonymous ? Meta.optional() : Meta }),
+              ),
             },
           },
         },

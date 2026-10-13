@@ -4,6 +4,7 @@ import { keys } from "./keys";
 import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
 import { auditPackage, packageList } from "./tables";
+import { unsentList } from "./unsent";
 
 type Event = Extract<EventMessage, { type: EventType }>;
 
@@ -97,6 +98,12 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "inbox_state.changed": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
 };
 
+function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {
+  return unsentList(
+    message.case_id ? { case_id: message.case_id } : { record_id: message.record_id ?? "" },
+  ).queryKey;
+}
+
 /** A change to the case itself also changes what its commands would do. */
 function ofCase(event: Event): QueryKey[] {
   return event.case_id ? [keys.case(event.case_id), keys.casePreviews(event.case_id)] : [];
@@ -143,6 +150,8 @@ function commentChanged(event: Event): QueryKey[] {
 /** The reads a message makes stale; a heartbeat, or a type this tab does not know, makes none. */
 export function invalidationsFor(message: EventMessage): QueryKey[] {
   if (message.type === "heartbeat" || message.type === "reset") return [];
+  // The reader's own unsent words changed on another device: the place's field reads them again.
+  if (message.type === "unsent_text.changed") return [unsentOf(message)];
   return (stale as Partial<typeof stale>)[message.type]?.(message) ?? [];
 }
 

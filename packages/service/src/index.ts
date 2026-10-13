@@ -59,6 +59,7 @@ import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
 import { organizationOperations } from "./organization/index.ts";
+import { deploymentMeta } from "./organization/meta.ts";
 import type { MemberInput } from "./organization/writes.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
@@ -88,8 +89,8 @@ export type {
   RejectedLinkView,
   UsedLinkView,
 } from "./email/landing.ts";
-export { isServiceError, ServiceError } from "./errors.ts";
-export { EVENTS_CHANNEL, EventNotification } from "./events.ts";
+export { isServiceError, ServiceError, UNKNOWN_FIELD, unknownSummary } from "./errors.ts";
+export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export type { CallerContext, ServiceDefaults } from "./registry/definition.ts";
 
@@ -133,6 +134,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
   const { db, clock } = options;
   return {
     registry: defaultRegistry,
+    /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
+    deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
     execute: (name: string, caller: CallerContext, input: unknown) =>
       execute(executor, name, caller, input),
     /** A worker over the Phase 1 job kinds plus any the caller adds; extra kinds join the built-in ones. */

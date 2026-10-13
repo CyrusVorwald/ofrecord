@@ -16,40 +16,40 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 4296,
-      "reason": "wave 4 parity fixes: 503 for reports not yet checkable, role credentials for SES"
+      "lines": 4442,
+      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
     },
     "@ofrecord/db": {
-      "lines": 3187,
-      "reason": "merge of wave 4 slice D (opened records, the identification method, the certificate) onto slices A, B, C and E"
+      "lines": 3205,
+      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
     },
     "@ofrecord/engine": {
-      "lines": 7600,
-      "reason": "the owner's answers on slice F: the decision's conditions on the emailed page and the Teams card"
+      "lines": 7768,
+      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
     },
     "@ofrecord/ports": {
       "lines": 588,
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7149,
-      "reason": "merge of wave 4 slice F (conditions checklist, hidden by filters, sync safety, offline probe, Undo naming) onto slices A to E"
+      "lines": 7190,
+      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
     },
     "@ofrecord/service": {
-      "lines": 25847,
-      "reason": "wave 4 parity fixes: a press decides on its own drawing, a card Teams cannot deliver is audited"
+      "lines": 26115,
+      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 28989,
-      "reason": "merge of wave 4 slice F (conditions checklist, hidden by filters, sync safety, offline probe, Undo naming) onto slices A to E"
+      "lines": 29228,
+      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
     },
     "tools": {
-      "lines": 1667,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 1719,
+      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

@@ -47,6 +47,37 @@ describe.skipIf(!hasDatabase())("unsent words", () => {
     expect((await list("reviewer")).map((u) => u.place)).toEqual(["reason:budget"]);
   });
 
+  it("ignores a save older than the change kept, so a late save never brings back sent words", async () => {
+    const at = (ms: number) => new Date(Date.UTC(2026, 9, 12, 9, 0, 0, ms)).toISOString();
+    const timed = (place: string, body: string, ms: number) =>
+      h.run<Unsent>("save-unsent-text", "reviewer", {
+        case_id: caseId,
+        place,
+        body,
+        client_at: at(ms),
+      });
+    // Typed, then sent: the clear (1050 ms) lands before the save it overtook (1000 ms).
+    await timed("reply:01a12d86-0000-7000-8000-0000000000e1", "Looks right to me", 0);
+    await timed("reply:01a12d86-0000-7000-8000-0000000000e1", "", 1050);
+    const late = await timed(
+      "reply:01a12d86-0000-7000-8000-0000000000e1",
+      "Looks right to me, thanks",
+      1000,
+    );
+    expect(late).toMatchObject({ body: "", updated_at: null });
+    expect((await list("reviewer")).map((u) => u.place)).not.toContain(
+      "reply:01a12d86-0000-7000-8000-0000000000e1",
+    );
+    // Typing again after the send is newer, and kept.
+    expect(
+      await timed("reply:01a12d86-0000-7000-8000-0000000000e1", "One more thing", 2000),
+    ).toMatchObject({ body: "One more thing" });
+    // An older save behind a kept one answers with the newer words.
+    expect(
+      await timed("reply:01a12d86-0000-7000-8000-0000000000e1", "One more", 1500),
+    ).toMatchObject({ body: "One more thing" });
+  });
+
   it("shows them to no one else, the System Actor included", async () => {
     await save("reviewer", "asks:budget", "A quote from this year");
     expect(await list("requester")).toEqual([]);

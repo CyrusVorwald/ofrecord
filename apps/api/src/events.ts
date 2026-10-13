@@ -1,7 +1,12 @@
 import { type Listener, listen } from "@ofrecord/db/notify";
 import type { Clock } from "@ofrecord/ports";
 import type { EventMessage } from "@ofrecord/schemas";
-import { EVENTS_CHANNEL, EventNotification, type Service } from "@ofrecord/service";
+import {
+  EVENTS_CHANNEL,
+  EventNotification,
+  type Service,
+  type UnsentNotice,
+} from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
 import { type CallerDeps, callerFrom, errorResponse, notSignedIn } from "./caller.ts";
@@ -54,6 +59,12 @@ export interface EventHub {
    */
   wake(organizationId: string, lastSequence?: number): void;
   subscribe(organizationId: string, listener: (lastSequence?: number) => void): () => void;
+  /**
+   * Tells one Member's own streams that their unsent words at a place changed (wave 4); nothing
+   * else hears it, and it wakes no read of events.
+   */
+  tellWriter(notice: UnsentNotice): void;
+  subscribeWriter(actorId: string, listener: (notice: UnsentNotice) => void): () => void;
   /** Aborted by `close`, which ends every open stream. */
   closing: AbortSignal;
   close(): Promise<void>;
@@ -68,6 +79,10 @@ export function createEventHub(input: {
   onError?: (e: unknown) => void;
 }): EventHub {
   const subscribers = new Map<string, Set<(lastSequence?: number) => void>>();
+  const writers = new Map<string, Set<(notice: UnsentNotice) => void>>();
+  const tellWriter = (notice: UnsentNotice) => {
+    for (const fn of writers.get(notice.actor_id) ?? []) fn(notice);
+  };
   const closing = new AbortController();
   const wake = (organizationId: string, lastSequence?: number) => {
     for (const fn of subscribers.get(organizationId) ?? []) fn(lastSequence);
@@ -81,7 +96,9 @@ export function createEventHub(input: {
       onMessage: (payload) => {
         // A payload this process does not understand wakes no one; the poll covers it.
         const parsed = EventNotification.safeParse(tryJson(payload));
-        if (parsed.success) wake(parsed.data.organization_id, parsed.data.last_sequence);
+        if (!parsed.success) return;
+        if ("unsent" in parsed.data) tellWriter(parsed.data.unsent);
+        else wake(parsed.data.organization_id, parsed.data.last_sequence);
       },
       onError: input.onError,
     });
@@ -90,15 +107,12 @@ export function createEventHub(input: {
     wake,
     subscribe(organizationId, fn) {
       ensureListening();
-      const set = subscribers.get(organizationId) ?? new Set();
-      set.add(fn);
-      subscribers.set(organizationId, set);
-      return () => {
-        set.delete(fn);
-        if (set.size === 0 && subscribers.get(organizationId) === set) {
-          subscribers.delete(organizationId);
-        }
-      };
+      return joined(subscribers, organizationId, fn);
+    },
+    tellWriter,
+    subscribeWriter(actorId, fn) {
+      ensureListening();
+      return joined(writers, actorId, fn);
     },
     closing: closing.signal,
     close: async () => {
@@ -106,6 +120,17 @@ export function createEventHub(input: {
       await listener?.close();
       listener = undefined;
     },
+  };
+}
+
+/** Adds `fn` to the set under `key`; the answer removes it, and the set once empty. */
+function joined<T>(sets: Map<string, Set<T>>, key: string, fn: T): () => void {
+  const set = sets.get(key) ?? new Set();
+  set.add(fn);
+  sets.set(key, set);
+  return () => {
+    set.delete(fn);
+    if (set.size === 0 && sets.get(key) === set) sets.delete(key);
   };
 }
 
@@ -189,6 +214,21 @@ async function startingPoint(
 
 type BoundSession = { organizationId: string; actorId: string };
 
+/** Sends each change to the Member's unsent words, with no id; answers how many it sent. */
+async function tellUnsent(stream: SSEStreamingApi, notices: UnsentNotice[], clock: Clock) {
+  for (const notice of notices) {
+    const message: EventMessage = {
+      type: "unsent_text.changed",
+      case_id: notice.case_id,
+      record_id: notice.record_id,
+      place: notice.place,
+      occurred_at: clock.now().toISOString(),
+    };
+    await stream.writeSSE({ data: JSON.stringify(message) });
+  }
+  return notices.length;
+}
+
 interface StreamDeps {
   service: Pick<Service, "events">;
   clock: Clock;
@@ -214,6 +254,12 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
       woken = true;
       wake?.();
     });
+    // The Member's own unsent words changed on another device: told with no id, so the cursor stays.
+    const told: UnsentNotice[] = [];
+    const unsubscribeWriter = deps.hub.subscribeWriter(session.actorId, (notice) => {
+      told.push(notice);
+      wake?.();
+    });
     const stop = () => {
       alive = false;
       wake?.();
@@ -225,7 +271,7 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
       let ticks = 0;
       let checked = performance.now();
       while (alive) {
-        let sent = 0;
+        let sent = await tellUnsent(stream, told.splice(0), deps.clock);
         const polling = ticks % deps.timing.pollEveryTicks === 0;
         // Sign-out or removal ends an open stream within a poll's time, woken or not.
         if (performance.now() - checked >= recheckMs) {
@@ -261,7 +307,7 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
             } satisfies EventMessage),
           });
         }
-        if (woken) continue;
+        if (woken || told.length > 0) continue;
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, deps.timing.heartbeatMs);
           wake = () => {
@@ -274,6 +320,7 @@ function streamEvents(c: Context, session: BoundSession, deps: StreamDeps) {
       }
     } finally {
       unsubscribe();
+      unsubscribeWriter();
       deps.hub.closing.removeEventListener("abort", stop);
     }
   });

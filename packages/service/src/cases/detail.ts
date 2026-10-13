@@ -122,7 +122,7 @@ export async function caseDetail(
   const evaluation = withChecks(
     evaluate(state, at, actorFor(ctx, loaded.projectId), reader),
     evidence,
-    checks.requirements,
+    checks,
   );
   return {
     case: loaded.row,

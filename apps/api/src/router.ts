@@ -1,5 +1,5 @@
-import { type OperationDefinition, queryBoolean, unwrapped } from "@ofrecord/schemas";
-import type { Service } from "@ofrecord/service";
+import { type Issue, type OperationDefinition, queryBoolean, unwrapped } from "@ofrecord/schemas";
+import { type Service, UNKNOWN_FIELD, unknownSummary } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
 import { ApiFailure, callerFrom, errorResponse, meta, notSignedIn } from "./caller.ts";
@@ -52,17 +52,51 @@ async function bodyInput(c: Context): Promise<Record<string, unknown>> {
   throw invalidRequest("Send the request body as a JSON object.");
 }
 
-const invalidRequest = (message: string) =>
-  new ApiFailure({ status: 400, code: "invalid", message });
+const invalidRequest = (message: string, issues?: Issue[]) =>
+  new ApiFailure({
+    status: 400,
+    code: "invalid",
+    message,
+    ...(issues ? { details: { issues } } : {}),
+  });
 
-/** The operation's input, the path winning, and how the request asks it to run. */
+/**
+ * What a write's query and body may not carry, as Stripe refuses a parameter it does not take
+ * wherever it is sent: a query key but `dry_run`, which a write never reads, and a body field that
+ * names a path field with another value, which the path would otherwise overrule unsaid.
+ */
+function strayFields(
+  query: readonly string[],
+  body: Record<string, unknown>,
+  path: Record<string, string>,
+): Issue[] {
+  const inQuery = query
+    .filter((key) => key !== "dry_run")
+    .map((key): Issue => ({ path: [key], message: UNKNOWN_FIELD, code: "unknown_field" }));
+  const clashing = Object.entries(path)
+    .filter(([key, value]) => key in body && body[key] !== value)
+    .map(
+      ([key]): Issue => ({
+        path: [key],
+        message: "This field is in the address too, with another value. Send it once.",
+        code: "invalid_value",
+      }),
+    );
+  return [...inQuery, ...clashing];
+}
+
+/** The operation's input, from the path and the query or body, and how the request asks it to run. */
 async function requestInput(c: Context, op: OperationDefinition) {
   const rest = op.method === "GET" ? queryInput(c, op) : await bodyInput(c);
+  const path = c.req.param() as Record<string, string>;
+  const stray = op.method === "GET" ? [] : strayFields(Object.keys(c.req.queries()), rest, path);
+  if (stray.length > 0)
+    throw invalidRequest(unknownSummary(stray) ?? stray[0]?.message ?? "", stray);
   const idempotencyKey = c.req.header("idempotency-key");
   const dryRun = queryBoolean.safeParse(c.req.query("dry_run"));
   if (!dryRun.success) throw invalidRequest("dry_run is true or false.");
   return {
-    input: { ...rest, ...c.req.param() },
+    input: { ...rest, ...path },
     run: {
       ...(idempotencyKey ? { idempotencyKey } : {}),
       ...(dryRun.data ? { dryRun: true } : {}),
@@ -81,6 +115,8 @@ export function bindRegistry(app: Hono<Env>, service: Service): void {
   for (const op of service.registry.definitions()) {
     app.on(op.method, honoPath(op.path), async (c) => {
       const caller = await callerFrom(c, { service });
+      // `get-meta` answers anyone, with the deployment's own facts and no `meta` (docs/security.md).
+      if (!caller && op.anonymous) return c.json(service.deploymentMeta());
       if (!caller) return errorResponse(c, notSignedIn());
       const { input, run } = await requestInput(c, op);
       const result = await service.execute(op.name, { ...caller, ...run }, input);
