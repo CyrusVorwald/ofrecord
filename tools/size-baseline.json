@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-12",
+  "date": "2026-10-13",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -16,8 +16,8 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 4261,
-      "reason": "the owner's answers on slice F: the decision's conditions on the emailed page and the Teams card"
+      "lines": 4296,
+      "reason": "wave 4 parity fixes: 503 for reports not yet checkable, role credentials for SES"
     },
     "@ofrecord/db": {
       "lines": 3187,
@@ -28,16 +28,16 @@
       "reason": "the owner's answers on slice F: the decision's conditions on the emailed page and the Teams card"
     },
     "@ofrecord/ports": {
-      "lines": 579,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 588,
+      "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
       "lines": 7149,
       "reason": "merge of wave 4 slice F (conditions checklist, hidden by filters, sync safety, offline probe, Undo naming) onto slices A to E"
     },
     "@ofrecord/service": {
-      "lines": 25753,
-      "reason": "the owner's answers on slice F: the decision's conditions on the emailed page and the Teams card"
+      "lines": 25847,
+      "reason": "wave 4 parity fixes: a press decides on its own drawing, a card Teams cannot deliver is audited"
     },
     "@ofrecord/ui": {
       "lines": 3951,
@@ -64,12 +64,12 @@
       "reason": "The a2 and a3 system text, 256 lines (+2)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 612,
-      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the new Teams adapter, its local fake Teams, and its contract test"
+      "lines": 728,
+      "reason": "wave 4 parity fixes: channel and endorsement checks, stale-key fallback, Bot Connector refusals told apart"
     },
     "@ofrecord/adapter-ses": {
-      "lines": 365,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 491,
+      "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
     }
   }
 }
