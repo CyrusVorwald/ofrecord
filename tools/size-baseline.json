@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29228,
-      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
+      "lines": 29237,
+      "reason": "the comment field keeps unsent words that arrive before its editor exists"
     },
     "tools": {
       "lines": 1719,
