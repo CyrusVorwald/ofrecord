@@ -1,6 +1,7 @@
 import type { ChatInbound, DeliveryReport } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
+import { verifyAuditPackage } from "./audit-package/verify.ts";
 import {
   type LinkRejection,
   linkForOpenAssignment,
@@ -235,6 +236,11 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     },
     /** The first open of a link's page, which says its notice arrived (delivery.ts). */
     markLinkOpened: (link: ResolvedLink) => markLinkOpened(db, link, clock.now()),
+    /**
+     * Whether OfRecord generated an Audit package with this package hash, to anyone, signed in or
+     * not: the match, the case numbers, and when (docs/security.md, Verifying a package).
+     */
+    verifyAuditPackage: (hash: string) => verifyAuditPackage(db, hash),
     /** The mail provider's delivery reports, as the email adapter read them; answers how many it took. */
     recordDeliveryReports: (reports: readonly DeliveryReport[]) =>
       recordDeliveryReports(db, clock.now(), reports),

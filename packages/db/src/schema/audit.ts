@@ -63,6 +63,8 @@ export const auditPackages = pgTable(
       ),
       c.index(t.caseId),
       c.index(t.fileId),
+      // The public check of a package finds it by its hash (docs/security.md, Verifying a package).
+      c.index(t.packageHash),
     ];
   },
 );

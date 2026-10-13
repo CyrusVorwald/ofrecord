@@ -373,7 +373,11 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     delete: read(WORKER_EXPIRED),
   },
   /** The participants trigger reads its Case before the starter's row exists. */
-  cases: { select: read(owned(`${CREATED} OR ${ownCase("id")}`)) },
+  cases: {
+    select: read(
+      `${owned(`${CREATED} OR ${ownCase("id")}`)} OR (${ACTOR} IS NULL AND ${setting("auditPackageHash")} IS NOT NULL AND (id IN (SELECT case_id FROM audit_packages) OR id IN (SELECT case_id FROM audit_package_cases)))`,
+    ),
+  },
   /**
    * A session reads its own participant rows, and the System Actor every one, to tell a Case's
    * followers; only the participants trigger writes one.
@@ -429,12 +433,21 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * A package is read with its Case, and by its requester whatever Cases they read; one of several
-   * Cases, which has none, only by its requester and holders of read_all (C7b).
+   * Cases, which has none, only by its requester and holders of read_all (C7b). Before any Actor is bound, a request that names a package hash reads the ready packages with
+   * that hash, the Cases they name, and those Cases' rows, so anyone holding a package can check
+   * OfRecord issued it (docs/security.md, Verifying a package); the read answers only the match,
+   * the case numbers, and when each was generated.
    */
-  audit_packages: { select: read(`${owned(OWN)} OR (${CREATED} AND (${PROJECTS}))`) },
+  audit_packages: {
+    select: read(
+      `${owned(OWN)} OR (${CREATED} AND (${PROJECTS})) OR (${byHash("package_hash", "auditPackageHash")} AND status = 'ready')`,
+    ),
+  },
   /** The Cases a package of several names, read as the package is. */
   audit_package_cases: {
-    select: read(`audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})`),
+    select: read(
+      `audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS}) OR (${ACTOR} IS NULL AND ${setting("auditPackageHash")} IS NOT NULL AND audit_package_id IN (SELECT id FROM audit_packages))`,
+    ),
   },
   /**
    * A delegation is read across its Project, and made and revoked by its delegator or by whoever

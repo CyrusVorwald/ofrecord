@@ -19,10 +19,20 @@ import { documentInfo, registerOperations } from "./openapi.ts";
 import { pageHeaders } from "./pages.ts";
 import { type Profile, serviceFor } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
+import { bindVerify, VERIFY_PATH } from "./verify.ts";
 
 /** One lower-case segment; the API, health check, and web app own the rest. */
 const surfacePath = /^\/[a-z][a-z0-9-]*$/;
-export const reservedPaths = ["/api", "/healthz", "/auth", "/email", "/assets", "/chat", "/hooks"];
+export const reservedPaths = [
+  "/api",
+  "/healthz",
+  "/auth",
+  "/email",
+  "/assets",
+  "/chat",
+  "/hooks",
+  VERIFY_PATH,
+];
 
 export interface AppOptions {
   profile: Profile;
@@ -73,9 +83,10 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // streamed chunks a compressor would hold back, nor an adapter's surface, whose downloads go out
   // as stored. Hono's list of compressible types leaves out `text/event-stream`, so the event
   // stream is never held back.
-  for (const path of ["/api/*", "/auth/*", "/email/*", "/chat/connect/*"])
+  for (const path of ["/api/*", "/auth/*", "/email/*", "/chat/connect/*", VERIFY_PATH])
     app.use(path, compress());
-  for (const path of ["/auth/*", "/email/*", "/chat/connect/*"]) app.use(path, pageHeaders);
+  for (const path of ["/auth/*", "/email/*", "/chat/connect/*", VERIFY_PATH])
+    app.use(path, pageHeaders);
   // Form posts from another site are refused, and bodies limited, on every path but these: an
   // adapter's surface, where a signed URL is its own authorization, and the emailed pages, which
   // apply the same origin check and their own limits in their sub-app so a refusal is a page. JSON
@@ -130,6 +141,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     defaultOrganizationSlug: profile.defaultOrganizationSlug,
   });
   bindDeliveryReports(app, { service, email: profile.ports.email });
+  bindVerify(app, { service });
   bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
