@@ -73,7 +73,7 @@ export function installs(d: ProcessDefinition, names: (keyof typeof roles)[]) {
 const any = { any: true } as const;
 /** A review's Outcome where it names none of its own. */
 export const accept: Outcome[] = [{ name: "Accept", effect: "satisfies" }];
-export const grantsManager = { role: "Grants manager" };
+const grantsManager = { role: "Grants manager" };
 export const financeDirector = { role: "Finance director" };
 /** The people invited for the Party the Subrecipient Attribute names (docs/external-participants-plan.md). */
 export const subrecipientPeople = { partyAttribute: "party" };
@@ -89,13 +89,21 @@ export const work = (
     Partial<Pick<Requirement, "kind" | "assignment">>,
 ): Requirement => ({ kind: "review", satisfiedBy: any, assignment: grantsManager, ...r });
 
-/** Corrective action the subrecipient's people provide and `verifier` confirms, holding the end of the case. */
+/** What is overdue asks the grants manager 14 days on, who chases it or records what came on paper. */
+export const chased = { afterHours: 14 * 24, to: grantsManager };
+
+/**
+ * Corrective action the subrecipient's people provide within 30 days and `verifier` confirms,
+ * holding the end of the case; overdue, it is chased.
+ */
 export const correctiveAction = (text: string, verifier: string): ConditionSpec => ({
   text,
   owner: subrecipientPeople,
   requires: { evidence: { min: 1 } },
   verifier: { role: verifier },
   blocks: { closure: true },
+  deadlineDays: 30,
+  escalation: chased,
 });
 
 /** A choice's options from their labels, each id the label in lowercase, as a sentence says it. */

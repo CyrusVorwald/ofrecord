@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { formatDate } from "@ofrecord/engine";
+import { addCalendar, formatDate } from "@ofrecord/engine";
 import {
   asParticipant,
   DAY,
@@ -24,7 +24,8 @@ import {
 /**
  * A day counted from now: the first or last of a month from now's, or now; or the latest day of the
  * year at `latest` ("06-30") on or before the first of the month `monthsBefore` months before now's,
- * so a fiscal year end moves once a year, on the first of a month, not each month; then moved by days.
+ * so a fiscal year end moves once a year, on the first of a month, not each month; then moved by
+ * days; then, with `months`, moved by calendar months, clamped to the month's last day.
  */
 interface When {
   month?: number;
@@ -32,6 +33,7 @@ interface When {
   latest?: string;
   monthsBefore?: number;
   days?: number;
+  months?: number;
 }
 
 /** A step's act, by a person, or by the subrecipient's participant from their emailed page. */
@@ -83,7 +85,7 @@ function dayOf(now: Date, w: When): Date {
         : w.latest !== undefined
           ? latestOn(Date.UTC(year, month - (w.monthsBefore ?? 0), 1), w.latest)
           : Date.UTC(year, month, now.getUTCDate());
-  return new Date(base + (w.days ?? 0) * DAY);
+  return addCalendar(new Date(base + (w.days ?? 0) * DAY), w.months ?? 0, 0);
 }
 
 /** The `n`th act on a day: mid-afternoon UTC, ten minutes apart, so a case's history keeps its order. */

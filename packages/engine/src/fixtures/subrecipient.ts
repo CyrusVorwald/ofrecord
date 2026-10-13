@@ -18,6 +18,8 @@ const corrective = (text: string, verifier: string): ConditionSpec => ({
   requires: { evidence: { min: 1 } },
   verifier: { role: verifier },
   blocks: { closure: true },
+  deadlineDays: 30,
+  escalation: { afterHours: 336, to: { role: "Grants manager" } },
 });
 const monitored: Outcome[] = [
   { name: "Accept", effect: "satisfies" },
@@ -53,6 +55,7 @@ const quarter = (n: number): Requirement[] => [
     assignment: { partyAttribute: "party" },
     requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
     cites: ["cfr-200-328", "cfr-200-329", "subrecipient-monitoring-procedures"],
+    opensFrom: { fact: "budget_period_start", months: 3 * n },
     deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
     escalation: { afterHours: 336, to: { role: "Grants manager" } },
     outcomes: [{ name: "Submit", effect: "satisfies" }],
@@ -166,6 +169,7 @@ export const subawardMonitoring: ProcessDefinition = {
       assignment: { partyAttribute: "party" },
       requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
       cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329", "subrecipient-monitoring-procedures"],
+      opensFrom: { fact: "period_of_performance_end", days: 1 },
       deadlineFrom: { fact: "period_of_performance_end", days: 90 },
       escalation: { afterHours: 336, to: { role: "Grants manager" } },
       outcomes: [{ name: "Submit", effect: "satisfies" }],

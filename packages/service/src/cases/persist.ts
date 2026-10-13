@@ -136,7 +136,10 @@ export async function persistResult(input: PersistInput): Promise<string> {
     sendAfterOf: heldWhile(result.after, deciding, input.now),
   });
   if (result.decision) await noticeDecision(w, result, input.ctx.actor.kind);
-  await enqueueAll(w.tx, w.scope, decideAfter(w, result, deciding));
+  await enqueueAll(w.tx, w.scope, [
+    ...decideAfter(w, result, deciding),
+    ...openings(w, result.timers),
+  ]);
   await deadline.enqueueAll(w.tx, w.scope, deadlinePayloads(w, result.timers), {
     runAt: (p) => new Date(p.due_at),
   });
@@ -268,12 +271,30 @@ function decideAfter(w: Writer, result: Result, deciding: ReadonlySet<string>) {
 
 /** The `deadline` job for each wake-up call the engine's result asks for (docs/case-model.md, Execution core). */
 const deadlinePayloads = (w: Writer, timers: Result["timers"]) =>
-  timers.flatMap((t) => {
-    const row = w.rowIdOf(t.requirementId);
-    return row
-      ? [{ case_id: w.caseId, case_requirement_id: row, kind: t.kind, due_at: t.at.toISOString() }]
+  timers.flatMap(({ kind, requirementId, at }) => {
+    const row = w.rowIdOf(requirementId);
+    return row && kind !== "opens"
+      ? [{ case_id: w.caseId, case_requirement_id: row, kind, due_at: at.toISOString() }]
       : [];
   });
+
+/**
+ * An opening day's wake-up call (2): a re-evaluation as the clock stands, which records the
+ * opening, enqueued by name as `decide-checks` is, since that kind writes through this module.
+ */
+const openings = (w: Writer, timers: Result["timers"]) =>
+  timers.flatMap((t) =>
+    t.kind === "opens"
+      ? [
+          {
+            kind: "reevaluate-case",
+            payload: { case_id: w.caseId, changed: [] },
+            runAt: t.at,
+            key: `opens:${w.caseId}:${t.requirementId}:${t.at.toISOString()}`,
+          },
+        ]
+      : [],
+  );
 
 async function insertHistory(
   w: Writer,
@@ -378,10 +399,10 @@ async function insertEvidence(
   deciding: ReadonlySet<string>,
 ): Promise<void> {
   await w.tx.execute(
-    sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_by_actor_id)
+    sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_at, created_by_actor_id)
         VALUES (${item.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(item.requirementId)}, ${item.kind}, ${item.documentVersionId ?? null},
                 (SELECT document_id FROM document_versions WHERE id = ${item.documentVersionId ?? null}::uuid), ${item.formResponseId ?? null},
-                ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${w.channel}, ${w.historyId}, ${w.scope.actorId})`,
+                ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${w.channel}, ${w.historyId}, ${w.scope.now}, ${w.scope.actorId})`,
   );
   // A file of a type with Checks is checked by a job, but on the emailed page, which checks it
   // itself, and toward a Requirement a Check may decide, whose job checks the types it asks for.

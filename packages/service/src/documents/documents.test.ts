@@ -474,6 +474,29 @@ describe.skipIf(!hasDatabase())("document operations", () => {
     });
     expect(renamed.name).toBe("Shared, renamed");
   });
+
+  it("dates a file, its document and version, and the evidence on the clock, so evidence reads as its history entry does", async () => {
+    const real = h.clock.now();
+    const then = new Date(real.getTime() - 30 * 86_400_000);
+    h.clock.set(then);
+    const { case: c } = await h.startPurchase({ amount: "1000", vendor: "Dated" });
+    const { quote } = await h.bindQuoteAndJustification(c.id);
+    h.clock.set(real);
+    const dated = await h.sql("admin", (tx) =>
+      rows<{ evidence: Date; occurred: Date; document: Date; version: Date; file: Date }>(
+        tx,
+        sql`SELECT e.created_at AS evidence, hi.occurred_at AS occurred, d.created_at AS document,
+                   v.created_at AS version, f.created_at AS file
+              FROM evidence e JOIN case_history hi ON hi.id = e.history_id
+              JOIN document_versions v ON v.id = e.document_version_id
+              JOIN documents d ON d.id = v.document_id JOIN files f ON f.id = v.file_id
+             WHERE v.id = ${quote.versionIds[0]}`,
+      ),
+    );
+    expect(dated).toEqual([
+      { evidence: then, occurred: then, document: then, version: then, file: then },
+    ]);
+  });
 });
 
 describe.skipIf(!hasDatabase())("document processing and uploads", () => {

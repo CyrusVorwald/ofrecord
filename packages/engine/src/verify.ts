@@ -8,6 +8,7 @@ import type {
   VerificationReport,
 } from "@ofrecord/schemas";
 import { checksOf } from "./checks.ts";
+import { addCalendar } from "./dates.ts";
 import {
   ancestors,
   findCycle,
@@ -248,21 +249,49 @@ function partyFindings(r: NormalizedRequirement, n: Normalized, references: Refe
 const attributeName = (slug: string, references: References): string =>
   attributeOf(references, slug)?.name ?? slug;
 
-/** What a deadline counted from a fact needs: a `date` Attribute that exists, months or days, and no second deadline. */
-function deadlineFindings(r: NormalizedRequirement, references: References): Finding[] {
-  const from = r.deadlineFrom;
+/** What a day counted from a fact needs: a `date` Attribute that exists. */
+function countedFindings(
+  of: "deadline" | "opens",
+  from: NormalizedRequirement["deadlineFrom"],
+  r: NormalizedRequirement,
+  references: References,
+): Finding[] {
   if (!from) return [];
-  const out: Finding[] = [];
   const attribute = attributeOf(references, from.fact);
-  if (!attribute) out.push(findings.unknownReference(r.name, from.fact, r.id));
-  else if (attribute.type !== "date" || attribute.multiValue)
-    out.push(
-      findings.deadlineFactType(r.name, attribute.name, r.id, attribute.multiValue || undefined),
+  if (!attribute) return [findings.unknownReference(r.name, from.fact, r.id)];
+  return attribute.type !== "date" || attribute.multiValue
+    ? [findings.factType(of, r.name, attribute.name, r.id, attribute.multiValue || undefined)]
+    : [];
+}
+
+/** The days an opening and a deadline are compared from (2): the 1st, the 28th, and the last of months of 28 to 31 days. */
+const PROBE_DAYS = [2024, 2025].flatMap((y) =>
+  [0, 1, 3].flatMap((m) => [1, 28, 0].map((d) => new Date(Date.UTC(y, d ? m : m + 1, d)))),
+);
+
+/**
+ * A deadline and an opening day counted from facts, a deadline that adds time, no second deadline,
+ * and no opening after the deadline from one fact on any day the calendar counts differently (2).
+ * Days counted from different facts are not compared, since their order is the values'.
+ */
+function deadlineFindings(r: NormalizedRequirement, references: References): Finding[] {
+  const [due, opens] = [r.deadlineFrom, r.opensFrom];
+  const later =
+    due?.fact === opens?.fact &&
+    PROBE_DAYS.some(
+      (d) =>
+        addCalendar(d, opens?.months ?? 0, opens?.days ?? 0, opens?.monthEnd) >
+        addCalendar(d, due?.months ?? 0, due?.days ?? 0, due?.monthEnd),
     );
-  if (!from.months && !from.days)
-    out.push(findings.deadlineEmpty(r.name, attribute?.name ?? from.fact, r.id));
-  if (r.deadlineHours !== undefined) out.push(findings.deadlineTwice(r.name, r.id));
-  return out;
+  return [
+    ...countedFindings("deadline", due, r, references),
+    ...countedFindings("opens", opens, r, references),
+    ...(due && !due.months && !due.days
+      ? [findings.deadlineEmpty(r.name, attributeName(due.fact, references), r.id)]
+      : []),
+    ...(due && r.deadlineHours !== undefined ? [findings.deadlineTwice(r.name, r.id)] : []),
+    ...(due && opens && later ? [findings.opensAfterDeadline(r.name, r.id)] : []),
+  ];
 }
 
 /** Whom an assignment policy names, compared as verification matches members: without regard to case. */
@@ -273,7 +302,11 @@ const policyKey = (p: NormalizedRequirement["assignment"]): string => {
 };
 
 /** What an escalation needs: a deadline, a rule anyone it adds can decide under, and new people who exist. */
-function escalationFindings(r: NormalizedRequirement, references: References): Finding[] {
+function escalationFindings(
+  r: Pick<NormalizedRequirement, "name" | "id" | "escalation" | "satisfiedBy" | "assignment"> &
+    Partial<Pick<NormalizedRequirement, "deadlineFrom" | "deadlineHours">>,
+  references: References,
+): Finding[] {
   const to = r.escalation?.to;
   if (!to) return [];
   const out: Finding[] = [];
@@ -307,11 +340,21 @@ function conditionFindings(
     const c = o.condition;
     if (!c) return [findings.conditionMissing(o.name, r.name, r.id)];
     const miss = (name: string) => findings.unknownReference(r.name, name, r.id);
+    // The owner's Requirement escalates as an authored one does, named by the Outcome that sets it.
+    const owner = {
+      id: r.id,
+      name: `The condition of ${o.name} on ${r.name}`,
+      satisfiedBy: { any: true as const },
+      assignment: c.owner,
+      ...(c.deadlineDays ? { deadlineHours: c.deadlineDays * 24 } : {}),
+      ...(c.escalation ? { escalation: c.escalation } : {}),
+    };
     return [
       ...("milestone" in c.blocks && !n.milestones.has(c.blocks.milestone)
         ? [miss(c.blocks.milestone)]
         : []),
       ...[c.owner, c.verifier].flatMap((p) => unknownNamed(p, references).map(miss)),
+      ...escalationFindings(owner, references),
     ];
   });
 }

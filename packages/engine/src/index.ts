@@ -42,7 +42,11 @@ export {
 } from "./evaluate/explain.ts";
 export { asks, evaluate } from "./evaluate/index.ts";
 /** How an External Participant is named, and how their page credits a Member's file (2). */
-export { addedByOrganization, participantLabel } from "./evaluate/names.ts";
+export {
+  addedByOrganization,
+  disableConfirmation,
+  participantLabel,
+} from "./evaluate/names.ts";
 export { endOf } from "./evaluate/requirements.ts";
 export * from "./history-sentence.ts";
 export * from "./notices.ts";

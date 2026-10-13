@@ -34,8 +34,8 @@ export const isConditionPart = (id: string): boolean =>
 /**
  * The two Requirements a Decision on `requirementId` creates under `condition` with the decider's
  * `text`, numbered after the Conditions already set on it: the owner's submission, named by the
- * text and described by the hint, and the verifier's acknowledgement, which waits for it, is
- * decided by someone else, and may send it back.
+ * text and described by the hint, with the deadline and the escalation the author gave, and the
+ * verifier's acknowledgement, which waits for it, is decided by someone else, and may send it back.
  */
 export function conditionRequirements(
   state: CaseState,
@@ -59,6 +59,9 @@ export function conditionRequirements(
     assignment: condition.owner,
     enforcement: "mandatory",
     ...(condition.requires ? { requires: condition.requires } : {}),
+    // Its deadline counts from its opening, which is the Decision's instant.
+    ...(condition.deadlineDays ? { deadlineHours: condition.deadlineDays * 24 } : {}),
+    ...(condition.escalation ? { escalation: condition.escalation } : {}),
   };
   const verify: Requirement = {
     id: verifyOf(id),

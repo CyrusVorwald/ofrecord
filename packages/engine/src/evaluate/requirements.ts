@@ -60,6 +60,8 @@ export interface RequirementAnalysis {
   /** The day a deadline counted from a fact names, `YYYY-MM-DD`. */
   dueOn?: string;
   escalatesAt?: Date;
+  /** Its opening day, while that holds it blocked before it has opened (2). */
+  blockedUntil?: Date;
   overdue: boolean;
   /** Once `now` reaches `escalatesAt` while it is still to be worked: whom the escalation asks, and since when. */
   escalated?: { at: Date; actorIds: string[] };
@@ -211,21 +213,27 @@ function baseStatusOf(
 
 const HOUR_MS = 3_600_000;
 
+/** The day `from` counts from a date fact, at its midnight UTC; none while the fact is not set. */
+function dayFrom(from: NormalizedRequirement["deadlineFrom"], state: CaseState) {
+  const fact = from && parseDay(state.facts[from.fact]);
+  return from && fact && addCalendar(fact, from.months ?? 0, from.days ?? 0, from.monthEnd);
+}
+
 /**
  * The deadline of a Requirement that has opened (docs/process-definition.md, Deadlines): counted
  * from the opening, or from a date fact, falling due at the next midnight UTC after its day, and
- * none while the fact is not set; with when its escalation is due.
+ * none while the fact is not set; with when its escalation is due. One counted from a fact is known
+ * while its opening day holds the Requirement (2).
  */
 function deadlineOf(
   r: NormalizedRequirement,
   state: CaseState,
   openedAt: Date | undefined,
+  held: boolean,
 ): Pick<RequirementAnalysis, "dueAt" | "dueOn" | "escalatesAt"> {
-  const from = r.deadlineFrom;
-  const fact = from && openedAt ? parseDay(state.facts[from.fact]) : undefined;
-  const day = from && fact && addCalendar(fact, from.months ?? 0, from.days ?? 0, from.monthEnd);
+  const day = (openedAt || held) && dayFrom(r.deadlineFrom, state);
   const hours = r.deadlineHours;
-  const dueAt = from
+  const dueAt = r.deadlineFrom
     ? day && new Date(day.getTime() + DAY_MS)
     : openedAt && hours && new Date(openedAt.getTime() + hours * HOUR_MS);
   if (!dueAt) return {};
@@ -238,7 +246,12 @@ function deadlineOf(
   };
 }
 
-function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalysis): Unblocked {
+function analyzeUnblocked(
+  base: Base,
+  state: CaseState,
+  evidence: EvidenceAnalysis,
+  now: Date,
+): Unblocked {
   const r = base.spec;
   const applicable = applies(r, state.facts);
   const barred = decidersOf(state, r.distinctFrom ?? []);
@@ -252,6 +265,9 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     { present: base.present, applies: applicable, waiver, decisions },
     openedAt !== undefined,
   );
+  // The opening is history (2): its day holds a pending Requirement only until it has opened.
+  const opens = !openedAt && isPending(baseStatus) ? dayFrom(r.opensFrom, state) : undefined;
+  const blockedUntil = opens && now.getTime() < opens.getTime() ? opens : undefined;
   return {
     ...base,
     applies: applicable,
@@ -260,7 +276,8 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     barred,
     evidence: requirementEvidence(r, evidence, state),
     baseStatus,
-    ...deadlineOf(r, state, openedAt),
+    ...(blockedUntil ? { blockedUntil } : {}),
+    ...deadlineOf(r, state, openedAt, blockedUntil !== undefined),
   };
 }
 
@@ -324,7 +341,29 @@ function whoMayDecide(id: string, state: CaseState, escalated: Date | undefined)
   return { eligible, reassignment, asked: [...own, ...added], added };
 }
 
-/** Blocked: dependencies, Stage entry, pending Returns. Blocking outranks needing reconfirmation. */
+/** What holds a pending Requirement besides its opening day: dependencies, Stage entry, pending Returns. */
+function holdsOf(
+  a: Unblocked,
+  state: CaseState,
+  requirements: Map<string, Unblocked>,
+  milestones: CaseAnalysis["milestones"],
+) {
+  if (!isPending(a.baseStatus))
+    return { pendingReturns: [], blockedByRequirements: [], blockedByMilestones: [] };
+  const pendingReturns = pendingReturnsOf(a, state, requirements);
+  // A dependency it returned is waited for as the Return, the more specific reason, and only so.
+  const blockedByRequirements = a.spec.requirementDependencies.filter(
+    (id) =>
+      !isHeld(requirements.get(id)?.baseStatus) &&
+      !pendingReturns.some((r) => r.requirementId === id),
+  );
+  const blockedByMilestones = a.spec.milestoneDependencies.filter(
+    (id) => !(milestones.get(id)?.reached ?? true),
+  );
+  return { pendingReturns, blockedByRequirements, blockedByMilestones };
+}
+
+/** Blocked by what holds it. Blocking outranks needing reconfirmation. */
 function analyzeBlocking(
   a: Unblocked,
   state: CaseState,
@@ -333,25 +372,13 @@ function analyzeBlocking(
   milestones: CaseAnalysis["milestones"],
   ended: boolean,
 ): RequirementAnalysis {
-  const pending = isPending(a.baseStatus);
-  const pendingReturns = pending ? pendingReturnsOf(a, state, requirements) : [];
-  // A dependency it returned is waited for as the Return, the more specific reason, and only so.
-  const blockedByRequirements = pending
-    ? a.spec.requirementDependencies.filter(
-        (id) =>
-          !isHeld(requirements.get(id)?.baseStatus) &&
-          !pendingReturns.some((r) => r.requirementId === id),
-      )
-    : [];
-  const blockedByMilestones = pending
-    ? a.spec.milestoneDependencies.filter((id) => !(milestones.get(id)?.reached ?? true))
-    : [];
-  const blocked =
-    blockedByRequirements.length > 0 || blockedByMilestones.length > 0 || pendingReturns.length > 0;
+  const holds = holdsOf(a, state, requirements, milestones);
+  const blocked = !!a.blockedUntil || Object.values(holds).some((held) => held.length > 0);
   const live = blocked ? "blocked" : a.baseStatus;
   // On a Case that ended, what was still to be worked ended with it; what was settled keeps its status.
   const status = ended && isWorkable(live) ? "ended" : live;
-  const workable = isWorkable(status);
+  // Neither overdue nor escalated before it opens (2).
+  const workable = isWorkable(status) && !a.blockedUntil;
   const due = a.escalatesAt && workable && now.getTime() >= a.escalatesAt.getTime();
   const { reassignment, added, ...who } = whoMayDecide(
     a.id,
@@ -363,9 +390,7 @@ function analyzeBlocking(
     ...(reassignment ? { reassignment } : {}),
     ...who,
     status,
-    blockedByRequirements,
-    blockedByMilestones,
-    pendingReturns,
+    ...holds,
     overdue: a.dueAt !== undefined && now.getTime() > a.dueAt.getTime() && workable,
     ...(due && a.escalatesAt ? { escalated: { at: a.escalatesAt, actorIds: added } } : {}),
   };
@@ -379,7 +404,7 @@ export function analyze(input: CaseState, now: Date): CaseAnalysis {
   const unblocked = new Map(
     [...requirementSet(state, n)].map(([id, base]) => [
       id,
-      analyzeUnblocked(base, state, evidence),
+      analyzeUnblocked(base, state, evidence, now),
     ]),
   );
   withdrawConditions(unblocked, state);

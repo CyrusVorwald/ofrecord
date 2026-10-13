@@ -292,14 +292,13 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       requester: 0,
       admin: 2,
     });
-    // Each participant's open asks, from the organization, the first introducing who added them.
+    // Each participant's open asks, from the organization, the first introducing who added them;
+    // a quarter's reports are asked once it has ended, so the later quarters send nothing yet.
     const org = (await run<{ organization: { name: string } }>("whoami", {})).organization.name;
     const from = `${org} via OfRecord`;
     const marisol = mailOf("marisol.tan@brindlecreek.example");
-    expect(marisol.map(([sender, subject]) => [sender, subject]).sort()).toEqual([
+    expect(marisol.map(([sender, subject]) => [sender, subject])).toEqual([
       [from, `${org} asks for Quarter 2 reports`],
-      [from, `${org} asks for Quarter 3 reports`],
-      [from, `${org} asks for Quarter 4 reports`],
     ]);
     // The introduction rides each one's nearest ask, whatever order the held notices went in.
     const introduced = (address: string) =>
@@ -329,7 +328,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
         "dana.reyes@ferncliff.example",
         "jonah.whitlock@quillonyouth.example",
       ].map((a) => mailOf(a).length),
-    ).toEqual([3, 4, 3]);
+    ).toEqual([1, 2, 0]);
   });
 
   it("the agreement amount check raises a concern on Marrow Hill", async () => {
@@ -430,6 +429,21 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       overdue: false,
       waitingOn: [dana],
     });
+    // Her files are dated on the seed's day she sent them, nine days back, the evidence and the version alike.
+    const sent = ferncliff["subaward-monitoring"]?.evidence.filter(
+      (e) => e.requirement_id === "q2-reports",
+    );
+    const nineDaysBack = new Date(now.getTime() - 9 * 86_400_000).toISOString().slice(0, 10);
+    expect(sent?.map((e) => [e.created_by_actor_id, e.created_at.slice(0, 10)])).toEqual([
+      [dana, nineDaysBack],
+      [dana, nineDaysBack],
+    ]);
+    for (const e of sent ?? []) {
+      const { version } = await run<{ version: { created_at: string } }>("get-document-version", {
+        document_version_id: e.document_version_id,
+      });
+      expect(version.created_at.slice(0, 10)).toBe(nineDaysBack);
+    }
     const returned = ferncliff["subaward-monitoring"]?.returned_asks["q2-reports"];
     expect(returned?.reason).toBe("The performance report covers July only.");
     expect(returned?.asks.map((a) => a.text)).toEqual([
@@ -530,7 +544,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed on a 31st", () => {
     await s.close();
   });
 
-  it("leaves Ferncliff's returned Quarter 2 reports not yet due and Marrow Hill's escalated, its award before its budget period", async () => {
+  it("leaves each Quarter 2 open and not yet due, Marrow Hill's Quarter 1 escalated, and each award before its budget period", async () => {
     const listed = await s.run<{ items: { id: string }[] }>("list-cases", {
       project_id: s.projectId,
       limit: 50,
@@ -546,20 +560,18 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed on a 31st", () => {
       );
     const of = (name: string, id: string) =>
       subaward(name)?.evaluation.requirements.find((r) => r.id === id);
-    expect(of("Ferncliff Housing Alliance", "q2-reports")).toMatchObject({
-      status: "open",
-      overdue: false,
-    });
+    for (const name of ["Ferncliff Housing Alliance", "Brindle Creek Food Pantry"])
+      expect(of(name, "q2-reports")).toMatchObject({ status: "open", overdue: false });
     expect(of("Marrow Hill Senior Services", "q1-reports")).toMatchObject({
       overdue: true,
       waitingOn: [s.t.harness.people.reviewer.id],
     });
-    const day = (slug: string) =>
-      Date.parse(
-        subaward("Marrow Hill Senior Services")?.facts.find((f) => f.slug === slug)?.text ?? "",
-      );
-    expect(day("federal_award_date")).toBeLessThanOrEqual(day("budget_period_start"));
-    expect(day("period_of_performance_start")).toBeLessThanOrEqual(day("budget_period_start"));
+    for (const name of ["Marrow Hill Senior Services", "Brindle Creek Food Pantry"]) {
+      const day = (slug: string) =>
+        Date.parse(subaward(name)?.facts.find((f) => f.slug === slug)?.text ?? "");
+      expect(day("federal_award_date")).toBeLessThanOrEqual(day("budget_period_start"));
+      expect(day("period_of_performance_start")).toBeLessThanOrEqual(day("budget_period_start"));
+    }
   });
 });
 

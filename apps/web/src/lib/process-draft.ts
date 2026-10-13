@@ -10,7 +10,7 @@ import type {
 
 /** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
 const requirementKeys = new Set(
-  "id name kind satisfiedBy assignment appliesWhen deadlineFrom escalation".split(" "),
+  "id name kind satisfiedBy assignment appliesWhen deadlineFrom opensFrom escalation".split(" "),
 );
 const partKeys = {
   stages: new Set(["id", "name", "requirements", "completesAt"]),
