@@ -115,6 +115,8 @@ export function bindRegistry(app: Hono<Env>, service: Service): void {
   for (const op of service.registry.definitions()) {
     app.on(op.method, honoPath(op.path), async (c) => {
       const caller = await callerFrom(c, { service });
+      // `get-meta` answers anyone, with the deployment's own facts and no `meta` (docs/security.md).
+      if (!caller && op.anonymous) return c.json(service.deploymentMeta());
       if (!caller) return errorResponse(c, notSignedIn());
       const { input, run } = await requestInput(c, op);
       const result = await service.execute(op.name, { ...caller, ...run }, input);

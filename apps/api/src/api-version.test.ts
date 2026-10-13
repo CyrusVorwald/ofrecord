@@ -160,6 +160,21 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     }
   });
 
+  it("says what the deployment serves to anyone before sign-in, the same body with no meta", async () => {
+    const anonymous = await t.app.request("/api/v1/meta");
+    expect(anonymous.status).toBe(200);
+    const open = (await anonymous.json()) as Record<string, unknown>;
+    expect(open.meta).toBeUndefined();
+    expect(open.api_versions).toMatchObject({ newest: "2026-10-11" });
+    const signedIn = await t.app.request("/api/v1/meta", {
+      headers: { cookie: await t.cookieFor("requester") },
+    });
+    const { meta: _meta, ...body } = (await signedIn.json()) as Record<string, unknown>;
+    expect(open).toEqual(body);
+    // Every other operation still needs a session.
+    expect((await t.app.request("/api/v1/whoami")).status).toBe(401);
+  });
+
   it("says what the deployment serves to any signed-in caller", async () => {
     const response = await t.app.request("/api/v1/meta", {
       headers: { cookie: await t.cookieFor("requester") },

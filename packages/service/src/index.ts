@@ -58,6 +58,7 @@ import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
 import { organizationOperations } from "./organization/index.ts";
+import { deploymentMeta } from "./organization/meta.ts";
 import type { MemberInput } from "./organization/writes.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
@@ -132,6 +133,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
   const { db, clock } = options;
   return {
     registry: defaultRegistry,
+    /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
+    deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
     execute: (name: string, caller: CallerContext, input: unknown) =>
       execute(executor, name, caller, input),
     /** A worker over the Phase 1 job kinds plus any the caller adds; extra kinds join the built-in ones. */

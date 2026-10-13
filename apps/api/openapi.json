@@ -20266,7 +20266,7 @@
     },
     "/api/v1/meta": {
       "get": {
-        "description": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment and the organization make available, and the MCP toolsets offered.",
+        "description": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered. Answered without sign-in too, with no `meta`, so a client can choose an API version before it signs in; every fact in it is the deployment's and none is an organization's.",
         "operationId": "get-meta",
         "parameters": [
           {
@@ -20295,9 +20295,6 @@
                           "$ref": "#/components/schemas/Meta"
                         }
                       },
-                      "required": [
-                        "meta"
-                      ],
                       "type": "object"
                     }
                   ]
@@ -20340,6 +20337,7 @@
           }
         },
         "security": [
+          {},
           {
             "session": []
           }
