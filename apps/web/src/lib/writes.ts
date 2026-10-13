@@ -386,6 +386,9 @@ function setHeld(key: string, state: Held | undefined) {
   for (const listener of heldListeners) listener();
 }
 
+/** Whether a write is still held under its toast, which the page unloading would send. */
+export const anyHeld = (): boolean => unloading.size > 0;
+
 const subscribeHeld = (listener: () => void) => {
   heldListeners.add(listener);
   return () => {

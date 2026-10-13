@@ -335,13 +335,14 @@ export function SessionNotice({ className }: { className?: string }) {
 /**
  * Offline, what the screen is, and how many changes wait to be sent, as Linear's badge counts them
  * ("Offline 1"): "You are offline. What you see is what was loaded. 1 change will be sent when you
- * reconnect."
+ * reconnect, if this tab stays open." They wait in this tab's memory alone (DECISIONS.md, offline
+ * reads), so the sentence says so, and leaving asks first (`useLeaveGuard`).
  */
 const offlineSentence = (waiting: number): string =>
   [
     "You are offline. What you see is what was loaded.",
     waiting > 0 &&
-      `${waiting} ${waiting === 1 ? "change" : "changes"} will be sent when you reconnect.`,
+      `${waiting} ${waiting === 1 ? "change" : "changes"} will be sent when you reconnect, if this tab stays open.`,
   ]
     .filter(Boolean)
     .join(" ");

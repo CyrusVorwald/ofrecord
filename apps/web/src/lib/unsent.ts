@@ -129,6 +129,9 @@ function change(slot: Outgoing, body: string, delay: number) {
 /** Words typed here and not yet answered by the server. */
 const busy = (slot: Outgoing) => slot.timer !== undefined || slot.waiting || slot.sending;
 
+/** Whether words typed in this tab have not yet reached the server. */
+export const unsentWaiting = (): boolean => [...outbox.values()].some(busy);
+
 /**
  * Whether a read of the place shows another device's newer words, to fill the field with: nothing
  * typed here waits to be answered, and the read left after the last save here was answered, so it

@@ -2,7 +2,15 @@ import { onlineManager } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "../testing/render-hook";
-import { doubtConnection, PROBE_MS, probe, useOnline, watchConnectivity } from "./online";
+import {
+  doubtConnection,
+  PROBE_MAX_MS,
+  PROBE_MS,
+  probe,
+  probeDelay,
+  useOnline,
+  watchConnectivity,
+} from "./online";
 
 describe("useOnline", () => {
   it("follows the browser's online and offline events, and stops listening when unmounted", () => {
@@ -48,7 +56,46 @@ describe("watchConnectivity", () => {
     onlineManager.setOnline(true);
   });
 
-  it("believes the browser's offline at once, but its online only once the server answers, asking every 500 ms", async () => {
+  it("waits 0.5 s, then twice as long each time, up to 15 s", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 20].map(probeDelay)).toEqual([
+      500, 1000, 2000, 4000, 8000, 15_000, 15_000, 15_000,
+    ]);
+    expect(PROBE_MAX_MS).toBe(15_000);
+  });
+
+  it("asks less often as an outage lasts, nothing while the tab is hidden, and at once when it is shown", async () => {
+    vi.useFakeTimers();
+    let hidden = false;
+    vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden);
+    const fetcher = vi.fn(async () => Promise.reject(new TypeError("Failed to fetch")));
+    const stop = watchConnectivity(fetcher as unknown as typeof fetch);
+    doubtConnection();
+    // Asked at once, then about 0.5 s, 1, 2, 4, and 8 s apart: 6 questions in the first 16 s.
+    await vi.advanceTimersByTimeAsync(16_500 * 1.1);
+    expect(fetcher.mock.calls.length).toBe(6);
+    // Then once every 15 s or so, not twice a second.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetcher.mock.calls.length).toBeLessThanOrEqual(11);
+    expect(fetcher.mock.calls.length).toBeGreaterThanOrEqual(9);
+    // A hidden tab asks nothing once its wait is up.
+    hidden = true;
+    await vi.advanceTimersByTimeAsync(PROBE_MAX_MS * 1.1);
+    const whileHidden = fetcher.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(PROBE_MAX_MS * 4);
+    expect(fetcher.mock.calls.length).toBe(whileHidden);
+    // Shown again, it asks at once.
+    hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetcher.mock.calls.length).toBe(whileHidden + 1);
+    // Focus asks at once too.
+    window.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetcher.mock.calls.length).toBe(whileHidden + 2);
+    stop();
+  });
+
+  it("believes the browser's offline at once, but its online only once the server answers", async () => {
     vi.useFakeTimers();
     let reachable = false;
     const fetcher = vi.fn(async () =>
@@ -64,7 +111,7 @@ describe("watchConnectivity", () => {
     const asked = fetcher.mock.calls.length;
     expect(asked).toBeGreaterThanOrEqual(2);
     reachable = true;
-    await vi.advanceTimersByTimeAsync(PROBE_MS);
+    await vi.advanceTimersByTimeAsync(PROBE_MS * 4);
     expect(onlineManager.isOnline()).toBe(true);
     // Once answered it stops asking.
     const after = fetcher.mock.calls.length;
