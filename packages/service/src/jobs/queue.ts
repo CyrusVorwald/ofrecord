@@ -5,7 +5,7 @@ import { rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray } from "../sql.ts";
 
 /**
- * The Postgres job queue (ADR 0004; DECISIONS.md, pg-boss and graphile-worker as references).
+ * The Postgres job queue (ADR 0002; DECISIONS.md, pg-boss and graphile-worker as references).
  * A job is enqueued inside the caller's transaction, so it exists exactly when the change does;
  * claimed with a skip-locked lease; settled only by the worker holding the lease; retried with a
  * jittered backoff; and completed with its error when its attempts run out.

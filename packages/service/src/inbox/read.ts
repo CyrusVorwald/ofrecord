@@ -212,7 +212,7 @@ export async function inboxRows(ctx: OperationContext, groups: GroupRow[]): Prom
   return groups.flatMap((g) => rowOf(g, page) ?? []);
 }
 
-/** Inbox rows by group key, Done ones too, for the change feed (ADR 0012); none for a group gone. */
+/** Inbox rows by group key, Done ones too, for the change feed (ADR 0003); none for a group gone. */
 export async function inboxRowsByKeys(
   ctx: OperationContext,
   keys: readonly string[],

@@ -443,7 +443,7 @@ export const auditEvents = pgTable(
 );
 
 /**
- * The Organization's change feed (ADR 0012): ordered by `sequence`, read under row-level security,
+ * The Organization's change feed (ADR 0003): ordered by `sequence`, read under row-level security,
  * naming the rows each change touched. The history tables stay the record; this is how a client
  * learns what to read again.
  */
@@ -484,7 +484,7 @@ export const events = pgTable(
 );
 
 /**
- * Postgres job queue, claimed with `FOR UPDATE SKIP LOCKED` (ADR 0004). A worker holds a lease
+ * Postgres job queue, claimed with `FOR UPDATE SKIP LOCKED` (ADR 0002). A worker holds a lease
  * (`locked_at`, `locked_by`) and every settle is guarded by `locked_by`; `key` dedupes identical
  * pending work. A job that ran out of attempts is completed with its error.
  */
@@ -546,7 +546,7 @@ export const idempotencyKeys = pgTable(
     status: integer("status"),
     response: jsonb("response"),
     /**
-     * The change-feed position a success answered in `meta.sync_id` (ADR 0012), replayed with it;
+     * The change-feed position a success answered in `meta.sync_id` (ADR 0003), replayed with it;
      * null on a stored refusal, which carries no meta.
      */
     syncId: bigint("sync_id", { mode: "number" }),

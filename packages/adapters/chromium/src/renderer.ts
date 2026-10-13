@@ -7,7 +7,7 @@ import {
 import { type Browser, type BrowserContext, chromium, type LaunchOptions } from "playwright-core";
 
 /**
- * The PDF renderer on Chromium's headless shell through playwright-core (ADR 0007 reason 2; ADR 0004
+ * The PDF renderer on Chromium's headless shell through playwright-core (ADR 0002 reason 2; ADR 0002
  * places rendering in the worker). The browser starts on the first render and stays up; renders run
  * one at a time, each in a fresh context with JavaScript off, offline, and every request aborted, so
  * the page shows only what its own HTML holds. A browser that cannot start answers `unavailable`;

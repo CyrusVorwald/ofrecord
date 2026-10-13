@@ -16,7 +16,7 @@ import { jsonb } from "../sql.ts";
 const KEY_TTL_MS = 24 * 60 * 60 * 1000;
 const IN_FLIGHT_TAKEOVER_MS = 5 * 60 * 1000;
 
-/** A stored answer: a success carries the sync id its meta answered (ADR 0012), a refusal none. */
+/** A stored answer: a success carries the sync id its meta answered (ADR 0003), a refusal none. */
 type Stored = { status: number; body: unknown; syncId?: number | null };
 
 export const requestHash = (operation: string, input: unknown): string =>

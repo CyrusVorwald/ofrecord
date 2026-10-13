@@ -255,7 +255,7 @@ export function assignmentEvents(
         }),
       ),
     // Its subject is the Requirement's row; `assignment_ids` names the rows that closed and opened,
-    // so the delta can read each (ADR 0012).
+    // so the delta can read each (ADR 0003).
     ...[...reassigned].map((id) =>
       event("assignment.reassigned", input.rowIdOf(id) ?? input.caseId, {
         requirement_id: id,
@@ -429,7 +429,7 @@ export async function repairProjections(
       ),
   });
   ctx.emit(assignmentEvents(report.assignments, reconcile).map((e) => ({ ...e, at: scope.now })));
-  // What the repair changed on the case's own row, so a client reads it again (ADR 0012).
+  // What the repair changed on the case's own row, so a client reads it again (ADR 0003).
   const changed = [
     ...(retitled.length ? (["title"] as const) : []),
     ...(statuses.length ? (["requirements"] as const) : []),

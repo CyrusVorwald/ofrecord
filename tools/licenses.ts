@@ -1,5 +1,5 @@
 /**
- * Every installed dependency must carry a permissive license (ADR 0007): the production tree, and
+ * Every installed dependency must carry a permissive license (ADR 0002): the production tree, and
  * the whole tree with the development tools. SPDX expressions are evaluated: every operand of AND
  * must be allowed, one operand of OR suffices, and a parenthesised expression fails closed.
  * Recorded exceptions are pinned to a package and the exact license string; a change to either
@@ -21,7 +21,7 @@ const allowed = new Set([
 ]);
 
 /**
- * Recorded exceptions: package -> exact license string. Rationale in ADR 0007, which allows
+ * Recorded exceptions: package -> exact license string. Rationale in ADR 0002, which allows
  * CC-BY-4.0 for data files only, so each package under it is named here.
  */
 const exceptions: Record<string, string> = {

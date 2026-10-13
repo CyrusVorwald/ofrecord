@@ -127,7 +127,7 @@ const STREAM = "/api/v1/events/stream";
 
 /**
  * Where a stream opens: after the cursor the last one reached, so the server replays what this tab
- * missed (ADR 0012), or at the newest event when it has none yet. A browser that reconnects by
+ * missed (ADR 0003), or at the newest event when it has none yet. A browser that reconnects by
  * itself sends the cursor as `Last-Event-ID` instead.
  */
 export const streamUrl = (cursor: string | undefined): string =>

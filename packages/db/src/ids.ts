@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 /**
  * UUIDv7 (RFC 9562): 48 bits of Unix milliseconds, 12 bits of a per-millisecond counter, 62 random
  * bits. Ids generated in one process within one millisecond are monotonic. A bounded in-house
- * implementation under ADR 0007; recorded in DECISIONS.md.
+ * implementation under ADR 0002; recorded in DECISIONS.md.
  */
 let lastMs = 0;
 let counter = 0;

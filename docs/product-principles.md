@@ -1,6 +1,6 @@
 # Product principles
 
-Better decisions, faster, are the product; proof is the substrate ([ADR 0020](adr/0020-people-and-agents-decide-under-rules-the-record-proves.md)). Each rule is phrased so a change can be checked against it.
+Better decisions, faster, are the product; proof is the substrate ([ADR 0017](adr/0017-people-and-agents-decide.md)). Each rule is phrased so a change can be checked against it.
 
 1. **Status is visible without asking.** Any list of Cases shows each Case's active Stage, its open Requirements, who each is waiting on, and whether anything is overdue, in the row.
 2. **Nothing is silently overdue.** A passed deadline flags the Assignment, the Case, and the assignee's list, and emits an event. A scheduled job that fails to run raises an Assignment to its owner.
@@ -12,7 +12,7 @@ Better decisions, faster, are the product; proof is the substrate ([ADR 0020](ad
 8. **Every state is explainable.** "Pending" is not an explanation. Every Case answers what blocks completion, why each Requirement applies, why this person may act, and what a change would invalidate, in sentences from the same evaluation the engine uses.
 9. **Audit surfaces appear when asked for.** History, hashes, Policy versions, and the Audit package are one click from every Case and never in the way.
 10. **Plain language everywhere.** Findings, rule failures, confirmations, and errors are sentences a non-technical admin understands.
-11. **Dense, fast, quiet.** No banners, no wizards after first run, no confirmations for reversible actions: a reversible change is made at once and said in a toast with Undo, as Linear and Gmail say one (ADR 0013). A reconfirmation is one tap; a rationale is required only on Return and Reject, and optional elsewhere, except that an Agent's Decision always carries its reason; a reason is also required to submit past a held Check (assisted submission).
-12. **Every Agent act answers for itself.** An Agent's Draft or Decision says, in the engine's sentences, which Envelope and permission rule allowed it, who set them, and what it read; its proposal sits below the Evidence, never in its place; and a person can see what it did, pause it, and reopen what it decided (ADR 0020).
+11. **Dense, fast, quiet.** No banners, no wizards after first run, no confirmations for reversible actions: a reversible change is made at once and said in a toast with Undo, as Linear and Gmail say one (ADR 0003). A reconfirmation is one tap; a rationale is required only on Return and Reject, and optional elsewhere, except that an Agent's Decision always carries its reason; a reason is also required to submit past a held Check (assisted submission).
+12. **Every Agent act answers for itself.** An Agent's Draft or Decision says, in the engine's sentences, which Envelope and permission rule allowed it, who set them, and what it read; its proposal sits below the Evidence, never in its place; and a person can see what it did, pause it, and reopen what it decided (ADR 0017).
 
 Surfaces: the main app is client-rendered and keyboard-driven. Emailed approval pages and the External Participant portal are server-rendered HTML with no required JavaScript. Offline, the main app reads from cache and disables decision actions with a visible reason.

@@ -1,6 +1,6 @@
 # Authorization: SpiceDB, a homegrown relationship engine, or row-level security
 
-Evidence behind ADR 0008. Sources: the SpiceDB source, the AuthZed documentation and case studies, and a SpiceDB schema for this product's model validated with SpiceDB's own engine (`authz/`).
+Evidence behind ADR 0001. Sources: the SpiceDB source, the AuthZed documentation and case studies, and a SpiceDB schema for this product's model validated with SpiceDB's own engine (`authz/`).
 
 ## What SpiceDB is
 

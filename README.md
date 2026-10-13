@@ -2,7 +2,7 @@
 
 Where reviews and approvals get decided, and the system of record that proves how: any matter that must reach a decision under rules someone else wrote, with evidence attached, where someone will later need to prove how it was decided. People and Agents work the same Case; an Agent proposes and a person confirms, or the Agent acts within rules the Organization set, and the record shows who or what decided, under which rule, having read what.
 
-The test for every feature: does it help an organization reach better decisions, faster, that it can prove? If not, it does not belong. ([ADR 0020](docs/adr/0020-people-and-agents-decide-under-rules-the-record-proves.md))
+The test for every feature: does it help an organization reach better decisions, faster, that it can prove? If not, it does not belong. ([ADR 0017](docs/adr/0017-people-and-agents-decide.md))
 
 ## Who it is for, in order
 
@@ -18,7 +18,7 @@ Not a CRM, project management, chat, a general document editor or notes app, a g
 
 ## How it works
 
-A Case is a matter: a purchase request, a clearance, a subaward. A Process defines the Requirements a Case must satisfy, who may satisfy each, how they group into Stages, and which Milestones they enable. People and Agents discharge Requirements by making Decisions against exact Evidence under cited Policy versions; an Agent decides only where the Process and the Organization's permission rules both allow it, and otherwise drafts for a person to confirm. Agents are specified in ADR 0020 and not yet built. Every value ever set and every command ever applied is kept, so an auditor can see what was true and what was decided at any instant, and an Audit package reproduces it without editing.
+A Case is a matter: a purchase request, a clearance, a subaward. A Process defines the Requirements a Case must satisfy, who may satisfy each, how they group into Stages, and which Milestones they enable. People and Agents discharge Requirements by making Decisions against exact Evidence under cited Policy versions; an Agent decides only where the Process and the Organization's permission rules both allow it, and otherwise drafts for a person to confirm. Agents are specified in ADR 0017 and not yet built. Every value ever set and every command ever applied is kept, so an auditor can see what was true and what was decided at any instant, and an Audit package reproduces it without editing.
 
 ## Deployment shapes
 

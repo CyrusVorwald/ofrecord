@@ -91,7 +91,7 @@ type AssignmentPolicy =
                                            // Attribute names; submission and acknowledgement only, `satisfiedBy`
                                            // any, never `requireSignIn`
   | { table: string; role?: string }       // 2: a RuleTable naming an office, or offices under `collect`
-  | { app: string }                       // 2 (ADR 0018): an installed App by slug; submission and acknowledgement only
+  | { app: string }                       // 2 (ADR 0011): an installed App by slug; submission and acknowledgement only
   | { agent: string } | { automation: string };   // 3: submission and acknowledgement only
 
 type Outcome = {

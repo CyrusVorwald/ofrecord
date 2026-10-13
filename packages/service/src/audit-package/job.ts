@@ -33,7 +33,7 @@ import {
 import { writeZip } from "./zip.ts";
 
 /**
- * Generating an Audit package is a job in the worker (docs/audit-package.md; ADR 0004): it reads the
+ * Generating an Audit package is a job in the worker (docs/audit-package.md; ADR 0002): it reads the
  * bundle under a share lock and commits, writes `package.json`, the CSVs, and the HTML the PDF is
  * rendered from, renders the PDF, writes the manifest and the ZIP, then stores the ZIP as a File and
  * marks the request ready with its hashes, once. The requester must still hold the permission when

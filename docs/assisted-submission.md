@@ -428,7 +428,7 @@ The `fixture` adapter answers from `dev/model-answers.json`: a `describe` block,
 
 An answer that breaks the contract throws, naming its question, so a bad file fails loudly. The file carries the steering probe's entries and the purchase request's vendor on the quote and vendor named, since a default of yes would mark every run as steered. Usage counts the characters of state and questions in and the answers out, and the latency is the one configured, so runs are deterministic.
 
-Runtime imports follow ADR 0007. An adapter calls its provider over `fetch` and adds no import; a vendor SDK is imported only under reason 3 and recorded in `DECISIONS.md`.
+Runtime imports follow ADR 0002. An adapter calls its provider over `fetch` and adds no import; a vendor SDK is imported only under reason 3 and recorded in `DECISIONS.md`.
 
 ### The evaluation set
 
@@ -589,4 +589,4 @@ There is no separate operation to submit past a held Check. The reason travels o
 
 ## Out of scope
 
-Agents, Automations, Runs, the Knowledge base, drafting of Processes or Forms, and text completion: none is needed and none is used. Also out: a model deciding a review or approval, waiving, or overriding; free text written by a model and shown to a person (Checks still write none; the assistant's text may reach the person who asked, labelled, and the record only when a person sends it, [ADR 0017](adr/0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md)); Checks over file bytes, images, or formats with no text Rendition; Checks that read other Cases, the history, or Comments; training or tuning a model on customer data; Checks on reports and Filings. Process health is a fixed view, not the report builder of Phase 2.
+Agents, Automations, Runs, the Knowledge base, drafting of Processes or Forms, and text completion: none is needed and none is used. Also out: a model deciding a review or approval, waiving, or overriding; free text written by a model and shown to a person (Checks still write none; the assistant's text may reach the person who asked, labelled, and the record only when a person sends it, [ADR 0017](adr/0017-people-and-agents-decide.md)); Checks over file bytes, images, or formats with no text Rendition; Checks that read other Cases, the history, or Comments; training or tuning a model on customer data; Checks on reports and Filings. Process health is a fixed view, not the report builder of Phase 2.

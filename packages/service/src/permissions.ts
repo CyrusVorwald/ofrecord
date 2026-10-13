@@ -7,7 +7,7 @@ import { exactlyOne, one, rows, type Tx } from "./session/index.ts";
 import { uuidArray } from "./sql.ts";
 
 /**
- * Operation permission is checked in the service against Role grants and the Check Actor's actor grants (ADR 0008). A grant with a null
+ * Operation permission is checked in the service against Role grants and the Check Actor's actor grants (ADR 0001). A grant with a null
  * Project applies to every Project of the Organization; a Project grant to that Project only. A
  * Project the Actor holds nothing in is not found, never forbidden (docs/api-surface.md).
  */

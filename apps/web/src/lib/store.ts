@@ -4,7 +4,7 @@ import type { Output } from "./api";
 import { laterOrSame } from "./sync";
 
 // The client store (docs/client-architecture.md, The client store): one TanStack DB collection per
-// replicated model, each row as its own read answers it, kept current by the change feed (ADR 0012).
+// replicated model, each row as its own read answers it, kept current by the change feed (ADR 0003).
 
 /** The models the store holds: those the delta answers that a list reads. */
 export type Model = Exclude<SyncModel, "record" | "document">;
