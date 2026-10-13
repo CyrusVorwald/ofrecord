@@ -762,7 +762,7 @@ describe("how the engine writes", () => {
       refusals.notNewer(3),
       refusals.attributeInUse(
         name.attribute,
-        [{ process: name.project, requirements: [r, name.other] }],
+        [{ process: name.project, parts: [r, name.other] }],
         [name.policy],
       ),
       refusals.projectArchived(name.project),

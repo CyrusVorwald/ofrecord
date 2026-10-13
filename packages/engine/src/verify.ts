@@ -7,6 +7,7 @@ import type {
   UnaryTests,
   VerificationReport,
 } from "@ofrecord/schemas";
+import { attributeReferences } from "./attribute-references.ts";
 import { checksOf } from "./checks.ts";
 import {
   ancestors,
@@ -160,8 +161,8 @@ const mismatch = (wrong: Literal[], item: string, what: string, id?: string): Fi
   wrong.slice(0, 1).map((l) => findings.testTypeMismatch(item, what, literalType(l), id));
 
 /**
- * What a requirement's applicability names: Attributes and tables that exist, literals of each
- * Attribute's type, and of a type its table gives.
+ * What a requirement's applicability names: tables that exist, literals of each Attribute's type,
+ * and of a type its table gives. An Attribute that does not exist is `attributeFindings`'.
  */
 function applicabilityFindings(r: NormalizedRequirement, references: References): Finding[] {
   return leaves(r.appliesWhen).flatMap((x) => {
@@ -174,15 +175,16 @@ function applicabilityFindings(r: NormalizedRequirement, references: References)
       return mismatch(wrong, r.name, table.name, r.id);
     }
     const attribute = attributeOf(references, x.attribute);
-    if (!attribute) return [findings.unknownReference(r.name, x.attribute, r.id)];
+    if (!attribute) return [];
     const wrong = literalsOf(x.is).filter((l) => !literalMatchesType(l, attribute.type));
     return mismatch(wrong, r.name, attribute.name, r.id);
   });
 }
 
 /**
- * What a rule table names (docs/process-definition.md, Verification): its inputs and Policies
- * exist, and every declared value and rule entry of an input fits its type, said once per input.
+ * What a rule table names (docs/process-definition.md, Verification): its Policies exist, and every
+ * declared value and rule entry of an input fits its type, said once per input. An input that does
+ * not exist is `attributeFindings`'.
  */
 function tableFindings(t: RuleTable, references: References): Finding[] {
   const policies = references.policies.map((p) => p.slug);
@@ -192,7 +194,7 @@ function tableFindings(t: RuleTable, references: References): Finding[] {
     ),
     ...t.inputs.flatMap((input, j) => {
       const attribute = attributeOf(references, input.attribute);
-      if (!attribute) return [findings.unknownReference(t.name, input.attribute)];
+      if (!attribute) return [];
       const cells = [input.values ?? [], ...t.rules.map((rule) => rule.when[j] as UnaryTests)];
       const wrong = cells.flatMap(literalsOf).filter((l) => !literalMatchesType(l, attribute.type));
       return mismatch(wrong, t.name, attribute.name);
@@ -248,14 +250,16 @@ function partyFindings(r: NormalizedRequirement, n: Normalized, references: Refe
 const attributeName = (slug: string, references: References): string =>
   attributeOf(references, slug)?.name ?? slug;
 
-/** What a deadline counted from a fact needs: a `date` Attribute that exists, months or days, and no second deadline. */
+/**
+ * What a deadline counted from a fact needs: a `date` Attribute, months or days, and no second
+ * deadline. A fact that does not exist is `attributeFindings`'.
+ */
 function deadlineFindings(r: NormalizedRequirement, references: References): Finding[] {
   const from = r.deadlineFrom;
   if (!from) return [];
   const out: Finding[] = [];
   const attribute = attributeOf(references, from.fact);
-  if (!attribute) out.push(findings.unknownReference(r.name, from.fact, r.id));
-  else if (attribute.type !== "date" || attribute.multiValue)
+  if (attribute && (attribute.type !== "date" || attribute.multiValue))
     out.push(
       findings.deadlineFactType(r.name, attribute.name, r.id, attribute.multiValue || undefined),
     );
@@ -316,11 +320,13 @@ function conditionFindings(
   });
 }
 
-/** The Role or the Members an assignment policy names that do not exist. */
+/**
+ * The Role or the Members an assignment policy names that do not exist; a Party's Attribute is
+ * `attributeFindings`'.
+ */
 function unknownNamed(policy: NormalizedRequirement["assignment"], references: References) {
   if ("role" in policy) return references.roles.includes(policy.role) ? [] : [policy.role];
-  if ("partyAttribute" in policy)
-    return attributeOf(references, policy.partyAttribute) ? [] : [policy.partyAttribute];
+  if ("partyAttribute" in policy) return [];
   const known = new Set(references.members.map(memberKey));
   // Phase 3 policies, an agent or an automation, name neither.
   return (policy.members ?? []).filter((m) => !known.has(memberKey(m)));
@@ -457,6 +463,18 @@ const duplicateIdFindings = (lists: Record<string, { id: string }[]>): Finding[]
     ),
   );
 
+/**
+ * `unknown-reference` for each Attribute a Requirement or a rule table names that does not exist,
+ * wherever `attributeReferences` finds one, the places `archive-attribute` holds; a Check says it
+ * of what it reads as `check-unknown-input`.
+ */
+const attributeFindings = (d: ProcessDefinition, references: References): Finding[] =>
+  attributeReferences(d)
+    .filter((x) => x.part !== "check" && !attributeOf(references, x.slug))
+    .map((x) =>
+      findings.unknownReference(x.name, x.slug, x.part === "requirement" ? x.id : undefined),
+    );
+
 /** Each Requirement that takes an id a Condition's Requirements are given (2). */
 const reservedIdFindings = (requirements: Requirement[]): Finding[] =>
   requirements.filter((r) => isConditionPart(r.id)).map((r) => findings.reservedId(r.name, r.id));
@@ -478,6 +496,7 @@ export function verify(definition: ProcessDefinition, references: References): V
       ...tableFindings(t, references),
       ...tableRuleFindings(t, references),
     ]),
+    ...attributeFindings(definition, references),
     ...[...n.requirements.values()].flatMap((r) => requirementFindings(r, n, references)),
     ...structureFindings(n, references),
     ...checkFindings(n, references),
@@ -498,7 +517,9 @@ export function verifyRequirement(
   const r = n.requirements.get(requirement.id) as NormalizedRequirement;
   const cycle = findCycle(graph(n));
   return report([
-    ...referenceFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),
+    ...[...referenceFindings(n, references), ...attributeFindings(merged, references)].filter((f) =>
+      f.requirementIds?.includes(requirement.id),
+    ),
     ...requirementFindings(r, n, references),
     ...(cycle?.includes(requirementNode(requirement.id)) ? [cycleFinding(cycle, n)] : []),
     ...checkFindings(n, references).filter((f) => f.requirementIds?.includes(requirement.id)),

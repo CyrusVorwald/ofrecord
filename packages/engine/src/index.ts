@@ -19,13 +19,14 @@ import { type Assignment, assignments as project } from "./projections.ts";
 import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
+export { attributeUses } from "./attribute-references.ts";
 export * from "./check-sentences.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
 export { isSatisfying, normalize } from "./definition.ts";
 export { definitionChanges } from "./definition-changes.ts";
-export { attributeUses, definitionSentences } from "./definition-sentences.ts";
+export { definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
 export { checkOutcome, commandAuthority, isPerson } from "./evaluate/actions.ts";
 /** What a list of delegations says of each, and where it stands now (2). */

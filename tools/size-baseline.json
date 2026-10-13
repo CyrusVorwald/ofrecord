@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-12",
+  "date": "2026-10-13",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -24,8 +24,8 @@
       "reason": "Consolidation fix pass S: backfills.ts goes (its statements live in their migrations), the EP1 widenings move into reviewed policyExtras, the notifications insert policy is the System's alone, 2650 lines (-137)"
     },
     "@ofrecord/engine": {
-      "lines": 6964,
-      "reason": "Consolidation fix pass E: the reconfirm deadlock fixed by reading placed (placeHolder goes); non-human-judgement goes; run and startCase share settle; seven complexity suppressions go by extraction; the sentence builders once (onDay, anyoneWith, appliesWhen, WHEN_NEEDED, theStage, theMilestones, formResponse, the notice leads); refusal and finding factories through one helper each; dueAtOf inlined; PROVEN_AT moves here from the service; every multi-line if or loop body braced, 6964 lines (-139)"
+      "lines": 7015,
+      "reason": "Archiving an attribute in use: attributeReferences lists every place a definition names an attribute, read by verification's unknown-reference and by archive-attribute's guard alike, and checkInputs is shared with the check findings, 7015 lines (+51)"
     },
     "@ofrecord/ports": {
       "lines": 469,

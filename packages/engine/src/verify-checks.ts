@@ -1,5 +1,5 @@
 import type { Check, CheckAnswer, CheckInput, Finding, ProcessDefinition } from "@ofrecord/schemas";
-import { checksOf } from "./checks.ts";
+import { checkInputs, checksOf } from "./checks.ts";
 import type { Normalized, NormalizedRequirement } from "./definition.ts";
 import { findings } from "./findings.ts";
 import type { CheckCeiling, CheckEnvironment, References } from "./state.ts";
@@ -266,9 +266,7 @@ export function checkFindings(n: Normalized, references: References): Finding[] 
   return [
     ...entryFindings(n.definition, references),
     ...attached(n, references).flatMap((a) => {
-      const answer = a.check.answer;
-      const inputs = [...a.check.reads, ...(answer.type === "value" ? [answer.compare.with] : [])];
-      const sources = inputs.map((input) => sourceOf(input, a, n, references));
+      const sources = checkInputs(a.check).map((input) => sourceOf(input, a, n, references));
       const read = sources.slice(0, a.check.reads.length).map((s) => s.label);
       return [
         ...placementFindings(a, n),
