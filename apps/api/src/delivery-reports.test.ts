@@ -13,6 +13,8 @@ const reportingEmail = (send: EmailPort["send"]): EmailPort => ({
   send,
   deliveryReports: {
     async read(request) {
+      if (request.headers.get("authorization") === "Basic away")
+        throw new PortError("provider_error", "The provider's certificate could not be read.");
       if (request.headers.get("authorization") !== "Basic right") {
         throw new PortError("unauthorized", "Not the provider.");
       }
@@ -78,6 +80,8 @@ describe.skipIf(!hasDatabase())("delivery reports and opened links", () => {
     ]);
     expect((await post(report, "Basic wrong")).status).toBe(401);
     expect((await post("not json")).status).toBe(400);
+    // A report OfRecord cannot check yet is answered 503, which SNS tries again, never a 4xx it discards.
+    expect((await post(report, "Basic away")).status).toBe(503);
     // A cross-site form post is not refused by the origin check: the adapter's proof stands in.
     const taken = await post(report);
     expect(taken.status).toBe(200);

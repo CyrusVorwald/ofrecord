@@ -200,7 +200,7 @@ describe("ses email", () => {
     ).toMatchObject([{ failure: "blocked", reference: "a:b", providerMessageId: "ses-1" }]);
   });
 
-  it("refuses a message of another topic, signature version 1, a certificate off SNS's host, or another certificate", async () => {
+  it("refuses a message of another topic, a certificate off SNS's host, or another certificate", async () => {
     const message = { Type: "Notification" as const, Message: "{}" };
     const refused = async (fake: typeof fetch, m: unknown) =>
       expect(adapter(fake).deliveryReports?.read(post(m))).rejects.toSatisfy((e) =>
@@ -208,7 +208,6 @@ describe("ses email", () => {
       );
     const { fake } = provider();
     await refused(fake, signed({ ...message, TopicArn: "arn:aws:sns:us-east-1:1:other" }));
-    await refused(fake, { ...signed(message), SignatureVersion: "1" });
     for (const url of [
       "https://sns.us-gov-west-1.amazonaws.com.evil.test/cert.pem",
       "http://sns.us-gov-west-1.amazonaws.com/cert.pem",
@@ -217,6 +216,38 @@ describe("ses email", () => {
     ])
       await refused(fake, signed({ ...message, SigningCertURL: url }));
     await refused(provider(otherPem).fake, signed(message));
+  });
+
+  it("answers a report it cannot check yet as one to try again, never a refusal SNS would discard", async () => {
+    const message = signed({ Type: "Notification" as const, Message: "{}" });
+    const later = async (fake: typeof fetch, m: unknown) =>
+      expect(adapter(fake).deliveryReports?.read(post(m))).rejects.toSatisfy((e) =>
+        isPortError(e, "provider_error"),
+      );
+    const answering = (status: number) =>
+      (async () => new Response("", { status })) as typeof fetch;
+    // SNS's certificate host answers an error, or cannot be reached.
+    await later(answering(500), message);
+    await later(answering(404), message);
+    await later(
+      (async () => {
+        throw new TypeError("fetch failed");
+      }) as typeof fetch,
+      message,
+    );
+    // The pinned topic still signs with version 1: the operator's setting, not a forgery.
+    await later(provider().fake, { ...message, SignatureVersion: "1" });
+    // A failed read is not remembered: the same adapter reads the certificate when SNS tries again.
+    let up = false;
+    const { fake } = provider();
+    const flaky = (async (input: string | URL | Request, init?: RequestInit) =>
+      up ? fake(input, init) : new Response("", { status: 503 })) as typeof fetch;
+    const ses = adapter(flaky);
+    await expect(ses.deliveryReports?.read(post(message))).rejects.toSatisfy((e) =>
+      isPortError(e, "provider_error"),
+    );
+    up = true;
+    expect(await ses.deliveryReports?.read(post(message))).toEqual([]);
   });
 
   it("confirms a signed subscription on SNS's host, and refuses one whose address is elsewhere", async () => {
