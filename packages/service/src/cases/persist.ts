@@ -199,9 +199,10 @@ function returningOf(
 }
 
 /**
- * `check.overridden` for each reason a submit carried past a held Check, and `check.decided` for a
- * Check's Decision with its runs (docs/security.md), here since this is the one writer of every
- * command's history entry.
+ * `check.overridden` for each reason a submit carried past a held Check, `separation.bypassed` for
+ * an Organization owner's act past separation of duties, and `check.decided` for a Check's Decision
+ * with its runs (docs/security.md), here since this is the one writer of every command's history
+ * entry.
  */
 async function auditChecks(
   w: Writer,
@@ -215,6 +216,21 @@ async function auditChecks(
       ...about,
       subjectId: w.caseId,
       detail: { command: input.command, history_id: w.historyId, ...o },
+    });
+  // An Organization owner's waiver, removal, or override past separation of duties, as GitHub
+  // logs a bypass of a branch rule (docs/case-model.md, Authority).
+  const bypassed = input.result.entry.detail.separation_bypassed;
+  if (bypassed)
+    await audit(w.tx, w.scope, {
+      kind: "separation.bypassed",
+      ...about,
+      subjectId: w.caseId,
+      detail: {
+        command: input.command,
+        history_id: w.historyId,
+        requirement_id: input.result.entry.requirementId,
+        decided_requirement_id: bypassed.requirement_id,
+      },
     });
   // A Check's Decision names the runs it rests on (A).
   if (decision?.authority === "check")

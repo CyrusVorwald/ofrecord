@@ -117,6 +117,11 @@ export interface Applied {
   notes?: string[];
   /** On a Check's Decision, the Checks it rested on (A). */
   checks?: DecidingCheck[];
+  /**
+   * An Organization owner's waiver, removal, or override past separation of duties: the
+   * Requirement they decided, or null for having submitted the case.
+   */
+  separationBypassed?: { requirementId: string | null };
   /** A recount onto another working calendar: the one the Case counted in before, and after. */
   calendar?: { from: WorkingCalendar | null; to: WorkingCalendar | null };
 }

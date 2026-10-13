@@ -5372,6 +5372,20 @@
               "actor_ids"
             ],
             "type": "object"
+          },
+          "separation_bypassed": {
+            "properties": {
+              "requirement_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "requirement_id"
+            ],
+            "type": "object"
           }
         },
         "required": [
@@ -28366,6 +28380,7 @@
           "unknown-requirement",
           "requirement-removed",
           "not-vetoed",
+          "separation-of-duties",
           "reason-required",
           "case-ended",
           "project-archived"
@@ -29460,6 +29475,7 @@
           "mandatory",
           "vetoed",
           "blocked",
+          "separation-of-duties",
           "reason-required",
           "case-ended",
           "project-archived"
@@ -30596,7 +30612,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/waive-requirement": {
       "post": {
-        "description": "Excuses a requirement by authority, with a reason.",
+        "description": "Excuses a requirement by authority, with a reason; someone separation of duties keeps from deciding it cannot, unless an organization owner, which is audited.",
         "operationId": "waive-requirement",
         "parameters": [
           {
@@ -30818,6 +30834,7 @@
           "not-open",
           "mandatory",
           "vetoed",
+          "separation-of-duties",
           "reason-required",
           "case-ended",
           "project-archived"

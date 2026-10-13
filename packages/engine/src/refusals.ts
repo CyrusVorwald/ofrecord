@@ -54,19 +54,26 @@ export const refusals = {
     code: "already-decided",
     message: `${actor} has already decided ${requirement}.`,
   }),
+  /** `act` is what they may not do to it: "decide", "waive", "remove", "override the veto on". */
   separationOfDuties: (
     actor: string,
     other: string,
     requirement: string,
     pronoun = "they",
+    act = "decide",
   ): Refusal => ({
     code: "separation-of-duties",
-    message: `${actor} cannot decide ${requirement} because ${pronoun} decided ${other}.`,
+    message: `${actor} cannot ${act} ${requirement} because ${pronoun} decided ${other}.`,
   }),
   /** `distinctFromSubmitter`: the person who submitted the case does not decide it. */
-  submitterBarred: (actor: string, requirement: string, pronoun = "they"): Refusal => ({
+  submitterBarred: (
+    actor: string,
+    requirement: string,
+    pronoun = "they",
+    act = "decide",
+  ): Refusal => ({
     code: "separation-of-duties",
-    message: `${actor} cannot decide ${requirement} because ${pronoun} submitted the case.`,
+    message: `${actor} cannot ${act} ${requirement} because ${pronoun} submitted the case.`,
   }),
   unknownRequirement: (): Refusal => ({
     code: "unknown-requirement",

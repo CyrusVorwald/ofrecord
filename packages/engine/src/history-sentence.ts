@@ -264,6 +264,24 @@ function calendarWords(c: CaseCalendar | null): string {
   return `in ${c.timeZone}, ${workingDaysText(c.workingDays)}, ${holidayText[c.holidays]}`;
 }
 
+/**
+ * An Organization owner's act past separation of duties (docs/case-model.md, Authority): "Avery
+ * Admin acted past separation of duties as an organization owner, since they submitted the case."
+ */
+function bypassClauses(entry: HistorySentenceEntry, names: HistoryNames, reader?: string) {
+  const past = entry.detail.separation_bypassed;
+  if (!past) return [];
+  const you = reader !== undefined && reader === entry.actor_id;
+  const who = capitalize(actorName(names.actors, entry.actor_id, reader));
+  const since =
+    past.requirement_id === null
+      ? "submitted the case"
+      : `decided ${requirement(names, past.requirement_id)}`;
+  return [
+    `${who} acted past separation of duties as an organization owner, since ${you ? "you" : "they"} ${since}.`,
+  ];
+}
+
 /** "was" or "were", after a list of names. */
 const were = (names: string[]): string => (names.length === 1 ? "was" : "were");
 
@@ -296,10 +314,14 @@ function deadlineClauses(entry: HistorySentenceEntry, names: HistoryNames): stri
  * new version added, removed, or tightened, deadlines moved, and the end of the Case. A change that is the command
  * itself (the waiver of a waive, the end of a close) is already the sentence.
  */
-function changeClauses(entry: HistorySentenceEntry, names: HistoryNames): string[] {
+function changeClauses(
+  entry: HistorySentenceEntry,
+  names: HistoryNames,
+  reader?: string,
+): string[] {
   const changes: HistoryChange[] = entry.detail.changes;
   const req = (id: string) => requirement(names, id);
-  const clauses: string[] = [];
+  const clauses: string[] = bypassClauses(entry, names, reader);
   for (const c of changes) {
     if (c.kind === "returned") {
       clauses.push(`${capitalize(req(c.requirementId))} was sent back for resubmission.`);
@@ -344,7 +366,7 @@ export function historySentence(
   names: HistoryNames,
   reader?: string,
 ): string {
-  return [stop(command(entry, names, reader)), ...changeClauses(entry, names)].join(" ");
+  return [stop(command(entry, names, reader)), ...changeClauses(entry, names, reader)].join(" ");
 }
 
 /**

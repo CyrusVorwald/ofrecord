@@ -126,6 +126,12 @@ export const HistoryDetail = z
      * A read as of an instant counts in the calendar the last such entry by then names.
      */
     calendar: z.object({ from: CaseCalendar.nullable(), to: CaseCalendar.nullable() }).optional(),
+    /**
+     * On a waiver, removal, or veto override by an Organization owner whom separation of duties
+     * bars from deciding the Requirement: the Requirement they decided, or null for having
+     * submitted the case. The audit log records the same bypass (`separation.bypassed`).
+     */
+    separation_bypassed: z.object({ requirement_id: z.string().nullable() }).optional(),
     /** On a Check's Decision, the Checks it rested on, which its sentence names (A). */
     checks: z.array(z.object({ name: z.string(), confidence: z.number() })).optional(),
     /**

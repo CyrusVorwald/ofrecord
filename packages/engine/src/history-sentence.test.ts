@@ -185,6 +185,30 @@ describe("historySentence per command", () => {
     );
   });
 
+  it("an organization owner's act past separation of duties", () => {
+    expect(
+      say({
+        command: "waive_requirement",
+        requirement_id: "approval",
+        actor_id: "kim",
+        reason: "Vendor is sole source",
+        detail: { changes: [], separation_bypassed: { requirement_id: null } },
+      }),
+    ).toBe(
+      "Kim Chen waived Approval: Vendor is sole source. Kim Chen acted past separation of duties as an organization owner, since they submitted the case.",
+    );
+    expect(
+      say({
+        command: "remove_requirement",
+        requirement_id: "approval",
+        actor_id: "kim",
+        detail: { changes: [], separation_bypassed: { requirement_id: "budget" } },
+      }),
+    ).toBe(
+      "Kim Chen removed Approval. Kim Chen acted past separation of duties as an organization owner, since they decided Budget review.",
+    );
+  });
+
   it("add_requirement with a reason", () => {
     expect(
       say({

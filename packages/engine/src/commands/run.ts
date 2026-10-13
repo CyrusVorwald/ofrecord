@@ -310,6 +310,9 @@ const historyDetail = (
   ...(a.migration ? { migration: { ...a.migration, difference: diff } } : {}),
   ...(a.checks ? { checks: a.checks } : {}),
   ...(a.calendar ? { calendar: a.calendar } : {}),
+  ...(a.separationBypassed
+    ? { separation_bypassed: { requirement_id: a.separationBypassed.requirementId } }
+    : {}),
 });
 
 /**
