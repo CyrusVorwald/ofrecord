@@ -121,13 +121,15 @@ export async function addFile(options: {
 
 /**
  * Adds a quote and a justification to a started case as `requester`, each name carrying the run's
- * marker, and submits them, so the budget and legal reviews are open.
+ * marker, waits for the quote's checks, and submits them, so the budget and legal reviews are open
+ * and the submit rests on the runs.
  */
 export async function submitDocuments(options: {
   requester: APIRequestContext;
   marker: string;
   baseURL: string;
   projectId: string;
+  caseId: string;
   casePath: string;
 }): Promise<void> {
   const { marker, casePath } = options;
@@ -151,6 +153,18 @@ export async function submitDocuments(options: {
     .filter((e) => e.requirement_id === "documents")
     .map((e) => e.id);
   expect(evidenceIds).toHaveLength(2);
+  // The worker runs the quote's checks after it is added; a person reads them before submitting.
+  await expect
+    .poll(
+      async () =>
+        (
+          await requester.get<Page<unknown>>(
+            `/api/v1/projects/${options.projectId}/check-runs?case_id=${options.caseId}&limit=200`,
+          )
+        ).items.length,
+      { message: "the quote's checks ran", ...pollOptions },
+    )
+    .toBeGreaterThan(0);
   await requester.post(`${casePath}/decide`, {
     requirement_id: "documents",
     outcome: "Submit",
