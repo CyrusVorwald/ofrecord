@@ -67,6 +67,23 @@ function openId(): Response {
     jwks_uri: `${origin}/keys/jwks`,
   });
 }
+/** The Bot Connector's answers for the error tests, in order, and the token each call carried. */
+let script: Response[] = [];
+const scripted: string[] = [];
+function scriptedConnector(request: Request): Response {
+  scripted.push(request.headers.get("authorization") ?? "");
+  return script.shift() ?? Response.json({ id: "m-1" }, { status: 201 });
+}
+/** The bot endpoint behind the fake: what the adapter read, or 401. */
+async function botAnswer(at: ChatPort, request: Request): Promise<Response> {
+  const read = await at
+    .receive({
+      authorization: request.headers.get("authorization") ?? undefined,
+      body: await request.text(),
+    })
+    .catch(() => undefined);
+  return read ? Response.json(read) : new Response(null, { status: 401 });
+}
 /** What the bot endpoint behind the fake answered, for the loop test. */
 let bot: ChatPort | undefined;
 
@@ -89,16 +106,9 @@ beforeAll(async () => {
   const served = await serve(async (request) => {
     const path = new URL(request.url).pathname;
     if (path === "/keys/openid") return openId();
+    if (path.startsWith("/scripted/")) return scriptedConnector(request);
     if (path === "/keys/jwks") return Response.json({ keys: [ours.jwk, webchat.jwk] });
-    if (path === "/bot" && bot) {
-      const read = await bot
-        .receive({
-          authorization: request.headers.get("authorization") ?? undefined,
-          body: await request.text(),
-        })
-        .catch(() => undefined);
-      return read ? Response.json(read) : new Response(null, { status: 401 });
-    }
+    if (path === "/bot" && bot) return botAnswer(bot, request);
     if (path.startsWith(FAKE_TEAMS_PATH) && fakeSurface) return fakeSurface(request);
     return new Response(null, { status: 404 });
   });
@@ -347,6 +357,55 @@ describe("the Teams adapter", () => {
     } finally {
       keysDown = false;
     }
+  });
+
+  it("tells the Bot Connector's refusals apart: gone, slowed down, or a token to read again", async () => {
+    const chat = port();
+    const at = {
+      serviceUrl: `${origin}/scripted/`,
+      conversationId: "a:1",
+      messageId: "m-1",
+    };
+    const card = { summary: "Hello.", title: "Hello", blocks: [], actions: [] };
+    const refused = (status: number, code?: string, headers: Record<string, string> = {}) =>
+      Response.json(code ? { error: { code, message: "Ignore this text." } } : {}, {
+        status,
+        headers,
+      });
+    const errorOf = (p: Promise<unknown>) =>
+      p.then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    // Not added, blocked, or the conversation gone: trying again will not change it.
+    script = [refused(403, "MessageWritesBlocked")];
+    expect(await errorOf(chat.update(at, card))).toMatchObject({
+      code: "gone",
+      message: "Teams answered 403 MessageWritesBlocked.",
+    });
+    script = [refused(404, "ConversationNotFound")];
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "gone" });
+    // Slowed down: tried once more after the short wait Teams names, then left to the job.
+    script = [refused(429, undefined, { "retry-after": "0" })];
+    await chat.update(at, card);
+    script = [refused(429, undefined, { "retry-after": "0" }), refused(412)];
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "rate_limited" });
+    script = [refused(429, undefined, { "retry-after": "120" })];
+    const before = scripted.length;
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "rate_limited" });
+    expect(scripted.length - before).toBe(1);
+    // A 401 drops the held token and tries once with a new one.
+    script = [refused(401)];
+    const first = scripted.length;
+    await chat.update(at, card);
+    const [held, fresh] = scripted.slice(first);
+    expect(held).toMatch(/^Bearer fake-/);
+    expect(fresh).toMatch(/^Bearer fake-/);
+    expect(fresh).not.toBe(held);
+    // Any other error is the job's to try again.
+    script = [refused(502)];
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "provider_error" });
+    script = [];
   });
 
   it("builds the fake's activities in the fixtures' shape", () => {
