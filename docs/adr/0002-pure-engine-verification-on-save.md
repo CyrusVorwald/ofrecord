@@ -44,7 +44,7 @@ A Requirement may be satisfied by a fixed rule (`satisfiedWhen`) only where the 
 
 - **Its facts.** Each fact the rule reads must have come from a Form response bound to the Case as Evidence, and the Decision cites that Evidence. Otherwise the rule does not apply, and the people the assignment policy names are asked.
 - **Its decider.** Separation of duties (section 6) counts the person who saved the Process version as the decider. Where it bars that person, the rule does not apply, and people are asked.
-- **Its record.** The Decision names the rule, the Process version, and the person who saved it, and the Audit package prints the rule's text and the facts it read. The sentence and the reversible choices are [DECISIONS.md](../../DECISIONS.md)'s, the entry on A fixed rule may satisfy a Requirement where the Process says so; the schema is the [process definition](../process-definition.md)'s, Meaning, Fixed rules; what the package prints is the [Audit package](../audit-package.md)'s, PDF sections, Decisions.
+- **Its record.** The Decision names the rule, the Process version, and the person who saved it, and the Audit package prints the rule's text and the facts it read. The sentence and the reversible choices are [DECISIONS.md](../../DECISIONS.md)'s, the entry on A fixed rule may satisfy a Requirement where the Process says so; the schema is the [process definition](../process-definition.md)'s, Schema and Meaning, Fixed rules; what the package prints is the [Audit package](../audit-package.md)'s, PDF sections, Decisions.
 
 ### 8. Verification runs on every save
 
