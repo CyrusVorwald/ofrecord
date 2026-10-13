@@ -132,7 +132,7 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         {
           setting: "calendar",
           from: null,
-          to: { ...newYork, working_days: [1, 2, 3, 4, 5] },
+          to: { ...newYork, working_days: [1, 2, 3, 4, 5], closed_days: [] },
         },
       ]);
       await update(null);
@@ -140,6 +140,27 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         checks_ceiling: null,
         calendar: { time_zone: "America/New_York" },
       });
+    });
+
+    it("keeps an organization's own closed days, sorted, and refuses one named twice", async () => {
+      const closed = await setCalendar({
+        ...newYork,
+        holidays: "us_federal_dc",
+        closed_days: ["2026-12-31", "2026-12-24"],
+      });
+      expect(closed).toMatchObject({
+        calendar: { holidays: "us_federal_dc", closed_days: ["2026-12-24", "2026-12-31"] },
+      });
+      await expect(
+        setCalendar({ ...newYork, closed_days: ["2026-12-24", "2026-12-24"] }),
+      ).rejects.toHaveProperty("details.issues", [
+        { path: ["calendar", "closed_days"], message: "Name each closed day once." },
+      ]);
+      await expect(setCalendar({ ...newYork, closed_days: ["2026-02-30"] })).rejects.toHaveProperty(
+        "details.issues",
+        [{ path: ["calendar", "closed_days", 0], message: "Enter a date." }],
+      );
+      expect(await setCalendar(newYork)).toMatchObject({ calendar: { closed_days: [] } });
     });
 
     it("needs org.manage, a known zone, and a working day", async () => {

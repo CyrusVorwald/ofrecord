@@ -26,8 +26,20 @@ describe("the working calendar's words", () => {
         time_zone: "Europe/London",
         working_days: [1, 2, 3, 4],
         holidays: "none",
+        closed_days: [],
       }),
     ).toBe("Deadlines count in Europe/London, Monday to Thursday, with no holidays.");
+    const dc = { ...suggestedCalendar("America/New_York"), holidays: "us_federal_dc" as const };
+    expect(calendarSentence({ ...dc, closed_days: ["2026-12-31", "2026-12-24"] })).toBe(
+      "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays, Inauguration Day, 24 December 2026, and 31 December 2026.",
+    );
+    expect(
+      calendarSentence({
+        ...dc,
+        holidays: "none",
+        closed_days: ["2026-01-02", "2026-02-02", "2026-03-02", "2026-04-02"],
+      }),
+    ).toBe("Deadlines count in America/New_York, Monday to Friday, skipping 4 closed days.");
   });
 });
 

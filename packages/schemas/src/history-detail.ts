@@ -78,13 +78,15 @@ export type HistoryChange = z.infer<typeof HistoryChange>;
 
 /**
  * A working calendar as a Case keeps it (docs/process-definition.md, Deadlines): its zone, its
- * working days of the week (0 Sunday), and its holidays.
+ * working days of the week (0 Sunday), its holidays, and its own closed days.
  */
 export const CaseCalendar = z
   .object({
     timeZone: z.string(),
     workingDays: z.array(z.int().min(0).max(6)),
     holidays: z.enum(holidaySets),
+    /** The Organization's own closed days, dates; absent when none. */
+    closedDays: z.array(z.string()).optional(),
   })
   .meta({ id: "CaseCalendar" });
 export type CaseCalendar = z.infer<typeof CaseCalendar>;

@@ -4,6 +4,7 @@ import {
   ALWAYS,
   addWorkingDays,
   endOfDay,
+  inaugurationDay,
   localDay,
   localTime,
   nextWorkingDay,
@@ -68,6 +69,27 @@ describe("the US federal holidays", () => {
     expect(usFederalHolidays(2020)).toHaveLength(10);
     // Signed on 17 June 2021; the 19th was a Saturday, observed on Friday the 18th.
     expect(usFederalHolidays(2021)).toContain("2021-06-18");
+  });
+
+  it("add Inauguration Day for the DC area alone, by OPM's rule", () => {
+    // 20 January 2025 was also Martin Luther King, Jr.'s birthday: no extra day.
+    expect(inaugurationDay(2025)).toBe("2025-01-20");
+    // 20 January 2029 is a Saturday: no day in lieu.
+    expect(inaugurationDay(2029)).toBeUndefined();
+    // 20 January 2041 is a Sunday: the Monday after.
+    expect(inaugurationDay(2041)).toBe("2041-01-21");
+    expect(inaugurationDay(2026)).toBeUndefined();
+    const dc: WorkingCalendar = { ...newYork, holidays: "us_federal_dc" };
+    // Thursday 20 January 2033 is a working day nationwide, a holiday in the DC area.
+    expect(iso(nextWorkingDay(day("2033-01-20"), newYork))).toBe("2033-01-20");
+    expect(iso(nextWorkingDay(day("2033-01-20"), dc))).toBe("2033-01-21");
+  });
+
+  it("skip an organization's own closed days", () => {
+    const closing: WorkingCalendar = { ...newYork, closedDays: ["2026-12-24"] };
+    // Wednesday 23 December 2026, plus one working day, passes Christmas Eve and Christmas.
+    expect(iso(addWorkingDays(day("2026-12-23"), 1, closing))).toBe("2026-12-28");
+    expect(iso(addWorkingDays(day("2026-12-23"), 1, newYork))).toBe("2026-12-24");
   });
 });
 

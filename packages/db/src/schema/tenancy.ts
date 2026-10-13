@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
@@ -28,7 +29,7 @@ export const memberStatuses = ["invited", "active", "removed"] as const;
 /** A Check's setting as a ceiling caps it, lowest first (docs/assisted-submission.md). */
 export const checksCeilings = ["off", "advise", "require", "decide"] as const;
 /** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
-export const holidaySets = ["us_federal", "none"] as const;
+export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
 
 export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
 
@@ -151,8 +152,8 @@ export function constraints<T extends Constrained>(table: string, t: T) {
  * An Organization's settings (A): one row at most, written the first time one is set. A null
  * setting, like no row, means the deployment's default for it. `profile_ceiling_seen` is the
  * profile's check ceiling the Organization was last told of, which the System records. The working
- * calendar (wave 4) is its time zone, its working days of the week (0 Sunday to 6 Saturday), and
- * its holidays; with none, deadlines count in UTC, every day a working day.
+ * calendar (wave 4) is its time zone, its working days of the week (0 Sunday to 6 Saturday), its
+ * holidays, and its own closed days; with none, deadlines count in UTC, every day a working day.
  */
 export const organizationSettings = pgTable(
   "organization_settings",
@@ -165,6 +166,11 @@ export const organizationSettings = pgTable(
     calendarTimeZone: text("calendar_time_zone"),
     calendarWorkingDays: smallint("calendar_working_days").array(),
     calendarHolidays: text("calendar_holidays", { enum: holidaySets }),
+    /** The Organization's own closed days besides the holidays, sorted, once each (wave 4). */
+    calendarClosedDays: date("calendar_closed_days", { mode: "string" })
+      .array()
+      .notNull()
+      .default(sql`'{}'::date[]`),
     /** The default reminders, set together or not at all; null, the deployment's (wave 4). */
     reminderFirstAfterDays: integer("reminder_first_after_days"),
     reminderEveryDays: integer("reminder_every_days"),

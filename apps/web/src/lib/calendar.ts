@@ -1,4 +1,5 @@
 import type { Output } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 import { browserTimeZone } from "@/lib/notifications";
 
 export type WorkingCalendar = NonNullable<Output<"get-organization-settings">["calendar"]>;
@@ -18,10 +19,30 @@ export const weekdays: [number, string][] = [
 const nameOf = new Map(weekdays);
 const order = weekdays.map(([n]) => n);
 
-export const holidayLabels: Record<HolidaySet, string> = {
-  us_federal: "US federal holidays",
-  none: "no holidays",
+/** What each holiday set skips, as the calendar's sentence names it; none skips nothing. */
+const holidayNames: Record<HolidaySet, string[]> = {
+  us_federal: ["US federal holidays"],
+  us_federal_dc: ["US federal holidays", "Inauguration Day"],
+  none: [],
 };
+
+/** Each holiday set as the Holidays field offers it; Inauguration Day only where it is one. */
+export const holidayOptions: [HolidaySet, string][] = [
+  ["us_federal", "US federal holidays"],
+  ["us_federal_dc", "US federal holidays and Inauguration Day (DC area)"],
+  ["none", "None"],
+];
+
+/** "Monday to Friday" style joining of a list: "a", "a and b", "a, b, and c". */
+const listWords = (names: string[]): string =>
+  names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
+
+/** The closed days by date while there are three or fewer, else how many: "24 December 2026". */
+function closedDaysWords(days: string[]): string[] {
+  if (days.length === 0) return [];
+  if (days.length > 3) return [`${days.length} closed days`];
+  return [...days].sort().map((d) => formatDate(`${d}T00:00:00Z`));
+}
 
 /**
  * The working days as words: "Monday to Friday" for a run in the week's order, "every day" for
@@ -34,15 +55,18 @@ export function workingDaysWords(days: number[]): string {
   const run = sorted.every((d, i) => order.indexOf(d) === first + i);
   const names = sorted.map((d) => nameOf.get(d) ?? "");
   if (run && names.length > 2) return `${names[0]} to ${names.at(-1)}`;
-  if (names.length <= 2) return names.join(" and ");
-  return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
+  return listWords(names);
 }
 
-/** "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays." */
-export const calendarSentence = (c: WorkingCalendar): string =>
-  `Deadlines count in ${c.time_zone}, ${workingDaysWords(c.working_days)}, ${
-    c.holidays === "none" ? "with no holidays" : `skipping ${holidayLabels[c.holidays]}`
-  }.`;
+/**
+ * "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays and 24
+ * December 2026.", the holidays and the Organization's own closed days in one list.
+ */
+export function calendarSentence(c: WorkingCalendar): string {
+  const skipped = [...holidayNames[c.holidays], ...closedDaysWords(c.closed_days)];
+  const skips = skipped.length ? `skipping ${listWords(skipped)}` : "with no holidays";
+  return `Deadlines count in ${c.time_zone}, ${workingDaysWords(c.working_days)}, ${skips}.`;
+}
 
 /**
  * The calendar an owner is asked to confirm, filled in already (docs/client-architecture.md,
@@ -50,7 +74,12 @@ export const calendarSentence = (c: WorkingCalendar): string =>
  * decided; another holiday set is a change away.
  */
 export function suggestedCalendar(zone = browserTimeZone() ?? "UTC"): WorkingCalendar {
-  return { time_zone: zone, working_days: [1, 2, 3, 4, 5], holidays: "us_federal" };
+  return {
+    time_zone: zone,
+    working_days: [1, 2, 3, 4, 5],
+    holidays: "us_federal",
+    closed_days: [],
+  };
 }
 
 /**

@@ -209,6 +209,28 @@ describe("historySentence per command", () => {
     );
   });
 
+  it("a recount onto a calendar with Inauguration Day and closed days of its own", () => {
+    const to = {
+      timeZone: "America/New_York",
+      workingDays: [1, 2, 3, 4, 5],
+      holidays: "us_federal_dc" as const,
+      closedDays: ["2026-12-24", "2026-12-31"],
+    };
+    expect(
+      say({
+        command: "reevaluate",
+        actor_id: "system",
+        channel: "system",
+        detail: {
+          changes: [],
+          calendar: { from: { ...to, holidays: "none", closedDays: ["2026-12-24"] }, to },
+        },
+      }),
+    ).toBe(
+      "The open deadlines were counted again on the organization's working calendar. Deadlines now count in America/New_York, Monday to Friday, skipping US federal holidays, Inauguration Day, and 2 closed days. Before, they counted in America/New_York, Monday to Friday, skipping 1 closed day.",
+    );
+  });
+
   it("add_requirement with a reason", () => {
     expect(
       say({

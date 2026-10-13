@@ -34,6 +34,7 @@ export const tableGrants = {
       "calendar_time_zone",
       "calendar_working_days",
       "calendar_holidays",
+      "calendar_closed_days",
       "reminder_first_after_days",
       "reminder_every_days",
       "reminder_warn_before_days",

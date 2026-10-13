@@ -78,7 +78,8 @@ async function setCeiling(ctx: OperationContext, to: ChecksCeiling | null): Prom
 async function setCalendar(ctx: OperationContext, to: CalendarShown): Promise<void> {
   const organizationId = ctx.session.organizationId;
   const days = [...new Set(to.working_days)].sort((a, b) => a - b);
-  const next: CalendarShown = { ...to, working_days: days };
+  const closed = [...new Set(to.closed_days)].sort();
+  const next: CalendarShown = { ...to, working_days: days, closed_days: closed };
   const from = calendarShown(await calendarOf(ctx.tx, { organizationId }));
   if (JSON.stringify(from) === JSON.stringify(next)) return;
   await ensureRow(ctx);
@@ -86,7 +87,8 @@ async function setCalendar(ctx: OperationContext, to: CalendarShown): Promise<vo
     sql`UPDATE organization_settings
            SET calendar_time_zone = ${next.time_zone},
                calendar_working_days = ${`{${days.join(",")}}`}::smallint[],
-               calendar_holidays = ${next.holidays}
+               calendar_holidays = ${next.holidays},
+               calendar_closed_days = ${`{${closed.join(",")}}`}::date[]
          WHERE organization_id = ${organizationId}`,
   );
   await record(ctx, "settings.changed", "organization", organizationId, {

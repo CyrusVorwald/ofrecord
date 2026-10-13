@@ -249,10 +249,19 @@ function workingDaysText(days: readonly number[]): string {
   return run && words.length > 2 ? `${words[0]} to ${words.at(-1)}` : joinNames(words);
 }
 
-const holidayText: Record<CaseCalendar["holidays"], string> = {
-  us_federal: "skipping US federal holidays",
-  none: "with no holidays",
+const holidayNames: Record<CaseCalendar["holidays"], string[]> = {
+  us_federal: ["US federal holidays"],
+  us_federal_dc: ["US federal holidays", "Inauguration Day"],
+  none: [],
 };
+
+/** "skipping US federal holidays and 2 closed days", or "with no holidays". */
+function skippedText(c: CaseCalendar): string {
+  const n = c.closedDays?.length ?? 0;
+  const closed = n === 0 ? [] : [n === 1 ? "1 closed day" : `${n} closed days`];
+  const skipped = [...holidayNames[c.holidays], ...closed];
+  return skipped.length ? `skipping ${joinNames(skipped)}` : "with no holidays";
+}
 
 /**
  * Where and when a Case's deadlines count (docs/process-definition.md, Deadlines): "in
@@ -261,7 +270,7 @@ const holidayText: Record<CaseCalendar["holidays"], string> = {
  */
 function calendarWords(c: CaseCalendar | null): string {
   if (!c) return "in UTC, every day, with no holidays";
-  return `in ${c.timeZone}, ${workingDaysText(c.workingDays)}, ${holidayText[c.holidays]}`;
+  return `in ${c.timeZone}, ${workingDaysText(c.workingDays)}, ${skippedText(c)}`;
 }
 
 /**

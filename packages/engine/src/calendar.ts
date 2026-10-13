@@ -2,13 +2,19 @@ import { DAY_MS } from "./dates.ts";
 
 /**
  * An Organization's working calendar (docs/process-definition.md, Deadlines): the time zone its
- * days are counted in, its working days of the week (0 Sunday to 6 Saturday), and the holidays it
- * skips. A Case with none counts in UTC, every day a working day, with no holidays.
+ * days are counted in, its working days of the week (0 Sunday to 6 Saturday), the holidays it
+ * skips, and its own closed days. A Case with none counts in UTC, every day a working day, with no holidays.
  */
 export interface WorkingCalendar {
   timeZone: string;
   workingDays: number[];
-  holidays: "us_federal" | "none";
+  /** `us_federal_dc` adds Inauguration Day, a holiday for the Washington, DC, area alone. */
+  holidays: "us_federal" | "us_federal_dc" | "none";
+  /**
+   * The Organization's own closed days besides, as Jira, Zendesk, and Freshservice list them: an
+   * executive order's extra day off, a weather closure; dates, `2026-12-24`. Absent when none.
+   */
+  closedDays?: string[] | undefined;
 }
 
 /** UTC, every day a working day, no holidays: the calendar of an Organization that has set none. */
@@ -22,7 +28,13 @@ export const ALWAYS: WorkingCalendar = {
 export function sameCalendar(a: WorkingCalendar | null, b: WorkingCalendar | null): boolean {
   if (!a || !b) return a === b;
   const days = (c: WorkingCalendar) => [...new Set(c.workingDays)].sort().join();
-  return a.timeZone === b.timeZone && a.holidays === b.holidays && days(a) === days(b);
+  const closed = (c: WorkingCalendar) => [...new Set(c.closedDays ?? [])].sort().join();
+  return (
+    a.timeZone === b.timeZone &&
+    a.holidays === b.holidays &&
+    days(a) === days(b) &&
+    closed(a) === closed(b)
+  );
 }
 
 /** A day as the engine holds one: midnight UTC of its date. */
@@ -82,13 +94,34 @@ export function usFederalHolidays(year: number): string[] {
   return days.filter((d) => d.getUTCFullYear() === year).map(key);
 }
 
-const holidayYears = new Map<number, Set<string>>();
+/**
+ * Inauguration Day, under 5 U.S.C. 6103(c) a holiday for federal staff in the Washington, DC, area
+ * alone, as OPM lists it: 20 January in each year after a presidential election (1965, then every
+ * fourth year), the Monday after when it falls on a Sunday, and no day in lieu when it falls on a
+ * Saturday. On Martin Luther King, Jr.'s birthday it adds no day.
+ */
+export function inaugurationDay(year: number): string | undefined {
+  if (year < 1965 || (year - 1965) % 4 !== 0) return undefined;
+  const day = utcDay(year, 0, 20);
+  if (day.getUTCDay() === 6) return undefined;
+  return key(day.getUTCDay() === 0 ? plusDays(day, 1) : day);
+}
+
+/** The holidays of a set in a year: `us_federal`'s eleven, with Inauguration Day for `us_federal_dc`. */
+const holidaysOf = (set: WorkingCalendar["holidays"], year: number): string[] => {
+  if (set === "none") return [];
+  const federal = usFederalHolidays(year);
+  const inauguration = set === "us_federal_dc" ? inaugurationDay(year) : undefined;
+  return inauguration ? [...federal, inauguration] : federal;
+};
+
+const holidayYears = new Map<string, Set<string>>();
 const isHoliday = (day: Date, calendar: WorkingCalendar): boolean => {
-  if (calendar.holidays === "none") return false;
-  const year = day.getUTCFullYear();
+  if (calendar.closedDays?.includes(key(day))) return true;
+  const year = `${calendar.holidays}:${day.getUTCFullYear()}`;
   let set = holidayYears.get(year);
   if (!set) {
-    set = new Set(usFederalHolidays(year));
+    set = new Set(holidaysOf(calendar.holidays, day.getUTCFullYear()));
     holidayYears.set(year, set);
   }
   return set.has(key(day));

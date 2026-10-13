@@ -1012,9 +1012,16 @@
       },
       "CaseCalendar": {
         "properties": {
+          "closedDays": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "holidays": {
             "enum": [
               "us_federal",
+              "us_federal_dc",
               "none",
               "unknown"
             ],
@@ -10712,9 +10719,19 @@
       "WorkingCalendar": {
         "additionalProperties": false,
         "properties": {
+          "closed_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "holidays": {
             "enum": [
               "us_federal",
+              "us_federal_dc",
               "none"
             ],
             "type": "string"
@@ -10745,9 +10762,19 @@
       "WorkingCalendarRead": {
         "additionalProperties": false,
         "properties": {
+          "closed_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "holidays": {
             "enum": [
               "us_federal",
+              "us_federal_dc",
               "none",
               "unknown"
             ],

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
-import { idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
+import { idOf, isoDate, named, queryBoolean, rowId, slug } from "../inputs.ts";
 import { checksCeilings, holidaySets } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -397,10 +397,14 @@ function knownZone(zone: string): boolean {
   }
 }
 
+/** The most closed days a working calendar lists. */
+const MAX_CLOSED_DAYS = 100;
+
 /**
  * The Organization's working calendar (docs/process-definition.md, Deadlines): the time zone its
- * days are counted in, its working days of the week, 0 Sunday to 6 Saturday, and the holidays it
- * skips. Deadlines in business days, and from a fact, count in it.
+ * days are counted in, its working days of the week, 0 Sunday to 6 Saturday, the holidays it skips
+ * (`us_federal_dc` adds Inauguration Day, for the Washington, DC, area), and its own closed days.
+ * Deadlines in business days, and from a fact, count in it.
  */
 const WorkingCalendar = z
   .strictObject({
@@ -410,6 +414,15 @@ const WorkingCalendar = z
       .min(1, "Choose at least one working day.")
       .refine((days) => new Set(days).size === days.length, "Name each working day once."),
     holidays: z.enum(holidaySets),
+    /**
+     * The Organization's own closed days besides the holidays, as dates: an executive order's
+     * extra day off, a weather closure. Sorted and kept once each; none when left out.
+     */
+    closed_days: z
+      .array(isoDate)
+      .max(MAX_CLOSED_DAYS, `List ${MAX_CLOSED_DAYS} or fewer closed days.`)
+      .refine((d) => new Set(d).size === d.length, "Name each closed day once.")
+      .default([]),
   })
   .meta({ id: "WorkingCalendar" });
 

@@ -1012,9 +1012,16 @@
       },
       "CaseCalendar": {
         "properties": {
+          "closedDays": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "holidays": {
             "enum": [
               "us_federal",
+              "us_federal_dc",
               "none",
               "unknown"
             ],
@@ -10712,9 +10719,19 @@
       "WorkingCalendar": {
         "additionalProperties": false,
         "properties": {
+          "closed_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "holidays": {
             "enum": [
               "us_federal",
+              "us_federal_dc",
               "none"
             ],
             "type": "string"
@@ -10745,9 +10762,19 @@
       "WorkingCalendarRead": {
         "additionalProperties": false,
         "properties": {
+          "closed_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "holidays": {
             "enum": [
               "us_federal",
+              "us_federal_dc",
               "none",
               "unknown"
             ],
@@ -10797,7 +10824,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "history detail records an organization owner's bypass of separation of duties, and waive, remove, and override refuse separation-of-duties (wave 4 parity fix S1)",
+      "reason": "the working calendar adds the DC area's holiday set and an organization's own closed days (wave 4 parity fixes C4 and C5)",
       "date": "2026-10-13"
     }
   },
