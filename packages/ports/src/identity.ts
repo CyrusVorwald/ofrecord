@@ -1,5 +1,5 @@
 /**
- * Identity for Members: OpenID Connect only (ADR 0002). The adapter runs the authorization code
+ * Identity for Members: OpenID Connect only (ADR 0006). The adapter runs the authorization code
  * flow with PKCE; the API keeps `state`, `nonce`, and `codeVerifier` in a short-lived cookie
  * between the two calls, and the service resolves the Member by `(issuer, subject)`.
  */

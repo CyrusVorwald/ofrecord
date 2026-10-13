@@ -25,7 +25,7 @@ import { API_BASE } from "./router.ts";
  * and the cursor moves to it. A poll with no notification reads the Organization's newest sequence
  * instead, which is a number and not a row.
  *
- * The cursor is the change feed's (ADR 0003): each message's SSE id is its `sequence`, and each
+ * The cursor is the change feed's (ADR 0012): each message's SSE id is its `sequence`, and each
  * heartbeat carries the cursor too, so a reconnect resumes past events the Member cannot see. A
  * stream opened with `Last-Event-ID`, which a browser sends when it reconnects, or with `?after=`,
  * replays what the Member can see after it, as the stream reads, when at most `resumeEvents`

@@ -1,5 +1,5 @@
 /**
- * Every adapter that implements a port with a contract suite runs that suite (ADR 0002: ports are
+ * Every adapter that implements a port with a contract suite runs that suite (ADR 0006: ports are
  * designed to the least-capable provider, and the suite is what says an adapter meets the port).
  * A function declaration or arrow const under packages/adapters/<name>/src, or a fake under
  * packages/<name>/src/testing, whose return type is StoragePort, KmsPort, DocumentSourcePort, DocumentProcessingPort,

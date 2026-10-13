@@ -5,7 +5,7 @@ import * as oauth from "oauth4webapi";
 /**
  * OpenID Connect relying party: authorization code flow with PKCE, confidential client, discovery
  * cached per process. Keycloak in development; the agency or customer identity provider in the
- * boundary profiles (ADR 0002). Signature and claim validation are the library's (ADR 0002).
+ * boundary profiles (ADR 0006). Signature and claim validation are the library's (ADR 0007).
  */
 export interface OidcOptions {
   /** Issuer identifier; discovery reads `<issuer>/.well-known/openid-configuration`. */

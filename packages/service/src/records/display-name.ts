@@ -126,7 +126,7 @@ export async function retitleCases(
 }
 
 /**
- * `case.updated` for each case whose stored row changed outside a command (ADR 0003): its title,
+ * `case.updated` for each case whose stored row changed outside a command (ADR 0012): its title,
  * or a repair of its requirements or its end, as `changed` names them.
  */
 export const caseUpdated = (

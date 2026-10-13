@@ -62,7 +62,7 @@ export interface FetchOptions {
   /** Sent even as the page unloads, as a held write is (`useHeldWrite`). */
   keepalive?: true;
   /**
-   * Told the change-feed position the answer reflects, its `meta.sync_id` (ADR 0003), which the
+   * Told the change-feed position the answer reflects, its `meta.sync_id` (ADR 0012), which the
    * client store reads a row at and a write settles on.
    */
   onSyncId?: (syncId: string) => void;

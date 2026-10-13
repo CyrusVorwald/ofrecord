@@ -29,7 +29,7 @@ import {
 } from "./profile-file.ts";
 
 /**
- * The deployment profile selects adapters (docs/deployment-profiles.md, ADR 0002). This is the only
+ * The deployment profile selects adapters (docs/deployment-profiles.md, ADR 0006). This is the only
  * module that imports adapter packages. A profile file names an adapter for every port; this loader
  * builds the ones this build includes and refuses to start on any other.
  */

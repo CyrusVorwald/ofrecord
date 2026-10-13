@@ -7,7 +7,7 @@ import type { OperationContext } from "./registry/definition.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 
 /**
- * The Organization's change feed (ADR 0003; docs/api-surface.md, Events): rows written in the same
+ * The Organization's change feed (ADR 0012; docs/api-surface.md, Events): rows written in the same
  * transaction as the change, payloads in public API shapes, and a notification on commit for the
  * stream to wake on. A handler queues them with `ctx.emit`, and the transaction writes them last
  * (registry/context.ts).
@@ -83,7 +83,7 @@ export const newestEventSequence = (db: Db, { organizationId }: BoundSession): P
   withSession(db, { organizationId }, (tx) => newestSequenceIn(tx, organizationId));
 
 /**
- * Whether a stream may resume after `after` (ADR 0003): the cursor is not ahead of the
+ * Whether a stream may resume after `after` (ADR 0012): the cursor is not ahead of the
  * Organization's feed, at most `events` events follow it, and the first of them is no older than
  * `since`. Counted as the System Actor, a number and nothing else, as `newestEventSequence` reads;
  * past the bound a client reads everything again, which costs less than the replay.
@@ -116,7 +116,7 @@ export async function resumable(
 
 /**
  * The newest event sequence of the Organization, read inside a transaction already open as anyone:
- * the sync id a response answers when its operation wrote no event (ADR 0003). Bound to the System
+ * the sync id a response answers when its operation wrote no event (ADR 0012). Bound to the System
  * Actor for the one read, so it is the Organization's newest, not the caller's; 0 before the first.
  */
 export async function newestSequenceIn(tx: Tx, organizationId: string): Promise<number> {

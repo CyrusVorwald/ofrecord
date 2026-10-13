@@ -6,7 +6,7 @@ import type { CallerContext } from "../registry/definition.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 
 /**
- * The change feed's read side (ADR 0003; docs/api-surface.md, Sync): every response's sync id, and
+ * The change feed's read side (ADR 0012; docs/api-surface.md, Sync): every response's sync id, and
  * `get-sync-delta`'s events, rows, and tombstones, read as the caller under row-level security.
  */
 type Delta = {

@@ -11,7 +11,7 @@ import { DocumentRow } from "./documents.ts";
 import { InboxRow } from "./inbox.ts";
 
 /**
- * A position in the Organization's change feed (ADR 0003): the decimal `sequence` of an `events`
+ * A position in the Organization's change feed (ADR 0012): the decimal `sequence` of an `events`
  * row. Every response's `meta.sync_id` is one, and so is each event's.
  */
 const syncId = z

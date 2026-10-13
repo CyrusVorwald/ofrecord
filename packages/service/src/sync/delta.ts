@@ -12,7 +12,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { viewsByIds } from "../views/index.ts";
 
 /**
- * The delta (ADR 0003; docs/api-surface.md, Sync): the change feed after a sync id as the caller
+ * The delta (ADR 0012; docs/api-surface.md, Sync): the change feed after a sync id as the caller
  * reads it, and the rows its events name as they stand now, read as the caller in the one
  * transaction, so row-level security decides both. Events name rows and carry no content; a named
  * row the caller cannot read, or that is gone, answers a tombstone and never its content.

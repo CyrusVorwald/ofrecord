@@ -30,7 +30,7 @@ interface ContextOptions<T> {
   /**
    * The transaction's last work, after its events are written, with the handler's result and the
    * last event sequence it wrote (null when it wrote none): a request stores its answer here, so a
-   * replay carries the sync id the events gave it (ADR 0003).
+   * replay carries the sync id the events gave it (ADR 0012).
    */
   settle?: (ctx: OperationContext, result: T, lastSequence: number | null) => Promise<void>;
 }
@@ -127,7 +127,7 @@ export async function inSavepoint<T>(
  * until commit, so within an Organization sequences rise in commit order and a stream that has read
  * sequence N has read every committed event below it. Ids stay UUIDv7 and play no part in the
  * order. It is the transaction's last statement, so the lock is held only for these inserts, and
- * answers the last sequence it wrote, the request's sync id (ADR 0003).
+ * answers the last sequence it wrote, the request's sync id (ADR 0012).
  */
 export async function writeEvents(
   tx: Tx,

@@ -1,7 +1,7 @@
 import { crc32, deflateRawSync } from "node:zlib";
 
 /**
- * A bounded ZIP writer for the Audit package (ADR 0002: in-house, following yazl's layout). Every
+ * A bounded ZIP writer for the Audit package (ADR 0007: in-house, following yazl's layout). Every
  * entry is a regular file written in the order given: a local file header with the CRC and sizes
  * known up front (no data descriptors), the data deflated at level 6 unless storing is no larger,
  * UTF-8 names flagged by bit 11, no extra fields, no comments. One timestamp, `modifiedAt` in UTC,

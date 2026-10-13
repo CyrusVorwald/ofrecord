@@ -78,7 +78,7 @@ export function json(
   status: number,
   body: unknown,
   headers: Record<string, string> = {},
-  /** The change-feed position the answer reflects (ADR 0003). */
+  /** The change-feed position the answer reflects (ADR 0012). */
   syncId = "1",
 ) {
   const withMeta =

@@ -1,4 +1,4 @@
-/** Ports the core depends on. Adapters implement them; a deployment profile selects adapters. See ADR 0002. */
+/** Ports the core depends on. Adapters implement them; a deployment profile selects adapters. See ADR 0006. */
 import type { AuditFilingsPort } from "./audit-filings.ts";
 import type { Clock } from "./clock.ts";
 import type { DocumentProcessingPort } from "./document-processing.ts";
@@ -46,7 +46,7 @@ export interface Ports {
   documentSources: Record<string, DocumentSourcePort>;
   /** Text Renditions of a Version's bytes. */
   documentProcessing: DocumentProcessingPort;
-  /** The Audit package PDF, rendered from its HTML in the worker (ADR 0002). */
+  /** The Audit package PDF, rendered from its HTML in the worker (ADR 0004). */
   pdfRenderer: PdfRendererPort;
   /** Typed decisions (A); an empty object when the profile selects `none`. */
   model: ModelPort;
