@@ -1,9 +1,11 @@
-import { type CaseState, CHECK_ADVICE, withChecksLine } from "@ofrecord/engine";
+import { type CaseState, CHECK_ADVICE, type ShownResult, withChecksLine } from "@ofrecord/engine";
 import { type Evaluation, EvidenceCheck } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { trackRecords } from "./accuracy.ts";
+import { checksOfType } from "./sources.ts";
+import { versionChecks } from "./upload-job.ts";
 import { hidden, type Row, recordedBy, runColumns, runsFrom, viewOf } from "./views.ts";
 
 /** A Case's Check results: beside each Evidence item, and by Requirement for its Checks that read no file. */
@@ -15,6 +17,28 @@ export interface CaseChecks {
   requirements: Record<string, EvidenceCheck[]>;
   /** Every run read, oldest first, each with whether its result is hidden. */
   runs: Row[];
+  /**
+   * The names of the Checks still running on a file of the case, now: those of each file whose
+   * Checks' job has not finished. None in a read as of an instant.
+   */
+  running: string[];
+}
+
+/** The Checks of each file on the case whose Checks' job is still to finish. */
+async function stillRunning(
+  ctx: Pick<OperationContext, "tx">,
+  caseId: string,
+  definition: CaseState["definition"],
+): Promise<string[]> {
+  if (!definition.documentTypes?.some((t) => t.checks?.length)) return [];
+  const pending = await rows<{ type: string }>(
+    ctx.tx,
+    sql`SELECT d.document_type_slug AS type FROM jobs j
+          JOIN document_versions v ON v.id = (j.payload->>'document_version_id')::uuid
+          JOIN documents d ON d.id = v.document_id
+         WHERE j.kind = ${versionChecks.name} AND j.completed_at IS NULL AND j.payload->>'case_id' = ${caseId}`,
+  );
+  return [...new Set(pending.flatMap((p) => checksOfType(definition, p.type).map((c) => c.name)))];
 }
 
 /**
@@ -33,7 +57,8 @@ export async function caseChecks(
   const { definition } = state;
   const parts = [...(definition.forms ?? []), ...(definition.documentTypes ?? [])];
   if (![...parts, ...definition.requirements].some((p) => p.checks?.length))
-    return { of: () => [], requirements: {}, runs: [] };
+    return { of: () => [], requirements: {}, runs: [], running: [] };
+  const running = asOf ? [] : await stillRunning(ctx, row.id, definition);
   const found = await rows<Row & { intake_form_response_id: string | null }>(
     ctx.tx,
     sql`SELECT ${runColumns}, c.intake_form_response_id, ${hidden(asOf)} AS hidden FROM ${runsFrom(asOf ?? undefined)} JOIN cases c ON c.id = r.case_id
@@ -78,6 +103,7 @@ export async function caseChecks(
       ),
     requirements: Object.fromEntries([...fileless].map(([id, runs]) => [id, newestOf(runs)])),
     runs: found,
+    running,
   };
 }
 
@@ -90,18 +116,24 @@ export const checkAdvice = (items: { checks: unknown[] }[], checks: CaseChecks) 
 /**
  * The evaluation with each requirement still to be worked given its Checks' line among the
  * conditions of its decision (`checklist`): the newest shown result of each Check on the case's
- * current evidence and on the requirement itself.
+ * current evidence and on the requirement itself, and each Check still running on a file, which
+ * keeps the line from saying the checks found no concern (GitHub's "Some checks haven't completed
+ * yet"). A result the sample hides is left out.
  */
 export function withChecks(
   evaluation: Evaluation,
   evidence: { superseded_by_evidence_id: string | null; checks: EvidenceCheck[] }[],
-  own: Record<string, EvidenceCheck[]>,
+  checks: Pick<CaseChecks, "requirements" | "running">,
 ): Evaluation {
+  const own = checks.requirements;
   const onEvidence = evidence
     .filter((item) => item.superseded_by_evidence_id === null)
     .flatMap((item) => item.checks);
-  const resultsOf = (runs: EvidenceCheck[]) =>
-    runs.flatMap((run) => (run.result ? [{ name: run.check_name, result: run.result }] : []));
+  const running: ShownResult[] = checks.running.map((name) => ({ name, result: "running" }));
+  const resultsOf = (runs: EvidenceCheck[]): ShownResult[] => [
+    ...runs.flatMap((run) => (run.result ? [{ name: run.check_name, result: run.result }] : [])),
+    ...running,
+  ];
   return {
     ...evaluation,
     requirements: evaluation.requirements.map((r) =>

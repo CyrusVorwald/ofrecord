@@ -255,18 +255,23 @@ export const checkDecideNote = ({ ran, sampled }: { ran: boolean; sampled: boole
       ? "You are asked because this item was picked for a spot check."
       : "A check looked at this and left it to a person.";
 
-/** A result of a Check among a decision's conditions: the Check's name as authored, and what it found. */
+/**
+ * A result of a Check among a decision's conditions: the Check's name as authored, and what it
+ * found, or `running` while it has not finished on a file of the case.
+ */
 export interface ShownResult {
   name: string;
-  result: CheckRunResult;
+  result: CheckRunResult | "running";
 }
 
 /**
  * The Checks' line among a decision's conditions (`checklist`), from the newest result of each
- * Check that ran on the case's current evidence or on the requirement itself, a hidden one left out:
- * "The checks found no concern."; else what stands in the way, naming a lone Check, "The check
- * Vendor on quote found a concern.", and counting several, "2 checks could not run."; null when
- * none ran.
+ * Check that ran on the case's current evidence or on the requirement itself, a hidden one left out,
+ * and each still running: "The checks found no concern." once every one has finished and none
+ * stands in the way; else what does, naming a lone Check, "The check Vendor on quote found a
+ * concern.", and counting several, "2 checks could not run.", with any still running last, "The
+ * check Vendor on quote is still running." (GitHub's "Some checks haven't completed yet"), the line
+ * then marked `running` when that is all it waits for; null when none ran or runs.
  */
 function checksLine(results: readonly ShownResult[]): ChecklistLine | null {
   if (results.length === 0) return null;
@@ -274,6 +279,7 @@ function checksLine(results: readonly ShownResult[]): ChecklistLine | null {
     ["concern", "found a concern", "found a concern"],
     ["unsure", "was not sure", "were not sure"],
     ["unavailable", "could not run", "could not run"],
+    ["running", "is still running", "are still running"],
   ] as const;
   const said = parts.flatMap(([result, one, many]) => {
     const names = [...new Set(results.filter((r) => r.result === result).map((r) => r.name))];
@@ -284,9 +290,15 @@ function checksLine(results: readonly ShownResult[]): ChecklistLine | null {
         : `${count(names.length, "check")} ${many}.`,
     ];
   });
-  return said.length
-    ? { kind: "checks", met: false, sentence: said.join(" ") }
-    : { kind: "checks", met: true, sentence: "The checks found no concern." };
+  if (said.length === 0)
+    return { kind: "checks", met: true, sentence: "The checks found no concern." };
+  const onlyRunning = results.every((r) => r.result === "running" || r.result === "clear");
+  return {
+    kind: "checks",
+    met: false,
+    sentence: said.join(" "),
+    ...(onlyRunning ? { running: true } : {}),
+  };
 }
 
 /** A decision's conditions with the Checks' line after what it waits for and its evidence. */

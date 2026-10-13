@@ -2657,6 +2657,9 @@
           "met": {
             "type": "boolean"
           },
+          "running": {
+            "type": "boolean"
+          },
           "sentence": {
             "type": "string"
           }
@@ -10736,7 +10739,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "unsent words carry client_at so a late save is ignored (wave 4 parity fix)",
+      "reason": "the checks line marks a check still running (wave 4 parity fix)",
       "date": "2026-10-13"
     }
   },

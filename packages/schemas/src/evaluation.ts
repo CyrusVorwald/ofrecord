@@ -82,7 +82,13 @@ const checklistKinds = [
  * stop the decision.
  */
 export const ChecklistLine = z
-  .object({ kind: z.enum(checklistKinds), met: z.boolean(), sentence: z.string() })
+  .object({
+    kind: z.enum(checklistKinds),
+    met: z.boolean(),
+    sentence: z.string(),
+    /** On the Checks' line, true when all it waits for is a Check still running. */
+    running: z.boolean().optional(),
+  })
   .meta({ id: "ChecklistLine" });
 export type ChecklistLine = z.infer<typeof ChecklistLine>;
 

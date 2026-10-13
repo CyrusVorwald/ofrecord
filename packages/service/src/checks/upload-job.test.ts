@@ -356,4 +356,24 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
       sentence: "The checks found no concern.",
     });
   });
+
+  it("says a check is still running until its job finishes, never that none found a concern", async () => {
+    model();
+    const caseId = await started("Running");
+    await bindQuote(h, caseId, "A quote still being read.");
+    const line = async () =>
+      (
+        await h.run<CaseDetail>("get-case", "reviewer", { project_id: projectId, case_id: caseId })
+      ).evaluation.requirements
+        .find((r) => r.id === "documents")
+        ?.checklist.find((l) => l.kind === "checks");
+    expect(await line()).toEqual({
+      kind: "checks",
+      met: false,
+      sentence: "2 checks are still running.",
+      running: true,
+    });
+    await h.drain();
+    expect(await line()).toMatchObject({ met: true, sentence: "The checks found no concern." });
+  });
 });

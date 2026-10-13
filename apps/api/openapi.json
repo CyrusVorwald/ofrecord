@@ -2657,6 +2657,9 @@
           "met": {
             "type": "boolean"
           },
+          "running": {
+            "type": "boolean"
+          },
           "sentence": {
             "type": "string"
           }
