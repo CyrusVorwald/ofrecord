@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { compareOpenApi, type Finding } from "./openapi-diff.ts";
+import { type Finding, unmarkedAdditions } from "./openapi-diff.ts";
 
 const V = "2026-10-11";
 const LATER = "2027-03-31";
@@ -45,66 +45,16 @@ const output = object(
 );
 const base = doc(body, output);
 
-const findings = (now: unknown): Finding[] => compareOpenApi(base, now, V);
+const findings = (now: unknown): Finding[] => unmarkedAdditions(base, now, V);
 const messages = (now: unknown) => findings(now).map((f) => `${f.kind} ${f.where}: ${f.message}`);
 
-describe("compareOpenApi", () => {
-  it("finds nothing between a document and itself", () => {
+describe("unmarkedAdditions", () => {
+  it("finds nothing between a document and itself, nor in what was taken away (oasdiff's part)", () => {
     assert.deepEqual(findings(structuredClone(base)), []);
+    assert.deepEqual(findings({ paths: {} }), []);
   });
 
-  it("refuses a removed operation and a changed success status", () => {
-    assert.deepEqual(messages({ paths: {} }), [
-      "breaking decide: The operation decide (POST /decide) is removed.",
-    ]);
-    assert.match(messages(doc(body, output, { status: "201" }))[0] ?? "", /no longer answers 200/);
-  });
-
-  it("refuses an input field removed, newly required, or narrowed", () => {
-    const removed = object({ outcome: { type: "string" } }, ["outcome"]);
-    assert.deepEqual(messages(doc(removed, output)), [
-      "breaking decide body.on_behalf_of: is no longer accepted.",
-    ]);
-    const required = object(body.properties, ["outcome", "on_behalf_of"]);
-    assert.deepEqual(messages(doc(required, output)), [
-      "breaking decide body.on_behalf_of: is now required.",
-    ]);
-    const narrowed = object(
-      { outcome: { type: "string", maxLength: 10 }, on_behalf_of: { type: "integer" } },
-      ["outcome"],
-    );
-    assert.deepEqual(messages(doc(narrowed, output)), [
-      "breaking decide body.outcome: maxLength tightened to 10.",
-      "breaking decide body.on_behalf_of: no longer accepts string.",
-    ]);
-    const enumNow = object(
-      { outcome: { type: "string", enum: ["Approve"] }, on_behalf_of: { type: "string" } },
-      ["outcome"],
-    );
-    assert.deepEqual(messages(doc(enumNow, output)), [
-      "breaking decide body.outcome: now takes only listed values.",
-    ]);
-  });
-
-  it("refuses an output field removed, newly optional, or widened", () => {
-    const removed = object({ status: output.properties.status }, ["status"]);
-    assert.deepEqual(messages(doc(body, removed)), [
-      "breaking decide 200.note: is no longer answered.",
-    ]);
-    const optional = object(output.properties, ["status"]);
-    assert.deepEqual(messages(doc(body, optional)), [
-      "breaking decide 200.note: may now be absent.",
-    ]);
-    const nullable = object(
-      { status: output.properties.status, note: { type: ["string", "null"] } },
-      ["status", "note"],
-    );
-    assert.deepEqual(messages(doc(body, nullable)), [
-      "breaking decide 200.note: may now answer null, which it did not before.",
-    ]);
-  });
-
-  it("asks an addition to name a later API version", () => {
+  it("asks an added field to name a later API version, in a request and a response", () => {
     const added = object({ ...body.properties, condition_text: { type: "string" } }, ["outcome"]);
     assert.deepEqual(messages(doc(added, output)), [
       `unmarked decide body.condition_text: The field is new since ${V} and names no later API version (x-ofrecord-since).`,
@@ -114,13 +64,11 @@ describe("compareOpenApi", () => {
       ["outcome"],
     );
     assert.deepEqual(messages(doc(marked, output)), []);
-    const newRequired = object({ ...body.properties, reason: { type: "string" } }, [
-      "outcome",
-      "reason",
-    ]);
-    assert.deepEqual(messages(doc(newRequired, output)), [
-      "breaking decide body.reason: is a new required field.",
-    ]);
+    const answered = object({ ...output.properties, extra: { type: "string" } }, ["status"]);
+    assert.deepEqual(
+      findings(doc(body, answered)).map((f) => f.where),
+      ["decide 200.extra"],
+    );
   });
 
   it("asks a new enum value to name a later API version, and never counts unknown", () => {
@@ -146,46 +94,32 @@ describe("compareOpenApi", () => {
     ]);
     const param = { in: "query", name: "as_of", schema: { type: "string" } };
     assert.equal(findings(doc(body, output, { params: [param] }))[0]?.kind, "unmarked");
-    assert.equal(
-      findings(doc(body, output, { params: [{ ...param, required: true }] }))[0]?.kind,
-      "breaking",
-    );
   });
 
-  it("follows references and survives a cycle", () => {
+  it("follows references into combinations and survives a cycle", () => {
     const tree = {
       type: "object",
       properties: { all: { type: "array", items: { $ref: "#/components/schemas/Tree" } } },
     };
-    const before = doc({ $ref: "#/components/schemas/Tree" }, output, {
+    const before = doc({ anyOf: [{ $ref: "#/components/schemas/Tree" }] }, output, {
       components: { Tree: tree },
     });
-    const after = doc({ $ref: "#/components/schemas/Tree" }, output, {
-      components: { Tree: { ...tree, properties: {} } },
+    const after = doc({ anyOf: [{ $ref: "#/components/schemas/Tree" }] }, output, {
+      components: {
+        Tree: { ...tree, properties: { ...tree.properties, leaf: { type: "string" } } },
+      },
     });
     assert.deepEqual(
-      compareOpenApi(before, after, V).map((f) => f.where),
-      ["decide body.all"],
+      unmarkedAdditions(before, after, V).map((f) => f.where),
+      ["decide body<0>.leaf"],
     );
   });
 });
 
 describe("the committed snapshot", () => {
-  const snapshot = JSON.parse(readFileSync(`apps/api/openapi/${V}.json`, "utf8")) as {
-    paths: Record<string, Record<string, unknown>>;
-  };
-
-  it("matches the committed document", () => {
+  it("has every addition since it marked", () => {
+    const snapshot = JSON.parse(readFileSync(`apps/api/openapi/${V}.json`, "utf8"));
     const current = JSON.parse(readFileSync("apps/api/openapi.json", "utf8"));
-    assert.deepEqual(compareOpenApi(snapshot, current, V), []);
-  });
-
-  it("fails when an operation is taken away", () => {
-    const current = structuredClone(snapshot);
-    delete current.paths["/api/v1/meta"];
-    assert.deepEqual(
-      compareOpenApi(snapshot, current, V).map((f) => f.where),
-      ["get-meta"],
-    );
+    assert.deepEqual(unmarkedAdditions(snapshot, current, V), []);
   });
 });

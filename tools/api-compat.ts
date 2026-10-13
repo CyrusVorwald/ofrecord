@@ -1,18 +1,22 @@
 /**
- * `pnpm api:compat`: the breaking-change check of ADR 0019. The committed OpenAPI document
+ * `pnpm api:compat`: the API check of ADR 0019. The committed OpenAPI document
  * (`apps/api/openapi.json`, which CI holds equal to what the registry emits) is compared against
  * the snapshot of every API version it serves (`apps/api/openapi/<version>.json`, the versions in
- * its `info.x-ofrecord-api-versions`); a breaking difference, or an addition that names no API
- * version later than the snapshot's, fails (tools/lib/openapi-diff.ts). A served API version with
- * no snapshot fails too.
+ * its `info.x-ofrecord-api-versions`): a change oasdiff calls an error, one that breaks a client of
+ * the snapshot, fails (tools/lib/oasdiff.ts), and its warnings are printed; an addition that names
+ * no API version later than the snapshot's fails too (tools/lib/openapi-diff.ts). A served API
+ * version with no snapshot fails.
  *
  * `node tools/api-compat.ts --update <version> "<reason>"` writes that API version's snapshot from
- * the current document, with the reason. A snapshot is the contract of a released API version: it
- * is rewritten only before the public API ships, or by a change module's release, never to let a
- * breaking change through.
+ * the current document, with the reason, and prints what it absorbs. It refuses while the document
+ * breaks the snapshot, unless `--allow-breaking "<reason>"` says why that break may be absorbed,
+ * which only an API version not yet released may take; the reason is kept in the snapshot. A
+ * snapshot is the contract of a released API version: it is rewritten only before the public API
+ * ships, or by a change module's release.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { compareOpenApi } from "./lib/openapi-diff.ts";
+import { breakingChanges, type Change } from "./lib/oasdiff.ts";
+import { unmarkedAdditions } from "./lib/openapi-diff.ts";
 
 const CURRENT = "apps/api/openapi.json";
 const snapshotFile = (version: string) => `apps/api/openapi/${version}.json`;
@@ -29,45 +33,79 @@ if (!served.length) {
   process.exit(1);
 }
 
-const updateAt = process.argv.indexOf("--update");
-if (updateAt !== -1) {
-  const [version, reason] = process.argv.slice(updateAt + 1);
+const argument = (flag: string) => {
+  const at = process.argv.indexOf(flag);
+  return at === -1 ? undefined : process.argv.slice(at + 1);
+};
+const say = (version: string, c: Change) =>
+  `${version} ${c.level} [${c.id}] ${c.operation}: ${c.text}`;
+
+/** Writes the snapshot of `version` from the current document, if no break stands unexplained. */
+async function update(version: string | undefined, reason: string | undefined) {
   if (!version || !reason || !served.includes(version)) {
     console.error(
-      `--update needs a served API version and the reason: --update <${served.join("|")}> "<reason>"`,
+      `--update needs a served API version and the reason: --update <${served.join("|")}> "<reason>" [--allow-breaking "<reason>"]`,
     );
     process.exit(1);
   }
+  const allowing = argument("--allow-breaking")?.[0];
+  const file = snapshotFile(version);
+  const changes = existsSync(file) ? await breakingChanges(file, CURRENT) : [];
+  const breaking = changes.filter((c) => c.level === "error");
+  if (breaking.length > 0 && !allowing) {
+    for (const c of changes) console.error(say(version, c));
+    console.error(
+      `api-compat: ${breaking.length} breaking change(s) against ${file}; nothing written. A break ships as a change module (ADR 0019); before release, say why it may be absorbed: --allow-breaking "<reason>".`,
+    );
+    process.exit(1);
+  }
+  for (const c of changes) console.log(`absorbs ${say(version, c)}`);
   const snapshot = {
     ...current,
     info: {
       ...current.info,
-      "x-ofrecord-snapshot": { reason, date: new Date().toISOString().slice(0, 10) },
+      "x-ofrecord-snapshot": {
+        reason,
+        date: new Date().toISOString().slice(0, 10),
+        ...(breaking.length > 0
+          ? { allowed_breaking: { reason: allowing, changes: breaking.map((c) => c.id) } }
+          : {}),
+      },
     },
   };
-  writeFileSync(snapshotFile(version), `${JSON.stringify(snapshot, null, 2)}\n`);
-  console.log(`api-compat: wrote ${snapshotFile(version)}.`);
-  process.exit(0);
+  writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
+  console.log(`api-compat: wrote ${file}.`);
 }
 
-let failed = false;
-for (const version of served) {
-  const file = snapshotFile(version);
-  if (!existsSync(file)) {
-    console.error(
-      `API version ${version} has no snapshot. Write it: node tools/api-compat.ts --update ${version} "<reason>"`,
-    );
-    failed = true;
-    continue;
+/** Every served API version against its snapshot; true when one breaks or names no version. */
+async function check(): Promise<boolean> {
+  let failed = false;
+  for (const version of served) {
+    const file = snapshotFile(version);
+    if (!existsSync(file)) {
+      console.error(
+        `API version ${version} has no snapshot. Write it: node tools/api-compat.ts --update ${version} "<reason>"`,
+      );
+      failed = true;
+      continue;
+    }
+    const changes = await breakingChanges(file, CURRENT);
+    for (const c of changes) (c.level === "error" ? console.error : console.log)(say(version, c));
+    const unmarked = unmarkedAdditions(read(file), current, version);
+    for (const f of unmarked) console.error(`${version} ${f.kind}: ${f.where}: ${f.message}`);
+    if (unmarked.length > 0 || changes.some((c) => c.level === "error")) failed = true;
   }
-  const findings = compareOpenApi(read(file), current, version);
-  for (const f of findings) console.error(`${version} ${f.kind}: ${f.where}: ${f.message}`);
-  if (findings.length) failed = true;
+  return failed;
 }
-if (failed) {
+
+const updating = argument("--update");
+if (updating) {
+  await update(updating[0], updating[1]);
+} else if (await check()) {
   console.error(
     "A breaking change ships only as a change module (ADR 0019); an addition names the API version it arrives in with `since`.",
   );
   process.exit(1);
+} else {
+  console.log(`api-compat: ${CURRENT} keeps every served API version (${served.join(", ")}).`);
 }
-console.log(`api-compat: ${CURRENT} keeps every served API version (${served.join(", ")}).`);
