@@ -84,7 +84,11 @@ interface SesEvent {
   notificationType?: string;
   mail?: { messageId?: string; tags?: Record<string, string[]> };
   bounce?: { bounceType?: string; bounceSubType?: string; timestamp?: string };
-  complaint?: { timestamp?: string; complaintFeedbackType?: string };
+  complaint?: {
+    timestamp?: string;
+    complaintFeedbackType?: string;
+    complaintSubType?: string | null;
+  };
   reject?: { reason?: string };
 }
 
@@ -117,28 +121,43 @@ function bounceFailure(bounceType: string, sub: string): DeliveryFailure | null 
 }
 
 /**
- * The failure an SES event names: a bounce as `bounceFailure` reads it; a complaint `complained`;
- * a reject `blocked`. A delivery, and every other event, is none.
+ * What a complaint means (SES notification contents, Complaint types): a person marking the mail
+ * as spam is `complained`; `not-spam`, the mailbox provider saying it is not, is none; and one
+ * SES files because the address is on a suppression list (`complaintSubType`) was never sent, so
+ * `blocked`.
  */
-function failureOf(e: SesEvent): { failure: DeliveryFailure; said: string; at?: string } | null {
+function complaintFailure(c: NonNullable<SesEvent["complaint"]>): DeliveryFailure | null {
+  if (c.complaintSubType && NEVER_ATTEMPTED.has(c.complaintSubType)) return "blocked";
+  return c.complaintFeedbackType === "not-spam" ? null : "complained";
+}
+
+type Found = { failure: DeliveryFailure; said: string; at?: string } | null;
+
+const atOf = (timestamp: string | undefined) => (timestamp ? { at: timestamp } : {});
+
+function bounceOf(bounce: NonNullable<SesEvent["bounce"]>): Found {
+  const bounceType = bounce.bounceType ?? "";
+  const sub = bounce.bounceSubType ?? "";
+  const failure = bounceFailure(bounceType, sub);
+  return failure
+    ? { failure, said: `Bounce: ${bounceType}, ${sub}`, ...atOf(bounce.timestamp) }
+    : null;
+}
+
+function complaintOf(complaint: NonNullable<SesEvent["complaint"]>): Found {
+  const failure = complaintFailure(complaint);
+  const kind = complaint.complaintSubType ?? complaint.complaintFeedbackType ?? "abuse";
+  return failure ? { failure, said: `Complaint: ${kind}`, ...atOf(complaint.timestamp) } : null;
+}
+
+/**
+ * The failure an SES event names: a bounce as `bounceFailure` reads it, a complaint as
+ * `complaintFailure` does; a reject `blocked`. A delivery, and every other event, is none.
+ */
+function failureOf(e: SesEvent): Found {
   const type = e.eventType ?? e.notificationType;
-  if (type === "Bounce" && e.bounce) {
-    const bounceType = e.bounce.bounceType ?? "";
-    const sub = e.bounce.bounceSubType ?? "";
-    const failure = bounceFailure(bounceType, sub);
-    if (!failure) return null;
-    return {
-      failure,
-      said: `Bounce: ${bounceType}, ${sub}`,
-      ...(e.bounce.timestamp ? { at: e.bounce.timestamp } : {}),
-    };
-  }
-  if (type === "Complaint")
-    return {
-      failure: "complained",
-      said: `Complaint: ${e.complaint?.complaintFeedbackType ?? "abuse"}`,
-      ...(e.complaint?.timestamp ? { at: e.complaint.timestamp } : {}),
-    };
+  if (type === "Bounce") return e.bounce ? bounceOf(e.bounce) : null;
+  if (type === "Complaint") return complaintOf(e.complaint ?? {});
   if (type === "Reject") return { failure: "blocked", said: `Reject: ${e.reject?.reason ?? ""}` };
   return null;
 }

@@ -233,6 +233,29 @@ describe("ses email", () => {
     ]);
   });
 
+  it("reads a complaint as complained, a not-spam report as none, and a suppressed complaint as blocked", async () => {
+    const port = adapter(provider().fake);
+    const mail = { messageId: "ses-1", tags: tags("a:b") };
+    const read = async (complaint: Record<string, unknown>) =>
+      (
+        await port.deliveryReports?.read(
+          post(
+            signed({
+              Type: "Notification",
+              Message: JSON.stringify({ notificationType: "Complaint", mail, complaint }),
+            }),
+          ),
+        )
+      )?.map((r) => r.failure);
+    expect(await read({ complaintFeedbackType: "abuse" })).toEqual(["complained"]);
+    expect(await read({})).toEqual(["complained"]);
+    expect(await read({ complaintFeedbackType: "not-spam" })).toEqual([]);
+    expect(await read({ complaintSubType: "OnAccountSuppressionList" })).toEqual(["blocked"]);
+    expect(await read({ complaintSubType: null, complaintFeedbackType: "abuse" })).toEqual([
+      "complained",
+    ]);
+  });
+
   it("refuses a message of another topic, a certificate off SNS's host, or another certificate", async () => {
     const message = { Type: "Notification" as const, Message: "{}" };
     const refused = async (fake: typeof fetch, m: unknown) =>
