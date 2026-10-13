@@ -102,7 +102,7 @@ export const setFact: Handler<Input<"set-fact">> = {
 
 /**
  * Recorded only when a Record Attribute change alters applicability, affects a Decision, or moves a
- * deadline (docs/case-model.md).
+ * deadline or an opening day (docs/case-model.md), or a Requirement opens (2).
  */
 export const reevaluate: Handler<Input<"reevaluate">> = {
   check() {
@@ -121,11 +121,12 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       return (
         before.applies !== a.applies ||
         before.decisions.affected.size !== a.decisions.affected.size ||
-        !sameInstant(before.dueAt, a.dueAt)
+        !sameInstant(before.dueAt, a.dueAt) ||
+        !sameInstant(before.blockedUntil, a.blockedUntil)
       );
     });
     return {
-      state: changed ? next : ctx.state,
+      state: next,
       authority: "system",
       changed,
       changedAttributes: ctx.input.changedAttributes,

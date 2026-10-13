@@ -3,11 +3,11 @@ import type { Template } from "./index.ts";
 import {
   accept,
   advises,
+  chased,
   correctiveAction,
   entityType,
   financeDirector,
   formOf,
-  grantsManager,
   ids,
   installs,
   objectOf,
@@ -40,14 +40,13 @@ const monitored: Outcome[] = [
 ];
 
 const bothReports = { documents: [{ type: "financial-report" }, { type: "performance-report" }] };
-/** Overdue reports ask the grants manager 14 days on, who chases them or records what came on paper. */
-const chased = { afterHours: 14 * 24, to: grantsManager };
 const submit: Outcome[] = [{ name: "Submit", effect: "satisfies" }];
 
 /**
- * Quarter `n`'s reports, the subrecipient's submission by link, due 30 days after the quarter ends
- * (200.328(c)), counted from the budget period's start; then the grants manager's review, which may
- * return them with asks and has no deadline of its own, since it comes to them when they arrive.
+ * Quarter `n`'s reports, the subrecipient's submission by link, asked when the quarter ends, since
+ * they cover an ended quarter, and due 30 days later (200.328(c)), counted from the budget period's
+ * start; then the grants manager's review, which may return them with asks and has no deadline of
+ * its own, since it comes to them when they arrive.
  */
 const quarter = (n: number): Requirement[] => [
   work({
@@ -58,6 +57,7 @@ const quarter = (n: number): Requirement[] => [
     assignment: subrecipientPeople,
     requires: bothReports,
     cites: ["cfr-200-328", "cfr-200-329", procedures],
+    opensFrom: { fact: "budget_period_start", months: 3 * n },
     deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
     escalation: chased,
     outcomes: submit,
@@ -241,6 +241,8 @@ const closeout: Requirement[] = [
     assignment: subrecipientPeople,
     requires: bothReports,
     cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329", procedures],
+    // The first day after the period, as Budget period start plus 3 months is the first after Quarter 1.
+    opensFrom: { fact: "period_of_performance_end", days: 1 },
     deadlineFrom: { fact: "period_of_performance_end", days: 90 },
     escalation: chased,
     outcomes: submit,

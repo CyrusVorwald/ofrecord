@@ -30,7 +30,7 @@ import { consequence, difference } from "./difference.ts";
 import { delegationSentence } from "./evaluate/delegations.ts";
 import { decisionSentence, dueText, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
-import { addedByOrganization, participantLabel } from "./evaluate/names.ts";
+import { addedByOrganization, disableConfirmation, participantLabel } from "./evaluate/names.ts";
 import { findings } from "./findings.ts";
 import { check, checkReferences, environment, withChecks } from "./fixtures/checks.ts";
 import { participants, partyCase, partyReports } from "./fixtures/participants.ts";
@@ -243,10 +243,12 @@ describe("how the engine writes", () => {
         name.other,
         `${name.attribute} is from 25,000 (not included) to 50,000 (not included)`,
       ),
-      findings.deadlineFactType(r.name, name.attribute, "r"),
-      findings.deadlineFactType(r.name, name.attribute, "r", true),
+      findings.factType("deadline", r.name, name.attribute, "r"),
+      findings.factType("deadline", r.name, name.attribute, "r", true),
       findings.deadlineTwice(r.name, "r"),
       findings.deadlineEmpty(r.name, name.attribute, "r"),
+      findings.factType("opens", r.name, name.attribute, "r"),
+      findings.opensAfterDeadline(r.name, "r"),
       findings.escalationWithoutDeadline(r.name, "r"),
       findings.escalationUnderAll(r.name, "r"),
       findings.escalationToSame(r.name, "r"),
@@ -280,8 +282,8 @@ describe("how the engine writes", () => {
     ];
     // unknown-reference has a second form, for a stage's Completes at, check-expects-unknown one
     // for too few choices, and duplicate-id one for a reserved id; one factory writes rule-overlap
-    // and rule-conflict.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 2);
+    // and rule-conflict, and one the fact type of a deadline and of an opening day.
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 1);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
       rendered.map((f) => [
@@ -331,6 +333,8 @@ describe("how the engine writes", () => {
       ["deadline-fact-type", "blocking", ["r"], [], []],
       ["deadline-twice", "blocking", ["r"], [], []],
       ["deadline-empty", "blocking", ["r"], [], []],
+      ["opens-fact-type", "blocking", ["r"], [], []],
+      ["opens-after-deadline", "blocking", ["r"], [], []],
       ["escalation-without-deadline", "blocking", ["r"], [], []],
       ["escalation-under-all", "blocking", ["r"], [], []],
       ["escalation-to-same", "warning", ["r"], [], []],
@@ -1424,6 +1428,7 @@ describe("how the engine writes", () => {
               changes,
               changed_attributes: variant ? ["amount"] : [],
               reassignment: { actor_ids: variant ? ["ana", "kim"] : null },
+              opened: [{ requirement_id: "legal", at: at(1).toISOString() }],
             },
           };
           rendered.push(
@@ -1440,6 +1445,8 @@ describe("how the engine writes", () => {
       }
     }
     expect(rendered).toContain("System started the case.");
+    // The `opens` timer's re-evaluation records the opening (2).
+    expect(rendered).toContainEqual(expect.stringMatching(`^${names.requirements.legal} opened. `));
     expectWritten(rendered, [
       ...sampleNames,
       ...Object.values(names.requirements),
@@ -2042,6 +2049,71 @@ describe("how the engine writes", () => {
       "Finance",
     ]);
   });
+  it("writes the sentences of an opening day and of Disable's confirmation by the rules (2)", () => {
+    const fact = { slug: "accepted", name: name.attribute, type: "date" as const };
+    const refs = { ...references, attributes: [...references.attributes, fact] };
+    const opening = withRequirement("budget", {
+      opensFrom: { fact: "accepted", months: 6 },
+      deadlineHours: undefined,
+      deadlineFrom: { fact: "accepted", months: 7 },
+    });
+    const s = caseWith({
+      definition: opening,
+      facts: { amount: 30000, accepted: "2026-03-31" },
+      names: { ...names, attributes: { ...names.attributes, accepted: name.attribute } },
+      evidence: [
+        document(2, "documents", "doc-quote", "v1"),
+        document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+      ],
+      decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+      lastSequence: 3,
+      openedAt: { documents: at(1) },
+    });
+    const onDay = withRequirement("budget", { opensFrom: { fact: "accepted" } });
+    const budget = evaluate(s, at(4), actors.sam, "sam").requirements.find(
+      (r) => r.id === "budget",
+    );
+    const sentences = [
+      definitionSentences(opening, refs).requirements.budget as string,
+      ...definitionChanges(purchaseRequest, opening, refs),
+      ...definitionChanges(opening, purchaseRequest, refs),
+      definitionSentences(onDay, refs).requirements.budget as string,
+      ...definitionChanges(purchaseRequest, onDay, refs),
+      budget?.explanation as string,
+      asks(s, at(4), actors.sam).get("budget")?.ask as string,
+      disableConfirmation("Dana Reyes", 2, 2),
+      disableConfirmation("Dana Reyes", 1, 1),
+      disableConfirmation("Dana Reyes", 3, 1),
+      disableConfirmation("Dana Reyes", 2, 0),
+      disableConfirmation("Dana Reyes", 0, 0),
+    ];
+    expect(budget?.status).toBe("blocked");
+    expect(sentences).toEqual([
+      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, opening 6 months after ${name.attribute}, due 7 months after ${name.attribute}.`,
+      `Budget review is now due 7 months after ${name.attribute}, not within 72 hours.`,
+      `Budget review now opens 6 months after ${name.attribute}.`,
+      `Budget review is now due within 72 hours, not 7 months after ${name.attribute}.`,
+      "Budget review no longer waits for an opening day.",
+      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, opening on ${name.attribute}, due within 72 hours.`,
+      `Budget review now opens on ${name.attribute}.`,
+      "Budget review waits for 30 September 2026.",
+      "Budget review waits for 30 September 2026.",
+      "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them wait on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and 1 of the 3 open cases that ask them waits on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them still ask someone else.",
+      "Disable Dana Reyes. Their links stop working, and no open case asks them.",
+    ]);
+    expectWritten(sentences, [
+      ...sampleNames,
+      "Budget review",
+      "Quote and justification",
+      "Procurement policy",
+      "Finance",
+      "Dana Reyes",
+    ]);
+  });
+
   it("writes the sentences of composed applicability, ranges, dates, and rule tables by the rules", () => {
     const table = "Vendor Case Table";
     const refs = {

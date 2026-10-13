@@ -8,13 +8,19 @@ import { scanStatic } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { cleanUp, grantRole } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
-import { addOnPage, awardedSubaward, emailTo, subawardIntake } from "./support/subaward.ts";
+import {
+  addOnPage,
+  awardedSubaward,
+  emailTo,
+  returnQuarter1,
+  subawardIntake,
+} from "./support/subaward.ts";
 
 /**
  * An External Participant acts from her emailed link on a phone with JavaScript off (2;
  * docs/external-participants-plan.md, EP2 and EP3; Acceptance 3): Avery Admin invites Dana Reyes on
- * her Party's page, the installed Subaward monitoring template's awarded subaward asks her for each
- * quarter's reports, and she adds both and submits Quarter 1 reports from the page its email opens;
+ * her Party's page, the installed Subaward monitoring template's awarded subaward asks her for
+ * Quarter 1 reports once that quarter has ended, and she adds both and submits them from the page its email opens;
  * Rowan Reviewer's Quarter 1 review returns them asking for the performance report again, and she
  * replaces it and submits from the second. Her pages show what was asked of her and nothing else.
  * Runs in the phone-no-js project.
@@ -160,15 +166,15 @@ test("an external participant adds her reports and submits from her emailed page
     const add = (file: string, type?: string) => addOnPage(page, file, run, type);
 
     const first =
-      await test.step("an email to Dana from the organization for each quarter, the first introducing her", async () => {
+      await test.step("an email to Dana from the organization for the quarter that has ended, introducing her", async () => {
         const sent = await emailTo(inbox, dana, subject);
         expect(sent.From.Name).toBe(`${org} via OfRecord`);
         await expect
           .poll(async () => (await search(inbox, `to:${dana}`)).map((m) => m.Subject).sort(), {
-            message: "an email for each quarter",
+            message: "one email, the later quarters waiting for their ends",
             ...pollOptions,
           })
-          .toEqual([1, 2, 3, 4].map((n) => `${org} asks for Quarter ${n} reports`));
+          .toEqual([`${org} asks for Quarter 1 reports`]);
         const all = await Promise.all(
           (await search(inbox, `to:${dana}`)).map((m) => message(inbox, m.ID)),
         );
@@ -234,19 +240,7 @@ test("an external participant adds her reports and submits from her emailed page
 
     const second =
       await test.step("Rowan returns it with an ask, and a second email comes", async () => {
-        await api(reviewer.ctx).post(`${casePath}/decide`, {
-          requirement_id: "q1-review",
-          outcome: "Return",
-          rationale: "The performance report covers July only.",
-          asks: [
-            { about: { document: "performance-report" }, origin: "named" },
-            {
-              about: { other: true },
-              origin: "named",
-              text: "Send a performance report for the whole quarter",
-            },
-          ],
-        });
+        await returnQuarter1(reviewer.ctx, casePath as string);
         const link = magicLink((await emailTo(inbox, dana, subject, 2)).Text);
         expect(link).toBeTruthy();
         expect(link).not.toBe(first);

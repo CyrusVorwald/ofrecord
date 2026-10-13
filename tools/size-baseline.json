@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-12",
+  "date": "2026-10-13",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -16,36 +16,36 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 3757,
-      "reason": "Consolidation fix pass S: the seed invites and grants through invite-member, list-role-grants, and grant-role and creates its Organization through createOrganizationCommand, and demo-common's grant helper looks Members up with list-members in place of a service method, 3757 lines (+6)"
+      "lines": 3758,
+      "reason": "R: the demo's When counts calendar months from a day, 3758 lines (+1)"
     },
     "@ofrecord/db": {
       "lines": 2650,
       "reason": "Consolidation fix pass S: backfills.ts goes (its statements live in their migrations), the EP1 widenings move into reviewed policyExtras, the notifications insert policy is the System's alone, 2650 lines (-137)"
     },
     "@ofrecord/engine": {
-      "lines": 6964,
-      "reason": "Consolidation fix pass E: the reconfirm deadlock fixed by reading placed (placeHolder goes); non-human-judgement goes; run and startCase share settle; seven complexity suppressions go by extraction; the sentence builders once (onDay, anyoneWith, appliesWhen, WHEN_NEEDED, theStage, theMilestones, formResponse, the notice leads); refusal and finding factories through one helper each; dueAtOf inlined; PROVEN_AT moves here from the service; every multi-line if or loop body braced, 6964 lines (-139)"
+      "lines": 7061,
+      "reason": "R: opensFrom blocks a Requirement until its day, the opens timer, the opening clause and its change sentence, opens-fact-type, opens-after-deadline, a Condition's deadline and escalation copied and verified, and Disable's confirmation; fix pass: the opening recorded in history and held only before it, opens-empty gone, opens-after-deadline probed on the calendar, opensAt and the max() gone, 7061 lines (+97)"
     },
     "@ofrecord/ports": {
       "lines": 469,
       "reason": "EP1: the email port's optional sender name and reply address, 469 lines (+2)"
     },
     "@ofrecord/schemas": {
-      "lines": 6589,
-      "reason": "Consolidation fix pass E: the audit-package selection rule and AddEvidence's shape rules move into the contracts; columns optional and caseViewColumns gone; emailAddress, someNotices, key, compareOps, and the case-fact shape once, 6589 lines (-2)"
+      "lines": 6599,
+      "reason": "R: opensFrom beside deadlineFrom through one FromFact, ConditionSpec's deadlineDays and escalation, and a party person's disabling, 6599 lines (+10)"
     },
     "@ofrecord/service": {
-      "lines": 22538,
-      "reason": "Consolidation fix pass E: compare.ts reads the engine's dates, health.ts drops its unrecorded-deadline fallback, the audit-package and AddEvidence shape checks move into the schemas, plainParse maps zod's bound and option issues to plain sentences, 22538 lines (-10)"
+      "lines": 22588,
+      "reason": "R: Evidence, documents, versions, and files dated on the clock, the disable counts as the System, and the templates' opening days and Condition deadlines; fix pass: an opening day's timer a re-evaluation as the clock stands, enqueued by name, and a case counted unasked only when none of its requirements would ask anyone else, 22588 lines (+50)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27691,
-      "reason": "Consolidation fix pass E: the fixed column list a saved View wrote goes with CaseViewDefinition.columns, 27691 lines (-12)"
+      "lines": 27754,
+      "reason": "R: Opens beside Due in the requirement form through one FactDay, and People counting the enabled with Disable confirming the row's counted sentence; fix pass: the extra invalidation gone, since assignment.closed already reads again, 27754 lines (+63)"
     },
     "tools": {
       "lines": 1104,

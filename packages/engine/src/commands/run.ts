@@ -78,10 +78,10 @@ export interface HistoryEntry {
   detail: HistoryDetail;
 }
 
-/** A wake-up call the service schedules: when a deadline falls due, or when an escalation is due. */
+/** A wake-up call the service schedules: when a deadline falls due, an escalation is due, or a Requirement opens (2). */
 interface Timer {
   requirementId: string;
-  kind: "due" | "escalate";
+  kind: "due" | "escalate" | "opens";
   at: Date;
 }
 
@@ -91,11 +91,15 @@ const deadlineDetail = (d: Deadline | undefined) => ({
   ...(d?.dueOn ? { due_on: d.dueOn } : {}),
 });
 
+/** A wake-up call for an instant that is new or moved, or none. */
+const newTimer = (requirementId: string, kind: Timer["kind"], at?: Date, was?: Date): Timer[] =>
+  at && !sameInstant(was, at) ? [{ requirementId, kind, at }] : [];
+
 /**
  * What a command did to deadlines (docs/process-definition.md, Deadlines): the deadline of each
  * Requirement it set or moved, with the one it had when the Requirement had opened before it, and
- * the wake-up calls its new instants need, and one for each Requirement it made overdue. A
- * Requirement opening now sets its deadline; it moves none.
+ * the wake-up calls its new instants need, and one for each Requirement it made overdue or holds
+ * until a new opening day. A Requirement opening now sets its deadline; it moves none.
  */
 function deadlineChanges(
   before: CaseAnalysis | undefined,
@@ -107,8 +111,10 @@ function deadlineChanges(
   for (const id of after.order) {
     const a = after.requirements.get(id) as RequirementAnalysis;
     const b = before?.requirements.get(id);
-    if (a.escalatesAt && !sameInstant(b?.escalatesAt, a.escalatesAt))
-      timers.push({ requirementId: id, kind: "escalate", at: a.escalatesAt });
+    timers.push(
+      ...newTimer(id, "escalate", a.escalatesAt, b?.escalatesAt),
+      ...newTimer(id, "opens", a.blockedUntil, b?.blockedUntil),
+    );
     const moved = !sameInstant(b?.dueAt, a.dueAt);
     if (a.dueAt && (moved || (a.overdue && !b?.overdue)))
       timers.push({ requirementId: id, kind: "due", at: a.dueAt });
@@ -198,8 +204,9 @@ function check(ctx: Context): Refusal | null {
 }
 
 /**
- * Opening: the first time a Requirement is present and applicable it opens now. Only
- * `reopen-requirement` resets an opened Requirement (docs/process-definition.md, Deadlines).
+ * Opening: the first time a Requirement is present and applicable, and its opening day (2) has come,
+ * it opens now. Only `reopen-requirement` resets an opened Requirement (docs/process-definition.md,
+ * Deadlines).
  */
 function openRequirements(
   state: CaseState,
@@ -209,7 +216,8 @@ function openRequirements(
   const opened: Opened[] = [];
   const openedAt = { ...state.openedAt };
   for (const id of analysis.order) {
-    if (!isActive(analysis.requirements.get(id))) continue;
+    const a = analysis.requirements.get(id);
+    if (!isActive(a) || a?.blockedUntil) continue;
     if (openedAt[id] === undefined) {
       openedAt[id] = now;
       opened.push({ requirementId: id, at: now });
@@ -428,8 +436,9 @@ function settle(
     reassigned: a.reassignment ? reassignedRequirements(before.assignments, after.assignments) : [],
     events: events(before.evaluation, after.evaluation),
     timers: moved.timers,
-    // Ending a Case is always worth recording, even from a re-evaluation that changed nothing else.
-    changed: (a.changed ?? true) || ending.recorded,
+    // Ending a Case or opening a Requirement is always worth recording, even from a re-evaluation
+    // that changed nothing else: the `opens` timer's re-evaluation records the opening (2).
+    changed: (a.changed ?? true) || ending.recorded || opening.opened.length > 0,
   };
 }
 

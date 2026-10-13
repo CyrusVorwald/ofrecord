@@ -1,5 +1,5 @@
 import type { CaseState } from "../state.ts";
-import { theMilestone } from "../text.ts";
+import { formatDate, theMilestone } from "../text.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
 /**
@@ -20,15 +20,16 @@ export const requirementName = (analysis: CaseAnalysis, id: string): string =>
 export const milestoneName = (analysis: CaseAnalysis, id: string): string =>
   analysis.normalized.milestones.get(id)?.name ?? id;
 
-/** The Requirements and Milestones a blocked Requirement waits for, as names. */
+/** The Requirements and Milestones a blocked Requirement waits for, as names, then its opening day (2). */
 export function dependencyNames(analysis: CaseAnalysis, a: RequirementAnalysis): string[] {
   return [
     ...a.blockedByRequirements.map((id) => requirementName(analysis, id)),
     ...a.blockedByMilestones.map((id) => theMilestone(milestoneName(analysis, id))),
+    ...(a.blockedUntil ? [formatDate(a.blockedUntil)] : []),
   ];
 }
 
-/** Everything a blocked Requirement waits for: dependencies, then Returns awaiting resubmission. */
+/** Everything a blocked Requirement waits for: dependencies and its opening day, then Returns awaiting resubmission. */
 export function waitsFor(analysis: CaseAnalysis, a: RequirementAnalysis): string[] {
   return [
     ...dependencyNames(analysis, a),
@@ -80,3 +81,21 @@ export const noOneInvitedSentence = (party: string): string => `No one at ${part
 
 /** A Member's file on a participant's page, by the Organization and never the Member (2). */
 export const addedByOrganization = (organization: string): string => `Added by ${organization}.`;
+
+/**
+ * Disable's confirmation (2), from what disabling the person would close, counted as the repair
+ * closes it: the open Cases that ask them, and how many of those would then wait on no one.
+ * "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them wait on no one
+ * until someone else is invited."
+ */
+export function disableConfirmation(name: string, cases: number, unasked: number): string {
+  const these =
+    cases === 1 ? "the open case that asks them" : `the ${cases} open cases that ask them`;
+  const what =
+    cases === 0
+      ? "no open case asks them"
+      : unasked === 0
+        ? `${these} still ${cases === 1 ? "asks" : "ask"} someone else`
+        : `${unasked === cases ? these : `${unasked} of ${these}`} ${unasked === 1 ? "waits" : "wait"} on no one until someone else is invited`;
+  return `Disable ${name}. Their links stop working, and ${what}.`;
+}

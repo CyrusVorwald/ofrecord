@@ -226,6 +226,9 @@ function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: stri
     });
   if (entry.command === "reevaluate") {
     const changed = changedAttributes(entry, names);
+    // The `opens` timer's re-evaluation changes no fact and records the opening (2).
+    const opened = (entry.detail.opened ?? []).map((o) => requirement(names, o.requirement_id));
+    if (!changed.length && opened.length) return `${capitalize(joinNames(opened))} opened`;
     return changed.length
       ? `The requirements were rechecked after ${joinNames(changed)} changed`
       : "The requirements were rechecked after a change to the record";

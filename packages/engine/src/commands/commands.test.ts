@@ -729,7 +729,6 @@ describe("add-evidence and facts", () => {
       actors.system,
     );
     expect(quiet.changed).toBe(false);
-    expect(quiet.state.factChanges).toEqual([]);
     const loud = ok(
       caseWith(),
       { command: "reevaluate", facts: { amount: 100 }, changedAttributes: ["amount"] },

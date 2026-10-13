@@ -2,6 +2,7 @@ import type { ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schema
 import { checkNotes } from "./checks.ts";
 import {
   askedWords,
+  dayWords,
   deadlineWords,
   decisionsNeeded,
   escalationWords,
@@ -124,6 +125,9 @@ export function definitionChanges(
             ? `${r} no longer has a deadline.`
             : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${hours ? p.deadlineHours : dueWas}`}.`,
         );
+      const opens = dayWords(q.opensFrom, attributes);
+      if (dayWords(p.opensFrom, attributes) !== opens)
+        out.push(opens ? `${r} now opens ${opens}.` : `${r} no longer waits for an opening day.`);
       if (!same(p.escalation, q.escalation))
         out.push(
           q.escalation

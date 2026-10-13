@@ -60,7 +60,8 @@ const literal = z.union([z.string(), z.number(), z.boolean()]);
 /**
  * A Record's change re-evaluates each of its open Cases in a job of its own (cases/reevaluate.ts),
  * carrying the changed Attributes' values before the change. No key, as for a repair: a pending job
- * would swallow a change that commits after it read the values.
+ * would swallow a change that commits after it read the values. With none changed it is an opening
+ * day's wake-up call (2), keyed by its instant where it is enqueued (cases/persist.ts).
  */
 export const reevaluateCase = defineJobKind({
   name: "reevaluate-case",
