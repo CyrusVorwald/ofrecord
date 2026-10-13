@@ -162,6 +162,14 @@ An email adapter may read its provider's delivery reports ([API and MCP surface]
 | `blocked.ofrecord.test` | blocked |
 | `complaint.ofrecord.test` | complained |
 
+Setting up the SNS topic for the `ses` adapter. An SNS topic signs with version 1 until told otherwise, and the adapter takes version 2 alone, so set these on the topic before subscribing the endpoint:
+
+1. The topic attribute `SignatureVersion` to `2` (`aws sns set-topic-attributes --topic-arn <arn> --attribute-name SignatureVersion --attribute-value 2`). Until it is set, every report answers 503 and the process log says why.
+2. An HTTP delivery policy that retries for longer than SNS's default of 3 tries 20 seconds apart, so a restart or a database failover loses nothing, for example `{"http":{"defaultHealthyRetryPolicy":{"numRetries":50,"numNoDelayRetries":0,"minDelayTarget":1,"maxDelayTarget":60,"numMinDelayRetries":2,"numMaxDelayRetries":35,"backoffFunction":"exponential"},"disableSubscriptionOverrides":false,"defaultRequestPolicy":{"headerContentType":"application/json"}}}` as the topic's `DeliveryPolicy`.
+3. A dead-letter queue: an SQS queue named in the subscription's `RedrivePolicy`, so a report SNS gives up on is kept for an operator to replay rather than lost.
+
+Then subscribe `https://<public URL>/hooks/email` with protocol `https`; the adapter confirms the subscription itself.
+
 ### Signed URLs in the local adapter
 
 Object stores sign URLs on their own hosts. The local storage adapter has no host, so it serves its own under `/storage/` on the API process: the URL carries the key, an expiry, and an HMAC over method, key, expiry, and, for uploads, the content type and size limit. An upload must send the content type it was signed for and no more bytes than allowed, and is refused once an object is stored under the key. Every download is an attachment in a sandbox, so a stored file never runs as a page on the app's origin. The path sits outside `/api`, so every API route still comes from the registry, and the API refuses a surface on a reserved path.
