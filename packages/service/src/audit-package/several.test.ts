@@ -23,9 +23,9 @@ type PackageRow = z.infer<typeof getAuditPackage.output>;
 const MINUTE = 60_000;
 
 /**
- * An Audit package over several Cases of one Project (docs/audit-package.md, Inputs; core depth
- * plan, C7b): named by id or by a `list-cases` filter, read Case by Case in id order, and read by
- * its requester and the holders of read_all only.
+ * An Audit package over several Cases of one Project (docs/audit-package.md, Inputs): named by id
+ * or by a `list-cases` filter, read Case by Case in id order, and read by its requester and the
+ * holders of read_all only (docs/tenancy-and-authorization.md, Case ownership).
  */
 describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
   let h: Harness;

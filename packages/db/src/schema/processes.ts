@@ -61,7 +61,7 @@ export const processVersions = pgTable(
 );
 
 /**
- * A Project's single audit watch (docs/public-records-plan.md, The setting and the watch): at most
+ * A Project's single audit watch (docs/api-surface.md, Organization): at most
  * one per Project, naming the Audit year Process whose Records the System keeps from the FAC and
  * whether it starts each subrecipient's next Audit year. Deleting the row turns the watch off.
  */

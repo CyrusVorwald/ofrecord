@@ -253,7 +253,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * Read as the nullable-Project class, a Case's events as its Case, and an Audit package's with no
-   * Case only where the package is read (C7b); the worker reads events across Organizations. An
+   * Case only where the package is read; the worker reads events across Organizations. An
    * event about a row with a reader rule of its own is read with that row (ADR 0003): a Document,
    * Record, or Comment only where it is read, and a View's only by its owner unless it is or was
    * shared, which its payload says, since a deleted View has no row left to read; an inbox event's
@@ -400,7 +400,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * A package is read with its Case, and by its requester whatever Cases they read; one of several
-   * Cases, which has none, only by its requester and holders of read_all (C7b).
+   * Cases, which has none, only by its requester and holders of read_all (Case ownership).
    */
   audit_packages: { select: read(`${owned(OWN)} OR (${CREATED} AND (${PROJECTS}))`) },
   /** The Cases a package of several names, read as the package is. */

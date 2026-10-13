@@ -92,7 +92,7 @@ interface Limited {
   /** Check runs: theirs on `started` and theirs and the Admin's on no Case. */
   checkRuns: { started: string; loose: string; adminLoose: string };
   /**
-   * Audit packages (C7b): theirs of several, naming `started` and `asked`; the Admin's of several,
+   * Audit packages: theirs of several, naming `started` and `asked`; the Admin's of several,
    * naming `started` and the second requester's, with its event; and the Admin's of `started` alone.
    */
   packages: {
@@ -1436,7 +1436,7 @@ async function seedProject(
     generated_at: new Date(),
     ...base,
   });
-  // A package of several Cases (C7b), naming the one Case this Project holds.
+  // A package of several Cases, naming the one Case this Project holds.
   const severalPackageId = await s.insert("audit_packages", {
     id: uuidv7(),
     case_id: null,

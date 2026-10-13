@@ -1,6 +1,6 @@
 # Research notes: subrecipient monitoring under 2 CFR 200
 
-Research behind [docs/subrecipient-monitoring-plan.md](../subrecipient-monitoring-plan.md). Gathered 2026-10-10; the repository read at `a2b4a2d`. Marked **unverified** where no primary source could be read; the two clocks marked so in the first part are settled in the second.
+Research behind [docs/subrecipient-monitoring.md](../subrecipient-monitoring.md). Gathered 2026-10-10; the repository read at `a2b4a2d`. Marked **unverified** where no primary source could be read; the two clocks marked so in the first part are settled in the second.
 
 ## How the regulation text was read
 
@@ -54,11 +54,11 @@ The strategy material (`~/dev/decision-infra/docs/domain-primer.md`, `discovery/
 - `discovery/01-jtbd.md`: the deliverable is the per-sub-recipient binder (D1); the buying trigger is a finding (D2); the sharpest clock is the management decision (C3); FAC watch (C1) is the signature data trick; risk tiers low, moderate, high; risk-proportional conditions as tracked obligations (A4).
 - `plan/roadmap.md`: v1 corrective-action kit (FAC watch, findings, management decisions, risk assessments, corrective-action tracking, binder); v1.5 report intake, chasing, desk reviews and site visits, SAM screening, 13-element (now 14) agreement checks; v2 sub-recipient portal.
 - `gtm/briefs/bsnc-customer-brief.md`: BSNC is the first customer for shareholder enrollment and 8(a) subcontracts, not sub-recipient monitoring. The sub-recipient template's customer is the grants beachhead, not BSNC.
-- The tuesday-test drafts use real organizations' public FAC data; nothing from them is copied into the plan.
+- The tuesday-test drafts use real organizations' public FAC data; nothing from them is copied into the templates.
 
-## Repository facts the plan rests on
+## Repository facts the templates were built on
 
-- `Template` (`packages/service/src/templates/purchase-request.ts`) holds one `object`, one `form`, one `process`; `installTemplate` (`processes/index.ts:411-460`) installs exactly those. Its Policies are placeholders ("package 12 replaces them with real citations"), so no template yet carries real citations.
+- `Template` (`packages/service/src/templates/purchase-request.ts`) holds one `object`, one `form`, one `process`; `installTemplate` (`processes/index.ts:411-460`) installs exactly those. Its Policies are placeholders, so no template yet carries real citations.
 - An intake Form field maps to an Attribute of the Process's Object (`forms/index.ts:232-260`); `formFieldTypes` has no `record_reference` (`schemas/src/lists.ts`). A Form response added toward a Requirement sets no fact.
 - The web has no `set-fact`; Record Attributes are edited on the record page, and a change re-evaluates the Record's open Cases (`records.spec.ts`).
 - A Party's Cases include Cases whose Record holds the Party in a current `record_reference` (`party-cases.spec.ts` sets it by PATCH after start). The built-in Party has `external_id` (`bootstrap.ts:27-50`).
@@ -128,7 +128,7 @@ So a fiscal year from 1 July 2024 to 30 June 2025 keeps the $750,000 threshold. 
 
 # The registry, as verified on 2026-10-10
 
-For [docs/public-records-plan.md](../public-records-plan.md). Sources: fac.gov/api and its getting-started page, the FAC's data dictionary, the FAC's own source on GitHub (GSA-TTS/FAC, `search_forms.py`, `general_information.py`, `InstructionsFederalAwards.libsonnet`), and the api.data.gov developer manual.
+For the single audit watch ([ADR 0011](../adr/0011-integrations-and-the-api.md), section 1; [API and MCP surface](../api-surface.md), Organization). Sources: fac.gov/api and its getting-started page, the FAC's data dictionary, the FAC's own source on GitHub (GSA-TTS/FAC, `search_forms.py`, `general_information.py`, `InstructionsFederalAwards.libsonnet`), and the api.data.gov developer manual.
 
 | Fact | Status |
 |---|---|
@@ -139,5 +139,5 @@ For [docs/public-records-plan.md](../public-records-plan.md). Sources: fac.gov/a
 | `passthrough.passthrough_id` is the number the pass-through assigned; the FAC holds no pass-through UEI anywhere | verified |
 | An ordinary key does not see suppressed tribal audits; that needs separate Federal authorization | verified |
 | `additional_ueis` lists an auditee's other UEIs | verified as a table |
-| The bulk CSV download's columns equal the API's | **unverified**; not on the plan's path |
+| The bulk CSV download's columns equal the API's | **unverified**; not on the watch's path |
 | SAM.gov exclusions: `api.sam.gov/entity-information/v4/exclusions`, `api_key` as a query parameter, filter `ueiSAM`, active records by default; 10 requests a day without a role, 1,000 with a role or a non-federal system account, whose requester must be associated with a registered entity | verified; deferred with SAM.gov |

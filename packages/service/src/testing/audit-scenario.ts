@@ -7,7 +7,7 @@ import { isUuid } from "../text.ts";
 import type { Harness, Person, StartedCase } from "./harness.ts";
 
 /**
- * Acceptance criterion 2 as a Case (docs/phase-1-plan.md): a purchase request that gains a
+ * The full history as a Case (docs/audit-package.md): a purchase request that gains a
  * Requirement midway, has its cited quote replaced by a newer version and the submission
  * reconfirmed, and has every Requirement decided, with a comment and a reply its author deleted.
  * Each command runs a minute after the last, and `at` keeps the instant after each, so a test can
@@ -304,7 +304,7 @@ function blocksOf(section: string, headings: string[]): string[] {
 const noSpace = (s: string) => s.replace(/\s+/g, "");
 
 /**
- * Acceptance criterion 2 (docs/phase-1-plan.md) against a package's text, the static renderer's or
+ * The full history (docs/audit-package.md) against a package's text, the static renderer's or
  * Chromium's: inside section 4, per Decision, its Requirement and Outcome, the name the Decision
  * recorded for its actor, the authority in words, and each cited Policy version's citation and
  * version line; inside section 5, per Evidence item, its label and SHA-256 (compared without

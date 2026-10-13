@@ -7,7 +7,7 @@ import { rows } from "../session/index.ts";
 import { decideByLink, type Harness } from "./harness.ts";
 
 /**
- * A Project that asks a Party's External Participants (2; docs/external-participants-plan.md): the
+ * A Project that asks a Party's External Participants (2; docs/process-definition.md): the
  * Subaward monitoring template with its first Requirement made Quarter 2 reports, a submission by the
  * people invited for Subrecipient, and its Exclusion check, the Grants manager's, able to return it
  * with asks. Ferncliff Housing Alliance and Marrow Hill Senior Services are its Parties; the reviewer

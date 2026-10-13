@@ -361,7 +361,7 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
 
   it("a deploy queues a deadline job for each requirement with a deadline and none pending", async () => {
     const { case: c } = await h.startPurchase({ amount: "30000", vendor: "Deployed" });
-    // Before C1 a requirement blocked at deploy, which opened no Assignment, had no job.
+    // Before 0041 a requirement blocked at deploy, which opened no Assignment, had no job.
     await asOwner(
       h,
       ["jobs"],

@@ -1489,7 +1489,7 @@ describe("evaluation reads no check", () => {
       by: "sam",
     });
     // Open, satisfied, returned, and ended.
-    // A6 adds the comparison with and without runs, when runs exist.
+    // CaseState holds no runs, so none can reach evaluation.
     for (const base of [
       caseWith(),
       caseWith({ evidence: [quote], lastSequence: 2 }),

@@ -44,7 +44,7 @@ export const ProjectRow = z
   .meta({ id: "ProjectRow" });
 
 /**
- * One project with its single audit watch (docs/public-records-plan.md), null when off: the Audit
+ * One project with its single audit watch (docs/api-surface.md), null when off: the Audit
  * year Process the System keeps from the FAC, and whether it starts each subrecipient's next one.
  */
 export const ProjectDetail = ProjectRow.extend({

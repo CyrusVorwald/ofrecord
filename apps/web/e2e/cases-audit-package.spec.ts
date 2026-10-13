@@ -5,9 +5,9 @@ import { axe } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
-// An audit package over several cases against the running app (core depth plan, C7b), in a project
-// of the test's own: asked for from the case list while a filter is in force, and from a record's
-// cases, each shown where it was asked for until it is ready to download.
+// An audit package over several cases against the running app (docs/audit-package.md, Inputs), in
+// a project of the test's own: asked for from the case list while a filter is in force, and from a
+// record's cases, each shown where it was asked for until it is ready to download.
 
 /** Long enough for a render that waits its turn behind the other tests' packages. */
 const READY_MS = 120_000;

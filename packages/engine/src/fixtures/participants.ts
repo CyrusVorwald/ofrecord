@@ -3,7 +3,7 @@ import type { Actor, CaseState, EvidenceItem } from "../state.ts";
 import { at, caseWith, document } from "./state.ts";
 
 /**
- * A Case that asks a Party's External Participants (2; docs/external-participants-plan.md): the
+ * A Case that asks a Party's External Participants (2; docs/process-definition.md): the
  * subrecipient's Quarter 2 reports, a submission by the people invited for Subrecipient, then the
  * Grants manager's review, which may return it. Dana Reyes is invited for Ferncliff Housing Alliance,
  * the Party the Case names; Rowan Reviewer is the Grants manager.

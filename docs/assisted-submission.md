@@ -1,11 +1,11 @@
 # Assisted submission
 
-Much of the work on a Case is the exchange about what is needed and whether a Form or a Document is right. A Check is a typed question a Process author attaches to a Form, a document type, or a Requirement. A model answers it while the requester is still on the page, the answer is stored, and the reviewer sees it beside the Evidence. Rows and fields marked A belong to the assisted submission slice, which follows Phase 1 and precedes Phase 2 ([Roadmap](roadmap.md)). The slice shipped in the packages of the [Assisted submission plan](assisted-submission-plan.md), which keeps its follow-ups.
+Much of the work on a Case is the exchange about what is needed and whether a Form or a Document is right. A Check is a typed question a Process author attaches to a Form, a document type, or a Requirement. A model answers it while the requester is still on the page, the answer is stored, and the reviewer sees it beside the Evidence. Rows and fields marked A belong to the assisted submission slice, which follows Phase 1 and precedes Phase 2 ([Roadmap](roadmap.md)). The slice was complete on 2026-10-08; what it left is on the [backlog](backlog.md).
 
 ## Principle
 
 1. **A model is a recorded participant.** An auditor needs to see what decided, on what Evidence, under what rule, and who is accountable. Every Check run records the first three. The accountable person is the Member who saved the Process version that carries the Check and its setting.
-2. **Rules draw the line between a model and a person.** Reviews, approvals, waivers, overrides of a veto, and the choice to submit past a held Check stay with a person because a rule names a person, not because a model is weak.
+2. **Rules draw the line between a model and a person.** Reviews, approvals, waivers, overrides of a veto, and the choice to submit past a held Check stay with a person because a rule names a person, not because a model is weak. No Check ever takes them; a fixed rule a person wrote may satisfy a review or approval where the Process says so (2; [ADR 0017](adr/0017-people-and-agents-decide.md), section 10), and an Agent may take one only where its Envelope and a permission rule a second person confirmed both allow it (3; section 12).
 3. **Being probabilistic disqualifies nothing.** People err too. What the record needs is the answer, its confidence, the threshold in force, and a measure of how often people later agreed.
 4. **The design is not fitted to one model.** A Check is a question, not a call to a vendor. The setting, the threshold, the sample rate, and the ceiling are data. The model is an adapter, and a better one is a configuration change.
 5. **The engine stays pure.** Evaluation never reads a model or a Check run. A Check reaches a Case in three ways only: as advice shown to people, as a hold on a submit command checked by the service, or as a `decide` command by the Check Actor, which the engine handles like any other command.
@@ -52,6 +52,7 @@ type CheckInput =
 - **Version.** A Check's version is the number of the Process version it is read from. Its `id` is stable across versions, so its runs and scores follow it. A change to `question`, `answer`, or `reads` starts its track record again; a change to `setting`, `threshold`, `sample`, `name`, or `advice` does not. A saved version's changes name its Checks in the sentences the migration preview uses, with one exception: a Check whose setting alone changed reads "{check} moves from {old} to {new}." in place of "This changes the check {names}."
 - **Migration.** `migrate-case` lists Checks added, removed, or changed in its preview, a sentence each after what it does to the case, or after "Nothing about this case changes." when it does nothing else: "This adds the check {names}.", "This removes the check {names}.", "This changes the check {names}.", with "checks" for several. A version that changes only Checks records no history entry. Runs and Decisions recorded under the earlier version stand.
 - **Limits.** At most 20 Checks on one Form, document type, or Requirement. `question` and `advice` are at most 300 characters.
+- **The purchase request.** Its template carries three Checks, each at `advise`: Vendor named, on the intake Form, which answers while the requester types; and on the quote, Vendor on quote, and Quoted amount, a `value` Check that compares the quote's total with the request's amount in code. Its Process names asks on a Return, at `advise`.
 
 ## The dial and the ceiling
 
@@ -61,7 +62,7 @@ type CheckInput =
 | `require` | also holds the submit until the concern is fixed or the requester submits with a reason the reviewer sees | any Check |
 | `decide` | also satisfies the Requirement by itself when every `decide` Check on it is clear at its threshold | Checks on submission and acknowledgement Requirements |
 
-`decide` is never allowed on a review or approval Requirement. Verification refuses the definition (`check-decides-judgement`), and the engine refuses the command from any Actor that is not a person, as it already does.
+`decide` is never allowed on a review or approval Requirement. Verification refuses the definition (`check-decides-judgement`), and the engine refuses the command from the Check Actor. Of the Actors that are not people, only an Agent inside its Envelope (3) ever decides a review or approval; the System records a fixed rule's Decision on one where the Process says so (2), judging nothing itself ([ADR 0017](adr/0017-people-and-agents-decide.md), sections 10 and 12).
 
 The setting in force is the lowest of four values, in the order `off`, `advise`, `require`, `decide`:
 
@@ -516,7 +517,7 @@ Runs with the rest of verification on `check-process` and `save-process-version`
 | `check-threshold-range` | blocking | `threshold` or `sample` outside 0 to 1 | "{check} has a {field} of {value}, which is not between 0 and 1." |
 | `check-threshold-missing` | blocking | `decide` with no `threshold` | "{check} decides on its own, so it needs a threshold." |
 | `check-expects-unknown` | blocking | `expect` names no declared choice, fewer than two choices, or `expectAtLeast` outside the range | "{check} expects {answer}, which its answers do not include."; with fewer than two choices, "{check} needs at least two choices." |
-| `check-compare-type` | blocking | a `value` answer compared with a field or fact of another type: a number goes with a number or rating, an amount with a currency or number, a date with a date or timestamp | "{check} compares {a type} with {input}, which is {another type}." |
+| `check-compare-type` | blocking | a `value` answer compared with a field or fact of another type: a number goes with a number or rating, an amount with a currency or number, a date with a date or timestamp, and none with a list, which a `multi_select` field or a multi-value Attribute is | "{check} compares {a type} with {input}, which is {another type}." |
 | `check-return-reason` | blocking | `returnReason` read by a Check on a Form or document type, or on a Requirement no Requirement's `returns` Outcome names, the default from `dependsOn` included | "{check} reads the reviewer's reason, but nothing returns {item}." |
 | `check-never-runs` | warning | a Form or document type with Checks that the Process never asks for | "{check} is attached to {item}, which this process never asks for." |
 | `check-capped` | warning | the setting is above the ceiling in force | "{check} is set to {setting}, but this deployment allows {ceiling} at most." |
@@ -543,7 +544,7 @@ Runs are ordered by creation time, then `id`, and cut at `as_of`. The result of 
 
 ## API surface
 
-Operations of the slice are absent until built, not stubbed. They are contracts in `packages/schemas` like every other, and follow the conventions of [API and MCP surface](api-surface.md): row ids are UUIDs, names travel beside ids, lists page on keyset cursors that name their list, and a read's added fields are display fields the client never writes back. The values the slice adds to closed lists (the Actor kind, authority, and channel `check`, the event type, the audit kinds, and the refusal and finding codes) join those lists, and the enums OpenAPI prints, when the slice ships; no Phase 1 list carries them.
+Operations of the slice are absent until built, not stubbed. They are contracts in `packages/schemas` like every other, and follow the conventions of [API and MCP surface](api-surface.md): row ids are UUIDs, names travel beside ids, lists page on keyset cursors that name their list, and a read's added fields are display fields the client never writes back. The values the slice adds to closed lists (the Actor kind, authority, and channel `check`, the event type, the audit kinds, and the refusal and finding codes) joined those lists, and the enums OpenAPI prints, when the slice shipped; no Phase 1 list carries them.
 
 | Operation | Kind | Tier | Phase | Notes |
 |---|---|---|---|---|

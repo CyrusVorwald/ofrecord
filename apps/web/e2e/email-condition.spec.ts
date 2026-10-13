@@ -9,7 +9,7 @@ import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./suppo
 import { conditional, startPurchase, submitDocuments } from "./support/purchase.ts";
 
 /**
- * Acceptance row C10 from the emailed page (docs/core-depth-plan.md; Principle 5): a reviewer
+ * A Condition from the emailed page (docs/process-definition.md; Principle 5): a reviewer
  * approves Legal review with the second of two conditions from the emailed link on a phone with
  * JavaScript off, the condition's text required as a reason is. Runs in the phone-no-js project only.
  */

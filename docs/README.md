@@ -17,13 +17,10 @@ Specifications are authoritative over code. New here: read the repository README
 | [Security](security.md) | product-specific threats and controls; audit log; immutability test |
 | [Deployment profiles](deployment-profiles.md) | adapters and allowed services per shape; the profile file |
 | [Assisted submission](assisted-submission.md) | Checks a Process author attaches to Forms, document types, and Requirements: the dial and the profile ceiling, stored runs, Return asks, scoring against what people decided, the model port's typed decisions |
-| [Assisted submission plan](assisted-submission-plan.md) | the slice's work packages, their order, and the tests that prove each |
-| [Phase 1 plan](phase-1-plan.md) | work packages and acceptance criteria mapped to tests |
-| [Core depth plan](core-depth-plan.md) | Phase 2's engine and Case model work: deadlines from a fact, escalation, rule tables, vetoes, claim, `reopen-case`, Conditions, delegation, and reads across Cases; its work packages, their order, and the tests that prove each |
-| [Subrecipient monitoring plan](subrecipient-monitoring-plan.md) | the first Phase 2 templates, Subaward monitoring and Single audit follow-up under 2 CFR 200.332: the processes as a pass-through runs them, the rule tables, the clocks, the Checks, the sample package, their work packages, and the tests that prove each |
-| [Public records plan](public-records-plan.md) | the audit filings port and its FAC adapter, the Project's single audit watch, the facts the System sets on the registry's channel, and the System starting a subrecipient's next Audit year when its fiscal year ends; its work packages and the tests that prove each |
-| [External Participants plan](external-participants-plan.md) | a subrecipient's own person acting from an emailed link without a seat or a sign-in: who they are, how a Requirement asks them, what their page shows, the templates asking the subrecipient directly; its work packages and the reference teardown that precedes the screens |
+| [Subrecipient monitoring](subrecipient-monitoring.md) | the first Phase 2 templates, Subaward monitoring and Single audit follow-up under 2 CFR 200.332: the processes as a pass-through runs them, the rule tables, the clocks, the Policies, the Checks, what they do without, the sample package and demo, and the acceptance criteria |
 | [Roadmap](roadmap.md) | later-phase capabilities, one line each, with the requirements they must keep |
 | [Backlog](backlog.md) | what the shipped plans left, ranked, each with what brings it forward; code items and test debt |
+
+A slice of work is built from a plan of its own, `docs/<slice>-plan.md`, which names its work packages, their order, and the tests that prove each (`CLAUDE.md`, Working loop). When the slice ships, what is still true moves into these specifications, its decisions into `DECISIONS.md`, and what it left into the backlog, and the plan is deleted.
 
 Architecture decisions: [adr/](adr/README.md). Research and the original brief: [research/](research/). Smaller choices: [DECISIONS.md](../DECISIONS.md). Open questions: [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).

@@ -21,7 +21,7 @@ import {
 } from "./subrecipient.ts";
 
 /**
- * Subaward monitoring (docs/subrecipient-monitoring-plan.md): one Case per subaward, from the
+ * Subaward monitoring (docs/subrecipient-monitoring.md): one Case per subaward, from the
  * subrecipient determination to closeout, monitored as its Monitoring level asks under 2 CFR
  * 200.332. A test holds the engine's fixture equal to it.
  */
@@ -502,7 +502,7 @@ const facts: TemplateAttribute[] = [
   { slug: "level_reason", name: "Reason for the level", type: "text" },
 ];
 
-/** The Subaward's fixed slugs a started Audit year reads its assistance listings by (docs/public-records-plan.md). */
+/** The Subaward's fixed slugs a started Audit year reads its assistance listings by (docs/api-surface.md). */
 export const subawardSlugs = [
   "party",
   "period_of_performance_start",

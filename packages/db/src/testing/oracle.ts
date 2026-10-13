@@ -85,7 +85,7 @@ export function expectedVisible(
         return ownedNullable(r, () => caseOrRecord(r));
       case "events":
         // An event about a row with a reader rule of its own only with that row (ADR 0003); a
-        // package's event with no Case only where the package is read (C7b).
+        // package's event with no Case only where the package is read.
         return (
           eventSubject(r) &&
           ownedNullable(r, () =>
@@ -116,7 +116,7 @@ export function expectedVisible(
         return value(r, "case_id") != null ? owned(r, ownCase(r)) : inProject(r) && created(r);
       case "magic_links":
         return owned(r, named("assignments", "id", value(r, "assignment_id")));
-      // A package by its requester too; one of several names no Case, so no own Case (C7b).
+      // A package by its requester too; one of several names no Case, so no own Case.
       case "audit_packages":
         return owned(r, ownCase(r) || created(r));
       case "audit_package_cases":

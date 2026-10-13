@@ -181,8 +181,8 @@ const buildModel = (l: Loading, kms: KmsPort) =>
   });
 
 /**
- * Audit filings (docs/public-records-plan.md): none, a JSON file in the port's shape, or the FAC,
- * only at the host the profile lists. The `fac` builder is the plan's P4, taking `fac-key` through
+ * Audit filings (docs/deployment-profiles.md): none, a JSON file in the port's shape, or the FAC,
+ * only at the host the profile lists. The `fac` builder is on the backlog, taking `fac-key` through
  * the KMS port; until it lands this build checks the host and refuses it.
  */
 const buildAuditFilings = (l: Loading) =>

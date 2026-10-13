@@ -1,6 +1,6 @@
 /**
  * No user-facing string, API field, or generated document uses a word the glossary bans
- * (docs/glossary.md, "Words that never appear on a user-facing surface"; acceptance criterion 13).
+ * (docs/glossary.md, "Words that never appear on a user-facing surface").
  * Every sentence the product shows begins as a string literal, template literal, or JSX text in
  * these packages, and every API field and schema name as a property name or literal in
  * `packages/schemas`, so scanning them covers the UI, the API and its OpenAPI document, the notices

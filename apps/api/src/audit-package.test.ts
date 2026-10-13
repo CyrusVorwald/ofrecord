@@ -80,7 +80,7 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
       expect(pages.length).toBeGreaterThan(3);
       const text = pages.join(" ");
       for (const title of TITLES) expect(text).toContain(title);
-      // Criterion 2 in the text Chromium laid out, section by section.
+      // Each Decision and Evidence item in the text Chromium laid out, sections 4 and 5.
       const bundle = AuditBundle.parse(
         JSON.parse(new TextDecoder().decode(files.get("package.json"))),
       );

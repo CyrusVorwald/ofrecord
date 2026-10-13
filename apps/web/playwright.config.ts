@@ -37,13 +37,13 @@ export default defineConfig({
       testIgnore: /email-(approve|held|return-asks|veto|condition|participant)\.spec\.ts$/,
     },
     {
-      // The main app at the acceptance width, 390 px, on a phone with JavaScript.
+      // The main app on a phone 390 px wide, with JavaScript.
       name: "phone",
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
       testIgnore: /email-(approve|held|return-asks|veto|condition|participant)\.spec\.ts$/,
     },
     {
-      // The emailed pages must work on a phone with no JavaScript, at the 390 px acceptance width.
+      // The emailed pages must work on a phone 390 px wide with no JavaScript.
       name: "phone-no-js",
       use: {
         ...devices["Pixel 7"],

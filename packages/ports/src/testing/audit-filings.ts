@@ -18,8 +18,8 @@ export interface AuditFilingsFixture {
 const always = "1900-01-01";
 
 /**
- * Behaviour every audit filings adapter must show (docs/public-records-plan.md, The port). `make`
- * returns a fresh fixture for each case.
+ * Behaviour every audit filings adapter must show (docs/deployment-profiles.md, Ports and
+ * adapters). `make` returns a fresh fixture for each case.
  */
 export function auditFilingsContract(
   name: string,

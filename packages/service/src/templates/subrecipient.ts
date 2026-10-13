@@ -13,7 +13,7 @@ import texts from "./subrecipient-policies.json" with { type: "json" };
 
 /**
  * What the Subaward monitoring and Single audit follow-up templates share
- * (docs/subrecipient-monitoring-plan.md): the program office's Roles, the eleven document types,
+ * (docs/subrecipient-monitoring.md): the program office's Roles, the eleven document types,
  * the Policies, and the Attributes both Objects carry. Each template installs the parts it names,
  * and `installTemplate` reuses those the Organization already has, so both enable into one Project.
  */
@@ -75,7 +75,7 @@ const any = { any: true } as const;
 export const accept: Outcome[] = [{ name: "Accept", effect: "satisfies" }];
 export const grantsManager = { role: "Grants manager" };
 export const financeDirector = { role: "Finance director" };
-/** The people invited for the Party the Subrecipient Attribute names (docs/external-participants-plan.md). */
+/** The people invited for the Party the Subrecipient Attribute names (docs/process-definition.md). */
 export const subrecipientPeople = { partyAttribute: "party" };
 export const ids = (list: { id: string }[]) => list.map((r) => r.id);
 /** A Check that advises, reading its document type's file unless it names what it reads. */

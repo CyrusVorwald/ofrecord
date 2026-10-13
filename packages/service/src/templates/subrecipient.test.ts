@@ -19,8 +19,8 @@ import { auditYearSlugs, singleAuditFollowUpTemplate } from "./single-audit-foll
 import { subawardMonitoringTemplate } from "./subaward-monitoring.ts";
 
 /**
- * The subrecipient monitoring templates (docs/subrecipient-monitoring-plan.md, T3 and the
- * acceptance rows A1, A3 to A5, A8). Their engine behaviour is in the engine's subrecipient.test.ts.
+ * The subrecipient monitoring templates (docs/subrecipient-monitoring.md, acceptance rows A1, A3
+ * to A5, A8). Their engine behaviour is in the engine's subrecipient.test.ts.
  */
 const both: [string, Template, typeof subawardMonitoring, string[]][] = [
   ["Subaward monitoring", subawardMonitoringTemplate, subawardMonitoring, ["agreement-amount"]],

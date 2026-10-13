@@ -6,7 +6,7 @@ import { participantLabel } from "./evaluate/names.ts";
 import { added, participants, partyCase } from "./fixtures/participants.ts";
 import { decisionEvidenceIds, fileTarget } from "./index.ts";
 
-/** External Participants (2; docs/external-participants-plan.md, EP1). */
+/** External Participants (2; docs/case-model.md). */
 describe("an External Participant", () => {
   const now = new Date(Date.UTC(2026, 8, 2, 10));
   const { dana, rowan } = participants;

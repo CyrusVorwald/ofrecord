@@ -10,8 +10,8 @@ import {
 
 /**
  * Audit filings from one JSON file of answers in the port's own shape, keyed by UEI, as `fixtureModel`
- * reads its answers (docs/public-records-plan.md, The adapters). Read on each lookup, so a file an
- * operator refreshes needs no restart. A file that is not in that shape refuses with
+ * reads its answers (docs/deployment-profiles.md, Ports and adapters). Read on each lookup, so a
+ * file an operator refreshes needs no restart. A file that is not in that shape refuses with
  * `provider_error` naming the file.
  */
 export function fileAuditFilings({ path }: { path: string }): AuditFilingsPort {

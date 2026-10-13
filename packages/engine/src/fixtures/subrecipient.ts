@@ -6,7 +6,7 @@ import { caseWith } from "./state.ts";
 
 /**
  * The service's Subaward monitoring and Single audit follow-up definitions without their Checks
- * (docs/subrecipient-monitoring-plan.md), with what a Project that enabled both resolves; a service
+ * (docs/subrecipient-monitoring.md), with what a Project that enabled both resolves; a service
  * test holds them equal to the templates. The people are the demo's: Rowan Reviewer the grants
  * manager, Ada Approver the finance director, Avery Admin the program officer, and Dana Reyes,
  * invited for Ferncliff Housing Alliance, the subrecipient each Case names unless it says otherwise.

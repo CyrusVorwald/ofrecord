@@ -10,15 +10,15 @@ import { addFile } from "./support/purchase.ts";
 import { addOnPage, awardedSubaward, emailTo } from "./support/subaward.ts";
 import { inboxRow } from "./support/work.ts";
 
-// The subrecipient monitoring templates against the running app (docs/subrecipient-monitoring-
-// plan.md, T3), in a project of the test's own: both enabled on the project's page, a subaward
-// started naming its subrecipient through the intake's Party field with a repeat finding, its site
-// visit explained by the rule and the policies, and the subrecipient's page packaging its cases;
-// then (T4) an audit year started from the new case page's choice of process, its management
-// decision's due sentence, and a sustained finding holding Resolved until its verifier accepts,
-// the subrecipient's person providing its corrective action from her link; then (External
-// Participants plan, EP3) her returned Quarter 2 reports sent again from her phone, the review in
-// the grants manager's work, her Party's People, and a Party with no one invited saying so.
+// The subrecipient monitoring templates (docs/subrecipient-monitoring.md) against the running app,
+// in a project of the test's own: both enabled on the project's page, a subaward started naming
+// its subrecipient through the intake's Party field with a repeat finding, its site visit
+// explained by the rule and the policies, and the subrecipient's page packaging its cases; then an
+// audit year started from the new case page's choice of process, its management decision's due
+// sentence, and a sustained finding holding Resolved until its verifier accepts, the subrecipient's
+// person providing its corrective action from her link; then her returned Quarter 2 reports sent
+// again from her phone, the review in the grants manager's work, her Party's People, and a Party
+// with no one invited saying so.
 
 /** The inbox the participants' emails reach; the tests that read it skip without one outside CI. */
 const mailpit = () => {

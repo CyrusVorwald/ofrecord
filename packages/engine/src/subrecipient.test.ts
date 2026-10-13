@@ -13,8 +13,8 @@ import { fileTarget } from "./index.ts";
 import type { Actor, CaseState, Fact } from "./state.ts";
 
 /**
- * The subrecipient monitoring templates on the engine (docs/subrecipient-monitoring-plan.md, T3 and
- * the acceptance rows A3, A6 to A10). Their sentences are in writing.test.ts.
+ * The subrecipient monitoring templates on the engine (docs/subrecipient-monitoring.md, acceptance
+ * rows A3, A6 to A10). Their sentences are in writing.test.ts.
  */
 
 const when = (day: string) => new Date(`${day}T10:00:00Z`);

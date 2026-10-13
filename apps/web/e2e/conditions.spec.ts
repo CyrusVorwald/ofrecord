@@ -6,7 +6,7 @@ import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./suppo
 import { conditional, startPurchase, submitDocuments } from "./support/purchase.ts";
 
 /**
- * Acceptance row C10 (docs/core-depth-plan.md) in the web app: the reviewer approves Legal review
+ * Conditions (docs/process-definition.md) in the web app: the reviewer approves Legal review
  * with the second of two conditions from the decision form, the field described by the hint of the
  * Outcome intended, and the case page lists the condition's two requirements.
  */

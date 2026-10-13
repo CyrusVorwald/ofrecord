@@ -6,9 +6,9 @@ import { pollOptions } from "./poll.ts";
 import { addFile } from "./purchase.ts";
 
 /**
- * The Subaward monitoring template's cases against the running app (docs/subrecipient-monitoring-
- * plan.md): a subaward awarded through the API, so its reports ask the subrecipient's people, and
- * what a participant does on the page their email opens.
+ * The Subaward monitoring template's cases (docs/subrecipient-monitoring.md) against the running
+ * app: a subaward awarded through the API, so its reports ask the subrecipient's people, and what a
+ * participant does on the page their email opens.
  */
 
 const usd = (amount: string) => ({ amount, currency: "USD" });

@@ -18,7 +18,7 @@ import {
 } from "./subrecipient.ts";
 
 /**
- * Single audit follow-up (docs/subrecipient-monitoring-plan.md): one Case per subrecipient fiscal
+ * Single audit follow-up (docs/subrecipient-monitoring.md): one Case per subrecipient fiscal
  * year, verifying its single audit under 2 CFR 200.332(g) and deciding its findings under 200.521.
  * A test holds the engine's fixture equal to it.
  */
@@ -284,7 +284,7 @@ const facts: TemplateAttribute[] = [
   notAsked("repeat_finding", "Repeat finding", "select"),
 ];
 
-/** The Audit year's fixed slugs the single audit watch reads and writes (docs/public-records-plan.md). */
+/** The Audit year's fixed slugs the single audit watch reads and writes (docs/api-surface.md). */
 export const auditYearSlugs = [
   "party",
   "entity_type",

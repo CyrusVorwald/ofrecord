@@ -17,8 +17,8 @@ import {
 } from "./demo-common.ts";
 
 /**
- * The subrecipient monitoring demo, as docs/subrecipient-monitoring-plan.md's "The sample package
- * and the demo seed" describes it, from dev/demo-subrecipients.json and dev/documents/subrecipient.
+ * The subrecipient monitoring demo, as docs/subrecipient-monitoring.md's "The sample package and
+ * the demo" describes it, from dev/demo-subrecipients.json and dev/documents/subrecipient.
  */
 
 /**

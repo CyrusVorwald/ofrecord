@@ -9,7 +9,7 @@ import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./suppo
 import { startPurchase, submitDocuments } from "./support/purchase.ts";
 
 /**
- * Acceptance row C6 from the emailed page (docs/core-depth-plan.md; Principle 5): a reviewer vetoes
+ * A veto from the emailed page (docs/process-definition.md; Principle 5): a reviewer vetoes
  * Legal review from the emailed link on a phone with JavaScript off, the veto's reason required as
  * any reason is. Runs in the phone-no-js project only, in a project of the test's own whose Legal
  * review takes a veto.

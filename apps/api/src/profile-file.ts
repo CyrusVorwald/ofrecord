@@ -80,7 +80,7 @@ const identityExternalShapes: Record<Shape, IdentityExternal> = {
 
 /**
  * Per shape, the audit filings adapters a profile may select: a boundary calls nothing outside it,
- * so it reads a file or nothing (docs/public-records-plan.md, The adapters).
+ * so it reads a file or nothing (docs/deployment-profiles.md, Profile file).
  */
 const auditFilingsShapes: Record<Shape, readonly AuditFilings[]> = {
   dev: adapterNames.audit_filings,

@@ -26,7 +26,7 @@ import { updateRecord } from "./index.ts";
 import { type AttributeDef, attributesOfObject } from "./values.ts";
 
 /**
- * The single audit watch (docs/public-records-plan.md, The jobs): each day at 06:00 UTC a sweep per
+ * The single audit watch (docs/api-surface.md, Organization): each day at 06:00 UTC a sweep per
  * Organization asks for one job per Project that watches single audits and per subrecipient an open
  * case there names, and each job reads the FAC for that subrecipient and sets the Facts it reports
  * on the subrecipient's open Audit years, as the System on channel `fac`, never over a person's
@@ -220,7 +220,7 @@ const listingsIn = (text: unknown): string[] =>
  * What the filing reports, by slug, as the Record stores it: FAC findings is yes when the FAC lists
  * findings on any listing the Record names, each item read whole, and is left alone while it names
  * none. Each is kept only where the Fact was never set or its value was set on channel `fac`
- * (Decisions 4): the System never clears, so a Fact whose latest value was cleared is a person's.
+ * (DECISIONS.md): the System never clears, so a Fact whose latest value was cleared is a person's.
  */
 function reported(
   filing: AuditFiling,

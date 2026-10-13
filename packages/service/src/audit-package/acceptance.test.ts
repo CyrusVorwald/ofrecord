@@ -16,9 +16,9 @@ import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts"
 import { evidenceLabel, timelineSentences } from "./html.ts";
 
 /**
- * Acceptance criterion 2 (docs/phase-1-plan.md): the package of a Case that gained a Requirement,
- * had its cited quote replaced and the submission reconfirmed, and had every Requirement decided
- * holds every entry, Evidence item, and Policy version in its JSON and its PDF.
+ * The full history (docs/audit-package.md, PDF sections and JSON): the package of a Case that
+ * gained a Requirement, had its cited quote replaced and the submission reconfirmed, and had every
+ * Requirement decided holds every entry, Evidence item, and Policy version in its JSON and its PDF.
  */
 describe.skipIf(!hasDatabase())("audit package acceptance", () => {
   let h: Harness;

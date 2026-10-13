@@ -19,7 +19,7 @@ import { driveToApproval } from "./support/purchase.ts";
 import { signIn } from "./support/session.ts";
 
 /**
- * Acceptance criterion 3 (docs/phase-1-plan.md, package 7): an approver decides from the emailed
+ * Principle 5 (docs/product-principles.md): an approver decides from the emailed
  * link on a phone with JavaScript off, and the decision is recorded on the email channel. Runs in
  * the phone-no-js project only. The inbox is never cleared; the run's marker finds its own message.
  */
@@ -153,7 +153,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
     await test.step("open the link on a phone with no session and no JavaScript", async () => {
       const cookies = await page.context().cookies();
       expect(cookies.map((c) => c.name)).not.toContain("ofrecord_session");
-      // 390 px is the acceptance width (docs/phase-1-plan.md, acceptance criterion 3).
+      // 390 px is the phone width (CLAUDE.md, Tests).
       expect(page.viewportSize()?.width).toBe(390);
 
       const landing = await page.goto(link);

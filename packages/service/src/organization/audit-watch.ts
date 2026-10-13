@@ -12,7 +12,7 @@ import { one, type Tx } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
 import { projectColumns, record } from "./admin.ts";
 
-/** A Project's single audit watch (docs/public-records-plan.md, The setting and the watch). */
+/** A Project's single audit watch (docs/api-surface.md, Organization). */
 type Watch = { process_id: string; starts_cases: boolean };
 
 /** One Project with its single audit watch, null when off, as `get-project` answers it. */

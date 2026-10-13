@@ -126,7 +126,7 @@ function inForce(state: CaseState, id: string, reset = lastReset(state, id)): De
 
 /**
  * When a later reset on its Requirement superseded a Decision; undefined while none has. It reads
- * a Condition's Decision, which no override sets aside (DECISIONS.md, C5).
+ * a Condition's Decision, which no override sets aside (DECISIONS.md, core depth slice's choices).
  */
 export function supersededAt(state: CaseState, d: Decision): Date | undefined {
   const reset = lastReset(state, d.requirementId);

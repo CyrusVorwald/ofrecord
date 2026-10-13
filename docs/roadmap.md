@@ -4,7 +4,7 @@ Capabilities beyond Phase 1, one or two lines each, so their requirements are no
 
 ## Assisted submission
 
-A slice of its own, marked A in the specifications, which shipped after work package 12 of the [Phase 1 plan](phase-1-plan.md) and before Phase 2; its follow-ups are on the [backlog](backlog.md). It is not part of Phase 3's AI work, since it needs none of it. Specification: [Assisted submission](assisted-submission.md). Work packages: [Assisted submission plan](assisted-submission-plan.md).
+A slice of its own, marked A in the specifications, which shipped after Phase 1's purchase request template and before Phase 2, complete on 2026-10-08; its follow-ups are on the [backlog](backlog.md). It is not part of Phase 3's AI work, since it needs none of it. Specification: [Assisted submission](assisted-submission.md).
 
 - Checks: typed questions a Process author attaches to a Form, a document type, or a Requirement, answered by a model while the requester is on the page, stored, and shown to the reviewer beside the Evidence.
 - The dial per Check (advise, require, decide) under a ceiling the deployment profile sets; `decide` on submission and acknowledgement Requirements only.
@@ -12,36 +12,36 @@ A slice of its own, marked A in the specifications, which shipped after work pac
 - Stored runs, never re-run; comparisons of amounts, counts, and dates in code; a blind sample of what a Check would satisfy goes to a person.
 - Each Check scored against what people later decided; process health from the same history.
 - The model port's typed-decision method, the fixture adapter for development and tests, and the `jev` and `claude` adapters for SaaS.
-- The purchase request template gains Checks on its quote and justification.
+- The purchase request template gains three Checks at `advise`: the vendor named on its intake Form, the vendor on the quote, and the quoted amount against the request.
 
-Depends on: the web Forms and Case pages (packages 9 and 11), the Process editor (10), the purchase request template (12), text Renditions and the emailed upload (8), the emailed page (7), the registry and the job queue (5), and the ports and profile loader (4).
+Depends on: the web Forms and Case pages, the Process editor, the purchase request template, text Renditions and the emailed upload, the emailed page, the registry and the job queue, and the ports and profile loader, all Phase 1.
 
-Does not depend on: Agents, Automations, Runs, the Knowledge base, drafting, text completion through the model port, External Participants, Shares, MCP, or anything else in Phase 2 or 3. SSO (package 13) may land before or after it.
+Does not depend on: Agents, Automations, Runs, the Knowledge base, drafting, text completion through the model port, External Participants, Shares, MCP, or anything else in Phase 2 or 3. SSO ([backlog](backlog.md)) may land before or after it.
 
-Must keep: evaluation never reads a model; reviews, approvals, waivers, and overrides stay with people; the Audit package prints stored results; boundary profiles call nothing outside their boundary.
+Must keep: evaluation never reads a model; a Check never decides a review, approval, waiver, or override; the Audit package prints stored results; boundary profiles call nothing outside their boundary.
 
 ## Phase 2: outside the walls
 
-Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reopen-case`, Conditions, delegation, and the reads across Cases shipped in the [Core depth plan](core-depth-plan.md), complete on 2026-10-10. Offices and office authority wait for a plan of their own ([backlog](backlog.md)).
+Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reopen-case`, Conditions, delegation, and the reads across Cases shipped on 2026-10-10 ([Process definition](process-definition.md), [Case model](case-model.md); the core depth slice's choices are in [DECISIONS.md](../DECISIONS.md)). Offices and office authority wait for a plan of their own ([backlog](backlog.md)).
 
-- External Participants: by emailed link, shipped on 2026-10-11 ([External Participants plan](external-participants-plan.md)); then the portal (a session by emailed one-time code, a list of open asks), server-rendered, themed per Organization; Shares to non-tenants.
+- External Participants: by emailed link, shipped on 2026-10-11 ([Tenancy and authorization](tenancy-and-authorization.md), Actors; [API and MCP surface](api-surface.md), Emailed pages); then the portal (a session by emailed one-time code, a list of open asks), server-rendered, themed per Organization; Shares to non-tenants.
 - Organization tree with ownership and monitoring edges, Shares, roll-ups; the monitoring isolation test.
 - Case mailboxes: inbound email only to system-owned addresses; never mailbox read scopes on user mailboxes.
-- Public records sources: a port per public registry whose adapters set facts as the System on the registry's channel, never over a person's value, and never decide; boundary profiles read an imported file (ADR 0011). The FAC watch and the System starting a subrecipient's next Audit year shipped on the `file` adapter on 2026-10-11 ([Public records plan](public-records-plan.md)); the live FAC adapter, SAM exclusions with v1.5's screening, and Evidence once `reference` Evidence exists are on the [backlog](backlog.md).
-- Across Cases: a Case citing another Case's Decisions as Evidence. A Party's Cases and an Audit package over several Cases shipped in the core depth plan.
+- Public records sources: a port per public registry whose adapters set facts as the System on the registry's channel, never over a person's value, and never decide; boundary profiles read an imported file (ADR 0011). The FAC watch and the System starting a subrecipient's next Audit year shipped on the `file` adapter on 2026-10-11 ([ADR 0011](adr/0011-integrations-and-the-api.md), section 1; [API and MCP surface](api-surface.md), Organization); the live FAC adapter, SAM exclusions with v1.5's screening, and Evidence once `reference` Evidence exists are on the [backlog](backlog.md).
+- Across Cases: a Case citing another Case's Decisions as Evidence. A Party's Cases and an Audit package over several Cases shipped on 2026-10-10 ([API and MCP surface](api-surface.md), `list-record-cases`; [Audit package](audit-package.md), Inputs).
 - Plans and entitlements: Free, Team, and Enterprise, under the rule in `DECISIONS.md` that a plan never gates the record and taking part is free; boundary installs read the offline entitlement file in [Deployment profiles](deployment-profiles.md).
 - Webhooks for every event type: signed to Standard Webhooks, thin, retried for three days, logged and sent again by hand, disabled with an Assignment to their owner after the last failure; REST Hooks for automation tools; `external_ref` and a signed, expiring callback on `start-case`; every inbound call verified (ADR 0011).
 - Apps (ADR 0011): an Installation per Organization with its App Actor on channel `app:<slug>`, scopes as registry permissions with a purpose each, re-approval when they grow, never a review or approval, a submission or acknowledgement only where a Process names it; uninstalling cancels pending work visibly.
 - API versioning first, before the public API ships (ADR 0011): unknown input fields refused (a defect: today they are silently dropped), the `OfRecord-Api-Version` header and its echo, `since` in the registry, open enums with `unknown`, `get-meta` for discovery, and the breaking-change check in CI. The change-module engine waits for the first real breaking change.
 - Public REST with OpenAPI; first MCP release with safety tiers 1 to 4; API tokens intersected with the owner's live grants. With it, the draft rules of ADR 0017: tier 2 split, Drafts and their page, the channel on every write, the permission rule layers and modes, outside text labelled in tool results. With it too, ADR 0011's named toolsets, the read-only mode, and authorization managed by the identity provider. With it, ADR 0017's gateway: any outside agent drafts under the permission rules and the record shows it, a person confirms any open Draft on their Assignment from the emailed page or a card, and outside clients never decide a judgement.
 - The workspace's first slice (ADR 0017, section 17), right after: typed references from a reason, Comment, or page to a Policy version span, an Evidence Version span, or a Decision, and on each cited item the list of what cites it; filters by Attribute value on `list-cases` and every question asked toward a Decision stored so it replays as of then; working text for memoranda, determinations, and minutes, kept as Documents with every revision and its authors, one writer at a time with suggestions arriving as Drafts, frozen into a Version only when its references resolve. It needs no model of OfRecord's.
-- The fixed rule, by its own ADR as its `DECISIONS.md` entry requires: a Decision made with no model, in every profile, boundary installs included.
+- The fixed rule ([ADR 0017](adr/0017-people-and-agents-decide.md), section 10): a Decision made with no model, in every profile, boundary installs included.
 - Teams approvals, moved from Phase 4 (ADR 0011): OfRecord's chat port and core (the approval card from the emailed page's content, a chat identity connected once or the same Entra tenant, clicks as retry-safe jobs, `decide` under the Case lock, every copy rewritten, "Recording your decision…" until confirmed); the bot with Universal Actions, commercial and GCC first, then Azure Government; boundary installs get a Teams tab and Graph notifications and no Approve button.
 - Slack approvals, right after Teams (ADR 0011): one more adapter on the same chat port and core, `slack.com` or `slack-gov.com` by profile; SaaS ships one Marketplace app, and agency Slack work waits on Slack's or counsel's reading of the Marketplace terms for single-tenant installs.
-- Power Platform custom connector generated from OpenAPI, for GCC, GCC High, and DoD tenants, generated against a pinned API version (ADR 0011, ADR 0011).
+- Power Platform custom connector generated from OpenAPI, for GCC, GCC High, and DoD tenants, generated against a pinned API version (ADR 0011).
 - Microsoft Graph document source adapter; Drive and Box by demand.
-- Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`; per Process, what the product saved, from the history: time from open to Decision, deadlines met, and time to export an Audit package.
-- Templates: Subaward monitoring and Single audit follow-up under 2 CFR 200 shipped on 2026-10-10 ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md)); next, subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
+- Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`; a report as of an instant gives the same bytes each time it runs and reflects the Policy versions in force then; per Process, what the product saved, from the history: time from open to Decision, deadlines met, and time to export an Audit package.
+- Templates: Subaward monitoring and Single audit follow-up under 2 CFR 200 shipped on 2026-10-10 (`packages/service/src/templates`; their research in [research notes](research/subrecipient-monitoring.md) and their choices in [DECISIONS.md](../DECISIONS.md)); next, subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
 
 ## Phase 3: automation and AI
 
@@ -51,10 +51,10 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Model: text completion joins the typed decisions the assisted submission slice ships; adapters run in the API process, provider and region per profile, zero retention; unavailable in profiles without an authorized endpoint. A gateway service is weighed when a second consumer arrives or a profile requires one egress point, and holds no task logic (ADR 0009).
 - The assistant (ADR 0017): helps a person with anything the API reaches, as that person, through the MCP tools; drafts what is sensitive; labels its text; unavailable without a text adapter.
 - Knowledge base: Policies and Organization documents indexed; `explain-requirement` and `ask-knowledge-base` answer only with citations.
-- Authoring: `import-tracker` first, since historic Cases give ADR 0017's baselines: from XLSX or CSV with historic rows as closed Cases and `as_of` history, and open applications gathered offline as new Cases with `channel = import`; then `draft-process`, `draft-form`, `draft-report`; a conversational first run. All proposals until saved; saving verifies and records the source.
-- Compliance reporting: Report templates mapping Case data to fields with the Policy satisfied; a Filing is a Case in a Process so its approval is in history; Schedules; failed scheduled reports raise an Assignment. Filings are the only artifact that crosses a deployment.
+- Authoring: `import-tracker` first, since historic Cases give ADR 0017's baselines: from XLSX or CSV, a runnable Process with historic rows as closed Cases queryable `as_of`, and open applications gathered offline as new Cases with `channel = import`; then `draft-process`, `draft-form`, `draft-report`; a conversational first run. All proposals until saved; `draft-process` on a bypassable mandatory review returns a flagged definition; saving verifies and records the source.
+- Compliance reporting: Report templates mapping Case data to fields with the Policy satisfied; a Filing is a Case in a Process, so it cannot be sent until its Process completes, and its approval is in history; Schedules; failed scheduled reports raise an Assignment. Filings are the only artifact that crosses a deployment.
 - Point-in-time reporting: every Report, Filing, and SQL query accepts `as_of` and is deterministic; every Export is stamped with `as_of`, Actor, filters, and version and is logged.
-- Documents: Packages as versioned manifests for Filings; electronic signature and external issuance as Version events; retention, holds, and disposition as a policy layer; PDF conversion, embeddings, summaries as Renditions; several writers at once on working text (one writer ships in Phase 2, ADR 0017).
+- Documents: Packages as versioned manifests for Filings; electronic signature and external issuance as Version events; retention, holds, and disposition as a policy layer, with the purge a profile's retention default waits on ([Security](security.md), Retention); PDF conversion, embeddings, summaries as Renditions; several writers at once on working text (one writer ships in Phase 2, ADR 0017).
 - Relationships between Parties: a typed relationship, such as descendant of or subsidiary of, with its own Evidence.
 - Templates: board resolution, scholarship or benefit application, shareholder enrollment and stock transfers, IRB review, contract clearance.
 
@@ -74,7 +74,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 
 1. The App Actor and Installations (Phase 2).
 2. Signed webhooks with three-day retries, REST Hooks, and `external_ref` on `start-case` (Phase 2).
-3. MCP as ADR 0017, with named toolsets, a read-only mode, and authorization managed by the identity provider, and ADR 0017's gateway for Agents (Phase 2).
+3. MCP as ADR 0017, with named toolsets, a read-only mode, and authorization managed by the identity provider, and ADR 0017's gateway, through which outside agents act as their Member (Phase 2).
 4. Teams (Phase 2, moved from Phase 4).
 5. Slack (Phase 2, right after Teams).
 6. The Power Platform custom connector generated from OpenAPI (Phase 2, late).

@@ -11,7 +11,7 @@ import { asOwner, createHarness, fails, type Harness, hasDatabase } from "../tes
 import { auditWatchParty } from "./audit-watch.ts";
 
 /**
- * The single audit watch (docs/public-records-plan.md, P2 and P3; acceptance rows R2 to R7): the
+ * The single audit watch (docs/api-surface.md, Organization; ADR 0011, section 1): the
  * setting, the daily sweep, the Facts the System sets from the FAC on channel `fac`, and the
  * subrecipient's next Audit year the System starts when its fiscal year ends.
  */
@@ -206,7 +206,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
         { slug: "fac_findings", value: choice("yes"), channel: "fac", created_by_actor_id: system },
       ]),
     );
-    // The Attribute history keeps the value with who set it and the channel (R2).
+    // The Attribute history keeps the value with who set it and the channel.
     const history = await h.run<{
       items: { attribute: string; text: string; channel: string; created_by_actor_id: string }[];
     }>("get-record-history", "reviewer", { record_id: c.record_id });
@@ -656,7 +656,7 @@ describe.skipIf(!hasDatabase())("the single audit watch", () => {
       expect(history.items[0]?.sentence).toBe("System started the case.");
       const heading = await h.sql("admin", (tx) => readCaseHeading(tx, c.case.id));
       expect(heading.started).toBe("Started by System on 1 July 2027.");
-      // No filing and no Federal expenditures: a single audit is expected and its clock runs (R5).
+      // No filing and no Federal expenditures: a single audit is expected and its clock runs.
       expect(c.evaluation.requirements.find((r) => r.id === "audit-obtained")).toMatchObject({
         status: "open",
         dueOn: "2028-03-31",

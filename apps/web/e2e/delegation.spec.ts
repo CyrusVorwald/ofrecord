@@ -7,7 +7,7 @@ import { cleanUp, grantRole, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase, submitDocuments } from "./support/purchase.ts";
 
 /**
- * Acceptance row C11 (docs/core-depth-plan.md) in the web app, in a project of the test's own: Ada
+ * Delegation (docs/case-model.md, Authority) in the web app, in a project of the test's own: Ada
  * Approver, going away, delegates approvals to Rowan Reviewer in Settings, Delegations; Rowan finds
  * the approval in My work marked for Ada, decides it for Ada, and the history records both.
  */

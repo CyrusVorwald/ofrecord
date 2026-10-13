@@ -9,8 +9,8 @@ import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
- * The subrecipient demo seed (docs/subrecipient-monitoring-plan.md, T4; acceptance rows A12 and
- * A13; docs/public-records-plan.md, the demo), over the harness's Organization with the dev
+ * The subrecipient demo seed (docs/subrecipient-monitoring.md, The sample package and the demo;
+ * acceptance rows A12 and A13), over the harness's Organization with the dev
  * profile's `fixture` adapter answering the Checks from dev/model-answers.json and its `file`
  * adapter reading the FAC's answers the seed renders. It runs as of 10 October 2026, when Marrow
  * Hill's year ending 30 June 2026 has ended and Ferncliff's ending 31 December 2026 has not, and
@@ -348,7 +348,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     });
   });
 
-  it("the demo seed leaves the four subrecipients as the plan's table says", async () => {
+  it("the demo seed leaves the four subrecipients as the specification's table says", async () => {
     // One person invited for each, by Avery Admin; Owen Pruitt since disabled.
     const reviewer = t.harness.people.reviewer.id;
     const invited = await Promise.all(

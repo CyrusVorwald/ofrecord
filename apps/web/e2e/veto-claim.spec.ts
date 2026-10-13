@@ -6,7 +6,7 @@ import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./suppo
 import { startPurchase, submitDocuments } from "./support/purchase.ts";
 
 /**
- * Acceptance rows C6 and C7 (docs/core-depth-plan.md) in the web app, in a project of the test's
+ * A veto and a pool (docs/case-model.md, Commands) in the web app, in a project of the test's
  * own whose Legal review takes a veto and asks a pool of Rowan Reviewer and Ada Approver: Ada takes
  * the review from My work and releases it on the case page; Rowan vetoes it; the Admin overrides
  * the veto with a reason, its confirmation shown before it is sent.

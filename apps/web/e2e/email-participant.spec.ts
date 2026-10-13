@@ -12,7 +12,7 @@ import { addOnPage, awardedSubaward, emailTo, subawardIntake } from "./support/s
 
 /**
  * An External Participant acts from her emailed link on a phone with JavaScript off (2;
- * docs/external-participants-plan.md, EP2 and EP3; Acceptance 3): Avery Admin invites Dana Reyes on
+ * docs/api-surface.md, Emailed pages): Avery Admin invites Dana Reyes on
  * her Party's page, the installed Subaward monitoring template's awarded subaward asks her for each
  * quarter's reports, and she adds both and submits Quarter 1 reports from the page its email opens;
  * Rowan Reviewer's Quarter 1 review returns them asking for the performance report again, and she

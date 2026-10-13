@@ -37,7 +37,7 @@ export type Refuse = (refusal: Refusal, details?: Record<string, unknown>) => Se
 export interface Held {
   /** Its `require` runs, and a Check's Decision its `decide` runs, which the Decision names. */
   runIds: string[];
-  /** Every run that counted, `advise` included, which the entry names so each can be scored (A8). */
+  /** Every run that counted, `advise` included, which the entry names so each can be scored. */
   counted: string[];
   overrides: StoredCheckOverride[];
 }
