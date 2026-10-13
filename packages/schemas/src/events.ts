@@ -63,6 +63,7 @@ export type EventMessage =
   | { type: "heartbeat"; occurred_at: string }
   /**
    * Sent under the event name `reset` when a stream cannot resume from the cursor it was given
-   * (ADR 0012): the client reads everything again, and the stream goes on from the newest event.
+   * (docs/api-surface.md, REST conventions): the client reads everything again, and the stream
+   * goes on from the newest event.
    */
   | { type: "reset"; occurred_at: string };

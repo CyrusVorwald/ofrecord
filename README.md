@@ -2,7 +2,7 @@
 
 Where reviews and approvals get decided, and the system of record that proves how: any matter that must reach a decision under rules someone else wrote, with evidence attached, where someone will later need to prove how it was decided. People and Agents work the same Case; an Agent proposes and a person confirms, or the Agent acts within rules the Organization set, and the record shows who or what decided, under which rule, having read what.
 
-The test for every feature: does it help an organization reach better decisions, faster, that it can prove? If not, it does not belong. ([ADR 0017](docs/adr/0017-people-and-agents-decide.md))
+The test for every feature: does it help an organization reach better decisions, faster, that it can prove? If not, it does not belong. ([DECISIONS.md](DECISIONS.md), the entry on People and Agents decide under rules the record proves)
 
 ## Who it is for, in order
 

@@ -5,7 +5,7 @@ Much of the work on a Case is the exchange about what is needed and whether a Fo
 ## Principle
 
 1. **A model is a recorded participant.** An auditor needs to see what decided, on what Evidence, under what rule, and who is accountable. Every Check run records the first three. The accountable person is the Member who saved the Process version that carries the Check and its setting.
-2. **Rules draw the line between a model and a person.** Reviews, approvals, waivers, overrides of a veto, and the choice to submit past a held Check stay with a person because a rule names a person, not because a model is weak. No Check ever takes them; a fixed rule a person wrote may satisfy a review or approval where the Process says so (2; [ADR 0017](adr/0017-people-and-agents-decide.md), section 10), and an Agent may take one only where its Envelope and a permission rule a second person confirmed both allow it (3; section 12).
+2. **Rules draw the line between a model and a person.** Reviews, approvals, waivers, overrides of a veto, and the choice to submit past a held Check stay with a person because a rule names a person, not because a model is weak. No Check ever takes them; a fixed rule a person wrote may satisfy a review or approval where the Process says so (2; [ADR 0002](adr/0002-pure-engine-verification-on-save.md), section 7), and an Agent may take one only where its Envelope and a permission rule a second person confirmed both allow it (3; [ADR 0017](adr/0017-people-and-agents-decide.md), sections 11 and 12).
 3. **Being probabilistic disqualifies nothing.** People err too. What the record needs is the answer, its confidence, the threshold in force, and a measure of how often people later agreed.
 4. **The design is not fitted to one model.** A Check is a question, not a call to a vendor. The setting, the threshold, the sample rate, and the ceiling are data. The model is an adapter, and a better one is a configuration change.
 5. **The engine stays pure.** Evaluation never reads a model or a Check run. A Check reaches a Case in three ways only: as advice shown to people, as a hold on a submit command checked by the service, or as a `decide` command by the Check Actor, which the engine handles like any other command.
@@ -62,7 +62,7 @@ type CheckInput =
 | `require` | also holds the submit until the concern is fixed or the requester submits with a reason the reviewer sees | any Check |
 | `decide` | also satisfies the Requirement by itself when every `decide` Check on it is clear at its threshold | Checks on submission and acknowledgement Requirements |
 
-`decide` is never allowed on a review or approval Requirement. Verification refuses the definition (`check-decides-judgement`), and the engine refuses the command from the Check Actor. Of the Actors that are not people, only an Agent inside its Envelope (3) ever decides a review or approval; the System records a fixed rule's Decision on one where the Process says so (2), judging nothing itself ([ADR 0017](adr/0017-people-and-agents-decide.md), sections 10 and 12).
+`decide` is never allowed on a review or approval Requirement. Verification refuses the definition (`check-decides-judgement`), and the engine refuses the command from the Check Actor. Of the Actors that are not people, only an Agent inside its Envelope (3) ever decides a review or approval; the System records a fixed rule's Decision on one where the Process says so (2), judging nothing itself ([ADR 0017](adr/0017-people-and-agents-decide.md), section 11; [ADR 0002](adr/0002-pure-engine-verification-on-save.md), section 7).
 
 The setting in force is the lowest of four values, in the order `off`, `advise`, `require`, `decide`:
 
@@ -429,7 +429,7 @@ The `fixture` adapter answers from `dev/model-answers.json`: a `describe` block,
 
 An answer that breaks the contract throws, naming its question, so a bad file fails loudly. The file carries the steering probe's entries and the purchase request's vendor on the quote and vendor named, since a default of yes would mark every run as steered. Usage counts the characters of state and questions in and the answers out, and the latency is the one configured, so runs are deterministic.
 
-Runtime imports follow ADR 0002. An adapter calls its provider over `fetch` and adds no import; a vendor SDK is imported only under reason 3 and recorded in `DECISIONS.md`.
+Runtime imports follow ADR 0007. An adapter calls its provider over `fetch` and adds no import; a vendor SDK is imported only under reason 3 and recorded in `DECISIONS.md`.
 
 ### The evaluation set
 

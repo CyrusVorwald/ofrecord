@@ -202,11 +202,12 @@ export type InboxReasonKind =
   | "checks_ceiling_raised";
 
 /**
- * An inbox row's reason line (ADR 0016): one sentence saying why the notice reached the reader,
- * as Linear's inbox words its rows, quoting what was said where there is something to quote:
- * "Ana Ruiz mentioned you: can you check the quote?", "Budget review is waiting on you.",
- * "Rowan Reviewer chose Approve on Legal review.". `by` is who acted, absent when the reader may
- * not read them; `excerpt` the words quoted, a comment's first words or a Return's reason.
+ * An inbox row's reason line (docs/api-surface.md, Inbox): one sentence saying why the notice
+ * reached the reader, as Linear's inbox words its rows, quoting what was said where there is
+ * something to quote: "Ana Ruiz mentioned you: can you check the quote?",
+ * "Budget review is waiting on you.", "Rowan Reviewer chose Approve on Legal review.". `by` is
+ * who acted, absent when the reader may not read them; `excerpt` the words quoted, a comment's
+ * first words or a Return's reason.
  */
 export function inboxReason(
   kind: InboxReasonKind,

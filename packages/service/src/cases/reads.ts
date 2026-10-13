@@ -715,7 +715,7 @@ async function assignmentItems(ctx: OperationContext, found: ListedAssignment[])
 
 /**
  * Assignments by id as `list-assignments` answers them with `mine`, open or closed, those the caller
- * cannot read left out (ADR 0012, the delta).
+ * cannot read left out (ADR 0012, sections 3 and 4).
  */
 export async function assignmentsByIds(ctx: OperationContext, ids: readonly string[]) {
   if (ids.length === 0) return [];

@@ -1,8 +1,8 @@
 /**
- * Which notice an inbox row shows (ADR 0016), as Linear's inbox picks a stack's main notification:
- * an unread notice before a read one; then one that resists dismissal, a Return or an overdue
- * deadline, since it asks the reader to act and is not read by opening the case; then a mention or
- * a reply from the last 72 hours; then the newest. The rest follow newest first.
+ * Which notice an inbox row shows (docs/api-surface.md, Inbox), as Linear's inbox picks a stack's
+ * main notification: an unread notice before a read one; then one that resists dismissal, a Return
+ * or an overdue deadline, since it asks the reader to act and is not read by opening the case; then
+ * a mention or a reply from the last 72 hours; then the newest. The rest follow newest first.
  */
 
 /** How long a mention or a reply leads its group, as Linear's `PRIORITIZE_MENTION_NOTIFICATION_IN_LAST_HOURS`. */

@@ -144,10 +144,10 @@ export const atOnceNoticeKinds = [
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 /**
- * The kinds of notice the inbox lists (ADR 0016): what asks the reader to act, what was said to
- * them or on a case they follow, a decision on one, and a failure or a change only they can act
- * on. An emailed link resent, an invitation, and the daily summary are email mechanics and never
- * appear there.
+ * The kinds of notice the inbox lists (docs/api-surface.md, Inbox): what asks the reader to act,
+ * what was said to them or on a case they follow, a decision on one, and a failure or a change only
+ * they can act on. An emailed link resent, an invitation, and the daily summary are email mechanics
+ * and never appear there.
  */
 export const inboxNoticeKinds = [
   "assigned",

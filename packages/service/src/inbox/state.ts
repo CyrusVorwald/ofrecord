@@ -142,7 +142,7 @@ const important = [...urgent, "job_failed", "checks_ceiling_raised"];
 
 /**
  * Marks the Member's group of a case read through `through`, now unless a viewing names an earlier
- * instant (ADR 0016), as viewing the case reads it; but, as Linear's
+ * instant (docs/api-surface.md, Inbox), as viewing the case reads it; but, as Linear's
  * `markNonImportantNotificationsAsRead` spares SLA, reminder, and urgent notices, it leaves a group
  * that holds an unread overdue deadline, Return, or System notice to be read in the inbox.
  */

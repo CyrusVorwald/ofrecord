@@ -26,7 +26,10 @@ export interface JevModelOptions {
   url?: string;
 }
 
-/** What the adapter calls, which the profile's allowed-service list must name (ADR 0009). */
+/**
+ * What the adapter calls, which the profile's allowed-service list must name (ADR 0006,
+ * section 5).
+ */
 export const JEV = { host: "api.typesafe.ai", model: "jev-1.13.0", region: "us" } as const;
 /** The adapter's own version, raised by any change to the request, the mapping, or the division. */
 const ADAPTER_VERSION = "a1";

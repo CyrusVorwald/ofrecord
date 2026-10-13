@@ -307,7 +307,7 @@ async function cursorOf(t: TestApp, person: "admin" | "reviewer") {
   return heartbeat?.sse_id as string;
 }
 
-describe.skipIf(!hasDatabase())("a stream that resumes (ADR 0012)", () => {
+describe.skipIf(!hasDatabase())("a stream that resumes (ADR 0012, section 3)", () => {
   let t: TestApp;
   beforeAll(async () => {
     t = await testApp({

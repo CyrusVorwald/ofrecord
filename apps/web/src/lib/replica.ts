@@ -271,9 +271,10 @@ function readMembership(queryClient: QueryClient, changes: Change[], entrants: K
 
 /**
  * Who may read what changed: every read the store mirrors is made again, those on screen now and
- * the rest when next shown, and a row no read answers again leaves the store (ADR 0012). A read on
- * its way that nothing shows yet, as a route's loader makes, is marked stale rather than dropped,
- * since dropping it would cancel it and fail the page waiting for it; it is read again once shown.
+ * the rest when next shown, and a row no read answers again leaves the store
+ * (docs/client-architecture.md, The client store). A read on its way that nothing shows yet, as a
+ * route's loader makes, is marked stale rather than dropped, since dropping it would cancel it and
+ * fail the page waiting for it; it is read again once shown.
  */
 function recheck(queryClient: QueryClient) {
   for (const query of queryClient.getQueryCache().getAll()) {

@@ -235,8 +235,9 @@ export const CaseDetail = z
     /** By reopened Requirement id, the asks of the Return that reopened it, with their standing (A). */
     returned_asks: z.record(z.string(), ReturnedAsks),
     /**
-     * Whether the caller follows the case (ADR 0016): by an explicit Follow, or by taking part in
-     * it unless they unfollowed it. A followed case's decisions and comments reach their inbox.
+     * Whether the caller follows the case (DECISIONS.md, following is automatic): by an explicit
+     * Follow, or by taking part in it unless they unfollowed it. A followed case's decisions and
+     * comments reach their inbox.
      */
     following: z.boolean(),
   })

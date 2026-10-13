@@ -21,8 +21,9 @@ const allowed = new Set([
 ]);
 
 /**
- * Recorded exceptions: package -> exact license string. Rationale in ADR 0007, which allows
- * CC-BY-4.0 for data files only, so each package under it is named here.
+ * Recorded exceptions: package -> exact license string. Rationale in DECISIONS.md, the entry on
+ * values the ADRs stated until they were consolidated, which allows CC-BY-4.0 for data files only,
+ * so each package under it is named here.
  */
 const exceptions: Record<string, string> = {
   "caniuse-lite": "CC-BY-4.0",

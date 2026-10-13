@@ -152,8 +152,8 @@ const decidedRequirement = (out: Result, requirementId: string) =>
 
 /**
  * Tells the Case's followers of the Decision, in their inbox, and marks the decider's own group of
- * the Case read: they have just acted on it (ADR 0016). An External Participant has no inbox, and
- * acts under the System's session, which may write no row of theirs (2).
+ * the Case read: they have just acted on it (docs/api-surface.md, Inbox). An External Participant
+ * has no inbox, and acts under the System's session, which may write no row of theirs (2).
  */
 async function noticeDecision(w: Writer, out: Result, kind: ActorKind): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;

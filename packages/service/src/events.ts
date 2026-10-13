@@ -83,10 +83,11 @@ export const newestEventSequence = (db: Db, { organizationId }: BoundSession): P
   withSession(db, { organizationId }, (tx) => newestSequenceIn(tx, organizationId));
 
 /**
- * Whether a stream may resume after `after` (ADR 0012): the cursor is not ahead of the
- * Organization's feed, at most `events` events follow it, and the first of them is no older than
- * `since`. Counted as the System Actor, a number and nothing else, as `newestEventSequence` reads;
- * past the bound a client reads everything again, which costs less than the replay.
+ * Whether a stream may resume after `after` (docs/api-surface.md, REST conventions): the cursor is
+ * not ahead of the Organization's feed, at most `events` events follow it, and the first of them is
+ * no older than `since`. Counted as the System Actor, a number and nothing else, as
+ * `newestEventSequence` reads; past the bound a client reads everything again, which costs less
+ * than the replay.
  */
 export async function resumable(
   db: Db,
@@ -116,8 +117,9 @@ export async function resumable(
 
 /**
  * The newest event sequence of the Organization, read inside a transaction already open as anyone:
- * the sync id a response answers when its operation wrote no event (ADR 0012). Bound to the System
- * Actor for the one read, so it is the Organization's newest, not the caller's; 0 before the first.
+ * the sync id a response answers when its operation wrote no event (docs/api-surface.md, REST
+ * conventions). Bound to the System Actor for the one read, so it is the Organization's newest, not
+ * the caller's; 0 before the first.
  */
 export async function newestSequenceIn(tx: Tx, organizationId: string): Promise<number> {
   const found = await asSystem(tx, { organizationId }, (inner) =>

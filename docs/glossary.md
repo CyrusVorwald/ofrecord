@@ -17,18 +17,18 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Member** | A licensed user of an Organization, signed in through its identity provider. |
 | **External Participant** | An Actor who is not a Member: a person at a Party, invited by email, who acts by link on what a Case asks of them and never signs in; Shares widen that later. Not a licensed seat. |
 | **Contact** | What the product calls an External Participant to the people at their Party: "added you as a contact for Ferncliff Housing Alliance." |
-| **System Actor** | The one Actor per Organization that acts in the Organization's own right: it records re-evaluations and deadline events, sends notices, runs an External Participant's commands, and does what a watch or a job decides. Where a Process says so, it records the satisfying Decision of a fixed rule a person wrote (2). Never a person, and never decides a review or approval itself: it judges nothing, and a fixed rule's Decision is the rule's ([ADR 0017](adr/0017-people-and-agents-decide.md), section 10). The product says "the System". |
+| **System Actor** | The one Actor per Organization that acts in the Organization's own right: it records re-evaluations and deadline events, sends notices, runs an External Participant's commands, and does what a watch or a job decides. Where a Process says so, it records the satisfying Decision of a fixed rule a person wrote (2). Never a person, and never decides a review or approval itself: it judges nothing, and a fixed rule's Decision is the rule's ([ADR 0002](adr/0002-pure-engine-verification-on-save.md), section 7). The product says "the System". |
 | **Role** | A named set of permissions granted to a Member, Organization-wide or per Project. |
 | **Document** | A work product with a continuing identity across edits and formats: a memorandum, a budget, an agreement. Has a document type. |
 | **Version** | An immutable snapshot of a Document's content: one File, numbered per Document, with the source it came from. |
 | **Rendition** | A derived representation of one Version, such as extracted text. Never authoritative. |
 | **Document type** | An Organization-level catalogue entry that Requirements name: slug, name, accepted content types. |
 | **Source** | Where a Version's bytes came from: an upload, or an item and version in SharePoint, OneDrive, Google Drive, or Box. |
-| **Public registry** | A public service that publishes facts about Parties, such as the Federal Audit Clearinghouse (FAC), which the System reads through a port and sets as facts on the registry's own channel, never over a person's value (2; [ADR 0011](adr/0011-integrations-and-the-api.md), section 1). Never called a Source, which is where a Version's bytes came from. |
+| **Public registry** | A public service that publishes facts about Parties, such as the Federal Audit Clearinghouse (FAC), which the System reads through a port and sets as facts on the registry's own channel, never over a person's value (2; [ADR 0011](adr/0011-public-registries.md), sections 1, 5, and 6). Never called a Source, which is where a Version's bytes came from. |
 | **File** | One set of bytes in object storage, referenced by hash. |
 | **Comment** | A threaded remark on a Case or Record. |
 | **View** | A saved filter, sort, grouping, and column set over Cases or Records. |
-| **Webhook** | A subscription that delivers events to an external URL, owned by a Member or an App Actor and delivering only what its owner can read: signed, thin, and retried for three days (2; [ADR 0011](adr/0011-integrations-and-the-api.md)). |
+| **Webhook** | A subscription that delivers events to an external URL, owned by a Member or an App Actor and delivering only what its owner can read: signed, thin, and retried for three days (2; [ADR 0018](adr/0018-integrations-and-the-extension-platform.md), section 2; [ADR 0012](adr/0012-events-are-the-replication-log.md), sections 3 and 4). |
 
 ## Process
 
@@ -46,7 +46,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Test** | A condition on one fact: equals, compares, or lies in a range. |
 | **Otherwise** | A rule table's result when no rule matches. |
 | **Satisfaction rule** | How many Decisions, from whom, satisfy a Requirement: any eligible Actor, all designated, at least N, or one per office. |
-| **Fixed rule** | A rule a person wrote on a Requirement (`satisfiedWhen`) that satisfies it with no one deciding, where the Process version says so and its Satisfaction rule is any eligible Actor. It reads only facts from a Form response bound to the Case as Evidence, the System records its Decision, and separation of duties counts the person who saved the version as the decider. A change to a fact it read reopens the Requirement for people (2; [ADR 0017](adr/0017-people-and-agents-decide.md), section 10). |
+| **Fixed rule** | A rule a person wrote on a Requirement (`satisfiedWhen`) that satisfies it with no one deciding, where the Process version says so and its Satisfaction rule is any eligible Actor. It reads only facts from a Form response bound to the Case as Evidence, the System records its Decision, and separation of duties counts the person who saved the version as the decider. A change to a fact it read reopens the Requirement for people (2; [ADR 0002](adr/0002-pure-engine-verification-on-save.md), sections 5 and 7). |
 | **Assignment policy** | Who may work toward a Requirement: a Role, designated Members, offices, the Party named by an Attribute, a rule table's result, an Agent on any Requirement, acting by itself only as its Envelope and the permission rules allow (3; [ADR 0017](adr/0017-people-and-agents-decide.md)), or an Automation or App for non-judgement Requirements. |
 | **Office** | A Party of kind organization that a Requirement can be assigned to and that a Member can decide for. |
 | **Discretionary Requirement** | A Requirement defined in the Process but not in a Case's initial set, added by command when needed. |
@@ -117,7 +117,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Schedule** | When a Report or Filing is produced and to whom. |
 | **Export** | A CSV, XLSX, or PDF of a Report, stamped with `as_of`, Actor, filters, and version. |
 | **`as_of`** | A timestamp parameter on every read of history. Results reflect what was true then. Default now. |
-| **Watch** | A Project's audit watch (2): the System reads the FAC, a Public registry, for the subrecipients the Project has Cases about, sets the facts it reports, and may start each one's next Audit year Case ([ADR 0011](adr/0011-integrations-and-the-api.md), section 1; [API and MCP surface](api-surface.md), Organization). |
+| **Watch** | A Project's audit watch (2): the System reads the FAC, a Public registry, for the subrecipients the Project has Cases about, sets the facts it reports, and may start each one's next Audit year Case ([ADR 0011](adr/0011-public-registries.md), sections 2, 3, and 8; [API and MCP surface](api-surface.md), Organization). |
 
 ## Access
 
@@ -135,7 +135,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 ## Integrations
 
-Terms of [ADR 0011](adr/0011-integrations-and-the-api.md), Phase 2 unless marked.
+Terms of [ADR 0018](adr/0018-integrations-and-the-extension-platform.md), Phase 2 unless marked.
 
 | Term | Definition |
 |---|---|

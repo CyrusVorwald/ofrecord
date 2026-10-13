@@ -169,7 +169,7 @@ function documentEvent(
   ]);
 }
 
-/** Documents by id, those the caller cannot read left out (ADR 0012, the delta). */
+/** Documents by id, those the caller cannot read left out (ADR 0012, sections 3 and 4). */
 export function documentsByIds(ctx: OperationContext, ids: readonly string[]) {
   return rows<z.input<typeof DocumentRow>>(
     ctx.tx,

@@ -126,8 +126,9 @@ export async function retitleCases(
 }
 
 /**
- * `case.updated` for each case whose stored row changed outside a command (ADR 0012): its title,
- * or a repair of its requirements or its end, as `changed` names them.
+ * `case.updated` for each case whose stored row changed outside a command (ADR 0012, section 5;
+ * docs/api-surface.md, Events): its title, or a repair of its requirements or its end, as `changed`
+ * names them.
  */
 export const caseUpdated = (
   cases: readonly { id: string; project_id: string }[],

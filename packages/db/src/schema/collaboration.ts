@@ -546,8 +546,8 @@ export const idempotencyKeys = pgTable(
     status: integer("status"),
     response: jsonb("response"),
     /**
-     * The change-feed position a success answered in `meta.sync_id` (ADR 0012), replayed with it;
-     * null on a stored refusal, which carries no meta.
+     * The change-feed position a success answered in `meta.sync_id`, replayed with it
+     * (docs/api-surface.md, REST conventions); null on a stored refusal, which carries no meta.
      */
     syncId: bigint("sync_id", { mode: "number" }),
     startedAt: timestamptz("started_at").notNull().defaultNow(),

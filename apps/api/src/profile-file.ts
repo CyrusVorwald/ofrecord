@@ -90,7 +90,9 @@ const auditFilingsShapes: Record<Shape, readonly AuditFilings[]> = {
   il5: ["file", "none"],
 };
 
-/** The adapters that call a provider the profile must list (ADR 0009, ADR 0011), and their ports. */
+/**
+ * The adapters that call a provider the profile must list (ADR 0006, section 5), and their ports.
+ */
 const listed: readonly string[] = ["jev", "claude", "fac"];
 type Listing = "model_decisions" | "audit_filings";
 

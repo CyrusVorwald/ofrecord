@@ -18,12 +18,13 @@ import { jsonb, uuidArray } from "../sql.ts";
  * Views (docs/api-surface.md, Collaboration; docs/data-model.md, views): a saved `list-cases`
  * query in a Project, private to its owner or shared with the Project. A View is a preference, a
  * soft write with no history; its events are read by its owner alone unless it is or was shared
- * (ADR 0012), so a private View reveals nothing to the Project. As Linear and GitHub keep saved views, anyone who can
- * read the Project keeps private Views; sharing one, or changing or deleting a shared one, takes
- * `project.write` for its owner, and anyone who manages the Project's definitions may change or
- * delete a shared View, so a removed Member's shared Views can still be managed. Row-level
- * security holds the same rule; since a change it refuses would touch no row and say nothing, the
- * rule is checked here after reading, and the caller is told.
+ * (DECISIONS.md, a View is a preference its owner deletes), so a private View reveals nothing to
+ * the Project. As Linear and GitHub keep saved views, anyone who can read the Project keeps private
+ * Views; sharing one, or changing or deleting a shared one, takes `project.write` for its owner,
+ * and anyone who manages the Project's definitions may change or delete a shared View, so a removed
+ * Member's shared Views can still be managed. Row-level security holds the same rule; since a
+ * change it refuses would touch no row and say nothing, the rule is checked here after reading, and
+ * the caller is told.
  */
 const columns = sql`id, project_id, name, target, process_id, object_id, definition, definition_schema_version, owner_actor_id, is_shared, created_at, updated_at, created_by_actor_id`;
 

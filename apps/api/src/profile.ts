@@ -148,8 +148,8 @@ function federation(settings: Env) {
 /**
  * Typed decisions (A): none, the committed fixture, an endpoint the deployment authorized, or a
  * provider's adapter, `jev` or `claude`, only at the host, model, and region the profile lists (ADR
- * 0009). An endpoint that does not describe its model, or a token exchange that fails at startup,
- * leaves them absent.
+ * 0006, section 5). An endpoint that does not describe its model, or a token exchange that fails at
+ * startup, leaves them absent.
  */
 const buildModel = (l: Loading, kms: KmsPort) =>
   build<ModelPort>("model_decisions", l.spec.adapters.model_decisions, {

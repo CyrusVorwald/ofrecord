@@ -29,7 +29,10 @@ export interface ClaudeModelOptions {
   log?: (message: string) => void;
 }
 
-/** What the adapter calls, which the profile's allowed-service list must name (ADR 0009). */
+/**
+ * What the adapter calls, which the profile's allowed-service list must name (ADR 0006,
+ * section 5).
+ */
 export const CLAUDE = {
   host: "api.anthropic.com",
   model: "claude-haiku-5-5",
