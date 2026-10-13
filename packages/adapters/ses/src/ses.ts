@@ -88,19 +88,48 @@ interface SesEvent {
   reject?: { reason?: string };
 }
 
+/** Subtypes of a bounce SES never tried to deliver, since an address was on a suppression list or invalid. */
+const NEVER_ATTEMPTED = new Set([
+  "Suppressed",
+  "OnAccountSuppressionList",
+  "OnTenantSuppressionList",
+  "UnsubscribedRecipient",
+  "EmailValidationSuppressed",
+]);
+
+/** Soft bounces the receiving server refused for the message itself: its content, an attachment, or its size. */
+const REFUSED_CONTENT = new Set(["ContentRejected", "AttachmentRejected", "MessageTooLarge"]);
+
 /**
- * The failure an SES event names: a permanent bounce `bounced`, or `blocked` when SES suppressed
- * the address itself; a complaint `complained`; a reject `blocked`. A transient or undetermined
- * bounce, which SES retries or cannot judge, and every other event, is none.
+ * What a bounce means (https://docs.aws.amazon.com/ses/latest/dg/notification-contents.html,
+ * Bounce types). SES reports a soft bounce only once it has stopped retrying, so a Transient
+ * bounce is a message not delivered: refused for its content, attachment, or size it is `blocked`,
+ * a full mailbox `bounced`. A Transient `General` stays none, since it is as often an out-of-office
+ * reply as a failure. An Undetermined bounce is `bounced`, its reason unknown. A Permanent bounce
+ * is `bounced`, or `blocked` when SES never tried, the address being on a suppression list.
+ */
+function bounceFailure(bounceType: string, sub: string): DeliveryFailure | null {
+  if (bounceType === "Permanent") return NEVER_ATTEMPTED.has(sub) ? "blocked" : "bounced";
+  if (bounceType === "Undetermined") return "bounced";
+  if (bounceType !== "Transient") return null;
+  if (REFUSED_CONTENT.has(sub)) return "blocked";
+  return sub === "MailboxFull" ? "bounced" : null;
+}
+
+/**
+ * The failure an SES event names: a bounce as `bounceFailure` reads it; a complaint `complained`;
+ * a reject `blocked`. A delivery, and every other event, is none.
  */
 function failureOf(e: SesEvent): { failure: DeliveryFailure; said: string; at?: string } | null {
   const type = e.eventType ?? e.notificationType;
-  if (type === "Bounce" && e.bounce?.bounceType === "Permanent") {
+  if (type === "Bounce" && e.bounce) {
+    const bounceType = e.bounce.bounceType ?? "";
     const sub = e.bounce.bounceSubType ?? "";
-    const suppressed = sub === "Suppressed" || sub === "OnAccountSuppressionList";
+    const failure = bounceFailure(bounceType, sub);
+    if (!failure) return null;
     return {
-      failure: suppressed ? "blocked" : "bounced",
-      said: `Bounce: Permanent, ${sub}`,
+      failure,
+      said: `Bounce: ${bounceType}, ${sub}`,
       ...(e.bounce.timestamp ? { at: e.bounce.timestamp } : {}),
     };
   }

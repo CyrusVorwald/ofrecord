@@ -182,22 +182,55 @@ describe("ses email", () => {
     });
   });
 
-  it("reads a transient or undetermined bounce as no failure, and SES's own suppression as blocked", async () => {
+  it("reads each bounce as AWS describes it: a soft bounce after SES stopped retrying as undelivered, a suppressed address as blocked", async () => {
     const port = adapter(provider().fake);
     const mail = { messageId: "ses-1", tags: tags("a:b") };
     const read = (event: unknown) =>
       port.deliveryReports?.read(
         post(signed({ Type: "Notification", Message: JSON.stringify(event) })),
       );
-    for (const bounceType of ["Transient", "Undetermined"])
-      expect(await read({ eventType: "Bounce", mail, bounce: { bounceType } })).toEqual([]);
+    const failureOf = async (bounceType: string, bounceSubType?: string) =>
+      (
+        await read({
+          notificationType: "Bounce",
+          mail,
+          bounce: { bounceType, ...(bounceSubType ? { bounceSubType } : {}) },
+        })
+      )?.map((r) => r.failure)[0] ?? null;
+    const cases: [string, string | undefined, string | null][] = [
+      ["Permanent", "General", "bounced"],
+      ["Permanent", "NoEmail", "bounced"],
+      ["Permanent", "Suppressed", "blocked"],
+      ["Permanent", "OnAccountSuppressionList", "blocked"],
+      ["Permanent", "OnTenantSuppressionList", "blocked"],
+      ["Permanent", "UnsubscribedRecipient", "blocked"],
+      ["Permanent", "EmailValidationSuppressed", "blocked"],
+      // SES reports a soft bounce only once it has stopped retrying: the message was not delivered.
+      ["Transient", "MailboxFull", "bounced"],
+      ["Transient", "MessageTooLarge", "blocked"],
+      ["Transient", "ContentRejected", "blocked"],
+      ["Transient", "AttachmentRejected", "blocked"],
+      ["Undetermined", "Undetermined", "bounced"],
+      ["Undetermined", undefined, "bounced"],
+      // As often an out-of-office reply as a failure.
+      ["Transient", "General", null],
+    ];
+    for (const [type, sub, failure] of cases)
+      expect(await failureOf(type, sub), `${type} ${sub}`).toBe(failure);
     expect(
       await read({
         notificationType: "Bounce",
         mail,
-        bounce: { bounceType: "Permanent", bounceSubType: "OnAccountSuppressionList" },
+        bounce: { bounceType: "Transient", bounceSubType: "MailboxFull" },
       }),
-    ).toMatchObject([{ failure: "blocked", reference: "a:b", providerMessageId: "ses-1" }]);
+    ).toMatchObject([
+      {
+        failure: "bounced",
+        reference: "a:b",
+        providerMessageId: "ses-1",
+        said: "Bounce: Transient, MailboxFull",
+      },
+    ]);
   });
 
   it("refuses a message of another topic, a certificate off SNS's host, or another certificate", async () => {
