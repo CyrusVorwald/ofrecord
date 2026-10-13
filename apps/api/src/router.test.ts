@@ -273,11 +273,20 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
     expect(read.status).toBe(200);
     expect(((await read.json()) as { definition: unknown }).definition).toEqual(definition);
 
-    // The path names the View; a different id in the body is not the one changed.
-    const changed = await t.app.request(`${views}/${view.id}`, {
+    // The path names the View; a different id in the body is refused, never silently overruled.
+    const clashing = await t.app.request(`${views}/${view.id}`, {
       method: "PATCH",
       headers: await t.headersFor("requester"),
       body: JSON.stringify({ view_id: uuidv7(), name: "Shared", is_shared: true }),
+    });
+    expect(clashing.status).toBe(400);
+    expect(((await clashing.json()) as { issues: { path: string[] }[] }).issues).toMatchObject([
+      { path: ["view_id"], code: "invalid_value" },
+    ]);
+    const changed = await t.app.request(`${views}/${view.id}`, {
+      method: "PATCH",
+      headers: await t.headersFor("requester"),
+      body: JSON.stringify({ view_id: view.id, name: "Shared", is_shared: true }),
     });
     expect(changed.status).toBe(200);
     expect(await changed.json()).toMatchObject({ id: view.id, name: "Shared", is_shared: true });

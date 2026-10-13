@@ -6093,6 +6093,15 @@
       },
       "Issue": {
         "properties": {
+          "code": {
+            "enum": [
+              "unknown_field",
+              "missing_field",
+              "invalid_value",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "message": {
             "type": "string"
           },
@@ -10739,7 +10748,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "the checks line marks a check still running (wave 4 parity fix)",
+      "reason": "issues carry a code (wave 4 parity fix)",
       "date": "2026-10-13"
     }
   },

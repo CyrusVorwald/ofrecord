@@ -65,7 +65,7 @@ export const FormField = z
     const options = choiceTypes.includes(f.type)
       ? optionsIssue(f.options)
       : f.options && { path: ["options"], message: "Only a choice field takes options." };
-    if (options) ctx.addIssue({ code: "custom", ...options });
+    if (options) ctx.addIssue({ ...options, code: "custom" });
   })
   .meta({ id: "FormField" });
 export type FormField = z.infer<typeof FormField>;

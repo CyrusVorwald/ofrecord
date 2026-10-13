@@ -1,45 +1,67 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { invalidRequest } from "./errors.ts";
+import { invalidRequest, plainParse } from "./errors.ts";
+import { editDistance, fieldsAt, nearestField } from "./field-names.ts";
 
 const refusal = (schema: z.ZodType, input: unknown) => {
-  const parsed = schema.safeParse(input);
+  const parsed = schema.safeParse(input, plainParse);
   if (parsed.success) throw new Error("The input parsed.");
-  return invalidRequest(parsed.error);
+  return invalidRequest(parsed.error, schema);
 };
 
 /** A field a contract does not name is refused at its path, and the message names it (ADR 0019). */
 describe("invalidRequest", () => {
   const Decide = z.strictObject({
     outcome: z.string(),
+    on_behalf_of: z.string().optional(),
     asks: z.array(z.strictObject({ about: z.string() })).optional(),
   });
 
-  it("names one field the request should not have", () => {
-    const error = refusal(Decide, { outcome: "Approve", onBehalfOf: "x" });
+  it("names one field the request should not have, and the one it most likely meant", () => {
+    const error = refusal(Decide, { outcome: "Approve", on_behalf_ofx: "x" });
     expect(error.status).toBe(400);
-    expect(error.message).toBe("This request has a field OfRecord does not accept: onBehalfOf.");
+    expect(error.message).toBe(
+      "This request has a field OfRecord does not accept: on_behalf_ofx. Did you mean on_behalf_of?",
+    );
     expect(error.details.issues).toEqual([
-      { path: ["onBehalfOf"], message: "OfRecord does not know this field." },
+      {
+        path: ["on_behalf_ofx"],
+        message: "OfRecord does not know this field. Did you mean on_behalf_of?",
+        code: "unknown_field",
+      },
     ]);
   });
 
-  it("names several, nested ones by their path, beside the other problems", () => {
-    const error = refusal(Decide, { a: 1, b: 2, asks: [{ about: "x", note: "y" }] });
+  it("names several, nested ones by their path, beside the other problems, each with its code", () => {
+    const error = refusal(Decide, { a: 1, b: 2, outcome: 7, asks: [{ about: "x", abuot: "y" }] });
     expect(error.message).toBe(
-      "This request has fields OfRecord does not accept: asks.0.note, a, b.",
+      "This request has fields OfRecord does not accept: asks.0.abuot, a, b.",
     );
     expect(error.details.issues).toContainEqual({
       path: ["outcome"],
-      message: "Invalid input: expected string, received undefined",
+      message: "Enter text.",
+      code: "invalid_value",
     });
     expect(error.details.issues).toContainEqual({
-      path: ["asks", 0, "note"],
+      path: ["asks", 0, "abuot"],
+      message: "OfRecord does not know this field. Did you mean about?",
+      code: "unknown_field",
+    });
+    expect(error.details.issues).toContainEqual({
+      path: ["a"],
       message: "OfRecord does not know this field.",
+      code: "unknown_field",
     });
   });
 
-  it("keeps a contract's own reason for refusing a field", () => {
+  it("tells a missing field from a wrong one", () => {
+    const error = refusal(Decide, {});
+    expect(error.details.issues).toEqual([
+      { path: ["outcome"], message: "Enter a value.", code: "missing_field" },
+    ]);
+  });
+
+  it("keeps a contract's own reason for refusing a field, and still names the field", () => {
     const Preferences = z.strictObject(
       { mentioned: z.string().optional() },
       {
@@ -47,7 +69,36 @@ describe("invalidRequest", () => {
       },
     );
     const error = refusal(Preferences, { assigned: "off" });
-    expect(error.message).toBe("The request is not valid.");
-    expect(error.details.issues).toEqual([{ path: ["assigned"], message: "Always sent at once." }]);
+    expect(error.message).toBe("This request has a field OfRecord does not accept: assigned.");
+    expect(error.details.issues).toEqual([
+      { path: ["assigned"], message: "Always sent at once.", code: "unknown_field" },
+    ]);
+  });
+});
+
+describe("the field a misspelled one meant", () => {
+  it("counts edits", () => {
+    expect(editDistance("on_behalf_ofx", "on_behalf_of")).toBe(1);
+    expect(editDistance("abuot", "about")).toBe(2);
+    expect(editDistance("", "abc")).toBe(3);
+  });
+
+  it("suggests the nearest within two edits, and nothing further", () => {
+    expect(nearestField("outcom", ["outcome", "reason"])).toBe("outcome");
+    expect(nearestField("colour", ["color", "amount"])).toBe("color");
+    expect(nearestField("vendor", ["amount", "reason"])).toBeUndefined();
+  });
+
+  it("reads the fields where the path leads, through lists, wrappers, and pipes", () => {
+    const Input = z.strictObject({
+      asks: z.array(z.strictObject({ about: z.string() })).optional(),
+      nested: z.lazy(() => z.strictObject({ inner: z.string() })).nullable(),
+      piped: z.strictObject({ x: z.string() }).transform((v) => v.x),
+    });
+    expect(fieldsAt(Input, [])).toEqual(["asks", "nested", "piped"]);
+    expect(fieldsAt(Input, ["asks", 0])).toEqual(["about"]);
+    expect(fieldsAt(Input, ["nested"])).toEqual(["inner"]);
+    expect(fieldsAt(Input, ["piped"])).toEqual(["x"]);
+    expect(fieldsAt(Input, ["nowhere"])).toEqual([]);
   });
 });

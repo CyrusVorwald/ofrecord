@@ -6093,6 +6093,15 @@
       },
       "Issue": {
         "properties": {
+          "code": {
+            "enum": [
+              "unknown_field",
+              "missing_field",
+              "invalid_value",
+              "unknown"
+            ],
+            "type": "string"
+          },
           "message": {
             "type": "string"
           },

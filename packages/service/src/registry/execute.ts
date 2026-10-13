@@ -55,7 +55,7 @@ export async function execute(
   const nul = nulAt(rawInput);
   if (nul) throw invalidFields([{ path: nul, message: "Text cannot hold a null character." }]);
   const parsed = op.input.safeParse(rawInput ?? {}, plainParse);
-  if (!parsed.success) throw invalidRequest(parsed.error);
+  if (!parsed.success) throw invalidRequest(parsed.error, op.input);
   const input = parsed.data as Record<string, unknown>;
   if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
   if (personOnly(op, input) && !isPerson(caller.actor.kind))

@@ -100,9 +100,16 @@ test("an approver delegates approvals in settings, and the delegate decides for 
       expect(await answer.json()).toMatchObject({
         error: {
           code: "invalid",
-          message: "This request has a field OfRecord does not accept: on_behalf_ofx.",
+          message:
+            "This request has a field OfRecord does not accept: on_behalf_ofx. Did you mean on_behalf_of?",
         },
-        issues: [{ path: ["on_behalf_ofx"], message: "OfRecord does not know this field." }],
+        issues: [
+          {
+            path: ["on_behalf_ofx"],
+            message: "OfRecord does not know this field. Did you mean on_behalf_of?",
+            code: "unknown_field",
+          },
+        ],
       });
       expect(await history()).toBe(before);
     });
