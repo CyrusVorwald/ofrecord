@@ -57,7 +57,14 @@ export function fakeTeams(options: {
   const keys = (async () => {
     const pair = await generateKeyPair("RS256", { extractable: true });
     const kid = randomUUID();
-    const jwk: JWK = { ...(await exportJWK(pair.publicKey)), kid, alg: "RS256", use: "sig" };
+    // Endorsed for Teams, as Microsoft endorses each key for the channels it signs for.
+    const jwk: JWK & { endorsements: string[] } = {
+      ...(await exportJWK(pair.publicKey)),
+      kid,
+      alg: "RS256",
+      use: "sig",
+      endorsements: ["msteams"],
+    };
     return { ...pair, kid, jwk };
   })();
   const issued = new Set<string>();

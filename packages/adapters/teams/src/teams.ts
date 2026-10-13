@@ -8,7 +8,7 @@ import {
   type Clock,
   PortError,
 } from "@ofrecord/ports";
-import { activityOf, inboundOf, serviceUrlOf } from "./activity.ts";
+import { activityOf, fromTeams, inboundOf, serviceUrlOf } from "./activity.ts";
 import { adaptiveCard, CARD_TYPE, messageOf } from "./cards.ts";
 import type { TeamsCloud } from "./cloud.ts";
 import { sameServiceUrl, verifier } from "./verify.ts";
@@ -107,9 +107,11 @@ export function teamsChat(options: TeamsOptions): ChatPort {
     platform: "teams",
 
     async receive({ authorization, body }) {
-      // The token first: the body is read only once it holds, and must name the token's endpoint.
+      // The token first: the body is read only once it holds, must come from Teams, and must name
+      // the token's endpoint.
       const named = await checker.verify(authorization);
       const activity = activityOf(body);
+      fromTeams(activity);
       sameServiceUrl(named, serviceUrlOf(activity));
       return inboundOf(activity);
     },

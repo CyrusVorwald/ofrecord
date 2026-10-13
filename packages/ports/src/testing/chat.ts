@@ -9,7 +9,9 @@ export type Forgery =
   | "other-audience"
   | "other-issuer"
   | "expired"
-  | "other-endpoint";
+  | "other-endpoint"
+  /** Signed by a key the platform publishes but endorses only for another channel, such as Web Chat. */
+  | "other-channel-key";
 
 /**
  * What the chat contract runs against: the adapter, pointed at a stand-in for the platform that
@@ -22,9 +24,18 @@ export interface ChatFixture {
   sign(body: string, forgery?: Forgery): Promise<string | undefined>;
   /**
    * Recorded requests: a press of `decide` with `data`, a refresh, an install, a message, and the
-   * press changed to name another endpoint, which the press's token must not carry.
+   * press changed to name another endpoint, which the press's token must not carry; and a press as
+   * another channel of the same bot sends it (Web Chat, whose client writes its own person and
+   * tenant), signed as the platform signs it, which the adapter must refuse all the same.
    */
-  requests: { press: string; refresh: string; installed: string; other: string; elsewhere: string };
+  requests: {
+    press: string;
+    refresh: string;
+    installed: string;
+    other: string;
+    elsewhere: string;
+    otherChannel: string;
+  };
   /** The data the press's button carried. */
   pressData: Record<string, unknown>;
   /** What is wrong with a card payload by the platform's schema; empty when it accepts it. */
@@ -94,7 +105,7 @@ export function chatContract(name: string, make: () => ChatFixture | Promise<Cha
       expect(await read(f.requests.other)).toEqual({ kind: "ignored" });
     });
 
-    it("refuses with invalid_token every request whose token is missing, forged, expired, for another app or issuer, or for another endpoint", async () => {
+    it("refuses with invalid_token every request whose token is missing, forged, expired, for another app, issuer, endpoint, or channel", async () => {
       const f = await make();
       const forgeries: Forgery[] = [
         "unsigned",
@@ -103,6 +114,7 @@ export function chatContract(name: string, make: () => ChatFixture | Promise<Cha
         "other-issuer",
         "expired",
         "other-endpoint",
+        "other-channel-key",
       ];
       for (const forgery of forgeries) {
         const sent = f.port.receive({
@@ -117,6 +129,12 @@ export function chatContract(name: string, make: () => ChatFixture | Promise<Cha
         body: f.requests.elsewhere,
       });
       await expect(moved).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
+      // Another channel's activity, signed by a key endorsed for it, names a person it cannot vouch for.
+      const forged = f.port.receive({
+        authorization: await f.sign(f.requests.otherChannel),
+        body: f.requests.otherChannel,
+      });
+      await expect(forged).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
     });
 
     it("answers a press with the card as the platform's schema takes it, each decision with its confirmation sentence", async () => {
