@@ -5,6 +5,7 @@
  * Pure: the caller supplies the workflow text and the slot's database, and runs what this plans.
  */
 import { parse } from "yaml";
+import { SETUP_COMMAND } from "./checkout.ts";
 
 interface WorkflowStep {
   name?: string;
@@ -53,9 +54,7 @@ export interface LocalDatabases {
  * given its local meaning here before it lands.
  */
 const actionSkips: Record<string, string> = {
-  "actions/checkout": "the worktree is the checkout",
-  "./.github/actions/setup":
-    "uses the worktree's install; run pnpm install after a lockfile change",
+  "actions/checkout": "ci:local runs in a clean checkout of the commit, made before the first step",
   "actions/cache": "turbo's local cache stands in for the runner's",
   "./.github/actions/chromium-shell":
     "uses the browsers Playwright installed on this machine, and CHROMIUM_PATH the newest headless shell in its cache",
@@ -63,11 +62,19 @@ const actionSkips: Record<string, string> = {
   "actions/upload-artifact": "the results stay in apps/web/test-results",
 };
 
+/** The actions that run here as a command: the setup action's Node check and frozen install. */
+const actionCommands: Record<string, string> = {
+  "./.github/actions/setup": SETUP_COMMAND,
+};
+
+const actionOf = (step: WorkflowStep) => step.uses?.replace(/@.*$/, "");
+
 /** The reason a step does not run here, or undefined when it does. */
 export function skipReason(step: WorkflowStep): string | undefined {
   if (step.if !== undefined) return `runs only when CI's \`if: ${step.if}\` holds`;
   if (step.uses !== undefined) {
     const action = step.uses.replace(/@.*$/, "");
+    if (action in actionCommands) return undefined;
     return (
       actionSkips[action] ??
       `unknown action ${action}: give it a local meaning in tools/lib/workflow.ts`
@@ -108,12 +115,13 @@ export function planWorkflow(
     const needs = spec.needs === undefined ? [] : [spec.needs].flat();
     return (spec.steps ?? []).map((step, i): PlannedStep => {
       const skip = skipReason(step);
+      const command = step.run ?? actionCommands[actionOf(step) ?? ""];
       return {
         id: `${job}.${i + 1}`,
         job,
         needs,
         label: (step.run ?? step.uses ?? step.name ?? "").trim().split("\n").join(" && "),
-        ...(step.run !== undefined && { command: step.run }),
+        ...(command !== undefined && { command }),
         ...(step["working-directory"] !== undefined && { cwd: step["working-directory"] }),
         env,
         ...(skip !== undefined && { skip }),

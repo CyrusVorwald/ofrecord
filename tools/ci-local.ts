@@ -1,20 +1,27 @@
 /**
  * `pnpm ci:local`: runs what `.github/workflows/ci.yml` runs, read from the workflow itself
- * (tools/lib/workflow.ts), on this worktree's slot. The checks job runs against the slot's database
- * from `.env`; the browser tests against `<db>_e2e`, dropped and created again first, then migrated
- * and seeded by the workflow's own steps. Runner-only steps are skipped and listed with the reason;
- * the oracle job runs when `go` is installed. A failed step runs once more on its own, and the
- * summary marks each step pass, fail, flaky (failed, then passed alone), or skipped. Exits 1 on any
- * failure that is not flaky.
+ * (tools/lib/workflow.ts), on this worktree's slot, in a clean checkout of the commit at HEAD
+ * (tools/lib/checkout.ts), as `actions/checkout` gives a runner: a file never added, a change not
+ * committed, and `.env` are left out, and the setup action's frozen install runs there, so a
+ * lockfile that does not match fails here as it does in CI. Only the slot's database and ports come
+ * from `.env`. The checks job runs against the slot's database; the browser tests against
+ * `<db>_e2e`, dropped and created again first, then migrated and seeded by the workflow's own
+ * steps. Runner-only steps are skipped and listed with the reason; the oracle job runs when `go` is
+ * installed. A failed step runs once more on its own, and the summary marks each step pass, fail,
+ * flaky (failed, then passed alone), or skipped. Exits 1 on any failure that is not flaky. The
+ * checkout is removed when every step passed, and kept, with its path printed, when one did not.
  *
  * Options: `--from <step>` resumes at a step id (`checks.12`) or the first step whose command
- * contains the text; `--skip-e2e` leaves out the browser tests; `--list` prints the plan only.
+ * contains the text; `--skip-e2e` leaves out the browser tests; `--list` prints the plan only;
+ * `--here` runs in this worktree as it is, uncommitted files included, for a quicker look that is
+ * not the gate; `--keep` keeps the checkout.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { parseEnv } from "node:util";
+import { cleanCheckout, uncommitted } from "./lib/checkout.ts";
 import {
   type PlannedStep,
   planWorkflow,
@@ -26,6 +33,7 @@ import {
 } from "./lib/workflow.ts";
 
 const WORKFLOW = ".github/workflows/ci.yml";
+const SETUP_ACTION = "./.github/actions/setup";
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
 const fromAt = args.indexOf("--from");
@@ -35,7 +43,14 @@ if (fromAt !== -1 && !from) {
   process.exit(1);
 }
 
+const root = resolve(".");
 const dotenv = existsSync(".env") ? parseEnv(readFileSync(".env", "utf8")) : {};
+/** The slot's ports, which a runner has to itself and a worktree here shares with others. */
+const slot = Object.fromEntries(
+  ["OFRECORD_SLOT", "WEB_PORT", "API_PORT"].flatMap((k) =>
+    dotenv[k] === undefined ? [] : [[k, dotenv[k] as string]],
+  ),
+);
 const checksDb = dotenv.DATABASE_URL ?? "postgres://ofrecord:ofrecord@localhost:5432/ofrecord";
 const e2eName = `${new URL(checksDb).pathname.slice(1)}_e2e`;
 /**
@@ -72,6 +87,8 @@ const recreateE2e: PlannedStep = {
   job: "e2e",
   needs: ["checks"],
   label: `recreate ${e2eName} (ci:local)`,
+  // The worktree's compose project, which a checkout elsewhere would name differently.
+  cwd: root,
   command: [
     "docker compose exec -T postgres psql -U ofrecord -d postgres -v ON_ERROR_STOP=1",
     `-c 'DROP DATABASE IF EXISTS "${e2eName}" WITH (FORCE)' -c 'CREATE DATABASE "${e2eName}"'`,
@@ -95,15 +112,28 @@ function plan(): PlannedStep[] {
           ? { ...s, skip: "go is not installed" }
           : s,
   );
-  return from ? resumeFrom(planned, from) : planned;
+  if (!from) return planned;
+  // A fresh checkout has no install: the setup runs whatever step the run resumes at.
+  return resumeFrom(planned, from).map((s) => {
+    if (flag("--here") || !s.label.startsWith(SETUP_ACTION) || !s.skip?.startsWith("before"))
+      return s;
+    const { skip: _skipped, ...setup } = s;
+    return setup;
+  });
 }
 
-/** Runs one command as a GitHub runner's bash does: errexit and pipefail. */
-function run(step: PlannedStep, command: string): boolean {
+/** Runs one command in `base` as a GitHub runner's bash does: errexit and pipefail. */
+function run(base: string, step: PlannedStep, command: string): boolean {
   console.log(`\n▶ ${step.id}  ${command}${step.cwd ? `  (in ${step.cwd})` : ""}`);
+  const cwd = step.cwd && isAbsolute(step.cwd) ? step.cwd : join(base, step.cwd ?? ".");
   const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", command], {
-    cwd: step.cwd ?? ".",
-    env: { ...process.env, ...(chromium ? { CHROMIUM_PATH: chromium } : {}), ...step.env },
+    cwd,
+    env: {
+      ...process.env,
+      ...slot,
+      ...(chromium ? { CHROMIUM_PATH: chromium } : {}),
+      ...step.env,
+    },
     stdio: "inherit",
   });
   return result.status === 0;
@@ -115,16 +145,36 @@ if (flag("--list")) {
     console.log(`${s.id.padEnd(10)} ${s.skip ? `skip (${s.skip})` : "run "}  ${s.label}`);
   process.exit(0);
 }
+
+/**
+ * Where the steps run: a clean checkout of HEAD, sharing the worktree's turbo cache as a runner
+ * restores its own; with `--here`, the worktree itself.
+ */
+function workspace(): { base: string; sha?: string } {
+  const left = uncommitted(root);
+  if (flag("--here")) {
+    if (left.length > 0)
+      console.warn(
+        `Note: --here runs ${left.length} uncommitted path(s) CI would not see. Without --here, ci:local runs the commit alone.`,
+      );
+    return { base: root };
+  }
+  const { dir, sha } = cleanCheckout(root);
+  if (existsSync(join(root, ".turbo"))) symlinkSync(join(root, ".turbo"), join(dir, ".turbo"));
+  console.log(`Running commit ${sha.slice(0, 12)} in a clean checkout at ${dir}.`);
+  if (left.length > 0) {
+    console.log(`Left out, as CI would leave them out (${left.length} uncommitted):`);
+    for (const path of left.slice(0, 10)) console.log(`  ${path}`);
+    if (left.length > 10) console.log(`  and ${left.length - 10} more`);
+  }
+  return { base: dir, sha };
+}
+const { base, sha } = workspace();
 console.log(
   chromium
     ? `CHROMIUM_PATH=${chromium}`
     : "No Chromium headless shell found: the PDF tests fail as they do in CI without one.",
 );
-if (spawnSync("git", ["diff", "--quiet"]).status !== 0) {
-  console.warn(
-    "Note: the worktree has unstaged changes. The workflow's `git diff --exit-code` steps compare generated files against the index, so stage or commit first.",
-  );
-}
 
 const results: { step: PlannedStep; result: Result; seconds: number }[] = [];
 const failedJobs = () => new Set(results.filter((r) => r.result === "fail").map((r) => r.step.job));
@@ -136,8 +186,8 @@ for (const step of steps) {
     continue;
   }
   const started = performance.now();
-  const first = run(step, step.command);
-  const rerun = first ? undefined : run(step, rerunCommand(step.command));
+  const first = run(base, step, step.command);
+  const rerun = first ? undefined : run(base, step, rerunCommand(step.command));
   results.push({
     step,
     result: resultOf(first, rerun),
@@ -152,6 +202,10 @@ for (const { step, result, seconds } of results) {
 }
 const count = (r: Result) => results.filter((x) => x.result === r).length;
 console.log(
-  `\n${count("pass")} passed, ${count("flaky")} flaky, ${count("fail")} failed, ${count("skipped")} skipped`,
+  `\n${count("pass")} passed, ${count("flaky")} flaky, ${count("fail")} failed, ${count("skipped")} skipped${sha ? ` at ${sha.slice(0, 12)}` : ""}`,
 );
+if (sha) {
+  if (count("fail") > 0 || flag("--keep")) console.log(`The checkout is kept at ${base}.`);
+  else rmSync(base, { recursive: true, force: true });
+}
 process.exit(count("fail") > 0 ? 1 : 0);
