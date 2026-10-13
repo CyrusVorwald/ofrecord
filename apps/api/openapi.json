@@ -38892,7 +38892,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, for them alone, so it survives a reload and follows them to another device. A blank body clears it. Nothing on the record changes, and no one else is told.",
+        "description": "Keeps what the caller has typed and not sent at one place on a case or a record, for them alone, so it survives a reload and follows them to another device. A blank body clears it. A save whose `client_at` is older than the one kept changes nothing, and the answer is what is kept. Nothing on the record changes, and no one else is told.",
         "operationId": "save-unsent-text",
         "parameters": [
           {
@@ -38926,6 +38926,10 @@
                   },
                   "case_id": {
                     "format": "uuid",
+                    "type": "string"
+                  },
+                  "client_at": {
+                    "format": "date-time",
                     "type": "string"
                   },
                   "place": {

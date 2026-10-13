@@ -50,13 +50,22 @@ const listUnsentTexts = implement(contracts.listUnsentTexts, {
     const found = await rows<UnsentRow>(
       ctx.tx,
       sql`SELECT case_id, record_id, place, body, updated_at FROM unsent_texts
-           WHERE actor_id = ${ctx.actor.id} AND ${where(input)} ORDER BY place`,
+           WHERE actor_id = ${ctx.actor.id} AND ${where(input)} AND body <> '' ORDER BY place`,
     );
     return { items: found.map(shaped) };
   },
 });
 
-/** Keeps the body at its place, or clears it when blank; the answer is what is kept now. */
+/** A row whose words were sent or cleared reads as nothing kept. */
+const keptOrEmpty = (r: UnsentRow | undefined, empty: UnsentRow) =>
+  r && r.body !== "" ? shaped(r) : shaped(empty);
+
+/**
+ * Keeps the body at its place, or clears it when blank, unless a newer change is kept there: each
+ * save carries when its writer's device made it (`client_at`), and one older than the row's changes
+ * nothing, as Slack's draft conflict keeps the newer side. A clear keeps the row with an empty body,
+ * so a save sent before it that lands after it is still refused. The answer is what is kept now.
+ */
 const saveUnsentText = implement(contracts.saveUnsentText, {
   scope: "handler",
   async handler(ctx, input) {
@@ -69,20 +78,24 @@ const saveUnsentText = implement(contracts.saveUnsentText, {
       body: "",
       updated_at: null,
     };
-    if (input.body.trim() === "") {
-      await ctx.tx.execute(
-        sql`DELETE FROM unsent_texts WHERE actor_id = ${me} AND ${where(input)} AND place = ${input.place}`,
-      );
-      return shaped(empty);
-    }
+    const body = input.body.trim() === "" ? "" : input.body;
+    const at = input.client_at ?? null;
     const kept = await one<UnsentRow>(
       ctx.tx,
-      sql`INSERT INTO unsent_texts (id, organization_id, actor_id, project_id, case_id, record_id, place, body, created_by_actor_id)
-          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${me}, ${subject.project_id}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.place}, ${input.body}, ${me})
-          ON CONFLICT ON CONSTRAINT unsent_texts_place_unique DO UPDATE SET body = EXCLUDED.body
+      sql`INSERT INTO unsent_texts (id, organization_id, actor_id, project_id, case_id, record_id, place, body, client_at, created_by_actor_id)
+          VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${me}, ${subject.project_id}, ${input.case_id ?? null}, ${input.record_id ?? null}, ${input.place}, ${body}, COALESCE(${at}::timestamptz, now()), ${me})
+          ON CONFLICT ON CONSTRAINT unsent_texts_place_unique DO UPDATE SET body = EXCLUDED.body, client_at = EXCLUDED.client_at
+            WHERE unsent_texts.client_at <= EXCLUDED.client_at
           RETURNING case_id, record_id, place, body, updated_at`,
     );
-    return shaped(kept ?? empty);
+    if (kept) return keptOrEmpty(kept, empty);
+    // Older than the change kept: that one stands.
+    const newer = await one<UnsentRow>(
+      ctx.tx,
+      sql`SELECT case_id, record_id, place, body, updated_at FROM unsent_texts
+           WHERE actor_id = ${me} AND ${where(input)} AND place = ${input.place}`,
+    );
+    return keptOrEmpty(newer, empty);
   },
 });
 
