@@ -237,6 +237,8 @@ async function generateAuditPackageJob(
     checkAt: read.checkAt,
   });
   const manifestHash = sha256Hex(assembled.manifestJson);
+  // What the public check of its hash answers (verify.ts), so it reads this row alone.
+  const caseNumbers = bundle.cases.map((c) => c.number).sort((a, b) => a - b);
   const packageHash = assembled.manifest.package_hash;
   const stem = row.case_id ? `case-${bundle.cases[0]?.number ?? 0}` : `project-${read.projectSlug}`;
 
@@ -250,7 +252,8 @@ async function generateAuditPackageJob(
     });
     await ctx.tx.execute(
       sql`UPDATE audit_packages SET status = 'ready', file_id = ${stored.id}, package_hash = ${packageHash}, manifest_hash = ${manifestHash},
-            generator_version = ${AUDIT_PACKAGE_GENERATOR_VERSION}, generated_at = ${read.now}
+            generator_version = ${AUDIT_PACKAGE_GENERATOR_VERSION}, generated_at = ${read.now},
+            case_numbers = ${`{${caseNumbers.join(",")}}`}::integer[]
            WHERE id = ${row.id}`,
     );
     const detail = {

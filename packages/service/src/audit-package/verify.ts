@@ -20,30 +20,25 @@ const HASH = /^[0-9a-f]{64}$/;
  * holding the package may ask, signed in or not: the outside anchor its own hash lacks
  * (docs/audit-package.md, Integrity). It answers only the match, the case numbers, and when each
  * was generated; never the Organization, the Project, a title, or who asked. The session names the
- * hash and binds no Actor, so row-level security shows the ready packages with that hash and the
- * Cases they name, and nothing else. A malformed hash matches nothing and reads nothing.
+ * hash and binds no Actor, so row-level security shows the ready packages with that hash, which
+ * carry their case numbers, and nothing else. A malformed hash matches nothing and reads nothing.
  */
 export async function verifyAuditPackage(db: Db, hash: string): Promise<PackageVerification> {
   const wanted = hash.trim().toLowerCase();
   if (!HASH.test(wanted)) return { matches: false };
   const found = await withSession(db, { auditPackageHash: wanted }, (tx) =>
-    rows<{ generated_at: Date; case_numbers: number[] }>(
+    rows<{ generated_at: Date; case_numbers: number[] | null }>(
       tx,
-      sql`SELECT p.generated_at,
-                 ARRAY(SELECT c.number FROM cases c
-                        WHERE c.id = p.case_id
-                           OR c.id IN (SELECT pc.case_id FROM audit_package_cases pc WHERE pc.audit_package_id = p.id)
-                        ORDER BY c.number) AS case_numbers
-            FROM audit_packages p
-           WHERE p.package_hash = ${wanted} AND p.status = 'ready'
-           ORDER BY p.generated_at, p.id`,
+      sql`SELECT generated_at, case_numbers FROM audit_packages
+           WHERE package_hash = ${wanted} AND status = 'ready'
+           ORDER BY generated_at, id`,
     ),
   );
   const [first] = found;
   if (!first) return { matches: false };
   return {
     matches: true,
-    case_numbers: first.case_numbers,
+    case_numbers: first.case_numbers ?? [],
     generated_at: found.map((f) => f.generated_at.toISOString()),
   };
 }

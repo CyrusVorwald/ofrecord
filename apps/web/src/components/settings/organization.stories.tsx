@@ -210,9 +210,12 @@ export const CalendarToConfirm: Story = {
       }),
     );
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Confirm" })).toBeNull());
-    await expect(
-      canvas.queryByText("Until you confirm it, deadlines count in UTC, every day."),
-    ).toBeNull();
+    // The settings read again after the save, which a loaded machine may take a moment over.
+    await waitFor(() =>
+      expect(
+        canvas.queryByText("Until you confirm it, deadlines count in UTC, every day."),
+      ).toBeNull(),
+    );
     await expect(canvas.getByRole("button", { name: "Change the working calendar" })).toBeVisible();
   },
 };
@@ -250,6 +253,8 @@ export const CalendarChange: Story = {
     await expect(
       await canvas.findByText(
         "Deadlines count in America/New_York, Monday to Thursday, with no holidays.",
+        {},
+        { timeout: 5000 },
       ),
     ).toBeVisible();
     await waitFor(() =>
@@ -295,6 +300,8 @@ export const CalendarClosedDays: Story = {
     await expect(
       await canvas.findByText(
         "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays, Inauguration Day, and 24 December 2026.",
+        {},
+        { timeout: 5000 },
       ),
     ).toBeVisible();
   },

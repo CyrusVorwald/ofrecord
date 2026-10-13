@@ -164,6 +164,7 @@ export const tableGrants = {
       "manifest_hash",
       "generator_version",
       "generated_at",
+      "case_numbers",
     ],
     delete: false,
     freeze: [],

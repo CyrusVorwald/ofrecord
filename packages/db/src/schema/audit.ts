@@ -35,6 +35,11 @@ export const auditPackages = pgTable(
     manifestHash: text("manifest_hash"),
     generatorVersion: text("generator_version"),
     generatedAt: timestamptz("generated_at"),
+    /**
+     * The numbers of the Cases it holds, lowest first, written as it becomes ready: what the public
+     * check of its hash answers, so that check reads this row alone (docs/security.md).
+     */
+    caseNumbers: integer("case_numbers").array(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
