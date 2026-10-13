@@ -51,13 +51,16 @@ function observed(day: Date): Date {
   return day;
 }
 
+/** The first year Juneteenth was a legal public holiday (Public Law 117-17, 17 June 2021). */
+const JUNETEENTH_FROM = 2021;
+
 /**
  * The eleven legal public holidays of 5 U.S.C. 6103(a) whose observed day, the day federal offices
  * close and the one 2 CFR 200.512 passes over (owner decided 2026-10-11), falls in `year`, by rule,
  * so no list is kept and no service is called: New Year's Day (observed on 31 December of the year
  * before when 1 January is a Saturday), Birthday of Martin Luther King, Jr., Washington's Birthday,
- * Memorial Day, Juneteenth, Independence Day, Labor Day, Columbus Day, Veterans Day, Thanksgiving
- * Day, and Christmas Day.
+ * Memorial Day, Juneteenth (from 2021, the year it became one), Independence Day, Labor Day,
+ * Columbus Day, Veterans Day, Thanksgiving Day, and Christmas Day.
  */
 export function usFederalHolidays(year: number): string[] {
   const days = [
@@ -65,7 +68,8 @@ export function usFederalHolidays(year: number): string[] {
     nthWeekday(year, 0, 1, 3),
     nthWeekday(year, 1, 1, 3),
     nthWeekday(year, 4, 1, -1),
-    observed(utcDay(year, 5, 19)),
+    // Juneteenth National Independence Day, a legal public holiday from 17 June 2021.
+    ...(year >= JUNETEENTH_FROM ? [observed(utcDay(year, 5, 19))] : []),
     observed(utcDay(year, 6, 4)),
     nthWeekday(year, 8, 1, 1),
     nthWeekday(year, 9, 1, 2),
@@ -161,13 +165,18 @@ export const localDay = (instant: Date, timeZone: string): Date =>
 
 /**
  * The instant `day` shows `hour` o'clock in `timeZone`. A wall time a clock change skips is the
- * instant just after it; one it repeats is the first.
+ * instant just after it, when the new offset begins, as Temporal's "compatible" rule reads it (in
+ * Santiago and Havana the spring change skips midnight itself); one it repeats is the first.
  */
 export function localTime(day: Date, hour: number, timeZone: string): Date {
   const wall = day.getTime() + hour * 3_600_000;
+  // The instant `wall` names under the offset in force then, read once at the wall time taken as
+  // UTC and once again at the instant that gives.
   const first = wall - (wallTime(new Date(wall), timeZone) - wall);
   const offset = wallTime(new Date(first), timeZone) - first;
-  return new Date(wall - offset);
+  const found = new Date(wall - offset);
+  // In a gap neither offset shows the wall time; the second reading is the new offset's first instant.
+  return wallTime(found, timeZone) === wall ? found : new Date(first);
 }
 
 /** The local midnight that ends `day` in the calendar's zone: when a deadline on that day passes. */

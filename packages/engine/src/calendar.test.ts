@@ -62,6 +62,13 @@ describe("the US federal holidays", () => {
     // Christmas 2027 and New Year's Day 2028 both fall on a Saturday.
     expect(usFederalHolidays(2027).slice(-2)).toEqual(["2027-12-24", "2027-12-31"]);
   });
+
+  it("keep Juneteenth from 2021, the year it became a legal public holiday", () => {
+    expect(usFederalHolidays(2020)).not.toContain("2020-06-19");
+    expect(usFederalHolidays(2020)).toHaveLength(10);
+    // Signed on 17 June 2021; the 19th was a Saturday, observed on Friday the 18th.
+    expect(usFederalHolidays(2021)).toContain("2021-06-18");
+  });
 });
 
 describe("working days", () => {
@@ -86,6 +93,20 @@ describe("working days", () => {
     );
     expect(endOfDay(day("2026-10-14"), newYork).toISOString()).toBe("2026-10-15T04:00:00.000Z");
     expect(endOfDay(day("2026-10-14"), ALWAYS).toISOString()).toBe("2026-10-15T00:00:00.000Z");
+    // Where the spring change skips midnight itself, the day ends when the new offset begins: 01:00.
+    const santiago = { ...newYork, timeZone: "America/Santiago" };
+    expect(endOfDay(day("2026-09-05"), santiago).toISOString()).toBe("2026-09-06T04:00:00.000Z");
+    expect(localTime(day("2026-09-06"), 0, "America/Santiago").toISOString()).toBe(
+      "2026-09-06T04:00:00.000Z",
+    );
+    const havana = { ...newYork, timeZone: "America/Havana" };
+    expect(endOfDay(day("2026-03-07"), havana).toISOString()).toBe("2026-03-08T05:00:00.000Z");
+    // The day after, midnight is there again, at the new offset.
+    expect(endOfDay(day("2026-09-06"), santiago).toISOString()).toBe("2026-09-07T03:00:00.000Z");
+    // A wall time the autumn change repeats is the first of the two.
+    expect(localTime(day("2026-11-01"), 1, "America/New_York").toISOString()).toBe(
+      "2026-11-01T05:00:00.000Z",
+    );
     // A zone the runtime does not know counts in UTC.
     expect(iso(localDay(new Date("2026-10-09T02:30:00Z"), "Nowhere/Else"))).toBe("2026-10-09");
   });
