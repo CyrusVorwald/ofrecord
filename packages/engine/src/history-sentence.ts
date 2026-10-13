@@ -1,4 +1,5 @@
 import type {
+  CaseCalendar,
   FinalState,
   HistoryChange,
   HistoryCommand,
@@ -218,6 +219,8 @@ function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: stri
       checks,
     });
   if (entry.command === "reevaluate") {
+    if (entry.detail.calendar)
+      return "The open deadlines were counted again on the organization's working calendar";
     const changed = changedAttributes(entry, names);
     return changed.length
       ? `The requirements were rechecked after ${joinNames(changed)} changed`
@@ -234,6 +237,33 @@ const ended: Record<FinalState, string> = {
   closed: "The case ended as closed.",
 };
 
+/** The days of the week, Monday first, as a week is read; a day's number is its place plus one, mod 7. */
+const week = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(" ");
+
+/** "Monday to Friday" for a run of three or more in the week's order, "every day", or a list. */
+function workingDaysText(days: readonly number[]): string {
+  const places = week.flatMap((_, i) => (days.includes((i + 1) % 7) ? [i] : []));
+  if (places.length === 7 || places.length === 0) return "every day";
+  const words = places.map((i) => week[i] as string);
+  const run = places.every((x, i) => x === (places[0] as number) + i);
+  return run && words.length > 2 ? `${words[0]} to ${words.at(-1)}` : joinNames(words);
+}
+
+const holidayText: Record<CaseCalendar["holidays"], string> = {
+  us_federal: "skipping US federal holidays",
+  none: "with no holidays",
+};
+
+/**
+ * Where and when a Case's deadlines count (docs/process-definition.md, Deadlines): "in
+ * America/New_York, Monday to Friday, skipping US federal holidays"; with none, "in UTC, every day,
+ * with no holidays".
+ */
+function calendarWords(c: CaseCalendar | null): string {
+  if (!c) return "in UTC, every day, with no holidays";
+  return `in ${c.timeZone}, ${workingDaysText(c.workingDays)}, ${holidayText[c.holidays]}`;
+}
+
 /** "was" or "were", after a list of names. */
 const were = (names: string[]): string => (names.length === 1 ? "was" : "were");
 
@@ -246,15 +276,18 @@ const deadlineText = (d: DeadlineDetail): string =>
 /**
  * Each deadline the command moved (docs/process-definition.md, Deadlines): "Budget review is now
  * due on 30 September 2026, not 31 August 2026."; "Budget review no longer has a deadline." A deadline
- * set as its Requirement opened is not a move.
+ * set as its Requirement opened is not a move, nor is a day kept that another zone ends later.
  */
 function deadlineClauses(entry: HistorySentenceEntry, names: HistoryNames): string[] {
   return (entry.detail.deadlines ?? []).flatMap((d) => {
     if (!d.was) return [];
     const req = capitalize(requirement(names, d.requirement_id));
     if (d.due_at === null) return [`${req} no longer has a deadline.`];
+    const now = deadlineText(d);
+    // A day kept in another zone moved its instant, not the day a person reads.
+    if (d.was.due_at !== null && deadlineText(d.was) === now) return [];
     const not = d.was.due_at === null ? "" : `, not ${deadlineText(d.was)}`;
-    return [`${req} is now due on ${deadlineText(d)}${not}.`];
+    return [`${req} is now due on ${now}${not}.`];
   });
 }
 
@@ -288,6 +321,12 @@ function changeClauses(entry: HistorySentenceEntry, names: HistoryNames): string
       `${joinNames(migrated)} ${migrated.length === 1 ? "asks" : "ask"} more under the new version.`,
     );
   }
+  const { calendar } = entry.detail;
+  if (calendar)
+    clauses.push(
+      `Deadlines now count ${calendarWords(calendar.to)}.`,
+      `Before, they counted ${calendarWords(calendar.from)}.`,
+    );
   clauses.push(...deadlineClauses(entry, names));
   const end = changes.find((c) => c.kind === "ended");
   if (end && entry.command !== "close_case") clauses.push(ended[end.state]);

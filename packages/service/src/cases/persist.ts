@@ -433,6 +433,12 @@ async function updateCaseRow(
       sql`UPDATE cases SET final_state = NULL, ended_at = NULL WHERE id = ${w.caseId}`,
     );
   }
+  // The calendar the Case counts in now; its history keeps each one before (load-state.ts).
+  const recount = entry.detail.calendar;
+  if (recount)
+    await w.tx.execute(
+      sql`UPDATE cases SET calendar = ${recount.to ? jsonb(recount.to) : null} WHERE id = ${w.caseId}`,
+    );
 }
 
 /** The entry's events, each at the entry's instant, its own first, named as `get-case-history` reads it. */

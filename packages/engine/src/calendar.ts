@@ -18,6 +18,13 @@ export const ALWAYS: WorkingCalendar = {
   holidays: "none",
 };
 
+/** Whether two calendars count the same days in the same zone; null is UTC, every day. */
+export function sameCalendar(a: WorkingCalendar | null, b: WorkingCalendar | null): boolean {
+  if (!a || !b) return a === b;
+  const days = (c: WorkingCalendar) => [...new Set(c.workingDays)].sort().join();
+  return a.timeZone === b.timeZone && a.holidays === b.holidays && days(a) === days(b);
+}
+
 /** A day as the engine holds one: midnight UTC of its date. */
 const utcDay = (year: number, month: number, date: number) => new Date(Date.UTC(year, month, date));
 const key = (day: Date) => day.toISOString().slice(0, 10);

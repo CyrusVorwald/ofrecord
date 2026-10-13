@@ -309,6 +309,7 @@ const historyDetail = (
   ...(a.changedAttributes ? { changed_attributes: a.changedAttributes } : {}),
   ...(a.migration ? { migration: { ...a.migration, difference: diff } } : {}),
   ...(a.checks ? { checks: a.checks } : {}),
+  ...(a.calendar ? { calendar: a.calendar } : {}),
 });
 
 /**

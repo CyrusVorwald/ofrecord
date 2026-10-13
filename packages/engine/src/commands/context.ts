@@ -5,6 +5,7 @@ import type {
   Refusal,
   Requirement,
 } from "@ofrecord/schemas";
+import type { WorkingCalendar } from "../calendar.ts";
 import type { DecidingCheck } from "../check-sentences.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
@@ -39,7 +40,16 @@ export type CommandInput =
   | { command: "reconfirm"; decisionId: string; reconfirmsDecisionId: string; onBehalfOf?: string }
   | ({ command: "add-evidence"; evidenceId: string } & Omit<EvidenceItem, "id" | "sequence" | "at">)
   | { command: "set-fact"; attribute: string; value: Fact }
-  | { command: "reevaluate"; facts: Record<string, Fact>; changedAttributes: string[] }
+  /**
+   * `calendar`, when given, is the working calendar the Case's deadlines count in from now on (null
+   * for UTC, every day), which an Organization's recompute moves it onto.
+   */
+  | {
+      command: "reevaluate";
+      facts: Record<string, Fact>;
+      changedAttributes: string[];
+      calendar?: WorkingCalendar | null;
+    }
   | { command: "add-requirement"; requirementId?: string; requirement?: undefined; reason: string }
   | {
       command: "add-requirement";
@@ -107,6 +117,8 @@ export interface Applied {
   notes?: string[];
   /** On a Check's Decision, the Checks it rested on (A). */
   checks?: DecidingCheck[];
+  /** A recount onto another working calendar: the one the Case counted in before, and after. */
+  calendar?: { from: WorkingCalendar | null; to: WorkingCalendar | null };
 }
 
 export interface Handler<I extends CommandInput = CommandInput> {

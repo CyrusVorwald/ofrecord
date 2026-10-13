@@ -3,12 +3,11 @@ import { DEFAULT_REMINDERS } from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
-import { syncDeadlines } from "../cases/deadline-sync.ts";
+import { recountOnCalendar } from "../cases/deadline-sync.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { refused } from "../errors.ts";
 import { asSystem } from "../permissions.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
-import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
@@ -135,31 +134,33 @@ const updateOrganizationSettings = implement(contracts.updateOrganizationSetting
 
 /**
  * Moves every open case onto the Organization's working calendar and counts its open deadlines
- * again (docs/process-definition.md, Deadlines), as the System, which reads every case; audited
- * with how many cases and deadlines moved. A calendar change alone reaches only cases started
- * after it, so no deadline moves unless an administrator asks.
+ * again (docs/process-definition.md, Deadlines), as the System, which reads every case: each case
+ * moved gains a history entry with the calendar before and after and the deadlines that moved, and
+ * the audit log records who asked, with how many cases and deadlines moved. A calendar change
+ * alone reaches only cases started after it, so no deadline moves unless an administrator asks.
  */
 const recomputeDeadlines = implement(contracts.recomputeDeadlines, {
   scope: "organization",
   async handler(ctx) {
     const organizationId = ctx.session.organizationId;
-    const scope = scopeOf(ctx);
     const { cases, moved } = await asSystem(ctx.tx, ctx.session, async (tx, system) => {
-      const changed = await rows<{ id: string }>(
+      const calendar = (await calendarOf(tx, { organizationId })) ?? null;
+      const open = await rows<{ id: string }>(
         tx,
-        sql`UPDATE cases SET calendar = ${calendarJson(organizationId)}
+        sql`SELECT id FROM cases
              WHERE organization_id = ${organizationId} AND final_state IS NULL
                AND calendar IS DISTINCT FROM ${calendarJson(organizationId)}
-            RETURNING id`,
+             ORDER BY id`,
       );
+      const as: OperationContext = {
+        ...ctx,
+        tx,
+        actor: { id: system.id, kind: "system", displayName: system.displayName },
+        channel: "system",
+      };
       let count = 0;
-      for (const c of changed)
-        count += await syncDeadlines(
-          { tx, defaults: ctx.defaults },
-          { ...scope, actorId: system.id },
-          c.id,
-        );
-      return { cases: changed.length, moved: count };
+      for (const c of open) count += await recountOnCalendar(as, c.id, calendar);
+      return { cases: open.length, moved: count };
     });
     await record(ctx, "deadlines.recomputed", "organization", organizationId, { cases, moved });
     return { cases, moved };

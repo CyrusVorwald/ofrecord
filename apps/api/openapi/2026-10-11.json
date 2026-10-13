@@ -1010,6 +1010,38 @@
         ],
         "type": "object"
       },
+      "CaseCalendar": {
+        "properties": {
+          "holidays": {
+            "enum": [
+              "us_federal",
+              "none",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "workingDays": {
+            "items": {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "timeZone",
+          "workingDays",
+          "holidays"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "CaseDetail": {
         "properties": {
           "assignments": {
@@ -5139,6 +5171,21 @@
       },
       "HistoryDetail": {
         "properties": {
+          "calendar": {
+            "properties": {
+              "from": {
+                "$ref": "#/components/schemas/CaseCalendar"
+              },
+              "to": {
+                "$ref": "#/components/schemas/CaseCalendar"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
           "changed_attributes": {
             "items": {
               "type": "string"
@@ -10736,8 +10783,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 4 slice F (the conditions checklist, hidden by filters) onto slices A to E: additions only",
-      "date": "2026-10-12"
+      "reason": "history detail records a recount onto another working calendar (wave 4 parity fix C1)",
+      "date": "2026-10-13"
     }
   },
   "openapi": "3.1.0",

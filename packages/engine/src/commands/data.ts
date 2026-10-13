@@ -1,11 +1,12 @@
 import type { Refusal } from "@ofrecord/schemas";
+import { sameCalendar, type WorkingCalendar } from "../calendar.ts";
 import { sameInstant } from "../dates.ts";
 import { addEvidenceRefusal, commandAuthority } from "../evaluate/actions.ts";
 import { evidenceLabel, supersedes, the } from "../evaluate/evidence.ts";
 import { actorName } from "../evaluate/names.ts";
 import { analyze } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
-import type { EvidenceItem } from "../state.ts";
+import type { CaseState, EvidenceItem } from "../state.ts";
 import {
   type Context,
   type Handler,
@@ -105,31 +106,46 @@ export const setFact: Handler<Input<"set-fact">> = {
  * Recorded only when a Record Attribute change alters applicability, affects a Decision, or moves a
  * deadline (docs/case-model.md).
  */
+/** The state counting its deadlines in `calendar`, or with null in UTC, every day. */
+function onCalendar(state: CaseState, calendar: WorkingCalendar | null): CaseState {
+  const { calendar: _, ...rest } = state;
+  return calendar ? { ...rest, calendar } : rest;
+}
+
 export const reevaluate: Handler<Input<"reevaluate">> = {
   check() {
     return null;
   },
   apply(ctx) {
+    const { calendar } = ctx.input;
+    const was = ctx.state.calendar ?? null;
+    // A recount onto another calendar is recorded even when no deadline moves: deadlines still to
+    // open count in it, and a read as of an instant needs the calendar in force then.
+    const recount = calendar !== undefined && !sameCalendar(was, calendar);
+    const counted = recount ? onCalendar(ctx.state, calendar) : ctx.state;
     const next = withFactChanges(
       ctx,
-      { ...ctx.state, facts: { ...ctx.state.facts, ...ctx.input.facts } },
+      { ...counted, facts: { ...ctx.state.facts, ...ctx.input.facts } },
       ctx.input.changedAttributes,
     );
     const after = analyze(next, ctx.now);
-    const changed = [...after.requirements.values()].some((a) => {
-      const before = ctx.analysis.requirements.get(a.id);
-      if (!before) return true;
-      return (
-        before.applies !== a.applies ||
-        before.decisions.affected.size !== a.decisions.affected.size ||
-        !sameInstant(before.dueAt, a.dueAt)
-      );
-    });
+    const changed =
+      recount ||
+      [...after.requirements.values()].some((a) => {
+        const before = ctx.analysis.requirements.get(a.id);
+        if (!before) return true;
+        return (
+          before.applies !== a.applies ||
+          before.decisions.affected.size !== a.decisions.affected.size ||
+          !sameInstant(before.dueAt, a.dueAt)
+        );
+      });
     return {
       state: changed ? next : ctx.state,
       authority: "system",
       changed,
       changedAttributes: ctx.input.changedAttributes,
+      ...(recount ? { calendar: { from: was, to: calendar } } : {}),
     };
   },
 };
