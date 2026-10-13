@@ -6,6 +6,12 @@ import { PortError } from "@ofrecord/ports";
  * SignatureVersion 2 only (SHA256withRSA), the signing certificate fetched over https from
  * `sns.<region>.amazonaws.com` alone and inside its validity, the topic pinned, and the string
  * to sign built from the message's own fields in AWS's order. Anything else is refused.
+ *
+ * SNS treats every 4xx answer but 429 as final and discards the message
+ * (https://docs.aws.amazon.com/sns/latest/dg/sns-message-delivery-retries.html), so `unauthorized`
+ * is kept for a message that is not SNS's. When OfRecord itself cannot judge one, because the
+ * certificate could not be read or the topic still signs with version 1, the answer is
+ * `provider_error`, which the API answers 503 so SNS tries again.
  */
 export interface SnsMessage {
   Type: "Notification" | "SubscriptionConfirmation" | "UnsubscribeConfirmation";
@@ -76,19 +82,31 @@ export function parseSns(body: unknown): SnsMessage {
   return m as SnsMessage;
 }
 
-/** The certificate's address, or why the message is refused before anything is fetched. */
-function certificateUrl(
-  message: SnsMessage,
-  options: { region: string; topicArn: string },
-): URL | string {
-  if (message.TopicArn !== options.topicArn) return "another topic.";
-  if (message.SignatureVersion !== "2") return "only SignatureVersion 2 is taken.";
+const refuse = (why: string) => new PortError("unauthorized", `The report is not from SNS: ${why}`);
+const unreadable = (why: string, cause?: unknown) =>
+  new PortError("provider_error", `The report could not be checked yet: ${why}`, { cause });
+
+/**
+ * The certificate's address, or why the message is refused before anything is fetched. A message
+ * for the pinned topic signed with version 1 is the topic's setting, not a forgery's sign
+ * (docs/deployment-profiles.md, Email: set `SignatureVersion=2`), so it is answered as one to try
+ * again, never discarded while the operator fixes the topic.
+ */
+function certificateUrl(message: SnsMessage, options: { region: string; topicArn: string }): URL {
+  if (message.TopicArn !== options.topicArn) throw refuse("another topic.");
+  if (message.SignatureVersion !== "2")
+    throw unreadable("the topic signs with version 1; set its SignatureVersion to 2.");
   const url = snsAddress(message.SigningCertURL, options.region);
-  return url?.pathname.endsWith(".pem") ? url : "its certificate is not on SNS's host.";
+  if (!url?.pathname.endsWith(".pem")) throw refuse("its certificate is not on SNS's host.");
+  return url;
 }
 
 export interface SnsVerifier {
-  /** Refuses `unauthorized` unless the message is signed by SNS for the pinned topic. */
+  /**
+   * Refuses `unauthorized` unless the message is signed by SNS for the pinned topic, and
+   * `provider_error` when it cannot tell yet: the certificate could not be read, or the topic
+   * signs with version 1.
+   */
   verify(message: SnsMessage): Promise<void>;
 }
 
@@ -99,15 +117,13 @@ export function snsVerifier(options: {
   now: () => Date;
 }): SnsVerifier {
   const certificates = new Map<string, Promise<X509Certificate>>();
-  const refuse = (why: string) =>
-    new PortError("unauthorized", `The report is not from SNS: ${why}`);
   const certificate = (url: URL) => {
     const key = url.toString();
     let found = certificates.get(key);
     if (!found) {
       found = (async () => {
         const response = await options.fetch(url, { signal: AbortSignal.timeout(10_000) });
-        if (!response.ok) throw refuse("its certificate could not be read.");
+        if (!response.ok) throw unreadable(`SNS answered ${response.status} for its certificate.`);
         return new X509Certificate(await response.text());
       })();
       // A failed read is tried again next time rather than remembered.
@@ -119,9 +135,10 @@ export function snsVerifier(options: {
   return {
     async verify(message) {
       const url = certificateUrl(message, options);
-      if (typeof url === "string") throw refuse(url);
       const cert = await certificate(url).catch((cause) => {
-        throw cause instanceof PortError ? cause : refuse("its certificate could not be read.");
+        throw cause instanceof PortError
+          ? cause
+          : unreadable("its certificate could not be read.", cause);
       });
       const now = options.now().getTime();
       if (now < Date.parse(cert.validFrom) || now > Date.parse(cert.validTo)) {

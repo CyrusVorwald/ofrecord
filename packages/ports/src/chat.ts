@@ -103,8 +103,10 @@ export interface ChatPort {
   answer(card: ChatCard): { status: number; body: unknown };
   /**
    * Sends a card to one person, in their conversation with the app, opened first when none is
-   * known. Refuses with `provider_error` when the platform refuses, as it does for a person who
-   * has not added the app, or `timeout`.
+   * known. Refuses with `gone` when the platform says the conversation or the app is gone for the
+   * person (Teams' 403 and 404: not added, blocked, removed), which trying again will not change;
+   * `rate_limited` when it still asks the caller to slow down after one wait it named; otherwise
+   * `provider_error` or `timeout`.
    */
   post(
     to: { user: ChatUser; conversation?: ChatConversation },

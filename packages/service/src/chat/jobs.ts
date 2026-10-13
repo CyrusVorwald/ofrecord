@@ -1,8 +1,9 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { approvalCard, decisionSentence } from "@ofrecord/engine";
-import type { ChatMessageRef } from "@ofrecord/ports";
+import { type ChatConversation, type ChatMessageRef, isPortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
+import { audit } from "../audit/log.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import { isServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -46,8 +47,8 @@ async function settle(
 /**
  * The decision a press asked for (ADR 0018, section 5, core 4): `decide` through the registry as
  * the person, on channel `teams`, under the Case lock with the engine's checks at this moment, at
- * the version and with the Evidence the copy showed, keyed by the press so a retry records nothing
- * twice. The press is the person's own act, as on the emailed page. A connected identity counts as
+ * the version and with the Evidence the pressed button carried, the ones that drawing showed (a
+ * refresh on another device never moves them), keyed by the press so a retry records nothing twice. The press is the person's own act, as on the emailed page. A connected identity counts as
  * an emailed link does, so where the Requirement or the profile asks for sign-in, only a
  * same-tenant Entra account decides here. A refusal keeps the engine's sentence on the copy; a
  * changed Case shows the copy again as it now stands and says so; a job out of attempts says
@@ -56,13 +57,20 @@ async function settle(
  */
 export const chatDecide = defineJobKind({
   name: CHAT_DECIDE_JOB,
-  payload: z.object({ card_id: z.string(), interaction_id: z.string(), outcome: z.string() }),
+  payload: z.object({
+    card_id: z.string(),
+    interaction_id: z.string(),
+    outcome: z.string(),
+    /** The version and Evidence the pressed drawing showed, from its button, never the row's. */
+    version: z.number().int().nonnegative(),
+    evidence_ids: z.array(z.string()),
+  }),
   key: (p) => `chat-decide:${p.interaction_id}:${p.card_id}`,
   maxAttempts: 4,
   leaseSeconds: 60,
   async perform(job, worker) {
     const deps = chatDeps(worker);
-    const { card_id, interaction_id, outcome } = job.payload;
+    const { card_id, interaction_id, outcome, version, evidence_ids } = job.payload;
     const found = await worker.transaction(async (ctx) => {
       const card = await cardById(ctx.tx, card_id, true);
       if (card?.state !== "recording") return undefined;
@@ -102,8 +110,8 @@ export const chatDecide = defineJobKind({
           case_id: card.case_id,
           requirement_id: target.requirementId,
           outcome,
-          expected_version: card.shown_version,
-          evidence_ids: card.evidence_ids,
+          expected_version: version,
+          evidence_ids,
         },
       );
       await worker.transaction((ctx) => queueCardSync(ctx.tx, scopeOf(ctx), card.case_id));
@@ -127,10 +135,58 @@ export const chatDecide = defineJobKind({
   },
 });
 
+/** A card that could not reach its person, audited so it is never silent (docs/security.md). */
+const cardUndelivered = (
+  ctx: OperationContext,
+  input: { cardId?: string; assignmentId: string; actorId: string; said: string },
+) =>
+  audit(ctx.tx, scopeOf(ctx), {
+    kind: "chat.card_undelivered",
+    actorId: null,
+    channel: "system",
+    ...(input.cardId ? { subjectKind: "chat_card", subjectId: input.cardId } : {}),
+    detail: {
+      platform: "teams",
+      assignment_id: input.assignmentId,
+      recipient_actor_id: input.actorId,
+      said: input.said.slice(0, 500),
+    },
+  });
+
+/**
+ * A post Teams refused as `gone`. A stored conversation it names gone is forgotten, and the job
+ * tries again, opening a new one; when the platform will not open one either (the app not added
+ * or blocked), the card is audited as undelivered and not tried again. Email still carries the
+ * notice.
+ */
+async function postGone(
+  worker: WorkerView,
+  input: { card: CardRow; identityId: string; conversation?: ChatConversation; said: string },
+): Promise<"again" | "done"> {
+  const { card, conversation } = input;
+  await worker.transaction(async (ctx) => {
+    if (conversation)
+      await ctx.tx.execute(
+        sql`UPDATE chat_identities SET service_url = NULL, conversation_id = NULL
+             WHERE id = ${input.identityId} AND conversation_id = ${conversation.conversationId}`,
+      );
+    else
+      await cardUndelivered(ctx, {
+        cardId: card.id,
+        assignmentId: card.assignment_id,
+        actorId: card.actor_id,
+        said: input.said,
+      });
+  });
+  return conversation ? "again" : "done";
+}
+
 /**
  * A new Assignment's card, sent to its person where they connected an account (ADR 0018): one copy
  * per Assignment and person, kept so a retry sends it once its message is known. It goes to the
- * conversation the app last heard the account in, or one the platform opens.
+ * conversation the app last heard the account in, or one the platform opens. A card that cannot
+ * be sent is audited (`chat.card_undelivered`), once the platform says it is gone or the job runs
+ * out of attempts.
  */
 const chatPostCard = defineJobKind({
   name: CHAT_POST_JOB,
@@ -187,10 +243,20 @@ const chatPostCard = defineJobKind({
       userId: identity.user_id,
       ...(identity.app_user_id ? { appUserId: identity.app_user_id } : {}),
     };
-    const sent = await port.post(
-      { user, ...(conversation ? { conversation } : {}) },
-      rendered.card,
-    );
+    let sent: ChatMessageRef;
+    try {
+      sent = await port.post({ user, ...(conversation ? { conversation } : {}) }, rendered.card);
+    } catch (error) {
+      if (!isPortError(error, "gone")) throw error;
+      const next = await postGone(worker, {
+        card,
+        identityId: identity.id,
+        ...(conversation ? { conversation } : {}),
+        said: error.message,
+      });
+      if (next === "again") throw error;
+      return;
+    }
     await worker.transaction(async (ctx) => {
       await ctx.tx.execute(
         sql`UPDATE chat_cards SET service_url = ${sent.serviceUrl}, conversation_id = ${sent.conversationId}, message_id = ${sent.messageId},
@@ -202,6 +268,18 @@ const chatPostCard = defineJobKind({
           sql`UPDATE chat_identities SET service_url = ${sent.serviceUrl}, conversation_id = ${sent.conversationId}
                WHERE id = ${identity.id} AND service_url IS NULL`,
         );
+    });
+  },
+  async onFailed(ctx, job, error) {
+    const card = await one<{ id: string }>(
+      ctx.tx,
+      sql`SELECT id FROM chat_cards WHERE assignment_id = ${job.payload.assignment_id} AND actor_id = ${job.payload.actor_id} AND platform = 'teams'`,
+    );
+    await cardUndelivered(ctx, {
+      ...(card ? { cardId: card.id } : {}),
+      assignmentId: job.payload.assignment_id,
+      actorId: job.payload.actor_id,
+      said: error,
     });
   },
 });
@@ -243,7 +321,8 @@ async function closedLine(ctx: OperationContext, card: Due) {
  * decider's and those of everyone else a pool asked, whether the decision was made in Teams, on
  * the web, or by email (ADR 0018, core 5). A copy is drawn from its row as it stands, and its
  * rendered revision kept only if no newer change came meanwhile. A platform that refuses one copy
- * leaves the rest drawn and the job to try that one again.
+ * leaves the rest drawn and the job to try that one again, unless it says the copy's conversation
+ * is gone, which no try will change.
  */
 const chatCardsSync = defineJobKind({
   name: CHAT_SYNC_JOB,
@@ -302,7 +381,10 @@ const chatCardsSync = defineJobKind({
           conversationId: card.conversation_id as string,
           messageId: card.message_id as string,
         };
-        await port.update(at, drawn);
+        await port.update(at, drawn).catch((error: unknown) => {
+          // A conversation gone, or the app removed: the copy cannot be rewritten, so it is not tried again.
+          if (!isPortError(error, "gone")) throw error;
+        });
         await worker.transaction((ctx) =>
           ctx.tx.execute(
             sql`UPDATE chat_cards SET rendered_revision = ${card.revision} WHERE id = ${card.id} AND revision = ${card.revision}`,

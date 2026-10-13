@@ -4,6 +4,7 @@ import {
   decodeProtectedHeader,
   errors,
   type JSONWebKeySet,
+  type JWK,
   jwtVerify,
 } from "jose";
 import type { TeamsCloud } from "./cloud.ts";
@@ -25,8 +26,8 @@ const REFETCH_MS = 5 * 60 * 1000;
 const SKEW_SECONDS = 5 * 60;
 const TIMEOUT_MS = 5000;
 
-const refused = (why: string) =>
-  new PortError("invalid_token", `The request to Teams was refused: ${why}.`);
+const refused = (why: string, cause?: unknown) =>
+  new PortError("invalid_token", `The request to Teams was refused: ${why}.`, { cause });
 
 /** A URL compared as Microsoft compares it: no trailing slash, host in lower case. */
 const sameEndpoint = (a: string, b: string) => {
@@ -40,7 +41,11 @@ const sameEndpoint = (a: string, b: string) => {
 };
 
 export interface Verifier {
-  /** Refuses with `invalid_token`; answers the endpoint the token names once it holds. */
+  /**
+   * Refuses with `invalid_token`; answers the endpoint the token names once it holds. A token
+   * signed by a key Microsoft endorses only for other channels (Web Chat, Direct Line) is refused,
+   * as Bot Framework refuses it (`jwtTokenExtractor.js`, the endorsement check).
+   */
   verify(authorization: string | undefined): Promise<string>;
 }
 
@@ -50,11 +55,37 @@ export function sameServiceUrl(named: string, serviceUrl: string | undefined): v
     throw refused("its token names another endpoint than its activity");
 }
 
-export function verifier(options: { cloud: TeamsCloud; appId: string; clock: Clock }): Verifier {
-  const { cloud, appId, clock } = options;
-  let keys: { set: ReturnType<typeof createLocalJWKSet>; at: number } | undefined;
+/** The only channel a Teams bot answers; a key endorsed for others alone does not sign for it. */
+export const TEAMS_CHANNEL = "msteams";
 
-  async function readKeys(now: number) {
+/** A published key with the channels Microsoft endorses it for, which `createLocalJWKSet` drops. */
+type EndorsedKey = JWK & { endorsements?: unknown };
+
+interface Keys {
+  set: ReturnType<typeof createLocalJWKSet>;
+  raw: EndorsedKey[];
+  at: number;
+}
+
+/** Whether the key that signed a token may sign for Teams: no endorsements, or `msteams` among them. */
+function endorsedForTeams(raw: EndorsedKey[], kid: string | undefined): boolean {
+  const endorsements = raw.find((k) => k.kid === kid)?.endorsements;
+  if (!Array.isArray(endorsements) || endorsements.length === 0) return true;
+  return endorsements.includes(TEAMS_CHANNEL);
+}
+
+export function verifier(options: {
+  cloud: TeamsCloud;
+  appId: string;
+  clock: Clock;
+  log: (message: string) => void;
+}): Verifier {
+  const { cloud, appId, clock, log } = options;
+  let keys: Keys | undefined;
+  /** One read of the keys at a time, shared by every request waiting on it. */
+  let reading: Promise<Keys> | undefined;
+
+  async function fetchKeys(now: number): Promise<Keys> {
     const metadata = JSON.parse(
       await boundedFetch(
         cloud.openIdMetadataUrl,
@@ -62,7 +93,8 @@ export function verifier(options: { cloud: TeamsCloud; appId: string; clock: Clo
         { who: "Teams key service", timeoutMs: TIMEOUT_MS },
       ),
     ) as { jwks_uri?: unknown };
-    if (typeof metadata.jwks_uri !== "string") throw refused("its key service named no keys");
+    if (typeof metadata.jwks_uri !== "string")
+      throw new PortError("provider_error", "The Teams key service named no keys.");
     const set = JSON.parse(
       await boundedFetch(
         metadata.jwks_uri,
@@ -70,35 +102,67 @@ export function verifier(options: { cloud: TeamsCloud; appId: string; clock: Clo
         { who: "Teams key service", timeoutMs: TIMEOUT_MS },
       ),
     ) as JSONWebKeySet;
-    keys = { set: createLocalJWKSet(set), at: now };
-    return keys.set;
+    return { set: createLocalJWKSet(set), raw: set.keys as EndorsedKey[], at: now };
   }
 
-  const check = async (token: string, set: ReturnType<typeof createLocalJWKSet>) =>
-    jwtVerify(token, set, {
-      issuer: cloud.tokenIssuer,
-      audience: appId,
-      algorithms: ["RS256"],
-      clockTolerance: SKEW_SECONDS,
-      currentDate: clock.now(),
-    });
+  /**
+   * The keys read again. When the key service cannot be read and keys are already held, they are
+   * used as they are, as Bot Framework does (`openIdMetadata.js`), rather than failing every
+   * request while Microsoft's key service is away.
+   */
+  function readKeys(now: number): Promise<Keys> {
+    reading ??= fetchKeys(now)
+      .then(
+        (read) => {
+          keys = read;
+          return read;
+        },
+        (error: unknown) => {
+          if (!keys) throw error;
+          // Tried again in five minutes, not on every request while the service is away.
+          keys = { ...keys, at: now - KEYS_TTL_MS + REFETCH_MS };
+          log(
+            `Teams keys could not be read again; the held keys are used. ${(error as Error).message}`,
+          );
+          return keys;
+        },
+      )
+      .finally(() => {
+        reading = undefined;
+      });
+    return reading;
+  }
+
+  /** The token's claims once it verifies against `held`; refused with jose's reason as the cause. */
+  const check = async (token: string, held: Keys) => {
+    let verified: Awaited<ReturnType<typeof jwtVerify>>;
+    try {
+      verified = await jwtVerify(token, held.set, {
+        issuer: cloud.tokenIssuer,
+        audience: appId,
+        algorithms: ["RS256"],
+        clockTolerance: SKEW_SECONDS,
+        currentDate: clock.now(),
+      });
+    } catch (error) {
+      throw refused(reason(error), error);
+    }
+    if (!endorsedForTeams(held.raw, verified.protectedHeader.kid))
+      throw refused("its token was signed by a key not endorsed for Teams");
+    return verified.payload;
+  };
 
   /** The token, once its key set holds it; a key rotated in since the keys were read is read once more. */
   async function payloadOf(token: string): Promise<Record<string, unknown>> {
     const now = clock.now().getTime();
-    const fresh = keys && now - keys.at < KEYS_TTL_MS ? keys.set : await readKeys(now);
+    const held = keys && now - keys.at < KEYS_TTL_MS ? keys : await readKeys(now);
     try {
-      return (await check(token, fresh)).payload;
+      return await check(token, held);
     } catch (error) {
-      const rotated =
-        error instanceof errors.JWKSNoMatchingKey && keys && now - keys.at >= REFETCH_MS;
-      if (!rotated) throw refused(reason(error));
+      const unknownKey = (error as Error).cause instanceof errors.JWKSNoMatchingKey;
+      if (!unknownKey || !keys || now - keys.at < REFETCH_MS) throw error;
     }
-    try {
-      return (await check(token, await readKeys(now))).payload;
-    } catch (again) {
-      throw refused(reason(again));
-    }
+    return check(token, await readKeys(now));
   }
 
   return {

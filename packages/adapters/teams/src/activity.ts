@@ -1,4 +1,5 @@
 import { type ChatInbound, PortError } from "@ofrecord/ports";
+import { TEAMS_CHANNEL } from "./verify.ts";
 
 /**
  * The Bot Framework activity Teams posts (https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference#activity-object),
@@ -27,6 +28,20 @@ export function activityOf(body: string): Json {
   if (!isObject(parsed))
     throw new PortError("invalid_input", "Teams sent a body that is not an activity.");
   return parsed;
+}
+
+/**
+ * Refuses an activity from any channel but Teams. An Azure Bot has Web Chat on by default, and a
+ * Web Chat or Direct Line client writes its own `from` and `channelData`, so an activity from one
+ * could name any person and tenant. Bot Framework passes the channel to its endorsement check
+ * (`jwtTokenExtractor.js`); the Teams SDK does not check it at all.
+ */
+export function fromTeams(activity: Json): void {
+  if (activity.channelId !== TEAMS_CHANNEL)
+    throw new PortError(
+      "invalid_token",
+      "The request to Teams was refused: it came from another channel than Teams.",
+    );
 }
 
 /** The activity's `serviceUrl`, which its token must name too. */

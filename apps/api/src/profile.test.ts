@@ -1,4 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPortError } from "@ofrecord/ports";
@@ -56,10 +58,55 @@ describe("profile loader", () => {
     await expect(
       loadProfile({
         name: "dev",
-        env: { OFRECORD_DATA_DIR: dataDir, ...keyless },
+        env: {
+          OFRECORD_DATA_DIR: dataDir,
+          ...keyless,
+          AWS_CONTAINER_CREDENTIALS_FULL_URI: "http://127.0.0.1:9/credentials",
+        },
         profilesDir: dir,
       }),
-    ).rejects.toThrow("No secret named ses-credentials is configured.");
+    ).rejects.toThrow(
+      "The ses adapter has no ses-credentials secret and could not read the container's or instance's role.",
+    );
+    // Without the secret, the role is read from the container endpoint, and read again before it ends.
+    const endpoint = createServer((_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          AccessKeyId: "ASIAROLE",
+          SecretAccessKey: "s",
+          Token: "t",
+          Expiration: new Date(Date.now() + 3_600_000).toISOString(),
+        }),
+      );
+    });
+    await new Promise<void>((done) => endpoint.listen(0, "127.0.0.1", done));
+    onTestFinished(() => {
+      endpoint.close();
+    });
+    const { port } = endpoint.address() as AddressInfo;
+    const roled = await loadProfile({
+      name: "dev",
+      env: {
+        OFRECORD_DATA_DIR: dataDir,
+        ...keyless,
+        AWS_CONTAINER_CREDENTIALS_FULL_URI: `http://127.0.0.1:${port}/credentials`,
+      },
+      profilesDir: dir,
+    });
+    expect(roled.ports.email.deliveryReports).toBeDefined();
+    // Temporary credentials in the secret would end and never be read again.
+    await expect(
+      loadProfile({
+        name: "dev",
+        env: {
+          OFRECORD_DATA_DIR: dataDir,
+          ...keyless,
+          OFRECORD_SECRET_SES_CREDENTIALS: "ASIATEMP:secret:session",
+        },
+        profilesDir: dir,
+      }),
+    ).rejects.toThrow("The secret ses-credentials holds temporary credentials");
   });
 
   it("loads the dev profile and builds every port", async () => {

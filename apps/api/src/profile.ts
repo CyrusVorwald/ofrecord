@@ -14,10 +14,18 @@ import {
   mailpitEmail,
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
-import { sesEmail } from "@ofrecord/adapter-ses";
+import { roleCredentials, sesEmail } from "@ofrecord/adapter-ses";
 import { clouds, fakeTeams, teamsChat } from "@ofrecord/adapter-teams";
 import type { Db } from "@ofrecord/db";
-import type { ChatPort, Clock, HttpSurface, KmsPort, ModelPort, Ports } from "@ofrecord/ports";
+import {
+  type ChatPort,
+  type Clock,
+  type HttpSurface,
+  isPortError,
+  type KmsPort,
+  type ModelPort,
+  type Ports,
+} from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults } from "@ofrecord/service";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
@@ -112,24 +120,50 @@ const buildIdentity = (l: Loading, kms: KmsPort) =>
       }),
   });
 
+/**
+ * The SES adapter's credentials (docs/deployment-profiles.md, Email): the role of the container
+ * or instance, read again before it ends, as AWS advises, when no `ses-credentials` secret is set;
+ * otherwise the secret's long-lived key, `accessKeyId:secretAccessKey`. Temporary credentials in
+ * the secret are refused, since they would end within hours and nothing could read them again.
+ * The role is read once here, so a process with neither refuses to start.
+ */
+async function sesCredentials(l: Loading, kms: KmsPort) {
+  let secret: string;
+  try {
+    secret = await kms.getSecret("ses-credentials");
+  } catch (error) {
+    if (!isPortError(error, "unknown_secret")) throw error;
+    const role = roleCredentials({ env: l.env });
+    await role().catch((cause) => {
+      throw new Error(
+        `The ses adapter has no ses-credentials secret and could not read the container's or instance's role. ${(cause as Error).message}`,
+      );
+    });
+    return role;
+  }
+  const [accessKeyId, secretAccessKey, sessionToken, ...rest] = secret.trim().split(":");
+  if (!accessKeyId || !secretAccessKey || rest.length)
+    throw new Error("The secret ses-credentials is accessKeyId:secretAccessKey.");
+  if (sessionToken)
+    throw new Error(
+      "The secret ses-credentials holds temporary credentials, which end and are never read again. Leave it unset to use the container's or instance's role.",
+    );
+  return { accessKeyId, secretAccessKey };
+}
+
 const buildEmail = (l: Loading, kms: KmsPort) =>
   build("email_out", l.spec.adapters.email_out, {
     mailpit: () => mailpitEmail({ url: l.settings.MAILPIT_URL, from: l.settings.EMAIL_FROM }),
-    // SES in the profile's region, its SNS topic pinned; the key from the secret `ses-credentials`,
-    // `accessKeyId:secretAccessKey` with `:sessionToken` after when it is temporary.
+    // SES in the profile's region, its SNS topic pinned; the credentials from `sesCredentials`.
     ses: async () => {
       const { SES_REGION: region, SES_TOPIC_ARN: topicArn } = l.settings;
       if (!region || !topicArn)
         throw new Error("The ses adapter needs SES_REGION and SES_TOPIC_ARN.");
-      const [accessKeyId, secretAccessKey, sessionToken] = (await kms.getSecret("ses-credentials"))
-        .trim()
-        .split(":");
-      if (!accessKeyId || !secretAccessKey)
-        throw new Error("The secret ses-credentials is accessKeyId:secretAccessKey.");
+      const credentials = await sesCredentials(l, kms);
       return sesEmail({
         region,
         topicArn,
-        credentials: { accessKeyId, secretAccessKey, ...(sessionToken ? { sessionToken } : {}) },
+        credentials,
         from: l.settings.EMAIL_FROM,
         ...(l.settings.SES_CONFIGURATION_SET
           ? { configurationSet: l.settings.SES_CONFIGURATION_SET }

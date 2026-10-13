@@ -1,9 +1,6 @@
 import { approvalCard } from "@ofrecord/engine";
 import type { ChatCard } from "@ofrecord/ports";
 import type { ChatIdentityBasis } from "@ofrecord/schemas";
-import { sql } from "drizzle-orm";
-import { withSession } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
 import { statusCard } from "./card.ts";
 import { addressedAsSystem, type CardRow, type ChatDeps, renderOpen } from "./view.ts";
 
@@ -16,8 +13,9 @@ const tones = {
 } as const;
 
 /**
- * A copy as it stands now, drawn from its row: an open copy read again as its person, which keeps
- * the version and Evidence it now shows so a press decides on them; "Recording your decision…"
+ * A copy as it stands now, drawn from its row: an open copy read again as its person, its buttons
+ * carrying the version and Evidence this drawing shows, so a press on it decides on them and a
+ * press on an older drawing, on another device, decides on that one's; "Recording your decision…"
  * while its job runs; otherwise the line the row keeps. Undefined once its person or Assignment is
  * gone from sight.
  */
@@ -47,11 +45,5 @@ export async function renderCurrent(
     data,
     ...(card.line ? { note: card.line } : {}),
   });
-  await withSession(deps.db, { organizationId: card.organization_id, actorId: systemId }, (tx) =>
-    tx.execute(
-      sql`UPDATE chat_cards SET shown_version = ${rendered.version}, evidence_ids = ${uuidArray(rendered.evidenceIds)}
-             WHERE id = ${card.id} AND state = 'open'`,
-    ),
-  );
   return rendered.card;
 }

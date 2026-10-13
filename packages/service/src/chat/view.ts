@@ -167,20 +167,21 @@ async function cardContent(
   return { view, confirmations };
 }
 
-/** An open copy, read now: its content, the version and Evidence it shows, and the card. */
+/** An open copy, read now: its content, the version and Evidence it shows, and the card, whose buttons carry both. */
 export async function renderOpen(
   deps: ChatDeps,
   addressed: Addressed,
   input: { basis: ChatIdentityBasis; data: CardData; note?: string },
 ): Promise<{ card: ChatCard; version: number; evidenceIds: string[] }> {
   const { view, confirmations } = await cardContent(deps, addressed, input.basis);
+  const shown = { version: addressed.version, evidenceIds: view.evidence.map((e) => e.id) };
   return {
     card: openCard(addressed.frame, view, {
       data: input.data,
+      shown,
       confirmations,
       ...(input.note ? { note: input.note } : {}),
     }),
-    version: addressed.version,
-    evidenceIds: view.evidence.map((e) => e.id),
+    ...shown,
   };
 }

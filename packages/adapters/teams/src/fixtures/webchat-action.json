@@ -1,0 +1,44 @@
+{
+  "name": "adaptiveCard/action",
+  "type": "invoke",
+  "timestamp": "2026-10-11T15:04:31.4430000Z",
+  "localTimestamp": "2026-10-11T11:04:31.4430000-04:00",
+  "id": "f:6743b1e6-cd11-6ed6-bf1d-a2d1b9a3c3f0",
+  "channelId": "webchat",
+  "serviceUrl": "https://webchat.botframework.com/",
+  "from": {
+    "id": "dl_forged",
+    "name": "Rowan Reviewer",
+    "aadObjectId": "9a3f1b2c-4d5e-4f60-8a7b-1c2d3e4f5a6b"
+  },
+  "conversation": {
+    "id": "DkJ2zmHDwLR3J5Fyp5qJre-us",
+    "tenantId": "72f988bf-86f1-41af-91ab-2d7cd011db47"
+  },
+  "recipient": {
+    "id": "ofrecord-bot@mWIsZxwH5Ps",
+    "name": "OfRecord"
+  },
+  "channelData": {
+    "tenant": {
+      "id": "72f988bf-86f1-41af-91ab-2d7cd011db47"
+    },
+    "clientActivityID": "1791780000000abcde"
+  },
+  "replyToId": "1791780000000",
+  "value": {
+    "action": {
+      "type": "Action.Execute",
+      "title": "Approve",
+      "id": "8e7b2a1c-3f4d-4b5a-9c6d-0e1f2a3b4c5d",
+      "verb": "decide",
+      "data": {
+        "o": "0199d0a1-0000-7000-8000-00000000000a",
+        "c": "0199d0a1-0000-7000-8000-00000000000c",
+        "outcome": "Approve"
+      }
+    },
+    "trigger": "manual"
+  },
+  "locale": "en-US"
+}

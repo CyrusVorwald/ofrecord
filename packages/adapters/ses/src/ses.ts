@@ -7,6 +7,7 @@ import {
   PortError,
   type SendResult,
 } from "@ofrecord/ports";
+import { type CredentialSource, refreshing } from "./credentials.ts";
 import { type AwsCredentials, signRequest } from "./sigv4.ts";
 import { parseSns, type SnsMessage, snsAddress, snsVerifier } from "./sns.ts";
 
@@ -19,7 +20,11 @@ import { parseSns, type SnsMessage, snsAddress, snsVerifier } from "./sns.ts";
  */
 export interface SesOptions {
   region: string;
-  credentials: AwsCredentials;
+  /**
+   * A long-lived key, or a source of credentials that end (the container's or instance's role,
+   * `roleCredentials`), read again before each ends.
+   */
+  credentials: AwsCredentials | CredentialSource;
   from: EmailAddress;
   /** The SNS topic SES publishes this deployment's events to; any other is refused. */
   topicArn: string;
@@ -84,32 +89,80 @@ interface SesEvent {
   notificationType?: string;
   mail?: { messageId?: string; tags?: Record<string, string[]> };
   bounce?: { bounceType?: string; bounceSubType?: string; timestamp?: string };
-  complaint?: { timestamp?: string; complaintFeedbackType?: string };
+  complaint?: {
+    timestamp?: string;
+    complaintFeedbackType?: string;
+    complaintSubType?: string | null;
+  };
   reject?: { reason?: string };
 }
 
+/** Subtypes of a bounce SES never tried to deliver, since an address was on a suppression list or invalid. */
+const NEVER_ATTEMPTED = new Set([
+  "Suppressed",
+  "OnAccountSuppressionList",
+  "OnTenantSuppressionList",
+  "UnsubscribedRecipient",
+  "EmailValidationSuppressed",
+]);
+
+/** Soft bounces the receiving server refused for the message itself: its content, an attachment, or its size. */
+const REFUSED_CONTENT = new Set(["ContentRejected", "AttachmentRejected", "MessageTooLarge"]);
+
 /**
- * The failure an SES event names: a permanent bounce `bounced`, or `blocked` when SES suppressed
- * the address itself; a complaint `complained`; a reject `blocked`. A transient or undetermined
- * bounce, which SES retries or cannot judge, and every other event, is none.
+ * What a bounce means (https://docs.aws.amazon.com/ses/latest/dg/notification-contents.html,
+ * Bounce types). SES reports a soft bounce only once it has stopped retrying, so a Transient
+ * bounce is a message not delivered: refused for its content, attachment, or size it is `blocked`,
+ * a full mailbox `bounced`. A Transient `General` stays none, since it is as often an out-of-office
+ * reply as a failure. An Undetermined bounce is `bounced`, its reason unknown. A Permanent bounce
+ * is `bounced`, or `blocked` when SES never tried, the address being on a suppression list.
  */
-function failureOf(e: SesEvent): { failure: DeliveryFailure; said: string; at?: string } | null {
+function bounceFailure(bounceType: string, sub: string): DeliveryFailure | null {
+  if (bounceType === "Permanent") return NEVER_ATTEMPTED.has(sub) ? "blocked" : "bounced";
+  if (bounceType === "Undetermined") return "bounced";
+  if (bounceType !== "Transient") return null;
+  if (REFUSED_CONTENT.has(sub)) return "blocked";
+  return sub === "MailboxFull" ? "bounced" : null;
+}
+
+/**
+ * What a complaint means (SES notification contents, Complaint types): a person marking the mail
+ * as spam is `complained`; `not-spam`, the mailbox provider saying it is not, is none; and one
+ * SES files because the address is on a suppression list (`complaintSubType`) was never sent, so
+ * `blocked`.
+ */
+function complaintFailure(c: NonNullable<SesEvent["complaint"]>): DeliveryFailure | null {
+  if (c.complaintSubType && NEVER_ATTEMPTED.has(c.complaintSubType)) return "blocked";
+  return c.complaintFeedbackType === "not-spam" ? null : "complained";
+}
+
+type Found = { failure: DeliveryFailure; said: string; at?: string } | null;
+
+const atOf = (timestamp: string | undefined) => (timestamp ? { at: timestamp } : {});
+
+function bounceOf(bounce: NonNullable<SesEvent["bounce"]>): Found {
+  const bounceType = bounce.bounceType ?? "";
+  const sub = bounce.bounceSubType ?? "";
+  const failure = bounceFailure(bounceType, sub);
+  return failure
+    ? { failure, said: `Bounce: ${bounceType}, ${sub}`, ...atOf(bounce.timestamp) }
+    : null;
+}
+
+function complaintOf(complaint: NonNullable<SesEvent["complaint"]>): Found {
+  const failure = complaintFailure(complaint);
+  const kind = complaint.complaintSubType ?? complaint.complaintFeedbackType ?? "abuse";
+  return failure ? { failure, said: `Complaint: ${kind}`, ...atOf(complaint.timestamp) } : null;
+}
+
+/**
+ * The failure an SES event names: a bounce as `bounceFailure` reads it, a complaint as
+ * `complaintFailure` does; a reject `blocked`. A delivery, and every other event, is none.
+ */
+function failureOf(e: SesEvent): Found {
   const type = e.eventType ?? e.notificationType;
-  if (type === "Bounce" && e.bounce?.bounceType === "Permanent") {
-    const sub = e.bounce.bounceSubType ?? "";
-    const suppressed = sub === "Suppressed" || sub === "OnAccountSuppressionList";
-    return {
-      failure: suppressed ? "blocked" : "bounced",
-      said: `Bounce: Permanent, ${sub}`,
-      ...(e.bounce.timestamp ? { at: e.bounce.timestamp } : {}),
-    };
-  }
-  if (type === "Complaint")
-    return {
-      failure: "complained",
-      said: `Complaint: ${e.complaint?.complaintFeedbackType ?? "abuse"}`,
-      ...(e.complaint?.timestamp ? { at: e.complaint.timestamp } : {}),
-    };
+  if (type === "Bounce") return e.bounce ? bounceOf(e.bounce) : null;
+  if (type === "Complaint") return complaintOf(e.complaint ?? {});
   if (type === "Reject") return { failure: "blocked", said: `Reject: ${e.reject?.reason ?? ""}` };
   return null;
 }
@@ -142,6 +195,8 @@ export function sesEmail(options: SesOptions): EmailPort {
   const fetchFn = options.fetch ?? fetch;
   const now = options.now ?? (() => new Date());
   const base = (options.url ?? `https://email.${options.region}.amazonaws.com`).replace(/\/+$/, "");
+  const source = options.credentials;
+  const credentials = typeof source === "function" ? refreshing(source, now) : async () => source;
   const sns = snsVerifier({
     region: options.region,
     topicArn: options.topicArn,
@@ -172,7 +227,7 @@ export function sesEmail(options: SesOptions): EmailPort {
         body,
         region: options.region,
         service: "ses",
-        credentials: options.credentials,
+        credentials: await credentials(),
         at: now(),
       });
       let response: Response;

@@ -52,32 +52,63 @@ let server: Server;
 type KeyPair = Awaited<ReturnType<typeof generateKeyPair>>;
 let ours: KeyPair & { jwk: JWK };
 let theirs: KeyPair;
+/** A key the key service publishes, endorsed for Web Chat alone, as Microsoft's keys are endorsed per channel. */
+let webchat: KeyPair & { jwk: JWK };
 let fake: ReturnType<typeof fakeTeams>;
+/** How often the key service was asked, and whether it is away, for the stale-key test. */
+let keyReads = 0;
+let keysDown = false;
+/** The key service's OpenID metadata, counted, or 503 while it is away. */
+function openId(): Response {
+  keyReads += 1;
+  if (keysDown) return new Response(null, { status: 503 });
+  return Response.json({
+    issuer: "https://api.botframework.test",
+    jwks_uri: `${origin}/keys/jwks`,
+  });
+}
+/** The Bot Connector's answers for the error tests, in order, and the token each call carried. */
+let script: Response[] = [];
+const scripted: string[] = [];
+function scriptedConnector(request: Request): Response {
+  scripted.push(request.headers.get("authorization") ?? "");
+  return script.shift() ?? Response.json({ id: "m-1" }, { status: 201 });
+}
+/** The bot endpoint behind the fake: what the adapter read, or 401. */
+async function botAnswer(at: ChatPort, request: Request): Promise<Response> {
+  const read = await at
+    .receive({
+      authorization: request.headers.get("authorization") ?? undefined,
+      body: await request.text(),
+    })
+    .catch(() => undefined);
+  return read ? Response.json(read) : new Response(null, { status: 401 });
+}
 /** What the bot endpoint behind the fake answered, for the loop test. */
 let bot: ChatPort | undefined;
 
 beforeAll(async () => {
   const pair = await generateKeyPair("RS256", { extractable: true });
-  ours = { ...pair, jwk: { ...(await exportJWK(pair.publicKey)), kid: "ours", alg: "RS256" } };
+  const endorsed = (jwk: JWK, kid: string, endorsements: string[]) => ({
+    ...jwk,
+    kid,
+    alg: "RS256",
+    endorsements,
+  });
+  ours = { ...pair, jwk: endorsed(await exportJWK(pair.publicKey), "ours", ["msteams", "skype"]) };
   theirs = await generateKeyPair("RS256");
+  const webPair = await generateKeyPair("RS256", { extractable: true });
+  webchat = {
+    ...webPair,
+    jwk: endorsed(await exportJWK(webPair.publicKey), "webchat", ["webchat", "directline"]),
+  };
   let fakeSurface: ((r: Request) => Promise<Response>) | undefined;
   const served = await serve(async (request) => {
     const path = new URL(request.url).pathname;
-    if (path === "/keys/openid")
-      return Response.json({
-        issuer: "https://api.botframework.test",
-        jwks_uri: `${origin}/keys/jwks`,
-      });
-    if (path === "/keys/jwks") return Response.json({ keys: [ours.jwk] });
-    if (path === "/bot" && bot) {
-      const read = await bot
-        .receive({
-          authorization: request.headers.get("authorization") ?? undefined,
-          body: await request.text(),
-        })
-        .catch(() => undefined);
-      return read ? Response.json(read) : new Response(null, { status: 401 });
-    }
+    if (path === "/keys/openid") return openId();
+    if (path.startsWith("/scripted/")) return scriptedConnector(request);
+    if (path === "/keys/jwks") return Response.json({ keys: [ours.jwk, webchat.jwk] });
+    if (path === "/bot" && bot) return botAnswer(bot, request);
     if (path.startsWith(FAKE_TEAMS_PATH) && fakeSurface) return fakeSurface(request);
     return new Response(null, { status: 404 });
   });
@@ -117,7 +148,7 @@ async function sign(body: string, forgery?: Forgery): Promise<string | undefined
   const jwt = new SignJWT({
     serviceurl: forgery === "other-endpoint" ? "https://elsewhere.test/" : serviceUrl,
   })
-    .setProtectedHeader({ alg: "RS256", kid: "ours" })
+    .setProtectedHeader({ alg: "RS256", kid: forgery === "other-channel-key" ? "webchat" : "ours" })
     .setIssuer(
       forgery === "other-issuer" ? "https://api.botframework.us" : "https://api.botframework.test",
     )
@@ -126,7 +157,13 @@ async function sign(body: string, forgery?: Forgery): Promise<string | undefined
   if (forgery === "expired")
     jwt.setIssuedAt(Math.floor(Date.now() / 1000) - 3600).setExpirationTime("-30m");
   else jwt.setExpirationTime("5m");
-  return `Bearer ${await jwt.sign(forgery === "other-key" ? theirs.privateKey : ours.privateKey)}`;
+  const key =
+    forgery === "other-key"
+      ? theirs.privateKey
+      : forgery === "other-channel-key"
+        ? webchat.privateKey
+        : ours.privateKey;
+  return `Bearer ${await jwt.sign(key)}`;
 }
 
 /** The Adaptive Card inside a payload: an invoke answer's `value`, or the card itself. */
@@ -207,6 +244,7 @@ chatContract(
         ...JSON.parse(fixture("invoke-action.json")),
         serviceUrl: "https://elsewhere.test/",
       }),
+      otherChannel: fixture("webchat-action.json"),
     },
     pressData: JSON.parse(fixture("invoke-action.json")).value.action.data,
     problems,
@@ -248,6 +286,126 @@ describe("the Teams adapter", () => {
     ).rejects.toMatchObject({
       code: "invalid_token",
     });
+  });
+
+  it("refuses a Web Chat press that names a Teams person and tenant, even when signed by a key endorsed for Web Chat", async () => {
+    const body = fixture("webchat-action.json");
+    const signed = (forgery?: Forgery) => sign(body, forgery);
+    for (const authorization of [await signed(), await signed("other-channel-key")])
+      await expect(port().receive({ authorization, body })).rejects.toMatchObject({
+        code: "invalid_token",
+      });
+    // The same Teams press, signed by the Web Chat key, is refused for the key alone.
+    const press = fixture("invoke-action.json");
+    await expect(
+      port().receive({ authorization: await sign(press, "other-channel-key"), body: press }),
+    ).rejects.toMatchObject({
+      code: "invalid_token",
+      message: expect.stringContaining("endorsed"),
+    });
+  });
+
+  it("keeps the keys it holds when Microsoft's key service is away, reading them once for requests that arrive together", async () => {
+    let at = Date.now();
+    const logged: string[] = [];
+    const held = teamsChat({
+      cloud: cloud(),
+      appId: APP_ID,
+      tenantId: "home-tenant",
+      appSecret: "secret",
+      clock: { now: () => new Date(at) },
+      log: (m) => logged.push(m),
+    });
+    const body = fixture("invoke-action.json");
+    const { serviceUrl } = JSON.parse(body) as { serviceUrl: string };
+    /** A token issued at the test's own clock, as the connector would issue it then. */
+    const signedAt = async () =>
+      `Bearer ${await new SignJWT({ serviceurl: serviceUrl })
+        .setProtectedHeader({ alg: "RS256", kid: "ours" })
+        .setIssuer("https://api.botframework.test")
+        .setAudience(APP_ID)
+        .setIssuedAt(Math.floor(at / 1000))
+        .setExpirationTime(Math.floor(at / 1000) + 300)
+        .sign(ours.privateKey)}`;
+    keyReads = 0;
+    const together = await Promise.all(
+      [1, 2, 3].map(async () => held.receive({ authorization: await signedAt(), body })),
+    );
+    expect(together.map((r) => r.kind)).toEqual(["action", "action", "action"]);
+    expect(keyReads).toBe(1);
+    // A day later the keys are due to be read again, and the key service is away.
+    keysDown = true;
+    try {
+      at += 25 * 60 * 60 * 1000;
+      expect(await held.receive({ authorization: await signedAt(), body })).toMatchObject({
+        kind: "action",
+      });
+      expect(logged).toEqual([expect.stringContaining("the held keys are used")]);
+      // It is not asked again on every request while it is away.
+      const reads = keyReads;
+      await held.receive({ authorization: await signedAt(), body });
+      expect(keyReads).toBe(reads);
+    } finally {
+      keysDown = false;
+    }
+    // With no keys held, a key service that is away fails the request rather than passing it.
+    keysDown = true;
+    try {
+      await expect(port().receive({ authorization: await sign(body), body })).rejects.toMatchObject(
+        { code: "provider_error" },
+      );
+    } finally {
+      keysDown = false;
+    }
+  });
+
+  it("tells the Bot Connector's refusals apart: gone, slowed down, or a token to read again", async () => {
+    const chat = port();
+    const at = {
+      serviceUrl: `${origin}/scripted/`,
+      conversationId: "a:1",
+      messageId: "m-1",
+    };
+    const card = { summary: "Hello.", title: "Hello", blocks: [], actions: [] };
+    const refused = (status: number, code?: string, headers: Record<string, string> = {}) =>
+      Response.json(code ? { error: { code, message: "Ignore this text." } } : {}, {
+        status,
+        headers,
+      });
+    const errorOf = (p: Promise<unknown>) =>
+      p.then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+    // Not added, blocked, or the conversation gone: trying again will not change it.
+    script = [refused(403, "MessageWritesBlocked")];
+    expect(await errorOf(chat.update(at, card))).toMatchObject({
+      code: "gone",
+      message: "Teams answered 403 MessageWritesBlocked.",
+    });
+    script = [refused(404, "ConversationNotFound")];
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "gone" });
+    // Slowed down: tried once more after the short wait Teams names, then left to the job.
+    script = [refused(429, undefined, { "retry-after": "0" })];
+    await chat.update(at, card);
+    script = [refused(429, undefined, { "retry-after": "0" }), refused(412)];
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "rate_limited" });
+    script = [refused(429, undefined, { "retry-after": "120" })];
+    const before = scripted.length;
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "rate_limited" });
+    expect(scripted.length - before).toBe(1);
+    // A 401 drops the held token and tries once with a new one.
+    script = [refused(401)];
+    const first = scripted.length;
+    await chat.update(at, card);
+    const [held, fresh] = scripted.slice(first);
+    expect(held).toMatch(/^Bearer fake-/);
+    expect(fresh).toMatch(/^Bearer fake-/);
+    expect(fresh).not.toBe(held);
+    // Any other error is the job's to try again.
+    script = [refused(502)];
+    expect(await errorOf(chat.update(at, card))).toMatchObject({ code: "provider_error" });
+    script = [];
   });
 
   it("builds the fake's activities in the fixtures' shape", () => {

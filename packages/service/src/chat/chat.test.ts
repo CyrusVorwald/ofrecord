@@ -1,10 +1,11 @@
-import type {
-  ChatCard,
-  ChatConversation,
-  ChatInbound,
-  ChatMessageRef,
-  ChatPort,
-  ChatUser,
+import {
+  type ChatCard,
+  type ChatConversation,
+  type ChatInbound,
+  type ChatMessageRef,
+  type ChatPort,
+  type ChatUser,
+  PortError,
 } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -34,17 +35,33 @@ interface Sent {
   cards: ChatCard[];
 }
 
-function recordingChat(): ChatPort & { sent: Sent[] } {
+function recordingChat(): ChatPort & {
+  sent: Sent[];
+  refusals: { userId: string; error: PortError }[];
+  tried: { userId: string; conversation?: ChatConversation }[];
+} {
   const sent: Sent[] = [];
+  /** What the next posts to a person are refused with, in order, before any is sent. */
+  const refusals: { userId: string; error: PortError }[] = [];
+  /** Where each post was asked to go: the person, and the conversation when one was known. */
+  const tried: { userId: string; conversation?: ChatConversation }[] = [];
   let n = 0;
   return {
     platform: "teams",
     sent,
+    refusals,
+    tried,
     async receive({ body }) {
       return JSON.parse(body) as ChatInbound;
     },
     answer: (card) => ({ status: 200, body: card }),
     async post(to, card) {
+      tried.push({
+        userId: to.user.userId,
+        ...(to.conversation ? { conversation: to.conversation } : {}),
+      });
+      const refusal = refusals.findIndex((r) => r.userId === to.user.userId);
+      if (refusal >= 0) throw refusals.splice(refusal, 1)[0]?.error;
       const conversation = to.conversation ?? {
         serviceUrl: "https://smba.example.test/teams/",
         conversationId: `a:${to.user.userId}`,
@@ -352,6 +369,51 @@ describeDb("approval cards in Teams", () => {
     expect(status(copyOf(approverUser).card)).toMatch(/^You chose Approve on .+\.$/);
   });
 
+  it("decides a press on what its own drawing showed, so a refresh on another device never moves it", async () => {
+    const pending = await h.purchaseToApproval({ vendor: "Two devices" });
+    await h.drain();
+    const phone = copyOf(approverUser).card;
+    expect(phone.title).toBe("Two devices");
+    const decideData = (card: ChatCard | undefined) =>
+      card?.actions.find((a) => a.kind === "decide")?.data as Record<string, string> | undefined;
+    // The phone's drawing carries the version and Evidence it showed.
+    expect(decideData(phone)).toMatchObject({ v: expect.stringMatching(/^\d+$/) });
+    // Another quote and justification arrive, and the desktop, showing the same message, refreshes.
+    await h.bindQuoteAndJustification(pending.case.id);
+    const desktop = await h.service.chat.receive({
+      kind: "action",
+      interactionId: "r-desktop",
+      verb: "refresh",
+      data: phone.refresh ?? {},
+      user: approverUser,
+      conversation,
+    });
+    expect(Number(decideData(desktop)?.v)).toBeGreaterThan(Number(decideData(phone)?.v));
+    expect(decideData(desktop)?.e).not.toBe(decideData(phone)?.e);
+    // A press on the phone's older drawing is never recorded against Evidence it did not show.
+    expect(status(await press(approverUser, phone, "press-phone"))).toBe(
+      "Recording your decision…",
+    );
+    await h.drain();
+    const decided = () =>
+      h.sql("system", (tx) =>
+        rows(
+          tx,
+          sql`SELECT outcome FROM decisions WHERE case_id = ${pending.case.id} AND channel = 'teams'`,
+        ),
+      );
+    expect(await decided()).toEqual([]);
+    const again = copyOf(approverUser).card;
+    expect(again.blocks.flatMap((b) => (b.kind === "text" ? [b.text] : []))).toContain(
+      "The case changed since this card was sent. Look again before you decide.",
+    );
+    // The desktop's drawing showed the case as it stands, so a press there decides.
+    if (!desktop) throw new Error("no refreshed drawing");
+    await press(approverUser, desktop, "press-desktop");
+    await h.drain();
+    expect(await decided()).toEqual([{ outcome: "Approve" }]);
+  });
+
   it("asks the person to sign in in OfRecord where decisions need it and the account was only connected", async () => {
     await h.purchaseToApproval({ vendor: "Sign in" });
     await h.drain();
@@ -429,6 +491,64 @@ describeDb("approval cards in Teams", () => {
     expect(status(copyOf(approverUser).card)).toBe(
       "OfRecord could not record your decision. Open in OfRecord.",
     );
+  });
+
+  it("opens a new conversation when Teams says the stored one is gone, and audits a card the app cannot deliver", async () => {
+    const gone = (code: string) => new PortError("gone", `Teams answered 404 ${code}.`);
+    const identity = () =>
+      h.sql("system", (tx) =>
+        rows<{ conversation_id: string | null }>(
+          tx,
+          sql`SELECT conversation_id FROM chat_identities WHERE actor_id = ${h.people.approver.id} AND revoked_at IS NULL`,
+        ),
+      );
+    expect((await identity())[0]?.conversation_id).toBe("a:approver");
+    chat.refusals.push({ userId: approverUser.userId, error: gone("ConversationNotFound") });
+    chat.tried.length = 0;
+    await h.purchaseToApproval({ vendor: "Conversation gone" });
+    await h.drain();
+    h.clock.advance(10 * 60_000);
+    await h.drain();
+    const approverTries = () =>
+      chat.tried.filter((t) => t.userId === approverUser.userId).map((t) => t.conversation);
+    // The stored conversation was tried, found gone and forgotten; the next try opened a new one.
+    expect(approverTries()).toEqual([
+      expect.objectContaining({ conversationId: "a:approver" }),
+      undefined,
+    ]);
+    expect(copyOf(approverUser).card.title).toBe("Conversation gone");
+    expect((await identity())[0]?.conversation_id).toBe("a:aad-approver");
+    // The app removed or blocked: no conversation opens, so the card is audited and not tried again.
+    await h.sql("system", (tx) =>
+      tx.execute(
+        sql`UPDATE chat_identities SET service_url = NULL, conversation_id = NULL WHERE actor_id = ${h.people.approver.id}`,
+      ),
+    );
+    chat.refusals.push({
+      userId: approverUser.userId,
+      error: gone("BotNotInConversationRoster"),
+    });
+    chat.tried.length = 0;
+    await h.purchaseToApproval({ vendor: "App removed" });
+    await h.drain();
+    h.clock.advance(10 * 60_000);
+    await h.drain();
+    expect(approverTries()).toEqual([undefined]);
+    const audited = await h.sql("system", (tx) =>
+      rows<{ detail: Record<string, unknown> }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'chat.card_undelivered'`,
+      ),
+    );
+    expect(audited).toEqual([
+      {
+        detail: expect.objectContaining({
+          platform: "teams",
+          recipient_actor_id: h.people.approver.id,
+          said: "Teams answered 404 BotNotInConversationRoster.",
+        }),
+      },
+    ]);
   });
 
   it("ends a removed member's connections", async () => {
