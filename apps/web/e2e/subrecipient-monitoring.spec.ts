@@ -4,7 +4,7 @@ import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
 import { magicLink } from "./support/mailpit.ts";
-import { axe } from "./support/page.ts";
+import { axe, chooseRecord } from "./support/page.ts";
 import { cleanUp, grantRole } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
 import { addOnPage, awardedSubaward, emailTo } from "./support/subaward.ts";
@@ -66,9 +66,7 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
 
     // With two processes the new case page's address names the one it starts under.
     await page.goto(`/projects/${slug}/cases/new?process=subaward-monitoring`);
-    await page
-      .getByRole("combobox", { name: "Subrecipient's name" })
-      .selectOption({ label: subrecipient });
+    await chooseRecord(page.getByRole("combobox", { name: "Subrecipient's name" }), subrecipient);
     const dates: [string, string][] = [
       ["Federal award date", "2026-06-01"],
       ["Subaward period of performance start date", "2026-07-01"],
@@ -226,9 +224,10 @@ test("an audit year starts from the choice of process, its management decision r
     // Keyboard first: j to the first, j to the second, Enter to follow it.
     for (const key of ["j", "j", "Enter"]) await page.keyboard.press(key);
     await expect(page).toHaveURL(/\?process=single-audit-follow-up$/);
-    await page
-      .getByRole("combobox", { name: "Subrecipient", exact: true })
-      .selectOption({ label: subrecipient });
+    await chooseRecord(
+      page.getByRole("combobox", { name: "Subrecipient", exact: true }),
+      subrecipient,
+    );
     await page
       .getByRole("combobox", { name: "Entity type", exact: true })
       .selectOption({ label: "Nonprofit" });

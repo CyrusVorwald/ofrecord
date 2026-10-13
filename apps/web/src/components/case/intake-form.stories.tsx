@@ -2,12 +2,12 @@ import type { FormSchema } from "@ofrecord/schemas";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useEffect, useState } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
-import { records } from "@/lib/tables";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   attributeRow,
   caseQueries,
   checkRun,
+  choicesQuery,
   held,
   heldCheck,
   mockApi,
@@ -15,7 +15,6 @@ import {
   offline,
   PROCESS_ID,
   PROJECT_ID,
-  page,
   partyObject,
   preview,
   recordId,
@@ -284,16 +283,18 @@ export const NamingAParty: Story = {
     attributes: [attributeRow(1, "payee", "record_reference", { object_id: partyObject.id })],
   },
   parameters: {
-    queries: [
-      ...caseQueries(),
-      [records.listOptions({ object_id: partyObject.id, limit: 200 }).queryKey, page(parties)],
-    ],
+    queries: [...caseQueries(), choicesQuery(partyObject.id, parties)],
   },
   play: async ({ canvas, userEvent, args }) => {
     const payee = canvas.getByRole("combobox", { name: "Payee" });
     await waitFor(() => expect(payee).toHaveFocus());
-    await expect(payee).toHaveDisplayValue("Choose one");
-    await userEvent.selectOptions(payee, "Sentinel Globex");
+    await expect(payee).toHaveAttribute("placeholder", "Choose one");
+    await userEvent.keyboard("{ArrowDown}");
+    await userEvent.click(
+      await within(document.body).findByRole("option", { name: "Sentinel Globex" }),
+    );
+    await waitFor(() => expect(within(document.body).queryByRole("listbox")).toBeNull());
+    await expect(payee).toHaveValue("Sentinel Globex");
     await userEvent.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => expect(args.onStarted).toHaveBeenCalled());
     await expect(sent).toEqual({

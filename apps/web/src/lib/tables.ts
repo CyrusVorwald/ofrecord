@@ -99,6 +99,12 @@ export type Attribute = Output<"list-attribute-definitions">["items"][number];
 export type DataObject = Output<"list-objects">["items"][number];
 export const records = defineCollection("records", "list-records");
 export type RecordRow = Output<"list-records">["items"][number];
+/**
+ * What a record field offers: an object's first 50 records, as its records list reads them, or with
+ * `q` those whose name holds it (`list-records` with `q`).
+ */
+export const recordChoices = (objectId: string, q = "") =>
+  records.infiniteListOptions({ object_id: objectId, ...(q ? { q } : {}), limit: 50 });
 /** A record's name, its title or else `unnamed`, and the facts after it, its title's left out. */
 export const recordName = (record: RecordRow, unnamed: string) => ({
   name: record.title ?? unnamed,

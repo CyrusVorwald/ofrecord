@@ -84,6 +84,16 @@ export async function openPalette(page: Page, scope: Page | Locator = page) {
   return field;
 }
 
+/**
+ * Chooses the record named `name` in a record field, its combobox `field`, as a person does: the name
+ * typed, the search's answer awaited, and the record taken from the list; the field then shows it.
+ */
+export async function chooseRecord(field: Locator, name: string) {
+  await field.fill(name);
+  await field.page().getByRole("option", { name, exact: true }).click();
+  await expect(field).toHaveValue(name);
+}
+
 /** Records what the page's Content Security Policy refuses, from before any of its scripts run. */
 export function watchPolicy(page: Page) {
   return page.addInitScript(() => {

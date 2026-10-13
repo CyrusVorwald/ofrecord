@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, phone } from "./support/page.ts";
+import { axe, chooseRecord, phone } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -63,9 +63,7 @@ test("a case names its party at intake, the party's page lists it, and the case 
     await page.getByRole("textbox", { name: "Amount" }).fill("30,000.00");
     await page.getByRole("textbox", { name: "Vendor" }).fill(`Northwind ${run}`);
     await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`E2E ${run}`);
-    await page
-      .getByRole("combobox", { name: "Supplier (optional)" })
-      .selectOption({ label: `Party ${run}` });
+    await chooseRecord(page.getByRole("combobox", { name: "Supplier (optional)" }), `Party ${run}`);
     expect(await axe(page)).toEqual([]);
     await page.getByRole("button", { name: "Start case" }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/[0-9a-f-]{36}$`));

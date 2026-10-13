@@ -8,7 +8,6 @@ import {
   recordCases,
   recordHistory,
   recordOptions,
-  records,
 } from "@/lib/tables";
 import { failure, json } from "@/testing/fixtures";
 import {
@@ -16,6 +15,7 @@ import {
   CASE_ID,
   caseQueries,
   caseRow,
+  choicesQuery,
   commenter,
   mockApi,
   never,
@@ -185,18 +185,21 @@ export const SendsWhatChanged: Story = {
         attributeRow(5, "opened", "timestamp"),
         attributeRow(6, "urgent", "checkbox"),
       ]),
-      [
-        records.listOptions({ object_id: OBJECT_ID, limit: 200 }).queryKey,
-        { items: [recordRow(1), recordRow(2)], next_cursor: null },
-      ],
+      choicesQuery(OBJECT_ID, [recordRow(1), recordRow(2)]),
     ],
   },
   beforeEach: () => saving(),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
     const parent = canvas.getByRole("combobox", { name: /Sentinel parent/ });
-    await expect(within(parent).queryByRole("option", { name: "Sentinel vendor 1" })).toBeNull();
-    await expect(within(parent).getByRole("option", { name: "Sentinel vendor 2" })).toBeVisible();
+    await waitFor(() => expect(parent).toHaveValue("Another record"));
+    await userEvent.click(parent);
+    const list = within(document.body);
+    await expect(await list.findByRole("option", { name: "Sentinel vendor 2" })).toBeVisible();
+    await expect(list.queryByRole("option", { name: "Sentinel vendor 1" })).toBeNull();
+    // Escape closes the list, and the form stays open.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(list.queryByRole("listbox")).toBeNull());
     await userEvent.type(canvas.getByRole("textbox", { name: "Sentinel vendor" }), " Ltd");
     await userEvent.click(canvas.getByRole("checkbox", { name: "Sentinel urgent" }));
     await userEvent.keyboard("{Control>}{Enter}{/Control}");

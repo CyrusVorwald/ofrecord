@@ -49,6 +49,7 @@ import {
   processList,
   projectList,
   type RecordRow,
+  recordChoices,
   roleList,
   versionList,
 } from "@/lib/tables";
@@ -1323,6 +1324,12 @@ type ValueRow = Output<"get-record-history">["items"][number];
 
 export const recordId = (n: number) =>
   `0190a000-0000-7000-8000-0000000003${String(n).padStart(2, "0")}`;
+
+/** The first page a record field's choice reads with nothing typed, as the cache holds it. */
+export const choicesQuery = (objectId: string, items: RecordRow[]) => [
+  recordChoices(objectId).queryKey,
+  { pages: [page(items)], pageParams: [undefined] },
+];
 
 /** A purchase request's record, the `n`th, with its values and the server's text for each. */
 export const recordRow = (n: number, fields: Partial<RecordRow> = {}): RecordRow => ({

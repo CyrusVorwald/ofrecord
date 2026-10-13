@@ -10,6 +10,7 @@ import {
   type Harness,
   hasDatabase,
   isNotPermitted,
+  type Person,
   untilWaiting,
 } from "../testing/harness.ts";
 
@@ -1283,5 +1284,135 @@ describe.skipIf(!hasDatabase())("data operations", () => {
       { object_id: crate },
     );
     expect(listed.items.find((a) => a.slug === "label")?.is_unique).toBe(false);
+  });
+
+  type Titled = { id: string; title: string | null };
+  /** Every record of an object `list-records` answers the requester, searched by `q` when given. */
+  const search = async (object_id: string, q?: string, as_of?: string) =>
+    (
+      await h.runAll<{ items: Titled[]; next_cursor: string | null }>("list-records", "requester", {
+        object_id,
+        ...(q === undefined ? {} : { q }),
+        ...(as_of ? { as_of } : {}),
+      })
+    ).flatMap((page) => page.items.map(({ id, title }) => ({ id, title })));
+
+  it("finds records whose display name, as the title reads it, contains q, a %, _, or backslash typed kept literal", async () => {
+    const { objectId: firm } = await objectWith("firm", [
+      { name: "Name", slug: "name", type: "text" },
+      { name: "Budget", slug: "budget", type: "currency", config: { currency: "USD" } },
+    ]);
+    // A lead is named by its firm, and a desk by its lead, whose name is a reference: one hop only.
+    const { objectId: lead } = await objectWith("lead", [
+      { name: "Firm", slug: "firm", type: "record_reference", config: { object_id: firm } },
+      { name: "Note", slug: "note", type: "text" },
+    ]);
+    const { objectId: desk, ids: deskIds } = await objectWith("desk", [
+      { name: "Lead", slug: "lead", type: "record_reference", config: { object_id: lead } },
+      { name: "Label", slug: "label", type: "text" },
+    ]);
+    const make = (
+      object_id: string,
+      values: Record<string, unknown>,
+      person: Person = "requester",
+    ) => h.run<{ id: string }>("create-record", person, { object_id, values });
+    const acme = await make(firm, { name: "Acme\n  Tools" });
+    const named: Record<string, string> = {};
+    for (const name of ["100% cotton", "1000 cottons", "a_b", "axb", "back\\slash", "Plain"])
+      named[name] = (await make(firm, { name })).id;
+    await make(firm, { budget: { amount: "5", currency: "USD" } });
+    const hiddenFirm = await make(firm, { name: "Hidden firm" }, "admin");
+    const acmeLead = await make(lead, { firm: { record_id: acme.id }, note: "First call" });
+    const hiddenLead = await make(lead, { note: "Hidden lead" });
+    await h.run("update-record", "admin", {
+      record_id: hiddenLead.id,
+      values: { firm: { record_id: hiddenFirm.id } },
+    });
+    const acmeDesk = await make(desk, { lead: { record_id: acmeLead.id }, label: "Front desk" });
+
+    const ids = async (object_id: string, q: string, as_of?: string) =>
+      (await search(object_id, q, as_of)).map((r) => r.id);
+    expect(await ids(firm, "acme tools")).toEqual([acme.id]);
+    expect(await ids(firm, "%")).toEqual([named["100% cotton"]]);
+    expect(await ids(firm, "_")).toEqual([named.a_b]);
+    expect(await ids(firm, "\\")).toEqual([named["back\\slash"]]);
+    expect(await ids(lead, "ACME")).toEqual([acmeLead.id]);
+    // A reference to a record the reader cannot see names nothing, and a later text titles nothing.
+    expect(await ids(lead, "hidden")).toEqual([]);
+    expect(await ids(desk, "acme")).toEqual([]);
+    expect(await ids(desk, "front")).toEqual([]);
+
+    // As of an instant, the name then; once its attribute is archived, the next one names it.
+    h.clock.advance(60_000);
+    const before = h.clock.now().toISOString();
+    h.clock.advance(60_000);
+    await h.run("update-record", "requester", {
+      record_id: named.Plain,
+      values: { name: "Renamed" },
+    });
+    await h.run("archive-attribute", "admin", { attribute_id: deskIds.lead });
+    expect(await ids(firm, "plain", before)).toEqual([named.Plain]);
+    expect(await ids(firm, "plain")).toEqual([]);
+    expect(await ids(firm, "renamed")).toEqual([named.Plain]);
+    expect(await ids(desk, "front", before)).toEqual([]);
+    expect(await ids(desk, "front")).toEqual([acmeDesk.id]);
+
+    // The search and the title are one rule: for every q, the records whose title contains it.
+    const queries = ["acme tools", "  ", "\n", "%", "_", "\\", "cotton", "hidden", "e", "Z"];
+    for (const object_id of [firm, lead, desk])
+      for (const as_of of [before, undefined]) {
+        const every = await search(object_id, undefined, as_of);
+        for (const q of queries) {
+          const titled = every.filter((r) => r.title?.toLowerCase().includes(q.toLowerCase()));
+          expect(await ids(object_id, q, as_of), JSON.stringify([q, as_of])).toEqual(
+            titled.map((r) => r.id),
+          );
+        }
+      }
+  });
+
+  it("finds the 201st of 205 records by its name past the first page, and a reference takes it", async () => {
+    const { objectId: payee } = await objectWith("payee", [
+      { name: "Name", slug: "name", type: "text" },
+    ]);
+    const made: string[] = [];
+    for (let i = 1; i <= 205; i++) {
+      const name = `Payee ${String(i).padStart(3, "0")}`;
+      made.push(
+        (
+          await h.run<{ id: string }>("create-record", "requester", {
+            object_id: payee,
+            values: { name },
+          })
+        ).id,
+      );
+    }
+    const page = (input: Record<string, unknown>) =>
+      h.run<{ items: Titled[]; next_cursor: string | null }>("list-records", "requester", {
+        object_id: payee,
+        ...input,
+      });
+    const first = await page({ limit: 200 });
+    expect(first.items).toHaveLength(200);
+    expect(first.items.map((r) => r.id)).not.toContain(made[200]);
+    expect(first.next_cursor).not.toBeNull();
+    const found = await page({ q: "payee 201", limit: 50 });
+    expect([found.items.map((r) => [r.id, r.title]), found.next_cursor]).toEqual([
+      [[made[200], "Payee 201"]],
+      null,
+    ]);
+    // More match than a page holds, which its cursor says, and the next page goes on from it.
+    const many = await page({ q: "PAYEE", limit: 50 });
+    expect([many.items.length, many.next_cursor === null]).toEqual([50, false]);
+    const next = await page({ q: "PAYEE", limit: 50, cursor: many.next_cursor });
+    expect(next.items[0]?.title).toBe("Payee 051");
+    const { objectId: invoice } = await objectWith("invoice", [
+      { name: "Payee", slug: "payee", type: "record_reference", config: { object_id: payee } },
+    ]);
+    const chosen = await h.run<{ title: string | null }>("create-record", "requester", {
+      object_id: invoice,
+      values: { payee: { record_id: made[200] } },
+    });
+    expect(chosen.title).toBe("Payee 201");
   });
 });

@@ -13,6 +13,12 @@ export const visibleProject = sql`id = ANY((SELECT visible_project_ids())::uuid[
 export const jsonb = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`;
 
 /**
+ * An ILIKE pattern that finds `text` anywhere, a `%`, `_`, or backslash typed kept literal: the
+ * search `list-cases` and `list-records` take as `q`.
+ */
+export const containing = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+
+/**
  * A definition list's rows: the Organization's, and those of the Projects the caller may read,
  * narrowed to one Project and the Organization's when the list names a Project.
  */

@@ -12,11 +12,12 @@ import { Spinner } from "@ofrecord/ui/components/spinner";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type UseQueryResult, useQueries, useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Unattended } from "@/components/case/route-command";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { TextareaField } from "@/components/fields";
 import { RadioChoice } from "@/components/radio-choice";
+import { useRested } from "@/hooks/use-rested";
 import { ApiError } from "@/lib/api";
 import { type DecideItem, type DecideStatus, sendDecisions } from "@/lib/bulk";
 import {
@@ -34,16 +35,6 @@ import { useActorNames } from "@/lib/tables";
 
 /** How long the reason rests before the confirmations are asked for again with it. */
 const REASON_REST_MS = 400;
-
-/** `value`, once it has not changed for `ms`. */
-function useRested<T>(value: T, ms: number): T {
-  const [rested, setRested] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setRested(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return rested;
-}
 
 /** The body each row's decision sends: its requirement, the Outcome, and the reason, if any. */
 const bodyOf = (row: BulkRow, outcome: string, reason: string): Body<"decide"> => ({

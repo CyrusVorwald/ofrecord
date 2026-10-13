@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { named, nullableProject, optionalInstant, rowId, slug } from "../inputs.ts";
+import { named, nullableProject, optionalInstant, rowId, searchQuery, slug } from "../inputs.ts";
 import { attributeOwnerKinds, attributeTypeNames } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -260,12 +260,15 @@ export const listRecords = contract({
   input: z.object({
     object_id: rowId,
     project_id: nullableProject,
+    /** Keeps the Records whose display name (`title`) contains it, whatever its case. */
+    q: searchQuery.optional(),
     as_of: optionalInstant,
     ...pageInput,
   }),
   output: page(RecordRow),
   permissions: ["project.read"],
-  description: "The records of an object with their current values, or their values as of a time.",
+  description:
+    "The records of an object with their current values, or their values as of a time; with q, those whose display name contains it.",
 });
 
 export const getRecordsByIds = contract({

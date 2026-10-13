@@ -9,15 +9,9 @@ import { PageLoading } from "@/components/page-loading";
 import { casesCrumbs, PageHeader } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
 import { firstView } from "@/lib/case-list";
-import {
-  fieldOfForm,
-  newCaseSearch,
-  processOptions,
-  processToStart,
-  startableProcesses,
-} from "@/lib/intake";
+import { newCaseSearch, processOptions, processToStart, startableProcesses } from "@/lib/intake";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
-import { records, useProject } from "@/lib/tables";
+import { useProject } from "@/lib/tables";
 
 /**
  * A new case, from the intake form of the process a case starts under, the only one or the one the
@@ -32,16 +26,7 @@ export const Route = createFileRoute("/_app/projects/$projectSlug/cases/new")({
     const startable = (await queryClient.ensureQueryData(startableProcesses(project.id))).items;
     const process = processToStart(startable, deps.process);
     if (!process) return;
-    const read = await queryClient.ensureQueryData(processOptions(project.id, process.id));
-    // A record field's records, read before the form shows, so focus stays where it lands.
-    const objects = (read.intake_form?.schema.fields ?? []).flatMap(
-      (f) => fieldOfForm(f, read.object_attributes).objectId ?? [],
-    );
-    await Promise.all(
-      objects.map((object_id) =>
-        queryClient.ensureQueryData(records.listOptions({ object_id, limit: 200 })),
-      ),
-    );
+    await queryClient.ensureQueryData(processOptions(project.id, process.id));
   },
   pendingComponent: () => (
     <Page>

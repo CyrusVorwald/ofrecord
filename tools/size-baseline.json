@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-12",
+  "date": "2026-10-13",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -32,20 +32,20 @@
       "reason": "EP1: the email port's optional sender name and reply address, 469 lines (+2)"
     },
     "@ofrecord/schemas": {
-      "lines": 6589,
-      "reason": "Consolidation fix pass E: the audit-package selection rule and AddEvidence's shape rules move into the contracts; columns optional and caseViewColumns gone; emailAddress, someNotices, key, compareOps, and the case-fact shape once, 6589 lines (-2)"
+      "lines": 6591,
+      "reason": "list-records takes q: searchQuery is shared with list-cases' q, 6591 lines (+2)"
     },
     "@ofrecord/service": {
-      "lines": 22538,
-      "reason": "Consolidation fix pass E: compare.ts reads the engine's dates, health.ts drops its unrecorded-deadline fallback, the audit-package and AddEvidence shape checks move into the schemas, plainParse maps zod's bound and option issues to plain sentences, 22538 lines (-10)"
+      "lines": 22557,
+      "reason": "list-records q: the display-name rule in SQL (displayNameContains) beside the TypeScript one, sharing which values may title a Record, and containing(), the ILIKE escape list-cases shares, 22557 lines (+19)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 27691,
-      "reason": "Consolidation fix pass E: the fixed column list a saved View wrote goes with CaseViewDefinition.columns, 27691 lines (-12)"
+      "lines": 27816,
+      "reason": "A record field is the record choice, a combobox that searches list-records by q, says when more match, and carries its value in a hidden select; useRested is shared; the new case page no longer reads every record, 27816 lines (+125)"
     },
     "tools": {
       "lines": 1104,

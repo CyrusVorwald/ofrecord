@@ -44,7 +44,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, orgOrProject, uuidArray } from "../sql.ts";
-import { recordDisplayNames } from "./display-name.ts";
+import { displayNameContains, recordDisplayNames } from "./display-name.ts";
 import {
   type AttributeDef,
   type AttributeTypeName,
@@ -530,7 +530,8 @@ const listRecords = implement(contracts.listRecords, {
       sql`${recordColumns} FROM records`,
       sql`object_id = ${input.object_id}
         AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}`,
+        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}
+        AND ${input.q === undefined ? sql`true` : displayNameContains(sql`records.id`, input.q, input.as_of ?? null)}`,
     );
     return { ...found, items: await withValues(ctx, found.items, input.as_of ?? null) };
   },

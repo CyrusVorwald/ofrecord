@@ -32350,7 +32350,7 @@
     },
     "/api/v1/records": {
       "get": {
-        "description": "The records of an object with their current values, or their values as of a time.",
+        "description": "The records of an object with their current values, or their values as of a time; with q, those whose display name contains it.",
         "operationId": "list-records",
         "parameters": [
           {
@@ -32372,6 +32372,16 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
             }
           },
           {

@@ -22,9 +22,10 @@ import { type ReactNode, useState } from "react";
 import { AddButton } from "@/components/card-stack";
 import { FieldProblem } from "@/components/field-problem";
 import { selectOptions } from "@/components/fields";
+import { RecordChoice } from "@/components/record-choice";
 import { two } from "@/lib/format";
 import type { ValueField } from "@/lib/intake";
-import { actorDirectory, recordName, records } from "@/lib/tables";
+import { actorDirectory } from "@/lib/tables";
 
 const addressLabels: Record<(typeof addressParts)[number], string> = {
   line1: "Address line 1",
@@ -325,8 +326,9 @@ function Control({
     case "select":
       return <Choose control={control} required={field.required} options={field.options} />;
     case "record_reference":
+      return <RecordChoice field={field} control={control} />;
     case "actor_reference":
-      return <RowChoice field={field} control={control} />;
+      return <PersonChoice field={field} control={control} />;
     default:
       return null;
   }
@@ -352,18 +354,11 @@ function Choose({
   );
 }
 
-function RowChoice({ field, control }: { field: ValueField; control: Choosing }) {
-  const record = field.type === "record_reference";
-  const rows = useQuery({
-    ...records.listOptions({ object_id: field.objectId ?? "", limit: 200 }),
-    enabled: record && field.objectId !== undefined,
-  }).data?.items;
-  const people = useQuery({ ...actorDirectory, enabled: !record }).data?.items;
-  const options = record
-    ? rows
-        ?.filter((r) => r.id !== field.self)
-        .map((r) => ({ id: r.id, label: recordName(r, r.facts[0]?.text ?? r.id).name }))
-    : people?.filter((p) => p.kind === "member").map((p) => ({ id: p.id, label: p.display_name }));
+/** A member of the directory, which the shell reads whole, as a native select. */
+function PersonChoice({ field, control }: { field: ValueField; control: Choosing }) {
+  const options = useQuery(actorDirectory)
+    .data?.items.filter((p) => p.kind === "member")
+    .map((p) => ({ id: p.id, label: p.display_name }));
   // Drawn again once read, so the value held is chosen.
   return (
     <Choose

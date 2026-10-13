@@ -47,7 +47,7 @@ import {
 } from "../pagination.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { textArray, uuidArray } from "../sql.ts";
+import { containing, textArray, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import {
@@ -158,7 +158,7 @@ export const caseOverdue = (now: Date): SQL =>
 export const caseSearch = (q: string | undefined): SQL => {
   if (q === undefined) return sql`true`;
   if (/^\d{1,9}$/.test(q)) return sql`c.number = ${Number(q)}`;
-  return sql`c.title ILIKE ${`%${q.replace(/[\\%_]/g, "\\$&")}%`}`;
+  return sql`c.title ILIKE ${containing(q)}`;
 };
 
 /** A count's group: the key and name of each group, as the page's rows are grouped. */

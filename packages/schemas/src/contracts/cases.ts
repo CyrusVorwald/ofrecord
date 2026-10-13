@@ -3,7 +3,7 @@ import { authorities } from "../actors.ts";
 import { evidenceKinds } from "../commands.ts";
 import { Evaluation, requirementStatuses } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
-import { actorOrMe, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
+import { actorOrMe, optionalInstant, queryBoolean, rowId, searchQuery } from "../inputs.ts";
 import {
   assignmentStatuses,
   caseGroups,
@@ -299,10 +299,8 @@ export const caseFilters = {
   started_until: optionalInstant,
 };
 
-const caseQuery = z.string().min(1).max(MAX_SLUG_LENGTH);
-
 /** What the case list shows: a View's filters and the search, as `list-cases` takes them. */
-export const caseListFilter = z.strictObject({ ...caseFilters, q: caseQuery.optional() });
+export const caseListFilter = z.strictObject({ ...caseFilters, q: searchQuery.optional() });
 
 export const listCases = contract({
   name: "list-cases",
@@ -316,7 +314,7 @@ export const listCases = contract({
     ...caseFilters,
     /** The Cases running under one Process version; not a View's filter. */
     process_version_id: rowId.optional(),
-    q: caseQuery.optional(),
+    q: searchQuery.optional(),
     sort: z.enum(caseSorts).default("created"),
     direction: z.enum(sortDirections).default("asc"),
     group: z.enum(caseGroups).default("none"),
