@@ -242,7 +242,7 @@ export const checksCeilings = ["off", "advise", "require", "decide"] as const;
 export type ChecksCeiling = (typeof checksCeilings)[number];
 
 /** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
-export const holidaySets = ["us_federal", "none"] as const;
+export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
 export type HolidaySet = (typeof holidaySets)[number];
 
 /** How a Check run came out (docs/assisted-submission.md, The run record). */

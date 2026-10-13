@@ -1,58 +1,43 @@
-import { evaluate } from "@ofrecord/engine";
-import { sql } from "drizzle-orm";
-import { deadline } from "../jobs/kinds/deadline.ts";
+import { uuidv7 } from "@ofrecord/db/ids";
+import { historyCommand, run, type WorkingCalendar } from "@ofrecord/engine";
 import type { OperationContext } from "../registry/definition.ts";
-import type { Scope } from "../scope.ts";
-import { rows } from "../session/index.ts";
-import { jsonb } from "../sql.ts";
+import { entryInstant } from "./instant.ts";
 import { loadCase } from "./load-state.ts";
-
-const HOUR_MS = 3_600_000;
+import { persistResult } from "./persist.ts";
 
 /**
- * Brings each open Requirement's stored deadline, and its open Assignments', to the one the
- * evaluation reads now, with a wake-up call for each that moved (docs/process-definition.md,
- * Deadlines). Only what the case's history does not hold moves one: an administrator's recompute
- * onto the Organization's calendar, which its audit entry records. Takes the Case lock.
+ * Moves one open Case onto `calendar` (null for UTC, every day) and counts its deadlines again in
+ * it (docs/process-definition.md, Deadlines), as the System, under the Case's row lock: a
+ * `reevaluate` entry records the calendar before and after and each open deadline that moved, in a
+ * sentence the engine words, so a read as of an earlier instant still counts in the calendar in
+ * force then. An open Assignment's deadline moves with its Requirement's. Answers how many open
+ * deadlines moved; a Case already on the calendar, or ended, writes nothing.
  */
-export async function syncDeadlines(
-  ctx: Pick<OperationContext, "tx" | "defaults">,
-  scope: Scope,
+export async function recountOnCalendar(
+  ctx: OperationContext,
   caseId: string,
+  calendar: WorkingCalendar | null,
 ): Promise<number> {
-  const loaded = await loadCase(
-    { tx: ctx.tx, now: scope.now, defaults: ctx.defaults },
-    { caseId, forUpdate: true },
-  );
+  const loaded = await loadCase(ctx, { caseId, forUpdate: true });
   if (loaded.row.final_state) return 0;
-  const evaluation = evaluate(loaded.state, scope.now);
-  const stored = await rows<{ id: string; requirement_id: string; due_at: Date | null }>(
-    ctx.tx,
-    sql`SELECT id, requirement_id, due_at FROM case_requirements WHERE case_id = ${caseId} AND opened_at IS NOT NULL`,
+  const now = await entryInstant(ctx.tx, caseId, ctx.clock.now());
+  const result = run(
+    loaded.state,
+    { command: "reevaluate", facts: loaded.state.facts, changedAttributes: [], calendar },
+    { id: ctx.actor.id, kind: "system", permissions: [] },
+    now,
   );
-  const moved = stored.flatMap((row) => {
-    const r = evaluation.requirements.find((x) => x.id === row.requirement_id);
-    const due = r?.dueAt ?? null;
-    if (!r || due === (row.due_at?.toISOString() ?? null)) return [];
-    const spec = loaded.state.definition.requirements.find((x) => x.id === r.id);
-    return [{ id: row.id, due, afterHours: spec?.escalation?.afterHours }];
+  if (!result.ok) throw new Error(`The recount was refused: ${result.refusal.message}`);
+  if (!result.changed) return 0;
+  await persistResult({
+    ctx,
+    loaded,
+    result,
+    historyId: uuidv7(),
+    processVersionId: loaded.row.process_version_id,
+    command: historyCommand("reevaluate"),
+    now,
   });
-  if (moved.length === 0) return 0;
-  const changes = moved.map(({ id, due }) => ({ id, due }));
-  await ctx.tx.execute(
-    sql`UPDATE case_requirements cr SET due_at = m.due FROM jsonb_to_recordset(${jsonb(changes)}) AS m(id uuid, due timestamptz) WHERE cr.id = m.id`,
-  );
-  await ctx.tx.execute(
-    sql`UPDATE assignments a SET due_at = m.due FROM jsonb_to_recordset(${jsonb(changes)}) AS m(id uuid, due timestamptz)
-         WHERE a.case_requirement_id = m.id AND a.status = 'open'`,
-  );
-  const calls = moved.flatMap(({ id, due, afterHours }) => {
-    if (!due) return [];
-    const call = { case_id: caseId, case_requirement_id: id, kind: "due" as const, due_at: due };
-    if (afterHours === undefined) return [call];
-    const at = new Date(new Date(due).getTime() + afterHours * HOUR_MS).toISOString();
-    return [call, { ...call, kind: "escalate" as const, due_at: at }];
-  });
-  await deadline.enqueueAll(ctx.tx, scope, calls, { runAt: (p) => new Date(p.due_at) });
-  return moved.length;
+  // Each open deadline that moved; an Assignment keeps the deadline as asked then (rows.ts).
+  return (result.entry.detail.deadlines ?? []).filter((d) => d.was).length;
 }

@@ -160,6 +160,7 @@ export async function loadCase(
   const definitionIdOf = new Map(requirementRows.map((r) => [r.id, r.requirement_id]));
 
   const { changes, openedAt, reassignments, factChanges } = readHistory(history, definitionIdOf);
+  const calendar = await calendarAt(tx, history, { caseId: row.id, asOf, kept: caseCalendar });
   const decisions = await readDecisions(tx, row.id, lastSequence);
   const { evidence, documentNames } = await readEvidence(tx, row.id, lastSequence, asOf);
   const values = await effectiveValues(tx, row, attributes, asOf);
@@ -197,7 +198,7 @@ export async function loadCase(
     names,
     lastSequence,
     submitterId: row.created_by_actor_id,
-    ...calendarPart(caseCalendar),
+    ...calendarPart(calendar),
   };
   return {
     row: asOf
@@ -221,6 +222,35 @@ export async function loadCase(
     history,
   };
 }
+
+/** A recount onto another working calendar, as an entry's detail records it; null is UTC, every day. */
+type Recount = NonNullable<HistoryDetail["calendar"]>;
+
+/**
+ * The working calendar in force at the end of the history read (docs/process-definition.md,
+ * Deadlines): the one its latest recount moved the Case onto; before any, what the first recount
+ * after the cut moved it from; with none at all, the one the Case keeps. Only a read as of an
+ * instant can have a recount after its cut.
+ */
+async function calendarAt(
+  tx: Tx,
+  history: readonly HistoryRow[],
+  { caseId, asOf, kept }: { caseId: string; asOf: Date | null; kept: WorkingCalendar | null },
+): Promise<WorkingCalendar | null> {
+  const latest = history.findLast((h) => h.command === "reevaluate" && hasCalendar(h.detail));
+  if (latest) return (HistoryDetail.parse(latest.detail).calendar as Recount).to;
+  if (!asOf) return kept;
+  const first = await one<{ calendar: Recount }>(
+    tx,
+    sql`SELECT detail->'calendar' AS calendar FROM case_history
+         WHERE case_id = ${caseId} AND command = 'reevaluate' AND detail ? 'calendar'
+         ORDER BY sequence LIMIT 1`,
+  );
+  return first ? first.calendar.from : kept;
+}
+
+const hasCalendar = (detail: unknown): boolean =>
+  typeof detail === "object" && detail !== null && "calendar" in detail;
 
 /**
  * What the history says beyond its rows, folded in order: every change and opening from the detail,

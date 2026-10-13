@@ -50,6 +50,8 @@ interface PackageMeta {
   /** The bundle's lookups and its timeline's sentences, built once for every file of the package. */
   index: BundleIndex;
   sentences: Sentences;
+  /** This deployment's public check of a package hash; null names it only by its path. */
+  checkAt: string | null;
 }
 
 type Sentences = ReadonlyMap<string, { sentence: string; state: string }>;
@@ -735,19 +737,23 @@ ${cases
       )}</p>`,
   )
   .join("\n")}
-${HOW_TO_CHECK}
+${howToCheck(meta.checkAt)}
 </section>`;
 }
 
 /**
- * How a reader checks the package without OfRecord (docs/audit-package.md, Integrity), as the
- * institutions that rely on DocuSign's certificate publish how to check it.
+ * How a reader checks the package (docs/audit-package.md, Integrity), as the institutions that rely
+ * on DocuSign's certificate publish how to check it. The package alone shows its files agree with
+ * one another, which anyone who rewrote them all could also arrange; only OfRecord's own record of
+ * the hash shows OfRecord made it, so the steps say which is which.
  */
 const code = (text: string) => `<code>${e(text)}</code>`;
-const HOW_TO_CHECK = `<h3>How to check this package</h3>
+const howToCheck = (checkAt: string | null) => `<h3>How to check this package</h3>
+<p>With the package alone, 1 and 2 below show that its files agree with one another and with the package hash: that nothing in them changed after the hashes were written. They cannot show who wrote them. Only 3, which asks OfRecord, shows OfRecord made this package.</p>
 <ol>
 <li>Compute the SHA-256 of package.json: ${code("shasum -a 256 package.json")} on macOS or Linux, or ${code("Get-FileHash package.json")} in Windows PowerShell. It must equal the package hash at the foot of every page and in manifest.json.</li>
-<li>Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs was changed after the package was made. package.html and package.pdf are listed in manifest.json only.</li>
+<li>Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs from what the manifest lists is not the file the package was made with. package.html and package.pdf are listed in manifest.json only.</li>
+<li>Confirm OfRecord issued this package hash: open ${checkAt ? code(checkAt) : `${code("/verify")} on the OfRecord that made it`} and enter the package hash. It answers whether OfRecord generated a package with that hash, for which case numbers, and when. No sign-in is needed.</li>
 <li>To show a document is the one decided on, compute the SHA-256 of a copy of its bytes and compare it with the SHA-256 the decisions and evidence sections print beside it.</li>
 <li>Each case id names its case in OfRecord and is ${code("cases[].id")} in package.json. A decision id names one decision: ${code("decisions[].id")} in package.json and ${code("id")} in csv/decisions.csv. Neither ever changes. History sequence numbers count the commands applied to a case from 1, with no gaps, as the lines above confirm.</li>
 <li>Opened means the person first acted on the page or file: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it. An emailed link shows control of the mailbox it was sent to, not who held it.</li>

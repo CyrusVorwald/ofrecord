@@ -1,18 +1,18 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { FieldLegend, FieldSet } from "@ofrecord/ui/components/field";
-import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
-import { Check, problemAt, Select, selectOptions } from "@/components/fields";
+import { Check, problemAt, Select, selectOptions, TextField } from "@/components/fields";
 import { Section } from "@/components/section";
 import {
   calendarSentence,
-  holidayLabels,
+  holidayOptions,
   suggestedCalendar,
   type WorkingCalendar,
   weekdays,
 } from "@/lib/calendar";
+import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
 import { timeZones } from "@/lib/notifications";
 import { useWrite } from "@/lib/writes";
@@ -161,8 +161,7 @@ function CalendarForm({
             setDraft({ ...draft, holidays: holidays as WorkingCalendar["holidays"] })
           }
         >
-          <NativeSelectOption value="us_federal">{holidayLabels.us_federal}</NativeSelectOption>
-          <NativeSelectOption value="none">None</NativeSelectOption>
+          {selectOptions(holidayOptions)}
         </Select>
       </div>
       <FieldSet data-invalid={problem("working_days") ? true : undefined}>
@@ -180,6 +179,11 @@ function CalendarForm({
         </div>
         {problem("working_days") && <p className="text-destructive">{problem("working_days")}</p>}
       </FieldSet>
+      <ClosedDays
+        days={draft.closed_days}
+        problem={problem("closed_days")}
+        onChange={(closed_days) => setDraft({ ...draft, closed_days })}
+      />
       <div className="flex gap-2">
         <CommandButton type="submit" touch pending={save.isPending} aria-describedby={offline}>
           Save
@@ -188,10 +192,77 @@ function CalendarForm({
           Cancel
         </Button>
       </div>
-      {save.error && !problem("time_zone") && !problem("working_days") && (
-        <ErrorMessage error={save.error} />
-      )}
+      {save.error &&
+        !problem("time_zone") &&
+        !problem("working_days") &&
+        !problem("closed_days") && <ErrorMessage error={save.error} />}
     </form>
+  );
+}
+
+/**
+ * The Organization's own closed days besides the holidays, as Jira, Zendesk, and Freshservice list
+ * them: each listed by its date with Remove, and a date field with Add under them. Kept sorted and
+ * once each; they are saved with the rest of the calendar.
+ */
+function ClosedDays({
+  days,
+  problem,
+  onChange,
+}: {
+  days: string[];
+  problem: string | undefined;
+  onChange: (days: string[]) => void;
+}) {
+  const [adding, setAdding] = useState("");
+  const add = () => {
+    if (adding && !days.includes(adding)) onChange([...days, adding].sort());
+    setAdding("");
+  };
+  return (
+    <FieldSet data-invalid={problem ? true : undefined}>
+      <FieldLegend variant="label">Closed days</FieldLegend>
+      {days.length > 0 && (
+        <ul className="flex flex-col">
+          {days.map((day) => {
+            const named = formatDate(`${day}T00:00:00Z`);
+            return (
+              <li key={day} className="flex items-center justify-between gap-2">
+                <span>{named}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-touch
+                  aria-label={`Remove ${named}`}
+                  onClick={() => onChange(days.filter((d) => d !== day))}
+                >
+                  Remove
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="flex items-end gap-2">
+        <TextField
+          id="calendar-closed-day"
+          label="Add a closed day"
+          type="date"
+          value={adding}
+          problem={problem}
+          description="A day the organization closes besides its holidays, such as an extra day off by executive order."
+          onChange={(event) => setAdding(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            add();
+          }}
+        />
+        <Button type="button" variant="outline" data-touch disabled={!adding} onClick={add}>
+          Add
+        </Button>
+      </div>
+    </FieldSet>
   );
 }
 

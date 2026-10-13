@@ -10,7 +10,7 @@ import { versionChecks } from "../checks/upload-job.ts";
 import type { OutboundEvent } from "../events.ts";
 import { readCaseGroup } from "../inbox/state.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
-import { scheduleReminders } from "../jobs/kinds/reminder.ts";
+import { continueReminders, scheduleReminders } from "../jobs/kinds/reminder.ts";
 import { enqueueAll } from "../jobs/queue.ts";
 import { noticeDecided } from "../notifications/follow.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
@@ -144,6 +144,14 @@ export async function persistResult(input: PersistInput): Promise<string> {
     evaluation: result.after,
     opened: done.opened,
   });
+  await continueReminders(w, w.scope, {
+    caseId: w.caseId,
+    projectId: w.projectId,
+    state: result.state,
+    before: result.before,
+    after: result.after,
+    opened: done.opened,
+  });
   if (result.decision) await noticeDecision(w, result, input.ctx.actor.kind);
   await enqueueAll(w.tx, w.scope, decideAfter(w, result, deciding));
   await deadline.enqueueAll(w.tx, w.scope, deadlinePayloads(w, result.timers), {
@@ -199,9 +207,10 @@ function returningOf(
 }
 
 /**
- * `check.overridden` for each reason a submit carried past a held Check, and `check.decided` for a
- * Check's Decision with its runs (docs/security.md), here since this is the one writer of every
- * command's history entry.
+ * `check.overridden` for each reason a submit carried past a held Check, `separation.bypassed` for
+ * an Organization owner's act past separation of duties, and `check.decided` for a Check's Decision
+ * with its runs (docs/security.md), here since this is the one writer of every command's history
+ * entry.
  */
 async function auditChecks(
   w: Writer,
@@ -215,6 +224,21 @@ async function auditChecks(
       ...about,
       subjectId: w.caseId,
       detail: { command: input.command, history_id: w.historyId, ...o },
+    });
+  // An Organization owner's waiver, removal, or override past separation of duties, as GitHub
+  // logs a bypass of a branch rule (docs/case-model.md, Authority).
+  const bypassed = input.result.entry.detail.separation_bypassed;
+  if (bypassed)
+    await audit(w.tx, w.scope, {
+      kind: "separation.bypassed",
+      ...about,
+      subjectId: w.caseId,
+      detail: {
+        command: input.command,
+        history_id: w.historyId,
+        requirement_id: input.result.entry.requirementId,
+        decided_requirement_id: bypassed.requirement_id,
+      },
     });
   // A Check's Decision names the runs it rests on (A).
   if (decision?.authority === "check")
@@ -433,6 +457,12 @@ async function updateCaseRow(
       sql`UPDATE cases SET final_state = NULL, ended_at = NULL WHERE id = ${w.caseId}`,
     );
   }
+  // The calendar the Case counts in now; its history keeps each one before (load-state.ts).
+  const recount = entry.detail.calendar;
+  if (recount)
+    await w.tx.execute(
+      sql`UPDATE cases SET calendar = ${recount.to ? jsonb(recount.to) : null} WHERE id = ${w.caseId}`,
+    );
 }
 
 /** The entry's events, each at the entry's instant, its own first, named as `get-case-history` reads it. */

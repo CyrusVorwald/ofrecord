@@ -106,4 +106,41 @@ describe.skipIf(!hasDatabase())("reminders", () => {
     const budget = await budgetOf(c.id);
     expect(budget?.reminders_max).toBe(3);
   });
+
+  it("starts the reminders again when a deadline moves later, and sends none twice", async () => {
+    await h.run("update-organization-settings", "admin", {
+      reminders: { first_after_days: 1, every_days: 2, warn_before_days: 0, max: 10 },
+    });
+    const c = await h.submittedPurchase();
+    const opened = h.clock.now();
+    const legal = async () =>
+      (await reminded(c.id))
+        .filter((e) => e.payload.requirement_id === "legal")
+        .map((e) => e.payload.number);
+    // Legal review is due at the end of the fifth day, every day a working day: reminders on the
+    // first, third, and fifth days, then it is overdue and the chain ends.
+    for (let day = 0; day < 6; day++) {
+      h.clock.advance(24 * HOUR);
+      await h.drain();
+    }
+    expect(await legal()).toEqual([1, 2, 3]);
+    // Three closed days from the day after it opened move its deadline three days later.
+    const day = (n: number) =>
+      new Date(opened.getTime() + n * 24 * HOUR).toISOString().slice(0, 10);
+    await h.run("update-organization-settings", "admin", {
+      calendar: {
+        time_zone: "UTC",
+        working_days: [0, 1, 2, 3, 4, 5, 6],
+        holidays: "none",
+        closed_days: [day(1), day(2), day(3)],
+      },
+    });
+    await h.run("recompute-deadlines", "admin", {});
+    for (let n = 0; n < 4; n++) {
+      h.clock.advance(24 * HOUR);
+      await h.drain();
+    }
+    // The chain went on to the new deadline: one more reminder, and none sent twice.
+    expect(await legal()).toEqual([1, 2, 3, 4]);
+  });
 });

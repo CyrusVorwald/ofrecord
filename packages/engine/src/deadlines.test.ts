@@ -1,5 +1,6 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
+import type { WorkingCalendar } from "./calendar.ts";
 import { type CommandInput, run } from "./commands/run.ts";
 import { addCalendar, parseDay } from "./dates.ts";
 import { definitionChanges } from "./definition-changes.ts";
@@ -311,6 +312,47 @@ describe("deadlines from a fact", () => {
       { requirement_id: "approval", due_at: "2026-05-12T00:00:00.000Z", due_on: "2026-05-11" },
     ]);
     expect(sentenceOf(r, "ana")).toBe("Ana Ruiz changed the case details.");
+  });
+});
+
+describe("a recount onto another working calendar", () => {
+  const newYork: WorkingCalendar = {
+    timeZone: "America/New_York",
+    workingDays: [1, 2, 3, 4, 5],
+    holidays: "us_federal",
+  };
+  const recount = (state: CaseState, calendar: WorkingCalendar | null) =>
+    run(
+      state,
+      { command: "reevaluate", facts: state.facts, changedAttributes: [], calendar },
+      actors.system,
+      at(10),
+    );
+
+  it("moves the open deadlines, records both calendars, and says so", () => {
+    const r = recount(submitted(), newYork);
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(r.changed).toBe(true);
+    expect(r.state.calendar).toEqual(newYork);
+    expect(r.entry.detail.calendar).toEqual({ from: null, to: newYork });
+    // Budget review keeps its day, 30 September, which now ends at midnight in New York.
+    expect(sentenceOf(r)).toBe(
+      "The open deadlines were counted again on the organization's working calendar. Deadlines now count in America/New_York, Monday to Friday, skipping US federal holidays. Before, they counted in UTC, every day, with no holidays. Legal is now due on 8 May 2026, not 6 May 2026. Approval is now due on 15 May 2026, not 11 May 2026.",
+    );
+    expect(r.entry.detail.deadlines?.map((d) => [d.requirement_id, d.due_at])).toEqual([
+      ["budget", "2026-10-01T04:00:00.000Z"],
+      ["legal", "2026-05-09T04:00:00.000Z"],
+      ["approval", "2026-05-16T04:00:00.000Z"],
+    ]);
+  });
+
+  it("records a recount that moves no deadline, and nothing onto the calendar it has", () => {
+    const on = submitted({ calendar: newYork });
+    const back = recount(on, null);
+    expect(back.ok && back.entry.detail.calendar).toEqual({ from: newYork, to: null });
+    expect(back.ok && "calendar" in back.state).toBe(false);
+    const same = recount(on, { ...newYork, workingDays: [5, 4, 3, 2, 1] });
+    expect(same.ok && same.changed).toBe(false);
   });
 });
 

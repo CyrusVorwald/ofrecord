@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { buildBundle } from "../audit-package/bundle.ts";
+import { assemblePackage } from "../audit-package/job.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 
@@ -130,7 +132,7 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         {
           setting: "calendar",
           from: null,
-          to: { ...newYork, working_days: [1, 2, 3, 4, 5] },
+          to: { ...newYork, working_days: [1, 2, 3, 4, 5], closed_days: [] },
         },
       ]);
       await update(null);
@@ -138,6 +140,27 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
         checks_ceiling: null,
         calendar: { time_zone: "America/New_York" },
       });
+    });
+
+    it("keeps an organization's own closed days, sorted, and refuses one named twice", async () => {
+      const closed = await setCalendar({
+        ...newYork,
+        holidays: "us_federal_dc",
+        closed_days: ["2026-12-31", "2026-12-24"],
+      });
+      expect(closed).toMatchObject({
+        calendar: { holidays: "us_federal_dc", closed_days: ["2026-12-24", "2026-12-31"] },
+      });
+      await expect(
+        setCalendar({ ...newYork, closed_days: ["2026-12-24", "2026-12-24"] }),
+      ).rejects.toHaveProperty("details.issues", [
+        { path: ["calendar", "closed_days"], message: "Name each closed day once." },
+      ]);
+      await expect(setCalendar({ ...newYork, closed_days: ["2026-02-30"] })).rejects.toHaveProperty(
+        "details.issues",
+        [{ path: ["calendar", "closed_days", 0], message: "Enter a date." }],
+      );
+      expect(await setCalendar(newYork)).toMatchObject({ calendar: { closed_days: [] } });
     });
 
     it("needs org.manage, a known zone, and a working day", async () => {
@@ -172,6 +195,21 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
           ),
         );
       const was = await legal();
+      const asOf = h.clock.now();
+      const packageAt = async () =>
+        (
+          await assemblePackage({
+            bundle: await h.sql("admin", (tx) =>
+              buildBundle(tx, { caseId: c.id, projectId: h.organization.projectId, asOf }),
+            ),
+            formats: ["json"],
+            generatedAt: asOf,
+            generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
+            pdfRenderer: h.ports.staticPdf,
+          })
+        ).packageJson;
+      const packaged = await packageAt();
+      h.clock.advance(60_000);
       await setCalendar({
         time_zone: "Pacific/Auckland",
         working_days: [1, 2, 3, 4, 5],
@@ -192,12 +230,33 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       expect(now).not.toBe(was);
       // Local midnight in Auckland, which is never midnight UTC.
       expect(new Date(now as string).getUTCHours()).not.toBe(0);
+      // The Requirement's deadline moves; the Assignment keeps the deadline as asked then.
       expect((await stored()).map((r) => [r.cr.toISOString(), r.a.toISOString()])).toEqual([
-        [now, now],
+        [now, was],
       ]);
       expect(
         await h.auditDetails("deadlines.recomputed", h.organization.organizationId),
       ).toContainEqual(done);
+      // The case records the move in its history, worded by the engine, before and after.
+      const history = await h.run<{ items: { command: string; sentence: string }[] }>(
+        "get-case-history",
+        "admin",
+        { project_id: h.organization.projectId, case_id: c.id },
+      );
+      expect(history.items.at(-1)?.sentence).toMatch(
+        /^The open deadlines were counted again on the organization's working calendar\. Deadlines now count in Pacific\/Auckland, Monday to Friday, with no holidays\. Before, they counted in America\/New_York, Monday to Friday, skipping US federal holidays\. Legal review is now due on .+, not .+\.$/,
+      );
+      // A read as of before the recompute counts in the calendar in force then, so it and the
+      // Audit package keep what they said.
+      const asOfRead = await h.run<{
+        evaluation: { requirements: { id: string; dueAt?: string }[] };
+      }>("get-case", "admin", {
+        project_id: h.organization.projectId,
+        case_id: c.id,
+        as_of: asOf.toISOString(),
+      });
+      expect(asOfRead.evaluation.requirements.find((r) => r.id === "legal")?.dueAt).toBe(was);
+      expect(await packageAt()).toBe(packaged);
       // Again, nothing is left to move.
       expect(await h.run("recompute-deadlines", "admin", {})).toEqual({ cases: 0, moved: 0 });
     });

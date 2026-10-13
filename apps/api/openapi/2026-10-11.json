@@ -1010,6 +1010,45 @@
         ],
         "type": "object"
       },
+      "CaseCalendar": {
+        "properties": {
+          "closedDays": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "holidays": {
+            "enum": [
+              "us_federal",
+              "us_federal_dc",
+              "none",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "workingDays": {
+            "items": {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "timeZone",
+          "workingDays",
+          "holidays"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
       "CaseDetail": {
         "properties": {
           "assignments": {
@@ -5139,6 +5178,21 @@
       },
       "HistoryDetail": {
         "properties": {
+          "calendar": {
+            "properties": {
+              "from": {
+                "$ref": "#/components/schemas/CaseCalendar"
+              },
+              "to": {
+                "$ref": "#/components/schemas/CaseCalendar"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "type": "object"
+          },
           "changed_attributes": {
             "items": {
               "type": "string"
@@ -5323,6 +5377,20 @@
             },
             "required": [
               "actor_ids"
+            ],
+            "type": "object"
+          },
+          "separation_bypassed": {
+            "properties": {
+              "requirement_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "requirement_id"
             ],
             "type": "object"
           }
@@ -10651,9 +10719,19 @@
       "WorkingCalendar": {
         "additionalProperties": false,
         "properties": {
+          "closed_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "holidays": {
             "enum": [
               "us_federal",
+              "us_federal_dc",
               "none"
             ],
             "type": "string"
@@ -10684,9 +10762,19 @@
       "WorkingCalendarRead": {
         "additionalProperties": false,
         "properties": {
+          "closed_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "holidays": {
             "enum": [
               "us_federal",
+              "us_federal_dc",
               "none",
               "unknown"
             ],
@@ -10736,8 +10824,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of wave 4 slice F (the conditions checklist, hidden by filters) onto slices A to E: additions only",
-      "date": "2026-10-12"
+      "reason": "the working calendar adds the DC area's holiday set and an organization's own closed days (wave 4 parity fixes C4 and C5)",
+      "date": "2026-10-13"
     }
   },
   "openapi": "3.1.0",
@@ -28323,6 +28411,7 @@
           "unknown-requirement",
           "requirement-removed",
           "not-vetoed",
+          "separation-of-duties",
           "reason-required",
           "case-ended",
           "project-archived"
@@ -29417,6 +29506,7 @@
           "mandatory",
           "vetoed",
           "blocked",
+          "separation-of-duties",
           "reason-required",
           "case-ended",
           "project-archived"
@@ -30553,7 +30643,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/waive-requirement": {
       "post": {
-        "description": "Excuses a requirement by authority, with a reason.",
+        "description": "Excuses a requirement by authority, with a reason; someone separation of duties keeps from deciding it cannot, unless an organization owner, which is audited.",
         "operationId": "waive-requirement",
         "parameters": [
           {
@@ -30775,6 +30865,7 @@
           "not-open",
           "mandatory",
           "vetoed",
+          "separation-of-duties",
           "reason-required",
           "case-ended",
           "project-archived"

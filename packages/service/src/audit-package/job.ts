@@ -65,6 +65,9 @@ interface AssembledPackage {
   zip: Uint8Array;
 }
 
+/** The public check of a package hash on this deployment (apps/api/src/verify.ts). */
+const checkAddress = (publicUrl: string): string => `${publicUrl.replace(/\/+$/, "")}/verify`;
+
 /**
  * The files of a package from its bundle, in their fixed order. The bundle and the formats decide
  * `package.json`, the CSVs, and the HTML; the instant and the requester's name decide the manifest
@@ -76,6 +79,8 @@ export async function assemblePackage(input: {
   generatedAt: Date;
   generatedBy: { actor_id: string; display_name: string };
   pdfRenderer: PdfRendererPort;
+  /** The address of this deployment's public check of a package hash, which its steps name. */
+  checkAt?: string | undefined;
 }): Promise<AssembledPackage> {
   const { bundle } = input;
   const packageJson = `${canonical(bundle, 2)}\n`;
@@ -94,6 +99,7 @@ export async function assemblePackage(input: {
       files: listedFiles(before),
       index,
       sentences,
+      checkAt: input.checkAt ?? null,
     });
     pdf = await input.pdfRenderer.render(html, {
       format: PDF_FORMAT,
@@ -202,6 +208,7 @@ async function generateAuditPackageJob(
       projectSlug: named.slug,
       now: ctx.now,
       pdfRenderer: ctx.ports.pdfRenderer,
+      checkAt: checkAddress(ctx.publicUrl),
     };
   });
   if (!read) return;
@@ -227,8 +234,11 @@ async function generateAuditPackageJob(
     generatedAt: read.now,
     generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
     pdfRenderer: read.pdfRenderer,
+    checkAt: read.checkAt,
   });
   const manifestHash = sha256Hex(assembled.manifestJson);
+  // What the public check of its hash answers (verify.ts), so it reads this row alone.
+  const caseNumbers = bundle.cases.map((c) => c.number).sort((a, b) => a - b);
   const packageHash = assembled.manifest.package_hash;
   const stem = row.case_id ? `case-${bundle.cases[0]?.number ?? 0}` : `project-${read.projectSlug}`;
 
@@ -242,7 +252,8 @@ async function generateAuditPackageJob(
     });
     await ctx.tx.execute(
       sql`UPDATE audit_packages SET status = 'ready', file_id = ${stored.id}, package_hash = ${packageHash}, manifest_hash = ${manifestHash},
-            generator_version = ${AUDIT_PACKAGE_GENERATOR_VERSION}, generated_at = ${read.now}
+            generator_version = ${AUDIT_PACKAGE_GENERATOR_VERSION}, generated_at = ${read.now},
+            case_numbers = ${`{${caseNumbers.join(",")}}`}::integer[]
            WHERE id = ${row.id}`,
     );
     const detail = {

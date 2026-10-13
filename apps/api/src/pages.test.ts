@@ -18,6 +18,7 @@ import {
 } from "./email-pages.ts";
 import { pageCss } from "./page-style.ts";
 import { notice, pageHeaders } from "./pages.ts";
+import { notVerifiedPage, verifiedPage, verifyFormPage } from "./verify.ts";
 
 /**
  * Every view the server renders, from fixtures: each class it uses is a selector in the built
@@ -216,6 +217,14 @@ const asked: LandingView["checks"] = {
 const app = new Hono();
 app.use("*", pageHeaders);
 app.get("/failure", (c) => notice(c, 500, "Something went wrong", "Nothing was recorded."));
+app.get("/verify", (c) => verifyFormPage(c));
+app.get("/verify/none", (c) => notVerifiedPage(c, "a".repeat(64)));
+app.get("/verify/match", (c) =>
+  verifiedPage(c, "a".repeat(64), {
+    case_numbers: [19],
+    generated_at: ["2026-10-12T14:05:09.000Z", "2026-10-13T09:00:00.000Z"],
+  }),
+);
 app.get("/unknown", (c) => rejectionPage(c, "s", "unknown"));
 app.get("/expired", (c) => rejectionPage(c, "s", "expired", undefined, { organization: "Acme" }));
 app.get("/used", (c) =>
@@ -544,6 +553,9 @@ const paths = [
   "/participant/sent",
   "/participant/acknowledged",
   "/auth/callback",
+  "/verify",
+  "/verify/none",
+  "/verify/match",
 ];
 const text = async (path: string) => (await app.request(path)).text();
 
@@ -594,11 +606,14 @@ describe.each(paths)("the page at %s", (path) => {
 });
 
 describe("the page templates", () => {
-  it.each(["pages.ts", "email-pages.ts", "auth.ts"])("%s names only design tokens", (file) => {
-    const source = readFileSync(new URL(file, import.meta.url), "utf8");
-    expect(coloursOutsideTheme(source)).toEqual([]);
-    expect(arbitraryValues(source)).toEqual([]);
-  });
+  it.each(["pages.ts", "email-pages.ts", "auth.ts", "verify.ts"])(
+    "%s names only design tokens",
+    (file) => {
+      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+      expect(coloursOutsideTheme(source)).toEqual([]);
+      expect(arbitraryValues(source)).toEqual([]);
+    },
+  );
 });
 
 /** Where each part first appears on a page, in order, or a failure naming the one missing. */

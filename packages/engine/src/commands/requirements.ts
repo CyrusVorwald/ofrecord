@@ -9,6 +9,7 @@ import {
   reassignRefusal,
   releaseRefusal,
   removeRefusal,
+  separationBypass,
   waiveRefusal,
 } from "../evaluate/actions.ts";
 import { actorName } from "../evaluate/names.ts";
@@ -119,11 +120,18 @@ function reasonedApply(
   };
 }
 
+/** An Organization owner's act past separation of duties, which the entry records (actions.ts). */
+const bypassed = (ctx: Context<Reasoned>, a: RequirementAnalysis) => {
+  const past = separationBypass(a, ctx.actor);
+  return past ? { separationBypassed: past } : {};
+};
+
 const analysisOf = (ctx: Context<Reasoned>) =>
   ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
 
 export const removeRequirement: Handler<Input<"remove-requirement">> = {
-  check: (ctx) => reasonedCheck(ctx, (a) => removeRefusal(a, ctx.analysis), "remove"),
+  check: (ctx) =>
+    reasonedCheck(ctx, (a) => removeRefusal(a, ctx.analysis, ctx.actor, ctx.state), "remove"),
   apply(ctx) {
     const a = analysisOf(ctx);
     return reasonedApply(
@@ -133,18 +141,24 @@ export const removeRequirement: Handler<Input<"remove-requirement">> = {
         authority: "route",
         supersededDecisionIds: countedDecisionIds(a, ctx.state),
         enforcement: a.spec.enforcement,
+        ...bypassed(ctx, a),
       },
     );
   },
 };
 
 export const waiveRequirement: Handler<Input<"waive-requirement">> = {
-  check: (ctx) => reasonedCheck(ctx, (a) => waiveRefusal(a, ctx.analysis), "waive"),
+  check: (ctx) =>
+    reasonedCheck(ctx, (a) => waiveRefusal(a, ctx.analysis, ctx.actor, ctx.state), "waive"),
   apply: (ctx) =>
     reasonedApply(
       ctx,
       { kind: "waived" },
-      { authority: "waive", enforcement: analysisOf(ctx).spec.enforcement },
+      {
+        authority: "waive",
+        enforcement: analysisOf(ctx).spec.enforcement,
+        ...bypassed(ctx, analysisOf(ctx)),
+      },
     ),
 };
 
@@ -175,7 +189,11 @@ export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
 /** `override-veto` (2): supersedes the veto in force, with a reason (docs/case-model.md, Commands). */
 export const overrideVeto: Handler<Input<"override-veto">> = {
   check: (ctx) =>
-    reasonedCheck(ctx, (a) => overrideRefusal(a, ctx.actor, ctx.state), "override the veto on"),
+    reasonedCheck(
+      ctx,
+      (a) => overrideRefusal(a, ctx.actor, ctx.state, ctx.analysis),
+      "override the veto on",
+    ),
   apply(ctx) {
     const a = analysisOf(ctx);
     const veto = a.decisions.veto?.id as string;
@@ -186,6 +204,7 @@ export const overrideVeto: Handler<Input<"override-veto">> = {
         authority: "override",
         supersededDecisionIds: [veto],
         enforcement: a.spec.enforcement,
+        ...bypassed(ctx, a),
       },
     );
   },

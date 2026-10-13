@@ -429,6 +429,27 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await visibleIds("assignments", { magicLinkHash: p.magicLinkHash })).toEqual([]);
   });
 
+  it("shows a ready package by its hash alone, and nothing else", async () => {
+    const auditPackageHash = "2".repeat(64);
+    const projects = [...fx.A.projects, ...fx.B.projects];
+    // Every fixture package that is ready shares this hash, so each is found, in any Organization.
+    expect(await visibleIds("audit_packages", { auditPackageHash })).toEqual(
+      projects.map((p) => p.auditPackageId).sort(),
+    );
+
+    // A queued package has no hash; another hash, or none, finds nothing.
+    expect(await visibleIds("audit_packages", { auditPackageHash: "9".repeat(64) })).toEqual([]);
+    for (const table of [
+      "cases",
+      "audit_package_cases",
+      "assignments",
+      "decisions",
+      "files",
+      "case_history",
+    ] as const)
+      expect(await visibleIds(table, { auditPackageHash })).toEqual([]);
+  });
+
   it("shows a notice to its recipient alone, never to another reader of its Project (ADR 0016)", async () => {
     const [mine, other] = fx.B.projects;
     const seen = await visibleIds("notifications", reader);

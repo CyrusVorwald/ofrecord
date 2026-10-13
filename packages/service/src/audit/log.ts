@@ -40,6 +40,7 @@ export const auditKinds = [
   "chat_identity.revoked",
   "chat.card_undelivered",
   "separation.turned_off",
+  "separation.bypassed",
   "deadlines.recomputed",
 ] as const;
 

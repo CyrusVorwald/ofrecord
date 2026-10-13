@@ -4,6 +4,7 @@ import {
   ALWAYS,
   addWorkingDays,
   endOfDay,
+  inaugurationDay,
   localDay,
   localTime,
   nextWorkingDay,
@@ -62,6 +63,34 @@ describe("the US federal holidays", () => {
     // Christmas 2027 and New Year's Day 2028 both fall on a Saturday.
     expect(usFederalHolidays(2027).slice(-2)).toEqual(["2027-12-24", "2027-12-31"]);
   });
+
+  it("keep Juneteenth from 2021, the year it became a legal public holiday", () => {
+    expect(usFederalHolidays(2020)).not.toContain("2020-06-19");
+    expect(usFederalHolidays(2020)).toHaveLength(10);
+    // Signed on 17 June 2021; the 19th was a Saturday, observed on Friday the 18th.
+    expect(usFederalHolidays(2021)).toContain("2021-06-18");
+  });
+
+  it("add Inauguration Day for the DC area alone, by OPM's rule", () => {
+    // 20 January 2025 was also Martin Luther King, Jr.'s birthday: no extra day.
+    expect(inaugurationDay(2025)).toBe("2025-01-20");
+    // 20 January 2029 is a Saturday: no day in lieu.
+    expect(inaugurationDay(2029)).toBeUndefined();
+    // 20 January 2041 is a Sunday: the Monday after.
+    expect(inaugurationDay(2041)).toBe("2041-01-21");
+    expect(inaugurationDay(2026)).toBeUndefined();
+    const dc: WorkingCalendar = { ...newYork, holidays: "us_federal_dc" };
+    // Thursday 20 January 2033 is a working day nationwide, a holiday in the DC area.
+    expect(iso(nextWorkingDay(day("2033-01-20"), newYork))).toBe("2033-01-20");
+    expect(iso(nextWorkingDay(day("2033-01-20"), dc))).toBe("2033-01-21");
+  });
+
+  it("skip an organization's own closed days", () => {
+    const closing: WorkingCalendar = { ...newYork, closedDays: ["2026-12-24"] };
+    // Wednesday 23 December 2026, plus one working day, passes Christmas Eve and Christmas.
+    expect(iso(addWorkingDays(day("2026-12-23"), 1, closing))).toBe("2026-12-28");
+    expect(iso(addWorkingDays(day("2026-12-23"), 1, newYork))).toBe("2026-12-24");
+  });
 });
 
 describe("working days", () => {
@@ -86,6 +115,20 @@ describe("working days", () => {
     );
     expect(endOfDay(day("2026-10-14"), newYork).toISOString()).toBe("2026-10-15T04:00:00.000Z");
     expect(endOfDay(day("2026-10-14"), ALWAYS).toISOString()).toBe("2026-10-15T00:00:00.000Z");
+    // Where the spring change skips midnight itself, the day ends when the new offset begins: 01:00.
+    const santiago = { ...newYork, timeZone: "America/Santiago" };
+    expect(endOfDay(day("2026-09-05"), santiago).toISOString()).toBe("2026-09-06T04:00:00.000Z");
+    expect(localTime(day("2026-09-06"), 0, "America/Santiago").toISOString()).toBe(
+      "2026-09-06T04:00:00.000Z",
+    );
+    const havana = { ...newYork, timeZone: "America/Havana" };
+    expect(endOfDay(day("2026-03-07"), havana).toISOString()).toBe("2026-03-08T05:00:00.000Z");
+    // The day after, midnight is there again, at the new offset.
+    expect(endOfDay(day("2026-09-06"), santiago).toISOString()).toBe("2026-09-07T03:00:00.000Z");
+    // A wall time the autumn change repeats is the first of the two.
+    expect(localTime(day("2026-11-01"), 1, "America/New_York").toISOString()).toBe(
+      "2026-11-01T05:00:00.000Z",
+    );
     // A zone the runtime does not know counts in UTC.
     expect(iso(localDay(new Date("2026-10-09T02:30:00Z"), "Nowhere/Else"))).toBe("2026-10-09");
   });

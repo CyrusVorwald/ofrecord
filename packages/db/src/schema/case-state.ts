@@ -141,6 +141,12 @@ export const assignments = pgTable(
      */
     remindersSent: integer("reminders_sent").notNull().default(0),
     remindersMax: integer("reminders_max").notNull().default(0),
+    /**
+     * When the last reminder went out, from the clock; null before the first. A reminder job that
+     * finds the reminder it would send is not newer sends nothing, so a chain started again after
+     * a deadline moved never sends one twice.
+     */
+    remindedAt: timestamptz("reminded_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),

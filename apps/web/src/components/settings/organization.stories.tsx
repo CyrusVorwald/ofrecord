@@ -181,6 +181,7 @@ const newYork: NonNullable<Settings["calendar"]> = {
   time_zone: "America/New_York",
   working_days: [1, 2, 3, 4, 5],
   holidays: "us_federal",
+  closed_days: [],
 };
 
 /**
@@ -204,13 +205,17 @@ export const CalendarToConfirm: Story = {
           time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           working_days: [1, 2, 3, 4, 5],
           holidays: "us_federal",
+          closed_days: [],
         },
       }),
     );
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Confirm" })).toBeNull());
-    await expect(
-      canvas.queryByText("Until you confirm it, deadlines count in UTC, every day."),
-    ).toBeNull();
+    // The settings read again after the save, which a loaded machine may take a moment over.
+    await waitFor(() =>
+      expect(
+        canvas.queryByText("Until you confirm it, deadlines count in UTC, every day."),
+      ).toBeNull(),
+    );
     await expect(canvas.getByRole("button", { name: "Change the working calendar" })).toBeVisible();
   },
 };
@@ -237,17 +242,68 @@ export const CalendarChange: Story = {
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(sent).toEqual({
-        calendar: { time_zone: "America/New_York", working_days: [1, 2, 3, 4], holidays: "none" },
+        calendar: {
+          time_zone: "America/New_York",
+          working_days: [1, 2, 3, 4],
+          holidays: "none",
+          closed_days: [],
+        },
       }),
     );
     await expect(
       await canvas.findByText(
         "Deadlines count in America/New_York, Monday to Thursday, with no holidays.",
+        {},
+        { timeout: 5000 },
       ),
     ).toBeVisible();
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Change the working calendar" })).toHaveFocus(),
     );
+  },
+};
+
+/**
+ * The Organization's own closed days: a date field with Add puts one in the list, each with
+ * Remove; Save sends them sorted with the rest, and the sentence names them after the holidays.
+ */
+export const CalendarClosedDays: Story = {
+  parameters: {
+    queries: queries({ ...unset, calendar: { ...newYork, closed_days: ["2026-11-27"] } }),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(
+        "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays and 27 November 2026.",
+      ),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
+    const form = within(canvas.getByRole("form", { name: "Working calendar" }));
+    await expect(form.getByText("27 November 2026")).toBeVisible();
+    const add = form.getByRole("button", { name: "Add" });
+    await expect(add).toBeDisabled();
+    await userEvent.type(form.getByLabelText("Add a closed day"), "2026-12-24");
+    await userEvent.click(add);
+    await expect(form.getByText("24 December 2026")).toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: "Remove 27 November 2026" }));
+    await expect(form.queryByText("27 November 2026")).toBeNull();
+    await userEvent.selectOptions(
+      form.getByRole("combobox", { name: "Holidays" }),
+      "us_federal_dc",
+    );
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toEqual({
+        calendar: { ...newYork, holidays: "us_federal_dc", closed_days: ["2026-12-24"] },
+      }),
+    );
+    await expect(
+      await canvas.findByText(
+        "Deadlines count in America/New_York, Monday to Friday, skipping US federal holidays, Inauguration Day, and 24 December 2026.",
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeVisible();
   },
 };
 

@@ -29,6 +29,8 @@ export default defineConfig({
       "/storage": api,
       "/chat": api,
       "/fake-teams": api,
+      // The public check of an audit package's hash (apps/api/src/verify.ts).
+      "/verify": api,
       // The connectivity probe asks the API's own health (src/lib/online.ts).
       "/healthz": api,
     },

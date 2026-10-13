@@ -268,6 +268,7 @@ const metaOf = (bundle: AuditBundle) => ({
   files: [{ path: "package.json", sha256: "b".repeat(64), size_bytes: 1234 }],
   index: bundleIndex(bundle),
   sentences: timelineSentences(bundle),
+  checkAt: "https://ofrecord.example/verify",
 });
 
 describe("the package HTML", () => {
@@ -275,6 +276,16 @@ describe("the package HTML", () => {
   const html = renderPackageHtml(bundle, metaOf(bundle));
   const lines = htmlText(html);
   const text = lines.join("\n");
+
+  it("says the package alone proves its files agree, and OfRecord's record that OfRecord made it", () => {
+    expect(text).toContain(
+      "With the package alone, 1 and 2 below show that its files agree with one another and with the package hash: that nothing in them changed after the hashes were written. They cannot show who wrote them. Only 3, which asks OfRecord, shows OfRecord made this package.",
+    );
+    expect(text).toContain(
+      "Confirm OfRecord issued this package hash: open https://ofrecord.example/verify and enter the package hash.",
+    );
+    expect(text).not.toContain("was changed after the package was made");
+  });
 
   it("has the cover, then sections 2 to 12 in order, each on a new page", () => {
     const titles = lines.filter((l) => /^\d+\. /.test(l));

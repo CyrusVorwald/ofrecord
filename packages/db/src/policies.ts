@@ -429,9 +429,16 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * A package is read with its Case, and by its requester whatever Cases they read; one of several
-   * Cases, which has none, only by its requester and holders of read_all (C7b).
+   * Cases, which has none, only by its requester and holders of read_all (C7b). Before any Actor is bound, a request that names a package hash reads the ready packages with
+   * that hash alone, which carry their case numbers, so anyone holding a package can check OfRecord
+   * issued it (docs/security.md, Verifying a package); no other table widens, so no Case read pays
+   * for it.
    */
-  audit_packages: { select: read(`${owned(OWN)} OR (${CREATED} AND (${PROJECTS}))`) },
+  audit_packages: {
+    select: read(
+      `${owned(OWN)} OR (${CREATED} AND (${PROJECTS})) OR (${byHash("package_hash", "auditPackageHash")} AND status = 'ready')`,
+    ),
+  },
   /** The Cases a package of several names, read as the package is. */
   audit_package_cases: {
     select: read(`audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})`),
