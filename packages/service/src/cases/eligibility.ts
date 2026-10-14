@@ -149,24 +149,51 @@ export async function resolveEligibility(
     : [];
   const byEmail = new Map(members.map((m) => [m.email, m.actor_id]));
   const { invitedFor, parties } = await partyPeople(tx, policies, party);
-  const asks = (policy: Requirement["assignment"]) =>
+  const apps = await installedApps(tx, projectId, policies, asOf ?? undefined);
+  const asks = (policy: Requirement["assignment"]): string[] =>
     "role" in policy
       ? holding([policy.role])
       : "partyAttribute" in policy
         ? invitedFor(policy.partyAttribute)
-        : [
-            ...new Set(
-              policy.members
-                .map((e) => byEmail.get(memberKey(e)))
-                .filter((id): id is string => id !== undefined),
-            ),
-          ].sort();
+        : "app" in policy
+          ? (apps.get(policy.app) ?? [])
+          : [
+              ...new Set(
+                policy.members
+                  .map((e) => byEmail.get(memberKey(e)))
+                  .filter((id): id is string => id !== undefined),
+              ),
+            ].sort();
   return {
     eligibility: Object.fromEntries(requirements.map((r) => [r.id, asks(r.assignment)])),
     plannable: Object.fromEntries(planned.map((r) => [r.id, holding(r.plannableBy ?? [])])),
     escalationEligibility: Object.fromEntries(escalated.map((e) => [e.id, asks(e.policy)])),
     parties,
   };
+}
+
+/**
+ * The App Actor of each App an `app` policy names, by slug (ADR 0014, section 1): the Installation
+ * live in the Case's Project now, or at `at`, whose App Actor is enabled; none when it is not
+ * installed there, so the Requirement waits on no one.
+ */
+async function installedApps(
+  tx: Tx,
+  projectId: string,
+  policies: readonly Requirement["assignment"][],
+  at?: Date,
+): Promise<Map<string, string[]>> {
+  const slugs = [...new Set(policies.flatMap((p) => ("app" in p ? [p.app] : [])))];
+  if (!slugs.length) return new Map();
+  const live = at
+    ? sql`i.created_at <= ${at} AND (i.uninstalled_at IS NULL OR i.uninstalled_at > ${at})`
+    : sql`i.uninstalled_at IS NULL AND a.disabled_at IS NULL`;
+  const found = await rows<{ slug: string; actor_id: string }>(
+    tx,
+    sql`SELECT i.slug, i.actor_id FROM installations i JOIN actors a ON a.id = i.actor_id
+         WHERE i.slug = ANY(${textArray(slugs)}) AND ${projectId}::uuid = ANY(i.project_ids) AND ${live}`,
+  );
+  return new Map(found.map((f) => [f.slug, [f.actor_id]]));
 }
 
 /** A Case's values now, which name a `partyAttribute` policy's Party, and whether links reach its people (2). */

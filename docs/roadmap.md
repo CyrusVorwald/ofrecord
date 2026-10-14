@@ -30,8 +30,8 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Public records sources: a port per public registry whose adapters set facts as the System on the registry's channel, never over a person's value, and never decide; boundary profiles read an imported file (ADR 0010). The FAC watch and the System starting a subrecipient's next Audit year shipped on the `file` adapter on 2026-10-11 ([Public records plan](public-records-plan.md)); the live FAC adapter, SAM exclusions with v1.5's screening, and Evidence once `reference` Evidence exists are on the [backlog](backlog.md).
 - Across Cases: a Case citing another Case's Decisions as Evidence. A Party's Cases and an Audit package over several Cases shipped in the core depth plan.
 - Plans and entitlements: Free, Team, and Enterprise, under the rule in `DECISIONS.md` that a plan never gates the record and taking part is free; boundary installs read the offline entitlement file in [Deployment profiles](deployment-profiles.md).
-- Webhooks for every event type: signed to Standard Webhooks, thin, retried for three days, logged and sent again by hand, disabled with an Assignment to their owner after the last failure; REST Hooks for automation tools; `external_ref` and a signed, expiring callback on `start-case`; every inbound call verified (ADR 0014).
-- Apps (ADR 0014): an Installation per Organization with its App Actor on channel `app:<slug>`, scopes as registry permissions with a purpose each, re-approval when they grow, never a review or approval, a submission or acknowledgement only where a Process names it; uninstalling cancels pending work visibly.
+- Webhooks for every event type: signed to Standard Webhooks, thin, retried for three days, logged and sent again by hand, turned off with their owner told after the last failure; REST Hooks for automation tools; `external_ref` and a signed, expiring callback on `start-case`; every inbound call verified (ADR 0014). Built in wave 5.
+- Apps (ADR 0014): an Installation per Organization with its App Actor on channel `app:<slug>`, scopes as registry permissions with a purpose each, re-approval when they grow, never a review or approval, a submission or acknowledgement only where a Process names it; uninstalling cancels pending work visibly. Built in wave 5 for private Apps a customer's administrator installs; the public directory waits for the app platform.
 - API versioning first, before the public API ships (ADR 0015): unknown input fields refused, the `OfRecord-Api-Version` header and its echo, `since` in the registry, open enums with `unknown`, `get-meta` for discovery, and the breaking-change check (`pnpm api:compat`), built in Wave 4. The API version recorded on API tokens, OAuth clients, and Installations comes with them, and the change-module engine waits for the first real breaking change.
 - Public REST with OpenAPI; first MCP release with safety tiers 1 to 4; API tokens intersected with the owner's live grants. With it, the draft rules of ADR 0013: tier 2 split, Drafts and their page, the channel on every write, the permission rule layers and modes, outside text labelled in tool results. With it too, ADR 0014's named toolsets, the read-only mode, and authorization managed by the identity provider. With it, ADR 0013's gateway for outside agents: any outside agent drafts under the permission rules and the record shows it, a person confirms any open Draft on their Assignment from the emailed page or a card, and outside clients never decide a judgement.
 - The fixed rule (ADR 0002, section 7): a Decision made with no model, in every profile, boundary installs included.
@@ -72,8 +72,8 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 
 ## Integrations in build order (ADR 0014)
 
-1. The App Actor and Installations (Phase 2).
-2. Signed webhooks with three-day retries, REST Hooks, and `external_ref` on `start-case` (Phase 2).
+1. The App Actor and Installations (Phase 2; built in wave 5).
+2. Signed webhooks with three-day retries, REST Hooks, and `external_ref` on `start-case` (Phase 2; built in wave 5).
 3. MCP as ADR 0013, with named toolsets, a read-only mode, and authorization managed by the identity provider, and ADR 0013's gateway for outside agents (Phase 2).
 4. Teams (Phase 2, moved from Phase 4).
 5. Slack (Phase 2, right after Teams).

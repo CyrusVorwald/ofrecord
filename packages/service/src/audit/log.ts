@@ -47,6 +47,19 @@ export const auditKinds = [
   "oauth.connected",
   "oauth.refused",
   "oauth.replayed",
+  "installation.installed",
+  "installation.version_submitted",
+  "installation.changed",
+  "installation.uninstalled",
+  "installation.token_refused",
+  "installation.scope_used",
+  "webhook.created",
+  "webhook.changed",
+  "webhook.deleted",
+  "webhook.secret_rotated",
+  "webhook.disabled",
+  "webhook.redelivered",
+  "case_callback.cancelled",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

@@ -541,7 +541,7 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
   );
 }
 
-/** Whom a policy the editor does not edit asks: its members, or the people invited for a Party attribute, by its name (2). */
+/** Whom a policy the editor does not edit asks: its members, the people invited for a Party attribute, by its name (2), or an installed app (ADR 0014). */
 function Unedited({
   label,
   policy,
@@ -557,7 +557,9 @@ function Unedited({
   const asked =
     "partyAttribute" in policy
       ? `The people invited for ${attributes.find((a) => a.slug === policy.partyAttribute)?.name ?? policy.partyAttribute}`
-      : policy.members.join(", ");
+      : "app" in policy
+        ? `The app ${policy.app}`
+        : policy.members.join(", ");
   return (
     <div className="flex flex-col gap-1">
       <Facts facts={[[label, asked]]} />

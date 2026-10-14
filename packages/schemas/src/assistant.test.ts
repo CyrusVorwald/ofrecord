@@ -55,6 +55,15 @@ describe("the assistant field", () => {
         "update-comment",
         "update-organization-settings",
         "update-project-audit-watch",
+        "install-app",
+        "update-installation",
+        "submit-app-version",
+        "uninstall-app",
+        "create-webhook",
+        "update-webhook",
+        "delete-webhook",
+        "rotate-webhook-secret",
+        "redeliver-webhook",
       ].sort(),
     );
     expect(named("person")).toEqual(["decide", "override-veto", "reconfirm", "waive-requirement"]);
@@ -79,6 +88,8 @@ describe("the assistant field", () => {
       "remove-member",
       "revoke-role",
       "revoke-oauth-client",
+      "uninstall-app",
+      "delete-webhook",
     ])
       expect(ops.find((op) => op.name === name)?.destructive, name).toBe(true);
   });

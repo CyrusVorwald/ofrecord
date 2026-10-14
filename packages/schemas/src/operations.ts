@@ -942,6 +942,108 @@ export const operations = {
     confirmation:
       "Revoke this client. Every member connected through it is signed out of it at once.",
   },
+  "list-installations": {
+    method: "GET",
+    path: "/installations",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-installation": {
+    method: "GET",
+    path: "/installations/{installation_id}",
+    pathFields: ["installation_id"],
+    permissions: [],
+  },
+  "install-app": {
+    method: "POST",
+    path: "/installations",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation:
+      "Install {name}. It acts as itself in the projects chosen, with the scopes shown, until it is uninstalled.",
+  },
+  "update-installation": {
+    method: "PATCH",
+    path: "/installations/{installation_id}",
+    pathFields: ["installation_id"],
+    permissions: ["org.manage"],
+    confirmation: "Change what this app may do.",
+  },
+  "submit-app-version": {
+    method: "POST",
+    path: "/installations/{installation_id}/versions",
+    pathFields: ["installation_id"],
+    permissions: [],
+    confirmation: "Submit a new version of this app.",
+  },
+  "uninstall-app": {
+    method: "POST",
+    path: "/installations/{installation_id}/uninstall",
+    pathFields: ["installation_id"],
+    permissions: ["org.manage"],
+    confirmation:
+      "Uninstall this app. Its tokens and webhooks stop at once, and what waits on it is cancelled.",
+  },
+  "list-webhooks": {
+    method: "GET",
+    path: "/webhooks",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-webhook": {
+    method: "GET",
+    path: "/webhooks/{webhook_id}",
+    pathFields: ["webhook_id"],
+    permissions: [],
+  },
+  "create-webhook": {
+    method: "POST",
+    path: "/webhooks",
+    pathFields: [],
+    permissions: [],
+    confirmation: "Send events to {url}. Each names only what changed, never its content.",
+  },
+  "update-webhook": {
+    method: "PATCH",
+    path: "/webhooks/{webhook_id}",
+    pathFields: ["webhook_id"],
+    permissions: [],
+    confirmation: "Change where and what this webhook sends.",
+  },
+  "delete-webhook": {
+    method: "DELETE",
+    path: "/webhooks/{webhook_id}",
+    pathFields: ["webhook_id"],
+    permissions: [],
+    confirmation: "Delete this webhook. Nothing more is sent to its address.",
+  },
+  "rotate-webhook-secret": {
+    method: "POST",
+    path: "/webhooks/{webhook_id}/rotate-secret",
+    pathFields: ["webhook_id"],
+    permissions: [],
+    confirmation: "Make a new secret for this webhook. The old one still signs until it expires.",
+  },
+  "list-webhook-deliveries": {
+    method: "GET",
+    path: "/webhooks/{webhook_id}/deliveries",
+    pathFields: ["webhook_id"],
+    permissions: [],
+  },
+  "redeliver-webhook": {
+    method: "POST",
+    path: "/webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver",
+    pathFields: ["webhook_id", "delivery_id"],
+    permissions: [],
+    confirmation: "Send this delivery again, with the same id.",
+  },
+  "cancel-case-callback": {
+    method: "POST",
+    path: "/case-callbacks/{case_callback_id}/cancel",
+    pathFields: ["case_callback_id"],
+    permissions: [],
+    confirmation: "Stop telling the waiting system about this case.",
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

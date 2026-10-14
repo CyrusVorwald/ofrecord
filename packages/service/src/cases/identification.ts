@@ -9,6 +9,8 @@ const machineMethods: Partial<Record<CallerContext["actor"]["kind"], Identificat
   api_token: "api_token",
   // An Agent signs in nowhere and holds no token: it is identified as itself (ADR 0017, section 7).
   agent: "agent",
+  // An App acts through its Installation's credential, as itself (ADR 0014, section 1).
+  app: "app",
 };
 
 /** What a link's caller rests on: the participant's link, or the recipient's link and maybe their sign-in. */

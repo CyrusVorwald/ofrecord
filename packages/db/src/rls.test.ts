@@ -510,6 +510,43 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).not.toContain(ofProject);
   });
 
+  it("shows an App Actor only its Installation's Projects, and finds an Installation and its token by client id and hash alone", async () => {
+    const projectId = fx.A.projects[0]?.id as string;
+    const installation = fx.rows.find(
+      (r) => r.table === "installations" && r.values.client_id === `client-${projectId}`,
+    );
+    const actorId = installation?.values.actor_id as string;
+    const app = { organizationId: fx.A.id, actorId };
+    // Row-level security reads the App Actor's grants as it reads anyone's: one Project, no other.
+    expect(await visibleIds("projects", app)).toEqual([projectId]);
+    // Reading a Case needs `project.cases.read_all`, which this one was not granted.
+    expect(await visibleIds("cases", app)).toEqual([]);
+    // Before any Actor is bound, the client id shows its Installation, and the hash its token.
+    expect(
+      await visibleIds("installations", { installationClientId: `client-${projectId}` }),
+    ).toEqual([installation?.id]);
+    expect(await visibleIds("installations", { installationClientId: "no-such-client" })).toEqual(
+      [],
+    );
+    const token = fx.rows.find(
+      (r) => r.table === "installation_tokens" && r.values.token_hash === `token-${projectId}`,
+    )?.id;
+    expect(
+      await visibleIds("installation_tokens", { installationTokenHash: `token-${projectId}` }),
+    ).toEqual([token]);
+    // The hash shows the token alone, never the Installation or anything else.
+    expect(
+      await visibleIds("installations", { installationTokenHash: `token-${projectId}` }),
+    ).toEqual([]);
+    // A bound session in another Organization never sees either.
+    expect(
+      await visibleIds("installation_tokens", {
+        ...fx.B.admin,
+        installationTokenHash: `token-${projectId}`,
+      }),
+    ).not.toContain(token);
+  });
+
   it("lets a worker session read jobs, events, and Organizations' settings across Organizations, and nothing else", async () => {
     const s = { worker: true };
     expect(await visibleIds("jobs", s)).toEqual(all("jobs"));

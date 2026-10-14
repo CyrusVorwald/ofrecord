@@ -301,6 +301,28 @@ describe("verify", () => {
     ).toEqual(["Approval has no outcome that satisfies it."]);
   });
 
+  it("refuses an App on a review or approval, and more than one decision from it (ADR 0014)", () => {
+    const asking = (patch: Partial<Requirement>) =>
+      withRequirement("documents", { assignment: { app: "expense-sync" }, ...patch });
+    const found = (definition: ProcessDefinition) =>
+      verify(definition, references)
+        .findings.filter((f) => f.requirementIds?.includes("documents") && f.level === "blocking")
+        .map((f) => [f.code, f.message]);
+    expect(found(asking({}))).toEqual([]);
+    expect(found(asking({ kind: "approval" }))).toEqual([
+      [
+        "non-human-judgement",
+        "Quote and justification is an approval, so it must be decided by a person.",
+      ],
+    ]);
+    expect(found(asking({ satisfiedBy: { atLeast: 2 } }))).toEqual([
+      [
+        "unsatisfiable",
+        "Quote and justification can never be satisfied: it asks for 2 decisions but names one app.",
+      ],
+    ]);
+  });
+
   it("refuses a Party's people anything but a submission or acknowledgement any one of them settles (2)", () => {
     const refs = {
       ...references,

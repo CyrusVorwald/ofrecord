@@ -85,6 +85,32 @@ export const shapes = {
 type Shape = keyof typeof shapes;
 
 /**
+ * Per shape, where a webhook or a callback may send (ADR 0014, section 2; docs/deployment-profiles.md,
+ * Webhooks per shape): dev, local receivers too, over http; SaaS, any public host over https,
+ * never a private or reserved address; a boundary, only the hosts `allowed_services.webhooks`
+ * lists, inside the agency's network or out, over https.
+ */
+const webhookShapes: Record<Shape, "local" | "public" | "listed"> = {
+  dev: "local",
+  saas: "public",
+  "state-local": "listed",
+  "federal-civilian": "listed",
+  il5: "listed",
+};
+
+/** The destinations a profile's webhooks and callbacks may reach. */
+export function webhookDestinations(spec: ProfileFile) {
+  const kind = webhookShapes[spec.shape];
+  if (kind === "local") return { hosts: null, private_addresses: true, http: true };
+  if (kind === "public") return { hosts: null, private_addresses: false, http: false };
+  return {
+    hosts: spec.allowed_services.webhooks.map((w) => w.host),
+    private_addresses: true,
+    http: false,
+  };
+}
+
+/**
  * Per shape, External Participants' links when the file leaves `identity_external` out (2;
  * docs/deployment-profiles.md): off where an approving agency must turn them on.
  */
@@ -179,8 +205,12 @@ const profileFileSchema = z
       .strictObject({
         model_decisions: z.array(allowedService).default([]),
         audit_filings: z.array(registryService).default([]),
+        /** The hosts a boundary's webhooks and callbacks may send to, each with why (ADR 0006, section 5). */
+        webhooks: z
+          .array(z.strictObject({ host: provider.host, purpose: z.string().min(1) }))
+          .default([]),
       })
-      .default({ model_decisions: [], audit_filings: [] }),
+      .default({ model_decisions: [], audit_filings: [], webhooks: [] }),
   })
   .superRefine((file, ctx) => {
     const refuse = (path: (string | number)[], message: string) =>

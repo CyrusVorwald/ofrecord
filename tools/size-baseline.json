@@ -16,28 +16,28 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 5237,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary; tools listed by what the caller may use"
+      "lines": 5371,
+      "reason": "wave 5 slice B: the App Actor, Installations and their credentials, signed webhooks with their delivery log, case callbacks, and a case's external reference (ADR 0014)"
     },
     "@ofrecord/db": {
-      "lines": 3183,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 3508,
+      "reason": "wave 5 slice B: the App Actor, Installations and their credentials, signed webhooks with their delivery log, case callbacks, and a case's external reference (ADR 0014)"
     },
     "@ofrecord/engine": {
-      "lines": 7885,
-      "reason": "a separation-of-duties bypass is a person's alone (ADR 0017, section 5)"
+      "lines": 7923,
+      "reason": "wave 5 slice B: the App Actor, Installations and their credentials, signed webhooks with their delivery log, case callbacks, and a case's external reference (ADR 0014)"
     },
     "@ofrecord/ports": {
       "lines": 588,
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7404,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 8057,
+      "reason": "wave 5 slice B: the App Actor, Installations and their credentials, signed webhooks with their delivery log, case callbacks, and a case's external reference (ADR 0014)"
     },
     "@ofrecord/service": {
-      "lines": 26748,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 29101,
+      "reason": "wave 5 slice B: the App Actor, Installations and their credentials, signed webhooks with their delivery log, case callbacks, and a case's external reference (ADR 0014)"
     },
     "@ofrecord/ui": {
       "lines": 3951,

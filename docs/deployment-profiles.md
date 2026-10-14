@@ -50,6 +50,7 @@ Ports are written to the core's needs, not to a provider: identity begins and co
 | Email | Amazon SES, `email.<region>.amazonaws.com`, SNS's certificates and subscriptions, `sns.<region>.amazonaws.com`, and the role's credentials from the link-local container or instance endpoint (`169.254.170.2`, `169.254.169.254`) | agency M365 | agency mail |
 | Observability | Cloud Logging, Cloud Trace | OTel to agency sink | OTel to component sink |
 | MCP client metadata documents (wave 5) | the https address a client names as its id, read once when an administrator allows it | none | none |
+| Webhook and callback destinations (wave 5) | any public host over https, never a private or reserved address | the hosts `allowed_services.webhooks` lists | same |
 
 Adding a service to any column is a recorded decision.
 
@@ -198,6 +199,20 @@ A profile that selects an adapter its shape does not allow refuses to start.
 | IL5 | off | none |
 
 A boundary shape starts with MCP off because an MCP client is an outside model the profile does not govern (ADR 0013, section 1), and an agency turns it on through its change process. On, a boundary still makes no outbound call for it: a client names itself only by registering, never by a metadata document at its own address, which OfRecord would have to fetch; and tokens are OfRecord's own, so no identity service beyond the sign-in the profile already names joins the list. Deciding a review or approval over MCP follows `mcp_tier4_enabled`, off in boundary shapes, as the section above says. Even on, `features.mcp` reads true for a signed-in caller only once their Organization has allowed a client.
+
+### Webhooks per shape (wave 5)
+
+Where a webhook or a case callback may send ([ADR 0014](adr/0014-integrations-and-the-extension-platform.md), section 2; [Security](security.md), Apps, webhooks, and callbacks), checked when it is made and again inside each connection's name lookup:
+
+| Shape | Destinations | Scheme | Private and reserved addresses |
+|---|---|---|---|
+| Dev | any | http or https | allowed, for local receivers |
+| SaaS | any public host | https | refused |
+| State and local | the hosts `allowed_services.webhooks` lists | https | allowed, since a listed host may be inside the agency's network |
+| Federal civilian | the hosts `allowed_services.webhooks` lists | https | allowed |
+| IL5 | the hosts `allowed_services.webhooks` lists | https | allowed |
+
+Each entry of `allowed_services.webhooks` is `{ host, purpose }`: a host name with no scheme, port, or path, and why it is there, such as the agency's Power Automate environment. With none listed, a boundary sends no webhook. An App's manifest names its outbound hosts with a purpose; the profile's list, not the manifest, decides where OfRecord sends.
 
 ### Agents per shape (Phase 3)
 

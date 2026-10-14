@@ -20,6 +20,10 @@ export interface Session {
   sessionTokenHash?: string;
   /** Shows a request the OAuth connection whose code or token has this hash, before an Actor is bound. */
   oauthSecretHash?: string;
+  /** Shows a token request the Installation with this client id, before an Actor is bound. */
+  installationClientId?: string;
+  /** Shows a request the Installation token with this hash, before an Actor is bound. */
+  installationTokenHash?: string;
 }
 
 /** A bound session: an enabled Actor of the Organization. */
@@ -36,6 +40,8 @@ export const settingNames: Record<keyof Session, string> = {
   auditPackageHash: "app.audit_package_hash",
   sessionTokenHash: "app.session_token_hash",
   oauthSecretHash: "app.oauth_secret_hash",
+  installationClientId: "app.installation_client_id",
+  installationTokenHash: "app.installation_token_hash",
 };
 
 /**

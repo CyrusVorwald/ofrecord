@@ -230,6 +230,8 @@ function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: stri
   if (entry.command === "reevaluate") {
     if (entry.detail.calendar)
       return "The open deadlines were counted again on the organization's working calendar";
+    if (entry.detail.uninstalled)
+      return `${entry.detail.uninstalled.app} was uninstalled, so what waited on it here was cancelled`;
     const changed = changedAttributes(entry, names);
     // The `opens` timer's re-evaluation changes no fact and records the opening (2).
     const opened = (entry.detail.opened ?? []).map((o) => requirement(names, o.requirement_id));

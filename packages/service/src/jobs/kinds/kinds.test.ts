@@ -17,6 +17,8 @@ import { SEND_DIGESTS_JOB } from "../../notifications/digest.ts";
 import { RAISED_REQUIREMENT_PREFIX, SEND_NOTIFICATION_JOB } from "../../notifications/index.ts";
 import { rows } from "../../session/index.ts";
 import { createHarness, type Harness, hasDatabase, untilWaiting } from "../../testing/harness.ts";
+import { DELIVER_JOB } from "../../webhooks/deliveries.ts";
+import { DISPATCH_JOB } from "../../webhooks/dispatch-queue.ts";
 import { RECORD_JOB_FAILURE_JOB } from "../record-failure.ts";
 import { createWorker } from "../worker.ts";
 import { jobKinds } from "./index.ts";
@@ -40,7 +42,7 @@ async function declaredKinds(): Promise<Set<string>> {
 }
 
 describe("job kinds", () => {
-  it("say what they were for, so a failure is raised, except sending a notice, recording a failure or a notice's, checking a file, a requirement, or a link's opening, ending a snooze, the hourly summaries, and the approval card's jobs", () => {
+  it("say what they were for, so a failure is raised, except sending a notice, recording a failure or a notice's, checking a file, a requirement, or a link's opening, ending a snooze, the hourly summaries, the approval card's jobs, and a webhook's", () => {
     // A failure to record a notice's failure is audited, never raised: raising it would mail again.
     const quiet = [
       SEND_NOTIFICATION_JOB,
@@ -55,6 +57,10 @@ describe("job kinds", () => {
       CHAT_DECIDE_JOB,
       CHAT_POST_JOB,
       CHAT_SYNC_JOB,
+      // A delivery logs each try and tells the webhook's owner after three days (ADR 0014); the
+      // dispatch is queued again by the next event, and leaves each cursor where it stopped.
+      DELIVER_JOB,
+      DISPATCH_JOB,
     ];
     for (const [name, kind] of Object.entries(jobKinds)) {
       expect(typeof kind.failure === "function", name).toBe(!quiet.includes(name));

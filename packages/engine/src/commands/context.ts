@@ -49,6 +49,11 @@ export type CommandInput =
       facts: Record<string, Fact>;
       changedAttributes: string[];
       calendar?: WorkingCalendar | null;
+      /**
+       * An App uninstalled (ADR 0014, section 1): its App Actor and name. The state's eligibility
+       * already asks no one for it; the entry records why its open Assignments were cancelled.
+       */
+      uninstalled?: { actorId: string; name: string };
     }
   | { command: "add-requirement"; requirementId?: string; requirement?: undefined; reason: string }
   | {
@@ -124,6 +129,8 @@ export interface Applied {
   separationBypassed?: { requirementId: string | null };
   /** A recount onto another working calendar: the one the Case counted in before, and after. */
   calendar?: { from: WorkingCalendar | null; to: WorkingCalendar | null };
+  /** An App whose uninstalling cancelled what waited on it here. */
+  uninstalled?: { actorId: string; name: string };
 }
 
 export interface Handler<I extends CommandInput = CommandInput> {

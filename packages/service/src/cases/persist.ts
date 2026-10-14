@@ -123,6 +123,9 @@ export async function persistResult(input: PersistInput): Promise<string> {
     desired: result.assignments,
     evaluation: result.after,
     reassigned: result.reassigned,
+    ...(result.entry.detail.uninstalled
+      ? { cancelledActors: [result.entry.detail.uninstalled.actor_id] }
+      : {}),
     historyId: w.historyId,
   };
   const done = await reconcileAssignments(w.tx, w.scope, reconcile);

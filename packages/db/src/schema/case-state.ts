@@ -60,6 +60,8 @@ export const identificationMethods = [
   "system",
   /** A Decision an Agent OfRecord runs records as its own Actor (ADR 0017, section 7). */
   "agent",
+  /** A Decision an App records through its Installation's credential (ADR 0014, section 1). */
+  "app",
 ] as const;
 export const openChannels = ["web", "email", "teams"] as const;
 export const noticeChannels = ["email", "teams"] as const;

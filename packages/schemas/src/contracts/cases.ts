@@ -38,6 +38,15 @@ export const CaseRow = z
     created_at: z.string(),
     updated_at: z.string(),
     created_by_actor_id: z.string(),
+    /** The request in the system that sent it, and the App that sent it, or null (ADR 0014, section 3). */
+    external_ref: z
+      .object({
+        source: z.string(),
+        id: z.string(),
+        url: z.string().nullable(),
+        app: z.string().nullable(),
+      })
+      .nullable(),
   })
   .meta({ id: "CaseRow" });
 export type CaseRow = z.infer<typeof CaseRow>;

@@ -40,6 +40,12 @@ export const refusals = {
       "not-eligible",
       `${capitalize(actor)} cannot decide ${requirement} because no check on it is set to decide.`,
     ),
+  /** An App decides only a Requirement whose assignment names it (ADR 0014, section 1). */
+  appNotNamed: (actor: string, requirement: string) =>
+    refusal(
+      "not-eligible",
+      `${capitalize(actor)} cannot decide ${requirement} because the process does not name it there. It can add evidence.`,
+    ),
   /** `act` as `permission` takes its verb: "decide Budget review", "add evidence toward Budget review". */
   notEligible: (actor: string, act: string) =>
     refusal(

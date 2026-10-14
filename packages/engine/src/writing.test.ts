@@ -216,6 +216,7 @@ describe("how the engine writes", () => {
       findings.mandatoryBypass({ milestone: m, requirement: r, enforcement: "strict" }),
       findings.noFinal(),
       findings.neverSatisfies(r.name, "r"),
+      findings.nonHumanJudgement(r.name, "r", "approval"),
       findings.partyAttributeJudgement(r.name, name.attribute, "r", "review"),
       findings.partyAttributeNotParty(r.name, name.attribute, "r"),
       findings.partyAttributeVerifier(r.name, name.attribute, "r", name.outcome),
@@ -309,6 +310,7 @@ describe("how the engine writes", () => {
       ["mandatory-bypass", "blocking", ["r"], ["m"], []],
       ["no-final", "blocking", [], [], []],
       ["never-satisfies", "blocking", ["r"], [], []],
+      ["non-human-judgement", "blocking", ["r"], [], []],
       ["party-attribute-judgement", "blocking", ["r"], [], []],
       ["party-attribute-not-party", "blocking", ["r"], [], []],
       ["party-attribute-verifier", "blocking", ["r"], [], []],
@@ -723,6 +725,7 @@ describe("how the engine writes", () => {
       refusals.notEligible(name.actor, `decide ${r}`),
       refusals.notEligible(name.actor, `add evidence toward ${r}`),
       refusals.noDecidingCheck(name.actor, r),
+      refusals.appNotNamed(name.actor, r),
       refusals.separationOfDuties(name.actor, name.other, r),
       refusals.submitterBarred(name.actor, r),
       refusals.noDelegation(name.actor, name.other, r),
@@ -790,9 +793,10 @@ describe("how the engine writes", () => {
       refusals.checkStale(),
       refusals.intakeCheckRequired(),
     ];
-    // not-eligible has a second sentence, for the Check Actor where no check may decide, and
-    // separation-of-duties and reassign-barred one each for the person who submitted the case.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 3);
+    // not-eligible has a second and third sentence, for the Check Actor where no check may decide
+    // and for an App the process does not name, and separation-of-duties and reassign-barred one
+    // each for the person who submitted the case.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 4);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -809,6 +813,10 @@ describe("how the engine writes", () => {
         `${name.actor} may not add evidence toward ${r} because they are not among the people asked.`,
       ],
       ["not-eligible", `${name.actor} cannot decide ${r} because no check on it is set to decide.`],
+      [
+        "not-eligible",
+        `${name.actor} cannot decide ${r} because the process does not name it there. It can add evidence.`,
+      ],
       [
         "separation-of-duties",
         `${name.actor} cannot decide ${r} because they decided ${name.other}.`,

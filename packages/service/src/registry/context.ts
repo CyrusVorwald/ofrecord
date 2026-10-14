@@ -13,6 +13,7 @@ import {
 import type { Scope } from "../scope.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx } from "../sql.ts";
+import { queueDispatch } from "../webhooks/dispatch-queue.ts";
 import type { CallerContext, OperationContext, ServiceDeps } from "./definition.ts";
 
 interface ContextOptions<T> {
@@ -140,6 +141,10 @@ export async function writeEvents(
   const system = events.some((e) => e.system)
     ? await systemActorOf(tx, scope.organizationId)
     : undefined;
+  // Webhooks and callbacks read the feed in a job of their own (webhooks/dispatch.ts), queued
+  // before the lock so it is held for the inserts alone.
+  const caseIds = [...new Set(events.flatMap((e) => (e.caseId ? [e.caseId] : [])))];
+  await queueDispatch(tx, scope, caseIds);
   await lockTx(tx, "events", scope.organizationId);
   let lastSequence = 0;
   for (const e of events) {

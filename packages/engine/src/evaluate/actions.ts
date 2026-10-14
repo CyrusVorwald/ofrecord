@@ -100,6 +100,9 @@ export function decideRefusal(
     return refusals.notHuman(name, `decide ${a.spec.name}`);
   if (actor.kind === "check" && !a.spec.checks?.some((c) => c.setting === "decide"))
     return refusals.noDecidingCheck(name, a.spec.name);
+  // An App submits or acknowledges only where the Process names it (ADR 0014, section 1).
+  if (actor.kind === "app" && !("app" in a.spec.assignment))
+    return refusals.appNotNamed(name, a.spec.name);
   if (!actor.permissions.includes(permissions.complete))
     return refusals.permission(name, `decide ${a.spec.name}`);
   if (
@@ -136,7 +139,8 @@ export function addEvidenceRefusal(
   // Managing the route lets a Member add evidence toward any Requirement; never a participant (2).
   const routes =
     actor.kind !== "external_participant" && actor.permissions.includes(permissions.route);
-  if (a.asked.includes(actor.id) || routes) return null;
+  // An App granted `add-evidence` adds it toward any Requirement, where a person decides (ADR 0014).
+  if (a.asked.includes(actor.id) || routes || actor.kind === "app") return null;
   const name = actorName(state.names.actors, actor.id);
   return refusals.notEligible(name, `add evidence toward ${a.spec.name}`);
 }

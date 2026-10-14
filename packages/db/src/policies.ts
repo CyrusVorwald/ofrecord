@@ -211,8 +211,11 @@ export type PolicyClass = keyof typeof classPolicies;
  * worker sessions only (policies.test.ts holds the rule and its two exceptions).
  */
 export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
-  /** Only an External Participant is updated, in its home Organization, to disable it or bring it back (2). */
-  actors: { update: both(`kind = 'external_participant' AND (${HOME})`) },
+  /**
+   * Only an External Participant is updated, in its home Organization, to disable it or bring it
+   * back (2), and an App Actor, disabled when its App is uninstalled (ADR 0014).
+   */
+  actors: { update: both(`kind IN ('external_participant', 'app') AND (${HOME})`) },
   /** The System Actor reserves an External Participant's upload under its own session (2). */
   pending_uploads: {
     select: read(`(${CREATOR}) OR (${SYSTEM_ACTOR}) OR (${WORKER_EXPIRED})`),
@@ -235,8 +238,22 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`${HOME} OR member_id IN (SELECT id FROM members WHERE actor_id = ${ACTOR})`),
   },
   /** An actor grant binds the Check Actor alone (A). */
+  /** The Check Actor's grants and an App Actor's, its Installation's Projects (ADR 0014). */
   actor_grants: {
-    insert: write(`actor_id IN (SELECT id FROM actors WHERE kind = 'check') AND (${HOME})`),
+    insert: write(
+      `actor_id IN (SELECT id FROM actors WHERE kind IN ('check', 'app')) AND (${HOME})`,
+    ),
+  },
+  /**
+   * An Installation is found by its client id before any Actor is bound, as a session is by its
+   * token, so a token request can name it (ADR 0014, section 1).
+   */
+  installations: {
+    select: read(`${HOME} OR ${byHash("client_id", "installationClientId")}`),
+  },
+  /** An access token is found by its hash before any Actor is bound. */
+  installation_tokens: {
+    select: read(`${HOME} OR ${byHash("token_hash", "installationTokenHash")}`),
   },
   sessions: {
     select: read(`${HOME} OR ${byHash("token_hash", "sessionTokenHash")} OR (${WORKER_EXPIRED})`),
@@ -628,6 +645,7 @@ export const ownerScopes: Partial<
   events: [["case_id", "cases", "case"]],
   chat_cards: [["case_id", "cases", "case"]],
   chat_interactions: [["case_id", "cases", "case"]],
+  case_callbacks: [["case_id", "cases", "case"]],
   case_opens: [["case_id", "cases", "case"]],
   assignment_notices: [["case_id", "cases", "case"]],
 };

@@ -289,6 +289,63 @@ export const tableGrants = {
     ],
     delete: false,
   },
+  /**
+   * An installed App (ADR 0014): a version applied or approved, its Projects and ticked Scopes
+   * changed, and uninstalled once; the row is kept.
+   */
+  installations: {
+    policy: "home",
+    update: [
+      "name",
+      "public_key",
+      "api_version",
+      "version",
+      "manifest",
+      "sensitive",
+      "project_ids",
+      "pending_manifest",
+      "pending_at",
+      "approved_by_actor_id",
+      "approved_at",
+      "uninstalled_at",
+      "uninstalled_by_actor_id",
+    ],
+    delete: false,
+  },
+  /** An Installation's access token, revoked once when the Installation ends. */
+  installation_tokens: { policy: "home", update: ["revoked_at"], delete: false },
+  /** A signing secret, given an expiry once when a newer one replaces it. */
+  signing_secrets: { policy: "home", update: ["expires_at"], delete: false },
+  /** A webhook's address, events, and standing change, and its cursor moves; deleting keeps the row. */
+  webhooks: {
+    policy: "home",
+    update: [
+      "url",
+      "description",
+      "events",
+      "status",
+      "disabled_reason",
+      "disabled_at",
+      "cursor",
+      "deleted_at",
+      "deleted_by_actor_id",
+    ],
+    delete: false,
+  },
+  /** A Case's callback (ADR 0014, section 3): its cursor moves, and it ends once. */
+  case_callbacks: {
+    policy: "case",
+    update: ["cursor", "ended_at", "end_reason"],
+    delete: false,
+  },
+  /** One message's standing; each try at it is `webhook_delivery_attempts`. */
+  webhook_deliveries: {
+    policy: "home",
+    update: ["status", "attempts", "next_attempt_at", "delivered_at"],
+    delete: false,
+  },
+  /** Each try at a delivery, as its log shows it; append-only. */
+  webhook_delivery_attempts: { policy: "home", update: [], delete: false },
   /** The first open of an Assignment or a cited Version, once per person; append-only. */
   case_opens: { policy: "case", update: [], delete: false },
   /** When an Assignment's notice went out, written by triggers as the System Actor; append-only. */

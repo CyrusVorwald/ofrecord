@@ -52,6 +52,12 @@ const emitsNothing: Record<string, string> = {
     "It runs `decide` through the registry, which emits as any decision does; the card's copy is no row a client holds.",
   "job:chat-post-card": "A card goes to Teams; it changes no row a client holds.",
   "job:chat-cards-sync": "It rewrites cards in Teams; it changes no row a client holds.",
+  "job:webhooks-dispatch":
+    "It makes deliveries, which no client holds as a row; their log is read through list-webhook-deliveries (ADR 0014).",
+  "operation:redeliver-webhook":
+    "It queues another try at a delivery, whose log is read through list-webhook-deliveries; no client holds it as a row.",
+  "operation:cancel-case-callback":
+    "A callback is its App's and its waiting system's, which hear of it by a signed message; no client holds it as a row.",
 };
 
 /**

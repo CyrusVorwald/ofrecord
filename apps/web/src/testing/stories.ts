@@ -783,6 +783,7 @@ export function caseRow(n: number, fields: Partial<CaseListItem> = {}): CaseList
     created_at: "2026-09-20T09:00:00.000Z",
     updated_at: "2026-09-26T09:00:00.000Z",
     created_by_actor_id: people.riley.id,
+    external_ref: null,
     title: `Sentinel case title ${n}`,
     process_name: "Sentinel purchase",
     summary: { active_stages: [], open_requirements: [], overdue: false },

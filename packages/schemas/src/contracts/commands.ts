@@ -15,6 +15,11 @@ export const CommandResult = CaseDetail.extend({
   history_id: z.string().nullable(),
   xid: z.string().nullable(),
   difference: Difference,
+  /**
+   * The callback a `start-case` from an App named (ADR 0014, section 3): its id, which
+   * `cancel-case-callback` takes and each message it is sent carries, and when it expires.
+   */
+  callback: z.object({ id: z.string(), expires_at: z.string() }).optional(),
 }).meta({ id: "CommandResult" });
 
 /** A `dry_run`: the difference and the confirmation text; nothing written. */

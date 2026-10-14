@@ -34,6 +34,7 @@ const policyWords = (
   if ("role" in policy) return anyoneWith([policy.role]);
   if ("partyAttribute" in policy)
     return `the people invited for ${attributes[policy.partyAttribute] ?? policy.partyAttribute}`;
+  if ("app" in policy) return `the app ${policy.app}`;
   return joinNames(policy.members, conjunction);
 };
 

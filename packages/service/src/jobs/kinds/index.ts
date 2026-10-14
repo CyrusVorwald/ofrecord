@@ -1,3 +1,4 @@
+import { uninstalledRepair } from "../../apps/uninstall.ts";
 import { generateAuditPackage } from "../../audit-package/job.ts";
 import { chatJobKinds } from "../../chat/jobs.ts";
 import { decideChecks } from "../../checks/decide.ts";
@@ -9,6 +10,8 @@ import { checkNoticeOpened, recordDeliveryFailure } from "../../notifications/de
 import { sendDigests } from "../../notifications/digest.ts";
 import { sendNotification } from "../../notifications/index.ts";
 import { auditWatchParty, auditWatchSweep } from "../../records/audit-watch.ts";
+import { deliver } from "../../webhooks/deliveries.ts";
+import { dispatch } from "../../webhooks/dispatch.ts";
 import type { JobKind } from "../worker.ts";
 import { deadline } from "./deadline.ts";
 import { rebuildProjections, reevaluateCase, reprojectOpenCases } from "./rebuild-projections.ts";
@@ -46,5 +49,8 @@ export const jobKinds: Record<string, JobKind> = Object.fromEntries(
     auditWatchSweep,
     auditWatchParty,
     ...chatJobKinds,
+    dispatch,
+    deliver,
+    uninstalledRepair,
   ].map((kind) => [kind.name, kind]),
 );

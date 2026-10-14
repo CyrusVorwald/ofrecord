@@ -7,7 +7,13 @@ import { isPortError } from "@ofrecord/ports";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseEmailAddress, parseEnv, repoRoot } from "./env.ts";
 import { loadProfile } from "./profile.ts";
-import { allowedModelService, parseProfileFile, participantLinks, shapes } from "./profile-file.ts";
+import {
+  allowedModelService,
+  parseProfileFile,
+  participantLinks,
+  shapes,
+  webhookDestinations,
+} from "./profile-file.ts";
 
 const env = { OFRECORD_DATA_DIR: "" };
 
@@ -128,6 +134,7 @@ describe("profile loader", () => {
       external_participant_links: true,
       mcp_enabled: true,
       oauth_metadata_documents: true,
+      webhook_destinations: { hosts: null, private_addresses: true, http: true },
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
@@ -699,6 +706,7 @@ describe("typed decisions per shape (A)", () => {
     expect(parseProfileFile(listing(spec, federation), "saas.json").allowed_services).toEqual({
       model_decisions: [federation],
       audit_filings: [],
+      webhooks: [],
     });
     const jev = await file("saas", "saas", "jev");
     const bad: [object, object, string][] = [
@@ -887,6 +895,29 @@ describe("typed decisions per shape (A)", () => {
     ]);
     const checks = Object.entries(shapes).map(([shape, { mcp: _, ...rest }]) => [shape, rest]);
     expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(checks));
+  });
+
+  it("sends webhooks to public hosts in SaaS, to listed hosts alone in a boundary, and to local receivers in dev (ADR 0014)", async () => {
+    const saas = parseProfileFile(JSON.stringify(await file("saas", "saas", "none")), "saas.json");
+    expect(webhookDestinations(saas)).toEqual({
+      hosts: null,
+      private_addresses: false,
+      http: false,
+    });
+    const boundary = await file("federal-civilian", "federal-civilian", "none");
+    const listed = {
+      ...boundary,
+      allowed_services: {
+        ...boundary.allowed_services,
+        webhooks: [{ host: "flows.agency.gov", purpose: "The agency's Power Automate flows." }],
+      },
+    };
+    expect(
+      webhookDestinations(parseProfileFile(JSON.stringify(listed), "federal-civilian.json")),
+    ).toEqual({ hosts: ["flows.agency.gov"], private_addresses: true, http: false });
+    expect(
+      webhookDestinations(parseProfileFile(JSON.stringify(boundary), "federal-civilian.json")),
+    ).toEqual({ hosts: [], private_addresses: true, http: false });
   });
 
   it("serves MCP by the table docs/deployment-profiles.md prints, off in every boundary shape", async () => {

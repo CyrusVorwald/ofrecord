@@ -102,7 +102,22 @@ function assignmentFindings(r: NormalizedRequirement): Finding[] {
       return unsatisfiable(
         "everyone designated must decide it, but a role names no one in particular",
       );
-  }
+  } else if ("app" in r.assignment) return appFindings(r);
+  return [];
+}
+
+/** An App decides only a submission or acknowledgement, and alone (ADR 0014, section 1). */
+function appFindings(r: NormalizedRequirement): Finding[] {
+  if (r.kind === "review" || r.kind === "approval")
+    return [findings.nonHumanJudgement(r.name, r.id, r.kind)];
+  if ("atLeast" in r.satisfiedBy && r.satisfiedBy.atLeast > 1)
+    return [
+      findings.unsatisfiable(
+        r.name,
+        `it asks for ${count(r.satisfiedBy.atLeast, "decision")} but names one app`,
+        r.id,
+      ),
+    ];
   return [];
 }
 
@@ -329,6 +344,7 @@ function deadlineFindings(r: NormalizedRequirement, references: References): Fin
 const policyKey = (p: NormalizedRequirement["assignment"]): string => {
   if ("role" in p) return `role:${p.role}`;
   if ("partyAttribute" in p) return `party:${p.partyAttribute}`;
+  if ("app" in p) return `app:${p.app}`;
   return `members:${[...new Set(p.members.map(memberKey))].sort(byCodeUnit)}`;
 };
 
@@ -395,7 +411,8 @@ function conditionFindings(
  */
 function unknownNamed(policy: NormalizedRequirement["assignment"], references: References) {
   if ("role" in policy) return references.roles.includes(policy.role) ? [] : [policy.role];
-  if ("partyAttribute" in policy) return [];
+  // A Party's Attribute is `attributeFindings`'; an App is one installed when the Case starts.
+  if ("partyAttribute" in policy || "app" in policy) return [];
   const known = new Set(references.members.map(memberKey));
   // Phase 3 policies, an agent or an automation, name neither.
   return (policy.members ?? []).filter((m) => !known.has(memberKey(m)));

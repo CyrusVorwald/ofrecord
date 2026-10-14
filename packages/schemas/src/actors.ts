@@ -8,6 +8,8 @@ export const actorKinds = [
   "system",
   /** The Actor every Check of an Organization decides as (A). */
   "check",
+  /** An App acting as itself through its Installation (ADR 0014, section 1); one per Installation. */
+  "app",
 ] as const;
 export type ActorKind = (typeof actorKinds)[number];
 
