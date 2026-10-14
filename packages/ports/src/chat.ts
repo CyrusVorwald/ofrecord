@@ -1,5 +1,5 @@
 /**
- * Approval cards in a chat platform (ADR 0018, section 5): OfRecord's own thin port, one adapter per
+ * Approval cards in a chat platform (ADR 0014, section 4): OfRecord's own thin port, one adapter per
  * platform, selected by the profile. The adapter verifies every inbound request by the platform's
  * signature or token before its body is read, and draws OfRecord's card in the platform's format.
  * The core owns the card's content, the chat identity, retry safety, and the decision.

@@ -1,7 +1,7 @@
 import type { EventType } from "@ofrecord/schemas";
 import type { Output } from "./api";
 
-// The store's cursor into the change feed (ADR 0012): which events it has applied, a pull of the
+// The store's cursor into the change feed (ADR 0011): which events it has applied, a pull of the
 // delta after it, and the writes waiting for their own change to arrive (docs/client-architecture.md,
 // The client store).
 

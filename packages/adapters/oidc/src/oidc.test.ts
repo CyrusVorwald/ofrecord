@@ -283,7 +283,7 @@ describe("oidc identity", () => {
   });
 });
 
-describe("the Entra tenant and object of a sign-in (ADR 0018)", () => {
+describe("the Entra tenant and object of a sign-in (ADR 0014)", () => {
   it("reads tid and oid only from a token Microsoft's sign-in hosts issued", () => {
     const claims = { tid: "tenant-1", oid: "object-1" };
     expect(entraOf({ ...claims, iss: "https://login.microsoftonline.com/tenant-1/v2.0" })).toEqual({

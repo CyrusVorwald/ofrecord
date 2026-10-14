@@ -83,7 +83,7 @@ export interface WorkerView {
   actingAs<T>(actor: ActingActor, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
   /**
    * Runs a registry operation as `caller`, as a request does: a press on an approval card decides
-   * through the registry as the person (ADR 0018). Absent from a worker built without the registry.
+   * through the registry as the person (ADR 0014). Absent from a worker built without the registry.
    */
   execute?: RegistryExecute;
   /** What the service runs on, for a kind that reads as a person outside the worker's transactions. */

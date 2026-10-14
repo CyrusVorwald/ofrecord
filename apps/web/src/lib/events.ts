@@ -93,7 +93,7 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "project.changed": () => [keys.lists("projects")],
   // The ceiling in force is in the settings and in every check of a process's draft (A).
   "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],
-  // The reader's own inbox (ADR 0016): the store holds its rows; the badge is read again.
+  // The reader's own inbox (ADR 0012): the store holds its rows; the badge is read again.
   "notification.created": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
   "inbox_state.changed": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
 };
@@ -154,7 +154,7 @@ const STREAM = "/api/v1/events/stream";
 
 /**
  * Where a stream opens: after the cursor the last one reached, so the server replays what this tab
- * missed (ADR 0012), or at the newest event when it has none yet. A browser that reconnects by
+ * missed (ADR 0011), or at the newest event when it has none yet. A browser that reconnects by
  * itself sends the cursor as `Last-Event-ID` instead.
  */
 export const streamUrl = (cursor: string | undefined): string =>

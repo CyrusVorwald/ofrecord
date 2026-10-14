@@ -276,11 +276,11 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   /**
    * Read as the nullable-Project class, a Case's events as its Case, and an Audit package's with no
    * Case only where the package is read (C7b); the worker reads events across Organizations. An
-   * event about a row with a reader rule of its own is read with that row (ADR 0012): a Document,
+   * event about a row with a reader rule of its own is read with that row (ADR 0011): a Document,
    * Record, or Comment only where it is read, and a View's only by its owner unless it is or was
    * shared, which its payload says, since a deleted View has no row left to read; an inbox event's
    * only by the Member whose inbox it is, whom its payload names, as their notices and inbox state
-   * are read (ADR 0016); the event's writer reads it too, but an inbox event, which a notice's is
+   * are read (ADR 0012); the event's writer reads it too, but an inbox event, which a notice's is
    * written as the System Actor so its writer never learns who was told.
    */
   events: {
@@ -392,7 +392,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   attribute_values: { select: read(ownedNullable(CASE_OR_RECORD)) },
   /**
    * A notice is read by its recipient alone, while they read its Case, and by the System Actor,
-   * which records and sends notices and alone writes one; nobody else learns who was told (ADR 0016).
+   * which records and sends notices and alone writes one; nobody else learns who was told (ADR 0012).
    */
   notifications: {
     insert: write(`(${SYSTEM_ACTOR}) AND (${NULLABLE_WRITE})`),

@@ -11,7 +11,7 @@ import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 
 /**
- * Chat identities (ADR 0018, section 5, core 2 and Who is signed in): a person's Teams account,
+ * Chat identities (ADR 0014, section 4, core 2 and Who is signed in): a person's Teams account,
  * connected once through OfRecord's sign-in, or matched by the Entra tenant the Organization signs
  * in with. A matching address is never a connection.
  */
@@ -152,7 +152,7 @@ const asRow = (r: IdentityRow): ChatIdentityRow => ({
 });
 
 /**
- * At sign-in through an Entra tenant (ADR 0018, Who is signed in): the person's Teams account is
+ * At sign-in through an Entra tenant (ADR 0014, Who is signed in): the person's Teams account is
  * the same tenant and object, so it counts as signed in with no connecting. A connected row of
  * theirs for that account becomes `entra_same_tenant`; another Member's connection of it is left as
  * it is, and nothing is added, since one account acts for one person.
@@ -177,7 +177,7 @@ export async function recordEntraIdentity(
   );
 }
 
-/** Ends every connection of a removed Member (ADR 0018: removing a Member ends their connections). */
+/** Ends every connection of a removed Member (ADR 0014: removing a Member ends their connections). */
 export async function revokeIdentitiesOf(tx: Tx, actorId: string, now: Date): Promise<number> {
   const revoked = await rows<{ id: string }>(
     tx,

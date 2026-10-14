@@ -18,7 +18,7 @@ const MetaOperation = z.object({
 });
 
 /**
- * What a deployment serves (ADR 0019, section 7; docs/api-surface.md, API versions): its build, its
+ * What a deployment serves (ADR 0015, section 9; docs/api-surface.md, API versions): its build, its
  * API versions, its operations, what it and the caller's organization make available that no API
  * version expresses, and the MCP toolsets it offers.
  */
@@ -40,7 +40,7 @@ const MetaOutput = z
       mcp: z.boolean(),
       /** The profile lets an MCP client take tier 4 operations. */
       mcp_tier4_enabled: z.boolean(),
-      /** Approval cards reach people in Microsoft Teams (ADR 0018). */
+      /** Approval cards reach people in Microsoft Teams (ADR 0014). */
       chat_teams: z.boolean(),
     }),
     toolsets: z.array(z.object({ name: z.string(), operations: z.array(z.string()) })),

@@ -3,7 +3,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { textArray } from "../sql.ts";
 
 /**
- * The inbox's groups (ADR 0016): the caller's notices of the kinds it lists, one group per case,
+ * The inbox's groups (ADR 0012): the caller's notices of the kinds it lists, one group per case,
  * and their own state of each. Every fragment reads as the session's Actor, whose own notices and
  * state row-level security shows, and only on a case they still read.
  */

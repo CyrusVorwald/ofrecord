@@ -1,23 +1,37 @@
-# ADR 0007: Dependency doctrine: four reasons to import, otherwise roll a bounded implementation
-
-**Status:** Accepted
+# ADR 0007: Dependency doctrine
 
 ## Context
 
-Every release ships an SBOM into customer security reviews; every transitive dependency is scan noise, supply-chain surface, and potential unpatched liability. Example: SheetJS's npm distribution froze in 2022 with unpatched HIGH vulnerabilities. Hand-rolling the wrong things, parsers for hostile input, is worse than importing them.
+Every release ships an SBOM into customer security reviews ([deployment profiles](../deployment-profiles.md), Deployment kit (boundary shapes)). Every transitive dependency is scan noise, supply-chain surface, and a potential unpatched liability. For example, SheetJS's npm distribution froze in 2022 with unpatched HIGH vulnerabilities. Yet hand-rolling the wrong things, parsers for hostile input, is worse than importing them.
 
 ## Decision
 
-Import a runtime dependency only when it is one of:
+### 1. Four reasons to import
 
-1. **Adversarial-input parsing**: code that must survive hostile bytes: MIME, XLSX, crypto, OIDC.
-2. **OS-scale software**: infrastructure with its own ecosystem gravity: the Postgres driver, a browser engine.
-3. **Official SDKs of moving specs**: where tracking the spec is the vendor's job: the MCP SDK, cloud auth.
-4. **Winner-class adoption**: a de-facto standard whose ubiquity is the audit answer: zod, React, the TanStack libraries.
+A runtime dependency is imported only when it is one of these:
 
-Everything else is a bounded in-house implementation: study the reference, port its tests, implement the subset needed. Planned in-house: the Postgres job queue, PDF orchestration on playwright-core, the route and tool registry, webhooks, magic links, the Run loop (no agent frameworks; Runs must log prompts verbatim).
+1. **Adversarial-input parsing**: code that must survive hostile bytes, such as MIME, XLSX, crypto, and OIDC.
+2. **OS-scale software**: infrastructure with its own ecosystem gravity, such as the Postgres driver and a browser engine.
+3. **Official SDKs of moving specs**, where tracking the spec is the vendor's job, such as the MCP SDK and cloud auth.
+4. **Winner-class adoption**: a de facto standard whose ubiquity is the audit answer, such as zod, React, and the TanStack libraries.
 
-Gates on every import: permissive licenses only, checked in CI over the installed production tree (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, BlueOak-1.0.0, CC0-1.0, Unlicense, Python-2.0, and CC-BY-4.0 for data files); recorded exceptions pinned to a package and license string, today the Geist font under OFL-1.1 and Vite's CSS minifier lightningcss under MPL-2.0 as unmodified build tooling; the whole transitive tree is weighed, not the top-level package, and its size is baselined so growth is a recorded decision; versions pinned; majors of fast-moving SDKs upgraded deliberately. Each import is recorded in `DECISIONS.md` with its reason.
+### 2. Otherwise, a bounded in-house implementation
+
+Everything else is a bounded in-house implementation: study the reference, port its tests, and implement the subset needed.
+
+Each such build is decided with its subject. Examples are the job queue and the registry ([ADR 0004](0004-modular-monolith-on-postgres.md), sections 4 and 6), webhook delivery ([ADR 0014](0014-integrations-and-the-extension-platform.md), section 2), the Run loop ([ADR 0017](0017-agents-decide-under-two-keys-and-a-judge.md), section 1), and the UUIDv7 generator and the ZIP and CSV writers ([DECISIONS.md](../../DECISIONS.md), the entries on them).
+
+### 3. Gates on every import
+
+Every import passes these gates:
+
+- **Permissive licenses only**, checked in CI over the installed production tree. An exception is recorded and pinned to a package and its license string. The allow-list and the exceptions are values in [DECISIONS.md](../../DECISIONS.md), the entry on Values the ADRs rely on. The check also reads the whole installed tree, with the development exceptions pinned per package (DECISIONS.md, the entry on development imports for the code quality gates).
+- **The whole transitive tree is weighed**, not the top-level package.
+- **The tree's size is baselined**, so growth is a recorded decision.
+- **Versions are pinned.**
+- **Majors of fast-moving SDKs are upgraded deliberately.**
+
+Each import is recorded in [DECISIONS.md](../../DECISIONS.md) with its reason.
 
 ## Alternatives considered
 
@@ -28,5 +42,5 @@ Gates on every import: permissive licenses only, checked in CI over the installe
 ## Consequences
 
 - The runtime tree stays small enough to read and defend in a security review.
-- Engineering time goes into infrastructure others get free, and rolled code can harbor bugs; ported reference tests mitigate.
-- Some best-in-class tools are excluded on license or tree size regardless of quality.
+- Engineering time goes into infrastructure others get free, and rolled code can harbor bugs. Ported reference tests mitigate this.
+- Some best-in-class tools are excluded on license or tree size, regardless of quality.

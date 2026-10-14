@@ -1,5 +1,5 @@
 /**
- * Microsoft's hosts per cloud (ADR 0018, section 5; docs/deployment-profiles.md, Teams). The
+ * Microsoft's hosts per cloud (ADR 0014, section 4; docs/deployment-profiles.md, Teams). The
  * values are Microsoft's own: the Teams SDK's cloud presets (microsoft/teams.ts,
  * packages/api/src/auth/cloud-environment.ts, `PUBLIC`, `US_GOV`, `US_GOV_DOD`) and the proactive
  * service addresses of https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages.

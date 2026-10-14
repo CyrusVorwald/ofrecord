@@ -74,7 +74,7 @@ export interface CallerContext {
    */
   magicLink?: { id: string; signedInAs?: string };
   /**
-   * Set when a person pressed a button on an approval card (ADR 0018, Channel and record): the
+   * Set when a person pressed a button on an approval card (ADR 0014, Channel and record): the
    * platform's ids and how their chat identity was established, kept in the history entry's detail.
    */
   chat?: NonNullable<HistoryDetail["chat"]>;

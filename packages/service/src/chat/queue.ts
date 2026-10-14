@@ -5,7 +5,7 @@ import { one, type Tx } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 
 /**
- * The chat jobs' names and their enqueues by name (ADR 0018), for the places that may not import
+ * The chat jobs' names and their enqueues by name (ADR 0014), for the places that may not import
  * the jobs themselves: closing an Assignment in a command's projections, and sending its notice.
  */
 export const CHAT_DECIDE_JOB = "chat-decide";
@@ -21,7 +21,7 @@ export const queueCardSync = (tx: Tx, scope: Scope, caseId: string) =>
 
 /**
  * Every copy of a card is rewritten once its Assignment closes, whoever decided and wherever (ADR
- * 0018, core 5): a command that closed Assignments with a live copy queues the rewrite of its Case.
+ * 0014, core 5): a command that closed Assignments with a live copy queues the rewrite of its Case.
  */
 export async function queueRewritesOnClose(
   tx: Tx,

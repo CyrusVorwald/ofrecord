@@ -5,7 +5,7 @@ import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
 
 /**
- * Approving from Teams (ADR 0018), the whole loop without a tenant: the dev profile's local fake
+ * Approving from Teams (ADR 0014), the whole loop without a tenant: the dev profile's local fake
  * Teams plays Microsoft's side, signing each activity with a JWT the real Teams adapter verifies.
  * The app is added in Teams and its card offers Connect; the approver connects through OfRecord's
  * sign-in; a case reaches its Approval and the card arrives; the press answers "Recording your

@@ -8,7 +8,7 @@ import { textArray } from "../sql.ts";
 import { createNotices, type NoticeInput, noticeKey } from "./index.ts";
 
 /**
- * Following (ADR 0016; docs/api-surface.md, Inbox): a person follows a Case they take part in,
+ * Following (ADR 0012; docs/api-surface.md, Inbox): a person follows a Case they take part in,
  * as Linear subscribes the people on an issue, and an explicit Follow or Unfollow overrides that.
  * Taking part is starting it, being asked on it, deciding on it, commenting on it, or being
  * mentioned or replied to in it. A followed Case's decisions and comments reach the inbox.
@@ -74,7 +74,7 @@ async function followersOf(
 
 /**
  * A decision on a followed Case reaches each follower's inbox, but the person who made it (ADR
- * 0016): one `decided` notice per follower per Decision, emailed only to those who chose it.
+ * 0012): one `decided` notice per follower per Decision, emailed only to those who chose it.
  */
 export async function noticeDecided(
   tx: Tx,

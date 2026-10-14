@@ -11,7 +11,7 @@ type Streamed = {
   type: string;
   id?: string;
   sync_id?: string;
-  /** The frame's SSE id: the stream's cursor (ADR 0012). */
+  /** The frame's SSE id: the stream's cursor (ADR 0011). */
   sse_id?: string;
   /** The frame's SSE event name, when it has one. */
   event?: string;
@@ -342,7 +342,7 @@ async function cursorOf(t: TestApp, person: "admin" | "reviewer") {
   return heartbeat?.sse_id as string;
 }
 
-describe.skipIf(!hasDatabase())("a stream that resumes (ADR 0012)", () => {
+describe.skipIf(!hasDatabase())("a stream that resumes (ADR 0011)", () => {
   let t: TestApp;
   beforeAll(async () => {
     t = await testApp({

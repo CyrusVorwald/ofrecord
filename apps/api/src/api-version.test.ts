@@ -6,7 +6,7 @@ type Failure = {
   issues?: { path: (string | number)[]; message: string; code?: string }[];
 };
 
-/** ADR 0019's first slice at the REST surface: strict input, the API version, and `get-meta`. */
+/** ADR 0015's first slice at the REST surface: strict input, the API version, and `get-meta`. */
 describe.skipIf(!hasDatabase())("API versions and strict input", () => {
   let t: TestApp;
   let projectId: string;

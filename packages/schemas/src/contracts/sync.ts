@@ -11,7 +11,7 @@ import { DocumentRow } from "./documents.ts";
 import { InboxRow } from "./inbox.ts";
 
 /**
- * A position in the Organization's change feed (ADR 0012): the decimal `sequence` of an `events`
+ * A position in the Organization's change feed (ADR 0011): the decimal `sequence` of an `events`
  * row. Every response's `meta.sync_id` is one, and so is each event's.
  */
 const syncId = z
@@ -52,7 +52,7 @@ const rowOf = <M extends SyncModel, T extends z.ZodType>(model: M, data: T) =>
  * A row an event names, as it stands now for the caller: a case as `list-cases` answers it, an
  * assignment as `list-assignments` answers it with `mine`, a comment as `list-comments`, a record
  * as `get-records-by-ids`, a document as `get-document` answers its row, a view as `get-view`, and
- * an inbox group as `list-inbox` answers it, by its group key, Done or not (ADR 0016).
+ * an inbox group as `list-inbox` answers it, by its group key, Done or not (ADR 0012).
  */
 export const SyncRow = z
   .discriminatedUnion("model", [

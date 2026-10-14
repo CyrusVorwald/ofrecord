@@ -74,6 +74,6 @@ export interface Ports {
   model: ModelPort;
   /** Single audits from a public registry; absent when the profile selects `none`. */
   auditFilings?: AuditFilingsPort;
-  /** Approval cards in Teams (ADR 0018); absent when the profile selects `none`. */
+  /** Approval cards in Teams (ADR 0014); absent when the profile selects `none`. */
   chat?: ChatPort;
 }

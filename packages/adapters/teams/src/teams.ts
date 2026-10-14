@@ -14,7 +14,7 @@ import type { TeamsCloud } from "./cloud.ts";
 import { sameServiceUrl, verifier } from "./verify.ts";
 
 /**
- * Approval cards in Microsoft Teams (ADR 0018, section 5): the bot's messaging endpoint and its
+ * Approval cards in Microsoft Teams (ADR 0014, section 4): the bot's messaging endpoint and its
  * calls to the Bot Connector, in the cloud the profile names. Inbound, every request's token is
  * checked before its body is read (verify.ts); outbound, the bot's own token comes from Entra by
  * client credentials, and cards are posted and rewritten through the Bot Connector's REST API

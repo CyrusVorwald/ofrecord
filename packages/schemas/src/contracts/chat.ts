@@ -4,7 +4,7 @@ import { chatIdentityBases, chatPlatforms } from "../lists.ts";
 import { contract } from "../registry.ts";
 
 /**
- * A person's chat identity (ADR 0018, section 5; docs/api-surface.md, Approval cards): their Teams
+ * A person's chat identity (ADR 0014, section 4; docs/api-surface.md, Approval cards): their Teams
  * account, connected once through OfRecord's sign-in (`connected`), or matched by the Entra tenant
  * the Organization signs in with (`entra_same_tenant`). Only its owner reads it here.
  */

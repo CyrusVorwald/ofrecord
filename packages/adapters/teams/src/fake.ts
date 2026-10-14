@@ -5,7 +5,7 @@ import { type FakeUser, installation, universalAction } from "./activities.ts";
 import type { TeamsCloud } from "./cloud.ts";
 
 /**
- * A local Microsoft Teams for development and the browser tests (ADR 0018; docs/deployment-
+ * A local Microsoft Teams for development and the browser tests (ADR 0014; docs/deployment-
  * profiles.md, Teams): Microsoft's side of the wire, served at `/fake-teams` by the dev profile
  * only. It publishes OpenID metadata and a signing key, as the Bot Connector does; answers the
  * bot's token request; records the conversations it opens and every card it posts and rewrites;

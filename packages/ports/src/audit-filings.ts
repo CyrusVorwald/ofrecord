@@ -1,6 +1,6 @@
 /**
  * A subrecipient's single audits as a public registry reports them (docs/public-records-plan.md,
- * The port; ADR 0011). The port reads and never decides.
+ * The port; ADR 0010). The port reads and never decides.
  */
 export interface AuditFiling {
   reportId: string;

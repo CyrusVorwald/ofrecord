@@ -48,7 +48,7 @@ function looseObjects(root: Schema): string[] {
 }
 
 /**
- * Every contract input is strict (ADR 0019, section 9): a field it does not name is refused, never
+ * Every contract input is strict (ADR 0015, section 11): a field it does not name is refused, never
  * dropped, so a client that sends `on_behalf_of` to a deployment that does not know it learns so
  * rather than having its request recorded as something else.
  */

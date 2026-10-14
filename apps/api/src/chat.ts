@@ -12,7 +12,7 @@ import {
 import { TEAMS_MESSAGES_PATH } from "./profile.ts";
 
 /**
- * Approval cards in Teams (ADR 0018, section 5; docs/api-surface.md, Approval cards). Two surfaces
+ * Approval cards in Teams (ADR 0014, section 4; docs/api-surface.md, Approval cards). Two surfaces
  * outside `/api`, as the emailed pages are: the bot's messaging endpoint, which Teams posts every
  * activity to, and the page a Connect button opens. Every post to the endpoint is verified by the
  * adapter before its body is read, and a request that is not is refused with 401 and a line in

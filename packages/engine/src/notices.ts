@@ -201,7 +201,7 @@ export const participantPage = {
 };
 
 /**
- * What an approval card in Teams says beside the emailed page's content (ADR 0018, section 5): the
+ * What an approval card in Teams says beside the emailed page's content (ADR 0014, section 4): the
  * line while a press is recorded, never an outcome before the server confirms it; why the card
  * sends the person to OfRecord instead of deciding; and the card that offers to connect an account.
  */
@@ -243,7 +243,7 @@ export type InboxReasonKind =
   | "checks_ceiling_raised";
 
 /**
- * An inbox row's reason line (ADR 0016): one sentence saying why the notice reached the reader,
+ * An inbox row's reason line (ADR 0012): one sentence saying why the notice reached the reader,
  * as Linear's inbox words its rows, quoting what was said where there is something to quote:
  * "Ana Ruiz mentioned you: can you check the quote?", "Budget review is waiting on you.",
  * "Rowan Reviewer chose Approve on Legal review.". `by` is who acted, absent when the reader may

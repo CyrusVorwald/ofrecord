@@ -428,7 +428,7 @@ async function seedLimitedMember(
     });
   });
   // A notice to them and the inbox events that announce it and their state, written by the System
-  // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0016).
+  // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0012).
   await seeding(client, rows, org.system, async (s) => {
     await s.notice({
       id: uuidv7(),
@@ -1541,7 +1541,7 @@ async function seedProject(
     process_id: processId,
     ...base,
   });
-  // The Admin's Teams account, a copy of the card asking them, and one press of it (ADR 0018).
+  // The Admin's Teams account, a copy of the card asking them, and one press of it (ADR 0014).
   const { project_id: _, ...orgBase } = base;
   const chatIdentityId = await s.insert("chat_identities", {
     id: uuidv7(),

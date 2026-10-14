@@ -27,7 +27,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **File** | One set of bytes in object storage, referenced by hash. |
 | **Comment** | A threaded remark on a Case or Record. |
 | **View** | A saved filter, sort, grouping, and column set over Cases or Records. |
-| **Webhook** | A subscription that delivers events to an external URL, owned by a Member or an App Actor and delivering only what its owner can read: signed, thin, and retried for three days (2; [ADR 0018](adr/0018-integrations-and-the-extension-platform.md)). |
+| **Webhook** | A subscription that delivers events to an external URL, owned by a Member or an App Actor and delivering only what its owner can read: signed, thin, and retried for three days (2; [ADR 0014](adr/0014-integrations-and-the-extension-platform.md)). |
 
 ## Process
 
@@ -99,8 +99,8 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | Term | Definition |
 |---|---|
 | **Automation** | A deterministic rule: Trigger, Conditions, Actions. Acts as an Actor. |
-| **Agent** | An AI Actor with a goal, a bounded tool set, Policies it must cite, and a budget. Reads only: its output lands as Evidence, and a person or an Automation writes (ADR 0017). |
-| **Assistant** | The AI helper in OfRecord that a Member asks for help (3). It acts as that Member through the same operations an MCP client calls, and is not an Actor: what it does is the Member's act on channel `assistant`. What is sensitive it drafts. Distinct from an Agent, which acts under its own identity ([ADR 0017](adr/0017-assistant-acts-through-mcp-drafts-what-is-sensitive.md)). |
+| **Agent** | An AI Actor with a goal, a bounded tool set, Policies it must cite, and a budget. Reads only: its output lands as Evidence, and a person or an Automation writes (ADR 0013). |
+| **Assistant** | The AI helper in OfRecord that a Member asks for help (3). It acts as that Member through the same operations an MCP client calls, and is not an Actor: what it does is the Member's act on channel `assistant`. What is sensitive it drafts. Distinct from an Agent, which acts under its own identity ([ADR 0013](adr/0013-assistant-and-outside-clients-draft-what-is-sensitive.md)). |
 | **Draft** | An act the assistant, an MCP client, or a REST OAuth client prepared for one person: an operation and its input, held until that person sends it from OfRecord or discards it. Nothing on the record changes until it is sent. It keeps the model's input apart from the person's edits, goes stale when its Case changes, and is never erased (2). Not a Form's or a Process's unsaved draft in an editor, and not what `draft-process` answers, which are kept in the browser or saved by their own operations. |
 | **Review gate** | A review or approval Requirement where Agent output lands as Evidence and a human decides. |
 | **Run** | One execution of an Automation or Agent on one Case. |
@@ -135,7 +135,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 ## Integrations
 
-Terms of [ADR 0018](adr/0018-integrations-and-the-extension-platform.md), Phase 2 unless marked.
+Terms of [ADR 0014](adr/0014-integrations-and-the-extension-platform.md); Phase 2 unless marked.
 
 | Term | Definition |
 |---|---|

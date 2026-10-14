@@ -19,7 +19,7 @@ const basisLine = (identity: Identity) =>
     : `Connected on ${formatDate(identity.created_at)}.`;
 
 /**
- * Microsoft Teams (docs/client-architecture.md, Settings; ADR 0018): what approval cards in Teams
+ * Microsoft Teams (docs/client-architecture.md, Settings; ADR 0014): what approval cards in Teams
  * do, and the reader's Teams accounts they reach, each with Disconnect, as Linear lists a
  * connected Slack account in its notification settings. An account the organization's Microsoft
  * sign-in made the reader's has no Disconnect, since the next sign-in would make it theirs again.

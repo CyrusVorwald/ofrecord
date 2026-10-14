@@ -4,7 +4,7 @@ import { lead, notice, page } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
 /**
- * The page a Connect button on a Teams card opens (ADR 0018, core 2): sign in to OfRecord, then
+ * The page a Connect button on a Teams card opens (ADR 0014, core 2): sign in to OfRecord, then
  * confirm the account, which then decides as the person on approval cards. No script; the confirm
  * is a form post back to the same address. The account is named as Teams named it, and the page
  * says plainly what connecting it lets it do, since a link someone else sent could connect their

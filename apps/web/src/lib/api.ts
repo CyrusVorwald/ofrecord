@@ -64,7 +64,7 @@ export interface FetchOptions {
   /** Sent even as the page unloads, as a held write is (`useHeldWrite`). */
   keepalive?: true;
   /**
-   * Told the change-feed position the answer reflects, its `meta.sync_id` (ADR 0012), which the
+   * Told the change-feed position the answer reflects, its `meta.sync_id` (ADR 0011), which the
    * client store reads a row at and a write settles on.
    */
   onSyncId?: (syncId: string) => void;
@@ -93,7 +93,7 @@ export async function apiFetch<N extends OperationName>(
     }
   }
   if (options.dryRun) query.set("dry_run", "true");
-  // The web app ships with its server, so it asks for the server's newest API version (ADR 0019).
+  // The web app ships with its server, so it asks for the server's newest API version (ADR 0015).
   const headers: Record<string, string> = { [API_VERSION_HEADER]: newestApiVersion };
   // A write without a content type is read as a form post from another site and refused.
   if (method !== "GET") headers["content-type"] = "application/json";

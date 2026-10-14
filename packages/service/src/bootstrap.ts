@@ -260,7 +260,7 @@ export async function signIn(
     throw notFound("No member of that organization matches this sign-in.");
   if (member.status === "invited") throw invalid("This invitation has not been accepted yet.");
   const entra = input.claims.entra;
-  // Signed in through an Entra tenant, the person's Teams account of that tenant is theirs (ADR 0018).
+  // Signed in through an Entra tenant, the person's Teams account of that tenant is theirs (ADR 0014).
   if (entra) {
     const bound = { organizationId: organization.id, actorId: member.actor_id };
     await withSession(db, bound, (tx) =>

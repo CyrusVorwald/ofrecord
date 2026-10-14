@@ -13,7 +13,7 @@ import { implement, type ServiceDeps } from "../registry/definition.ts";
 type Deployment = Pick<ServiceDeps, "ports" | "defaults"> & { release: string };
 
 /**
- * What this deployment serves (ADR 0019, section 7), the same to anyone, signed in or not
+ * What this deployment serves (ADR 0015, section 9), the same to anyone, signed in or not
  * (docs/security.md, What is answered without sign-in): the build, which `OfRecord-Release` names
  * on every response; the API versions, which a refused version names; the operations, which the
  * OpenAPI document lists; and what the deployment's profile makes available. Nothing in it is an

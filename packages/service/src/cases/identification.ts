@@ -21,7 +21,7 @@ const linkMethod = (caller: Pick<CallerContext, "actor" | "magicLink">): Identif
 /**
  * How the person recording a Decision was identified (docs/security.md, Identification at
  * decision), from the caller as the registry received it: a machine by its kind; a press on a chat
- * card by how its account was established (ADR 0018); an emailed link, with the recipient's own
+ * card by how its account was established (ADR 0014); an emailed link, with the recipient's own
  * session when the Requirement needed one; an API call by its token; otherwise a signed-in session
  * in the web app.
  */

@@ -5,7 +5,7 @@ import { cases } from "./cases.ts";
 import { createdAt, emptyUuidArray, id, timestamptz, updatedAt } from "./columns.ts";
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
-/** Approval cards in chat (ADR 0018; docs/data-model.md, Chat). The lists equal `@ofrecord/schemas`'. */
+/** Approval cards in chat (ADR 0014; docs/data-model.md, Chat). The lists equal `@ofrecord/schemas`'. */
 export const chatPlatforms = ["teams"] as const;
 export const chatIdentityBases = ["connected", "entra_same_tenant"] as const;
 /**

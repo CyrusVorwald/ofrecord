@@ -1,5 +1,5 @@
 /**
- * OfRecord's own half of the API check of ADR 0019 (section 9), beside oasdiff's breaking-change
+ * OfRecord's own half of the API check of ADR 0015 (section 11), beside oasdiff's breaking-change
  * rules (tools/lib/oasdiff.ts): every addition since an API version's snapshot names the API version
  * it arrives in, later than the snapshot's (`x-ofrecord-since`, or `x-ofrecord-enum-since` for an
  * enum value), so `get-meta` and a pinned client can tell what a version has. An operation, a

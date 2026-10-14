@@ -2789,8 +2789,8 @@ describe("how the engine writes", () => {
       participantPage.addedYou(null, "Kettle Basin Community Action Agency", null),
       participantPage.noteHelp("Kettle Basin Community Action Agency"),
     ];
-    // The approval card's own lines (ADR 0018), which the same rules hold; its status while a press
-    // is recorded is a status, ADR 0018's words, not a sentence.
+    // The approval card's own lines (ADR 0014), which the same rules hold; its status while a press
+    // is recorded is a status, ADR 0014's words, not a sentence.
     const { recording, ...cardLines } = approvalCard;
     expect(recording).toBe("Recording your decision…");
     sentences.push(

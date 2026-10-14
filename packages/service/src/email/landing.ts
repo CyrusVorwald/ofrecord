@@ -243,7 +243,7 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
 /**
  * Whom the page is to and what it is about: the recipient and their Organization, and the Case and
  * Requirement of their Assignment. An emailed link is one; an approval card's copy is another
- * (ADR 0018: the card is the emailed page's content).
+ * (ADR 0014: the card is the emailed page's content).
  */
 export type LandingTarget = Pick<
   ResolvedLink,
@@ -318,7 +318,7 @@ export async function emailLanding(
 }
 
 /**
- * The emailed page's view for any target (ADR 0018): an emailed link's, or an approval card's,
+ * The emailed page's view for any target (ADR 0014): an emailed link's, or an approval card's,
  * read on that surface's channel. `signedInAs` is who the surface shows signed in, for a
  * Requirement that needs sign-in; `returnTo` is where its sign-in lands.
  */

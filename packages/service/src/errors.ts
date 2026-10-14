@@ -62,7 +62,7 @@ type IssuePath = (string | number)[];
 const issuePath = (path: PropertyKey[]): IssuePath =>
   path.map((p) => (typeof p === "symbol" ? String(p) : p));
 
-/** What an issue says at a field the contract does not name (ADR 0019, section 10). */
+/** What an issue says at a field the contract does not name (ADR 0015, section 6). */
 export const UNKNOWN_FIELD = "OfRecord does not know this field.";
 
 /** "Did you mean on_behalf_of?" for a field within two edits of one the contract names there. */
@@ -88,7 +88,7 @@ function unknownFields(
 
 /**
  * A body the contract refuses, each issue as the contract's Issue names it, with its code. Every
- * contract input is strict, so a field it does not name is refused rather than dropped (ADR 0019):
+ * contract input is strict, so a field it does not name is refused rather than dropped (ADR 0015):
  * each such field is an issue of its own at its path, which names the field it most likely meant
  * when `schema` is given (Stripe's "Did you mean"), and the message names them, since a misspelled
  * field is the likeliest cause of whatever else the request lacks.

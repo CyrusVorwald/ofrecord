@@ -79,7 +79,7 @@ export const assignmentStatuses = ["open", "completed", "no_longer_needed", "can
 /**
  * Where a change came from: the web app, an emailed link, the API, the System, an import, a
  * Check's Decision (A), the FAC, for a Fact the single audit watch set (2), or a button on an
- * approval card in Teams (ADR 0018); a call through MCP records `mcp:<client>` beside these
+ * approval card in Teams (ADR 0014); a call through MCP records `mcp:<client>` beside these
  * (history.ts, `Channel`).
  */
 export const channels = [
@@ -101,7 +101,7 @@ export const channels = [
 export const openChannels = ["web", "email", "teams"] as const;
 export type OpenChannel = (typeof openChannels)[number];
 
-/** How an Assignment's notice went out: by email, or as an approval card in Teams (ADR 0018). */
+/** How an Assignment's notice went out: by email, or as an approval card in Teams (ADR 0014). */
 export const noticeChannels = ["email", "teams"] as const;
 
 /**
@@ -124,11 +124,11 @@ export const identificationMethods = [
 ] as const;
 export type IdentificationMethod = (typeof identificationMethods)[number];
 
-/** The chat platforms an approval card is drawn on (ADR 0018); Slack follows Teams. */
+/** The chat platforms an approval card is drawn on (ADR 0014); Slack follows Teams. */
 export const chatPlatforms = ["teams"] as const;
 
 /**
- * How a chat identity was established (ADR 0018, Who is signed in): connected once through
+ * How a chat identity was established (ADR 0014, Who is signed in): connected once through
  * OfRecord's sign-in, which counts as an emailed link does, or the same Entra tenant and object the
  * person signed in to OfRecord with, which counts as signed in.
  */
@@ -198,7 +198,7 @@ export const atOnceNoticeKinds = [
 ] as const;
 export type AtOnceNoticeKind = (typeof atOnceNoticeKinds)[number];
 /**
- * The kinds of notice the inbox lists (ADR 0016): what asks the reader to act, what was said to
+ * The kinds of notice the inbox lists (ADR 0012): what asks the reader to act, what was said to
  * them or on a case they follow, a decision on one, and a failure or a change only they can act
  * on. An emailed link resent, an invitation, and the daily summary are email mechanics and never
  * appear there.
