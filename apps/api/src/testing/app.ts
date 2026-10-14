@@ -65,8 +65,13 @@ export async function testApp({
     publicUrl: loaded.publicUrl,
     ...(realPdf ? { pdfRenderer: loaded.ports.pdfRenderer } : {}),
   });
-  // Packages are sealed by the harness's worker, so the app publishes the harness's signing keys.
-  const kms = harness.ports.ports.kms;
+  // Packages are sealed by the harness's worker, so the app publishes the harness's signing keys;
+  // the profile's secrets, such as the chat platforms' signing secrets, stay the profile's.
+  const secrets = loaded.ports.kms;
+  const kms: typeof secrets = {
+    ...harness.ports.ports.kms,
+    getSecret: (name) => secrets.getSecret(name),
+  };
   const profile: Profile = {
     ...loaded,
     ports: { ...loaded.ports, kms, ...(harnessClock ? { clock: harness.clock } : {}) },

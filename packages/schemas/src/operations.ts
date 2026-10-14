@@ -501,6 +501,7 @@ export const operations = {
     pathFields: ["project_id", "case_id", "delivery_failure_id"],
     permissions: ["project.assignments.manage"],
     confirmation: "Send the notice again, with a new link.",
+    sensitive: true,
   },
   "list-forms": {
     method: "GET",
@@ -964,6 +965,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Add OfRecord to this Slack workspace. Its members can then connect their accounts and approve from Slack.",
+    sensitive: true,
   },
   "remove-chat-workspace": {
     method: "DELETE",
@@ -972,6 +974,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Remove OfRecord from this Slack workspace. Approval cards stop reaching anyone in it, and cards already sent stop working.",
+    sensitive: true,
   },
   "list-oauth-clients": {
     method: "GET",
@@ -995,6 +998,20 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Revoke this client. Every member connected through it is signed out of it at once.",
+    sensitive: true,
+  },
+  "list-connections": {
+    method: "GET",
+    path: "/connections",
+    pathFields: [],
+    permissions: [],
+  },
+  "disconnect-connection": {
+    method: "POST",
+    path: "/connections/{oauth_client_id}/disconnect",
+    pathFields: ["oauth_client_id"],
+    permissions: [],
+    confirmation: "Disconnect this client. It stops acting as you at once.",
     sensitive: true,
   },
   "list-installations": {
@@ -1108,19 +1125,6 @@ export const operations = {
     permissions: [],
     confirmation: "Stop telling the waiting system about this case.",
   },
-  "list-connections": {
-    method: "GET",
-    path: "/connections",
-    pathFields: [],
-    permissions: [],
-  },
-  "disconnect-connection": {
-    method: "POST",
-    path: "/connections/{oauth_client_id}/disconnect",
-    pathFields: ["oauth_client_id"],
-    permissions: [],
-    confirmation: "Disconnect this client. It stops acting as you at once.",
-  },
   "list-drafts": {
     method: "GET",
     path: "/drafts",
@@ -1170,6 +1174,7 @@ export const operations = {
     pathFields: [],
     permissions: [],
     confirmation: "Save the rule {name}.",
+    sensitive: true,
   },
   "remove-permission-rule": {
     method: "POST",
@@ -1177,6 +1182,7 @@ export const operations = {
     pathFields: ["rule_id"],
     permissions: [],
     confirmation: "Remove this rule.",
+    sensitive: true,
   },
   "set-permission-mode": {
     method: "POST",
@@ -1184,6 +1190,7 @@ export const operations = {
     pathFields: [],
     permissions: [],
     confirmation: "Change how the assistant and outside clients may act.",
+    sensitive: true,
   },
   "explain-permission": {
     method: "GET",
