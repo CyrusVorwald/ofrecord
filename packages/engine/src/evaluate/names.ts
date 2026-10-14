@@ -20,24 +20,34 @@ export const requirementName = (analysis: CaseAnalysis, id: string): string =>
 export const milestoneName = (analysis: CaseAnalysis, id: string): string =>
   analysis.normalized.milestones.get(id)?.name ?? id;
 
+const dependencies = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
+  ...a.blockedByRequirements.map((id) => requirementName(analysis, id)),
+  ...a.blockedByMilestones.map((id) => theMilestone(milestoneName(analysis, id))),
+];
+
+const returns = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] =>
+  a.pendingReturns.map((r) => `${requirementName(analysis, r.requirementId)} to be resubmitted`);
+
 /** The Requirements and Milestones a blocked Requirement waits for, as names, then its opening day (2). */
-export function dependencyNames(analysis: CaseAnalysis, a: RequirementAnalysis): string[] {
-  return [
-    ...a.blockedByRequirements.map((id) => requirementName(analysis, id)),
-    ...a.blockedByMilestones.map((id) => theMilestone(milestoneName(analysis, id))),
-    ...(a.blockedUntil ? [formatDate(a.blockedUntil)] : []),
-  ];
-}
+export const dependencyNames = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
+  ...dependencies(analysis, a),
+  ...(a.blockedUntil ? [formatDate(a.blockedUntil)] : []),
+];
 
 /** Everything a blocked Requirement waits for: dependencies and its opening day, then Returns awaiting resubmission. */
-export function waitsFor(analysis: CaseAnalysis, a: RequirementAnalysis): string[] {
-  return [
-    ...dependencyNames(analysis, a),
-    ...a.pendingReturns.map(
-      (r) => `${requirementName(analysis, r.requirementId)} to be resubmitted`,
-    ),
-  ];
-}
+export const waitsFor = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
+  ...dependencyNames(analysis, a),
+  ...returns(analysis, a),
+];
+
+/**
+ * What holds a blocked Requirement besides its opening day. A waiver or removal passes none of
+ * these; a day alone holds neither back, since it waits on no Requirement (2).
+ */
+export const heldBy = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
+  ...dependencies(analysis, a),
+  ...returns(analysis, a),
+];
 
 /**
  * How an External Participant is named on a Member's surface (2; docs/case-model.md, Evaluation):

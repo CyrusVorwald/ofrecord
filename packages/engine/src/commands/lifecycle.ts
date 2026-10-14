@@ -129,7 +129,6 @@ function migrationPlan(
   analysis: CaseAnalysis,
   definition: ProcessDefinition,
 ): Migration {
-  const prior = normalize(state.definition);
   const next = normalize(definition);
   const commandRemoved = new Set(
     state.changes.flatMap((c) => (c.kind === "removed" && !c.byMigration ? [c.requirementId] : [])),
@@ -138,10 +137,9 @@ function migrationPlan(
   const notReAdded: string[] = [];
   for (const r of next.requirements.values()) {
     if (r.discretionary) continue;
-    const existing = analysis.requirements.get(r.id);
-    if (existing?.present) continue;
+    if (analysis.requirements.get(r.id)?.present) continue;
     if (commandRemoved.has(r.id)) notReAdded.push(r.id);
-    else if (!prior.requirements.has(r.id) || !existing) added.push(r.id);
+    else added.push(r.id);
   }
   const fates = [...analysis.requirements.values()].map((a) => ({
     id: a.id,

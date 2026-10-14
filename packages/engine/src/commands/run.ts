@@ -25,7 +25,7 @@ import {
 } from "../projections.ts";
 import { refusals } from "../refusals.ts";
 import type { Actor, CaseState, Change, Decision, EvidenceItem } from "../state.ts";
-import { isActive, isWorkable } from "../status.ts";
+import { isActive, isPending, isWorkable } from "../status.ts";
 import type { Applied, Command, CommandInput, Context, Handler } from "./context.ts";
 import { addEvidence, reevaluate, setFact } from "./data.ts";
 import { decide, reconfirm } from "./decide.ts";
@@ -204,9 +204,9 @@ function check(ctx: Context): Refusal | null {
 }
 
 /**
- * Opening: the first time a Requirement is present and applicable, and its opening day (2) has come,
- * it opens now. Only `reopen-requirement` resets an opened Requirement (docs/process-definition.md,
- * Deadlines).
+ * Opening: the first time a Requirement is present, applicable, and still to be worked, and its
+ * opening day (2) has come, it opens now; one waived before its day has not opened. Only
+ * `reopen-requirement` resets an opened Requirement (docs/process-definition.md, Deadlines).
  */
 function openRequirements(
   state: CaseState,
@@ -216,8 +216,8 @@ function openRequirements(
   const opened: Opened[] = [];
   const openedAt = { ...state.openedAt };
   for (const id of analysis.order) {
-    const a = analysis.requirements.get(id);
-    if (!isActive(a) || a?.blockedUntil) continue;
+    const a = analysis.requirements.get(id) as RequirementAnalysis;
+    if (!isActive(a) || !isPending(a.baseStatus) || a.blockedUntil) continue;
     if (openedAt[id] === undefined) {
       openedAt[id] = now;
       opened.push({ requirementId: id, at: now });
@@ -406,7 +406,9 @@ function settle(
   const recorded = a.changes ?? [];
   const afterApply = analyze(a.state, now);
   const opening = openRequirements(a.state, afterApply, now);
-  if (at.reopened) opening.opened.push({ requirementId: at.reopened, at: now });
+  // One that had opened opens again now; one that had not opens as any Requirement does, by its day.
+  if (at.reopened && before.openedAt[at.reopened])
+    opening.opened.push({ requirementId: at.reopened, at: now });
   const ending = recordEnding(
     opening.state,
     afterApply,

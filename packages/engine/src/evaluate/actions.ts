@@ -6,7 +6,7 @@ import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } fr
 import { conditionHolds, provideOf } from "./conditions.ts";
 import { SUBMITTED } from "./decisions.ts";
 import { delegatorsOf } from "./delegations.ts";
-import { actorName, requirementName, waitsFor } from "./names.ts";
+import { actorName, heldBy, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
@@ -191,7 +191,10 @@ export function separationBypass(
   return { requirementId: other === SUBMITTED ? null : other };
 }
 
-/** Why a Requirement may not be waived now, or null; the command and the actions list both read it. */
+/**
+ * Why a Requirement may not be waived now, or null; the command and the actions list both read it.
+ * One held only by its opening day may be, since it waits on no Requirement (2).
+ */
 export function waiveRefusal(
   a: RequirementAnalysis,
   analysis: CaseAnalysis,
@@ -200,14 +203,16 @@ export function waiveRefusal(
 ): Refusal | null {
   if (a.spec.enforcement === "strict") return refusals.mandatory(a.spec.name, "strict", "waived");
   if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
-  if (a.status === "blocked") return refusals.waiveBlocked(a.spec.name, waitsFor(analysis, a));
-  if (!isPending(a.status)) return refusals.notOpen(a.spec.name, "waived", statusPhrase[a.status]);
+  const held = heldBy(analysis, a);
+  if (held.length) return refusals.waiveBlocked(a.spec.name, held);
+  if (!isWorkable(a.status)) return refusals.notOpen(a.spec.name, "waived", statusPhrase[a.status]);
   return separationRefusal(a, analysis, actor, state, "waive");
 }
 
 /**
  * Why a Requirement may not be removed now, or null; the command and the actions list both read
- * it. What it waits for holds first, so no mandatory Requirement is passed by.
+ * it. What it waits for holds first, so no mandatory Requirement is passed by; its opening day
+ * alone does not (2).
  */
 export function removeRefusal(
   a: RequirementAnalysis,
@@ -218,8 +223,8 @@ export function removeRefusal(
   const { enforcement } = a.spec;
   if (enforcement !== "standard") return refusals.mandatory(a.spec.name, enforcement, "removed");
   if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
-  if (a.status === "blocked")
-    return refusals.blocked(a.spec.name, "removed", waitsFor(analysis, a));
+  const held = heldBy(analysis, a);
+  if (held.length) return refusals.blocked(a.spec.name, "removed", held);
   return separationRefusal(a, analysis, actor, state, "remove");
 }
 

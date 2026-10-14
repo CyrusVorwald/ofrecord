@@ -1357,6 +1357,14 @@ describe("migrate-case", () => {
     );
     const migrated = ok(caseWith(), { command: "migrate-case", definition: noBudget }, actors.kim);
     expect(plan(migrated.state, purchaseRequest)).toEqual({ ...none, added: ["budget"] });
+    // A version that made it discretionary withdrew it; one that requires it again adds it back.
+    const optional = ok(
+      caseWith(),
+      { command: "migrate-case", definition: withRequirement("budget", { discretionary: true }) },
+      actors.kim,
+    );
+    expect(optional.entry.detail.migration?.removed).toEqual(["budget"]);
+    expect(plan(optional.state, purchaseRequest)).toEqual({ ...none, added: ["budget"] });
   });
 
   it("supersedes Decisions on a removed Requirement and names Milestones the migration reaches", () => {

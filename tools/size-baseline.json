@@ -8,48 +8,48 @@
       "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/adapter-local": {
-      "lines": 909,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 901,
+      "reason": "EP1: Mailpit sends a participant's notice under the organization's name with its reply address, 901 lines (+1)"
     },
     "@ofrecord/adapter-oidc": {
-      "lines": 155,
-      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
+      "lines": 146,
+      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
     },
     "@ofrecord/api": {
-      "lines": 4490,
-      "reason": "merge of main into wave 4: reminders count from the entry that opened an assignment, and the demo holds reminders for today"
+      "lines": 3758,
+      "reason": "R: the demo's When counts calendar months from a day, 3758 lines (+1)"
     },
     "@ofrecord/db": {
-      "lines": 3068,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 2650,
+      "reason": "Consolidation fix pass S: backfills.ts goes (its statements live in their migrations), the EP1 widenings move into reviewed policyExtras, the notifications insert policy is the System's alone, 2650 lines (-137)"
     },
     "@ofrecord/engine": {
-      "lines": 7794,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 7067,
+      "reason": "a Requirement waiting only for its day may be waived or removed (heldBy), and one reopened before its day waits for it again; a migration re-adds a Requirement a version had made discretionary"
     },
     "@ofrecord/ports": {
-      "lines": 588,
-      "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
+      "lines": 469,
+      "reason": "EP1: the email port's optional sender name and reply address, 469 lines (+2)"
     },
     "@ofrecord/schemas": {
-      "lines": 7211,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 6599,
+      "reason": "R: opensFrom beside deadlineFrom through one FromFact, ConditionSpec's deadlineDays and escalation, and a party person's disabling, 6599 lines (+10)"
     },
     "@ofrecord/service": {
-      "lines": 25801,
-      "reason": "merge of main into wave 4: reminders count from the entry that opened an assignment, and the demo holds reminders for today"
+      "lines": 22588,
+      "reason": "R: Evidence, documents, versions, and files dated on the clock, the disable counts as the System, and the templates' opening days and Condition deadlines; fix pass: an opening day's timer a re-evaluation as the clock stands, enqueued by name, and a case counted unasked only when none of its requirements would ask anyone else, 22588 lines (+50)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29391,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 27754,
+      "reason": "R: Opens beside Due in the requirement form through one FactDay, and People counting the enabled with Disable confirming the row's counted sentence; fix pass: the extra invalidation gone, since assignment.closed already reads again, 27754 lines (+63)"
     },
     "tools": {
-      "lines": 1738,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 1104,
+      "reason": "Consolidation fix pass S: size-report refuses growth a commit made after its baseline last changed, and the selftest proves it, 1104 lines (+19)"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
@@ -62,14 +62,6 @@
     "@ofrecord/adapter-claude": {
       "lines": 256,
       "reason": "The a2 and a3 system text, 256 lines (+2)"
-    },
-    "@ofrecord/adapter-teams": {
-      "lines": 728,
-      "reason": "wave 4 parity fixes: channel and endorsement checks, stale-key fallback, Bot Connector refusals told apart"
-    },
-    "@ofrecord/adapter-ses": {
-      "lines": 491,
-      "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
     }
   }
 }
