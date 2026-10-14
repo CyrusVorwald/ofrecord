@@ -72,3 +72,44 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
   });
   await expect.poll(listed, pollOptions).toBe(false);
 });
+
+test("whoever may reassign sends the bounced notice again from the case, confirmed with its address", async ({
+  page,
+  person,
+  signedIn,
+  origin,
+}) => {
+  test.skip(!databaseUrl, "DATABASE_URL is needed to report the bounce.");
+  test.setTimeout(120_000);
+  const reviewer = await person("reviewer");
+  const requester = await person("requester");
+  const admin = await signedIn("admin");
+  const run = marker();
+  const driven = await driveToApproval({
+    requester: requester.ctx,
+    reviewer: reviewer.ctx,
+    marker: run,
+    baseURL: origin,
+  });
+  await expect
+    .poll(() => reportBounce(databaseUrl as string, driven.caseId), pollOptions)
+    .toBe(true);
+  const detail = () => api(admin.ctx).get<CaseDetail>(driven.casePath);
+  await expect
+    .poll(async () => Object.keys((await detail()).delivery_failures).length, pollOptions)
+    .toBe(1);
+  const raised = (await detail()).evaluation.requirements.find((r) =>
+    r.id.startsWith("delivery-failed-"),
+  );
+  await page.goto(`/projects/purchasing/cases/${driven.caseId}?requirement=${raised?.id}`);
+  await page.getByRole("button", { name: "Send again" }).click();
+  await expect(
+    page.getByText(/^Send the notice again, with a new link, to \S+@\S+\.$/),
+  ).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+  await page
+    .getByRole("group", { name: "Send again" })
+    .getByRole("button", { name: "Send again" })
+    .click();
+  await expect(page.getByText(/^Sent again to \S+@\S+, with a new link\.$/)).toBeVisible();
+});

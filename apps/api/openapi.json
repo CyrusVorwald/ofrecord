@@ -28707,11 +28707,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/RefusedError"
                 }
               }
             },
-            "description": "The Idempotency-Key was used before with a different body.",
+            "description": "The request was refused, with `refusal` saying why in plain language; or the Idempotency-Key was used before with a different body.",
             "headers": {
               "OfRecord-Api-Version": {
                 "$ref": "#/components/headers/OfRecord-Api-Version"
@@ -28736,6 +28736,9 @@
         "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Send the notice again, with a new link.",
         "x-ofrecord-kind": "write",
+        "x-ofrecord-refusals": [
+          "project-archived"
+        ],
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
       }

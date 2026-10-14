@@ -343,24 +343,23 @@ function DeliveryFailed({
 }) {
   const navigate = useNavigate();
   const on = failed.reassign_requirement_id;
+  const reassign = on && (
+    <Button variant="outline" size="sm" onClick={() => void openAct(navigate, "reassign", on)}>
+      Reassign
+    </Button>
+  );
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-pretty">{failed.sentence}</p>
-      {(failed.may_send_again || on) && (
-        <div className="flex w-full flex-wrap items-start gap-2">
-          {failed.may_send_again && (
-            <SendAgain failed={failed} projectId={detail.case.project_id} caseId={detail.case.id} />
-          )}
-          {on && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void openAct(navigate, "reassign", on)}
-            >
-              Reassign
-            </Button>
-          )}
-        </div>
+      {failed.may_send_again ? (
+        <SendAgain
+          failed={failed}
+          projectId={detail.case.project_id}
+          caseId={detail.case.id}
+          beside={reassign}
+        />
+      ) : (
+        reassign
       )}
     </div>
   );

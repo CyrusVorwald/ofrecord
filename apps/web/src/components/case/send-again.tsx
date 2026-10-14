@@ -1,6 +1,6 @@
 import type { CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { TextField } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { keys } from "@/lib/keys";
@@ -19,10 +19,13 @@ export function SendAgain({
   failed,
   projectId,
   caseId,
+  beside,
 }: {
   failed: Failed;
   projectId: string;
   caseId: string;
+  /** What sits beside Send again, Reassign, left out while the confirmation is open. */
+  beside?: ReactNode;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -30,16 +33,22 @@ export function SendAgain({
   const send = useWrite("send-notice-again", { invalidates: [keys.case(caseId)] });
   if (send.data) {
     return (
-      <p role="status" className="text-pretty text-muted-foreground">
-        Sent again to {send.data.address}, with a new link.
-      </p>
+      <div className="flex flex-col items-start gap-3">
+        <p role="status" className="text-pretty text-muted-foreground">
+          Sent again to {send.data.address}, with a new link.
+        </p>
+        {beside}
+      </div>
     );
   }
   if (!open) {
     return (
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        Send again
-      </Button>
+      <div className="flex flex-wrap items-start gap-2">
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+          Send again
+        </Button>
+        {beside}
+      </div>
     );
   }
   const corrected = failed.address_correctable && address.trim() !== (failed.address ?? "");

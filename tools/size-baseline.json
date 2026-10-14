@@ -32,8 +32,8 @@
       "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/schemas": {
-      "lines": 7543,
-      "reason": "wave 5 slice D: send again after a delivery failure, and delivery state per address"
+      "lines": 7544,
+      "reason": "wave 5 slice D: send again beside reassign, verification fixes"
     },
     "@ofrecord/service": {
       "lines": 27666,
@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29760,
-      "reason": "wave 5 slice D: send again after a delivery failure, and delivery state per address"
+      "lines": 29767,
+      "reason": "wave 5 slice D: send again beside reassign, verification fixes"
     },
     "tools": {
       "lines": 2112,

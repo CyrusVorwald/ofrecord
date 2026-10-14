@@ -230,6 +230,8 @@ export const sendNoticeAgain = contract({
     })
     .meta({ id: "SentAgain" }),
   permissions: ["project.assignments.manage"],
+  // An archived project's cases are read only: no notice goes out from one.
+  errors: ["project-archived"],
   confirmation: "Send the notice again, with a new link.",
   description:
     "Sends the notice of an assignment whose delivery failed again, with a new link, to the person's address, or to a corrected address for a person invited for a party, which replaces theirs. Clears the address's delivery failure. Refused for a person who marked the notice as spam, and for an assignment no longer open.",
