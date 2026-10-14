@@ -227,10 +227,12 @@ function CommentField({
   const mentionable = useMentionable(place.subject, place.projectId);
   const problem = bodyProblem(error);
   const { label, placeholder } = words;
-  // Said once something is typed, as Slack says it under its field; the shell says the rest.
+  // Said once something is typed, above the field as Slack says it, so it is in view with the
+  // field however long the page; the shell's pill says the rest.
   const refused = offline && sendable;
   return (
     <div className={cn("@container flex flex-col gap-2", standing && "group")}>
+      <OfflineLine id={`${id}-offline`} shown={refused} />
       <Suspense
         fallback={
           <div
@@ -304,7 +306,6 @@ function CommentField({
           </span>
         </p>
       </div>
-      <OfflineLine id={`${id}-offline`} shown={refused} />
       {/* An edit's field opens again with its problem; the composer's stays where it was. */}
       <FieldProblem id={id} problem={problem} alert={!editor} />
       {error && !problem ? <ErrorMessage error={error} /> : null}
@@ -319,7 +320,7 @@ function CommentField({
 const describedBy = (id: string, problem: boolean, refused: boolean) =>
   [`${id}-hint`, problem && `${id}-error`, refused && `${id}-offline`].filter(Boolean).join(" ");
 
-/** Offline, under a field with something typed, why it cannot be sent. */
+/** Offline, above a field with something typed, why it cannot be sent. */
 function OfflineLine({ id, shown }: { id: string; shown: boolean }) {
   return shown ? (
     <p id={id} className="text-sm text-muted-foreground">

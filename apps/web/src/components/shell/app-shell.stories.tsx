@@ -147,13 +147,20 @@ export const SeveralProjects: Story = {
   },
 };
 
-/** Offline the main region says so, and signing out, which needs the connection, is held with the reason. */
+/**
+ * Offline, one pill beside the Organization's name says so, as Linear's does, with its sentence on
+ * hover, and nothing moves the page; signing out, which needs the connection, is held with the reason.
+ */
 export const Offline: Story = {
   args: { connection: "offline" },
   play: async ({ canvas, userEvent }) => {
-    await expect(
-      await canvas.findByText("You are offline. What you see is what was loaded."),
-    ).toBeVisible();
+    const sentence = "You are offline. What you see is what was loaded.";
+    const pill = canvas.getByRole("button", { name: sentence });
+    await expect(pill).toHaveTextContent("Offline");
+    await expect(canvas.getByText(sentence)).toHaveClass("sr-only");
+    await userEvent.hover(pill);
+    await expect(await within(document.body).findByRole("dialog")).toHaveTextContent(sentence);
+    await userEvent.unhover(pill);
     await userEvent.click(
       canvas.getByRole("button", { name: new RegExp(`^${session().actor.display_name}`) }),
     );
@@ -182,16 +189,29 @@ export const Offline: Story = {
   },
 };
 
-/** On a phone, where the sidebar is a sheet, the main region says it once with the sheet closed. */
+/** On a phone, where the sidebar is a sheet, the pill floats at the corner with the sheet closed. */
 export const OfflineOnAPhone: Story = {
   name: "Offline, phone",
   globals: { viewport: { value: "phone" } },
   args: { connection: "offline" },
   play: async ({ canvas }) => {
-    const said = await canvas.findAllByText("You are offline. What you see is what was loaded.");
-    await expect(said).toHaveLength(1);
-    await expect(said[0]).toBeVisible();
-    await expect(document.getElementById("main")?.contains(said[0] as Node)).toBe(true);
+    const sentence = "You are offline. What you see is what was loaded.";
+    const pills = await canvas.findAllByRole("button", { name: sentence });
+    await expect(pills).toHaveLength(1);
+    await expect(pills[0]).toBeVisible();
+    await expect(canvas.getAllByText(sentence)).toHaveLength(1);
+  },
+};
+
+/** The browser is online but the server does not answer: the sentence says so, not "offline". */
+export const Unreachable: Story = {
+  args: { connection: "unreachable" },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("button", {
+        name: "OfRecord can't be reached. What you see is what was loaded.",
+      }),
+    ).toHaveTextContent("Offline");
   },
 };
 
@@ -327,9 +347,9 @@ export const OfflineWithChangesWaiting: Story = {
   args: { connection: "offline", waiting: 2 },
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText(
-        "You are offline. What you see is what was loaded. 2 changes will be sent when you reconnect, if this tab stays open.",
-      ),
-    ).toBeVisible();
+      await canvas.findByRole("button", {
+        name: "You are offline. What you see is what was loaded. 2 changes will be sent when you reconnect, if this tab stays open.",
+      }),
+    ).toHaveTextContent("Offline2");
   },
 };

@@ -8,6 +8,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@ofrecord/ui/components/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@ofrecord/ui/components/popover";
 import {
   Sidebar,
   SidebarContent,
@@ -28,6 +29,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useMatchRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ChevronsUpDownIcon,
+  CloudOffIcon,
   FileTextIcon,
   InboxIcon,
   ListChecksIcon,
@@ -48,8 +50,11 @@ import { objectList, type Project } from "@/lib/tables";
 import { CommandPalette } from "./command-palette";
 import { GlobalKeys } from "./shortcut-help";
 
-/** How current the screen is: live, reconnecting, offline, or shown after the session ended. */
-export type Connection = "live" | "reconnecting" | "offline" | "signed-out";
+/**
+ * How current the screen is: live, reconnecting, offline (the browser says so), unreachable (the
+ * browser is online but the server does not answer), or shown after the session ended.
+ */
+export type Connection = "live" | "reconnecting" | "offline" | "unreachable" | "signed-out";
 
 /**
  * The signed-in frame: the Organization, the Project and its screens, who is signed in, and
@@ -115,6 +120,7 @@ export function AppShell({
               <p className="min-w-0 flex-1 truncate px-2 pt-1 text-sm font-medium">
                 {session.organization.name}
               </p>
+              <ConnectionPill connection={connection} waiting={waiting} where="sidebar" />
               <CloseSheet />
             </header>
           </SidebarHeader>
@@ -137,7 +143,7 @@ export function AppShell({
             </nav>
           </SidebarContent>
           <SidebarFooter>
-            <UserMenu session={session} offline={connection === "offline"} />
+            <UserMenu session={session} offline={notConnected(connection)} />
           </SidebarFooter>
         </Sidebar>
         <SidebarInset
@@ -147,6 +153,7 @@ export function AppShell({
         >
           <SessionNotice />
           <ConnectionStatus connection={connection} waiting={waiting} />
+          <ConnectionPill connection={connection} waiting={waiting} where="phone" />
           {children}
         </SidebarInset>
         <Toaster />
@@ -332,31 +339,83 @@ export function SessionNotice({ className }: { className?: string }) {
   );
 }
 
+/** Whether the server cannot be reached, by the browser's word or by its own silence. */
+const notConnected = (connection: Connection) =>
+  connection === "offline" || connection === "unreachable";
+
 /**
- * Offline, what the screen is, and how many changes wait to be sent, as Linear's badge counts them
- * ("Offline 1"): "You are offline. What you see is what was loaded. 1 change will be sent when you
- * reconnect, if this tab stays open." They wait in this tab's memory alone (DECISIONS.md, offline
- * reads), so the sentence says so, and leaving asks first (`useLeaveGuard`).
+ * Not connected, what the screen is, and how many changes wait to be sent, as Linear's badge counts
+ * them ("Offline 1"): "You are offline. What you see is what was loaded. 1 change will be sent when
+ * you reconnect, if this tab stays open." When the browser is online but the server does not answer
+ * it says "OfRecord can't be reached." instead. They wait in this tab's memory alone (DECISIONS.md,
+ * offline reads), so the sentence says so, and leaving asks first (`useLeaveGuard`).
  */
-const offlineSentence = (waiting: number): string =>
-  [
-    "You are offline. What you see is what was loaded.",
+const connectionSentence = (connection: Connection, waiting: number): string => {
+  if (connection === "reconnecting") return "Reconnecting. Changes by others may not show yet.";
+  if (!notConnected(connection)) return "";
+  return [
+    connection === "offline" ? "You are offline." : "OfRecord can't be reached.",
+    "What you see is what was loaded.",
     waiting > 0 &&
       `${waiting} ${waiting === 1 ? "change" : "changes"} will be sent when you reconnect, if this tab stays open.`,
   ]
     .filter(Boolean)
     .join(" ");
+};
 
 /**
- * Quiet while the screen is live; says so when it is not, and why, at the top of the main region,
- * with the changes waiting to be sent.
+ * Says to assistive technology, once, when the screen is not live, and why, with the changes
+ * waiting to be sent; the pill shows it, so nothing on the page moves.
  */
 function ConnectionStatus({ connection, waiting }: { connection: Connection; waiting: number }) {
   return (
-    <div role="status" className="border-b px-4 py-2 text-sm empty:sr-only">
-      {connection === "offline" && offlineSentence(waiting)}
-      {connection === "reconnecting" && "Reconnecting. Changes by others may not show yet."}
-    </div>
+    <p role="status" className="sr-only">
+      {connectionSentence(connection, waiting)}
+    </p>
+  );
+}
+
+/**
+ * Linear's offline pill: "Offline", with the changes waiting ("Offline 2"), or "Reconnecting",
+ * beside the Organization's name, its sentence on hover or press. On a phone, where the sidebar is
+ * a sheet, it floats at the screen's corner, so it is there with the sheet closed; only one shows.
+ */
+function ConnectionPill({
+  connection,
+  waiting,
+  where,
+}: {
+  connection: Connection;
+  waiting: number;
+  where: "sidebar" | "phone";
+}) {
+  const { isMobile } = useSidebar();
+  const sentence = connectionSentence(connection, waiting);
+  if (!sentence || isMobile !== (where === "phone")) return null;
+  const label = connection === "reconnecting" ? "Reconnecting" : "Offline";
+  return (
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        render={
+          <button
+            type="button"
+            aria-label={sentence}
+            className={cn(
+              "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border bg-background px-2 text-xs text-muted-foreground",
+              where === "phone" && "fixed bottom-4 left-4 z-40 h-11 px-3 shadow-sm",
+            )}
+          />
+        }
+      >
+        <CloudOffIcon className="size-3.5" aria-hidden />
+        {label}
+        {notConnected(connection) && waiting > 0 && <span>{waiting}</span>}
+      </PopoverTrigger>
+      <PopoverContent side="bottom" align="start" className="w-64 text-sm">
+        {sentence}
+      </PopoverContent>
+    </Popover>
   );
 }
 

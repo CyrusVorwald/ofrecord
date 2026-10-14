@@ -92,7 +92,9 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
         sessionEnded
           ? "signed-out"
           : !online
-            ? "offline"
+            ? navigator.onLine
+              ? "unreachable"
+              : "offline"
             : stream === "down"
               ? "reconnecting"
               : "live"

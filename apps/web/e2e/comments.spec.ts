@@ -379,7 +379,9 @@ test("offline, a comment is refused with its reason at the field, keeps its text
   await expect(field).toBeVisible();
   await page.context().setOffline(true);
   try {
-    await expect(page.getByText("You are offline. What you see is what was loaded.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^You are offline\. What you see is what was loaded\./ }),
+    ).toBeVisible();
     await field.click();
     await page.keyboard.type(`Unsent ${run}`);
     await expect(page.getByText("You are offline. Comments need a connection.")).toBeVisible();
