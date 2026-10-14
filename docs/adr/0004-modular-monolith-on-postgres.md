@@ -12,7 +12,7 @@ OfRecord is a modular monolith: one application whose modules are separated by p
 
 ### 2. One API image, and a worker image for PDF rendering
 
-The product ships as one API image. Its one process serves the API, the event stream, the emailed pages, and the built web app, and runs the jobs worker ([client architecture](../client-architecture.md), Server; `apps/api/src/main.ts`). PDF rendering is packaged in a separate worker image; until that packaging (Phase 4), the jobs worker in the API process renders it.
+The product ships as one API image. Its one process serves the API, the event stream, the emailed pages, and the built web app, and runs the jobs worker ([client architecture](../client-architecture.md), Server). PDF rendering is packaged in a separate worker image; until that packaging (Phase 4), the jobs worker in the API process renders it.
 
 The API image is FIPS-capable and distroless. The PDF worker image is the exception: it is not distroless. [Deployment profiles](../deployment-profiles.md), Ports and adapters, gives its base and why the FIPS posture rests on the API image and the database driver, not on it. FIPS-validated cryptography as part of the High baseline is [ADR 0005](0005-agency-boundary-delivery.md)'s.
 

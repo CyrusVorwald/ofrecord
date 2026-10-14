@@ -2,17 +2,15 @@
 
 ## Context
 
-Linear keeps two things apart (the Linear inbox teardown, 2026-10-11): My issues answers "what is mine to do", and the Inbox answers "what happened that involves me". An Inbox row is a stack of notifications about one issue, with state that belongs to the reader alone: read, deleted (archived), snoozed. Linear's settings say "all notifications will still appear in your inbox"; channels only add delivery.
-
-OfRecord keeps the two apart as Linear does. What the Inbox lists, and what Done, snooze, and following mean, are the [glossary](../glossary.md)'s and the [API and MCP surface](../api-surface.md)'s, Notices and Inbox.
+My work answers "what is mine to do", and the Inbox answers "what happened that involves me". An Inbox row is a stack of notices about one Case, with state that belongs to the reader alone: read, Done, snoozed. Every notice reaches the inbox; channels only add delivery. What the Inbox lists, and what Done, snooze, and following mean, are the [glossary](../glossary.md)'s and the [API and MCP surface](../api-surface.md)'s, Notices and Inbox.
 
 ## Decision
 
 ### 1. State lives per group, beside the frozen notices
 
-A `notifications` row is frozen once sent or dropped, so inbox state cannot live there. It lives in `inbox_states`: one row per Member and group, where a group is a Case's notices, as Linear stacks an issue's notifications, or one notice about no Case. The row holds the Member's read and Done marks over the group and their snooze of it. The group keys and the columns are in the [data model](../data-model.md), `inbox_states`, and the [API and MCP surface](../api-surface.md), Inbox.
+A `notifications` row is frozen once sent or dropped, so inbox state cannot live there. It lives in `inbox_states`: one row per Member and group, where a group is a Case's notices or one notice about no Case. The row holds the Member's read and Done marks over the group and their snooze of it. The group keys and the columns are in the [data model](../data-model.md), `inbox_states`, and the [API and MCP surface](../api-surface.md), Inbox.
 
-Read and Done are high-water marks over the group's notices, as `case_reads` marks comments read: a notice newer than the read mark is unread, and one newer than the Done mark brings a Done group back. It comes back with only what is new, as Linear's archived notifications stay archived. Group marks match how every action applies (Linear reads, deletes, and snoozes every notification in a stack), need no row per notice, and reopen a Done group on a new notice without a write.
+Read and Done are high-water marks over the group's notices, as `case_reads` marks comments read: a notice newer than the read mark is unread, and one newer than the Done mark brings a Done group back. It comes back with only what is new. Group marks match how every action applies, to the whole group, need no row per notice, and reopen a Done group on a new notice without a write.
 
 ### 2. Inbox state is personal, never the record
 
@@ -30,7 +28,7 @@ The event of a new notice and the event of a change to inbox state go into `even
 
 ## Alternatives considered
 
-- **A row of state per notice** (the teardown's first option), rejected. It is closest to Linear's model, but it needs a mark of every notice on each read and Done, and a new notice would not reopen a Done group without extra logic.
+- **A row of state per notice**, rejected. It needs a mark of every notice on each read and Done, and a new notice would not reopen a Done group without extra logic.
 - **A second stream for the inbox's events**, rejected, to keep one feed filtered by row-level security, as ADR 0012 wants.
 - **A recipient column on `events`**, rejected. It is cleaner to index, but every other event would carry a null, and the payload already names the recipient.
 

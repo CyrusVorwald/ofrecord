@@ -2,14 +2,9 @@
 
 ## Context
 
-The web app keeps a client store that holds rows and keeps them current, the way Linear's client does ([client architecture](../client-architecture.md), The client store). A store like that needs three things from the server: one ordered feed of changes, a cursor into it that every response can name, and a way to read the rows a change touched.
+The web app keeps a client store that holds rows and keeps them current ([client architecture](../client-architecture.md), The client store). A store like that needs three things from the server: one ordered feed of changes, a cursor into it that every response can name, and a way to read the rows a change touched.
 
 Cursors over `case_history` and the attribute-value history would cover neither Comments, Views, Documents, Records being created, Assignments, nor a Case retitled by its Record, and two feeds have no common order. The `events` table has what the read path needs: it is written in the transaction of each change, its `sequence` rises in commit order within an Organization, row-level security scopes it by Project, and every command and most soft writes emit to it.
-
-The leaders build on one ordered log:
-
-- Linear's sync engine streams one log of changes with a `lastSyncId`. Every mutation answers the id its change took, and a client applies the deltas after its own id.
-- Replicache and Zero keep a cookie or cursor per client, and the server answers the changes after it.
 
 Outside systems hear from the same feed: a Webhook delivers its events to a URL ([ADR 0018](0018-integrations-and-the-extension-platform.md)).
 
@@ -43,7 +38,7 @@ The reader rule of each kind of subject is in the specifications ([data model](.
 
 ### 5. Every write emits, or says why not
 
-Every registry write and every job kind either emits an event in its tests or is listed, with its reason, in `packages/service/src/registry-coverage.test.ts`. The events that cover writes which once changed rows silently are in API and MCP surface, Events.
+Every registry write and every job kind either emits an event in its tests or is listed, with its reason, in the coverage test. The events that cover writes which once changed rows silently are in API and MCP surface, Events.
 
 Work that commits later than the write that caused it, such as a Record change's re-evaluation of its open Cases, arrives as later events with later sequences.
 

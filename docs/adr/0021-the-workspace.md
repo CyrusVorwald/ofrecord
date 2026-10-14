@@ -2,13 +2,9 @@
 
 ## Context
 
-Obsidian is best at writing, linking, finding, and structuring. The question is what those flows become when people and Agents share them under the rules of [ADR 0017](0017-people-and-agents-decide.md).
+The question is what writing, linking, finding, and structuring become inside a Case that people and Agents share under the rules of [ADR 0017](0017-people-and-agents-decide.md).
 
 ADR 0017 names three layers that make the product: the record, the rules, and the workspace, where people and Agents think, write, find, and link. The workspace has little today: a Comment, a Policy version pasted whole ([client architecture](../client-architecture.md), Policies), and files edited in other tools ([Documents](../documents.md), the opening paragraph). Yet writing is where decisions get made, and references are what make writing provable.
-
-Obsidian alone fails: it has no identity, permissions, or record, and its links resolve to the current file and cannot pin a version (`~/dev/research/obsidian/areas/08-documents-editor.md`, "Limit").
-
-Evidence, outside the repository: the Obsidian teardown (`~/dev/research/obsidian/`, desktop 1.14.4, mapped 2026-10-11).
 
 Its tables are in the [data model](../data-model.md), Working text, references, and questions; its pages in [client architecture](../client-architecture.md), The workspace; and a frozen page's source in [Documents](../documents.md), Sources.
 
@@ -20,7 +16,7 @@ The workspace brings writing, linking, finding, and structuring into the Case, b
 
 ### 2. References pinned to versions, and Cited by
 
-A reason, a Comment, or a page cites a Policy version span, an Evidence Version span, or a Decision by its id and version. The citation is an id, never matched text, as every citation is ([ADR 0017](0017-people-and-agents-decide.md), section 8, which names the other things a citation may point to). The link stays pinned to the version cited, which Obsidian cannot do. A quoted passage must equal the cited span, and code checks it.
+A reason, a Comment, or a page cites a Policy version span, an Evidence Version span, or a Decision by its id and version. The citation is an id, never matched text, as every citation is ([ADR 0017](0017-people-and-agents-decide.md), section 8, which names the other things a citation may point to). The link stays pinned to the version cited. A quoted passage must equal the cited span, and code checks it.
 
 The cited item lists everything that cites it ("Cited by"), counted over what the reader may read.
 

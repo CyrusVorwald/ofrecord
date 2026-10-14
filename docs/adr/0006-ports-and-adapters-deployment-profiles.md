@@ -47,7 +47,7 @@ Until Phase 4 the list holds the model providers (`jev` and `claude`, and in Pha
 
 ### 7. Each adapter is exercised in CI
 
-Each shipped profile's adapter set is exercised in CI, adapter by adapter. Where a port has a contract suite in `packages/ports/src/testing`, every adapter of that port runs it, and `pnpm adapter-contracts` checks that it does; how the ports without a suite are proven is the spec's ([deployment profiles](../deployment-profiles.md), Ports and adapters). Only the dev profile ships today. The outbound-call assertion for a boundary profile arrives with the boundary profiles in Phase 4.
+Each shipped profile's adapter set is exercised in CI, adapter by adapter. Where a port has a contract suite, every adapter of that port runs it, and `pnpm adapter-contracts` checks that it does; how the ports without a suite are proven is the spec's ([deployment profiles](../deployment-profiles.md), Ports and adapters). Only the dev profile ships today. The outbound-call assertion for a boundary profile arrives with the boundary profiles in Phase 4.
 
 ## Alternatives considered
 

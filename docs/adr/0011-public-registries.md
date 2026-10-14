@@ -51,7 +51,7 @@ The setting and the operation that sets it are the [API and MCP surface](../api-
 - **Automations**, the product's home for "start a Case on an event" ([roadmap](../roadmap.md), Phase 3), rejected for now: one event and one effect need no rule language, so a setting comes first and becomes the first Automation when Automations come.
 - **A webhook from the registry**, rejected: the registries offer none, and a push would still need the same compare-and-write.
 - **Polling in the web client**, rejected: principle 2's duty, nothing silently overdue, is the server's; the client may contact no other origin; a boundary could not run it.
-- **Read-through external objects**, as Salesforce Connect and SAP remote tables read another system at query time, rejected: evaluation would depend on a service outside the process, against [ADR 0002](0002-pure-engine-verification-on-save.md) and the stored results the Audit package prints.
+- **Reading the registry at query time**, rejected: evaluation would depend on a service outside the process, against [ADR 0002](0002-pure-engine-verification-on-save.md) and the stored results the Audit package prints.
 
 ## Consequences
 

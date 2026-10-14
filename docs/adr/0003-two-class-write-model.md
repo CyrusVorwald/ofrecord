@@ -4,7 +4,7 @@
 
 The product aims for the responsiveness of the best collaboration tools, but its commands are legal events: a Decision is immutable, checked against authority and rules, and lands in an append-only log. An approval that client-side conflict resolution could reorder or roll back is not evidence.
 
-Linear, Gmail, and Superhuman, the products OfRecord measures its responsiveness against, do one thing: the change is made at once, a toast says so, and Undo in it reverses it for a few seconds. Gmail holds a sent message for that time and sends it only once the toast closes, so its Undo sends nothing. OfRecord makes and says a reversible change the same way ([product principle 11](../product-principles.md)).
+A reversible change is made at once and said in a toast whose Undo reverses it for a few seconds ([product principle 11](../product-principles.md)).
 
 ## Decision
 
@@ -36,7 +36,7 @@ Undo exists only while its toast is open, the window in which the change is stil
 
 ### 6. Only a delete is held
 
-A delete whose send can wait is held while its toast is open, as Gmail holds a sent message: shown at once as the server will show it, sent only once the toast closes other than by Undo, so Undo sends nothing, and sent at once if the page unloads. Only a delete, which the reader most often regrets at once, is held. Every other soft write, an update or a share, is sent at once and undone by the write that reverts it (section 5).
+A delete whose send can wait is held while its toast is open: shown at once as the server will show it, sent only once the toast closes other than by Undo, so Undo sends nothing, and sent at once if the page unloads. Only a delete, which the reader most often regrets at once, is held. Every other soft write, an update or a share, is sent at once and undone by the write that reverts it (section 5).
 
 ### 7. Undoing a command is another command, and a Decision has no undo
 

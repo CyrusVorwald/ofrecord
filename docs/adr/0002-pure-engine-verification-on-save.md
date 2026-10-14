@@ -4,7 +4,7 @@
 
 A Case is a matter that evolves: documents change after approval, an office joins midway, a reviewer concurs with conditions, a Requirement is waived under authority. The engine must answer what obligations remain and who may discharge them, explain every state, and let the same evaluation drive worklists, authorization, progress, and completion. Definitions must be checked for defects before they run. Engine vocabulary must never reach users ([glossary](../glossary.md), Words that never appear on a user-facing surface).
 
-Ramp and Brex approve a purchase within policy by a rule: "Amount under 500 USD and Vendor on the approved list". A deterministic rule may likewise satisfy a Requirement by itself where the Process definition says so, and an Agent OfRecord runs may decide by itself within what [ADR 0017](0017-people-and-agents-decide.md) allows. Neither a rule's Decision nor an Agent's own Decision holds a person's judgement.
+A deterministic rule, such as "Amount under 500 USD and Vendor on the approved list", may satisfy a Requirement by itself where the Process definition says so, and an Agent OfRecord runs may decide by itself within what [ADR 0017](0017-people-and-agents-decide.md) allows. Neither a rule's Decision nor an Agent's own Decision holds a person's judgement.
 
 ## Decision
 
