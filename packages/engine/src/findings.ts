@@ -288,6 +288,12 @@ export const findings = {
     ),
   fallbackToSame: (requirement: string, id: string) =>
     warning("fallback-to-same", `${requirement} falls back to the people it already asks.`, id),
+  fallbackMissing: (requirement: string, id: string) =>
+    warning(
+      "fallback-missing",
+      `${requirement} could be left with no one to decide it, if separation of duties bars everyone it asks. Name who decides then.`,
+      id,
+    ),
   fallbackWithoutSeparation: (requirement: string, id: string) =>
     warning(
       "fallback-without-separation",

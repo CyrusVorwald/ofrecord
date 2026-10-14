@@ -213,6 +213,28 @@ A boundary shape starts with MCP off because an MCP client is an outside model t
 
 A ceiling alone lets no Agent act by itself. An Agent still needs the Envelope of the Case's Process version and a permission rule, both allowing the act, and a judgement also needs `auto`, the judge's approval, two people holding `org.manage`, and the customer's auditors who accepted Agent judgements on that Process (ADR 0017, sections 2, 5, and 6). A hosted Agent and its judge call text completion through the adapter the profile selects and the allowed-service list holds ([ADR 0009](adr/0009-model-gateway.md), section 2), so a profile with `model_text` `none` runs no Agent whatever its ceiling.
 
+### Signing certificates (wave 5; owner decision 2026-10-14)
+
+Each deployment seals its Audit packages with its own signing key through the KMS port ([Security](security.md), Signing keys). What a PDF reader trusts is the certificate for that key, chosen per shape:
+
+| Shape | Signing key | Certificate |
+|---|---|---|
+| Dev | local key file (`OFRECORD_DATA_DIR/signing-keys`) | self-signed, issued by the local adapter; readers say the signer is unknown |
+| SaaS (and Government SaaS) | Cloud KMS, `EC_SIGN_P256_SHA256`, per deployment | a document-signing certificate from a CA on Adobe's Approved Trust List (AATL), issued for the KMS key's public key, so Acrobat shows the seal as trusted with no setup |
+| State and local | Cloud KMS, customer-managed | the customer's AATL or Federal PKI certificate, else the SaaS certificate's issuer for that key |
+| Federal civilian, IL5 | the agency's or component's KMS | the agency's Federal PKI (FPKI) certificate for its key, through the KMS port: the agency holds what seals its record, and readers inside the government trust the Federal Common Policy root |
+
+The certificate chain is configuration of the KMS adapter, read with the key (`signingKeys().certificates`), never a file the service holds. A rotation brings a certificate for the new key.
+
+**Launch checklist.** Before a shape goes live, and before each rotation:
+
+1. Procure the certificate: the AATL document-signing certificate for SaaS; the agency's FPKI certificate for a boundary, requested by the agency for the KMS key's public key.
+2. Load the chain into the KMS adapter's configuration and check `GET /verify/keys` lists it with the key.
+3. Seal one package, open `package.pdf` in Adobe Acrobat Reader, and confirm the signature panel shows the signer as trusted; check `manifest.sig` with OpenSSL as "How to check" says.
+4. Record the key's fingerprint and the certificate's serial in the deployment's change record.
+
+Until step 1 is done a deployment seals with a self-signed certificate, which proves the package unchanged but leaves the signer unknown to a reader: acceptable in dev and a pilot, never at launch.
+
 ## Deployment kit (boundary shapes)
 
 Signed image, SBOM, scan report, IaC module, an egress rule built from the allowed-service list and, for the services not yet on it, the Allowed services table, with its control statement, install and upgrade runbook with skipped-version migration evidence, NIST 800-53 High application-layer control statements, VPAT, offline entitlement file.

@@ -46,7 +46,10 @@ it("the template's definition is the engine fixture with three Checks and asks, 
       figures: {},
     },
   });
-  expect(findings.filter((f) => f.level !== "ok")).toEqual([]);
+  // Its warnings are only that its reviews and approval name no fallback: setup asks for one.
+  expect(findings.filter((f) => f.level !== "ok").every((f) => f.code === "fallback-missing")).toBe(
+    true,
+  );
 });
 
 /** An installed Attribute, as `get-process` lists it. */
@@ -77,6 +80,8 @@ describe.skipIf(!hasDatabase())("process operations", () => {
           "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
         // Its requester is not its Finance or Legal reviewer, so it asks no one first.
         who_reviews: null,
+        // Its reviews and approval are kept from the requester and name no fallback (wave 5).
+        asks_fallback: true,
         installs: {
           process: "Purchase request",
           object: "Purchase request",
@@ -92,6 +97,7 @@ describe.skipIf(!hasDatabase())("process operations", () => {
         name: t.title,
         description: t.description,
         who_reviews: t.whoReviews,
+        asks_fallback: true,
         installs: {
           process: t.process.definition.name,
           object: t.object.name,

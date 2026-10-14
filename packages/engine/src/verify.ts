@@ -376,7 +376,9 @@ function addedPolicyFindings(
  */
 function fallbackFindings(r: NormalizedRequirement, references: References): Finding[] {
   const to = r.fallback;
-  if (!to) return [];
+  const separated = r.distinctFromSubmitter === true || (r.distinctFrom?.length ?? 0) > 0;
+  // No silent default: a review or approval separation of duties could leave unstaffed says so.
+  if (!to) return isJudgement(r) && separated ? [findings.fallbackMissing(r.name, r.id)] : [];
   const out: Finding[] = [];
   if (!r.distinctFromSubmitter && !r.distinctFrom?.length)
     out.push(findings.fallbackWithoutSeparation(r.name, r.id));

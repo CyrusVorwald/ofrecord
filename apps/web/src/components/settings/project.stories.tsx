@@ -62,11 +62,18 @@ const definition = (n: number, name: string, project_id: string | null) => ({
   updated_at: at,
 });
 const queries = (
-  options: { archived?: boolean; reader?: ReturnType<typeof administrator> } = {},
+  options: {
+    archived?: boolean;
+    reader?: ReturnType<typeof administrator>;
+    asksFallback?: boolean;
+  } = {},
 ) => [
   [projectList.queryKey, page([purchasing(options.archived)])],
   [keys.session(), options.reader ?? administrator()],
-  [templateList(PROJECT_ID).queryKey, { items: [grant, template()] }],
+  [
+    templateList(PROJECT_ID).queryKey,
+    { items: [grant, template(options.asksFallback ? { asks_fallback: true } : {})] },
+  ],
   [processList(PROJECT_ID).queryKey, processes],
   [objectList(PROJECT_ID).queryKey, objects],
   [formList(PROJECT_ID).queryKey, page([definition(1, "Sentinel purchase form", PROJECT_ID)])],
@@ -126,7 +133,10 @@ const findings = ["Sentinel first finding.", "Sentinel second finding.", "Sentin
 
 /** The reads the page makes again after a write, answered as the story says, behind its writes. */
 const api =
-  (writes: Route[] = [], after: { archived?: boolean; templateEnabled?: boolean } = {}) =>
+  (
+    writes: Route[] = [],
+    after: { archived?: boolean; templateEnabled?: boolean; asksFallback?: boolean } = {},
+  ) =>
   () =>
     mockApi([
       ...writes,
@@ -138,7 +148,10 @@ const api =
           json(200, {
             items: [
               grant,
-              template(after.templateEnabled ? { enabled_process_id: PROCESS_ID } : {}),
+              template({
+                ...(after.templateEnabled ? { enabled_process_id: PROCESS_ID } : {}),
+                ...(after.asksFallback ? { asks_fallback: true } : {}),
+              }),
             ],
           }),
       ],
@@ -607,6 +620,38 @@ export const Enabling: Story = {
     await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
     const sending = purchase.getByRole("button", { name: "Sending" });
     await expect(sending).toHaveAttribute("aria-busy", "true");
+  },
+};
+
+/** What the last Enable sent. */
+let enabledWith: Record<string, unknown> | undefined;
+
+/**
+ * A template whose reviews are kept from their submitter asks, by name, whom to ask when that
+ * leaves no one (wave 5); there is no silent default, so "Wait for someone" sends none.
+ */
+export const FallbackAsked: Story = {
+  name: "Fallback, asked before enabling",
+  parameters: { queries: queries({ asksFallback: true }) },
+  beforeEach: api(
+    [
+      [
+        enabling,
+        (_request, body) => {
+          enabledWith = body;
+          return never();
+        },
+      ],
+    ],
+    { asksFallback: true },
+  ),
+  play: async ({ canvasElement, userEvent }) => {
+    const purchase = row(canvasElement, "Purchase request");
+    const fallback = purchase.getByLabelText("If no one else may decide");
+    await expect(fallback).toHaveValue("");
+    await userEvent.selectOptions(fallback, "Approver");
+    await userEvent.click(purchase.getByRole("button", { name: "Enable" }));
+    await waitFor(() => expect(enabledWith?.fallback_role).toBe("Approver"));
   },
 };
 

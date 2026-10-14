@@ -74,7 +74,7 @@ Multi-Case packages (2) open with a combined cover and an index, then repeat sec
 
 ## Known limits
 
-- The seal is PAdES baseline B-B: no trusted timestamp (B-T) and no revocation data (B-LT), so it shows the document unchanged since sealing and which key sealed it, but not, by itself, when; `generated_at`, the audit log, and `/verify` say when. A deployment whose certificate is self-signed shows "signer unknown" in a PDF reader until its certificate comes from a CA the reader trusts (Adobe's AATL, or the Federal PKI for agencies); the profile names that certificate. The JSON stays the canonical record.
+- The seal is PAdES baseline B-B: no trusted timestamp (B-T) and no revocation data (B-LT), so it shows the document unchanged since sealing and which key sealed it, but not, by itself, when; `generated_at`, the audit log, and `/verify` say when. A deployment whose certificate is self-signed (dev, a pilot) shows "signer unknown" in a PDF reader; at launch SaaS seals with an AATL certificate and a boundary with the agency's Federal PKI certificate ([Deployment profiles](deployment-profiles.md), Signing certificates). The JSON stays the canonical record.
 - ECDSA signs anew each time, so two packages generated at one instant differ in `manifest.sig`, the PDF's signature, and the PDF's hash in the manifest (Determinism).
 
 - Every section starts a new page, however short.

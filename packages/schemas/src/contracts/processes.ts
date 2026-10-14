@@ -207,6 +207,11 @@ const TemplateSummary = z
      * case may not review it; null when the template asks nothing first.
      */
     who_reviews: z.string().nullable(),
+    /**
+     * Whether setup asks who decides when separation of duties leaves no one else (wave 5): a
+     * review or approval of the template is kept apart from someone, and it names no fallback.
+     */
+    asks_fallback: z.boolean(),
     installs: z.object({
       process: z.string(),
       object: z.string(),
@@ -242,7 +247,16 @@ export const enableTemplate = contract({
   assistant: "draft",
   method: "POST",
   path: "/projects/{project_id}/enable-template",
-  input: z.strictObject({ project_id: rowId, template: z.string() }),
+  input: z.strictObject({
+    project_id: rowId,
+    template: z.string(),
+    /**
+     * The Role asked when separation of duties leaves no one else to decide a review or approval
+     * (wave 5; docs/process-definition.md, Fallback); none leaves such a case waiting, as
+     * verification warns.
+     */
+    fallback_role: z.string().min(1, "Choose a role.").optional(),
+  }),
   output: z.object({
     template: z.string(),
     object_id: z.string(),

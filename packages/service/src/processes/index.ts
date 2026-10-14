@@ -14,6 +14,7 @@ import type {
   ProcessRow,
   ProcessVersionListItem,
   ProcessVersionRow,
+  Requirement,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/processes";
 import { sql } from "drizzle-orm";
@@ -388,6 +389,7 @@ const listTemplates = implement(contracts.listTemplates, {
           name: t.title,
           description: t.description,
           who_reviews: t.whoReviews ?? null,
+          asks_fallback: t.process.definition.requirements.some(unstaffable),
           installs: {
             process: t.process.definition.name,
             object: t.object.name,
@@ -407,9 +409,41 @@ const enableTemplate = implement(contracts.enableTemplate, {
   async handler(ctx, input) {
     const template = templates[input.template];
     if (!template) throw invalid("There is no template by that name.");
-    return installTemplate(ctx, input.project_id, template);
+    return installTemplate(ctx, input.project_id, withFallback(template, input.fallback_role));
   },
 });
+
+/** A review or approval kept apart from someone, with no fallback: one setup asks about (wave 5). */
+const unstaffable = (r: Requirement): boolean =>
+  (r.kind === "review" || r.kind === "approval") &&
+  !r.fallback &&
+  (r.distinctFromSubmitter === true || (r.distinctFrom?.length ?? 0) > 0);
+
+/**
+ * The template with `role` as the fallback of each review or approval separation of duties could
+ * leave with no one (docs/process-definition.md, Fallback), as the person enabling it named; the
+ * template as it is when they named none, which verification then warns of. A requirement the role
+ * already decides keeps its warning.
+ */
+function withFallback(t: Template, role: string | undefined): Template {
+  if (!role) return t;
+  const definition = t.process.definition;
+  return {
+    ...t,
+    process: {
+      ...t.process,
+      definition: {
+        ...definition,
+        requirements: definition.requirements.map((r) =>
+          // A review the role already decides is left as it is: its fallback would add no one.
+          unstaffable(r) && !("role" in r.assignment && r.assignment.role === role)
+            ? { ...r, fallback: { role } }
+            : r,
+        ),
+      },
+    },
+  };
+}
 
 async function insertProcess(
   ctx: OperationContext,

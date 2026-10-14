@@ -24,28 +24,28 @@
       "reason": "wave 5 slice D: send again after a delivery failure, and delivery state per address"
     },
     "@ofrecord/engine": {
-      "lines": 7992,
-      "reason": "wave 5 slice D: send again after a delivery failure, and delivery state per address"
+      "lines": 7999,
+      "reason": "wave 5 slice D: no silent fallback default, setup asks for one"
     },
     "@ofrecord/ports": {
       "lines": 814,
       "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/schemas": {
-      "lines": 7544,
-      "reason": "wave 5 slice D: send again beside reassign, verification fixes"
+      "lines": 7549,
+      "reason": "wave 5 slice D: no silent fallback default, setup asks for one"
     },
     "@ofrecord/service": {
-      "lines": 27668,
-      "reason": "wave 5 slice D: a case read leaves out an assignment newer than its load"
+      "lines": 27692,
+      "reason": "wave 5 slice D: no silent fallback default, setup asks for one"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29767,
-      "reason": "wave 5 slice D: send again beside reassign, verification fixes"
+      "lines": 29795,
+      "reason": "wave 5 slice D: no silent fallback default, setup asks for one"
     },
     "tools": {
       "lines": 2112,
