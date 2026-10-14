@@ -14,7 +14,7 @@ export type IdentityErrorCode =
 /** `unauthorized` and `invalid_input` answer a delivery report that is not the provider's or does not parse. */
 type EmailErrorCode = "provider_error" | "unauthorized" | "invalid_input";
 type StorageErrorCode = "invalid_key" | "invalid_input" | "provider_error";
-type KmsErrorCode = "invalid_ciphertext" | "unknown_secret";
+type KmsErrorCode = "invalid_ciphertext" | "unknown_secret" | "unknown_key" | "retired_key";
 type SourceErrorCode =
   | "not_found"
   | "version_changed"

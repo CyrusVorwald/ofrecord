@@ -22,7 +22,7 @@ import {
   defaultEnforcement,
   type HistoryCommand,
 } from "@ofrecord/schemas";
-import { identificationText } from "@ofrecord/schemas/identification";
+import { identificationDetail } from "@ofrecord/schemas/identification";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyValueText } from "../cases/history-names.ts";
 import { storedRun } from "../checks/views.ts";
@@ -32,6 +32,7 @@ import { citedVersionText } from "../policies/cited.ts";
 import { escapeHtml } from "../text.ts";
 import { namesRecorded } from "./bundle.ts";
 import { type CertificateLine, type CertificatePerson, certificateOf } from "./certificate.ts";
+import { PACKAGE_FILE_LIMIT_TEXT } from "./files.ts";
 import { type BundleIndex, bundleIndex } from "./lookup.ts";
 
 /**
@@ -53,6 +54,15 @@ interface PackageMeta {
   sentences: Sentences;
   /** This deployment's public check of a package hash; null names it only by its path. */
   checkAt: string | null;
+  /** The key that sealed the package, and where the deployment publishes its keys; null unsealed. */
+  seal?: {
+    keyId: string;
+    keysAt: string | null;
+    /** The authority's timestamp of the package hash; null where the profile names none. */
+    timestamp?: { authority: string; at: string } | null;
+  } | null;
+  /** Cited files left out at the package's limit of file bytes. */
+  filesLeftOut?: readonly { sha256: string; size_bytes: number }[];
 }
 
 type Sentences = ReadonlyMap<string, { sentence: string; state: string }>;
@@ -66,6 +76,16 @@ const day = (iso: string | null): string =>
 const capital = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s);
 /** A stored word as the document prints it: "no_longer_needed" as "No longer needed". */
 const words = (s: string): string => capital(s.replaceAll("_", " "));
+
+/** Whether the package holds a cited Version's bytes, and where, or why not. */
+function fileIncluded(d: NonNullable<AuditEvidence["document"]>): string {
+  if (d.bytes_path) return `Yes, ${code(d.bytes_path)}`;
+  return e(
+    d.bytes_left_out === "over_limit"
+      ? `No. The package reached its limit of ${PACKAGE_FILE_LIMIT_TEXT} of files before this one.`
+      : "No. The package was asked for without files.",
+  );
+}
 
 /** Every channel's name, a channel the list adds failing the typecheck until it is named. */
 const channelNames: Record<(typeof channels)[number], string> = {
@@ -97,6 +117,10 @@ const packageTitle = (bundle: AuditBundle): string =>
  * "Case 12 · Case id … · As of 3 May 2026, 14:05:07 UTC", repeated at the top of every page; a
  * package of several Cases names the Project, and each section's stamp its Case.
  */
+/** The document's title: the HTML's, and the PDF's in its metadata. */
+export const packageDocumentTitle = (bundle: AuditBundle): string =>
+  `Audit package, ${packageTitle(bundle)}`;
+
 export const packageHeaderHtml = (bundle: AuditBundle): string => {
   const [only] = bundle.cases;
   const id = only && bundle.cases.length === 1 ? ` · Case id ${only.id}` : "";
@@ -458,7 +482,7 @@ ${pairs([
     ),
   ],
   ["Channel", e(channel(d.channel))],
-  ["Identified by", e(identificationText(d.identification_method, d.identity_provider))],
+  ["Identified by", e(identificationDetail(d))],
   ["Decision id", `<span class="hash">${e(d.id)}</span>`],
   ["Time", e(when(d.occurred_at))],
   [
@@ -533,7 +557,7 @@ function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: Audit
       ["Content type", e(d.file.content_type)],
       ["Size", e(`${d.file.size_bytes} bytes`)],
       ["SHA-256", `<span class="hash">${e(d.file.sha256)}</span>`],
-      ["File included", "No"],
+      ["File included", fileIncluded(d)],
     ])}</div>`;
   }
   const response = c.form_responses.find((r) => r.id === x.form_response_id);
@@ -721,14 +745,23 @@ ${c.comments.length ? table(["Time", "Author", "Comment"], c.comments.map(commen
 function integrityHtml(meta: PackageMeta, cases: readonly AuditCase[]): string {
   return `<section>
 <h2>${cases.some((c) => c.check_runs) ? 13 : 12}. Integrity</h2>
-${pairs([["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`]])}
+${pairs([
+  ["Package hash", `<span class="hash">${e(meta.packageHash)}</span>`],
+  ...(meta.seal
+    ? [["Signing key", `<span class="hash">${e(meta.seal.keyId)}</span>`] as [string, string]]
+    : []),
+  ...(meta.seal
+    ? [["Timestamp", e(timestampSentence(meta.seal.timestamp ?? null))] as [string, string]]
+    : []),
+])}
 ${table(
   ["File", "SHA-256", "Size in bytes"],
   meta.files.map((f) =>
     row([e(f.path), `<span class="hash">${e(f.sha256)}</span>`, String(f.size_bytes)]),
   ),
 )}
-<p class="muted">The package hash is the SHA-256 of package.json. package.html and package.pdf are this document; their hashes are in manifest.json.</p>
+<p class="muted">The package hash is the SHA-256 of package.json. package.html and package.pdf are this document; their hashes are in manifest.json. Each file under files/ is the bytes of a version cited as evidence, named by its SHA-256.</p>
+${leftOutHtml(meta)}
 ${cases
   .map(
     ({ integrity, display_name: name }) =>
@@ -739,8 +772,17 @@ ${cases
       )}</p>`,
   )
   .join("\n")}
-${howToCheck(meta.checkAt)}
+${howToCheck(meta.checkAt, meta.seal ?? null)}
 </section>`;
+}
+
+/** The cited files the package's limit left out, when it left any out. */
+function leftOutHtml(meta: PackageMeta): string {
+  const left = meta.filesLeftOut ?? [];
+  if (left.length === 0) return "";
+  return `<p>${e(
+    `${left.length === 1 ? "One cited file is" : `${left.length} cited files are`} not in this package: it reached its limit of ${PACKAGE_FILE_LIMIT_TEXT} of files. Each is listed in manifest.json and in the evidence section by its SHA-256; read it in OfRecord, or ask for a package of fewer cases.`,
+  )}</p>`;
 }
 
 /**
@@ -750,16 +792,39 @@ ${howToCheck(meta.checkAt)}
  * the hash shows OfRecord made it, so the steps say which is which.
  */
 const code = (text: string) => `<code>${e(text)}</code>`;
-const howToCheck = (checkAt: string | null) => `<h3>How to check this package</h3>
-<p>With the package alone, 1 and 2 below show that its files agree with one another and with the package hash: that nothing in them changed after the hashes were written. They cannot show who wrote them. Only 3, which asks OfRecord, shows OfRecord made this package.</p>
+function howToCheck(checkAt: string | null, seal: PackageMeta["seal"] | null): string {
+  const verifyAt = checkAt ? code(checkAt) : `${code("/verify")} on the OfRecord that made it`;
+  const keysAt = seal?.keysAt
+    ? code(seal.keysAt)
+    : `${code("/verify/keys")} on the OfRecord that made it`;
+  const steps = [
+    `Compute the SHA-256 of package.json: ${code("shasum -a 256 package.json")} on macOS or Linux, or ${code("Get-FileHash package.json")} in Windows PowerShell. It must equal the package hash at the foot of every page and in manifest.json.`,
+    `Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs from what the manifest lists is not the file the package was made with. package.html and package.pdf are listed in manifest.json only.`,
+    ...(seal
+      ? [
+          `Check the seal on manifest.json: ${code("openssl dgst -sha256 -verify signing-key.pem -signature manifest.sig manifest.json")} must print ${code("Verified OK")}. Then compute the key's fingerprint, ${code("openssl pkey -pubin -in signing-key.pem -outform DER | shasum -a 256")}, which must equal the signing key above and one OfRecord lists at ${keysAt}. A key listed there as retired still checks what it sealed before.`,
+          ...(seal.timestamp
+            ? [
+                `Check the trusted timestamp: ${code("openssl ts -verify -data package.json -in package.tsr -CAfile <the authority's root>")} must print ${code("Verification: OK")}, and ${code("openssl ts -reply -in package.tsr -text")} shows the time it states. The PDF's signature carries a timestamp of its own, which a PDF reader shows.`,
+              ]
+            : []),
+          "Open package.pdf in a PDF reader and look at its signature panel: the seal says whether the document changed after OfRecord sealed it. A reader that does not trust this deployment's certificate says the signer is unknown; the fingerprint above checks the key instead. A printed copy carries no seal, but its package hash still matches.",
+        ]
+      : []),
+    `Confirm OfRecord issued this package hash: open ${verifyAt} and enter the package hash. It answers whether OfRecord generated a package with that hash, for which case numbers, when, and with which signing key. No sign-in is needed.`,
+    "To show a document is the one decided on, compute the SHA-256 of its file under files/, or of a copy of its bytes, and compare it with the SHA-256 the decisions and evidence sections print beside it.",
+    `Each case id names its case in OfRecord and is ${code("cases[].id")} in package.json. A decision id names one decision: ${code("decisions[].id")} in package.json and ${code("id")} in csv/decisions.csv. Neither ever changes. History sequence numbers count the commands applied to a case from 1, with no gaps, as the lines above confirm.`,
+    "Opened means the person first acted on the page or file: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it. An emailed link shows control of the mailbox it was sent to, not who held it.",
+  ];
+  const intro = seal
+    ? "With the package alone, every check before the one that asks OfRecord shows that its files agree with one another and with the package hash, that the key printed above sealed them, and, with a timestamp, when: nothing in them changed after OfRecord sealed the package. Comparing the key with the list OfRecord publishes, and asking OfRecord, show OfRecord made it."
+    : "With the package alone, 1 and 2 below show that its files agree with one another and with the package hash: that nothing in them changed after the hashes were written. They cannot show who wrote them. Only 3, which asks OfRecord, shows OfRecord made this package.";
+  return `<h3>How to check this package</h3>
+<p>${e(intro)}</p>
 <ol>
-<li>Compute the SHA-256 of package.json: ${code("shasum -a 256 package.json")} on macOS or Linux, or ${code("Get-FileHash package.json")} in Windows PowerShell. It must equal the package hash at the foot of every page and in manifest.json.</li>
-<li>Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs from what the manifest lists is not the file the package was made with. package.html and package.pdf are listed in manifest.json only.</li>
-<li>Confirm OfRecord issued this package hash: open ${checkAt ? code(checkAt) : `${code("/verify")} on the OfRecord that made it`} and enter the package hash. It answers whether OfRecord generated a package with that hash, for which case numbers, and when. No sign-in is needed.</li>
-<li>To show a document is the one decided on, compute the SHA-256 of a copy of its bytes and compare it with the SHA-256 the decisions and evidence sections print beside it.</li>
-<li>Each case id names its case in OfRecord and is ${code("cases[].id")} in package.json. A decision id names one decision: ${code("decisions[].id")} in package.json and ${code("id")} in csv/decisions.csv. Neither ever changes. History sequence numbers count the commands applied to a case from 1, with no gaps, as the lines above confirm.</li>
-<li>Opened means the person first acted on the page or file: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it. An emailed link shows control of the mailbox it was sent to, not who held it.</li>
+${steps.map((step) => `<li>${step}</li>`).join("\n")}
 </ol>`;
+}
 
 const integritySection = ({ c, meta }: CaseView): string => integrityHtml(meta, [c]);
 
@@ -793,7 +858,7 @@ function certificateLine({ c, index, asOf }: CaseView, l: CertificateLine): stri
         : `Not decided by ${asOf}`,
     ),
     d
-      ? `${e(identificationText(d.identification_method, d.identity_provider))}<br><span class="hash">${e(`Decision id ${d.id}`)}</span>`
+      ? `${e(identificationDetail(d))}<br><span class="hash">${e(`Decision id ${d.id}`)}</span>`
       : "",
   ]);
 }
@@ -849,8 +914,19 @@ function certificateSection(view: CaseView): string {
   return `<section>
 <h2>${view.c.check_runs ? 12 : 11}. Certificate</h2>
 <p>${e("Each person asked or deciding on this case: how they were identified, and when they were asked, first opened what was asked, and decided. Opened means they first acted on it: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it.")}</p>
+${view.meta.seal ? `<p>${e(timestampSentence(view.meta.seal.timestamp ?? null))}</p>` : ""}
 ${people.length ? people.map((p) => certificatePerson(view, p)).join("\n") : `<p>${e(`No one was asked or decided by ${view.asOf}.`)}</p>`}
 </section>`;
+}
+
+/**
+ * What the trusted timestamp says, or that there is none (wave 5; docs/audit-package.md, The
+ * seal): "Timestamped by timestamp.digicert.com: this package existed by 3 May 2026, 14:05:07 UTC."
+ */
+function timestampSentence(t: { authority: string; at: string } | null): string {
+  return t
+    ? `Timestamped by ${t.authority}: this package existed by ${formatInstant(new Date(t.at))}, as package.tsr attests.`
+    : "No trusted timestamp: this deployment names no timestamp authority, so when the package was made rests on OfRecord's own record, at /verify and in its audit log.";
 }
 
 const pct = (n: number | null) => (n === null ? "None" : `${Math.round(n * 100)}%`);
@@ -1070,7 +1146,7 @@ export function renderPackageHtml(bundle: AuditBundle, meta: PackageMeta): strin
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-<title>${e(`Audit package, ${packageTitle(bundle)}`)}</title>
+<title>${e(packageDocumentTitle(bundle))}</title>
 <style>${STYLE}</style>
 </head>
 <body${bundle.cases.length === 1 ? ' class="banded"' : ""}>

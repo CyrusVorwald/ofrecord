@@ -92,8 +92,13 @@ const AuditDocument = z.strictObject({
     content_type: z.string(),
     original_name: z.string(),
   }),
-  /** Phase 1 packages reference files by hash and name; the bytes are not included. */
-  bytes_included: z.literal(false),
+  /**
+   * Whether the Version's bytes are in the package, at `bytes_path` (docs/audit-package.md, Files).
+   * `bytes_left_out` says why not: the request asked for none, or the package's limit was reached.
+   */
+  bytes_included: z.boolean(),
+  bytes_path: z.string().nullable(),
+  bytes_left_out: z.enum(["not_asked", "over_limit"]).nullable(),
 });
 
 export const AuditEvidence = EvidenceRow.extend({
@@ -353,7 +358,7 @@ export const AuditManifest = z.strictObject({
     case_ids: z.array(z.string()),
     as_of: z.string(),
     formats: z.array(z.enum(auditPackageFormats)),
-    include_file_content: z.literal(false),
+    include_file_content: z.boolean(),
   }),
   as_of: z.string(),
   generated_at: z.string(),
@@ -362,5 +367,36 @@ export const AuditManifest = z.strictObject({
   package_hash: z.string(),
   /** Every other file in the ZIP with its SHA-256 and size, in ZIP order. */
   files: z.array(z.strictObject({ path: z.string(), sha256: z.string(), size_bytes: z.int() })),
+  /**
+   * Evidence files asked for but left out because the package reached its limit of file bytes, each
+   * once, in the order the Evidence section lists them.
+   */
+  files_left_out: z.array(z.strictObject({ sha256: z.string(), size_bytes: z.int() })),
+  /**
+   * The seal: `manifest.sig` is the key's ECDSA signature of `manifest.json`'s bytes, and
+   * `signing-key.pem` its public key, whose SHA-256 (of the DER) is `key_id`, as the deployment
+   * publishes it at `keys_at` (docs/audit-package.md, The seal). Null for a package not sealed.
+   */
+  signing: z
+    .strictObject({
+      key_id: z.string(),
+      algorithm: z.literal("ES256"),
+      public_key: z.literal("signing-key.pem"),
+      signature: z.literal("manifest.sig"),
+      keys_at: z.string().nullable(),
+      /**
+       * The trusted timestamp of the package hash (RFC 3161), from the authority the profile
+       * names: its host, the time it states, and `package.tsr`, its whole response; null where the
+       * profile names none.
+       */
+      timestamp: z
+        .strictObject({
+          authority: z.string(),
+          at: z.string(),
+          response: z.literal("package.tsr"),
+        })
+        .nullable(),
+    })
+    .nullable(),
 });
 export type AuditManifest = z.infer<typeof AuditManifest>;

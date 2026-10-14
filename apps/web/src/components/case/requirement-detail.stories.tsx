@@ -531,7 +531,7 @@ export const ConditionsAboveTheDecision: Story = {
 };
 
 /** An acknowledgement a delivery failure raised, led by the failure, worded for the reader. */
-const deliveryFailed = (reassign: string | null): Story => ({
+const deliveryFailed = (reassign: string | null, correctable = false): Story => ({
   args: {
     detail: {
       ...detail,
@@ -540,6 +540,9 @@ const deliveryFailed = (reassign: string | null): Story => ({
           sentence: "Sentinel the notice to ada@example.com bounced. Sentinel what you can do.",
           address: "ada@example.com",
           reassign_requirement_id: reassign,
+          delivery_failure_id: "0190a000-0000-7000-8000-0000000df001",
+          may_send_again: reassign !== null,
+          address_correctable: correctable,
         },
       },
     },
@@ -551,8 +554,48 @@ const deliveryFailed = (reassign: string | null): Story => ({
     await expect(canvas.queryAllByRole("button", { name: "Reassign" })).toHaveLength(
       reassign ? 1 : 0,
     );
+    await expect(canvas.queryAllByRole("button", { name: "Send again" })).toHaveLength(
+      reassign ? 1 : 0,
+    );
   },
 });
+
+/**
+ * Send again, opened: confirmed in place with the address it goes to, which a reader may correct
+ * first for someone invited for a party (DocuSign's correct and resend); sent, it says so.
+ */
+export const DeliveryFailedSendAgain: Story = {
+  name: "Delivery failed, send again to a corrected address",
+  ...deliveryFailed("approval", true),
+  beforeEach: () =>
+    mockApi([
+      previews,
+      [
+        /POST .*\/delivery-failures\/.*\/send-again$/,
+        (_request, body) =>
+          json(200, {
+            notification_id: "0190a000-0000-7000-8000-0000000df002",
+            address: String((body as { email?: string }).email ?? "ada@example.com"),
+            address_changed: true,
+          }),
+      ],
+    ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Send again" }));
+    const email = canvas.getByLabelText("Email");
+    await expect(email).toHaveValue("ada@example.com");
+    await userEvent.clear(email);
+    await userEvent.type(email, "ada@example.org");
+    await expect(
+      canvas.getByText("Send the notice again, with a new link, to ada@example.org."),
+    ).toBeVisible();
+    const group = canvas.getByRole("group", { name: "Send again" });
+    await userEvent.click(within(group).getByRole("button", { name: "Send again" }));
+    await expect(
+      await canvas.findByText("Sent again to ada@example.org, with a new link."),
+    ).toBeVisible();
+  },
+};
 
 /** To whoever may reassign: Reassign on the requirement whose notice failed. */
 export const DeliveryFailedMayReassign: Story = {

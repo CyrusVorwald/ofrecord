@@ -319,7 +319,8 @@ function whoSentence(a: RequirementAnalysis, state: CaseState, reader?: string):
 /**
  * Why the reader may act on a Requirement they are asked to act on or may decide (docs/product-
  * principles.md, 8): "You took this requirement.", "This requirement was reassigned to you.",
- * "This requirement was escalated to you on 3 May 2026.", "You are named on this requirement.", or
+ * "This requirement was escalated to you on 3 May 2026.", "You are asked because separation of
+ * duties leaves no one else to decide this.", "You are named on this requirement.", or
  * "You hold the Approver role in Purchasing."; to a delegate who may act only for `onBehalfOf` (2),
  * "Sam Lee delegated reviews to you until 9 May 2026."; null for anyone else.
  */
@@ -341,6 +342,8 @@ export function whyYouMayAct(
   }
   if (a.escalated?.actorIds.includes(reader))
     return `This requirement was escalated to you on ${formatDate(a.escalated.at)}.`;
+  if (a.fallback?.actorIds.includes(reader))
+    return "You are asked because separation of duties leaves no one else to decide this.";
   const policy = a.spec.assignment;
   const party = partyOf(a, state)?.name;
   if (party) return `You were invited to act for ${party}.`;

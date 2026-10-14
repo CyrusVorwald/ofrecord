@@ -18,7 +18,7 @@ import {
 } from "./email-pages.ts";
 import { pageCss } from "./page-style.ts";
 import { notice, pageHeaders } from "./pages.ts";
-import { notVerifiedPage, verifiedPage, verifyFormPage } from "./verify.ts";
+import { keysPage, notVerifiedPage, verifiedPage, verifyFormPage } from "./verify.ts";
 
 /**
  * Every view the server renders, from fixtures: each class it uses is a selector in the built
@@ -223,7 +223,25 @@ app.get("/verify/match", (c) =>
   verifiedPage(c, "a".repeat(64), {
     case_numbers: [19],
     generated_at: ["2026-10-12T14:05:09.000Z", "2026-10-13T09:00:00.000Z"],
+    signing_key_ids: ["b".repeat(64), "b".repeat(64)],
+    timestamps: [{ at: "2026-10-12T14:05:10.000Z", authority: "timestamp.example" }, null],
   }),
+);
+app.get("/verify/keys", (c) =>
+  keysPage(c, [
+    {
+      id: "c".repeat(64),
+      public_key_pem: "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n",
+      active_from: "2026-10-13T09:00:00.000Z",
+      retired_at: null,
+    },
+    {
+      id: "b".repeat(64),
+      public_key_pem: "-----BEGIN PUBLIC KEY-----\nBBBB\n-----END PUBLIC KEY-----\n",
+      active_from: "2026-01-01T00:00:00.000Z",
+      retired_at: "2026-10-13T09:00:00.000Z",
+    },
+  ]),
 );
 app.get("/unknown", (c) => rejectionPage(c, "s", "unknown"));
 app.get("/expired", (c) => rejectionPage(c, "s", "expired", undefined, { organization: "Acme" }));
@@ -582,6 +600,7 @@ const paths = [
   "/verify",
   "/verify/none",
   "/verify/match",
+  "/verify/keys",
 ];
 const text = async (path: string) => (await app.request(path)).text();
 

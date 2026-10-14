@@ -176,6 +176,17 @@ function separationWords(r: Requirement, names: SentenceNames): string | false {
   ];
   return did.length > 0 && `by someone other than whoever ${did.join(" or ")}`;
 }
+
+/**
+ * Who is asked when separation of duties leaves too few: "asking anyone with the Finance lead role
+ * when that leaves no one to decide it"; undefined without a fallback.
+ */
+export const fallbackWords = (
+  { fallback }: Requirement,
+  attributes: Readonly<Record<string, string>>,
+): string | undefined =>
+  fallback &&
+  `asking ${policyWords(fallback, "or", attributes) || "no one"} when separation of duties leaves no one to decide it`;
 /** `words` after `word`, or nothing when there are none. */
 const after = (word: string, words: string | undefined) => words && `${word} ${words}`;
 
@@ -202,6 +213,7 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     asked.length > 0 && `asking for ${joinNames(asked)}`,
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
     separationWords(r, names),
+    fallbackWords(r, names.attributes),
     after("opening", dayWords(r.opensFrom, names.attributes)),
     after("due", deadlineWords(r, names.attributes)),
     escalationWords(r, names.attributes),

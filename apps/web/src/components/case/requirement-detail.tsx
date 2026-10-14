@@ -29,6 +29,7 @@ import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
 import { RequirementCommand, RequirementMenu } from "./requirement-actions";
 import { ReturnedAsks } from "./returned-asks";
+import { SendAgain } from "./send-again";
 
 export const REQUIREMENT_HEADING = "requirement-heading";
 export const requirementRowId = (id: string) => `requirement-${id}`;
@@ -303,7 +304,7 @@ function Explanation({
   requirement: RequirementEvaluation;
 }) {
   const failed = detail.delivery_failures[requirement.id];
-  if (failed) return <DeliveryFailed failed={failed} />;
+  if (failed) return <DeliveryFailed failed={failed} detail={detail} />;
   const text = requirement.explanation;
   const uninvited = requirement.noOneInvited;
   const projectSlug = useQuery(projectList).data?.items.find(
@@ -330,19 +331,35 @@ function Explanation({
 
 /**
  * An acknowledgement a delivery failure raised, led by the failure: what happened, with the address
- * for a reader who may see it, and what this reader can do, then Reassign on the requirement whose
- * notice failed where the reader may reassign it.
+ * for a reader who may see it, and what this reader can do, then Send again (wave 5) and Reassign on
+ * the requirement whose notice failed where the reader may.
  */
-function DeliveryFailed({ failed }: { failed: CaseDetail["delivery_failures"][string] }) {
+function DeliveryFailed({
+  failed,
+  detail,
+}: {
+  failed: CaseDetail["delivery_failures"][string];
+  detail: CaseDetail;
+}) {
   const navigate = useNavigate();
   const on = failed.reassign_requirement_id;
+  const reassign = on && (
+    <Button variant="outline" size="sm" onClick={() => void openAct(navigate, "reassign", on)}>
+      Reassign
+    </Button>
+  );
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-pretty">{failed.sentence}</p>
-      {on && (
-        <Button variant="outline" size="sm" onClick={() => void openAct(navigate, "reassign", on)}>
-          Reassign
-        </Button>
+      {failed.may_send_again ? (
+        <SendAgain
+          failed={failed}
+          projectId={detail.case.project_id}
+          caseId={detail.case.id}
+          beside={reassign}
+        />
+      ) : (
+        reassign
       )}
     </div>
   );

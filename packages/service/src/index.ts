@@ -4,7 +4,7 @@ import { issueInstallationToken, resolveInstallationToken } from "./apps/tokens.
 import { auditOperations } from "./audit/index.ts";
 import { audit } from "./audit/log.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
-import { verifyAuditPackage } from "./audit-package/verify.ts";
+import { publishedSigningKeys, verifyAuditPackage } from "./audit-package/verify.ts";
 import {
   type LinkRejection,
   linkForOpenAssignment,
@@ -59,6 +59,7 @@ import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
 import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
+import { sendAgainOperations } from "./notifications/send-again.ts";
 import { describeClient, register } from "./oauth/clients.ts";
 import {
   allowedClient,
@@ -75,7 +76,7 @@ import type { MemberInput } from "./organization/writes.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
 import { dataOperations } from "./records/index.ts";
-import type { CallerContext, ServiceDeps } from "./registry/definition.ts";
+import type { CallerContext, ServiceDeps, SignIn } from "./registry/definition.ts";
 import { execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
 import { type BoundSession, withSession } from "./session/index.ts";
@@ -108,7 +109,7 @@ export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.t
 export type { Worker } from "./jobs/worker.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
-export type { CallerContext, ServiceDefaults } from "./registry/definition.ts";
+export type { CallerContext, ServiceDefaults, SignIn } from "./registry/definition.ts";
 
 /** Every operation, by group: Phase 1's, then the assisted submission slice's (A). */
 export const operations = [
@@ -119,6 +120,7 @@ export const operations = [
   ...commandOperations,
   ...caseReadOperations,
   ...delegationOperations,
+  ...sendAgainOperations,
   ...formOperations,
   ...policyOperations,
   ...documentOperations,
@@ -179,8 +181,12 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       signIn(db, { ...input, now: clock.now() }),
     /** Browser sessions (auth/sessions.ts), each at the clock's time. */
     sessions: {
-      create: (input: { signedIn: SignedIn; idToken?: string | undefined; channel: string }) =>
-        createSession(db, options.ports.kms, { ...input, now: clock.now() }),
+      create: (input: {
+        signedIn: SignedIn;
+        idToken?: string | undefined;
+        signIn?: SignIn | undefined;
+        channel: string;
+      }) => createSession(db, options.ports.kms, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveSession(db, token, clock.now()),
       revoke: (input: {
         resolved: Pick<ResolvedSession, "id" | "session" | "actor">;
@@ -299,6 +305,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
      * not: the match, the case numbers, and when (docs/security.md, Verifying a package).
      */
     verifyAuditPackage: (hash: string) => verifyAuditPackage(db, hash),
+    /** Every key the deployment has sealed packages with, public halves only (docs/security.md). */
+    signingKeys: () => publishedSigningKeys(options.ports.kms),
     /** The mail provider's delivery reports, as the email adapter read them; answers how many it took. */
     recordDeliveryReports: (reports: readonly DeliveryReport[]) =>
       recordDeliveryReports(db, clock.now(), reports),

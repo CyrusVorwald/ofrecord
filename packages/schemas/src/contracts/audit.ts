@@ -34,6 +34,8 @@ export const AuditPackageRow = z
     case_id: z.string().nullable(),
     as_of: z.string(),
     formats: z.array(z.enum(auditPackageFormats)),
+    /** Whether the cited Evidence Versions' bytes were asked for. */
+    include_file_content: z.boolean(),
     status: z.enum(auditPackageStatuses),
     failure_reason: z.string().nullable(),
     file_id: z.string().nullable(),
@@ -44,6 +46,17 @@ export const AuditPackageRow = z
     package_hash: z.string().nullable(),
     /** SHA-256 of `manifest.json`. */
     manifest_hash: z.string().nullable(),
+    /**
+     * The fingerprint of the key that sealed it, as `manifest.json` and the PDF's integrity section
+     * name it; null until ready.
+     */
+    signing_key_id: z.string().nullable(),
+    /**
+     * When the timestamp authority the profile names says the package existed, and its host; both
+     * null until ready, and where the profile names none.
+     */
+    timestamped_at: z.string().nullable(),
+    timestamp_authority: z.string().nullable(),
     generator_version: z.string().nullable(),
     generated_at: z.string().nullable(),
     /** Who asked for it; the job generates only while they may. */
@@ -83,6 +96,11 @@ export const generateAuditPackage = contract({
     case_id: rowId,
     as_of: optionalInstant,
     formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+    /**
+     * Whether the bytes of every Document Version cited as Evidence go in the package (default
+     * true), up to its limit of file bytes (docs/audit-package.md, Files).
+     */
+    include_file_content: z.boolean().optional(),
   }),
   output: AuditPackageRow,
   status: 202,
@@ -90,7 +108,7 @@ export const generateAuditPackage = contract({
   // An archived project's cases are read, and a package is a read of one.
   archived: "allowed",
   description:
-    "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, and CSV files. It is generated in the background; read it with get-audit-package.",
+    "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, the CSV files, and the files cited as evidence. It is generated in the background; read it with get-audit-package.",
 });
 
 /** The most Cases one package covers. */
@@ -115,6 +133,11 @@ export const generateCasesAuditPackage = contract({
       filter: caseListFilter.optional(),
       as_of: optionalInstant,
       formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+      /**
+       * Whether the bytes of every Document Version cited as Evidence go in the package (default
+       * true), up to its limit of file bytes (docs/audit-package.md, Files).
+       */
+      include_file_content: z.boolean().optional(),
     })
     .refine(
       (v) => (v.case_ids === undefined) !== (v.filter === undefined),

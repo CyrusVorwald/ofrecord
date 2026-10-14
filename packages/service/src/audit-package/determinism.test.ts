@@ -7,7 +7,13 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadCase } from "../cases/load-state.ts";
 import { rows } from "../session/index.ts";
-import { type AuditScenario, auditScenario, readZip } from "../testing/audit-scenario.ts";
+import {
+  type AuditScenario,
+  auditScenario,
+  readZip,
+  storedPackage,
+  unsealed,
+} from "../testing/audit-scenario.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
 import { type PartyFixture, partyFixture, submitReports } from "../testing/participants.ts";
 import { buildBundle, packageBundle } from "./bundle.ts";
@@ -104,7 +110,10 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     const [a, b] = [await read(first.id), await read(second.id)];
     expect(a.status).toBe("ready");
     expect(b.package_hash).toBe(a.package_hash);
-    expect(b.file_id).toBe(a.file_id);
+    // The same bytes but for the two signatures, which ECDSA makes anew each time.
+    expect(unsealed(await storedPackage(h, b.file_id))).toEqual(
+      unsealed(await storedPackage(h, a.file_id)),
+    );
   });
 
   it("gives a package of two cases the same bytes twice, whichever order they were named in", async () => {
@@ -131,7 +140,9 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
     );
     expect(a?.status).toBe("ready");
     expect(b?.package_hash).toBe(a?.package_hash);
-    expect(b?.file_id).toBe(a?.file_id);
+    expect(unsealed(await storedPackage(h, b?.file_id ?? null))).toEqual(
+      unsealed(await storedPackage(h, a?.file_id ?? null)),
+    );
 
     // Built twice from each case's bundle, every file agrees, the PDF's text layer too.
     const twice = await Promise.all(
@@ -249,7 +260,7 @@ describe.skipIf(!hasDatabase())("audit package determinism", () => {
       "case_number,sequence,id,occurred_at,command,sentence,state_after,requirement_id,requirement_name,actor_id,actor_name,on_behalf_of_actor_id,on_behalf_of_name,authority,channel,reason,process_version_id,process_version_name,decision_id,attribute_value_id,evidence_ids,policy_version_ids,open_requirements_after,milestone_names_after,xid",
     );
     expect(header("csv/decisions.csv")).toBe(
-      "case_number,sequence,id,occurred_at,requirement_id,requirement_name_snapshot,outcome,effect,actor_id,actor_name,actor_display_name_snapshot,authority,on_behalf_of_actor_id,on_behalf_of_name,channel,rationale,evidence_ids,policy_version_ids,due_at_snapshot,deadline_met,superseded_by_sequence,reconfirms_decision_id,identification_method,identity_provider,identified_by",
+      "case_number,sequence,id,occurred_at,requirement_id,requirement_name_snapshot,outcome,effect,actor_id,actor_name,actor_display_name_snapshot,authority,on_behalf_of_actor_id,on_behalf_of_name,channel,rationale,evidence_ids,policy_version_ids,due_at_snapshot,deadline_met,superseded_by_sequence,reconfirms_decision_id,identification_method,identity_provider,sign_in_factors,signed_in_at,identified_by",
     );
     expect(none.html).not.toContain("Automated checks");
     expect(none.html).toContain("12. Integrity");

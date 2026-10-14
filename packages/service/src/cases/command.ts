@@ -514,6 +514,7 @@ async function withEligibilityFor(
     ...state,
     eligibility: merge(state.eligibility, resolved.eligibility),
     escalationEligibility: merge(state.escalationEligibility, resolved.escalationEligibility),
+    fallbackEligibility: merge(state.fallbackEligibility ?? {}, resolved.fallbackEligibility),
     names: { ...state.names, parties: { ...state.names.parties, ...resolved.parties } },
   };
 }

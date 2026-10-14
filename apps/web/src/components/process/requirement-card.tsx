@@ -236,6 +236,7 @@ function OpenRequirement({
       })}
       <Opens id={id} requirement={r} editing={editing} problems={problems} update={update} />
       <Deadline id={id} requirement={r} editing={editing} problems={problems} update={update} />
+      <Fallback id={id} requirement={r} editing={editing} problems={problems} update={update} />
       <div className="flex flex-col gap-3 md:justify-end">
         <Separation
           id={id}
@@ -607,6 +608,32 @@ function Escalation({ id, requirement: r, editing, problems, update }: FieldsPro
         />
       )}
     </>
+  );
+}
+
+/**
+ * Whom a review or approval asks when separation of duties leaves no one else to decide it, as when
+ * the submitter is its only approver (docs/process-definition.md, Fallback), as Ramp names a
+ * fallback approver: a role, offered only where a rule of separation is on.
+ */
+function Fallback({ id, requirement: r, editing, problems, update }: FieldsProps) {
+  const roles = useSuspenseQuery(roleList).data.items.map((role) => role.name);
+  const to = r.fallback;
+  const separated = r.distinctFromSubmitter === true || (r.distinctFrom?.length ?? 0) > 0;
+  if (!to && (!isJudgement(r.kind) || !separated)) return null;
+  if (to && !("role" in to))
+    return <Unedited label="If no one else may decide" policy={to} editing={editing} />;
+  return (
+    <Select
+      id={fieldId(id, "fallback")}
+      label="If no one else may decide"
+      value={to?.role ?? ""}
+      onChange={(role) => update({ fallback: role ? { role } : undefined })}
+      problem={problems.fallback}
+    >
+      <NativeSelectOption value="">Wait for someone</NativeSelectOption>
+      {selectOptions([...new Set([...roles, to?.role ?? ""])].flatMap((x) => (x ? [[x, x]] : [])))}
+    </Select>
   );
 }
 

@@ -401,6 +401,15 @@ export async function repairProjections(
   const pool = (await openPoolAssignments(tx, loaded.row.id)).filter((a) => !created.has(a.id));
   const earlier = await earlierNotices(tx, scope, [...created, ...pool.map((a) => a.id)]);
   const roleOf = assignedRoles(loaded);
+  const fallbackRoleOf = assignedRoles(loaded, "fallback");
+  // An open pool on the policy's Role is its own, on the fallback's its fallback's, and on another
+  // its escalation's.
+  const poolVia = (role: string | null, requirementId: string): OpenedAssignment["via"] =>
+    role === roleOf.get(requirementId)
+      ? "created"
+      : role === fallbackRoleOf.get(requirementId)
+        ? "fallback"
+        : "escalated";
   // The Actor who opened a pool Assignment stays unnamed unless granted, since it opened, a Role
   // that covers this Project and, when the Requirement names a Role, is that Role.
   const quiet = new Map(
@@ -421,8 +430,7 @@ export async function repairProjections(
           id: a.id,
           requirementId: a.requirement_id,
           assigneeActorId: null,
-          // An open pool on another Role than the policy's is its escalation's.
-          via: a.assignee_role === roleOf.get(a.requirement_id) ? "created" : "escalated",
+          via: poolVia(a.assignee_role, a.requirement_id),
         }),
       ),
     ],
@@ -466,10 +474,14 @@ export async function repairProjections(
 }
 
 /** The Role each Requirement's assignment policy names, where it names one. */
-function assignedRoles(loaded: LoadedCase): Map<string, string> {
+function assignedRoles(
+  loaded: LoadedCase,
+  which: "assignment" | "fallback" = "assignment",
+): Map<string, string> {
   const roles = new Map<string, string>();
   for (const r of RequirementCatalog.of(loaded.definition, loaded.state.changes).all()) {
-    if ("role" in r.assignment) roles.set(r.id, r.assignment.role);
+    const policy = which === "fallback" ? r.fallback : r.assignment;
+    if (policy && "role" in policy) roles.set(r.id, policy.role);
   }
   return roles;
 }

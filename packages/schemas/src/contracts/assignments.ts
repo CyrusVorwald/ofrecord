@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { RequirementEvaluation } from "../evaluation.ts";
-import { idOf, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
+import { emailAddress, idOf, optionalInstant, queryBoolean, rowId } from "../inputs.ts";
 import {
   assignmentDueGroups,
   assignmentSorts,
@@ -200,10 +200,48 @@ export const revokeDelegation = contract({
     "Ends a delegation now, by its delegator or whoever manages the project's assignments. Decisions made under it stand.",
 });
 
+/**
+ * Sends an Assignment's notice again after its delivery failed, with a new link, as DocuSign's
+ * correct-and-resend does (wave 5; docs/api-surface.md, Notices): to the person's address, or, for
+ * an External Participant, to the corrected address given, which replaces theirs.
+ */
+export const sendNoticeAgain = contract({
+  name: "send-notice-again",
+  group: "assignments",
+  kind: "write",
+  tier: 2,
+  assistant: "draft",
+  method: "POST",
+  path: "/projects/{project_id}/cases/{case_id}/delivery-failures/{delivery_failure_id}/send-again",
+  input: z.strictObject({
+    project_id: rowId,
+    case_id: rowId,
+    delivery_failure_id: rowId,
+    /** An External Participant's corrected address; a Member's comes from their invitation. */
+    email: emailAddress.optional(),
+  }),
+  output: z
+    .object({
+      notification_id: z.string(),
+      /** The address it goes to, lower-case. */
+      address: z.string(),
+      /** Whether the request corrected the person's address. */
+      address_changed: z.boolean(),
+    })
+    .meta({ id: "SentAgain" }),
+  permissions: ["project.assignments.manage"],
+  // An archived project's cases are read only: no notice goes out from one.
+  errors: ["project-archived"],
+  confirmation: "Send the notice again, with a new link.",
+  description:
+    "Sends the notice of an assignment whose delivery failed again, with a new link, to the person's address, or to a corrected address for a person invited for a party, which replaces theirs. Clears the address's delivery failure. Refused for a person who marked the notice as spam, and for an assignment no longer open.",
+});
+
 export const assignmentContracts = [
   listAssignments,
   getAssignment,
   listDelegations,
   delegate,
   revokeDelegation,
+  sendNoticeAgain,
 ];

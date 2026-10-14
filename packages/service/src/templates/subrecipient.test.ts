@@ -137,7 +137,14 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
     h = await createHarness();
     projectId = h.organization.projectId;
     for (const template of ["subaward-monitoring", "single-audit-follow-up"]) {
-      process[template] = (await h.enable(template)).process.id;
+      // Whom to ask when separation of duties leaves no one, as setup asks (wave 5).
+      process[template] = (
+        await h.run<{ process: { id: string } }>("enable-template", "admin", {
+          project_id: projectId,
+          template,
+          fallback_role: "Finance director",
+        })
+      ).process.id;
     }
     await h.grantRole("reviewer", "Grants manager");
     await h.grantRole("approver", "Finance director");
@@ -183,9 +190,24 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
         intake_form: { schema: { fields: unknown[] } } | null;
       }>("get-process", "admin", { project_id: projectId, process_id: id });
       const report = got.current_version.verification_report;
+      // The fallback named at setup is on the reviews and approvals it can staff.
+      const definition = (
+        got.current_version as unknown as {
+          definition: { requirements: { fallback?: { role?: string } }[] };
+        }
+      ).definition;
+      expect(definition.requirements.some((r) => r.fallback?.role === "Finance director")).toBe(
+        true,
+      );
       expect([template, report.blocking]).toEqual([template, false]);
-      // The deployment's warnings, none: every Check runs and nothing is unreachable.
-      expect([template, report.findings.filter((f) => f.level !== "ok")]).toEqual([template, []]);
+      // The deployment's warnings, none but a fallback the setup's role cannot give a review that
+      // role decides itself: every Check runs and nothing is unreachable.
+      expect([
+        template,
+        report.findings.filter(
+          (f) => f.level !== "ok" && !f.message.endsWith("Name who decides then."),
+        ),
+      ]).toEqual([template, []]);
     }
     // A second enable of either changes nothing.
     const again = await h.enable("single-audit-follow-up");

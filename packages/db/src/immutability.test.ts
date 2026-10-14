@@ -15,7 +15,6 @@ const REFUSED = "23514";
 it("holds the append-only tables to the reviewed list", () => {
   expect(appendOnlyTables).toEqual([
     "organizations",
-    "external_participants",
     "roles",
     "process_versions",
     "case_participants",

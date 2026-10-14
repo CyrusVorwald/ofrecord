@@ -54,8 +54,11 @@ export const tableGrants = {
     update: ["idp_issuer", "idp_subject", "status", "time_zone"],
     delete: false,
   },
-  /** An External Participant's address and Party (2), inserted once and never changed. */
-  external_participants: { policy: "home", update: [], delete: false },
+  /**
+   * An External Participant's Party (2), inserted once and never changed, and their address, which
+   * correcting it after a delivery failure changes (wave 5).
+   */
+  external_participants: { policy: "home", update: ["email"], delete: false },
   roles: { policy: "organization", update: [], delete: false },
   /** `revoked_at` once, from null, by trigger: a grant is revoked and never restored. */
   role_grants: { policy: "home", update: ["revoked_at"], delete: false, freeze: [] },
@@ -165,6 +168,9 @@ export const tableGrants = {
       "generator_version",
       "generated_at",
       "case_numbers",
+      "signing_key_id",
+      "timestamped_at",
+      "timestamp_authority",
     ],
     delete: false,
     freeze: [],
@@ -352,6 +358,15 @@ export const tableGrants = {
    * 30 days after the try, with its delivery.
    */
   webhook_delivery_attempts: { policy: "home", update: [], delete: true },
+  /**
+   * An address's delivery state (wave 5): set again by each failure the provider reports, cleared
+   * when a notice is sent again; never deleted.
+   */
+  email_addresses: {
+    policy: "home",
+    update: ["state", "failed_at", "notification_id", "cleared_at", "cleared_by_actor_id"],
+    delete: false,
+  },
   /** The first open of an Assignment or a cited Version, once per person; append-only. */
   case_opens: { policy: "case", update: [], delete: false },
   /** When an Assignment's notice went out, written by triggers as the System Actor; append-only. */

@@ -1,14 +1,15 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { ItemActions, ItemContent } from "@ofrecord/ui/components/item";
+import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { Separator } from "@ofrecord/ui/components/separator";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { CommandButton } from "@/components/command-button";
 import { NotHere } from "@/components/empty-states";
 import { ErrorMessage } from "@/components/error-message";
-import { problemAt, TextField } from "@/components/fields";
+import { problemAt, Select, selectOptions, TextField } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
 import { ListGroup, ListRow } from "@/components/list-rows";
 import { ProcessReport } from "@/components/process/report";
@@ -20,7 +21,7 @@ import { firstView } from "@/lib/case-list";
 import { focusShown, useFocusOn } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { managesDefinitions, managesProject, mayRun, useSession } from "@/lib/session";
-import { type Project, projectList, templateList } from "@/lib/tables";
+import { type Project, projectList, roleList, templateList } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
 import { Forms, Objects, Policies } from "./definitions";
 import { Processes } from "./processes";
@@ -219,13 +220,18 @@ function Templates({ project }: { project: Project }) {
 }
 
 /**
- * A template: its name and the server's description, then "Enabled" with the way to its cases, or
- * Enable, described by the registry's confirmation, which names what it installs and that it
+ * A template: its name and the server's description, who reviews, and, where its reviews or
+ * approvals are kept from their submitter, whom to ask if that leaves no one (wave 5; a role named
+ * here, never a silent default), then "Enabled" with the way to its cases, or Enable, described by the registry's confirmation, which names what it installs and that it
  * cannot be undone. The verification report of the version it saved follows, with focus on its
  * heading; a refusal over blocking findings shows its report under the server's message.
  */
 function TemplateRow({ template: t, project }: { template: Template; project: Project }) {
   const id = useId();
+  const [fallback, setFallback] = useState("");
+  // The template's own roles, then the organization's others, once they have loaded.
+  const known = useQuery(roleList).data?.items.map((r) => r.name) ?? [];
+  const roles = [...new Set([...t.installs.roles, ...known])];
   const offline = useOfflineReason();
   const enable = useWrite("enable-template", {
     invalidates: [
@@ -257,6 +263,24 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
             <span className="font-medium">Who reviews?</span> {t.who_reviews}
           </p>
         )}
+        {t.asks_fallback && !t.enabled_process_id && (
+          <div className="max-w-xs">
+            <Select
+              id={`${id}-fallback`}
+              label="If no one else may decide"
+              value={fallback}
+              onChange={setFallback}
+              aria-describedby={`${id}-fallback-about`}
+            >
+              <NativeSelectOption value="">Wait for someone</NativeSelectOption>
+              {selectOptions(roles.map((r) => [r, r]))}
+            </Select>
+            <p id={`${id}-fallback-about`} className="mt-1 text-muted-foreground">
+              Asked when separation of duties leaves no one else to review or approve, as when the
+              person who started a case is its only reviewer.
+            </p>
+          </div>
+        )}
         {!t.enabled_process_id && (
           <p id={`${id}-confirmation`} className="text-muted-foreground">
             {operations["enable-template"].confirmation.replace("{template}", t.name)}
@@ -281,7 +305,13 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
         <CommandButton
           pending={enable.isPending}
           aria-describedby={offline ? `${id}-confirmation ${offline}` : `${id}-confirmation`}
-          onClick={() => enable.mutate({ project_id: project.id, template: t.slug })}
+          onClick={() =>
+            enable.mutate({
+              project_id: project.id,
+              template: t.slug,
+              ...(fallback ? { fallback_role: fallback } : {}),
+            })
+          }
           touch
           className="max-md:w-full"
         >

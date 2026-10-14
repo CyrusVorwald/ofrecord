@@ -283,6 +283,11 @@ export const notificationDropReasons = [
   "external_off",
   /** The mail provider refused it at once; a `delivery_failures` row records how. */
   "undeliverable",
+  /**
+   * A reminder or due-soon warning to an address whose mail bounced, was blocked, or was marked as
+   * spam, until a notice is sent to it again (wave 5; `email_addresses`).
+   */
+  "address_suppressed",
 ] as const;
 /** How a Member hears of one kind of notice: by email at once, in the daily summary, or not at all. */
 export const notificationModes = ["immediate", "daily", "off"] as const;
@@ -499,6 +504,47 @@ export const deliveryFailures = pgTable(
 );
 
 /**
+ * Mail to one address that failed, kept per address as Linear and Slack mark a bouncing address
+ * (wave 5; docs/data-model.md, Collaboration; docs/api-surface.md, Notices): the last failure the
+ * provider reported, its notice, and when, never weakened from a complaint by a later bounce. While
+ * it stands, reminders and due-soon warnings to the address are dropped (`address_suppressed`);
+ * sending a notice again clears it, and a corrected address starts with none. Read by the
+ * Organization's Members, who list its addresses already; written by the System from reports and
+ * cleared by whoever sends again. `address` is lower-case.
+ */
+export const emailAddressStates = ["bounced", "blocked", "complained"] as const;
+export const emailAddresses = pgTable(
+  "email_addresses",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    address: text("address").notNull(),
+    state: text("state", { enum: emailAddressStates }).notNull(),
+    /** When the provider said the last failure happened. */
+    failedAt: timestamptz("failed_at").notNull(),
+    /** The notice whose failure set it. */
+    notificationId: uuid("notification_id"),
+    clearedAt: timestamptz("cleared_at"),
+    clearedByActorId: uuid("cleared_by_actor_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("email_addresses", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.notificationId, (): Scoped => notifications),
+      c.actor(t.clearedByActorId, "cleared_by_actor_id"),
+      c.oneOf(t.state, emailAddressStates),
+      c.check("address", sql`${t.address} = lower(${t.address}) and length(${t.address}) <= 320`),
+      c.check("cleared", sql`(${t.clearedAt} is null) = (${t.clearedByActorId} is null)`),
+      unique("email_addresses_address_unique").on(t.organizationId, t.address),
+    ];
+  },
+);
+
+/**
  * A signed-in browser: an opaque token stored hashed, revocable, with the identity provider's ID
  * token kept encrypted for the sign-out hint (docs/security.md, sessions). Read before a session
  * is bound through `app.session_token_hash`, like an emailed link through its hash.
@@ -512,6 +558,14 @@ export const sessions = pgTable(
     tokenHash: text("token_hash").notNull(),
     /** The provider's ID token, encrypted through the KMS port; null when the provider issued none. */
     idTokenEncrypted: text("id_token_encrypted"),
+    /**
+     * How the person signed in, as the provider's ID token said: its `amr` methods, its `acr`
+     * class, and its `auth_time` (wave 5; docs/security.md, Identification at decision). Each null
+     * when the provider sent none.
+     */
+    signInMethods: text("sign_in_methods").array(),
+    signInContextClass: text("sign_in_context_class"),
+    signedInAt: timestamptz("signed_in_at"),
     lastSeenAt: timestamptz("last_seen_at").notNull().defaultNow(),
     expiresAt: timestamptz("expires_at").notNull(),
     revokedAt: timestamptz("revoked_at"),

@@ -25,6 +25,7 @@ const person = (n: number, name: string, fields: Record<string, unknown> = {}) =
   last_acted_at: null,
   disabled_at: null,
   disabled_by_actor_id: null,
+  email_state: null,
   disabling: null,
   ...fields,
 });

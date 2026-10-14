@@ -52,6 +52,7 @@ describe("the assistant field", () => {
         "save-form-version",
         "save-policy-version",
         "save-process-version",
+        "send-notice-again",
         "update-comment",
         "update-organization-settings",
         "update-project-audit-watch",

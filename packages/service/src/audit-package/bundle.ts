@@ -259,7 +259,7 @@ async function bundleEvidence(
                  'version', json_build_object('id', dv.id, 'version_number', dv.version_number),
                  'file', json_build_object('id', f.id, 'sha256', f.sha256, 'size_bytes', f.size_bytes::float8,
                    'content_type', f.content_type, 'original_name', f.original_name),
-                 'bytes_included', false) END AS document
+                 'bytes_included', false, 'bytes_path', NULL, 'bytes_left_out', 'not_asked') END AS document
           FROM evidence e
           LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
           JOIN case_history h ON h.id = e.history_id

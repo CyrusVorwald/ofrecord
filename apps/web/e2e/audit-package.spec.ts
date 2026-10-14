@@ -1,3 +1,4 @@
+import { createPublicKey, verify } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { inflateRawSync } from "node:zlib";
 import type { AuditBundle } from "@ofrecord/schemas";
@@ -75,6 +76,21 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
   // The package holds the PDF and the bundle, whose decisions say the channel each was made on.
   const zip = await readFile(await file.path());
   expect(zipEntry(zip, "package.pdf").byteLength).toBeGreaterThan(0);
+  // Sealed (docs/audit-package.md, The seal): the deployment's key signed the manifest, as
+  // OpenSSL would check it, and the PDF Chromium rendered is PDF/A-2b with a PAdES signature.
+  const key = createPublicKey(zipEntry(zip, "signing-key.pem").toString("utf8"));
+  expect(
+    verify(
+      "sha256",
+      zipEntry(zip, "manifest.json"),
+      { key, dsaEncoding: "der" },
+      zipEntry(zip, "manifest.sig"),
+    ),
+  ).toBe(true);
+  const pdf = zipEntry(zip, "package.pdf").toString("latin1");
+  expect(pdf).toContain("/SubFilter /ETSI.CAdES.detached");
+  expect(pdf).toContain("<pdfaid:part>2</pdfaid:part>");
+  expect(pdf).toMatch(/\/Outlines \d+ 0 R/);
   const bundle = JSON.parse(zipEntry(zip, "package.json").toString("utf8")) as AuditBundle;
   const audited = bundle.cases[0];
   expect(audited?.id).toBe(started.caseId);

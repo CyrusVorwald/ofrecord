@@ -68,12 +68,21 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
     "renders every section, the package hash on every page, and no banned word",
     async () => {
       const { files, hash } = await generate();
-      expect([...files.keys()]).toEqual([
+      const paths = [...files.keys()];
+      expect(paths.filter((p) => !p.startsWith("files/"))).toEqual([
         "manifest.json",
+        "manifest.sig",
+        "signing-key.pem",
         "package.json",
+        "package.tsr",
         "package.html",
         "package.pdf",
       ]);
+      // The cited files close the archive, and the PDF Chromium rendered carries the seal.
+      expect(paths.filter((p) => p.startsWith("files/")).length).toBeGreaterThan(0);
+      expect(Buffer.from(files.get("package.pdf") as Uint8Array).toString("latin1")).toContain(
+        "/SubFilter /ETSI.CAdES.detached",
+      );
       const pdf = files.get("package.pdf") as Uint8Array;
       expect(Buffer.from(pdf.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
       const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json"))) as {

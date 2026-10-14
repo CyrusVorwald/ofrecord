@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { type KmsPort, PortError } from "@ofrecord/ports";
+import { localSigningKeys } from "./signing-keys.ts";
 
 /**
  * One AES-256-GCM key held on disk, and secrets from the environment. Development only: a cloud KMS
@@ -12,6 +13,11 @@ export interface LocalKmsOptions {
   key?: Uint8Array;
   /** Created with mode 0600 on first use when absent. */
   keyFile?: string;
+  /**
+   * Where the signing keys live, one PEM key and certificate per key, the first made on first use;
+   * required to sign.
+   */
+  signingKeyDir?: string;
   secrets?: {
     /** Read as `OFRECORD_SECRET_<NAME>`, name upper-cased with non-alphanumerics as `_`. */
     env?: Record<string, string | undefined>;
@@ -67,7 +73,9 @@ function loadKey({ key, keyFile }: LocalKmsOptions): Buffer {
   }
 }
 
-export function localKms(options: LocalKmsOptions = {}): KmsPort {
+export function localKms(
+  options: LocalKmsOptions = {},
+): KmsPort & { rotateSigningKey(): Promise<void> } {
   let material: Buffer | undefined;
   const key = () => {
     material ??= loadKey(options);
@@ -75,6 +83,11 @@ export function localKms(options: LocalKmsOptions = {}): KmsPort {
   };
   const env = options.secrets?.env ?? {};
   const defaults = options.secrets?.defaults ?? {};
+  const signing = () => {
+    if (!options.signingKeyDir)
+      throw new Error("The local key adapter needs a signing key folder.");
+    return localSigningKeys(options.signingKeyDir);
+  };
 
   return {
     async encrypt({ plaintext, context }) {
@@ -114,5 +127,8 @@ export function localKms(options: LocalKmsOptions = {}): KmsPort {
       }
       return value;
     },
+    signingKeys: async () => signing().list(),
+    sign: async ({ keyId, data }) => signing().sign(keyId, data),
+    rotateSigningKey: async () => signing().rotate(),
   };
 }

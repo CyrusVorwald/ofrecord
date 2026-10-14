@@ -44,6 +44,9 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
       matches: true,
       case_numbers: [number],
       generated_at: [expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/)],
+      signing_key_ids: [expect.stringMatching(/^[0-9a-f]{64}$/)],
+      // The harness's authority stamped it (wave 5, PAdES B-T).
+      timestamps: [{ at: expect.stringMatching(/^\d{4}-/), authority: "timestamp.test" }],
     });
     // The same hash in capitals is the same hash.
     expect((await json(`?package_hash=${hash.toUpperCase()}`)).status).toBe(200);
@@ -67,5 +70,22 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
     expect(page.status).toBe(404);
     expect(await page.text()).toContain("No package with this hash");
     expect((await t.app.request("/verify")).status).toBe(200);
+  });
+
+  it("publishes every key it sealed with, and the key that sealed a package is one of them", async () => {
+    const found = (await (await json(`?package_hash=${hash}`)).json()) as {
+      signing_key_ids: string[];
+    };
+    const keys = await t.app.request("/verify/keys", { headers: { accept: "application/json" } });
+    expect(keys.status).toBe(200);
+    const body = (await keys.json()) as {
+      keys: { id: string; public_key_pem: string; retired_at: string | null }[];
+    };
+    expect(body.keys.map((k) => k.id)).toContain(found.signing_key_ids[0]);
+    expect(body.keys[0]?.retired_at).toBeNull();
+    expect(body.keys[0]?.public_key_pem).toMatch(/^-----BEGIN PUBLIC KEY-----\n/);
+    const page = await t.app.request("/verify/keys");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain(body.keys[0]?.id as string);
   });
 });

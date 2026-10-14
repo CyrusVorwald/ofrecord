@@ -1,10 +1,12 @@
 import { crc32, inflateRawSync } from "node:zlib";
 import { byCodeUnit } from "@ofrecord/engine";
 import type { AuditBundle } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { evidenceLabel } from "../audit-package/html.ts";
 import { jobKinds } from "../jobs/kinds/index.ts";
 import { SEND_NOTIFICATION_JOB } from "../notifications/index.ts";
+import { rows } from "../session/index.ts";
 import { isUuid } from "../text.ts";
 import type { Harness, Person, StartedCase } from "./harness.ts";
 
@@ -283,6 +285,51 @@ export function readZip(zip: Uint8Array): ReadEntry[] {
   }
   expect(expectedLocal).toBe(directoryStart);
   return entries;
+}
+
+/** A stored package's ZIP bytes, by its File. */
+export async function storedPackage(h: Harness, fileId: string | null): Promise<Uint8Array> {
+  const [file] = await h.sql("admin", (tx) =>
+    rows<{ storage_key: string }>(tx, sql`SELECT storage_key FROM files WHERE id = ${fileId}`),
+  );
+  const stored = h.ports.storage.objects.get(file?.storage_key ?? "");
+  if (!stored) throw new Error("The package is not in storage.");
+  return stored.bytes;
+}
+
+/**
+ * A sealed package's entries as text with its two signatures taken out (docs/audit-package.md,
+ * Determinism): ECDSA signs anew each time, so `manifest.sig`, the PDF's signature, the authority's
+ * `package.tsr`, and their hashes in the manifest are the only parts two generations at one instant
+ * may differ in.
+ */
+export function unsealed(zip: Uint8Array): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of readZip(zip)) {
+    // The signature, and the authority's timestamp, which is signed anew each time too.
+    if (e.path === "manifest.sig" || e.path === "package.tsr") continue;
+    const text = Buffer.from(e.data).toString("latin1");
+    out[e.path] =
+      e.path === "package.pdf"
+        ? text.replace(/\/Contents <[0-9A-F]+>/, "/Contents <>")
+        : e.path === "manifest.json"
+          ? unsealedManifest(text)
+          : text;
+  }
+  return out;
+}
+
+/** The manifest with the PDF's and the timestamp's hashes, and the timestamp's size, taken out. */
+function unsealedManifest(text: string): string {
+  const manifest = JSON.parse(text) as {
+    files: { path: string; sha256: string; size_bytes: number }[];
+  };
+  for (const f of manifest.files) {
+    if (f.path === "package.pdf") f.sha256 = "sealed";
+    // A signature's DER length varies by a byte or two, so the timestamp's size does too.
+    if (f.path === "package.tsr") Object.assign(f, { sha256: "sealed", size_bytes: 0 });
+  }
+  return JSON.stringify(manifest);
 }
 
 /** The entries of a ZIP by path, as text. */

@@ -67,6 +67,8 @@ export interface AssignmentNotice extends Addressed {
   returned?: { byName: string; fromName?: string | undefined; rationale?: string };
   /** Opened by the Requirement's escalation, which the lead says. */
   escalated?: boolean;
+  /** Opened by the Requirement's fallback, since separation of duties left no one else (wave 5). */
+  fallback?: boolean;
 }
 
 /**
@@ -215,6 +217,7 @@ function leadOf(c: AssignmentNotice | FailureNotice): string[] {
     caseNumber: c.case.number,
     returned: c.returned,
     escalated: c.escalated,
+    fallback: c.fallback,
   });
   const { condition, uninvited } = c.requirement;
   return [...lead, ...(condition ? [condition] : []), ...(uninvited ? [uninvited] : [])];

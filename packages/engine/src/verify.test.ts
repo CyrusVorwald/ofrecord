@@ -54,6 +54,10 @@ describe("verify", () => {
     expect(report.blocking).toBe(false);
     expect(report.findings.map((f) => f.code).sort()).toEqual([
       "applicability-explained",
+      // Each review and approval kept from its submitter, with no fallback named: no silent default.
+      "fallback-missing",
+      "fallback-missing",
+      "fallback-missing",
       "mandatory-holds",
       "sod-unverified",
     ]);
@@ -767,6 +771,9 @@ describe("verify", () => {
     );
     expect(report.findings.map((f) => [f.level, f.code])).toEqual([
       ["blocking", "mandatory-bypass"],
+      ["warning", "fallback-missing"],
+      ["warning", "fallback-missing"],
+      ["warning", "fallback-missing"],
       ["warning", "sod-unordered"],
       ["ok", "applicability-explained"],
       ["ok", "sod-unverified"],
@@ -799,6 +806,7 @@ describe("verify", () => {
         satisfiedBy: { any: true },
         assignment: { role: "Finance" },
         distinctFromSubmitter: true,
+        fallback: { role: "Approver" },
         deadlineBusinessDays: 3,
       },
       purchaseRequest,
@@ -809,7 +817,7 @@ describe("verify", () => {
     const budget = purchaseRequest.requirements.find((r) => r.id === "budget") as Requirement;
     expect(
       verifyRequirement(
-        { ...budget, name: "Budget check" },
+        { ...budget, name: "Budget check", fallback: { role: "Approver" } },
         { ...purchaseRequest, intake: "nope" },
         references,
       ).findings,

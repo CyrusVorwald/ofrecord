@@ -182,6 +182,8 @@ export function chromiumPdfRenderer(options: ChromiumPdfRendererOptions = {}): P
           : {}),
         margin: PAGE_MARGINS,
         tagged: true,
+        // Headings become bookmarks, so a long package is navigable (PDF/UA; docs/audit-package.md).
+        outline: true,
       });
     })();
     // A lost race still settles; nothing is left waiting on it.

@@ -372,14 +372,8 @@ export async function engineContext(
 ) {
   const requirements = RequirementCatalog.of(definition, added).all();
   const policies = await loadPolicies(tx, projectId, requirements);
-  const { eligibility, plannable, escalationEligibility, parties } = await resolveEligibility(
-    tx,
-    projectId,
-    requirements,
-    starterId,
-    party,
-    asOf,
-  );
+  const { eligibility, plannable, escalationEligibility, fallbackEligibility, parties } =
+    await resolveEligibility(tx, projectId, requirements, starterId, party, asOf);
   const shared = organization ?? (await organizationNames(tx));
   const project = shared.projects[projectId];
   const names: Names = {
@@ -391,7 +385,7 @@ export async function engineContext(
     ...(project ? { project } : {}),
     ...(Object.keys(parties).length ? { parties } : {}),
   };
-  return { policies, eligibility, plannable, escalationEligibility, names };
+  return { policies, eligibility, plannable, escalationEligibility, fallbackEligibility, names };
 }
 
 /**

@@ -163,6 +163,7 @@ function requirementFindings(
     ...partyFindings(r, n, references),
     ...deadlineFindings(r, references),
     ...escalationFindings(r, references),
+    ...fallbackFindings(r, references),
     ...conditionFindings(r, n, references),
     ...((r.distinctFrom ?? []).includes(r.id) ? [findings.sodSelfReference(r.name, r.id)] : []),
     ...(isJudgement(r) && !r.distinctFromSubmitter ? [findings.sodSubmitter(r.name, r.id)] : []),
@@ -360,15 +361,46 @@ function escalationFindings(
   if (deadlineKinds(r) === 0) out.push(findings.escalationWithoutDeadline(r.name, r.id));
   if ("all" in r.satisfiedBy) out.push(findings.escalationUnderAll(r.name, r.id));
   if (policyKey(to) === policyKey(r.assignment)) out.push(findings.escalationToSame(r.name, r.id));
+  return [...out, ...addedPolicyFindings(r, to, references, "escalation")];
+}
+
+/**
+ * Who an escalation or a fallback adds must be someone in the organization who exists: never a
+ * Party's people, never an unknown Role or Member, never no one.
+ */
+function addedPolicyFindings(
+  r: Pick<NormalizedRequirement, "name" | "id">,
+  to: NonNullable<NormalizedRequirement["fallback"]>,
+  references: References,
+  which: "escalation" | "fallback",
+): Finding[] {
   if ("partyAttribute" in to) {
     const party = attributeName(to.partyAttribute, references);
-    return [...out, findings.partyAttributeEscalation(r.name, party, r.id)];
+    const finding =
+      which === "escalation" ? findings.partyAttributeEscalation : findings.partyAttributeFallback;
+    return [finding(r.name, party, r.id)];
   }
-  for (const x of unknownNamed(to, references))
-    out.push(findings.unknownReference(r.name, x, r.id));
+  const out = unknownNamed(to, references).map((x) => findings.unknownReference(r.name, x, r.id));
   if (("role" in to ? [to.role] : to.members).length === 0)
-    out.push(findings.unsatisfiable(r.name, "its escalation asks no one", r.id));
+    out.push(findings.unsatisfiable(r.name, `its ${which} asks no one`, r.id));
   return out;
+}
+
+/**
+ * What a fallback needs (docs/process-definition.md, Separation of duties): a rule of separation it
+ * can follow, a rule anyone it adds can decide under, and new people who exist in the organization.
+ */
+function fallbackFindings(r: NormalizedRequirement, references: References): Finding[] {
+  const to = r.fallback;
+  const separated = r.distinctFromSubmitter === true || (r.distinctFrom?.length ?? 0) > 0;
+  // No silent default: a review or approval separation of duties could leave unstaffed says so.
+  if (!to) return isJudgement(r) && separated ? [findings.fallbackMissing(r.name, r.id)] : [];
+  const out: Finding[] = [];
+  if (!r.distinctFromSubmitter && !r.distinctFrom?.length)
+    out.push(findings.fallbackWithoutSeparation(r.name, r.id));
+  if ("all" in r.satisfiedBy) out.push(findings.fallbackUnderAll(r.name, r.id));
+  if (policyKey(to) === policyKey(r.assignment)) out.push(findings.fallbackToSame(r.name, r.id));
+  return [...out, ...addedPolicyFindings(r, to, references, "fallback")];
 }
 
 /**

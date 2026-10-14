@@ -12,6 +12,7 @@ import {
   parseProfileFile,
   participantLinks,
   shapes,
+  timestampAuthority,
   webhookDestinations,
 } from "./profile-file.ts";
 
@@ -707,6 +708,7 @@ describe("typed decisions per shape (A)", () => {
       model_decisions: [federation],
       audit_filings: [],
       webhooks: [],
+      timestamps: [],
     });
     const jev = await file("saas", "saas", "jev");
     const bad: [object, object, string][] = [
@@ -721,6 +723,35 @@ describe("typed decisions per shape (A)", () => {
       expect(() => parseProfileFile(listing(base, entry), "saas.json"), field).toThrow(
         new RegExp(`→ at allowed_services\\.model_decisions\\[0\\]${field.replace(".", "\\.")}$`),
       );
+  });
+
+  it("names a timestamp authority only at the address it lists, in any shape, or none (wave 5)", async () => {
+    for (const shape of ["saas", "federal-civilian"]) {
+      const spec = await file(shape, shape, "none");
+      const named = {
+        ...spec,
+        adapters: { ...spec.adapters, timestamps: "rfc3161" },
+        allowed_services: {
+          model_decisions: [],
+          timestamps: [{ adapter: "rfc3161", url: "http://timestamp.agency.example/tsa" }],
+        },
+      };
+      const parsed = parseProfileFile(JSON.stringify(named), `${shape}.json`);
+      expect(timestampAuthority(parsed)).toBe("http://timestamp.agency.example/tsa");
+      expect(() =>
+        parseProfileFile(
+          JSON.stringify({ ...named, allowed_services: { model_decisions: [] } }),
+          `${shape}.json`,
+        ),
+      ).toThrow(`Profile ${shape} selects rfc3161 but does not list its authority.`);
+      expect(() =>
+        parseProfileFile(
+          JSON.stringify({ ...named, adapters: { ...named.adapters, timestamps: "none" } }),
+          `${shape}.json`,
+        ),
+      ).toThrow(`Profile ${shape} lists a timestamp authority it does not select.`);
+    }
+    expect(timestampAuthority(await parse("dev", "fixture"))).toBeUndefined();
   });
 
   it("allows a service only at the host, model, and region the profile lists", async () => {

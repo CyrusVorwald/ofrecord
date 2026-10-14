@@ -52,9 +52,13 @@ export const asOfBeforeStart = (startedAt: Date, caseNumber?: number): string =>
 /** A sentence that ends on quoted words cut short keeps their ellipsis and takes no full stop. */
 const line = (text: string): string => (text.endsWith("…") ? text : stop(text));
 
-/** "Approval is waiting on you", or for an Assignment an escalation opened, "Approval is overdue and was escalated to you". */
-const waitingOnYou = (name: string, escalated?: boolean): string =>
-  `${name} is ${escalated ? "overdue and was escalated to you" : "waiting on you"}`;
+/**
+ * "Approval is waiting on you"; for an Assignment an escalation opened, "Approval is overdue and was
+ * escalated to you"; for one a fallback opened, "Approval is waiting on you, since no one else may
+ * decide it".
+ */
+const waitingOnYou = (name: string, escalated?: boolean, fallback?: boolean): string =>
+  `${name} is ${escalated ? "overdue and was escalated to you" : fallback ? "waiting on you, since no one else may decide it" : "waiting on you"}`;
 
 /** "Ana Ruiz returned Case 12 to you from Legal review: The quote is old": a Return, with what was said. */
 const returnedToYou = (by: string, what: string, from?: string, said?: string): string =>
@@ -92,12 +96,13 @@ export function noticeLead(
     /** Who returned it, and from where: a Requirement the Case no longer has has no name. */
     returned?: { byName: string; fromName?: string | undefined; rationale?: string } | undefined;
     escalated?: boolean | undefined;
+    fallback?: boolean | undefined;
   },
 ): string[] {
   const name = input.requirement;
   const r = input.returned;
   const leads: Record<AssignmentNoticeKind, string[]> = {
-    assigned: [`${waitingOnYou(name, input.escalated)}.`],
+    assigned: [`${waitingOnYou(name, input.escalated, input.fallback)}.`],
     reassigned: [`${name} was reassigned to you.`],
     returned: [
       ...(r
@@ -258,6 +263,7 @@ export function inboxReason(
     outcome?: string | undefined;
     fromName?: string | undefined;
     escalated?: boolean | undefined;
+    fallback?: boolean | undefined;
     what?: string | undefined;
     ceiling?: string | undefined;
   },
@@ -266,7 +272,7 @@ export function inboxReason(
   const requirement = input.requirement ?? "A requirement";
   const quoting = (said: string) => (input.excerpt ? `${said}: ${input.excerpt}` : said);
   const reasons: Record<InboxReasonKind, () => string> = {
-    assigned: () => waitingOnYou(requirement, input.escalated),
+    assigned: () => waitingOnYou(requirement, input.escalated, input.fallback),
     reassigned: () => `${by} reassigned ${input.requirement ?? "a requirement"} to you`,
     returned: () => returnedToYou(by, "it", input.fromName, input.excerpt),
     overdue: () => `${requirement} is overdue`,
@@ -328,16 +334,28 @@ export const deliveryFailure = {
     };
     return said[failure];
   },
+  /**
+   * What to do: check the address and send it again (wave 5, as DocuSign corrects and resends),
+   * remind them another way, or ask another way after a complaint, then reassign; one who may not
+   * reassign asks an admin, who may do both.
+   */
   next(failure: DeliveryFailureKind, requirement: string, mayReassign: boolean): string {
-    const first: Record<DeliveryFailureKind, string> = {
-      bounced: "Check the address with them",
-      blocked: "Check the address with them",
+    if (!mayReassign) {
+      const ask: Record<DeliveryFailureKind, string> = {
+        bounced: "Check the address with them",
+        blocked: "Check the address with them",
+        complained: "Ask them another way",
+        unopened: "Remind them another way",
+      };
+      const again = failure === "complained" ? "" : "send it again or ";
+      return `${ask[failure]}, or ask an admin to ${again}reassign ${requirement}.`;
+    }
+    const act: Record<DeliveryFailureKind, string> = {
+      bounced: "Check the address with them and send it again",
+      blocked: "Check the address with them and send it again",
       complained: "Ask them another way",
-      unopened: "Remind them another way",
+      unopened: "Remind them another way, send it again",
     };
-    const reassign = mayReassign
-      ? `reassign ${requirement}`
-      : `ask an admin to reassign ${requirement}`;
-    return `${first[failure]}, or ${reassign}.`;
+    return `${act[failure]}, or reassign ${requirement}.`;
   },
 };

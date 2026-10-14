@@ -32,7 +32,8 @@ const participantColumns = sql`ep.actor_id, a.display_name, ep.email, ep.party_r
   a.disabled_at,
   CASE WHEN a.disabled_at IS NOT NULL THEN (SELECT e.actor_id FROM audit_events e
     WHERE e.kind = 'external_participant.disabled' AND e.subject_id = ep.actor_id
-    ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1) END AS disabled_by_actor_id`;
+    ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1) END AS disabled_by_actor_id,
+  (SELECT s.state FROM email_addresses s WHERE s.address = lower(ep.email) AND s.cleared_at IS NULL) AS email_state`;
 
 /** The participants `where` names, as `ParticipantRow`, the enabled first, by when they were invited. */
 const participantRows = (tx: Tx, where: SQL) =>

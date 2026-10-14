@@ -1,3 +1,4 @@
+import { emailStateText } from "@ofrecord/schemas/email-addresses";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
@@ -161,6 +162,9 @@ function MemberRow({
           {you && <span className="font-normal text-muted-foreground"> (you)</span>}
         </span>
         <span className="min-w-0 truncate text-muted-foreground">{member.email}</span>
+        {member.email_state && (
+          <span className="text-destructive">{emailStateText[member.email_state]}</span>
+        )}
         {member.status === "invited" && <span className="text-muted-foreground">Invited</span>}
       </div>
       {grants.length > 0 && (

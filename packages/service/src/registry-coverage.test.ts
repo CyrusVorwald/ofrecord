@@ -58,6 +58,8 @@ const emitsNothing: Record<string, string> = {
     "It queues another try at a delivery, whose log is read through list-webhook-deliveries; no client holds it as a row.",
   "operation:cancel-case-callback":
     "A callback is its App's and its waiting system's, which hear of it by a signed message; no client holds it as a row.",
+  "operation:send-notice-again":
+    "A notice goes by email again; the case does not change, and the answer carries what was sent.",
 };
 
 /**

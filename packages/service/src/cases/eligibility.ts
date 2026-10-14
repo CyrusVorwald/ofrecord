@@ -117,13 +117,21 @@ export async function resolveEligibility(
   eligibility: Record<string, string[]>;
   plannable: Record<string, string[]>;
   escalationEligibility: Record<string, string[]>;
+  fallbackEligibility: Record<string, string[]>;
   parties: Record<string, string>;
 }> {
   const planned = requirements.filter((r) => r.discretionary && r.plannableBy?.length);
   const escalated = requirements.flatMap((r) =>
     r.escalation ? [{ id: r.id, policy: r.escalation.to }] : [],
   );
-  const policies = [...requirements.map((r) => r.assignment), ...escalated.map((e) => e.policy)];
+  const fallbacks = requirements.flatMap((r) =>
+    r.fallback ? [{ id: r.id, policy: r.fallback }] : [],
+  );
+  const policies = [
+    ...requirements.map((r) => r.assignment),
+    ...escalated.map((e) => e.policy),
+    ...fallbacks.map((f) => f.policy),
+  ];
   const roles = [
     ...policies.flatMap((p) => ("role" in p ? [p.role] : [])),
     ...planned.flatMap((r) => r.plannableBy ?? []),
@@ -168,6 +176,7 @@ export async function resolveEligibility(
     eligibility: Object.fromEntries(requirements.map((r) => [r.id, asks(r.assignment)])),
     plannable: Object.fromEntries(planned.map((r) => [r.id, holding(r.plannableBy ?? [])])),
     escalationEligibility: Object.fromEntries(escalated.map((e) => [e.id, asks(e.policy)])),
+    fallbackEligibility: Object.fromEntries(fallbacks.map((f) => [f.id, asks(f.policy)])),
     parties,
   };
 }

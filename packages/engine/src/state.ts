@@ -137,6 +137,11 @@ export interface CaseState {
   plannable: Record<string, string[]>;
   /** Service-resolved Actor ids each Requirement's escalation names; the engine decides by `now` when they join. */
   escalationEligibility: Record<string, string[]>;
+  /**
+   * Service-resolved Actor ids per Requirement its fallback names; the engine asks them when
+   * separation of duties leaves too few to decide (docs/process-definition.md, Separation of duties).
+   */
+  fallbackEligibility?: Record<string, string[]>;
   /** The Project's delegations, every one, held or not (2). */
   delegations: Delegation[];
   names: Names;

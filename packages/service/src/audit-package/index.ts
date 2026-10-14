@@ -19,7 +19,7 @@ import { textArray } from "../sql.ts";
 import { generateAuditPackage } from "./job.ts";
 import { type PackageCase, packageCases } from "./selection.ts";
 
-const columns = sql`id, project_id, case_id, as_of, formats, status, failure_reason, file_id, package_hash, manifest_hash, generator_version, generated_at, created_by_actor_id AS generated_by_actor_id, created_at, updated_at`;
+const columns = sql`id, project_id, case_id, as_of, formats, include_file_content, status, failure_reason, file_id, package_hash, manifest_hash, signing_key_id, timestamped_at, timestamp_authority, generator_version, generated_at, created_by_actor_id AS generated_by_actor_id, created_at, updated_at`;
 
 /** `json` always, since the other formats are rendered from it, in the order json, pdf, csv. */
 function normalizeFormats(
@@ -45,7 +45,7 @@ async function requestPackage(
   ctx: OperationContext,
   input: Pick<
     z.infer<typeof contracts.generateAuditPackage.input>,
-    "project_id" | "as_of" | "formats"
+    "project_id" | "as_of" | "formats" | "include_file_content"
   >,
   cases: PackageCase[],
   terms: AuditFilterTerm[] | null,
@@ -59,9 +59,9 @@ async function requestPackage(
   await generateAuditPackage.enqueue(ctx.tx, scopeOf(ctx), { audit_package_id: id });
   const row = await exactlyOne<z.input<typeof AuditPackageRow>>(
     ctx.tx,
-    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, created_by_actor_id)
+    sql`INSERT INTO audit_packages (id, organization_id, project_id, case_id, case_filter, as_of, formats, include_file_content, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${input.project_id}, ${several ? null : (cases[0]?.id ?? null)},
-                ${terms ? JSON.stringify(terms) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${ctx.actor.id})
+                ${terms ? JSON.stringify(terms) : null}::jsonb, ${at}, ${textArray(normalizeFormats(input.formats))}, ${input.include_file_content ?? true}, ${ctx.actor.id})
         RETURNING ${columns}`,
     "audit package",
   );

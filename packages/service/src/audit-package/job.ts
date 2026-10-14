@@ -10,7 +10,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
 import { storeFile } from "../documents/files.ts";
-import { sha256Hex } from "../hash.ts";
+import { sha256Bytes, sha256Hex } from "../hash.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import type { WorkerView } from "../jobs/worker.ts";
 import { ERROR_IN_AUDIT_LOG } from "../notifications/templates.ts";
@@ -18,9 +18,12 @@ import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { buildBundle, packageBundle } from "./bundle.ts";
 import { bundleCsvFiles } from "./csv.ts";
+import { planPackageFiles, readPackageFiles } from "./files.ts";
 import {
+  packageDocumentTitle,
   packageFooterHtml,
   packageHeaderHtml,
   renderPackageHtml,
@@ -35,7 +38,8 @@ import {
   packageFiles,
   zipEntries,
 } from "./manifest.ts";
-import { writeZip } from "./zip.ts";
+import { type PackageSealer, packageSealer } from "./seal.ts";
+import { writeZip, type ZipEntry } from "./zip.ts";
 
 /**
  * Generating an Audit package is a job in the worker (docs/audit-package.md; ADR 0004): it reads the
@@ -62,11 +66,31 @@ interface AssembledPackage {
   pdf: Uint8Array | null;
   manifest: AuditManifest;
   manifestJson: string;
+  /** `manifest.sig`, when sealed. */
+  signature: Uint8Array | null;
   zip: Uint8Array;
 }
 
 /** The public check of a package hash on this deployment (apps/api/src/verify.ts). */
 const checkAddress = (publicUrl: string): string => `${publicUrl.replace(/\/+$/, "")}/verify`;
+/** Where this deployment publishes every key it has signed with. */
+const keysAddress = (publicUrl: string): string => `${checkAddress(publicUrl)}/keys`;
+
+/** The authority's timestamp of the package hash, and its response, when the sealer asks one. */
+async function stampOf(sealer: PackageSealer | undefined, packageJson: string) {
+  const stamp = sealer ? await sealer.stampPackage(sha256Bytes(packageJson)) : null;
+  const timestamp =
+    stamp && sealer?.timestampAuthority
+      ? { authority: sealer.timestampAuthority, at: stamp.at.toISOString() }
+      : null;
+  return { timestamp, tsr: stamp?.response ?? null };
+}
+
+/** What the PDF and the manifest say of the seal: its key, where keys are published, and the time. */
+const sealOf = (
+  sealer: PackageSealer | undefined,
+  timestamp: { authority: string; at: string } | null,
+) => (sealer ? { keyId: sealer.key.id, keysAt: sealer.keysAt, timestamp } : null);
 
 /**
  * The files of a package from its bundle, in their fixed order. The bundle and the formats decide
@@ -81,6 +105,13 @@ export async function assemblePackage(input: {
   pdfRenderer: PdfRendererPort;
   /** The address of this deployment's public check of a package hash, which its steps name. */
   checkAt?: string | undefined;
+  /**
+   * The cited files, read and planned with `planPackageFiles` (whose bundle this is); none when
+   * absent, as a package asked for without file content.
+   */
+  evidence?: { entries: ZipEntry[]; leftOut: AuditManifest["files_left_out"]; include: boolean };
+  /** Seals the PDF and signs the manifest; none leaves the package unsealed, as tests may. */
+  sealer?: PackageSealer;
 }): Promise<AssembledPackage> {
   const { bundle } = input;
   const packageJson = `${canonical(bundle, 2)}\n`;
@@ -88,7 +119,14 @@ export async function assemblePackage(input: {
   const index = bundleIndex(bundle);
   const sentences = timelineSentences(bundle, index);
   const csv = input.formats.includes("csv") ? bundleCsvFiles(bundle, sentences, index) : {};
-  const before = packageFiles({ packageJson, pdf: null, csv });
+  const evidence = input.evidence?.entries ?? [];
+  const signingKeyPem = input.sealer?.publicKeyPem ?? null;
+  // The authority's stamp of the package hash, before the PDF, which prints its time.
+  const { timestamp, tsr } = await stampOf(input.sealer, packageJson);
+  const seal = sealOf(input.sealer, timestamp);
+  // The PDF lists the files made before it but the timestamp, which is signed anew each time, so
+  // the same package prints the same; the manifest lists it.
+  const before = packageFiles({ packageJson, pdf: null, csv, evidence, signingKeyPem });
   let html: string | null = null;
   let pdf: Uint8Array | null = null;
   if (input.formats.includes("pdf")) {
@@ -100,14 +138,19 @@ export async function assemblePackage(input: {
       index,
       sentences,
       checkAt: input.checkAt ?? null,
+      seal,
+      filesLeftOut: input.evidence?.leftOut ?? [],
     });
     pdf = await input.pdfRenderer.render(html, {
       format: PDF_FORMAT,
       headerHtml: packageHeaderHtml(bundle),
       footerHtml: packageFooterHtml(packageHash),
     });
+    if (input.sealer) {
+      pdf = await input.sealer.sealPdf(pdf, packageDocumentTitle(bundle), input.generatedAt);
+    }
   }
-  const files = packageFiles({ packageJson, html, pdf, csv });
+  const files = packageFiles({ packageJson, html, pdf, csv, evidence, signingKeyPem, tsr });
   const manifest = buildManifest({
     caseIds: bundle.filter.case_ids,
     asOf: bundle.as_of,
@@ -116,10 +159,18 @@ export async function assemblePackage(input: {
     generatedBy: input.generatedBy,
     packageHash,
     files,
+    includeFileContent: input.evidence?.include ?? false,
+    filesLeftOut: input.evidence?.leftOut ?? [],
+    signing: seal,
   });
   const manifestJson = `${canonical(manifest, 2)}\n`;
-  const zip = writeZip(zipEntries(manifestJson, files), { modifiedAt: input.generatedAt });
-  return { packageJson, csv, html, pdf, manifest, manifestJson, zip };
+  const signature = input.sealer
+    ? await input.sealer.signManifest(new TextEncoder().encode(manifestJson))
+    : null;
+  const zip = writeZip(zipEntries(manifestJson, files, signature), {
+    modifiedAt: input.generatedAt,
+  });
+  return { packageJson, csv, html, pdf, manifest, manifestJson, signature, zip };
 }
 
 interface PackageRow {
@@ -130,6 +181,7 @@ interface PackageRow {
   case_filter: AuditFilterTerm[] | null;
   as_of: Date;
   formats: AuditPackageFormat[];
+  include_file_content: boolean;
   status: string;
   generated_by_actor_id: string;
 }
@@ -137,7 +189,7 @@ interface PackageRow {
 const loadForUpdate = (ctx: OperationContext, id: string) =>
   one<PackageRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, case_filter, as_of, formats, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
+    sql`SELECT id, project_id, case_id, case_filter, as_of, formats, include_file_content, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
   );
 
 /** The Cases a package names, in its order: its one Case, or the rows of a package of several. */
@@ -148,6 +200,16 @@ async function casesOf(ctx: OperationContext, row: PackageRow): Promise<string[]
     sql`SELECT case_id FROM audit_package_cases WHERE audit_package_id = ${row.id} ORDER BY position`,
   );
   return named.map((n) => n.case_id);
+}
+
+/** Where each File's bytes are stored. */
+async function storageKeys(ctx: OperationContext, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const found = await rows<{ id: string; storage_key: string }>(
+    ctx.tx,
+    sql`SELECT id, storage_key FROM files WHERE id = ANY(${uuidArray(ids)})`,
+  );
+  return new Map(found.map((f) => [f.id, f.storage_key]));
 }
 
 /** Fails a package still queued and announces it, as the ready package is announced. */
@@ -208,7 +270,11 @@ async function generateAuditPackageJob(
       projectSlug: named.slug,
       now: ctx.now,
       pdfRenderer: ctx.ports.pdfRenderer,
+      storage: ctx.ports.storage,
+      kms: ctx.ports.kms,
+      timestamps: ctx.ports.timestamps ?? null,
       checkAt: checkAddress(ctx.publicUrl),
+      keysAt: keysAddress(ctx.publicUrl),
     };
   });
   if (!read) return;
@@ -227,14 +293,31 @@ async function generateAuditPackageJob(
       ),
     );
   }
-  const bundle = packageBundle(bundles, row.case_filter);
+  const plan = planPackageFiles(packageBundle(bundles, row.case_filter), {
+    include: row.include_file_content,
+  });
+  const bundle = plan.bundle;
+  const keys = await worker.transaction((ctx) =>
+    storageKeys(
+      ctx,
+      plan.files.map((f) => f.fileId),
+    ),
+  );
+  // Read after every Case's locks are released, outside any transaction.
+  const entries = await readPackageFiles(read.storage, plan.files, (fileId) => {
+    const key = keys.get(fileId);
+    if (!key) throw new Error(`File ${fileId} is not recorded.`);
+    return key;
+  });
   const assembled = await assemblePackage({
     bundle,
+    evidence: { entries, leftOut: plan.leftOut, include: row.include_file_content },
     formats: row.formats,
     generatedAt: read.now,
     generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
     pdfRenderer: read.pdfRenderer,
     checkAt: read.checkAt,
+    sealer: await packageSealer(read.kms, read.keysAt, read.timestamps),
   });
   const manifestHash = sha256Hex(assembled.manifestJson);
   // What the public check of its hash answers (verify.ts), so it reads this row alone.
@@ -253,6 +336,9 @@ async function generateAuditPackageJob(
     await ctx.tx.execute(
       sql`UPDATE audit_packages SET status = 'ready', file_id = ${stored.id}, package_hash = ${packageHash}, manifest_hash = ${manifestHash},
             generator_version = ${AUDIT_PACKAGE_GENERATOR_VERSION}, generated_at = ${read.now},
+            signing_key_id = ${assembled.manifest.signing?.key_id ?? null},
+            timestamped_at = ${assembled.manifest.signing?.timestamp?.at ?? null},
+            timestamp_authority = ${assembled.manifest.signing?.timestamp?.authority ?? null},
             case_numbers = ${`{${caseNumbers.join(",")}}`}::integer[]
            WHERE id = ${row.id}`,
     );
@@ -265,6 +351,8 @@ async function generateAuditPackageJob(
       file_sha256: stored.sha256,
       package_hash: packageHash,
       manifest_hash: manifestHash,
+      signing_key_id: assembled.manifest.signing?.key_id ?? null,
+      timestamped_at: assembled.manifest.signing?.timestamp?.at ?? null,
     };
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "audit_package.generated",

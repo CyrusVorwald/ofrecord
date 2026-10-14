@@ -526,6 +526,41 @@
       "when": 1792013701987,
       "tag": "0074_delivery_log_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1792013701988,
+      "tag": "0075_audit_package_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1792013701989,
+      "tag": "0076_audit_package_seal",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1792013701990,
+      "tag": "0077_sign_in_factors",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1792013701991,
+      "tag": "0078_email_addresses",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1792014670647,
+      "tag": "0079_audit_package_timestamp",
+      "breakpoints": true
     }
   ]
 }

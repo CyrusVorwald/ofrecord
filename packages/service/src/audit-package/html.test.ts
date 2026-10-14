@@ -377,6 +377,10 @@ describe("the package HTML", () => {
       occurred_at: "2026-05-02T14:05:00.000Z",
       identification_method: "email_link" as const,
       identity_provider: null,
+      sign_in_methods: null,
+      sign_in_context_class: null,
+      signed_in_at: null,
+      sign_in_factors: null,
       reauthenticated_at: null,
       signature_meaning: null,
       sequence: 2,
@@ -389,6 +393,20 @@ describe("the package HTML", () => {
     const withDecision = { ...base, actors, cases: [{ ...c, decisions: [decision] }] };
     const shown = htmlText(renderPackageHtml(withDecision, metaOf(withDecision))).join("\n");
     expect(shown).toContain("Decided by\nSam Lee (external participant)");
+    // A sign-in the provider said was multi-factor reads so in the decision and the certificate.
+    const signedIn = {
+      ...decision,
+      identification_method: "signed_in" as const,
+      identity_provider: "https://agency.okta.com",
+      sign_in_methods: ["pwd", "otp"],
+      signed_in_at: "2026-05-02T14:01:00.000Z",
+      sign_in_factors: "multi" as const,
+    };
+    const multi = { ...base, cases: [{ ...c, decisions: [signedIn] }] };
+    const read = htmlText(renderPackageHtml(multi, metaOf(multi))).join("\n");
+    expect(
+      read.match(/Signed in through Okta, multi-factor, 4 minutes before deciding/g)?.length,
+    ).toBeGreaterThanOrEqual(2);
   });
 
   it("names the package hash one way, says what it hashes once, and speaks of no later phase", () => {
@@ -606,6 +624,10 @@ describe("the package HTML", () => {
       occurred_at: "2026-05-04T14:05:00.000Z",
       identification_method: "signed_in" as const,
       identity_provider: "https://id.example.test/realms/acme",
+      sign_in_methods: null,
+      sign_in_context_class: null,
+      signed_in_at: null,
+      sign_in_factors: null,
       reauthenticated_at: null,
       signature_meaning: null,
       sequence: 4,

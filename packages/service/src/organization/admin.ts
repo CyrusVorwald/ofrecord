@@ -22,7 +22,8 @@ import {
   reprojectForGrants,
 } from "./writes.ts";
 
-export const memberColumns = sql`m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at`;
+export const memberColumns = sql`m.id, m.actor_id, m.email, a.display_name, m.status, m.created_at,
+  (SELECT s.state FROM email_addresses s WHERE s.address = lower(m.email) AND s.cleared_at IS NULL) AS email_state`;
 const grantColumns = sql`id, member_id, role_id, project_id, created_at, revoked_at`;
 export const projectColumns = sql`id, name, slug, archived_at, created_at, updated_at`;
 

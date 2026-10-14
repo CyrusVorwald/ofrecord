@@ -57,6 +57,24 @@ describe.skipIf(!executablePath)("chromium PDF renderer", () => {
     },
     TIMEOUT,
   );
+
+  it(
+    "makes each heading a bookmark",
+    async () => {
+      const renderer = chromiumPdfRenderer({ executablePath: executablePath as string });
+      try {
+        const pdf = await renderer.render(page("<h2>2. Summary</h2><p>a</p><h2>3. Timeline</h2>"), {
+          format: "Letter",
+        });
+        const text = Buffer.from(pdf).toString("latin1");
+        expect(text).toMatch(/\/Type \/Outlines/);
+        expect(text).toMatch(/\/Outlines \d+ 0 R/);
+      } finally {
+        await renderer.close();
+      }
+    },
+    TIMEOUT,
+  );
 });
 
 describe("chromium PDF renderer without a browser", () => {
@@ -150,6 +168,7 @@ describe("chromium PDF renderer with a stand-in browser", () => {
       expect.objectContaining({
         margin: { top: "22mm", bottom: "20mm", left: "16mm", right: "16mm" },
         tagged: true,
+        outline: true,
         printBackground: true,
         displayHeaderFooter: false,
       }),

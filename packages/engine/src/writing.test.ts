@@ -224,6 +224,8 @@ describe("how the engine writes", () => {
       findings.partyAttributeSignIn(r.name, name.attribute, "r"),
       findings.partyAttributeHeldCheck(r.name, name.attribute, "r", name.check),
       findings.partyAttributeEscalation(r.name, name.attribute, "r"),
+
+      findings.partyAttributeFallback(r.name, name.attribute, "r"),
       findings.duplicateDocumentRole(r.name, name.other, "r"),
       findings.sodSelfReference(r.name, "r"),
       findings.sodUnordered({ requirement: r, other: o }),
@@ -259,6 +261,10 @@ describe("how the engine writes", () => {
       findings.escalationWithoutDeadline(r.name, "r"),
       findings.escalationUnderAll(r.name, "r"),
       findings.escalationToSame(r.name, "r"),
+      findings.fallbackUnderAll(r.name, "r"),
+      findings.fallbackToSame(r.name, "r"),
+      findings.fallbackMissing(r.name, "r"),
+      findings.fallbackWithoutSeparation(r.name, "r"),
       findings.mandatoryHolds(r.name, "r"),
       findings.applicabilityExplained(
         r.name,
@@ -318,6 +324,7 @@ describe("how the engine writes", () => {
       ["party-attribute-sign-in", "blocking", ["r"], [], []],
       ["party-attribute-held-check", "blocking", ["r"], [], []],
       ["party-attribute-escalation", "blocking", ["r"], [], []],
+      ["party-attribute-fallback", "blocking", ["r"], [], []],
       ["duplicate-document-role", "blocking", ["r"], [], []],
       ["sod-self-reference", "blocking", ["r"], [], []],
       ["sod-unordered", "warning", ["r", "o"], [], []],
@@ -350,6 +357,10 @@ describe("how the engine writes", () => {
       ["escalation-without-deadline", "blocking", ["r"], [], []],
       ["escalation-under-all", "blocking", ["r"], [], []],
       ["escalation-to-same", "warning", ["r"], [], []],
+      ["fallback-under-all", "blocking", ["r"], [], []],
+      ["fallback-to-same", "warning", ["r"], [], []],
+      ["fallback-missing", "warning", ["r"], [], []],
+      ["fallback-without-separation", "warning", ["r"], [], []],
       ["mandatory-holds", "ok", ["r"], [], []],
       ["applicability-explained", "ok", ["r"], [], []],
       ["applicability-explained", "ok", ["r"], [], []],
@@ -1611,20 +1622,21 @@ describe("how the engine writes", () => {
     expect(deliveryFailure.sentence("bounced", name.actor, "ada@example.com")).toBe(
       `${name.actor}'s notice to ada@example.com bounced.`,
     );
-    // What to do is worded for the reader: only those who may reassign are told to.
+    // What to do is worded for the reader: only those who may reassign are told to, and to send
+    // it again; a complaint is never sent to again.
     const managers = failures.map((f) => deliveryFailure.next(f, name.requirement, true));
     expect(managers).toEqual([
-      `Check the address with them, or reassign ${name.requirement}.`,
-      `Check the address with them, or reassign ${name.requirement}.`,
+      `Check the address with them and send it again, or reassign ${name.requirement}.`,
+      `Check the address with them and send it again, or reassign ${name.requirement}.`,
       `Ask them another way, or reassign ${name.requirement}.`,
-      `Remind them another way, or reassign ${name.requirement}.`,
+      `Remind them another way, send it again, or reassign ${name.requirement}.`,
     ]);
     const requesters = failures.map((f) => deliveryFailure.next(f, name.requirement, false));
     expect(requesters).toEqual([
-      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
-      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
+      `Check the address with them, or ask an admin to send it again or reassign ${name.requirement}.`,
+      `Check the address with them, or ask an admin to send it again or reassign ${name.requirement}.`,
       `Ask them another way, or ask an admin to reassign ${name.requirement}.`,
-      `Remind them another way, or ask an admin to reassign ${name.requirement}.`,
+      `Remind them another way, or ask an admin to send it again or reassign ${name.requirement}.`,
     ]);
     const titles = failures.map((f) => deliveryFailure.title(f, name.requirement));
     expect(titles).toEqual([
@@ -2316,6 +2328,9 @@ describe("how the engine writes", () => {
       `${table} refers to region, which does not exist.`,
       `${table} compares ${name.attribute} with a date, which it is not.`,
       "Two tables share the id risk.",
+      "Budget review could be left with no one to decide it, if separation of duties bars everyone it asks. Name who decides then.",
+      "Legal review could be left with no one to decide it, if separation of duties bars everyone it asks. Name who decides then.",
+      "Approval could be left with no one to decide it, if separation of duties bars everyone it asks. Name who decides then.",
       "Legal review applies when Vendor risk is high, under Procurement policy.",
       "Every approved case passes Legal review.",
       "Separation of duties is enforced when each decision is made. Whether enough eligible people exist is not verified.",

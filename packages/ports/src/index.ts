@@ -10,6 +10,7 @@ import type { KmsPort } from "./kms.ts";
 import type { ModelPort } from "./model.ts";
 import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
+import type { TimestampPort } from "./timestamps.ts";
 
 export * from "./audit-filings.ts";
 export type {
@@ -24,6 +25,16 @@ export type {
   ChatUser,
 } from "./chat.ts";
 export type { Clock } from "./clock.ts";
+export {
+  type DerElement,
+  der,
+  derBytes,
+  derChildren,
+  fromPem,
+  pem,
+  readDer,
+  tlv,
+} from "./der.ts";
 export {
   cleanText,
   type DocumentProcessingPort,
@@ -53,10 +64,19 @@ export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
 export { boundedFetch } from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
-export type { KmsPort } from "./kms.ts";
+export type { KmsPort, SigningKey } from "./kms.ts";
 export * from "./model.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
 export { isStorageKey, type SignedUpload, type StoragePort } from "./storage.ts";
+export {
+  readTimestampResponse,
+  type Timestamp,
+  type TimestampPort,
+  TSA_OID,
+  timestampRequest,
+  tokenInfo,
+} from "./timestamps.ts";
+export { certificateParts, OID, selfSignedCertificate } from "./x509.ts";
 
 export interface Ports {
   clock: Clock;
@@ -74,6 +94,8 @@ export interface Ports {
   model: ModelPort;
   /** Single audits from a public registry; absent when the profile selects `none`. */
   auditFilings?: AuditFilingsPort;
+  /** Trusted timestamps (RFC 3161, wave 5); absent when the profile names no authority. */
+  timestamps?: TimestampPort;
   /** Approval cards in Teams (ADR 0014); absent when the profile selects `none`. */
   chat?: ChatPort;
 }

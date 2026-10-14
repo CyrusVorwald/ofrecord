@@ -63,6 +63,9 @@ export const identificationMethods = [
   /** A Decision an App records through its Installation's credential (ADR 0014, section 1). */
   "app",
 ] as const;
+
+/** What a sign-in's methods and class make of it (docs/security.md, Identification at decision). */
+export const signInFactors = ["multi", "single"] as const;
 export const openChannels = ["web", "email", "teams"] as const;
 export const noticeChannels = ["email", "teams"] as const;
 
@@ -209,6 +212,16 @@ export const decisions = pgTable(
     identificationMethod: text("identification_method", { enum: identificationMethods }).notNull(),
     /** The sign-in issuer the method rests on; null for a link, a token, a Check, or the System. */
     identityProvider: text("identity_provider"),
+    /**
+     * How the sign-in the method rests on was made, as the identity provider said (wave 5;
+     * docs/security.md, Identification at decision): its `amr` methods, its `acr` class, when the
+     * person signed in (`auth_time`), and what those make of it, `multi` or `single` factor, null
+     * when the provider said neither. Null for a method that rests on no sign-in.
+     */
+    signInMethods: text("sign_in_methods").array(),
+    signInContextClass: text("sign_in_context_class"),
+    signedInAt: timestamptz("signed_in_at"),
+    signInFactors: text("sign_in_factors", { enum: signInFactors }),
     /** Reserved for the high-assurance mode (owner decision 8): designed, not built, null today. */
     reauthenticatedAt: timestamptz("reauthenticated_at"),
     /** Reserved for the high-assurance mode: the meaning the signature carries. Null today. */
@@ -231,6 +244,7 @@ export const decisions = pgTable(
       c.oneOf(t.effect, outcomeEffects),
       c.check("asks", sql`jsonb_typeof(${t.asks}) = 'array'`),
       c.oneOf(t.identificationMethod, identificationMethods),
+      c.oneOf(t.signInFactors, signInFactors),
       c.index(t.caseRequirementId),
       c.index(t.reconfirmsDecisionId),
       c.index(t.caseId),

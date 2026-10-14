@@ -112,6 +112,12 @@ export interface CallerContext {
    * may call, which the registry's gate holds it to before anything runs (apps/gate.ts).
    */
   app?: AppCaller;
+  /**
+   * How the session's person signed in, as the identity provider said: what a Decision resting on
+   * that sign-in records (docs/security.md, Identification at decision). Absent for a session that
+   * carries none, and for every caller that is not a signed-in person.
+   */
+  signIn?: SignIn;
 }
 
 /** What an App's call carries into the registry's gate. */
@@ -123,6 +129,13 @@ export interface AppCaller {
   operations: readonly string[];
   /** The API version its calls are served at when they name none. */
   apiVersion: string;
+}
+
+/** A sign-in as the identity provider described it: `amr`, `acr`, and `auth_time`, each maybe absent. */
+export interface SignIn {
+  methods: string[] | null;
+  contextClass: string | null;
+  at: Date | null;
 }
 
 /** What a handler receives: the caller's context inside an open transaction. */

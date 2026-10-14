@@ -65,9 +65,12 @@ export async function testApp({
     publicUrl: loaded.publicUrl,
     ...(realPdf ? { pdfRenderer: loaded.ports.pdfRenderer } : {}),
   });
-  const profile: Profile = harnessClock
-    ? { ...loaded, ports: { ...loaded.ports, clock: harness.clock } }
-    : loaded;
+  // Packages are sealed by the harness's worker, so the app publishes the harness's signing keys.
+  const kms = harness.ports.ports.kms;
+  const profile: Profile = {
+    ...loaded,
+    ports: { ...loaded.ports, kms, ...(harnessClock ? { clock: harness.clock } : {}) },
+  };
   const url = databaseUrl();
   if (!url) throw new Error("DATABASE_URL is not set");
   const app = createApp({ profile, db: harness.db, databaseUrl: url, ...options });

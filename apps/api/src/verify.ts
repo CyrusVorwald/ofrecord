@@ -13,6 +13,8 @@ import * as ui from "./styles/classes.gen.ts";
  * the hash matches, the case numbers, and when each was generated.
  */
 export const VERIFY_PATH = "/verify";
+/** Every key the deployment has sealed packages with, so a reader can check a package's key. */
+const KEYS_PATH = "/verify/keys";
 
 const TITLE = "Check an audit package";
 
@@ -57,11 +59,34 @@ export const notVerifiedPage = (c: Context, hash: string) =>
     ]),
   );
 
+/** Which keys sealed it: "signing key 3f2a…", or nothing for a package from before seals. */
+const sealed = (ids: (string | null)[]) => {
+  const keys = [...new Set(ids.filter((id): id is string => id !== null))];
+  return keys.length === 0
+    ? []
+    : [
+        html`<p class="text-pretty">It was sealed with ${keys.length === 1 ? "signing key" : "signing keys"} <span class="font-mono wrap-anywhere">${joinNames(keys)}</span>. Your copy's signing-key.pem must have this fingerprint, and manifest.sig must check against it. <a href="${KEYS_PATH}" class="underline underline-offset-4">Every key OfRecord has sealed with</a>.</p>`,
+      ];
+};
+
+/** When a trusted authority says the package existed, or that none was asked. */
+const timestamped = (stamps: ({ at: string; authority: string } | null)[]) => {
+  const [first] = stamps.filter((t) => t !== null);
+  return first
+    ? html`<p class="text-pretty">${first.authority} timestamped it: it existed by ${formatInstant(new Date(first.at))}. Your copy's package.tsr states the same.</p>`
+    : html`<p class="text-pretty">It carries no trusted timestamp: this deployment names no timestamp authority, so the times above are OfRecord's own record.</p>`;
+};
+
 /** The hash matches: which cases, when, and what that shows of the reader's copy. */
 export const verifiedPage = (
   c: Context,
   hash: string,
-  found: { case_numbers: number[]; generated_at: string[] },
+  found: {
+    case_numbers: number[];
+    generated_at: string[];
+    signing_key_ids?: (string | null)[];
+    timestamps?: ({ at: string; authority: string } | null)[];
+  },
 ) =>
   page(
     c,
@@ -69,12 +94,47 @@ export const verifiedPage = (
     "OfRecord generated this package",
     lead("OfRecord generated this package", [
       html`<p class="text-pretty">OfRecord generated an audit package of ${casesText(found.case_numbers)} with this hash on ${whenText(found.generated_at)}.</p>`,
+      ...sealed(found.signing_key_ids ?? []),
+      timestamped(found.timestamps ?? []),
       html`<p class="text-pretty">If package.json in your copy has this SHA-256, and every file has the hash its manifest lists, your copy is the one OfRecord made, unchanged.</p>`,
       html`<p class="font-mono text-sm wrap-anywhere text-muted-foreground">${hash}</p>`,
     ]),
   );
 
+interface PublishedKey {
+  id: string;
+  public_key_pem: string;
+  active_from: string;
+  retired_at: string | null;
+}
+
+/** "In use since 3 May 2026, 14:05:07 UTC", or from and to for a retired key. */
+const keyDates = (k: PublishedKey) =>
+  k.retired_at
+    ? `Retired. It sealed packages from ${formatInstant(new Date(k.active_from))} to ${formatInstant(new Date(k.retired_at))}, and still checks them.`
+    : `In use since ${formatInstant(new Date(k.active_from))}.`;
+
+/** Every key the deployment has sealed with, newest first: its fingerprint, when, and its public key. */
+export const keysPage = (c: Context, keys: readonly PublishedKey[]) =>
+  page(
+    c,
+    200,
+    "Signing keys",
+    lead("Signing keys", [
+      html`<p class="text-pretty">Every key this OfRecord has sealed audit packages with, newest first. A package's signing-key.pem must have one of these fingerprints: the SHA-256 of the key in DER form.</p>`,
+      ...keys.map(
+        (k) =>
+          html`<div class="flex flex-col gap-2"><p class="font-mono text-sm wrap-anywhere">${k.id}</p><p class="text-sm text-pretty text-muted-foreground">${keyDates(k)}</p><pre class="font-mono text-sm wrap-anywhere text-muted-foreground">${k.public_key_pem}</pre></div>`,
+      ),
+    ]),
+  );
+
 export function bindVerify(app: Hono<Env>, deps: { service: Service }): void {
+  app.get(KEYS_PATH, async (c: Context) => {
+    const keys = await deps.service.signingKeys();
+    if (/\bapplication\/json\b/i.test(c.req.header("accept") ?? "")) return c.json({ keys });
+    return keysPage(c, keys);
+  });
   app.get(VERIFY_PATH, async (c: Context) => {
     const hash = (c.req.query("package_hash") ?? "").trim().toLowerCase();
     const wantsJson = /\bapplication\/json\b/i.test(c.req.header("accept") ?? "");

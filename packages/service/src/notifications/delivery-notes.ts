@@ -5,6 +5,8 @@ import { rows, type Tx } from "../session/index.ts";
 
 /** A recorded failure behind a raised acknowledgement, with the address its notice went to. */
 interface RaisedFailure {
+  id: string;
+  participant: boolean;
   raised_requirement_id: string;
   failure: DeliveryFailureKind;
   requirement_id: string;
@@ -16,7 +18,7 @@ interface RaisedFailure {
 const raisedFailures = (tx: Tx, caseId: string) =>
   rows<RaisedFailure>(
     tx,
-    sql`SELECT df.raised_requirement_id, df.failure, cr.requirement_id, ac.display_name AS person,
+    sql`SELECT df.id, ep.actor_id IS NOT NULL AS participant, df.raised_requirement_id, df.failure, cr.requirement_id, ac.display_name AS person,
                COALESCE(m.email, ep.email) AS address
           FROM delivery_failures df
           JOIN assignments a ON a.id = df.assignment_id
@@ -27,6 +29,16 @@ const raisedFailures = (tx: Tx, caseId: string) =>
          WHERE df.case_id = ${caseId} AND df.raised_requirement_id IS NOT NULL
          ORDER BY df.created_at, df.id`,
   );
+
+/** What a reader is told on one acknowledgement a delivery failure raised, and what they may do. */
+interface DeliveryNote {
+  sentence: string;
+  address: string | null;
+  reassign_requirement_id: string | null;
+  delivery_failure_id: string;
+  may_send_again: boolean;
+  address_correctable: boolean;
+}
 
 /**
  * What a reader is told on each acknowledgement a delivery failure raised, by its id: what happened,
@@ -39,10 +51,7 @@ export async function deliveryNotes(
   input: { caseId: string; evaluation: Evaluation; readerIsMember: boolean },
 ) {
   const { evaluation, readerIsMember } = input;
-  const notes: Record<
-    string,
-    { sentence: string; address: string | null; reassign_requirement_id: string | null }
-  > = {};
+  const notes: Record<string, DeliveryNote> = {};
   for (const f of await raisedFailures(tx, input.caseId)) {
     const failed = evaluation.requirements.find((r) => r.id === f.requirement_id);
     const mayReassign = evaluation.actions.some(
@@ -55,10 +64,14 @@ export async function deliveryNotes(
       address ?? undefined,
     );
     const next = deliveryFailure.next(f.failure, failed?.name ?? f.requirement_id, mayReassign);
+    const mayResend = mayReassign && f.failure !== "complained";
     notes[f.raised_requirement_id] = {
       sentence: `${happened} ${next} ${deliveryFailure.acknowledge}`,
       address,
       reassign_requirement_id: mayReassign ? f.requirement_id : null,
+      delivery_failure_id: f.id,
+      may_send_again: mayResend,
+      address_correctable: mayResend && f.participant,
     };
   }
   return notes;

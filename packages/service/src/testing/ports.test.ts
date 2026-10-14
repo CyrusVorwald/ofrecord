@@ -5,10 +5,12 @@ import {
   fakeClock,
   pdfRendererContract,
   storageContract,
+  timestampsContract,
   utf8,
 } from "@ofrecord/ports/testing";
 import {
   fakeDocumentProcessing,
+  lazyTimestamps,
   memorySource,
   memoryStorage,
   recordingEmail,
@@ -17,6 +19,7 @@ import {
 
 /** The service tests' fakes meet the ports they stand in for. */
 pdfRendererContract("static", () => staticPdfRenderer());
+timestampsContract("lazy", async () => lazyTimestamps(fakeClock(new Date())));
 
 emailContract("recording", () => ({
   port: recordingEmail(),

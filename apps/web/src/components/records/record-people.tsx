@@ -1,3 +1,4 @@
+import { emailStateText } from "@ofrecord/schemas/email-addresses";
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -174,7 +175,13 @@ function PersonRow({
       <ListRow className={cn("select-auto", disabled && "text-muted-foreground")}>
         <RowContent>
           <RowTitle className="font-medium">{person.display_name}</RowTitle>
-          <RowReason>{[person.email, ...personLines(person, nameOf)].join(" · ")}</RowReason>
+          <RowReason>
+            {[
+              person.email,
+              ...(person.email_state ? [emailStateText[person.email_state]] : []),
+              ...personLines(person, nameOf),
+            ].join(" · ")}
+          </RowReason>
         </RowContent>
         {may && !confirming && (
           <ActionsMenu

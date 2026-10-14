@@ -1,3 +1,4 @@
+import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
 import type {
   Clock,
   DocumentProcessingPort,
@@ -9,6 +10,7 @@ import type {
   PdfRendererPort,
   Ports,
   StoragePort,
+  TimestampPort,
 } from "@ofrecord/ports";
 import {
   cleanText,
@@ -16,11 +18,14 @@ import {
   isTextType,
   mediaType,
   PortError,
+  type SigningKey,
+  selfSignedCertificate,
   simulatedFailure,
 } from "@ofrecord/ports";
 import {
   collect,
   layoutTextPdf,
+  memoryTimestamps,
   minimalPdfLines,
   scriptedModel,
   streamOf,
@@ -116,7 +121,40 @@ const staticIdentity: IdentityPort = {
   },
 };
 
-function memoryKms(): KmsPort {
+/** A signing key made in memory, with its self-signed certificate, from `activeFrom`. */
+async function memorySigningKey(activeFrom: Date): Promise<SigningKey & { privateKey: KeyObject }> {
+  const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const spki = new Uint8Array(publicKey.export({ type: "spki", format: "der" }));
+  const certificate = await selfSignedCertificate({
+    spki,
+    commonName: "OfRecord audit package seal",
+    organization: "OfRecord tests",
+    notBefore: activeFrom,
+    sign: async (tbs) =>
+      new Uint8Array(sign("sha256", tbs, { key: privateKey, dsaEncoding: "der" })),
+  });
+  return {
+    id: sha256Hex(spki),
+    algorithm: "ES256",
+    publicKey: spki,
+    certificates: [certificate],
+    activeFrom,
+    retiredAt: null,
+    privateKey,
+  };
+}
+
+/**
+ * Encryption that is the identity, no secrets, and real ECDSA signing keys held in memory, the
+ * first made on first use; `rotate` puts a new one in use from the given instant.
+ */
+export function memoryKms(): KmsPort & { rotate(at: Date): Promise<void> } {
+  const keys: (SigningKey & { privateKey: KeyObject })[] = [];
+  const held = async () => {
+    if (keys.length === 0) keys.push(await memorySigningKey(new Date("2026-01-01T00:00:00Z")));
+    return keys;
+  };
+  const publicOf = ({ privateKey: _, ...key }: SigningKey & { privateKey: KeyObject }) => key;
   return {
     async encrypt({ plaintext }) {
       return plaintext;
@@ -126,6 +164,32 @@ function memoryKms(): KmsPort {
     },
     async getSecret(name) {
       throw new PortError("unknown_secret", `No secret named ${name} is configured.`);
+    },
+    async signingKeys() {
+      return (await held()).map(publicOf);
+    },
+    async sign({ keyId, data }) {
+      const key = (await held()).find((k) => k.id === keyId);
+      if (!key) throw new PortError("unknown_key", "No signing key with that id is held.");
+      if (key.retiredAt) throw new PortError("retired_key", "That signing key is retired.");
+      return new Uint8Array(sign("sha256", data, { key: key.privateKey, dsaEncoding: "der" }));
+    },
+    async rotate(at) {
+      const current = (await held())[0];
+      if (current) current.retiredAt = at;
+      keys.unshift(await memorySigningKey(at));
+    },
+  };
+}
+
+/** The fake RFC 3161 authority, made on first use, stamping at the harness clock's time. */
+export function lazyTimestamps(clock: Clock): TimestampPort {
+  let port: Promise<TimestampPort> | undefined;
+  return {
+    authority: "timestamp.test",
+    async timestamp(digest) {
+      port ??= memoryTimestamps(() => clock.now());
+      return (await port).timestamp(digest);
     },
   };
 }
@@ -283,6 +347,7 @@ export function fakePorts(clock: Clock, options: { pdfRenderer?: PdfRendererPort
     documentProcessing,
     pdfRenderer,
     model: scriptedModel(),
+    timestamps: lazyTimestamps(clock),
   };
   /** `staticPdf` is the fake; `ports.pdfRenderer` is it unless the caller passed a real one. */
   return { ports, storage, email, source, documentProcessing, staticPdf };

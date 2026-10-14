@@ -16,6 +16,7 @@ import {
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
 import { roleCredentials, sesEmail } from "@ofrecord/adapter-ses";
 import { clouds, fakeTeams, teamsChat } from "@ofrecord/adapter-teams";
+import { rfc3161Timestamps } from "@ofrecord/adapter-tsa";
 import type { Db } from "@ofrecord/db";
 import {
   type ChatPort,
@@ -36,6 +37,7 @@ import {
   parseProfileFile,
   participantLinks,
   shapes,
+  timestampAuthority,
   webhookDestinations,
 } from "./profile-file.ts";
 
@@ -105,9 +107,21 @@ const buildKms = (l: Loading) =>
     local: () =>
       localKms({
         keyFile: resolve(l.settings.OFRECORD_DATA_DIR, "local.key"),
+        signingKeyDir: resolve(l.settings.OFRECORD_DATA_DIR, "signing-keys"),
         secrets: { env: l.env, defaults: l.dev ? devSecrets : {} },
       }),
   });
+
+/**
+ * The trusted timestamp authority the Audit package's seal asks (wave 5; docs/deployment-profiles.md,
+ * Timestamp authority): only the address the profile lists, or none, which the package then says.
+ */
+const buildTimestamps = (l: Loading) => {
+  if (l.spec.adapters.timestamps === "none") return undefined;
+  const url = timestampAuthority(l.spec);
+  if (!url) throw new Error(`Profile ${l.spec.profile} names no timestamp authority.`);
+  return rfc3161Timestamps({ url });
+};
 
 const buildIdentity = (l: Loading, kms: KmsPort) =>
   build("identity", l.spec.adapters.identity, {
@@ -378,6 +392,7 @@ export async function loadProfile({
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
   const auditFilings = await buildAuditFilings(l);
+  const timestamps = buildTimestamps(l);
   const chat = await buildChat(l, kms);
   // identity_external, email_in, logs, and model_text select no adapter in Phase 1: magic links are
   // built in the service, and identity_external only turns External Participants' links on or off
@@ -398,6 +413,7 @@ export async function loadProfile({
     pdfRenderer,
     model,
     ...(auditFilings && { auditFilings }),
+    ...(timestamps && { timestamps }),
     ...(chat.port && { chat: chat.port }),
   };
   const shape = shapes[spec.shape];
