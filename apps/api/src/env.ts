@@ -62,7 +62,7 @@ export const envSchema = z.object({
   /** The audience the metadata server's identity token is minted for, as the federation rule pins it. */
   ANTHROPIC_IDENTITY_AUDIENCE: z.string().min(1).optional(),
   /**
-   * The Teams bot's Entra application id, and the tenant it is registered in (ADR 0018); read only
+   * The Teams bot's Entra application id, and the tenant it is registered in (ADR 0014); read only
    * when the profile selects `teams`. Its secret is `teams-app-secret`, through the KMS port.
    */
   TEAMS_APP_ID: z.string().min(1).optional(),

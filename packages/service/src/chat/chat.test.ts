@@ -22,7 +22,7 @@ import { sealConnect } from "./identities.ts";
 import { chatDecide } from "./jobs.ts";
 
 /**
- * Approving from Teams through the chat core (ADR 0018, section 5), with a chat port that records
+ * Approving from Teams through the chat core (ADR 0014, section 4), with a chat port that records
  * what it is asked to send: the card is the emailed page's content with the engine's confirmation
  * sentence, a press is recorded once and decided by a job as the person on channel `teams`, the
  * copy says "Recording your decision…" until the server confirms, and every copy is rewritten to

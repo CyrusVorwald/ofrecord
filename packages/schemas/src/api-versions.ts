@@ -1,7 +1,7 @@
 import type { z } from "zod";
 
 /**
- * API versions ([ADR 0019](../../../docs/adr/0019-api-versioning.md), docs/api-surface.md, API
+ * API versions ([ADR 0015](../../../docs/adr/0015-api-versioning.md), docs/api-surface.md, API
  * versions). An API version is the date of the release that introduced its shape. Within `/api/v1`
  * change is additive only; a breaking change ships as a dated change module, and `breaking` marks
  * the API versions that carry one. Oldest first; the last is the newest, which a request without a
@@ -53,7 +53,7 @@ export type ApiVersionResolution =
     };
 
 /**
- * The API version a request is served at (ADR 0019, section 4): the one its header names, else its
+ * The API version a request is served at (ADR 0015, section 4): the one its header names, else its
  * credential's pin, else the newest. Never another: an API version this deployment does not serve
  * fails loudly, naming the ones it does, so a client built against a newer deployment learns at once
  * that this one is older. A session cookie carries no pin; API tokens, OAuth clients, and
@@ -89,8 +89,8 @@ export const SINCE_KEY = "x-ofrecord-since";
 export const ENUM_SINCE_KEY = "x-ofrecord-enum-since";
 
 /**
- * Marks a field added after the first API version with the API version it arrived in (ADR 0019,
- * section 10): `since(z.string().optional(), "2027-03-31")`. A field without a mark arrived in the
+ * Marks a field added after the first API version with the API version it arrived in (ADR 0015,
+ * section 6): `since(z.string().optional(), "2027-03-31")`. A field without a mark arrived in the
  * first; the breaking-change check (`pnpm api:compat`) refuses a field new since a snapshot
  * that carries no later mark.
  */

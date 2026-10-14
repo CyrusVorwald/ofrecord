@@ -23,7 +23,7 @@ const adapterNames = {
 } as const;
 
 /**
- * Where Teams is (ADR 0018; docs/deployment-profiles.md, Teams): Microsoft's commercial cloud, GCC,
+ * Where Teams is (ADR 0014; docs/deployment-profiles.md, Teams): Microsoft's commercial cloud, GCC,
  * GCC High, or DoD, or `local`, the fake Teams the dev profile serves itself.
  */
 const chatClouds = ["commercial", "gcc", "gcc-high", "dod", "local"] as const;
@@ -97,7 +97,7 @@ const auditFilingsShapes: Record<Shape, readonly AuditFilings[]> = {
   il5: ["file", "none"],
 };
 
-/** The adapters that call a provider the profile must list (ADR 0009, ADR 0011), and their ports. */
+/** The adapters that call a provider the profile must list (ADR 0009, ADR 0010), and their ports. */
 const listed: readonly string[] = ["jev", "claude", "fac"];
 type Listing = "model_decisions" | "audit_filings";
 
@@ -146,7 +146,7 @@ const profileFileSchema = z
     }),
     /**
      * Teams' cloud, and for a deployment the customer runs, that the agency authorized the one
-     * inbound path Teams posts presses to (ADR 0018, Boundary installs); without it, no Approve
+     * inbound path Teams posts presses to (ADR 0014, Boundary installs); without it, no Approve
      * button.
      */
     chat: z
@@ -208,7 +208,7 @@ const boundaryShapes: readonly Shape[] = ["state-local", "federal-civilian", "il
 /**
  * What is wrong with a file's Teams selection: `teams` needs its cloud; the local fake is the dev
  * profile's alone; and a boundary may draw Approve buttons only where the agency authorized the
- * inbound path, since Teams posts every press over the public internet (ADR 0018).
+ * inbound path, since Teams posts every press over the public internet (ADR 0014).
  */
 function chatProblems(file: {
   shape: Shape;

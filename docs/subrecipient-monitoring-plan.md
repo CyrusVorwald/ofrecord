@@ -247,7 +247,7 @@ T3 is mostly data: two definitions, two Forms, two tables, seven Checks, typed b
 The owner answered on 2026-10-10 by taking the recommendations below.
 
 1. **Is withholding payments a Condition the Finance director verifies, or a veto lifted by override?** A Condition. 200.339(a) says "until the subrecipient takes corrective action"; a veto would block closeout, which 200.344(a) requires regardless, would make routine release a break-glass act, and would hand the vetoing Role `project.override`, the case OPEN_QUESTIONS 27 is waiting on.
-2. **Do the FAC and SAM.gov sources ship under their own plan, and may their adapter start an Audit year Case when the FAC shows a new filing for a watched Party?** Their own plan: a new port, ADR 0011, an adapter package, two outside services with keys, and three unverified facts. Starting a Case decides nothing and is what makes the FAC watch the strategy's signature; the plan should allow it as the System, behind a Project setting.
+2. **Do the FAC and SAM.gov sources ship under their own plan, and may their adapter start an Audit year Case when the FAC shows a new filing for a watched Party?** Their own plan: a new port, ADR 0010, an adapter package, two outside services with keys, and three unverified facts. Starting a Case decides nothing and is what makes the FAC watch the strategy's signature; the plan should allow it as the System, behind a Project setting.
 3. **Do cited Decisions come forward now?** The owner chose this template because it would bring cited Decisions forward (`DECISIONS.md`; OPEN_QUESTIONS 25). This plan ships without them, adding the letter's Version as Evidence toward the Subaward's enforcement or desk review. They wait for the first customer's binder to ask.
 
 ## Left

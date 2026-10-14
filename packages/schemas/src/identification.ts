@@ -15,6 +15,7 @@ const methodText: Record<IdentificationMethod, string> = {
   api_token: "API token",
   check: "A check",
   system: "The system",
+  agent: "An agent OfRecord runs, as its own actor",
 };
 
 /** Issuers whose host names a provider people know by name. */

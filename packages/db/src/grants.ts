@@ -235,7 +235,7 @@ export const tableGrants = {
     freeze: [],
   },
   /**
-   * A chat identity (ADR 0018): its conversation and names as the platform last said them, its
+   * A chat identity (ADR 0014): its conversation and names as the platform last said them, its
    * basis when a connected account is later matched by an Entra sign-in, and `revoked_at` when the
    * person disconnects it or is removed.
    */

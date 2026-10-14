@@ -4,7 +4,7 @@ import { TEAMS_MESSAGES_PATH } from "./profile.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
- * The bot's messaging endpoint and the Connect page (ADR 0018). Every post to the endpoint is
+ * The bot's messaging endpoint and the Connect page (ADR 0014). Every post to the endpoint is
  * verified before its body is read: one with no token, or a token that is not a signed JWT, is
  * refused with 401 and nothing recorded. The full loop through the local fake Teams, signed as
  * Microsoft signs, runs in the browser tests (apps/web/e2e/teams-approve.spec.ts) and the adapter's

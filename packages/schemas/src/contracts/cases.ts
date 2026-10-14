@@ -261,7 +261,7 @@ export const CaseDetail = z
       }),
     ),
     /**
-     * Whether the caller follows the case (ADR 0016): by an explicit Follow, or by taking part in
+     * Whether the caller follows the case (ADR 0012): by an explicit Follow, or by taking part in
      * it unless they unfollowed it. A followed case's decisions and comments reach their inbox.
      */
     following: z.boolean(),

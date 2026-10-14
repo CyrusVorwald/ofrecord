@@ -12,7 +12,7 @@ import { renderCurrent } from "./render.ts";
 import { type CardRow, type ChatDeps, cardById } from "./view.ts";
 
 /**
- * A verified request from the platform (ADR 0018, section 5, core 3). A press is recorded once by
+ * A verified request from the platform (ADR 0014, section 4, core 3). A press is recorded once by
  * the platform's interaction id, its decision queued as a durable job, and the copy answered with
  * "Recording your decision…" at once, inside the platform's deadline; a retried press finds its
  * row and records nothing twice. A refresh answers the copy as it stands. An install is answered

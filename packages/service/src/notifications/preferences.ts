@@ -18,7 +18,7 @@ import { textArray, uuidArray } from "../sql.ts";
  * change, as Linear and GitHub let a person choose for mentions and replies. A mention, a reply,
  * and a raised check ceiling come in the daily summary unless the Member says otherwise; a decision
  * or a comment on a case they follow reaches their inbox alone unless they choose email for it, so
- * email holds what was said to them and what asks them to act (ADR 0016).
+ * email holds what was said to them and what asks them to act (ADR 0012).
  * Every other kind is sent at once, since it asks for work or carries an emailed link to act on,
  * and email approval must keep working (principle 5).
  */

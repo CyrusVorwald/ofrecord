@@ -20,7 +20,7 @@ export const notificationPreferencesOptions = queryOptions({
   queryFn: ({ signal }) => apiFetch("get-notification-preferences", {}, { signal }),
 });
 
-/** The reader's Teams accounts approval cards reach, and whether the deployment uses Teams (ADR 0018). */
+/** The reader's Teams accounts approval cards reach, and whether the deployment uses Teams (ADR 0014). */
 export const chatIdentitiesOptions = queryOptions({
   queryKey: keys.chatIdentities(),
   queryFn: ({ signal }) => apiFetch("list-chat-identities", {}, { signal }),

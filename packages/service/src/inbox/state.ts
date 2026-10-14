@@ -9,7 +9,7 @@ import { type GroupRow, inboxGroups } from "./groups.ts";
 import { urgent } from "./rank.ts";
 
 /**
- * Writing a Member's inbox state (ADR 0016): each write reads the groups it names as the Member's
+ * Writing a Member's inbox state (ADR 0012): each write reads the groups it names as the Member's
  * notices make them, works out each group's next marks from its own, and stores them in one
  * statement; a group that changed is announced in one `inbox_state.changed` event that only that
  * Member reads. A soft write of their own, which changes no case.
@@ -142,7 +142,7 @@ const important = [...urgent, "reminder", "job_failed", "checks_ceiling_raised"]
 
 /**
  * Marks the Member's group of a case read through `through`, now unless a viewing names an earlier
- * instant (ADR 0016), as viewing the case reads it; but, as Linear's
+ * instant (ADR 0012), as viewing the case reads it; but, as Linear's
  * `markNonImportantNotificationsAsRead` spares SLA, reminder, and urgent notices, it leaves a group
  * that holds an unread overdue deadline, reminder, Return, or System notice to be read in the inbox.
  */

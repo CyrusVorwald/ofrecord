@@ -143,7 +143,7 @@ describe("profile loader", () => {
     ]);
     expect(Object.keys(profile.ports.documentSources)).toEqual(["local"]);
     expect(profile.ports.documentSources.local?.provider).toBe("local");
-    // The local fake Teams the dev profile's chat adapter talks to (ADR 0018).
+    // The local fake Teams the dev profile's chat adapter talks to (ADR 0014).
     expect(profile.http.map((s) => s.path)).toEqual(["/storage", "/fake-teams"]);
     expect(profile.ports.chat?.platform).toBe("teams");
     expect(profile.publicUrl).toBe("http://localhost:3000");
@@ -220,7 +220,7 @@ describe("profile loader", () => {
     expect(links("saas", "none")).toBe(false);
   });
 
-  it("draws Teams cards in the cloud the profile names, the local fake in dev alone, and in a boundary only where the agency authorized the inbound path (ADR 0018)", async () => {
+  it("draws Teams cards in the cloud the profile names, the local fake in dev alone, and in a boundary only where the agency authorized the inbound path (ADR 0014)", async () => {
     const dev = JSON.parse(
       await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
     );
@@ -868,7 +868,8 @@ describe("typed decisions per shape (A)", () => {
 
   it("is the table docs/deployment-profiles.md prints", async () => {
     const doc = await readFile(join(repoRoot, "docs/deployment-profiles.md"), "utf8");
-    const section = /### Checks per shape \(A\)([\s\S]*?)\n## /.exec(doc)?.[1] ?? "";
+    // Its own section alone: the Agents per shape table after it is not a profile row.
+    const section = /### Checks per shape \(A\)([\s\S]*?)\n##+ /.exec(doc)?.[1] ?? "";
     const ticked = (cell = "") => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
     const rows = section
       .split("\n")

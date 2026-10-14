@@ -4,7 +4,7 @@ import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import type { LandingView } from "../email/landing.ts";
 
 /**
- * The approval card (ADR 0018, section 5, core 1): the emailed page's content, built from the same
+ * The approval card (ADR 0014, section 4, core 1): the emailed page's content, built from the same
  * view, so the two cannot drift. Pure: the view and the sentences come in, OfRecord's platform-
  * neutral card goes out, and the adapter draws it. No card carries text a model wrote.
  */
@@ -35,7 +35,7 @@ interface CardShown {
 export const DECIDE_VERB = "decide";
 
 /**
- * Which Outcomes the card may decide, and otherwise why it sends the person to OfRecord (ADR 0018,
+ * Which Outcomes the card may decide, and otherwise why it sends the person to OfRecord (ADR 0014,
  * What a card decides, and what links out): an Outcome that satisfies and needs no reason or
  * condition, while nothing else stands in the way. Return, Reject, a reason, a condition, a file
  * still needed, a held Check, a sign-in the chat identity does not meet, or the engine's own

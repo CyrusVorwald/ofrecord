@@ -65,7 +65,7 @@ export interface OperationDefinition<
   /** Reaches a port that can be away, such as a document source: answers 503 while it is. */
   unavailable?: true;
   /**
-   * The API version the operation arrived in (ADR 0019); the first API version when absent. An
+   * The API version the operation arrived in (ADR 0015); the first API version when absent. An
    * operation added after a snapshot carries a later one, or `pnpm api:compat` refuses it.
    */
   since?: ApiVersion;

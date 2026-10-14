@@ -137,7 +137,7 @@ export const HistoryDetail = z
     /** On a Check's Decision, the Checks it rested on, which its sentence names (A). */
     checks: z.array(z.object({ name: z.string(), confidence: z.number() })).optional(),
     /**
-     * On a Decision from a button on an approval card (ADR 0018, Channel and record): the
+     * On a Decision from a button on an approval card (ADR 0014, Channel and record): the
      * platform's ids for where it was pressed, and how the person's chat identity was established.
      */
     chat: z

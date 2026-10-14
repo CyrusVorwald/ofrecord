@@ -125,7 +125,7 @@ export function historyNameFields(
 /**
  * How an Actor acted, said only when it was not the web or the System: "by email", "through the
  * API", "from the FAC" for what the single audit watch did (2), "in Teams" for a button on an
- * approval card (ADR 0018), or through a named client.
+ * approval card (ADR 0014), or through a named client.
  */
 const channels: Record<string, string> = {
   web: "",

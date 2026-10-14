@@ -1,5 +1,5 @@
 /**
- * `pnpm api:compat`: the API check of ADR 0019. The committed OpenAPI document
+ * `pnpm api:compat`: the API check of ADR 0015. The committed OpenAPI document
  * (`apps/api/openapi.json`, which CI holds equal to what the registry emits) is compared against
  * the snapshot of every API version it serves (`apps/api/openapi/<version>.json`, the versions in
  * its `info.x-ofrecord-api-versions`): a change oasdiff calls an error, one that breaks a client of
@@ -55,7 +55,7 @@ async function update(version: string | undefined, reason: string | undefined) {
   if (breaking.length > 0 && !allowing) {
     for (const c of changes) console.error(say(version, c));
     console.error(
-      `api-compat: ${breaking.length} breaking change(s) against ${file}; nothing written. A break ships as a change module (ADR 0019); before release, say why it may be absorbed: --allow-breaking "<reason>".`,
+      `api-compat: ${breaking.length} breaking change(s) against ${file}; nothing written. A break ships as a change module (ADR 0015); before release, say why it may be absorbed: --allow-breaking "<reason>".`,
     );
     process.exit(1);
   }
@@ -103,7 +103,7 @@ if (updating) {
   await update(updating[0], updating[1]);
 } else if (await check()) {
   console.error(
-    "A breaking change ships only as a change module (ADR 0019); an addition names the API version it arrives in with `since`.",
+    "A breaking change ships only as a change module (ADR 0015); an addition names the API version it arrives in with `since`.",
   );
   process.exit(1);
 } else {

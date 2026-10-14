@@ -139,7 +139,7 @@ export function errorResponse(c: Context, error: Failure): Response {
 
 /**
  * What every success carries beside the operation's output (docs/api-surface.md, REST
- * conventions), with the change-feed position the service answered as a decimal string (ADR 0012).
+ * conventions), with the change-feed position the service answered as a decimal string (ADR 0011).
  */
 export function meta(c: Context, caller: CallerContext, syncId: number): Meta {
   return {

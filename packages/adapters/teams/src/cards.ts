@@ -12,8 +12,8 @@ import {
 import type { ChatAction, ChatBlock, ChatCard } from "@ofrecord/ports";
 
 /**
- * OfRecord's card drawn as an Adaptive Card with Microsoft's Teams SDK card builders (ADR 0018,
- * section 5). Version 1.5, the one Teams supports Universal Actions at
+ * OfRecord's card drawn as an Adaptive Card with Microsoft's Teams SDK card builders (ADR 0014,
+ * section 4). Version 1.5, the one Teams supports Universal Actions at
  * (https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/universal-actions-for-adaptive-cards/work-with-universal-actions-for-adaptive-cards):
  * each decision button is an `Action.Execute`, whose press Teams posts as an `adaptiveCard/action`
  * invoke answered with the replacement card, and a card with `refresh` is fetched again when it is

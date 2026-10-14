@@ -9,7 +9,7 @@ const refusal = (schema: z.ZodType, input: unknown) => {
   return invalidRequest(parsed.error, schema);
 };
 
-/** A field a contract does not name is refused at its path, and the message names it (ADR 0019). */
+/** A field a contract does not name is refused at its path, and the message names it (ADR 0015). */
 describe("invalidRequest", () => {
   const Decide = z.strictObject({
     outcome: z.string(),

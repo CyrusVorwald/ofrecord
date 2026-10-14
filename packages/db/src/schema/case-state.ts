@@ -58,6 +58,8 @@ export const identificationMethods = [
   "api_token",
   "check",
   "system",
+  /** A Decision an Agent OfRecord runs records as its own Actor (ADR 0017, section 7). */
+  "agent",
 ] as const;
 export const openChannels = ["web", "email", "teams"] as const;
 export const noticeChannels = ["email", "teams"] as const;
@@ -290,7 +292,7 @@ export const caseOpens = pgTable(
 
 /**
  * When an Assignment's notice went out, and by which channel (docs/audit-package.md, Certificate):
- * the one narrow read of the notices, which are their recipient's alone (ADR 0016). Written by
+ * the one narrow read of the notices, which are their recipient's alone (ADR 0012). Written by
  * triggers as a notice's email is sent or its Teams card first posted, with only the Assignment,
  * the channel, and the instant, never the recipient or the content; read as its Case; append-only.
  */

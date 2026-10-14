@@ -1,5 +1,5 @@
 /**
- * Which notice an inbox row shows (ADR 0016), as Linear's inbox picks a stack's main notification:
+ * Which notice an inbox row shows (ADR 0012), as Linear's inbox picks a stack's main notification:
  * an unread notice before a read one; then one that resists dismissal, a Return, an overdue
  * deadline, or one due soon, since it asks the reader to act and is not read by opening the case; then a mention or
  * a reply from the last 72 hours; then the newest. The rest follow newest first.

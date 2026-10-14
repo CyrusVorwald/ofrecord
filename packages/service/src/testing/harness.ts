@@ -303,7 +303,7 @@ export const untilWaiting = (h: Harness, where: SQL, n = 1) =>
 export interface HarnessOptions {
   defaults?: Partial<ServiceDefaults>;
   publicUrl?: string;
-  /** A chat adapter, so approval cards are sent (ADR 0018); none by default. */
+  /** A chat adapter, so approval cards are sent (ADR 0014); none by default. */
   chat?: ChatPort;
   /** A real PDF renderer in place of the static fake; the caller closes it. */
   pdfRenderer?: PdfRendererPort;
@@ -434,7 +434,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     } while (cursor);
     return pages;
   };
-  // "system": as the Organization's System Actor, which reads every notice (ADR 0016).
+  // "system": as the Organization's System Actor, which reads every notice (ADR 0012).
   const runSql: Harness["sql"] = (person, fn) =>
     person === "system"
       ? withSession(db, caller("admin").session, (tx) =>

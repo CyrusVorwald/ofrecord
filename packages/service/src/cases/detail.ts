@@ -169,7 +169,7 @@ export async function caseDetail(
           evaluation,
           readerIsMember: ctx.actor.kind === "member",
         }),
-    // The caller's own, as it stands now whatever the instant read (ADR 0016).
+    // The caller's own, as it stands now whatever the instant read (ADR 0012).
     following: await following(ctx.tx, ctx.actor.id, caseId),
     decisions: decisions.map((d) => ({
       ...d,

@@ -3,6 +3,7 @@ import {
   API_VERSION_HEADER,
   apiVersions,
   ConflictError,
+  Drafted,
   ErrorBody,
   InvalidError,
   Meta,
@@ -200,6 +201,15 @@ function registerComponents(app: OpenAPIHono) {
       schema: { type: "string" },
     });
   }
+  // No operation carries the body inline, so it is a component of its own, converted here.
+  const { $schema: _, ...drafted } = z.toJSONSchema(Drafted, { io: "output" });
+  app.openAPIRegistry.registerComponent("schemas", "Drafted", drafted as never);
+  app.openAPIRegistry.registerComponent("responses", "Drafted", {
+    description:
+      "Held as a Draft for a person to confirm in OfRecord, instead of run: only a write by the assistant, an outside client, or an Agent is held, and nothing is held until Drafts are built.",
+    headers: everyResponse,
+    content: { "application/json": { schema: { $ref: "#/components/schemas/Drafted" } } },
+  });
   app.openAPIRegistry.registerComponent("securitySchemes", "session", {
     type: "apiKey",
     in: "cookie",
@@ -229,24 +239,39 @@ export function registerOperations(app: OpenAPIHono, operations: readonly Operat
       ...extensionsOf(op),
       request: requestOf(op),
       responses: {
-        [op.status ?? 200]: {
-          description:
-            op.kind === "read" ? "The result." : "The result, with the response context.",
-          headers: successHeaders,
-          content: {
-            "application/json": {
-              schema: z.intersection(
-                op.output,
-                z.object({ meta: op.anonymous ? Meta.optional() : Meta }),
-              ),
-            },
-          },
-        },
+        [op.status ?? 200]: successOf(op),
+        ...draftedOf(op),
         ...errorsOf(op),
       },
     });
   }
 }
+
+/**
+ * An operation's success: its result with the response context. A write whose own success is 202
+ * may answer with a Draft under the same status, so its body is either (ADR 0017, section 8).
+ */
+function successOf(op: OperationDefinition) {
+  const result = z.intersection(
+    op.output,
+    z.object({ meta: op.anonymous ? Meta.optional() : Meta }),
+  );
+  const held = op.kind !== "read" && op.status === 202;
+  return {
+    description:
+      op.kind === "read"
+        ? "The result."
+        : `The result, with the response context.${held ? " Or the write held as a Draft for a person to confirm." : ""}`,
+    headers: successHeaders,
+    content: { "application/json": { schema: held ? z.union([result, Drafted]) : result } },
+  };
+}
+
+/** Any other write may be held for a person instead, from the first API version (ADR 0017, section 8). */
+const draftedOf = (op: OperationDefinition) =>
+  op.kind === "read" || op.status === 202
+    ? {}
+    : { 202: { $ref: "#/components/responses/Drafted" } };
 
 /** What OpenAPI cannot say of an operation, as `x-ofrecord-` extensions, and its deprecation. */
 const extensionsOf = (op: OperationDefinition) => ({

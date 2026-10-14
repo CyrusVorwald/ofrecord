@@ -10,7 +10,7 @@ import {
 import type { TeamsCloud } from "./cloud.ts";
 
 /**
- * The check of every inbound request (ADR 0018, section 3, "Every call into OfRecord is
+ * The check of every inbound request (ADR 0014, section 3, "Every call into OfRecord is
  * verified"; https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication,
  * "Connector to bot"): a bearer JWT, RS256, signed by a key from the cloud's OpenID metadata,
  * issued by the cloud's Bot Connector, for this app, within its lifetime and five minutes' skew,

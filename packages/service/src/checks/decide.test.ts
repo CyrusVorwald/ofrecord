@@ -26,7 +26,7 @@ type Person = "admin" | "requester" | "reviewer";
 /** What each test reads of the database and the Check Actor, over one harness's project. */
 function reader(h: () => Harness, projectId: () => string, checkActorId: () => string) {
   const admin = <T>(query: ReturnType<typeof sql>) => h().sql("admin", (tx) => rows<T>(tx, query));
-  /** As the System Actor, which reads every notice (ADR 0016). */
+  /** As the System Actor, which reads every notice (ADR 0012). */
   const system = <T>(query: ReturnType<typeof sql>) =>
     h().sql("system", (tx) => rows<T>(tx, query));
   return {

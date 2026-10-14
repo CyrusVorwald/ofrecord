@@ -24,7 +24,7 @@ const DISCOVERY_TTL_MS = 60 * 60 * 1000;
 const ENTRA_HOSTS = ["login.microsoftonline.com", "login.microsoftonline.us"];
 
 /**
- * The Entra tenant and object of a token Microsoft issued (ADR 0018, Who is signed in): `tid` and
+ * The Entra tenant and object of a token Microsoft issued (ADR 0014, Who is signed in): `tid` and
  * `oid`, which name the person in every app of the tenant, where `sub` is per application. Only
  * from an issuer on Microsoft's sign-in hosts, so another provider's claims of the same names count
  * for nothing.

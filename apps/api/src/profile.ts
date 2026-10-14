@@ -269,7 +269,7 @@ const buildAuditFilings = (l: Loading) =>
   });
 
 /**
- * Approval cards in Teams (ADR 0018): none, or the Teams adapter in the profile's cloud. The local
+ * Approval cards in Teams (ADR 0014): none, or the Teams adapter in the profile's cloud. The local
  * cloud is the fake Teams the dev profile serves at `/fake-teams`, which the real adapter verifies
  * as it verifies Microsoft; every other cloud is Microsoft's, with the bot's id, home tenant, and
  * secret from the platform.

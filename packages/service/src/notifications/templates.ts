@@ -116,7 +116,7 @@ export interface CommentNotice extends Addressed {
 }
 
 /**
- * A decision on a Case the recipient follows (ADR 0016): who chose which outcome on which
+ * A decision on a Case the recipient follows (ADR 0012): who chose which outcome on which
  * Requirement, in the engine's sentence, with a link through sign-in to the Case at the Requirement.
  */
 export interface DecisionNotice extends Addressed {

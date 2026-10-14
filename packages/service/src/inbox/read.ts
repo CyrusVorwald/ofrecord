@@ -15,7 +15,7 @@ import { mainFirst } from "./rank.ts";
 import { iso, later } from "./state.ts";
 
 /**
- * The inbox's rows (ADR 0016; docs/api-surface.md, Inbox): each group with its case, its notices,
+ * The inbox's rows (ADR 0012; docs/api-surface.md, Inbox): each group with its case, its notices,
  * and the engine's reason for each, everything a page names read once for the page.
  */
 
@@ -212,7 +212,7 @@ export async function inboxRows(ctx: OperationContext, groups: GroupRow[]): Prom
   return groups.flatMap((g) => rowOf(g, page) ?? []);
 }
 
-/** Inbox rows by group key, Done ones too, for the change feed (ADR 0012); none for a group gone. */
+/** Inbox rows by group key, Done ones too, for the change feed (ADR 0011); none for a group gone. */
 export async function inboxRowsByKeys(
   ctx: OperationContext,
   keys: readonly string[],

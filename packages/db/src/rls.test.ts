@@ -440,7 +440,7 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       expect(await visibleIds(table, { auditPackageHash })).toEqual([]);
   });
 
-  it("shows a notice to its recipient alone, never to another reader of its Project (ADR 0016)", async () => {
+  it("shows a notice to its recipient alone, never to another reader of its Project (ADR 0012)", async () => {
     const [mine, other] = fx.B.projects;
     const seen = await visibleIds("notifications", reader);
     expect(seen).not.toContain(mine.notificationId);

@@ -14,7 +14,7 @@ export interface IdentityClaims {
   idToken?: string;
   /**
    * When Microsoft Entra issued the token: the tenant (`tid`) and the person's object id there
-   * (`oid`), which match the same person in Teams (ADR 0018, Who is signed in).
+   * (`oid`), which match the same person in Teams (ADR 0014, Who is signed in).
    */
   entra?: { tenantId: string; objectId: string };
 }

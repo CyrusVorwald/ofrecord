@@ -173,7 +173,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       newestInOrganization: (session: BoundSession) => newestEventSequence(db, session),
       after: (session: BoundSession, after: number | null, limit?: number) =>
         eventsAfter(db, session, after, limit),
-      /** Whether a stream may replay what follows `after`, within the bound (ADR 0012). */
+      /** Whether a stream may replay what follows `after`, within the bound (ADR 0011). */
       resumable: (session: BoundSession, input: { after: number; events: number; since: Date }) =>
         resumable(db, session, input),
     },
@@ -216,7 +216,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       emailComment(executor, link, input),
     /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
     resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
-    /** Approval cards in Teams (ADR 0018); absent where the profile selects no chat adapter. */
+    /** Approval cards in Teams (ADR 0014); absent where the profile selects no chat adapter. */
     chat: {
       /** What a verified request asks, answered with the card it shows from now on, if any. */
       receive: (inbound: ChatInbound) => receiveChat(chatDeps, inbound),

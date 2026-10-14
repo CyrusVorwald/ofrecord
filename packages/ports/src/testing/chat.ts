@@ -74,7 +74,7 @@ const approve = {
 };
 
 /**
- * Behaviour every chat adapter must show (ADR 0018, Consequences: signed fixtures in, typed
+ * Behaviour every chat adapter must show (ADR 0014, Consequences: signed fixtures in, typed
  * interactions out; a card in, a payload the platform's schema accepts). `make` returns a fresh
  * fixture for each case.
  */

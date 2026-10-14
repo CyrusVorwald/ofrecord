@@ -45,7 +45,7 @@ async function settle(
 }
 
 /**
- * The decision a press asked for (ADR 0018, section 5, core 4): `decide` through the registry as
+ * The decision a press asked for (ADR 0014, section 4, core 4): `decide` through the registry as
  * the person, on channel `teams`, under the Case lock with the engine's checks at this moment, at
  * the version and with the Evidence the pressed button carried, the ones that drawing showed (a
  * refresh on another device never moves them), keyed by the press so a retry records nothing twice. The press is the person's own act, as on the emailed page. A connected identity counts as
@@ -182,7 +182,7 @@ async function postGone(
 }
 
 /**
- * A new Assignment's card, sent to its person where they connected an account (ADR 0018): one copy
+ * A new Assignment's card, sent to its person where they connected an account (ADR 0014): one copy
  * per Assignment and person, kept so a retry sends it once its message is known. It goes to the
  * conversation the app last heard the account in, or one the platform opens. A card that cannot
  * be sent is audited (`chat.card_undelivered`), once the platform says it is gone or the job runs
@@ -288,7 +288,7 @@ const chatPostCard = defineJobKind({
 type Due = CardRow & { assignment_status: string; case_requirement_id: string };
 
 /**
- * Where a copy whose Assignment closed now stands (ADR 0018, core 5): the Decision that closed it,
+ * Where a copy whose Assignment closed now stands (ADR 0014, core 5): the Decision that closed it,
  * said to the copy's person ("You chose Approve on 11 October 2026.", "Rowan Reviewer chose Approve
  * on 11 October 2026."), or no longer needed when none did, as when the Case ended.
  */
@@ -319,7 +319,7 @@ async function closedLine(ctx: OperationContext, card: Due) {
 /**
  * Rewrites every copy of a Case's cards whose state changed or whose Assignment closed, the
  * decider's and those of everyone else a pool asked, whether the decision was made in Teams, on
- * the web, or by email (ADR 0018, core 5). A copy is drawn from its row as it stands, and its
+ * the web, or by email (ADR 0014, core 5). A copy is drawn from its row as it stands, and its
  * rendered revision kept only if no newer change came meanwhile. A platform that refuses one copy
  * leaves the rest drawn and the job to try that one again, unless it says the copy's conversation
  * is gone, which no try will change.

@@ -1,5 +1,5 @@
 /**
- * Every enum a response carries is open (ADR 0019, section 5; docs/api-surface.md, API versions):
+ * Every enum a response carries is open (ADR 0015, section 7; docs/api-surface.md, API versions):
  * the document lists the reserved value `unknown` beside its values, so a generated client handles
  * a value newer than it knows, which a caller pinned to an older API version receives as `unknown`.
  * The server stays strict about what it stores: the zod outputs list only the real values, and a
