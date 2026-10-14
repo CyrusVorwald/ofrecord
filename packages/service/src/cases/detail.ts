@@ -85,9 +85,13 @@ export async function caseDetail(
     : loaded.title;
   const catalog = RequirementCatalog.of(loaded.definition, state.changes);
   // As of an instant, Assignments and supersessions read back to what they were then.
-  const assignments = asOf
-    ? await assignmentsAsOf(ctx.tx, caseId, asOf, { onlyOpen: true })
-    : await openAssignments(ctx.tx, caseId);
+  // A read sees each statement's newest commit, so an Assignment a command opened after the case
+  // was loaded, on a Requirement it added then, belongs to the next read, not this one.
+  const assignments = (
+    asOf
+      ? await assignmentsAsOf(ctx.tx, caseId, asOf, { onlyOpen: true })
+      : await openAssignments(ctx.tx, caseId)
+  ).filter((a) => catalog.spec(a.requirement_id) !== undefined);
   const decisions = asOf
     ? await decisionsAsOf(ctx.tx, caseId, state.lastSequence)
     : await allDecisions(ctx.tx, caseId);
