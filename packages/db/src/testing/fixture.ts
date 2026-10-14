@@ -1717,6 +1717,49 @@ async function seedProject(
     failed_at: new Date(),
     ...orgBase,
   });
+  // A Draft the Admin's client made on the Case, what happened to it, and the Organization's
+  // permission rule and modes (ADR 0013, sections 4 and 9).
+  const draftId = await s.insert("drafts", {
+    id: uuidv7(),
+    case_id: caseId,
+    owner_actor_id: adminActorId,
+    operation: "create-comment",
+    input: { case_id: caseId, body: "Drafted words." },
+    input_hash: "3".repeat(64),
+    base_version: 2,
+    drafted_via: `mcp:example-${projectId}`,
+    why: ["text"],
+    decision: { effect: "draft", rule: { layer: "builtin", id: "text", version: 1 }, matched: [] },
+    confirmation: "Add a comment.",
+    status: "open",
+    ...base,
+  });
+  await s.insert("draft_events", {
+    id: uuidv7(),
+    draft_id: draftId,
+    kind: "made",
+    actor_id: adminActorId,
+    channel: `mcp:example-${projectId}`,
+    ...orgBase,
+  });
+  await s.insert("permission_rules", {
+    id: uuidv7(),
+    rule_id: uuidv7(),
+    version: 1,
+    layer: "project",
+    effect: "draft",
+    name: "Comments wait for a person",
+    operations: ["create-comment"],
+    examples: JSON.stringify([{ operation: "create-comment", channel: "mcp", expect: "draft" }]),
+    ...base,
+  });
+  await s.insert("permission_modes", {
+    id: uuidv7(),
+    layer: "project",
+    channel_kind: "mcp",
+    modes: ["default"],
+    ...base,
+  });
   // The Admin's first open of the Assignment and of the cited Version (docs/audit-package.md).
   await s.insert("case_opens", {
     id: uuidv7(),

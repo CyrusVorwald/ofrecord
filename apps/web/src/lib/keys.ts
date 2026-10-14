@@ -10,6 +10,11 @@ const underCaseOf = (table: string, params: Params) =>
 
 export const keys = {
   session: () => ["session"] as const,
+  /** One of the reader's Drafts, under the drafts so a list's invalidation reaches it (wave 5). */
+  draft: (id: string) => ["drafts", id] as const,
+  /** What one operation through one channel would get, under the rules so a change reaches it. */
+  explain: (operation: string, channel: string) =>
+    ["permission-rules", "explain", operation, channel] as const,
   everyCase: () => ["case"] as const,
   /** What one case's page reads but its previews: the case and its lists. */
   case: (id: string) => ["case", id] as const,

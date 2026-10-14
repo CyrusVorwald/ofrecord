@@ -24,6 +24,7 @@ import {
   ListIcon,
   type LucideIcon,
   PlusIcon,
+  SparklesIcon,
   UserIcon,
 } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
@@ -31,6 +32,7 @@ import { caseMarks } from "@/components/cases/case-row";
 import { OFFLINE_REASON } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { KeyHint } from "@/components/key-hint";
+import { type DraftSummary, draftLabel, openDrafts } from "@/lib/act-drafts";
 import { type Action, bind, GO_KEYS, nearestFirst, ofCurrentRow, registered } from "@/lib/actions";
 import {
   builtInViews,
@@ -402,6 +404,37 @@ function builtInGroups({
   ];
 }
 
+const noDrafts: DraftSummary[] = [];
+
+/**
+ * Needs attention, after the current row's own actions and before everything else, as Claude lists a
+ * pending approval at the top of its palette: each of the reader's open Drafts, by what sending it
+ * does, with who drafted it in words.
+ */
+function attentionGroup(
+  drafts: DraftSummary[],
+  go: (to: NavigateOptions) => () => unknown,
+): PaletteGroup[] {
+  if (drafts.length === 0) return [];
+  return [
+    {
+      value: "Needs attention",
+      icon: SparklesIcon,
+      items: drafts.map((d) =>
+        goes(
+          `draft:${d.id}`,
+          d.confirmation,
+          go({ to: "/drafts/$draftId", params: { draftId: d.id } }),
+          {
+            detail: draftLabel(d),
+            keywords: ["draft", "send", "review"],
+          },
+        ),
+      ),
+    },
+  ];
+}
+
 /** The field and what it finds, from a fresh start each time the palette opens. */
 function PaletteList({
   saved,
@@ -425,8 +458,11 @@ function PaletteList({
   const builtIn = useShownBuiltInViews(builtInViews, project?.id);
   const [fixed] = useState(() => ({ registered: registeredGroups(), saved, place, builtIn }));
   const go = (to: NavigateOptions) => () => navigate(to);
+  const drafts = useQuery(openDrafts).data?.items ?? noDrafts;
+  // The current row's own actions lead, as they do everywhere; then what needs the reader.
   const offered = [
     ...fixed.registered,
+    ...attentionGroup(drafts, go),
     ...builtInGroups({
       project,
       projects,

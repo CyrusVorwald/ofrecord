@@ -1,0 +1,484 @@
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rows } from "../session/index.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { ONLY_YOU, STALE } from "./send.ts";
+
+/**
+ * Drafts at the boundary and the gateway every outside agent passes (ADR 0013, sections 3 to 6
+ * and 9; ADR 0017, sections 7 and 8), through the registry as an MCP client and the person's own
+ * web session call it.
+ */
+
+interface Drafted {
+  draft: { id: string; status: string; why: string[]; url: string; reason: string | null };
+}
+interface Detail {
+  id: string;
+  status: string;
+  edited: boolean;
+  base_version: number | null;
+  case_version: number | null;
+  stale_changes: string[] | null;
+  fields: { field: string; kind: string; value: unknown; included: boolean }[];
+  provenance: { field: string; spans: { start: number; end: number; by: string }[] }[];
+  decision: { effect: string; rule: { layer: string; kind: string } };
+}
+
+describe.skipIf(!hasDatabase())("drafts and the gateway for outside agents", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(() => h.close());
+
+  const mcp = { channel: "mcp:claude-code" as const };
+  const web = { channel: "web" as const };
+  const comment = (caseId: string, body: string) => ({ case_id: caseId, body });
+
+  it("acts on a structured internal write and records the rule that let it through", async () => {
+    const c = await h.purchaseToApproval();
+    const answer = await h.runFull(
+      "claim-assignment",
+      "approver",
+      { project_id: h.organization.projectId, case_id: c.case.id, requirement_id: "approval" },
+      mcp,
+    );
+    expect(answer.status).toBe(200);
+    const acted = await h.sql("admin", (tx) =>
+      rows<{ detail: { operation: string; rule: { kind: string } } }>(
+        tx,
+        sql`SELECT detail FROM audit_events WHERE kind = 'client.acted' AND channel = 'mcp:claude-code'`,
+      ),
+    );
+    expect(acted.map((a) => a.detail)).toContainEqual(
+      expect.objectContaining({
+        operation: "claim-assignment",
+        rule: expect.objectContaining({ kind: "builtin" }),
+      }),
+    );
+    const entry = await h.sql("admin", (tx) =>
+      rows<{ channel: string; detail: { permission?: { rule: { layer: string } } } }>(
+        tx,
+        sql`SELECT channel, detail FROM case_history WHERE case_id = ${c.case.id} ORDER BY sequence DESC LIMIT 1`,
+      ),
+    );
+    expect(entry[0]).toMatchObject({
+      channel: "mcp:claude-code",
+      detail: { permission: { rule: { layer: "builtin" } } },
+    });
+  });
+
+  it("drafts free text, answers a retry with the same Draft, and shows it to its owner alone", async () => {
+    const c = await h.purchaseToApproval();
+    const first = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Looks right."),
+      mcp,
+    );
+    expect(first.status).toBe(202);
+    expect(first.body.draft).toMatchObject({ status: "open", why: ["text"], reason: null });
+    expect(first.body.draft.url).toMatch(/\/drafts\/[0-9a-f-]{36}$/);
+    const again = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Looks right."),
+      mcp,
+    );
+    expect(again.body.draft.id).toBe(first.body.draft.id);
+    // Nothing reached the record.
+    const comments = await h.run<{ items: unknown[] }>("list-comments", "approver", {
+      case_id: c.case.id,
+    });
+    expect(comments.items).toHaveLength(0);
+    const mine = await h.run<{ items: { id: string }[] }>("list-drafts", "approver", {});
+    expect(mine.items.map((d) => d.id)).toContain(first.body.draft.id);
+    const theirs = await h.run<{ items: unknown[] }>("list-drafts", "reviewer", {});
+    expect(theirs.items).toHaveLength(0);
+    await expect(h.run("get-draft", "reviewer", { draft_id: first.body.draft.id })).rejects.toThrow(
+      "That draft was not found.",
+    );
+    const detail = await h.run<Detail>("get-draft", "approver", { draft_id: first.body.draft.id });
+    expect(detail.provenance).toEqual([
+      { field: "body", spans: [{ start: 0, end: 12, by: "model" }] },
+    ]);
+    expect(detail.decision).toMatchObject({ effect: "draft", rule: { kind: "builtin" } });
+  });
+
+  it("sends a Draft only from its owner's own web session, as the person, naming the Draft", async () => {
+    const c = await h.purchaseToApproval();
+    const { body } = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Approved by me."),
+      mcp,
+    );
+    const id = body.draft.id;
+    const send = {
+      draft_id: id,
+      input: comment(c.case.id, "Approved by me."),
+      base_version: null as number | null,
+    };
+    const detail = await h.run<Detail>("get-draft", "approver", { draft_id: id });
+    send.base_version = detail.base_version;
+    await expect(h.run("send-draft", "approver", send, mcp)).rejects.toThrow(ONLY_YOU);
+    await expect(h.run("send-draft", "approver", send)).rejects.toThrow(ONLY_YOU);
+    await expect(h.run("send-draft", "reviewer", send, web)).rejects.toThrow(
+      "That draft was not found.",
+    );
+    await expect(
+      h.run("send-draft", "approver", { ...send, input: comment(c.case.id, "Other words.") }, web),
+    ).rejects.toThrow("This draft changed since the page showed it.");
+    const sent = await h.run<{ draft: Detail; result: { id: string } }>(
+      "send-draft",
+      "approver",
+      send,
+      web,
+    );
+    expect(sent.draft.status).toBe("sent");
+    const comments = await h.run<{ items: { id: string }[] }>("list-comments", "approver", {
+      case_id: c.case.id,
+    });
+    expect(comments.items.map((x) => x.id)).toContain(sent.result.id);
+    const audited = await h.auditDetails<{ id: string; drafted_via: string; edited: boolean }>(
+      "draft.sent",
+      id,
+    );
+    expect(audited[0]).toMatchObject({ id, drafted_via: "mcp:claude-code", edited: false });
+    // The client's retry is answered as sent, with what sending answered.
+    const retry = await h.runFull<Drafted & { draft: { result?: unknown } }>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Approved by me."),
+      mcp,
+    );
+    expect(retry.body.draft).toMatchObject({ id, status: "sent" });
+  });
+
+  it("drafts a judgement, refuses a stale send until it is reviewed again, and records the Draft on the decision", async () => {
+    const c = await h.purchaseToApproval();
+    const decide = {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      requirement_id: "approval",
+      outcome: "Approve",
+    };
+    const { body } = await h.runFull<Drafted>("decide", "approver", decide, mcp);
+    expect(body.draft.why).toEqual(["judgement"]);
+    const before = await h.run<Detail>("get-draft", "approver", { draft_id: body.draft.id });
+    // The Case moves on: the approver claims the Assignment in OfRecord, which adds a history entry.
+    await h.run(
+      "claim-assignment",
+      "approver",
+      { project_id: h.organization.projectId, case_id: c.case.id, requirement_id: "approval" },
+      web,
+    );
+    const after = await h.run<Detail>("get-draft", "approver", { draft_id: body.draft.id });
+    expect(after.status).toBe("stale");
+    expect(after.stale_changes?.length).toBeGreaterThan(0);
+    const send = { draft_id: body.draft.id, input: decide, base_version: before.base_version };
+    await expect(h.run("send-draft", "approver", send, web)).rejects.toThrow(STALE);
+    send.base_version = after.case_version;
+    const sent = await h.run<{ draft: Detail }>("send-draft", "approver", send, web);
+    expect(sent.draft.status).toBe("sent");
+    const detail = await h.sql("admin", (tx) =>
+      rows<{ detail: { draft?: { id: string; drafted_via: string } }; channel: string }>(
+        tx,
+        sql`SELECT detail, channel FROM case_history WHERE case_id = ${c.case.id} AND command = 'decide' ORDER BY sequence DESC LIMIT 1`,
+      ),
+    );
+    expect(detail[0]).toMatchObject({
+      channel: "web",
+      detail: { draft: { id: body.draft.id, drafted_via: "mcp:claude-code" } },
+    });
+  });
+
+  it("keeps the person's edits apart from the drafter's text, from their own session only", async () => {
+    const c = await h.purchaseToApproval();
+    const { body } = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Fine."),
+      mcp,
+    );
+    const edit = {
+      draft_id: body.draft.id,
+      input: comment(c.case.id, "Fine by me."),
+      provenance: [
+        {
+          field: "body",
+          spans: [
+            { start: 0, end: 4, by: "model" as const },
+            { start: 4, end: 11, by: "person" as const },
+          ],
+        },
+      ],
+    };
+    await expect(h.run("update-draft", "approver", edit, mcp)).rejects.toThrow(
+      "Only you can do this, in OfRecord.",
+    );
+    await expect(
+      h.run(
+        "update-draft",
+        "approver",
+        { ...edit, provenance: [{ field: "body", spans: [{ start: 0, end: 3, by: "model" }] }] },
+        web,
+      ),
+    ).rejects.toThrow("The spans of body do not cover its text.");
+    const edited = await h.run<
+      Detail & { input: { body: string }; amended_input: { body: string } }
+    >("update-draft", "approver", edit, web);
+    expect(edited.edited).toBe(true);
+    expect(edited.input.body).toBe("Fine.");
+    expect(edited.amended_input.body).toBe("Fine by me.");
+  });
+
+  it("discards with an optional reason, which the client's retry is told", async () => {
+    const c = await h.purchaseToApproval();
+    const { body } = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Wrong vendor."),
+      mcp,
+    );
+    await h.run(
+      "discard-draft",
+      "approver",
+      { draft_id: body.draft.id, reason: "The vendor is wrong." },
+      web,
+    );
+    const retry = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Wrong vendor."),
+      mcp,
+    );
+    expect(retry.body.draft).toMatchObject({ status: "discarded", reason: "The vendor is wrong." });
+    const events = await h.sql("approver", (tx) =>
+      rows<{ kind: string }>(
+        tx,
+        sql`SELECT kind FROM draft_events WHERE draft_id = ${body.draft.id} ORDER BY created_at`,
+      ),
+    );
+    expect(events.map((e) => e.kind)).toEqual(["made", "discarded"]);
+  });
+
+  it("opens any Draft for an administrator's audit, recording the opening first", async () => {
+    const c = await h.purchaseToApproval();
+    const { body } = await h.runFull<Drafted>(
+      "create-comment",
+      "approver",
+      comment(c.case.id, "Audit me."),
+      mcp,
+    );
+    await expect(
+      h.run("audit-draft", "reviewer", { draft_id: body.draft.id }, web),
+    ).rejects.toThrow();
+    const opened = await h.run<{ owner_actor_id: string; events: unknown[] }>(
+      "audit-draft",
+      "admin",
+      { draft_id: body.draft.id },
+      web,
+    );
+    expect(opened.owner_actor_id).toBe(h.people.approver.id);
+    expect(await h.auditDetails("draft.audit_opened", body.draft.id)).toHaveLength(1);
+    // The audit read shows that one Draft and nothing more.
+    expect((await h.run<{ items: unknown[] }>("list-drafts", "admin", {})).items).toHaveLength(0);
+  });
+});
+
+describe.skipIf(!hasDatabase())("permission rules, layers, and modes", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  });
+  afterAll(() => h.close());
+
+  const mcp = { channel: "mcp:claude-code" as const };
+  const codex = { channel: "mcp:codex" as const };
+  const example = (operation: string, expect: string, channel = "mcp") => ({
+    operation,
+    channel,
+    expect,
+  });
+
+  it("saves a rule as a version, checks its examples, and refuses one that loosens", async () => {
+    await expect(
+      h.run("save-permission-rule", "admin", {
+        layer: "project",
+        project_id: h.organization.projectId,
+        effect: "act",
+        name: "Comments act",
+        operations: ["create-comment"],
+        examples: [example("create-comment", "act")],
+      }),
+    ).rejects.toThrow("The organization drafts Create comment. A project can draft or deny it.");
+    await expect(
+      h.run("save-permission-rule", "admin", {
+        layer: "organization",
+        effect: "deny",
+        name: "No views",
+        operations: ["delete-view"],
+        examples: [example("delete-view", "draft")],
+      }),
+    ).rejects.toThrow("Example 1 gets a refusal, not a draft");
+    const saved = await h.run<{ rule_id: string; version: number }>(
+      "save-permission-rule",
+      "admin",
+      {
+        layer: "organization",
+        effect: "act",
+        name: "Views may go",
+        operations: ["delete-view"],
+        examples: [example("delete-view", "act"), example("create-comment", "draft")],
+      },
+    );
+    expect(saved.version).toBe(1);
+    const again = await h.run<{ version: number }>("save-permission-rule", "admin", {
+      rule_id: saved.rule_id,
+      layer: "organization",
+      effect: "act",
+      name: "Views may go, renamed",
+      operations: ["delete-view"],
+      examples: [example("delete-view", "act")],
+    });
+    expect(again.version).toBe(2);
+    await expect(
+      h.run("save-permission-rule", "reviewer", {
+        layer: "organization",
+        effect: "deny",
+        name: "Mine",
+        operations: ["*"],
+        examples: [example("delete-view", "deny")],
+      }),
+    ).rejects.toThrow();
+    const removed = await h.run<{ version: number; removed: boolean }>(
+      "remove-permission-rule",
+      "admin",
+      {
+        rule_id: saved.rule_id,
+      },
+    );
+    expect(removed).toMatchObject({ version: 3, removed: true });
+    const listed = await h.run<{ rules: { rule_id: string }[] }>(
+      "list-permission-rules",
+      "reviewer",
+      {},
+    );
+    expect(listed.rules.map((r) => r.rule_id)).not.toContain(saved.rule_id);
+  });
+
+  it("refuses an outside client's call a rule denies, records it, and explains it by the same code", async () => {
+    const c = await h.purchaseToApproval();
+    await h.run("save-permission-rule", "approver", {
+      layer: "person",
+      effect: "deny",
+      name: "My client never claims",
+      operations: ["claim-assignment"],
+      channels: ["mcp:claude-code"],
+      examples: [
+        example("claim-assignment", "deny", "mcp:claude-code"),
+        example("claim-assignment", "act", "mcp:other"),
+      ],
+    });
+    const explained = await h.run<{
+      effect: string;
+      rule: { layer: string };
+      sentence: string;
+      chain: { layer: string }[];
+    }>("explain-permission", "approver", {
+      operation: "claim-assignment",
+      channel: "mcp:claude-code",
+    });
+    expect(explained).toMatchObject({ effect: "deny", rule: { layer: "person" } });
+    expect(explained.sentence).toBe("Claim assignment is refused, under your own rule.");
+    expect(explained.chain.map((l) => l.layer)).toEqual([
+      "builtin",
+      "organization",
+      "project",
+      "person",
+    ]);
+    await expect(
+      h.run(
+        "claim-assignment",
+        "approver",
+        {
+          project_id: h.organization.projectId,
+          case_id: c.case.id,
+          requirement_id: "approval",
+        },
+        mcp,
+      ),
+    ).rejects.toThrow("This client cannot do that here, under your own rule.");
+    const refused = await h.sql("admin", (tx) =>
+      rows<{ n: number }>(
+        tx,
+        sql`SELECT count(*)::int AS n FROM audit_events WHERE kind = 'client.refused'`,
+      ),
+    );
+    expect(refused[0]?.n).toBeGreaterThan(0);
+    // Another person's rule does not reach the reviewer.
+    const theirs = await h.run<{ effect: string }>("explain-permission", "reviewer", {
+      operation: "claim-assignment",
+      channel: "mcp:claude-code",
+    });
+    expect(theirs.effect).toBe("act");
+  });
+
+  it("offers the organization's modes to lower layers, the strictest winning, and an approval never changes one", async () => {
+    await h.run("set-permission-mode", "admin", {
+      layer: "organization",
+      channel_kind: "mcp",
+      modes: ["draft_all", "read_only"],
+    });
+    await expect(
+      h.run("set-permission-mode", "approver", {
+        layer: "person",
+        channel_kind: "mcp",
+        modes: ["default"],
+      }),
+    ).rejects.toThrow("The organization does not offer the default.");
+    const c = await h.purchaseToApproval();
+    const claim = {
+      project_id: h.organization.projectId,
+      case_id: c.case.id,
+      requirement_id: "approval",
+    };
+    const drafted = await h.runFull<Drafted>("claim-assignment", "approver", claim, codex);
+    expect(drafted.status).toBe(202);
+    expect(drafted.body.draft.why).toEqual(["permission"]);
+    const before = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id, modes, updated_at FROM permission_modes ORDER BY id`),
+    );
+    const detail = await h.run<Detail>("get-draft", "approver", {
+      draft_id: drafted.body.draft.id,
+    });
+    await h
+      .run(
+        "send-draft",
+        "approver",
+        { draft_id: drafted.body.draft.id, input: claim, base_version: detail.base_version },
+        { channel: "web" },
+      )
+      .catch(() => undefined);
+    const after = await h.sql("admin", (tx) =>
+      rows(tx, sql`SELECT id, modes, updated_at FROM permission_modes ORDER BY id`),
+    );
+    expect(after).toEqual(before);
+    await h.run("set-permission-mode", "approver", {
+      layer: "person",
+      channel_kind: "mcp",
+      modes: ["read_only"],
+    });
+    await expect(h.run("claim-assignment", "approver", claim, codex)).rejects.toThrow(
+      "This client may only read.",
+    );
+    // The reviewer's own mode is unset, so the organization's loosest offer holds for them.
+    const reviewer = await h.run<{ effect: string }>("explain-permission", "reviewer", {
+      operation: "claim-assignment",
+      channel: "mcp:claude-code",
+    });
+    expect(reviewer.effect).toBe("draft");
+  });
+});

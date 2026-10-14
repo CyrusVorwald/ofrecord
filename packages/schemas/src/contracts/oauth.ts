@@ -90,4 +90,59 @@ export const revokeOauthClient = contract({
     "Revokes an allowed client: every token it holds stops working at once, and it cannot sign anyone in until it is allowed again. Revoking one already revoked changes nothing.",
 });
 
-export const oauthContracts = [listOauthClients, allowOauthClient, revokeOauthClient];
+/** One of the caller's own connections: an allowed client they signed in to, and how it acts. */
+const ConnectionRow = z
+  .object({
+    oauth_client_id: z.string(),
+    name: z.string(),
+    /** The channel its calls are recorded on, `mcp:<slug>`. */
+    channel: z.string(),
+    /** `read`, or `read write` to act as the caller under the draft rules. */
+    scope: z.string(),
+    /** When the caller first connected it. */
+    connected_at: z.string(),
+    /** When it last renewed its tokens, which it does at least hourly while in use. */
+    last_used_at: z.string(),
+  })
+  .meta({ id: "Connection" });
+
+export const listConnections = contract({
+  name: "list-connections",
+  group: "organization",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/connections",
+  input: z.strictObject({}),
+  output: z.object({ items: z.array(ConnectionRow) }),
+  permissions: [],
+  description:
+    "The MCP and OAuth clients the caller connected in this organization and has not disconnected, most recently used first, as GitHub lists a person's authorized OAuth apps.",
+});
+
+export const disconnectConnection = contract({
+  name: "disconnect-connection",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  assistant: "draft",
+  idempotent: true,
+  destructive: true,
+  method: "POST",
+  path: "/connections/{oauth_client_id}/disconnect",
+  input: z.strictObject({ oauth_client_id: rowId }),
+  output: z.object({ ended: z.int() }),
+  permissions: [],
+  archived: "allowed",
+  confirmation: "Disconnect this client. It stops acting as you at once.",
+  description:
+    "Disconnects one client from the caller: every token it holds for them stops working at once, and it must be connected again to act as them. Other members' connections of it are unchanged.",
+});
+
+export const oauthContracts = [
+  listOauthClients,
+  allowOauthClient,
+  revokeOauthClient,
+  listConnections,
+  disconnectConnection,
+];

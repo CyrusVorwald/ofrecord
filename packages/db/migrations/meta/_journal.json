@@ -568,6 +568,13 @@
       "when": 1792014670648,
       "tag": "0080_slack",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1792014670649,
+      "tag": "0081_drafts_and_permission_rules",
+      "breakpoints": true
     }
   ]
 }

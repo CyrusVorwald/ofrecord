@@ -24,6 +24,11 @@ export interface Session {
   installationClientId?: string;
   /** Shows a request the Installation token with this hash, before an Actor is bound. */
   installationTokenHash?: string;
+  /**
+   * Shows an Organization administrator the one Draft named here, set by the audit read only after
+   * it has recorded the opening and checked `org.audit.read` (ADR 0013, section 6).
+   */
+  draftAuditId?: string;
 }
 
 /** A bound session: an enabled Actor of the Organization. */
@@ -42,6 +47,7 @@ export const settingNames: Record<keyof Session, string> = {
   oauthSecretHash: "app.oauth_secret_hash",
   installationClientId: "app.installation_client_id",
   installationTokenHash: "app.installation_token_hash",
+  draftAuditId: "app.draft_audit_id",
 };
 
 /**

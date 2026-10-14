@@ -376,6 +376,32 @@ export const tableGrants = {
     update: ["state", "failed_at", "notification_id", "cleared_at", "cleared_by_actor_id"],
     delete: false,
   },
+  /**
+   * A Draft is its owner's (ADR 0013, section 4): its input, hash, and provenance of origin are
+   * frozen; the person's edits, the base they reviewed at, and its fate change.
+   */
+  drafts: {
+    policy: "home",
+    update: [
+      "amended_input",
+      "provenance",
+      "base_version",
+      "status",
+      "discard_reason",
+      "resolved_at",
+      "resolved_by_actor_id",
+      "sent_channel",
+      "result",
+    ],
+    delete: false,
+    freeze: [],
+  },
+  /** What happened to a Draft; append-only. */
+  draft_events: { policy: "home", update: [], delete: false },
+  /** A rule's versions; saving or removing one adds a version, so the table is append-only. */
+  permission_rules: { policy: "home", update: [], delete: false },
+  /** A layer's mode for a channel kind: changed in place, cleared by deleting it. */
+  permission_modes: { policy: "home", update: ["modes"], delete: true },
   /** The first open of an Assignment or a cited Version, once per person; append-only. */
   case_opens: { policy: "case", update: [], delete: false },
   /** When an Assignment's notice went out, written by triggers as the System Actor; append-only. */

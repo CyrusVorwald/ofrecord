@@ -8,13 +8,16 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
+import { openPalette } from "./support/page.ts";
 
 /**
  * An outside MCP client through the real sign-in (docs/api-surface.md, MCP; ADR 0013): the official
  * SDK's client, set up as Claude Code sets one up, registers with OfRecord; an administrator allows
  * it; the approver signs in through Keycloak and connects it on OfRecord's consent page in the
  * browser; the client lists the registry's tools, reads a case, and asks to approve it, which
- * answers with a Draft and its link, recording nothing.
+ * answers with a Draft and its link, recording nothing. The approver finds the Draft in My work and
+ * the palette, decides from its page, and the client's retry learns it was sent; then the approver
+ * disconnects the client from their connected apps.
  */
 const REDIRECT = "http://127.0.0.1:43123/callback";
 
@@ -24,6 +27,8 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
   origin,
 }) => {
   test.setTimeout(120_000);
+  // Each project's run registers its own client, so one run's Disconnect never ends another's.
+  const NAME = `Claude Code (e2e ${test.info().project.name})`;
   const { page } = atApproval.approver as typeof atApproval.approver & { page: Page };
   const admin = (await person("admin")).ctx;
 
@@ -37,7 +42,7 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     },
     get clientMetadata() {
       return {
-        client_name: "Claude Code (e2e)",
+        client_name: NAME,
         redirect_uris: [REDIRECT],
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],
@@ -77,9 +82,7 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
   // The browser is sent back to the client's own loopback address; nothing listens there in the
   // test, so the request is read as it leaves (a route does not see a redirect's next request).
   await page.goto(String(authorization));
-  await expect(
-    page.getByRole("heading", { name: "Connect Claude Code (e2e) to OfRecord" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Connect ${NAME} to OfRecord` })).toBeVisible();
   await expect(
     page.getByText("This client named itself. OfRecord has not checked the name."),
   ).toBeVisible();
@@ -125,13 +128,63 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
         outcome: "Approve",
       },
     });
-    const { draft } = drafted.structuredContent as { draft: { url: string; why: string[] } };
+    const { draft } = drafted.structuredContent as {
+      draft: { id: string; url: string; why: string[] };
+    };
     expect(draft.why).toEqual(["judgement"]);
-    expect(draft.url).toMatch(
-      new RegExp(`^${new URL(origin).origin}/projects/[^/]+/cases/${atApproval.caseId}$`),
-    );
+    expect(draft.url).toBe(`${new URL(origin).origin}/drafts/${draft.id}`);
     const after = await api(atApproval.approver.ctx).get<CaseDetail>(atApproval.casePath);
     expect(after.evaluation.requirements.find((r) => r.id === "approval")?.status).toBe("open");
+
+    // The Draft waits in My work and the palette's Needs attention, labelled in words.
+    await page.goto("/work");
+    // Runs beside this one draft for the same approver, so this run's row is found by its address.
+    const row = page.getByRole("list", { name: "Drafts" }).locator(`a[href="/drafts/${draft.id}"]`);
+    await expect(row).toContainText(`Drafted in ${NAME}`);
+    await openPalette(page);
+    await expect(page.getByRole("group", { name: "Needs attention" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.screenshot({ path: test.info().outputPath("work-drafts.png") });
+
+    // The approver opens it, sees the decision as drafted, and decides from it.
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/drafts/${draft.id}$`));
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Approve");
+    await expect(page.getByText(`Drafted in ${NAME}`)).toBeVisible();
+    await expect(page.getByText("Only a person decides a review or an approval.")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("draft.png"), fullPage: true });
+    await page.getByRole("button", { name: "Decide" }).click();
+    await expect(page).toHaveURL(new RegExp(`/cases/${atApproval.caseId}`));
+    await expect
+      .poll(async () => {
+        const now = await api(atApproval.approver.ctx).get<CaseDetail>(atApproval.casePath);
+        return now.evaluation.requirements.find((r) => r.id === "approval")?.status;
+      })
+      .not.toBe("open");
+
+    // The client's retry is told the person sent it, and the act is not run again.
+    const retried = await client.callTool({
+      name: "decide",
+      arguments: {
+        project_id: atApproval.projectId,
+        case_id: atApproval.caseId,
+        requirement_id: "approval",
+        outcome: "Approve",
+      },
+    });
+    expect(retried.content).toEqual([
+      { type: "text", text: expect.stringMatching(/^Sent by the person: /) },
+    ]);
+
+    // The approver's connected apps list the client, and Disconnect ends its tokens at once.
+    await page.goto("/settings/connections");
+    const apps = page.getByRole("list", { name: "Connected apps" });
+    await expect(apps).toContainText(NAME);
+    await page.screenshot({ path: test.info().outputPath("connected-apps.png") });
+    await apps.getByRole("button", { name: `Disconnect ${NAME}` }).click();
+    await apps.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await expect(page.getByText(NAME, { exact: true })).toHaveCount(0);
+    await expect(client.callTool({ name: "whoami", arguments: {} })).rejects.toThrow();
   } finally {
     await client.close();
   }

@@ -333,6 +333,17 @@ const openings = (w: Writer, timers: Result["timers"]) =>
       : [],
   );
 
+/** An entry's detail with how it was asked: a card press, the rule an outside client acted under, or the Draft sent. */
+const detailOf = (
+  detail: HistoryEntry["detail"],
+  ctx: Pick<PersistInput["ctx"], "chat" | "permission" | "draft">,
+) => ({
+  ...detail,
+  ...(ctx.chat ? { chat: ctx.chat } : {}),
+  ...(ctx.permission ? { permission: ctx.permission } : {}),
+  ...(ctx.draft ? { draft: ctx.draft } : {}),
+});
+
 async function insertHistory(
   w: Writer,
   input: PersistInput,
@@ -350,7 +361,7 @@ async function insertHistory(
           ${w.scope.actorId}, ${entry.authority}, ${entry.onBehalfOf ?? null}, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
           ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
-          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(input.ctx.chat ? { ...entry.detail, chat: input.ctx.chat } : entry.detail)},
+          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(detailOf(entry.detail, input.ctx))},
           ${uuidArray(input.checks?.counted ?? [])}, ${jsonb(input.checks?.overrides ?? [])}, ${input.ctx.session.actorId}, ${w.scope.actorId})
         RETURNING xid`,
     "history entry",

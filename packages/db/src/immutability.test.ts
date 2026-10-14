@@ -32,6 +32,8 @@ it("holds the append-only tables to the reviewed list", () => {
     "audit_events",
     "events",
     "chat_interactions",
+    "draft_events",
+    "permission_rules",
     "case_opens",
     "assignment_notices",
   ]);

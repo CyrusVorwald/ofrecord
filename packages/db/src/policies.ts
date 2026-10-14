@@ -140,6 +140,14 @@ const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
 
+/**
+ * An unbound request with no Organization: the active Members of every Organization that the
+ * identity it names signs in as, and those Organizations, so a person in more than one may choose
+ * which an MCP client connects to (ADR 0013, section 9, Clients).
+ */
+const ANY_ORGANIZATION_IDENTITY = `${ACTOR} IS NULL AND ${ORGANIZATION} IS NULL AND status = 'active' AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")}`;
+const IDENTITY_ORGANIZATIONS = `${ACTOR} IS NULL AND ${ORGANIZATION} IS NULL AND id IN (SELECT organization_id FROM members)`;
+
 /** A row found by its token hash alone, before any Actor is bound. */
 const byHash = (column: string, key: keyof Session) =>
   `(${ACTOR} IS NULL AND ${column} = ${setting(key)})`;
@@ -229,7 +237,13 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     update: both(`(${CREATOR}) OR (${SYSTEM_ACTOR})`),
   },
   /** The worker reads every Organization, to tell each of a raised profile ceiling (A). */
-  organizations: { select: read(`${classPolicies.self.select.using} OR ${WORKER}`) },
+  /**
+   * The worker reads every Organization; a request with no Actor and no Organization bound reads
+   * those where the identity it names is an active Member, for the MCP consent page's chooser.
+   */
+  organizations: {
+    select: read(`${classPolicies.self.select.using} OR ${WORKER} OR (${IDENTITY_ORGANIZATIONS})`),
+  },
   /**
    * The organization class updates nothing; an Organization changes its own settings alone. The
    * worker reads them across Organizations, for the profile ceiling each was last told of (A).
@@ -237,7 +251,7 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   organization_settings: { select: read(`${ORGANIZATIONS} OR ${WORKER}`), update: both(HOME) },
   members: {
     select: read(
-      `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")})`,
+      `${HOME} OR (${ACTOR} IS NULL AND organization_id = ${ORGANIZATION} AND idp_issuer = ${setting("idpIssuer")} AND idp_subject = ${setting("idpSubject")}) OR (${ANY_ORGANIZATION_IDENTITY})`,
     ),
   },
   role_grants: {
@@ -388,6 +402,33 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`(${OWN_KEY}) OR (${SYSTEM_ACTOR})`),
     insert: write(OWN_IN_PROJECT),
     update: both(OWN_IN_PROJECT),
+  },
+  /**
+   * A Draft is its owner's alone (ADR 0013, section 4); an administrator reads the one Draft the
+   * audit read names, after the service recorded the opening (ADR 0013, section 6).
+   */
+  drafts: {
+    select: read(
+      `(owner_actor_id = ${ACTOR} OR id::text = ${setting("draftAuditId")}) AND (${HOME})`,
+    ),
+    insert: write(`owner_actor_id = ${ACTOR} AND (${HOME})`),
+    update: both(`owner_actor_id = ${ACTOR} AND (${HOME})`),
+  },
+  /** Read with its Draft, written by its owner. */
+  draft_events: {
+    select: read(`draft_id IN (SELECT id FROM drafts) AND (${HOME})`),
+    insert: write(`actor_id = ${ACTOR} AND draft_id IN (SELECT id FROM drafts) AND (${HOME})`),
+  },
+  /** The Organization's and Projects' rules are read by every Member; a person's own only by them. */
+  permission_rules: {
+    select: read(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
+    insert: write(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
+  },
+  permission_modes: {
+    select: read(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
+    insert: write(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
+    update: both(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
+    delete: read(`(layer <> 'person' OR owner_actor_id = ${ACTOR}) AND (${HOME})`),
   },
   /**
    * Unsent words are their writer's alone, the System Actor's jobs included: written only about a
@@ -645,6 +686,7 @@ export const ownerScopes: Partial<
     ["case_id", "cases", "case"],
   ],
   magic_links: [["assignment_id", "assignments", "assignment"]],
+  drafts: [["case_id", "cases", "case"]],
   unsent_texts: [
     ["case_id", "cases", "case"],
     ["record_id", "records", "record"],

@@ -286,3 +286,74 @@ export const checkOverrideReasonLabels: Record<CheckOverrideReasonKind, string> 
   other: "Other",
 };
 export const CHECK_REASON_FIELD_LABEL = "More about the reason";
+
+/**
+ * Why a write was held as a Draft (DECISIONS.md, Values the ADRs rely on): the sensitivity finding
+ * or tier that drafted an assistant's or an outside client's write (ADR 0013, section 3), or the
+ * step that drafted an Agent's act (ADR 0017, section 3).
+ */
+export const draftReasons = [
+  "outside",
+  "access",
+  "removes",
+  "text",
+  "irreversible",
+  "command",
+  "judgement",
+  "outside_text_read",
+  "envelope",
+  "permission",
+  "held_outcome",
+  "agent_value",
+  "pre_act_check",
+  "judge_escalated",
+  "judge_unavailable",
+] as const;
+export type DraftReason = (typeof draftReasons)[number];
+
+/**
+ * Each reason as the one sentence the Draft page shows. Exhaustive with no default, so a reason
+ * added to the list cannot fall to another's words; a test holds each sentence to one reason.
+ */
+export const draftReasonSentences: Record<DraftReason, string> = {
+  outside: "It reaches someone outside the organization.",
+  access: "It changes who can do what.",
+  removes: "It removes something.",
+  text: "It carries text the model wrote.",
+  irreversible: "It cannot be taken back.",
+  command: "A command waits for a person.",
+  judgement: "Only a person decides a review or an approval.",
+  outside_text_read: "Drafted after reading text from outside your organization.",
+  envelope: "The process does not let an agent do this by itself.",
+  permission: "A permission rule drafts it.",
+  held_outcome: "An agent never chooses this outcome by itself.",
+  agent_value: "It rests on a value an agent wrote.",
+  pre_act_check: "A check before the act did not pass.",
+  judge_escalated: "The judge asked for a person.",
+  judge_unavailable: "The judge could not review it.",
+};
+
+/**
+ * A Draft's standing (DECISIONS.md, Values the ADRs rely on): `stale` is derived on every read,
+ * once its Case has passed its base, and never stored.
+ */
+export const draftStatuses = ["open", "stale", "sent", "discarded", "superseded"] as const;
+export type DraftStatus = (typeof draftStatuses)[number];
+
+/** A permission rule's effect, the strictest winning: deny, then draft, then act (ADR 0013, section 9). */
+export const permissionEffects = ["act", "draft", "deny"] as const;
+export type PermissionEffect = (typeof permissionEffects)[number];
+
+/** The layers a decision names its rule by; `builtin` is the tiers and their findings. */
+export const recordedLayers = ["builtin", "organization", "project", "person"] as const;
+export type RecordedLayer = (typeof recordedLayers)[number];
+/** The layers a person writes rules and modes at, the managed one first. */
+export const ruleLayers = ["organization", "project", "person"] as const;
+export type RuleLayer = (typeof ruleLayers)[number];
+
+/** A channel's mode, strictest first (ADR 0013, section 9, Modes). */
+export const channelModes = ["read_only", "draft_all", "default"] as const;
+export type ChannelMode = (typeof channelModes)[number];
+/** What a mode is set for: the assistant, MCP clients, or REST OAuth clients. */
+export const channelKinds = ["assistant", "mcp", "api"] as const;
+export type ChannelKind = (typeof channelKinds)[number];

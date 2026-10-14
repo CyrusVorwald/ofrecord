@@ -142,4 +142,72 @@ const revokeOauthClient = implement(contracts.revokeOauthClient, {
   },
 });
 
-export const oauthOperations = [listOauthClients, allowOauthClient, revokeOauthClient];
+/**
+ * A person's own connections (the "Connected apps" page, as GitHub lists a person's authorized
+ * OAuth apps): each client they signed in to and have not disconnected, one row per client however
+ * many sign-ins it took, most recently used first. A grant renews its tokens at least hourly while
+ * in use, so its `updated_at` says when it was last used.
+ */
+const listConnections = implement(contracts.listConnections, {
+  scope: "handler",
+  async handler(ctx) {
+    const found = await rows<{
+      oauth_client_id: string;
+      name: string;
+      slug: string;
+      scope: string;
+      connected_at: Date;
+      last_used_at: Date;
+    }>(
+      ctx.tx,
+      sql`SELECT c.id AS oauth_client_id, c.name, c.slug, max(g.scope) AS scope,
+                 min(g.created_at) AS connected_at, max(g.updated_at) AS last_used_at
+            FROM oauth_grants g JOIN oauth_clients c ON c.id = g.oauth_client_id
+           WHERE g.actor_id = ${ctx.actor.id} AND g.revoked_at IS NULL AND c.revoked_at IS NULL
+             AND g.code_used_at IS NOT NULL AND g.refresh_expires_at > ${ctx.now}
+           GROUP BY c.id, c.name, c.slug
+           ORDER BY last_used_at DESC, c.id`,
+    );
+    return {
+      items: found.map((r) => ({
+        oauth_client_id: r.oauth_client_id,
+        name: r.name,
+        channel: `mcp:${r.slug}`,
+        scope: r.scope,
+        connected_at: r.connected_at.toISOString(),
+        last_used_at: r.last_used_at.toISOString(),
+      })),
+    };
+  },
+});
+
+/** Ends every token one client holds for the caller, at once; other members' connections stay. */
+const disconnectConnection = implement(contracts.disconnectConnection, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const ended = await rows<{ id: string }>(
+      ctx.tx,
+      sql`UPDATE oauth_grants SET revoked_at = ${ctx.now}
+           WHERE oauth_client_id = ${input.oauth_client_id} AND actor_id = ${ctx.actor.id} AND revoked_at IS NULL
+          RETURNING id`,
+    );
+    if (ended.length > 0)
+      await audit(ctx.tx, scopeOf(ctx), {
+        kind: "oauth.disconnected",
+        actorId: ctx.actor.id,
+        channel: ctx.channel,
+        subjectKind: "oauth_client",
+        subjectId: input.oauth_client_id,
+        detail: { connections_ended: ended.length },
+      });
+    return { ended: ended.length };
+  },
+});
+
+export const oauthOperations = [
+  listOauthClients,
+  allowOauthClient,
+  revokeOauthClient,
+  listConnections,
+  disconnectConnection,
+];

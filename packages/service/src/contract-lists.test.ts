@@ -96,12 +96,25 @@ const bindings: Record<string, () => void> = {
     stored.requirementStatuses,
   ),
   versionStatuses: same(schemas.versionStatuses, stored.documentVersionStatuses),
+  // `stale` is derived on every read from the Case's version, never stored (ADR 0013, section 4).
+  draftStatuses: () => {
+    within(stored.draftStatuses, schemas.draftStatuses)();
+    expect(schemas.draftStatuses.filter((s) => s !== "stale")).toEqual([...stored.draftStatuses]);
+  },
+  permissionEffects: same(schemas.permissionEffects, stored.permissionEffects),
+  ruleLayers: same(schemas.ruleLayers, stored.ruleLayers),
+  channelModes: same(schemas.channelModes, stored.channelModes),
+  channelKinds: same(schemas.channelKinds, stored.channelKinds),
   // Phase 1 saves no View of Records: the column allows them, no operation saves one.
   viewTargets: within(schemas.viewTargets, stored.viewTargets),
 };
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
 const schemasOwned: Record<string, string> = {
+  recordedLayers:
+    "The layers a decision names its rule by: the built-in rule set, then ruleLayers, which is bound; stored inside a Draft's decision and the audit log as JSON the service alone writes.",
+  draftReasons:
+    "Why a write was held, stored in drafts.why and the audit log as text the gateway alone writes from this list (drafts/rules.ts).",
   addressParts:
     "An address's parts in the order it is written, which the service and the web read; a value stores them as JSON.",
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",

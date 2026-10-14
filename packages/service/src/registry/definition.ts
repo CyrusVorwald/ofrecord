@@ -118,6 +118,13 @@ export interface CallerContext {
    * carries none, and for every caller that is not a signed-in person.
    */
   signIn?: SignIn;
+  /**
+   * Set by the gateway on an outside client's act it let through (ADR 0013, section 9): the rule
+   * that decided it and every rule that matched, kept in the history entry's detail and the audit log.
+   */
+  permission?: NonNullable<HistoryDetail["permission"]>;
+  /** Set when the act is a sent Draft (ADR 0013, section 6): the Draft it names in the record. */
+  draft?: NonNullable<HistoryDetail["draft"]>;
 }
 
 /** What an App's call carries into the registry's gate. */

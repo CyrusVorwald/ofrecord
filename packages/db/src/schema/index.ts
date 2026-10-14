@@ -9,6 +9,7 @@ export * from "./chat.ts";
 export * from "./checks.ts";
 export * from "./collaboration.ts";
 export * from "./documents.ts";
+export * from "./drafts.ts";
 export * from "./forms.ts";
 export * from "./oauth.ts";
 export * from "./objects.ts";

@@ -688,6 +688,12 @@ const deliveryFailingRoute: Route = [
   () => json(200, { items: [], next_cursor: null, total: 0, group_totals: null }),
 ];
 
+/** The reader's open Drafts: none, unless a story answers them itself (wave 5). */
+const draftsRoute: Route = [
+  /GET \/api\/v1\/drafts\?|GET \/api\/v1\/drafts$/,
+  () => json(200, { items: [] }),
+];
+
 export function mockApi(handlers: Route[]) {
   unsentSaved.length = 0;
   spyOn(window, "fetch").mockImplementation(async (input, init) => {
@@ -696,8 +702,8 @@ export function mockApi(handlers: Route[]) {
     const line = `${request.method} ${url.pathname}${url.search}`;
     const body =
       request.method === "GET" ? {} : ((await request.clone().json()) as Record<string, unknown>);
-    const handler = [unsentRoute, deliveryFailingRoute, ...handlers].find(([pattern]) =>
-      pattern.test(line),
+    const handler = [unsentRoute, deliveryFailingRoute, ...handlers, draftsRoute].find(
+      ([pattern]) => pattern.test(line),
     );
     return handler
       ? handler[1](request, body)

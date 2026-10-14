@@ -547,6 +547,28 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     ).not.toContain(token);
   });
 
+  it("shows a Draft to its owner alone, and to an administrator only for the one the audit read names", async () => {
+    const draft = fx.rows.find((r) => r.table === "drafts" && r.organizationId === fx.A.id);
+    // The System Actor stands for any other Actor of the Organization: it sees none of it.
+    const other = fx.A.system;
+    expect(await visibleIds("drafts", other)).not.toContain(draft?.id);
+    expect(await visibleIds("draft_events", other)).toEqual([]);
+    expect(await visibleIds("drafts", { ...other, draftAuditId: draft?.id as string })).toEqual([
+      draft?.id,
+    ]);
+    // Another Organization's session never sees it, whatever it names.
+    expect(
+      await visibleIds("drafts", { ...fx.B.admin, draftAuditId: draft?.id as string }),
+    ).toEqual(expect.not.arrayContaining([draft?.id]));
+  });
+
+  it("lists the Organizations an identity is an active Member of only to a request with no Actor and no Organization", async () => {
+    const identity = { idpIssuer: "https://idp.example", idpSubject: `ada-${fx.A.slug}` };
+    expect(await visibleIds("organizations", identity)).toEqual([fx.A.id]);
+    expect(await visibleIds("organizations", { idpIssuer: identity.idpIssuer })).toEqual([]);
+    expect(await visibleIds("members", { ...identity, organizationId: fx.B.id })).toEqual([]);
+  });
+
   it("lets a worker session read jobs, events, and Organizations' settings across Organizations, and nothing else", async () => {
     const s = { worker: true };
     expect(await visibleIds("jobs", s)).toEqual(all("jobs"));
