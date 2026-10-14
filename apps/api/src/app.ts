@@ -14,6 +14,8 @@ import { bindChat } from "./chat.ts";
 import { bindDeliveryReports, DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
 import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
+import { bindMcp } from "./mcp/http.ts";
+import { bindOAuth } from "./oauth.ts";
 import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import { pageHeaders } from "./pages.ts";
@@ -31,6 +33,9 @@ export const reservedPaths = [
   "/assets",
   "/chat",
   "/hooks",
+  "/mcp",
+  "/oauth",
+  "/.well-known",
   VERIFY_PATH,
 ];
 
@@ -85,7 +90,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // stream is never held back.
   for (const path of ["/api/*", "/auth/*", "/email/*", "/chat/connect/*", VERIFY_PATH])
     app.use(path, compress());
-  for (const path of ["/auth/*", "/email/*", "/chat/connect/*", VERIFY_PATH])
+  for (const path of ["/auth/*", "/email/*", "/chat/connect/*", "/oauth/authorize", VERIFY_PATH])
     app.use(path, pageHeaders);
   // Form posts from another site are refused, and bodies limited, on every path but these: an
   // adapter's surface, where a signed URL is its own authorization, and the emailed pages, which
@@ -94,10 +99,15 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // (docs/api-surface.md, REST conventions). The browser reaches the app at the public URL, so
   // that origin is the one allowed.
   // The mail provider's reports are proven by the adapter, not by an origin, and limit their own size.
+  // An MCP client and the OAuth endpoints it calls are programs, not pages: they answer to a
+  // bearer token, a code bound to PKCE, or nothing they could forge, never to a cookie, so no origin
+  // check applies; MCP refuses another site's page by its own Origin check (mcp/http.ts).
+  const programs = ["/mcp", "/mcp/*", "/oauth/token", "/oauth/register", "/oauth/revoke"];
   const own = [
     ...profile.http.map((surface) => `${surface.path}/*`),
     "/email/*",
     DELIVERY_REPORTS_PATH,
+    ...programs,
   ];
   const sameSite = csrf({ origin: new URL(profile.publicUrl).origin });
   app.use(except(own, sameSite));
@@ -112,7 +122,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
           message: `The request is larger than ${fileSizeText(maxSize)}.`,
         }),
     });
-  app.use("/api/*", limit(API_BODY_LIMIT));
+  for (const path of ["/api/*", ...programs]) app.use(path, limit(API_BODY_LIMIT));
   app.use(except([...own, "/api/*"], limit(FORM_BODY_LIMIT)));
   app.onError((error, c) => {
     const failure = apiErrorOf(error);
@@ -143,6 +153,18 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   bindDeliveryReports(app, { service, email: profile.ports.email });
   bindVerify(app, { service });
   bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
+  bindOAuth(app, {
+    service,
+    publicUrl: profile.publicUrl,
+    metadataDocuments: profile.defaults.oauth_metadata_documents,
+  });
+  const mcp = bindMcp(app, {
+    service,
+    publicUrl: profile.publicUrl,
+    release: profile.release ?? "development",
+    enabled: profile.defaults.mcp_enabled,
+    judgements: profile.defaults.mcp_tier4_enabled,
+  });
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
   app.get(`${API_BASE}/openapi.json`, (c) =>
@@ -158,5 +180,13 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     }),
   );
 
-  return { app, service, hub, close: () => hub.close() };
+  return {
+    app,
+    service,
+    hub,
+    close: async () => {
+      await mcp.close();
+      await hub.close();
+    },
+  };
 }

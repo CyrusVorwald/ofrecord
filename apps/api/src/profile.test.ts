@@ -126,6 +126,8 @@ describe("profile loader", () => {
       checks_sample_rate: 0.1,
       checks_organization_default: "profile",
       external_participant_links: true,
+      mcp_enabled: true,
+      oauth_metadata_documents: true,
     });
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
@@ -883,6 +885,26 @@ describe("typed decisions per shape (A)", () => {
         organization_default: ticked(organization)[0] ?? "profile",
       },
     ]);
-    expect(Object.fromEntries(printed)).toEqual(shapes);
+    const checks = Object.entries(shapes).map(([shape, { mcp: _, ...rest }]) => [shape, rest]);
+    expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(checks));
+  });
+
+  it("serves MCP by the table docs/deployment-profiles.md prints, off in every boundary shape", async () => {
+    const doc = await readFile(join(repoRoot, "docs/deployment-profiles.md"), "utf8");
+    const section = /### MCP per shape \(wave 5\)([\s\S]*?)\n##+ /.exec(doc)?.[1] ?? "";
+    const names: Record<string, string> = {
+      Dev: "dev",
+      SaaS: "saas",
+      "State and local": "state-local",
+      "Federal civilian": "federal-civilian",
+      IL5: "il5",
+    };
+    const printed = section
+      .split("\n")
+      .filter((line) => /^\| [A-Z]/.test(line) && !line.startsWith("| Shape"))
+      .map((line) => line.split(" | "))
+      .map(([shape = "", on]) => [names[shape.slice(2)], on === "on"]);
+    const served = Object.entries(shapes).map(([shape, { mcp }]) => [shape, mcp]);
+    expect(Object.fromEntries(printed)).toEqual(Object.fromEntries(served));
   });
 });

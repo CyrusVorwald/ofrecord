@@ -49,6 +49,7 @@ Ports are written to the core's needs, not to a provider: identity begins and co
 | Identity | WorkOS | none external | none external |
 | Email | Amazon SES, `email.<region>.amazonaws.com`, SNS's certificates and subscriptions, `sns.<region>.amazonaws.com`, and the role's credentials from the link-local container or instance endpoint (`169.254.170.2`, `169.254.169.254`) | agency M365 | agency mail |
 | Observability | Cloud Logging, Cloud Trace | OTel to agency sink | OTel to component sink |
+| MCP client metadata documents (wave 5) | the https address a client names as its id, read once when an administrator allows it | none | none |
 
 Adding a service to any column is a recorded decision.
 
@@ -183,6 +184,20 @@ Object stores sign URLs on their own hosts. The local storage adapter has no hos
 A profile that selects an adapter its shape does not allow refuses to start.
 
 `jev` and `claude` are never selected outside dev and SaaS: each is reached over the public internet. `jev` is selected in SaaS only once its terms are in writing and meet the zero-retention rule of the model row, and `claude` only once zero retention is arranged through sales. Each pins its host, model, and region, and the loader refuses to start it unless the allowed-service list names what it pins. `jev` reads the secret `jev-key` through the KMS port. `claude` uses workload identity federation where its entry names `federation`, on Google Cloud's metadata server in SaaS, and refuses to start without all five `ANTHROPIC_` settings; elsewhere it reads the secret `anthropic-key` through the KMS port. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port, and behaves as [Assisted submission](assisted-submission.md), The endpoint adapter, says, at startup too; in dev it fronts a translator for development. A boundary profile calls the endpoint and nothing else, and the endpoint's host joins the allowed-service list with Phase 4's outbound-call assertion ([Security](security.md), Encryption and secrets). An adapter whose model reports no confidence caps every Check at `advise`. The `fixture` adapter answers from `dev/model-answers.json` (Assisted submission, The fixture adapter). The contract suite for typed decisions is in `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
+
+### MCP per shape (wave 5)
+
+`mcp_enabled` turns the hosted MCP endpoint and its sign-in on ([API and MCP surface](api-surface.md), MCP). A profile file may set it; left out, it is the shape's. Off, every MCP address answers not found, and `get-meta`'s `features.mcp` says false.
+
+| Shape | `mcp_enabled` default | Client metadata documents |
+|---|---|---|
+| Dev | on | read |
+| SaaS | on | read |
+| State and local | off | none |
+| Federal civilian | off | none |
+| IL5 | off | none |
+
+A boundary shape starts with MCP off because an MCP client is an outside model the profile does not govern (ADR 0013, section 1), and an agency turns it on through its change process. On, a boundary still makes no outbound call for it: a client names itself only by registering, never by a metadata document at its own address, which OfRecord would have to fetch; and tokens are OfRecord's own, so no identity service beyond the sign-in the profile already names joins the list. Deciding a review or approval over MCP follows `mcp_tier4_enabled`, off in boundary shapes, as the section above says. Even on, `features.mcp` reads true for a signed-in caller only once their Organization has allowed a client.
 
 ### Agents per shape (Phase 3)
 

@@ -17,6 +17,7 @@ catalog:
   oauth4webapi: 3.8.8
   "@microsoft/teams.cards": 2.1.0
   jose: 6.2.12
+  "@modelcontextprotocol/server": 2.2.0
   react: 19.3.0
   react-dom: 19.3.0
   "@tanstack/react-start": 1.168.52
@@ -73,6 +74,7 @@ catalog:
   "@tanstack/react-form": 1.33.5
   # development
   yaml: 2.9.1
+  "@modelcontextprotocol/client": 2.2.0
   "@types/markdown-it": 14.2.0
   typescript: 6.0.3
   turbo: 2.10.12

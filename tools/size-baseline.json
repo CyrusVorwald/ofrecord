@@ -16,12 +16,12 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 4507,
-      "reason": "every write's OpenAPI document answers 202 with a Draft (ADR 0017, section 8)"
+      "lines": 5237,
+      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary; tools listed by what the caller may use"
     },
     "@ofrecord/db": {
-      "lines": 3073,
-      "reason": "the identification method agent (ADR 0017, section 7)"
+      "lines": 3183,
+      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
     },
     "@ofrecord/engine": {
       "lines": 7885,
@@ -32,12 +32,12 @@
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7251,
-      "reason": "the Draft answer every write may give, and the identification method agent (ADR 0017)"
+      "lines": 7404,
+      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
     },
     "@ofrecord/service": {
-      "lines": 25911,
-      "reason": "deadline notices for an Assignment that asks an Agent go to its Draft's addressees (ADR 0017, section 8)"
+      "lines": 26748,
+      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
     },
     "@ofrecord/ui": {
       "lines": 3951,

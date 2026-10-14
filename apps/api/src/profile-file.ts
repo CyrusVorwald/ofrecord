@@ -42,26 +42,31 @@ export const shapes = {
     model_decisions: ["fixture", "endpoint", "jev", "claude", "none"],
     checks_ceiling: "decide",
     organization_default: "profile",
+    mcp: true,
   },
   saas: {
     model_decisions: ["jev", "claude", "none"],
     checks_ceiling: "require",
     organization_default: "profile",
+    mcp: true,
   },
   "state-local": {
     model_decisions: ["endpoint", "none"],
     checks_ceiling: "advise",
     organization_default: "off",
+    mcp: false,
   },
   "federal-civilian": {
     model_decisions: ["endpoint", "none"],
     checks_ceiling: "require",
     organization_default: "off",
+    mcp: false,
   },
   il5: {
     model_decisions: ["endpoint", "none"],
     checks_ceiling: "off",
     organization_default: "off",
+    mcp: false,
   },
 } as const satisfies Record<
   string,
@@ -69,6 +74,12 @@ export const shapes = {
     model_decisions: readonly ModelDecisions[];
     checks_ceiling: ChecksCeiling;
     organization_default: "profile" | "off";
+    /**
+     * Whether MCP is served when the file says nothing (docs/deployment-profiles.md, MCP per
+     * shape), and whether clients may name themselves by a metadata document OfRecord reads, an
+     * outbound call a boundary does not make.
+     */
+    mcp: boolean;
   }
 >;
 type Shape = keyof typeof shapes;
@@ -158,6 +169,8 @@ const profileFileSchema = z
     defaults: z.strictObject({
       require_sign_in_for_decisions: z.boolean(),
       mcp_tier4_enabled: z.boolean(),
+      /** Serves MCP; the shape's default when absent, off in every boundary shape. */
+      mcp_enabled: z.boolean().optional(),
       checks_ceiling: z.enum(checksCeilings).optional(),
       checks_timeout_ms: z.int().min(100).max(30_000).default(2000),
       checks_sample_rate: z.number().min(0).max(1).default(0.1),

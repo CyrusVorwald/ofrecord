@@ -2,6 +2,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import {
   API_VERSION_HEADER,
   apiVersions,
+  assistantOf,
   ConflictError,
   Drafted,
   ErrorBody,
@@ -282,6 +283,9 @@ const extensionsOf = (op: OperationDefinition) => ({
   ...(op.tierByRequirementKind ? { "x-ofrecord-tier-by-requirement-kind": true } : {}),
   ...(op.overridesChecks ? { "x-ofrecord-tier-with-check-overrides": 4 } : {}),
   ...(op.destructive ? { "x-ofrecord-destructive": true } : {}),
+  ...(op.idempotent ? { "x-ofrecord-idempotent": true } : {}),
+  // What the assistant and an outside client may do with it by themselves (ADR 0013, section 3).
+  "x-ofrecord-assistant": assistantOf(op),
   ...(op.errors?.length ? { "x-ofrecord-refusals": op.errors } : {}),
   ...(op.confirmation ? { "x-ofrecord-confirmation": op.confirmation } : {}),
 });

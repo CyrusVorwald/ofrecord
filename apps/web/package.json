@@ -63,6 +63,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "catalog:",
+    "@modelcontextprotocol/client": "catalog:",
     "@ofrecord/typescript-config": "workspace:*",
     "@playwright/test": "catalog:",
     "@storybook/addon-a11y": "catalog:",

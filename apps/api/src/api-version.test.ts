@@ -169,8 +169,12 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
     const signedIn = await t.app.request("/api/v1/meta", {
       headers: { cookie: await t.cookieFor("requester") },
     });
-    const { meta: _meta, ...body } = (await signedIn.json()) as Record<string, unknown>;
-    expect(open).toEqual(body);
+    const { meta: _meta, ...body } = (await signedIn.json()) as Record<string, unknown> & {
+      features: Record<string, boolean>;
+    };
+    // The same body, but that MCP waits on the caller's organization allowing a client.
+    expect((open as { features: Record<string, boolean> }).features.mcp).toBe(true);
+    expect(open).toEqual({ ...body, features: { ...body.features, mcp: true } });
     // Every other operation still needs a session.
     expect((await t.app.request("/api/v1/whoami")).status).toBe(401);
   });
@@ -203,7 +207,11 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
       since: "2026-10-11",
       deprecation: null,
     });
+    // The dev profile serves MCP, but no client of this organization is allowed yet.
     expect(meta.features).toMatchObject({ webhooks: false, mcp: false, inbound_mail: false });
-    expect(meta.toolsets).toEqual([]);
+    expect(meta.toolsets).toContainEqual({
+      name: "cases",
+      operations: expect.arrayContaining(["decide", "list-cases"]),
+    });
   });
 });

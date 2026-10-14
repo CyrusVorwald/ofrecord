@@ -407,6 +407,8 @@ export async function loadProfile({
       checks_ceiling: spec.defaults.checks_ceiling ?? shape.checks_ceiling,
       checks_organization_default: shape.organization_default,
       external_participant_links: participantLinks(spec),
+      mcp_enabled: spec.defaults.mcp_enabled ?? shape.mcp,
+      oauth_metadata_documents: shape.mcp,
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     release: l.settings.OFRECORD_RELEASE,

@@ -7047,6 +7047,73 @@
         ],
         "type": "object"
       },
+      "OAuthClient": {
+        "properties": {
+          "access": {
+            "enum": [
+              "read",
+              "write",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "allowed_by_actor_id": {
+            "type": "string"
+          },
+          "api_version": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "metadata_document",
+              "registered",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "redirect_uris": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "client_id",
+          "kind",
+          "name",
+          "channel",
+          "redirect_uris",
+          "access",
+          "api_version",
+          "allowed_by_actor_id",
+          "created_at",
+          "revoked_at"
+        ],
+        "type": "object"
+      },
       "ObjectRow": {
         "properties": {
           "archived_at": {
@@ -11262,6 +11329,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -11489,6 +11557,7 @@
         "tags": [
           "assignments"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -11677,6 +11746,7 @@
         "tags": [
           "assignments"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -11841,6 +11911,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -12076,6 +12147,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Add the attribute {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -12286,7 +12358,9 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Change the attribute.",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived"
@@ -12467,6 +12541,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Archive the attribute. Its values stay readable.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -12645,6 +12720,7 @@
         "tags": [
           "audit"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -12748,6 +12824,7 @@
         "tags": [
           "chat"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -12935,6 +13012,7 @@
         "tags": [
           "chat"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Connect this Teams account. It can then decide as you on approval cards.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -13128,6 +13206,7 @@
         "tags": [
           "chat"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -13316,6 +13395,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -13519,6 +13599,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Post the comment.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -13721,6 +13802,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Change your comment.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -13902,6 +13984,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Delete the comment.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -14071,6 +14154,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -14235,6 +14319,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -14369,6 +14454,7 @@
         "tags": [
           "assignments"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -14567,6 +14653,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-refusals": [
           "source-missing"
@@ -14695,6 +14782,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -14888,6 +14976,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Create the document type {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -15027,6 +15116,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -15190,6 +15280,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -15364,6 +15455,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -15562,6 +15654,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Create the document {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -15696,6 +15789,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -15892,7 +15986,9 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Rename the document to {name}.",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived"
@@ -16073,6 +16169,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Archive the document. It can no longer be added as evidence; existing evidence stays.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -16233,6 +16330,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -16471,6 +16569,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Add a new version to the document.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -16682,6 +16781,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Record the uploaded file as a new version of the document.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -16900,6 +17000,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Import this exact version from {provider} as a new version of the document.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -17025,6 +17126,7 @@
         "tags": [
           "evidence"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -17143,6 +17245,7 @@
         "tags": [
           "forms"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -17301,6 +17404,7 @@
         "tags": [
           "forms"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -17536,6 +17640,7 @@
         "tags": [
           "forms"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Create the form {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -17670,6 +17775,7 @@
         "tags": [
           "forms"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -17872,6 +17978,7 @@
         "tags": [
           "forms"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Submit the form.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -18031,6 +18138,7 @@
         "tags": [
           "forms"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -18252,6 +18360,7 @@
         "tags": [
           "forms"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Save a new version of the form.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -18475,6 +18584,7 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -18571,6 +18681,7 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -18778,6 +18889,8 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -18957,6 +19070,8 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -19164,6 +19279,8 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -19360,6 +19477,8 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -19568,6 +19687,7 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -19788,6 +19908,7 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -19991,6 +20112,8 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -20194,6 +20317,8 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -20319,6 +20444,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -20539,6 +20665,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Invite {email}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -20717,6 +20844,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Remove this member. Their roles are revoked and they can no longer sign in.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -20729,7 +20857,7 @@
     },
     "/api/v1/meta": {
       "get": {
-        "description": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered. Answered without sign-in too, with no `meta`, so a client can choose an API version before it signs in; every fact in it is the deployment's and none is an organization's.",
+        "description": "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered. Answered without sign-in too, with no `meta`, so a client can choose an API version before it signs in; every fact in it is the deployment's, but that signed in, `mcp` also says whether the caller's organization has allowed an MCP client.",
         "operationId": "get-meta",
         "parameters": [
           {
@@ -20808,6 +20936,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -20896,6 +21025,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -21120,9 +21250,491 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/oauth-clients": {
+      "get": {
+        "description": "The MCP and OAuth clients the organization allowed, newest first, revoked ones included. A client not on the list cannot sign anyone in.",
+        "operationId": "list-oauth-clients",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/OAuthClient"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      },
+      "post": {
+        "description": "Allows an MCP or OAuth client to connect for the organization's members. A client id that is an https address is read from its metadata document there; any other is a registration OfRecord issued. `access` is `write` when absent; `read` lets the client only read. Allowing a client already allowed is refused.",
+        "operationId": "allow-oauth-client",
+        "parameters": [
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "access": {
+                    "enum": [
+                      "read",
+                      "write"
+                    ],
+                    "type": "string"
+                  },
+                  "client_id": {
+                    "maxLength": 4096,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "client_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OAuthClient"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Allow this client to connect. Each member who connects it acts through it as themselves.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/oauth-clients/{oauth_client_id}/revoke": {
+      "post": {
+        "description": "Revokes an allowed client: every token it holds stops working at once, and it cannot sign anyone in until it is allowed again. Revoking one already revoked changes nothing.",
+        "operationId": "revoke-oauth-client",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "oauth_client_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OAuthClient"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "organization"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Revoke this client. Every member connected through it is signed out of it at once.",
+        "x-ofrecord-destructive": true,
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/objects": {
@@ -21278,6 +21890,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -21484,6 +22097,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Create the object {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -21688,7 +22302,9 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Change the object's names.",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "project-archived"
@@ -21872,6 +22488,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Count the open deadlines again in the organization's working calendar.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -21961,6 +22578,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -22159,7 +22777,9 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Change the organization's settings.",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "checks-ceiling-above-profile"
@@ -22340,6 +22960,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Disable this person. Their links stop working, and no open case asks them again.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -22500,6 +23121,7 @@
         "tags": [
           "policies"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -22705,6 +23327,7 @@
         "tags": [
           "policies"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Create the policy {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -22855,6 +23478,7 @@
         "tags": [
           "policies"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -23068,6 +23692,7 @@
         "tags": [
           "policies"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Save a new version of the policy, in force from {effective_from}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -23205,6 +23830,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -23397,6 +24023,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Create the project {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -23516,6 +24143,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -23712,7 +24340,9 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Rename the project to {name}.",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
@@ -23890,6 +24520,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Archive the project. Its cases stay readable and no case starts in it.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -24072,6 +24703,7 @@
         "tags": [
           "audit"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -24444,6 +25076,7 @@
         "tags": [
           "audit"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -24699,6 +25332,7 @@
         "tags": [
           "audit"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -24912,7 +25546,9 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Change how this project watches single audits.",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "registry-unavailable",
@@ -25289,6 +25925,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -25539,6 +26176,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Starting a case under {process} {difference} {overrides}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -25682,6 +26320,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -25932,6 +26571,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Adding {document} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -26570,6 +27210,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Adding {requirement} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -26866,6 +27507,7 @@
         "tags": [
           "audit"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -27085,6 +27727,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "{act} {requirement} changes only who is asked.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -27318,6 +27961,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Closing {case} ends it as closed. Reason: {reason}.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "command",
@@ -27605,6 +28249,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "person",
         "x-ofrecord-confirmation": "{outcome} {difference} {overrides}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -27797,6 +28442,7 @@
         "tags": [
           "evidence"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -27999,6 +28645,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -28185,6 +28832,8 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -28358,6 +29007,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -28575,6 +29225,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Moving {case} to version {version} of its process {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -28800,6 +29451,7 @@
         "tags": [
           "audit"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -29022,6 +29674,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "person",
         "x-ofrecord-confirmation": "Overriding the veto on {requirement} {difference} Reason: {reason}.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -29248,6 +29901,8 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -29424,6 +30079,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -29651,6 +30307,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Reassigning {requirement} changes only who is asked.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -29885,6 +30542,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "person",
         "x-ofrecord-confirmation": "Reconfirming the decision on {requirement} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -30127,6 +30785,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Removing {requirement} {difference}",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "command",
@@ -30359,6 +31018,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Reopening {case} {difference} Reason: {reason}.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -30588,6 +31248,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Reopening {requirement} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -30855,6 +31516,7 @@
         "tags": [
           "checks"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "not-a-person",
@@ -31088,6 +31750,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Changing {attribute} {difference}",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -31282,6 +31945,8 @@
         "tags": [
           "inbox"
         ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -31504,6 +32169,7 @@
         "tags": [
           "cases"
         ],
+        "x-ofrecord-assistant": "person",
         "x-ofrecord-confirmation": "Waiving {requirement} {difference} Reason: {reason}.",
         "x-ofrecord-kind": "command",
         "x-ofrecord-refusals": [
@@ -31713,6 +32379,7 @@
         "tags": [
           "checks"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -31940,6 +32607,7 @@
         "tags": [
           "checks"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
           "checks-unavailable",
@@ -32083,6 +32751,7 @@
         "tags": [
           "checks"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -32306,6 +32975,7 @@
         "tags": [
           "assignments"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Delegate these decisions.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -32497,6 +33167,7 @@
         "tags": [
           "assignments"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Revoke this delegation.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -32719,6 +33390,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Install the {template} template: its process, forms, policies, roles, and document types.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -33501,6 +34173,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -33628,6 +34301,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -33791,6 +34465,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -33998,6 +34673,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Create the process {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -34171,6 +34847,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -34447,6 +35124,7 @@
         "tags": [
           "checks"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -34946,6 +35624,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -35110,6 +35789,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -35911,6 +36591,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Save a new version of the process. Cases in progress stay on their version until migrated.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -36095,6 +36776,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Bring the project back.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -36335,6 +37017,7 @@
         "tags": [
           "documents"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Upload a file.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -36506,6 +37189,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -36718,6 +37402,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Save the view {name}.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -36920,6 +37605,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Delete the view.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -37047,6 +37733,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -37266,7 +37953,9 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Change the view.",
+        "x-ofrecord-idempotent": true,
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2
@@ -37454,6 +38143,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -37645,6 +38335,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Create the record.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -37804,6 +38495,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -38001,6 +38693,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-confirmation": "Change the record's values. Earlier values are kept.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-refusals": [
@@ -38197,6 +38890,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -38361,6 +39055,7 @@
         "tags": [
           "data"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -38565,6 +39260,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Each open case that asks for their party asks them by email.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -38709,6 +39405,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -38908,6 +39605,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Grant this role.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
@@ -39086,6 +39784,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Revoke this role.",
         "x-ofrecord-destructive": true,
         "x-ofrecord-kind": "write",
@@ -39216,6 +39915,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -39356,6 +40056,7 @@
         "tags": [
           "sync"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -39485,6 +40186,7 @@
         "tags": [
           "processes"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -39625,6 +40327,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -39742,6 +40445,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -39944,6 +40648,7 @@
         "tags": [
           "collaboration"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1
@@ -40032,6 +40737,7 @@
         "tags": [
           "organization"
         ],
+        "x-ofrecord-assistant": "direct",
         "x-ofrecord-kind": "read",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 1

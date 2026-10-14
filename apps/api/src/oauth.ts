@@ -1,0 +1,347 @@
+import { grantedScope, isServiceError, redirectAllowed, type Service } from "@ofrecord/service";
+import type { Context, Env, Hono } from "hono";
+import { callerFrom } from "./caller.ts";
+import { badRequestPage, consentPage, notAllowedPage } from "./oauth-pages.ts";
+
+/**
+ * OfRecord as the OAuth 2.1 authorization server for its MCP endpoint (docs/security.md, OAuth;
+ * DECISIONS.md, the entry on the MCP server). The person signs in through the identity port as on
+ * the web, `/auth/sign-in`, and nothing else: the consent page needs their web session. Discovery
+ * follows RFC 9728 (protected resource metadata) and RFC 8414 (authorization server metadata);
+ * clients name themselves by a metadata document or register (RFC 7591); codes are bound to PKCE
+ * S256, the redirect URI, and the resource (RFC 8707); the answer names the issuer (RFC 9207).
+ */
+const MCP_PATH = "/mcp";
+const SCOPES = ["read", "write"] as const;
+
+export interface OAuthDeps {
+  service: Service;
+  publicUrl: string;
+  /** Whether clients may name themselves by a metadata document (the profile's shape). */
+  metadataDocuments: boolean;
+}
+
+/** The deployment's issuer, its MCP resource, and their metadata addresses. */
+export function endpoints(publicUrl: string) {
+  const origin = new URL(publicUrl).origin;
+  return {
+    issuer: origin,
+    resource: `${origin}${MCP_PATH}`,
+    resourceMetadata: `${origin}/.well-known/oauth-protected-resource${MCP_PATH}`,
+  };
+}
+
+/** The `WWW-Authenticate` an MCP request without a working token, or with too little scope, answers. */
+export function challenge(
+  publicUrl: string,
+  error?: "invalid_token" | "insufficient_scope",
+  scopes: readonly string[] = SCOPES,
+  path: string = MCP_PATH,
+) {
+  const resourceMetadata = `${endpoints(publicUrl).issuer}/.well-known/oauth-protected-resource${path}`;
+  const parts = [
+    ...(error ? [`error="${error}"`] : []),
+    ...(error === "insufficient_scope"
+      ? [`error_description="This needs the write scope. Connect again to allow changes."`]
+      : []),
+    `resource_metadata="${resourceMetadata}"`,
+    `scope="${scopes.join(" ")}"`,
+  ];
+  return `Bearer ${parts.join(", ")}`;
+}
+
+/** The form or JSON body of a POST as strings. */
+async function fieldsOf(c: Context): Promise<Record<string, string>> {
+  const type = c.req.header("content-type") ?? "";
+  if (/^application\/json\b/i.test(type)) {
+    const body = await c.req.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return {};
+    return Object.fromEntries(
+      Object.entries(body).filter((e): e is [string, string] => typeof e[1] === "string"),
+    );
+  }
+  const form = await c.req.parseBody().catch(() => ({}));
+  return Object.fromEntries(
+    Object.entries(form).filter((e): e is [string, string] => typeof e[1] === "string"),
+  );
+}
+
+const oauthError = (c: Context, status: 400 | 401, error: string, description: string) => {
+  c.header("Cache-Control", "no-store");
+  return c.json({ error, error_description: description }, status);
+};
+
+/** The address a sign-in answers the client at, with the issuer (RFC 9207) and the client's state. */
+function backTo(redirectUri: string, params: Record<string, string | undefined>): string {
+  const url = new URL(redirectUri);
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, v);
+  return url.toString();
+}
+
+/** The fields of an authorization request that the consent form carries back. */
+const AUTHORIZE_FIELDS = [
+  "response_type",
+  "client_id",
+  "redirect_uri",
+  "code_challenge",
+  "code_challenge_method",
+  "state",
+  "scope",
+  "resource",
+] as const;
+
+type AuthorizeRequest = Partial<Record<(typeof AUTHORIZE_FIELDS)[number], string>>;
+
+export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
+  const { service, publicUrl } = deps;
+  const { issuer, resource } = endpoints(publicUrl);
+
+  // Each address's document names that address as its resource, since a client checks the two
+  // match (Gemini CLI refuses a mismatch); a token for any of them is a token for the endpoint.
+  const protectedResource = (path: string) => ({
+    resource: `${issuer}${path}`,
+    authorization_servers: [issuer],
+    scopes_supported: [...SCOPES],
+    bearer_methods_supported: ["header"],
+    resource_name: "OfRecord",
+  });
+  // RFC 9728 puts the metadata at the well-known address with the resource's path after it; the
+  // bare address answers too, for clients that ask the origin.
+  const prefix = "/.well-known/oauth-protected-resource";
+  for (const path of [prefix, `${prefix}/mcp`, `${prefix}/mcp/*`])
+    app.get(path, (c) => c.json(protectedResource(c.req.path.slice(prefix.length) || MCP_PATH)));
+
+  const authorizationServer = {
+    issuer,
+    authorization_endpoint: `${issuer}/oauth/authorize`,
+    token_endpoint: `${issuer}/oauth/token`,
+    registration_endpoint: `${issuer}/oauth/register`,
+    revocation_endpoint: `${issuer}/oauth/revoke`,
+    response_types_supported: ["code"],
+    response_modes_supported: ["query"],
+    grant_types_supported: ["authorization_code", "refresh_token"],
+    code_challenge_methods_supported: ["S256"],
+    token_endpoint_auth_methods_supported: ["none"],
+    revocation_endpoint_auth_methods_supported: ["none"],
+    scopes_supported: [...SCOPES],
+    client_id_metadata_document_supported: deps.metadataDocuments,
+    authorization_response_iss_parameter_supported: true,
+    protected_resources: [resource],
+  };
+  for (const path of [
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-authorization-server/mcp",
+  ])
+    app.get(path, (c) => c.json(authorizationServer));
+
+  app.post("/oauth/register", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    if (!body || typeof body !== "object")
+      return oauthError(c, 400, "invalid_client_metadata", "Send the registration as JSON.");
+    const registered = service.oauth.register(body as Record<string, unknown>);
+    if (!registered.ok) return oauthError(c, 400, registered.error, registered.message);
+    const { client } = registered;
+    c.header("Cache-Control", "no-store");
+    return c.json(
+      {
+        client_id: client.clientId,
+        client_name: client.name,
+        redirect_uris: client.redirectUris,
+        grant_types: ["authorization_code", "refresh_token"],
+        response_types: ["code"],
+        token_endpoint_auth_method: "none",
+      },
+      201,
+    );
+  });
+
+  /**
+   * Checks an authorization request in the order OAuth asks: a client and redirect URI that cannot
+   * be trusted are said on a page, never sent on; anything after is answered at the redirect URI.
+   */
+  async function checked(
+    c: Context,
+    asked: AuthorizeRequest,
+  ): Promise<
+    | { page: Response | Promise<Response> }
+    | { redirect: string }
+    | { client: Awaited<ReturnType<Service["oauth"]["describe"]>> }
+  > {
+    if (!asked.client_id || !asked.redirect_uri)
+      return { page: badRequestPage(c, "The link does not name its client.") };
+    let client: Awaited<ReturnType<Service["oauth"]["describe"]>>;
+    try {
+      client = await service.oauth.describe(asked.client_id);
+    } catch (error) {
+      if (isServiceError(error)) return { page: badRequestPage(c, error.message) };
+      throw error;
+    }
+    if (!redirectAllowed(client.redirectUris, asked.redirect_uri))
+      return { page: badRequestPage(c, "The link names an address its client did not register.") };
+    const problem = requestProblem(asked, resource);
+    if (problem)
+      return {
+        redirect: backTo(asked.redirect_uri, {
+          error: problem[0],
+          error_description: problem[1],
+          state: asked.state,
+          iss: issuer,
+        }),
+      };
+    return { client };
+  }
+
+  /** The person's session, or the way to sign in and come back here. */
+  async function signedIn(
+    c: Context,
+  ): Promise<
+    { caller: NonNullable<Awaited<ReturnType<typeof callerFrom>>> } | { redirect: string }
+  > {
+    const caller = await callerFrom(c, { service });
+    if (caller) return { caller };
+    const here = new URL(c.req.url);
+    return {
+      redirect: `/auth/sign-in?return_to=${encodeURIComponent(`${here.pathname}${here.search}`)}`,
+    };
+  }
+
+  async function authorize(c: Context, asked: AuthorizeRequest, decision: string | undefined) {
+    const check = await checked(c, asked);
+    if ("page" in check) return check.page;
+    if ("redirect" in check) return c.redirect(check.redirect, 302);
+    const { client } = check;
+    const session = await signedIn(c);
+    if ("redirect" in session) return c.redirect(session.redirect, 302);
+    const { caller } = session;
+    const who = (await service.execute("whoami", caller, {})).body as {
+      organization: { name: string };
+    };
+    const allowed = await service.oauth.allowed(caller.session, client.clientId);
+    const back = (error: string, description: string) =>
+      backTo(asked.redirect_uri as string, {
+        error,
+        error_description: description,
+        state: asked.state,
+        iss: issuer,
+      });
+    if (!allowed) {
+      await service.oauth.recordRefusal(caller.session, {
+        client_id: client.clientId,
+        reason: "not_allowed",
+      });
+      return notAllowedPage(c, {
+        name: client.name,
+        clientId: client.clientId,
+        organization: who.organization.name,
+        back: back("access_denied", "The organization has not allowed this client."),
+      });
+    }
+    const scope = grantedScope(asked.scope, allowed.access);
+    if (!scope) return c.redirect(back("invalid_scope", "OfRecord issues read and write."), 302);
+    if (decision === "deny")
+      return c.redirect(back("access_denied", "The person did not connect the client."), 302);
+    if (decision === "allow") {
+      const code = await service.oauth.issueCode(caller.session, {
+        client: allowed,
+        scope,
+        resource,
+        redirectUri: asked.redirect_uri as string,
+        codeChallenge: asked.code_challenge as string,
+      });
+      return c.redirect(
+        backTo(asked.redirect_uri as string, { code, state: asked.state, iss: issuer }),
+        302,
+      );
+    }
+    const fields = Object.fromEntries(
+      AUTHORIZE_FIELDS.flatMap((k) => (asked[k] === undefined ? [] : [[k, asked[k] as string]])),
+    );
+    return consentPage(c, {
+      path: "/oauth/authorize",
+      fields,
+      client: { name: client.name, kind: client.kind, clientId: client.clientId },
+      redirectHost: new URL(asked.redirect_uri as string).host,
+      organization: who.organization.name,
+      member: caller.actor.displayName,
+      scope,
+    });
+  }
+
+  app.get("/oauth/authorize", (c) => authorize(c, c.req.query() as AuthorizeRequest, undefined));
+  // The consent form's post: same-origin, so the app's origin check guards it as any form.
+  app.post("/oauth/authorize", async (c) => {
+    const fields = await fieldsOf(c);
+    return authorize(c, fields as AuthorizeRequest, fields.decision);
+  });
+
+  app.post("/oauth/token", async (c) => {
+    const f = await fieldsOf(c);
+    c.header("Cache-Control", "no-store");
+    if (!f.client_id) return oauthError(c, 401, "invalid_client", "Name the client.");
+    const answer = await tokenAnswer(service, f, resource);
+    if (!answer)
+      return oauthError(
+        c,
+        400,
+        "unsupported_grant_type",
+        "Use authorization_code or refresh_token.",
+      );
+    if (!answer.ok) return oauthError(c, 400, answer.error, answer.description);
+    return c.json(answer.tokens);
+  });
+
+  // RFC 7009: the same answer for any token, known or not, so it tells a caller nothing.
+  app.post("/oauth/revoke", async (c) => {
+    const f = await fieldsOf(c);
+    if (f.token) await service.oauth.revoke(f.token);
+    c.header("Cache-Control", "no-store");
+    return c.body(null, 200);
+  });
+}
+
+/** What is wrong with an authorization request from a trusted client, as OAuth names it, or null. */
+function requestProblem(asked: AuthorizeRequest, resource: string): [string, string] | null {
+  if (asked.response_type !== "code")
+    return ["unsupported_response_type", "Only the code flow is supported."];
+  if (!asked.code_challenge || asked.code_challenge_method !== "S256")
+    return ["invalid_request", "PKCE with S256 is required."];
+  // RFC 8707: the resource, when named, is this MCP endpoint or an address under it.
+  const named = asked.resource;
+  if (named && named !== resource && !named.startsWith(`${resource}/`))
+    return ["invalid_target", "OfRecord issues tokens for its MCP endpoint only."];
+  return null;
+}
+
+/** A resource under the MCP endpoint, such as `/mcp/readonly`, is the endpoint's (RFC 8707). */
+function normalResource(asked: string | undefined, resource: string): string | undefined {
+  if (asked === undefined) return undefined;
+  return asked.startsWith(`${resource}/`) ? resource : asked;
+}
+
+const missing = (description: string) => ({
+  ok: false as const,
+  error: "invalid_request" as const,
+  description,
+});
+
+/** The token endpoint's two grants (RFC 6749 sections 4.1.3 and 6); null for any other. */
+function tokenAnswer(service: Service, f: Record<string, string>, resource: string) {
+  const clientId = f.client_id as string;
+  const asked = normalResource(f.resource, resource);
+  if (f.grant_type === "authorization_code") {
+    if (!f.code || !f.code_verifier || !f.redirect_uri)
+      return missing("Send the code, its verifier, and the redirect URI.");
+    return service.oauth.exchangeCode({
+      code: f.code,
+      codeVerifier: f.code_verifier,
+      clientId,
+      redirectUri: f.redirect_uri,
+      resource: asked,
+    });
+  }
+  if (f.grant_type === "refresh_token") {
+    if (!f.refresh_token) return missing("Send the refresh token.");
+    return service.oauth.refresh({ refreshToken: f.refresh_token, clientId, resource: asked });
+  }
+  return null;
+}
