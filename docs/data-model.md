@@ -241,8 +241,8 @@ assignment_notices            -- append-only; when an Assignment's notice went o
 | `signing_secrets` | `webhook_id` or `installation_id` (exactly one), `ciphertext` (encrypted through the KMS port, bound to the Organization and owner), `hint` (its last four characters), `expires_at` (set when a newer one replaces it; both sign until then) | org | 2 |
 | `webhooks` | `owner_actor_id` (a Member or an App Actor, whose reading decides what it delivers), `installation_id` (null for a Member's), `url`, `description`, `events[]` (empty for every type), `api_version` (its owner's pin when made), `status` (`active`, `disabled`), `disabled_reason` (`by_owner`, `failing`), `disabled_at`, `cursor` (the last event sequence read), `deleted_at`, `deleted_by_actor_id` | org | 2 |
 | `case_callbacks` | `project_id`, `case_id`, `installation_id`, `url`, `expires_at` (a year at most), `cursor`, `ended_at` and `end_reason` (`case_ended`, `cancelled`, `expired`, `receiver_ended`, `uninstalled`), together, once (ADR 0014, section 3) | case | 2 |
-| `webhook_deliveries` | `webhook_id` or `case_callback_id` (exactly one), `event_id`, `event_type`, `body` (the thin body as sent), `status` (`pending`, `delivered`, `failed`, `cancelled`), `attempts`, `next_attempt_at`, `delivered_at`; its id is the `webhook-id` every try sends | org | 2 |
-| `webhook_delivery_attempts` | `delivery_id`, `number` (unique per delivery), `requested_by_actor_id` (who sent it again by hand; null for the schedule's), `url`, `request_headers` (signatures shortened, never a secret), `status_code`, `response_body` (its first 2 KB), `response_headers`, `error`, `duration_ms`, `attempted_at`; append-only | org | 2 |
+| `webhook_deliveries` | `webhook_id` or `case_callback_id` (exactly one), `event_id`, `event_type`, `body` (the thin body as sent), `status` (`pending`, `delivered`, `failed`, `cancelled`), `attempts`, `next_attempt_at`, `delivered_at`; its id is the `webhook-id` every try sends; kept 30 days after its last try once settled, then deleted by the worker with its tries ([Security](security.md), Retention) | org | 2 |
+| `webhook_delivery_attempts` | `delivery_id`, `number` (unique per delivery), `requested_by_actor_id` (who sent it again by hand; null for the schedule's), `url`, `request_headers` (signatures shortened, never a secret), `status_code`, `response_body` (its first 2 KB), `response_headers`, `error`, `duration_ms`, `attempted_at`; never changed, deleted only by the worker 30 days after the try | org | 2 |
 | `drafts`, `permission_rules` | the Draft and the rule layers of [ADR 0013](adr/0013-assistant-and-outside-clients-draft-what-is-sensitive.md), specified there; a Draft is its owner's alone | 2 |
 | `runs`, `reports`, `report_templates`, `submissions`, `packages`, `schedules`, `case_mailboxes` | | 3 |
 
@@ -291,8 +291,8 @@ The application connects as a login role granted `ofrecord_app` and sets that ro
 | `signing_secrets` (wave 5) | yes | yes | `expires_at` | no |
 | `webhooks` (wave 5) | yes | yes | `url`, `description`, `events`, its standing, `cursor`, and `deleted_at` with who | no |
 | `case_callbacks` (wave 5) | as its Case | in a visible Project | `cursor`, `ended_at`, `end_reason` | no |
-| `webhook_deliveries` (wave 5) | yes | yes | `status`, `attempts`, `next_attempt_at`, `delivered_at` | no |
-| `webhook_delivery_attempts` (wave 5) | yes | yes | no | no |
+| `webhook_deliveries` (wave 5) | yes, and the worker for a settled one last tried 30 days ago | yes | `status`, `attempts`, `next_attempt_at`, `delivered_at` | the worker, 30 days after its last try once settled |
+| `webhook_delivery_attempts` (wave 5) | yes, and the worker for a try made 30 days ago | yes | no | the worker, 30 days after the try |
 | `unsent_texts` (wave 4) | own rows, and the worker for rows untouched 30 days | own rows, about a case or Record the writer reads | `body` and `client_at` of own rows | own rows, and the worker's purge |
 | `delivery_failures` (wave 4) | as its Case | yes | no | no |
 | `notifications` | its recipient's and the System Actor's | yes | `sent_at`, `dropped_at`, `drop_reason`, `provider_message_id`, once, by trigger | no |

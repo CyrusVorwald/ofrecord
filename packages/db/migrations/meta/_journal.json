@@ -519,6 +519,13 @@
       "when": 1791998419514,
       "tag": "0073_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1792013701987,
+      "tag": "0074_delivery_log_retention",
+      "breakpoints": true
     }
   ]
 }

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import {
+  asOwner,
   createHarness,
   failure,
   type Harness,
@@ -699,6 +700,49 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       await h.drain();
       expect(hooks.received.length).toBe(before + 1);
       await h.run("delete-webhook", "requester", { webhook_id: made.id });
+    });
+
+    it("keeps the delivery log 30 days after a delivery's last try, then the worker purges it", async () => {
+      hooks.received.length = 0;
+      hooks.answer = () => 200;
+      const made = await h.run<{ id: string }>("create-webhook", "admin", {
+        url: hooks.url,
+        events: ["case.command_applied"],
+      });
+      await h.startPurchase({ amount: "505" });
+      await h.startPurchase({ amount: "506" });
+      await h.drain();
+      const log = () =>
+        h.run<{ items: { id: string; attempts: unknown[] }[] }>(
+          "list-webhook-deliveries",
+          "admin",
+          {
+            webhook_id: made.id,
+          },
+        );
+      const [newer, older] = (await log()).items;
+      // The older delivery was last tried 31 days ago; the newer one too, but it is still being tried.
+      await asOwner(
+        h,
+        ["webhook_deliveries", "webhook_delivery_attempts"],
+        sql.raw(`ALTER TABLE webhook_deliveries DISABLE TRIGGER webhook_deliveries_set_updated_at;
+          UPDATE webhook_deliveries SET updated_at = now() - interval '31 days' WHERE id IN ('${older?.id}', '${newer?.id}');
+          UPDATE webhook_deliveries SET status = 'pending', delivered_at = NULL WHERE id = '${newer?.id}';
+          UPDATE webhook_delivery_attempts SET created_at = now() - interval '31 days' WHERE delivery_id IN ('${older?.id}', '${newer?.id}');
+          ALTER TABLE webhook_deliveries ENABLE TRIGGER webhook_deliveries_set_updated_at`),
+      );
+      // Nothing but the worker deletes from the log, whatever its age.
+      const asApp = await h.sql("admin", (tx) =>
+        tx.execute(
+          sql`DELETE FROM webhook_delivery_attempts WHERE delivery_id = ${older?.id ?? ""}`,
+        ),
+      );
+      expect(asApp.rowCount).toBe(0);
+      const report = await h.worker.maintenance();
+      expect(report?.deliveries).toBeGreaterThanOrEqual(1);
+      const left = (await log()).items;
+      expect(left.map((d) => [d.id, d.attempts.length])).toEqual([[newer?.id, 1]]);
+      await h.run("delete-webhook", "admin", { webhook_id: made.id });
     });
 
     it("refuses an address the profile does not allow", async () => {

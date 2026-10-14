@@ -128,6 +128,12 @@ const WORKER_STALE = `${WORKER} AND updated_at < now() - interval '30 days'`;
 /** An unsent text's case or Record, which its writer reads. */
 const UNSENT_SUBJECT =
   "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records))";
+/**
+ * The worker, on a try made 30 days ago, or a delivery last tried then (each try moves its
+ * `updated_at`): the delivery log's retention.
+ */
+const WORKER_LOG_OLD = `${WORKER} AND created_at < now() - interval '30 days'`;
+const WORKER_DELIVERY_OLD = `${WORKER} AND updated_at < now() - interval '30 days' AND status <> 'pending'`;
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 
@@ -250,6 +256,18 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   installations: {
     select: read(`${HOME} OR ${byHash("client_id", "installationClientId")}`),
+  },
+  /**
+   * A webhook's delivery log is kept 30 days (owner 2026-10-14): the worker alone reads and deletes
+   * a settled delivery last tried by then, and the tries made by then; nothing else deletes either.
+   */
+  webhook_deliveries: {
+    select: read(`${HOME} OR (${WORKER_DELIVERY_OLD})`),
+    delete: read(WORKER_DELIVERY_OLD),
+  },
+  webhook_delivery_attempts: {
+    select: read(`${HOME} OR (${WORKER_LOG_OLD})`),
+    delete: read(WORKER_LOG_OLD),
   },
   /** An access token is found by its hash before any Actor is bound. */
   installation_tokens: {

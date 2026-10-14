@@ -20,8 +20,8 @@
       "reason": "wave 5 slice B: Settings, Apps and Webhooks with the install consent and the delivery log; the demo's installed App and webhook; the operation table's sensitive mark (ADR 0014)"
     },
     "@ofrecord/db": {
-      "lines": 3508,
-      "reason": "wave 5 slice B: the App Actor, Installations and their credentials, signed webhooks with their delivery log, case callbacks, and a case's external reference (ADR 0014)"
+      "lines": 3518,
+      "reason": "wave 5 slice B: a webhook's delivery log kept 30 days, purged by the worker (owner 2026-10-14)"
     },
     "@ofrecord/engine": {
       "lines": 7923,
@@ -36,8 +36,8 @@
       "reason": "wave 5 slice B: Settings, Apps and Webhooks with the install consent and the delivery log; the demo's installed App and webhook; the operation table's sensitive mark (ADR 0014)"
     },
     "@ofrecord/service": {
-      "lines": 29101,
-      "reason": "wave 5 slice B: the App Actor, Installations and their credentials, signed webhooks with their delivery log, case callbacks, and a case's external reference (ADR 0014)"
+      "lines": 29114,
+      "reason": "wave 5 slice B: a webhook's delivery log kept 30 days, purged by the worker (owner 2026-10-14)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
