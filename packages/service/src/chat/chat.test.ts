@@ -1,12 +1,4 @@
-import {
-  type ChatCard,
-  type ChatConversation,
-  type ChatInbound,
-  type ChatMessageRef,
-  type ChatPort,
-  type ChatUser,
-  PortError,
-} from "@ofrecord/ports";
+import { type ChatCard, type ChatUser, PortError } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ClaimedJob } from "../jobs/queue.ts";
@@ -18,6 +10,7 @@ import {
   hasDatabase,
   type StartedCase,
 } from "../testing/harness.ts";
+import { recordingChat } from "../testing/recording-chat.ts";
 import { sealConnect } from "./identities.ts";
 import { chatDecide } from "./jobs.ts";
 
@@ -28,56 +21,6 @@ import { chatDecide } from "./jobs.ts";
  * copy says "Recording your decision…" until the server confirms, and every copy is rewritten to
  * the outcome, wherever it was decided.
  */
-interface Sent {
-  to: ChatConversation;
-  messageId: string;
-  /** Each version of the card, the post first. */
-  cards: ChatCard[];
-}
-
-function recordingChat(): ChatPort & {
-  sent: Sent[];
-  refusals: { userId: string; error: PortError }[];
-  tried: { userId: string; conversation?: ChatConversation }[];
-} {
-  const sent: Sent[] = [];
-  /** What the next posts to a person are refused with, in order, before any is sent. */
-  const refusals: { userId: string; error: PortError }[] = [];
-  /** Where each post was asked to go: the person, and the conversation when one was known. */
-  const tried: { userId: string; conversation?: ChatConversation }[] = [];
-  let n = 0;
-  return {
-    platform: "teams",
-    sent,
-    refusals,
-    tried,
-    async receive({ body }) {
-      return JSON.parse(body) as ChatInbound;
-    },
-    answer: (card) => ({ status: 200, body: card }),
-    async post(to, card) {
-      tried.push({
-        userId: to.user.userId,
-        ...(to.conversation ? { conversation: to.conversation } : {}),
-      });
-      const refusal = refusals.findIndex((r) => r.userId === to.user.userId);
-      if (refusal >= 0) throw refusals.splice(refusal, 1)[0]?.error;
-      const conversation = to.conversation ?? {
-        serviceUrl: "https://smba.example.test/teams/",
-        conversationId: `a:${to.user.userId}`,
-      };
-      const messageId = `m${++n}`;
-      sent.push({ to: conversation, messageId, cards: [card] });
-      return { ...conversation, messageId };
-    },
-    async update(at: ChatMessageRef, card) {
-      const found = sent.find((s) => s.messageId === at.messageId);
-      if (!found) throw new Error(`no message ${at.messageId}`);
-      found.cards.push(card);
-    },
-  };
-}
-
 const describeDb = describe.skipIf(!hasDatabase());
 
 describeDb("approval cards in Teams", () => {
@@ -96,7 +39,12 @@ describeDb("approval cards in Teams", () => {
 
   /** A Connect button's token for `user`, as the welcome card carries it. */
   const token = (user: ChatUser, at = conversation) =>
-    sealConnect(h.deps.ports.kms, { user, conversation: at, now: h.clock.now() });
+    sealConnect(h.deps.ports.kms, {
+      platform: "teams",
+      user,
+      conversation: at,
+      now: h.clock.now(),
+    });
 
   const connect = async (person: "approver" | "reviewer", user: ChatUser) =>
     h.run<{ id: string; basis: string }>("connect-chat-identity", person, {
@@ -117,7 +65,7 @@ describeDb("approval cards in Teams", () => {
   const press = (user: ChatUser, card: ChatCard, interactionId: string, label = "Approve") => {
     const button = card.actions.find((a) => a.kind === "decide" && a.label === label);
     if (button?.kind !== "decide") throw new Error(`no ${label} button`);
-    return h.service.chat.receive({
+    return h.service.chat.receive("teams", {
       kind: "action",
       interactionId,
       verb: "decide",
@@ -130,7 +78,7 @@ describeDb("approval cards in Teams", () => {
   const status = (card: ChatCard | undefined) => card?.status?.text;
 
   beforeAll(async () => {
-    h = await createHarness({ chat });
+    h = await createHarness({ chat: { teams: chat } });
     await h.installPurchaseRequest();
   });
   afterAll(async () => {
@@ -167,6 +115,8 @@ describeDb("approval cards in Teams", () => {
     );
     expect(listed).toEqual({
       teams: true,
+      teams_tab: false,
+      slack: false,
       items: [expect.objectContaining({ id: row.id, platform: "teams" })],
     });
     expect(
@@ -302,6 +252,7 @@ describeDb("approval cards in Teams", () => {
     const blair: ChatUser = { tenantId: tenant, userId: "aad-blair", name: "Blair Approver" };
     await h.run("connect-chat-identity", other, {
       token: await sealConnect(h.deps.ports.kms, {
+        platform: "teams",
         user: blair,
         conversation: { serviceUrl: conversation.serviceUrl, conversationId: "a:aad-blair" },
         now: h.clock.now(),
@@ -336,7 +287,7 @@ describeDb("approval cards in Teams", () => {
       url: expect.stringContaining("/chat/connect/"),
     });
     // The card's own copy still stands.
-    const refreshed = await h.service.chat.receive({
+    const refreshed = await h.service.chat.receive("teams", {
       kind: "action",
       interactionId: "r-1",
       verb: "refresh",
@@ -384,7 +335,7 @@ describeDb("approval cards in Teams", () => {
     expect(decideData(phone)).toMatchObject({ v: expect.stringMatching(/^\d+$/) });
     // Another quote and justification arrive, and the desktop, showing the same message, refreshes.
     await h.bindQuoteAndJustification(pending.case.id);
-    const desktop = await h.service.chat.receive({
+    const desktop = await h.service.chat.receive("teams", {
       kind: "action",
       interactionId: "r-desktop",
       verb: "refresh",
@@ -425,7 +376,7 @@ describeDb("approval cards in Teams", () => {
     try {
       const { card } = copyOf(approverUser);
       expect(card.title).toBe("Sign in");
-      const refreshed = await h.service.chat.receive({
+      const refreshed = await h.service.chat.receive("teams", {
         kind: "action",
         interactionId: "r-2",
         verb: "refresh",

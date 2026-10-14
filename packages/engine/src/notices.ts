@@ -200,10 +200,17 @@ export const participantPage = {
   noteHelp: (organization: string): string => `Anything ${organization} should know.`,
 };
 
+/** A chat platform as a person reads its name. */
+export const chatPlatformNames: Record<"teams" | "slack", string> = {
+  teams: "Teams",
+  slack: "Slack",
+};
+
 /**
- * What an approval card in Teams says beside the emailed page's content (ADR 0014, section 4): the
- * line while a press is recorded, never an outcome before the server confirms it; why the card
- * sends the person to OfRecord instead of deciding; and the card that offers to connect an account.
+ * What an approval card in Teams or Slack says beside the emailed page's content (ADR 0014,
+ * section 4): the line while a press is recorded, never an outcome before the server confirms it;
+ * why the card sends the person to OfRecord instead of deciding; and the card that offers to
+ * connect an account.
  */
 export const approvalCard = {
   recording: "Recording your decision…",
@@ -223,8 +230,13 @@ export const approvalCard = {
   connect:
     "Approvals that need you come here once your OfRecord account is connected. Connect it once, and sign in to OfRecord to confirm.",
   connectLink: "The Connect button works once, for 10 minutes.",
-  notConnected: "This Teams account is not connected to the person this card was sent to.",
-  connected: (name: string): string => `This Teams account is connected to OfRecord as ${name}.`,
+  notConnected: (platform: "teams" | "slack"): string =>
+    `This ${chatPlatformNames[platform]} account is not connected to the person this card was sent to.`,
+  connected: (platform: "teams" | "slack", name: string): string =>
+    `This ${chatPlatformNames[platform]} account is connected to OfRecord as ${name}.`,
+  /** The title of the card that offers to connect an account. */
+  connectTitle: (platform: "teams" | "slack"): string =>
+    `Connect your ${chatPlatformNames[platform]} account`,
 };
 
 /** The kinds of notice the inbox lists, as `inboxReason` words them. */

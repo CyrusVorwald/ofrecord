@@ -15,10 +15,12 @@ import {
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
 import { roleCredentials, sesEmail } from "@ofrecord/adapter-ses";
+import { fakeSlack, slackChat, slackHost } from "@ofrecord/adapter-slack";
 import { clouds, fakeTeams, teamsChat } from "@ofrecord/adapter-teams";
 import type { Db } from "@ofrecord/db";
 import {
   type ChatPort,
+  type ChatPorts,
   type Clock,
   type HttpSurface,
   isPortError,
@@ -71,13 +73,21 @@ const devSecrets: Record<string, string> = {
   "oidc-client-secret": "ofrecord-dev-client-secret",
   "storage-signing": "ofrecord-dev-storage-signing",
   "teams-app-secret": "ofrecord-dev-teams-secret",
+  "slack-client-secret": "ofrecord-dev-slack-client-secret",
+  "slack-signing-secret": "ofrecord-dev-slack-signing-secret",
 };
 
 /** The bot's application id the local fake Teams signs for, when the dev profile names none. */
 const DEV_TEAMS_APP_ID = "00000000-0000-4000-8000-0000000000aa";
 
+/** The Slack app the local fake Slack knows, when the dev profile names none. */
+const DEV_SLACK = { appId: "A0DEVAPP001", clientId: "1000000000.2000000000" };
+
 /** Where Teams posts each activity, on the API process (chat.ts). */
 export const TEAMS_MESSAGES_PATH = "/chat/teams/messages";
+
+/** Slack's Interactivity URL: where it posts each press, on the API process (chat.ts). */
+export const SLACK_ACTIONS_PATH = "/chat/slack/actions";
 
 /** What every port builder reads: the file's selections, the environment, and whether this is dev. */
 interface Loading {
@@ -268,20 +278,21 @@ const buildAuditFilings = (l: Loading) =>
     },
   });
 
+type Built = { port: ChatPort; surfaces: HttpSurface[] };
+
 /**
- * Approval cards in Teams (ADR 0014): none, or the Teams adapter in the profile's cloud. The local
- * cloud is the fake Teams the dev profile serves at `/fake-teams`, which the real adapter verifies
- * as it verifies Microsoft; every other cloud is Microsoft's, with the bot's id, home tenant, and
- * secret from the platform.
+ * Approval cards in Teams (ADR 0014): the Teams adapter in the profile's cloud. The local cloud is
+ * the fake Teams the dev profile serves at `/fake-teams`, which the real adapter verifies as it
+ * verifies Microsoft; every other cloud is Microsoft's, with the bot's id, home tenant, and secret
+ * from the platform.
  */
-async function buildChat(
+async function buildTeams(
   l: Loading,
   kms: KmsPort,
-): Promise<{ port?: ChatPort; surfaces: HttpSurface[] }> {
-  const chat = l.spec.chat;
-  if (l.spec.adapters.chat !== "teams" || !chat) return { surfaces: [] };
+  place: NonNullable<ProfileFile["chat"]["teams"]>,
+): Promise<Built> {
   const appSecret = await kms.getSecret("teams-app-secret");
-  if (chat.cloud === "local") {
+  if (place.cloud === "local") {
     const appId = l.settings.TEAMS_APP_ID ?? DEV_TEAMS_APP_ID;
     const origin = new URL(l.settings.OFRECORD_PUBLIC_URL).origin;
     const fake = fakeTeams({
@@ -301,8 +312,85 @@ async function buildChat(
   const { TEAMS_APP_ID: appId, TEAMS_TENANT_ID: tenantId } = l.settings;
   if (!(appId && tenantId))
     throw new Error("The teams adapter needs TEAMS_APP_ID and TEAMS_TENANT_ID.");
-  const port = teamsChat({ cloud: clouds[chat.cloud], appId, tenantId, appSecret, clock: l.clock });
+  const port = teamsChat({
+    cloud: clouds[place.cloud],
+    appId,
+    tenantId,
+    appSecret,
+    clock: l.clock,
+  });
   return { port, surfaces: [] };
+}
+
+/**
+ * Approval cards in Slack (ADR 0014): the Slack adapter on the profile's host, `slack.com` or
+ * GovSlack's `slack-gov.com`, with the app's client id and id from the environment and its client
+ * and signing secrets through the KMS port. The local host is the fake Slack the dev profile
+ * serves at `/fake-slack`, which signs its deliveries with the same signing secret.
+ */
+async function buildSlack(
+  l: Loading,
+  kms: KmsPort,
+  place: NonNullable<ProfileFile["chat"]["slack"]>,
+): Promise<Built> {
+  const clientSecret = await kms.getSecret("slack-client-secret");
+  const signingSecret = await kms.getSecret("slack-signing-secret");
+  if (place.host === "local") {
+    const appId = l.settings.SLACK_APP_ID ?? DEV_SLACK.appId;
+    const clientId = l.settings.SLACK_CLIENT_ID ?? DEV_SLACK.clientId;
+    const origin = new URL(l.settings.OFRECORD_PUBLIC_URL).origin;
+    const fake = fakeSlack({
+      publicUrl: origin,
+      appId,
+      clientId,
+      clientSecret,
+      signingSecret,
+      actionsEndpoint: `${origin}${SLACK_ACTIONS_PATH}`,
+    });
+    const port = slackChat({
+      host: fake.host,
+      appId,
+      clientId,
+      clientSecret,
+      signingSecret,
+      clock: l.clock,
+    });
+    return { port, surfaces: [fake.surface] };
+  }
+  const { SLACK_APP_ID: appId, SLACK_CLIENT_ID: clientId } = l.settings;
+  if (!(appId && clientId))
+    throw new Error("The slack adapter needs SLACK_APP_ID and SLACK_CLIENT_ID.");
+  const port = slackChat({
+    host: slackHost(place.host),
+    appId,
+    clientId,
+    clientSecret,
+    signingSecret,
+    clock: l.clock,
+  });
+  return { port, surfaces: [] };
+}
+
+/** Approval cards in each chat platform the profile selects (ADR 0014), and their fakes in dev. */
+async function buildChat(
+  l: Loading,
+  kms: KmsPort,
+): Promise<{ ports?: ChatPorts; surfaces: HttpSurface[] }> {
+  const ports: ChatPorts = {};
+  const surfaces: HttpSurface[] = [];
+  const { teams, slack } = l.spec.chat;
+  for (const platform of l.spec.adapters.chat) {
+    const built =
+      platform === "teams" && teams
+        ? await buildTeams(l, kms, teams)
+        : platform === "slack" && slack
+          ? await buildSlack(l, kms, slack)
+          : undefined;
+    if (!built) continue;
+    ports[platform] = built.port;
+    surfaces.push(...built.surfaces);
+  }
+  return { ...(Object.keys(ports).length ? { ports } : {}), surfaces };
 }
 
 /** Extend is the planned hosted choice (docs/documents.md); no build includes it yet. */
@@ -397,7 +485,7 @@ export async function loadProfile({
     pdfRenderer,
     model,
     ...(auditFilings && { auditFilings }),
-    ...(chat.port && { chat: chat.port }),
+    ...(chat.ports && { chat: chat.ports }),
   };
   const shape = shapes[spec.shape];
   return {

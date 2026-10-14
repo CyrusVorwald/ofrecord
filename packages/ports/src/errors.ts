@@ -35,6 +35,7 @@ type AuditFilingsErrorCode = "invalid_input" | "timeout" | "provider_error";
 /**
  * `invalid_token` for an inbound request that is not verified; `gone` when the platform says the
  * conversation or the app is gone for the person, which trying again will not change;
+ * `access_revoked` when the workspace's token no longer works, so nothing sent with it will;
  * `rate_limited` when it asks the caller to slow down; the rest as the model's.
  */
 type ChatErrorCode =
@@ -43,6 +44,7 @@ type ChatErrorCode =
   | "timeout"
   | "provider_error"
   | "gone"
+  | "access_revoked"
   | "rate_limited";
 
 export type PortErrorCode =

@@ -188,17 +188,17 @@ case_opens                    -- append-only; the first open of an Assignment or
   actor_id                    -- who opened it, whatever session the page was read under
   assignment_id               -- the Assignment first opened, or null
   document_version_id, document_id   -- the Version first opened, one key with its Document, or null; exactly one of the two is set
-  channel                     -- web | email | teams (the web app opened from an approval card's link)
+  channel                     -- web | email | teams | slack (the web app opened from an approval card's link, or OfRecord's tab in Teams)
   opened_at                   -- the clock's instant
   -- unique (assignment_id, actor_id) and (case_id, document_version_id, actor_id), so at most once per person per object
 ```
 
 ```
 assignment_notices            -- append-only; when an Assignment's notice went out, the one narrow read of the notices
-  id                          -- the notice's own id, or the Teams card's, as case_participants is keyed by its source row
+  id                          -- the notice's own id, or the chat card's, as case_participants is keyed by its source row
   organization_id, project_id, case_id, assignment_id
-  channel                     -- email | teams
-  sent_at                     -- notifications.sent_at, or the card's instant when Teams first held its message
+  channel                     -- email | teams | slack
+  sent_at                     -- notifications.sent_at, or the card's instant when the platform first held its message
   -- written by triggers as notifications.sent_at is set (assigned, reassigned, returned, resent) and as
   -- chat_cards.message_id is first set; never the recipient, the kind, or the content (ADR 0012)
 ```
@@ -231,8 +231,9 @@ assignment_notices            -- append-only; when an Assignment's notice went o
 | `idempotency_keys` | `actor_id`, `key`, `operation`, `request_hash`, `state` (`in_flight` \| `completed`), `status`, `response` (jsonb), `sync_id` (the `meta.sync_id` a success answered, null on a stored refusal), `started_at`, `expires_at`; the stored answer a repeated write replays | 1 |
 | `shares` | `case_id`, `recipient_kind`, `recipient_organization_id` or `recipient_actor_id`, `scope` (jsonb), `granted_by_actor_id`, `revoked_at` | 2 |
 | `share_requirements`, `share_attributes` | `share_id`, `requirement_id`, `actable` / `share_id`, `attribute_id`; written with the Share for RLS joins | 2 |
-| `chat_identities` | `actor_id`, `platform` (`teams`), `tenant_id` and `user_id` (the Entra tenant and object id), `app_user_id` (Teams' `29:` id), `display_name`, `basis` (`connected` or `entra_same_tenant`), `service_url` and `conversation_id` (where the app last heard from the account), `connect_nonce` (the Connect token's, unique, so it works once), `revoked_at`; one live row per account in an Organization (ADR 0014) | 2, built |
-| `chat_cards` | `project_id`, `case_id`, `assignment_id`, `actor_id`, `chat_identity_id`, `platform`, `state` (`open`, `recording`, `decided`, `refused`, `failed`, `closed`), `line` (the refusal, or the line an open copy says), `shown_version` and `evidence_ids` (what the copy showed when it was posted, kept for diagnosis; a press decides on the version and Evidence its own button carries), `service_url`, `conversation_id`, `message_id`, `revision` and `rendered_revision` (each change, and the last the platform holds); one copy per Assignment and person; read as its Case, written by the System Actor | 2, built |
+| `chat_identities` | `actor_id`, `platform` (`teams` or `slack`), `tenant_id` and `user_id` (the Entra tenant and object id; for Slack, the Enterprise organization's id where the workspace is in one, else the workspace's, and the Slack user id), `app_user_id` (Teams' `29:` id), `display_name`, `basis` (`connected` or `entra_same_tenant`), `service_url` and `conversation_id` (where the app last heard from the account), `connect_nonce` (the Connect token's, unique, so it works once), `revoked_at`; one live row per account in an Organization (ADR 0014) | 2, built |
+| `chat_workspaces` | `platform` (`slack`), `tenant_id` (the Enterprise organization's id for an org-wide install or a workspace in one, else the workspace's), `team_id`, `enterprise_id`, `name`, `scopes` (as Slack granted them), `token_sealed` (the bot token, sealed through the KMS port; cleared once ended at Slack), `revoked_at` and `revoked_by_actor_id` (an administrator's removal; no Actor when Slack ended the token); one live row per tenant in an Organization; read in the Organization (ADR 0014, wave 5) | 2, built |
+| `chat_cards` | `project_id`, `case_id`, `assignment_id`, `actor_id`, `chat_identity_id`, `platform`, `state` (`open`, `recording`, `decided`, `refused`, `failed`, `closed`), `line` (the refusal, or the line an open copy says), `shown_version` and `evidence_ids` (what the copy showed when it was posted, kept for diagnosis; a press decides on the version and Evidence its own button carries), `service_url`, `conversation_id`, `message_id` (Slack's message `ts`), `revision` and `rendered_revision` (each change, and the last the platform holds); one copy per Assignment, person, and platform; read as its Case, written by the System Actor | 2, built |
 | `chat_interactions` | `project_id`, `case_id`, `chat_card_id`, `platform`, `interaction_id` (unique per Organization and platform), `actor_id`, `outcome`; each press of a decision button, once; append-only | 2, built |
 | `oauth_clients` | `client_id` (a metadata document's https address, or the registration OfRecord issued), `kind` (`metadata_document`, `registered`), `name`, `slug` (its channel, `mcp:<slug>`, the Organization's alone, revoked rows included), `redirect_uris`, `access` (`read`, `write`), `api_version` (its pin, ADR 0015, section 4), `revoked_at`, `revoked_by_actor_id`; the Organization's list of MCP and OAuth clients (ADR 0013, section 9), one live row per client id; revoking keeps the row | 2, built (wave 5) |
 | `oauth_grants` | `oauth_client_id`, `actor_id` (the Member it acts as), `scope` (`read`, `read write`), `resource` (the MCP endpoint, RFC 8707), `redirect_uri`, `code_hash`, `code_challenge` (PKCE S256), `code_expires_at`, `code_used_at`, `access_hash`, `access_expires_at`, `refresh_hash`, `refresh_expires_at`, `previous_refresh_hash`, `revoked_at`; one Member's connection of one allowed client, every secret stored as its SHA-256 and found by that hash before an Actor is bound (`app.oauth_secret_hash`), as a session is; a used code or a replaced refresh token presented again revokes it | 2, built (wave 5) |

@@ -16,40 +16,40 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 5237,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary; tools listed by what the caller may use"
+      "lines": 5435,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: Slack endpoint, Add to Slack and Sign in with Slack routes, both platforms in the profile"
     },
     "@ofrecord/db": {
-      "lines": 3183,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 3220,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: chat_workspaces and slack in the chat lists"
     },
     "@ofrecord/engine": {
-      "lines": 7885,
-      "reason": "a separation-of-duties bypass is a person's alone (ADR 0017, section 5)"
+      "lines": 7894,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: card copy said for its platform, history in Slack"
     },
     "@ofrecord/ports": {
-      "lines": 588,
-      "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
+      "lines": 638,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: the chat port takes both platforms, OAuth, access, and replies out of band; shared JSON helpers"
     },
     "@ofrecord/schemas": {
-      "lines": 7404,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 7514,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: chat workspace contracts and the slack channel"
     },
     "@ofrecord/service": {
-      "lines": 26748,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 27270,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: the chat core reads the platform from each copy; workspaces, Slack sign-in, and lost tokens"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29638,
-      "reason": "the record choice: a searchable combobox that keeps results while searching and pins the record held"
+      "lines": 29642,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: case opens from a Slack card"
     },
     "tools": {
-      "lines": 2112,
-      "reason": "the ADR renumber and citation check, with their shared reader and its tests (ADR consolidation, 2026-10-14)"
+      "lines": 2114,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: the recording chat port named among the fakes"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
@@ -64,12 +64,16 @@
       "reason": "The a2 and a3 system text, 256 lines (+2)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 728,
-      "reason": "wave 4 parity fixes: channel and endorsement checks, stale-key fallback, Bot Connector refusals told apart"
+      "lines": 730,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: Teams reads the shared JSON helpers and the port its request headers"
     },
     "@ofrecord/adapter-ses": {
       "lines": 491,
       "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
+    },
+    "@ofrecord/adapter-slack": {
+      "lines": 842,
+      "reason": "wave 5 slice C: approving from Slack on the chat core: the Slack adapter, its signature check, Block Kit drawing, Web API and OAuth calls, and the local fake Slack"
     }
   }
 }

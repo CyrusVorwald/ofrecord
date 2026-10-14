@@ -19,7 +19,7 @@ import { bindOAuth } from "./oauth.ts";
 import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import { pageHeaders } from "./pages.ts";
-import { type Profile, serviceFor } from "./profile.ts";
+import { type Profile, SLACK_ACTIONS_PATH, serviceFor } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
 import { bindVerify, VERIFY_PATH } from "./verify.ts";
 
@@ -103,10 +103,12 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
   // bearer token, a code bound to PKCE, or nothing they could forge, never to a cookie, so no origin
   // check applies; MCP refuses another site's page by its own Origin check (mcp/http.ts).
   const programs = ["/mcp", "/mcp/*", "/oauth/token", "/oauth/register", "/oauth/revoke"];
+  // A chat platform's endpoint is proven by the adapter's signature or token check, and limits its own size.
   const own = [
     ...profile.http.map((surface) => `${surface.path}/*`),
     "/email/*",
     DELIVERY_REPORTS_PATH,
+    SLACK_ACTIONS_PATH,
     ...programs,
   ];
   const sameSite = csrf({ origin: new URL(profile.publicUrl).origin });

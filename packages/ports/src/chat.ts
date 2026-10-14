@@ -5,11 +5,17 @@
  * The core owns the card's content, the chat identity, retry safety, and the decision.
  */
 
+/** The platforms a card is drawn on; the list in `@ofrecord/schemas` equals it. */
+export type ChatPlatform = "teams" | "slack";
+
 /** A person as the platform names them, from a verified request. */
 export interface ChatUser {
-  /** The organization's directory in the platform: for Teams, the Entra tenant id. */
+  /**
+   * The organization's directory in the platform: for Teams, the Entra tenant id; for Slack, the
+   * Enterprise organization's id for an org-wide install, else the workspace's (team) id.
+   */
   tenantId: string;
-  /** The person in that directory: for Teams, the Entra object id, the same for every app. */
+  /** The person in that directory: for Teams, the Entra object id; for Slack, the user id. */
   userId: string;
   /** The platform's id for the person in this app alone, when known: Teams' `29:` id. */
   appUserId?: string;
@@ -19,7 +25,10 @@ export interface ChatUser {
 
 /** One person's conversation with the app, where a card is sent and kept. */
 export interface ChatConversation {
-  /** The platform's endpoint for it, Teams' `serviceUrl`, taken from a verified request only. */
+  /**
+   * The platform's endpoint for it: Teams' `serviceUrl`, taken from a verified request only; for
+   * Slack, the Web API's root the profile names.
+   */
   serviceUrl: string;
   conversationId: string;
 }
@@ -45,6 +54,11 @@ export type ChatInbound =
       conversation: ChatConversation;
       /** The message the button is on, when the platform says. */
       messageId?: string;
+      /**
+       * Where the answer to this press goes when the platform takes it out of band, within its
+       * deadline: Slack's `response_url`. Absent where the HTTP answer carries the card (Teams).
+       */
+      replyUrl?: string;
     }
   /** The person added the app, or opened a conversation with it. */
   | { kind: "installed"; user: ChatUser; conversation: ChatConversation }
@@ -76,6 +90,12 @@ export type ChatAction =
  */
 export interface ChatCard {
   summary: string;
+  /**
+   * Shown only to the person who pressed, beside the card rather than in its place, where the
+   * platform can (Slack's ephemeral message): an offer to connect never takes the card's place.
+   * Teams answers in place, as it has no other way.
+   */
+  aside?: boolean;
   eyebrow?: string;
   title: string;
   subtitle?: string;
@@ -85,33 +105,112 @@ export interface ChatCard {
   refresh?: Record<string, string>;
 }
 
-/** An inbound request as the API received it: the authorization header and the body as sent. */
+/**
+ * An inbound request as the API received it: its headers, named in lower case, and the body as
+ * sent, byte for byte, since a signature covers the raw body.
+ */
 export interface ChatRequest {
-  authorization: string | undefined;
+  headers: Record<string, string | undefined>;
   body: string;
 }
 
-export interface ChatPort {
-  readonly platform: "teams";
+/**
+ * What a call to the platform acts with, where the platform keeps one per workspace rather than one
+ * per deployment: Slack's bot token for the workspace the card goes to. Teams needs none.
+ */
+export interface ChatAccess {
+  token: string;
+}
+
+/** The answer to a request, and for a platform that takes the card out of band, that delivery. */
+export interface ChatAnswer {
+  status: number;
+  body: unknown;
   /**
-   * Verifies the request and reads it. Refuses with `invalid_token` when the token is missing,
-   * forged, expired, for another app or issuer, or names another endpoint than the body does, and
-   * with `invalid_input` when a verified body is not one the platform sends.
+   * Sends the card where the press said answers go (`replyUrl`), after the HTTP answer, so the
+   * platform's deadline is never spent on it. It never throws: a failed delivery is said in `log`,
+   * and the copy is rewritten all the same once the decision settles.
+   */
+  reply?: (log: (message: string) => void) => Promise<void>;
+}
+
+/** A workspace the app was added to, as the platform's OAuth answer names it. */
+export interface ChatWorkspaceGrant {
+  /** As `ChatUser.tenantId`: the Enterprise organization for an org-wide install or a workspace in one, else the workspace. */
+  tenantId: string;
+  /** The workspace, absent for an org-wide install. */
+  teamId?: string;
+  enterpriseId?: string;
+  /** The workspace's or organization's name, as the platform shows it. */
+  name: string;
+  /** What the token may do, as the platform granted it. */
+  scopes: string[];
+  token: string;
+}
+
+/**
+ * The platform's own sign-in, where a workspace is added by OAuth and a person may sign in with
+ * the platform (Slack: "Add to Slack" by OAuth v2, and "Sign in with Slack" by OpenID Connect).
+ * Each answer comes from the platform over TLS, by a code the browser carried back.
+ */
+export interface ChatOAuth {
+  /** Where to send a browser to add the app (`install`), or to sign in with the platform. */
+  authorizeUrl(
+    kind: "install" | "sign-in",
+    input: { state: string; redirectUri: string; nonce: string },
+  ): string;
+  /** Exchanges an install's code for the workspace and its token. */
+  install(input: { code: string; redirectUri: string }): Promise<ChatWorkspaceGrant>;
+  /**
+   * Exchanges a sign-in's code for the person it signed in, with the workspace they signed in from
+   * where it differs from the tenant (a workspace in an Enterprise organization).
+   */
+  signIn(input: {
+    code: string;
+    redirectUri: string;
+    nonce: string;
+  }): Promise<ChatUser & { teamId?: string }>;
+  /** Ends a workspace's token at the platform, so nothing can use it again. */
+  revoke(access: ChatAccess): Promise<void>;
+}
+
+export interface ChatPort {
+  readonly platform: ChatPlatform;
+  /** The platform's OAuth, where it has one (Slack); Teams' app is registered by its administrator. */
+  readonly oauth?: ChatOAuth;
+  /**
+   * Whether the platform posts anything to OfRecord. A notify-only adapter (Teams in a boundary
+   * with no inbound path: Graph activity feed notifications that open OfRecord's tab) refuses every
+   * request with `invalid_token` and draws no decision button.
+   */
+  readonly inbound: boolean;
+  /**
+   * Verifies the request and reads it. Refuses with `invalid_token` when the token or signature is
+   * missing, forged, expired, for another app or issuer, or names another endpoint than the body
+   * does, and with `invalid_input` when a verified body is not one the platform sends.
    */
   receive(request: ChatRequest): Promise<ChatInbound>;
-  /** The HTTP answer to an action: the card it shows from now on. */
-  answer(card: ChatCard): { status: number; body: unknown };
+  /**
+   * The answer to a request: for an action, the card it shows from now on, in the HTTP answer
+   * (Teams) or through the action's `replyUrl` (Slack, which `reply` sends).
+   */
+  answer(card: ChatCard, to?: Extract<ChatInbound, { kind: "action" }>): ChatAnswer;
   /**
    * Sends a card to one person, in their conversation with the app, opened first when none is
    * known. Refuses with `gone` when the platform says the conversation or the app is gone for the
-   * person (Teams' 403 and 404: not added, blocked, removed), which trying again will not change;
-   * `rate_limited` when it still asks the caller to slow down after one wait it named; otherwise
-   * `provider_error` or `timeout`.
+   * person (Teams' 403 and 404: not added, blocked, removed; Slack's `channel_not_found`,
+   * `account_inactive`), which trying again will not change; `access_revoked` when the access it
+   * acted with no longer works (Slack's `token_revoked`, `invalid_auth`); `rate_limited` when
+   * it still asks the caller to slow down after one wait it named; otherwise `provider_error` or
+   * `timeout`.
    */
   post(
-    to: { user: ChatUser; conversation?: ChatConversation },
+    to: { user: ChatUser; conversation?: ChatConversation; access?: ChatAccess },
     card: ChatCard,
   ): Promise<ChatMessageRef>;
   /** Rewrites a stored copy. Refuses as `post` does. */
-  update(at: ChatMessageRef, card: ChatCard): Promise<void>;
+  update(at: ChatMessageRef, card: ChatCard, access?: ChatAccess): Promise<void>;
 }
+
+/** The chat adapters a profile selects, by platform; a deployment may serve both. */
+export type ChatPorts = Partial<Record<ChatPlatform, ChatPort>>;

@@ -1,6 +1,6 @@
 /** Ports the core depends on. Adapters implement them; a deployment profile selects adapters. See ADR 0006. */
 import type { AuditFilingsPort } from "./audit-filings.ts";
-import type { ChatPort } from "./chat.ts";
+import type { ChatPorts } from "./chat.ts";
 import type { Clock } from "./clock.ts";
 import type { DocumentProcessingPort } from "./document-processing.ts";
 import type { DocumentSourcePort } from "./document-source.ts";
@@ -13,15 +13,21 @@ import type { StoragePort } from "./storage.ts";
 
 export * from "./audit-filings.ts";
 export type {
+  ChatAccess,
   ChatAction,
+  ChatAnswer,
   ChatBlock,
   ChatCard,
   ChatConversation,
   ChatInbound,
   ChatMessageRef,
+  ChatOAuth,
+  ChatPlatform,
   ChatPort,
+  ChatPorts,
   ChatRequest,
   ChatUser,
+  ChatWorkspaceGrant,
 } from "./chat.ts";
 export type { Clock } from "./clock.ts";
 export {
@@ -53,6 +59,7 @@ export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
 export { boundedFetch } from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
+export { isJsonObject, type JsonObject, jsonAt, textOf } from "./json.ts";
 export type { KmsPort } from "./kms.ts";
 export * from "./model.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
@@ -74,6 +81,9 @@ export interface Ports {
   model: ModelPort;
   /** Single audits from a public registry; absent when the profile selects `none`. */
   auditFilings?: AuditFilingsPort;
-  /** Approval cards in Teams (ADR 0014); absent when the profile selects `none`. */
-  chat?: ChatPort;
+  /**
+   * Approval cards in Teams and Slack (ADR 0014), by platform; absent when the profile selects
+   * none. A deployment may serve both, each Organization on its own.
+   */
+  chat?: ChatPorts;
 }

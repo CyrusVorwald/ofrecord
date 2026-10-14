@@ -61,8 +61,8 @@ export const identificationMethods = [
   /** A Decision an Agent OfRecord runs records as its own Actor (ADR 0017, section 7). */
   "agent",
 ] as const;
-export const openChannels = ["web", "email", "teams"] as const;
-export const noticeChannels = ["email", "teams"] as const;
+export const openChannels = ["web", "email", "teams", "slack"] as const;
+export const noticeChannels = ["email", "teams", "slack"] as const;
 
 export const caseRequirements = pgTable(
   "case_requirements",

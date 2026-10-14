@@ -912,13 +912,35 @@ export const operations = {
     path: "/chat-identities",
     pathFields: [],
     permissions: [],
-    confirmation: "Connect this Teams account. It can then decide as you on approval cards.",
+    confirmation: "Connect this account. It can then decide as you on approval cards.",
   },
   "disconnect-chat-identity": {
     method: "DELETE",
     path: "/chat-identities/{chat_identity_id}",
     pathFields: ["chat_identity_id"],
     permissions: [],
+  },
+  "list-chat-workspaces": {
+    method: "GET",
+    path: "/chat-workspaces",
+    pathFields: [],
+    permissions: ["org.manage"],
+  },
+  "add-chat-workspace": {
+    method: "POST",
+    path: "/chat-workspaces",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation:
+      "Add OfRecord to this Slack workspace. Its members can then connect their accounts and approve from Slack.",
+  },
+  "remove-chat-workspace": {
+    method: "DELETE",
+    path: "/chat-workspaces/{chat_workspace_id}",
+    pathFields: ["chat_workspace_id"],
+    permissions: ["org.manage"],
+    confirmation:
+      "Remove OfRecord from this Slack workspace. Approval cards stop reaching anyone in it, and cards already sent stop working.",
   },
   "list-oauth-clients": {
     method: "GET",

@@ -6,7 +6,7 @@ import { createdAt, emptyUuidArray, id, timestamptz, updatedAt } from "./columns
 import { constraints, createdByActorId, organizationId, type Scoped } from "./tenancy.ts";
 
 /** Approval cards in chat (ADR 0014; docs/data-model.md, Chat). The lists equal `@ofrecord/schemas`'. */
-export const chatPlatforms = ["teams"] as const;
+export const chatPlatforms = ["teams", "slack"] as const;
 export const chatIdentityBases = ["connected", "entra_same_tenant"] as const;
 /**
  * Where one copy of a card stands: `open` with its buttons, `recording` from a press until the
@@ -64,6 +64,49 @@ export const chatIdentities = pgTable(
         .on(t.organizationId, t.platform, t.tenantId, t.userId)
         .where(sql`${t.revokedAt} is null`),
       c.index(t.actorId),
+    ];
+  },
+);
+
+/**
+ * A chat workspace the Organization added the app to (ADR 0014; docs/data-model.md, Chat): Slack's
+ * "Add to Slack", by OAuth, which grants a bot token for the workspace, or for an Enterprise
+ * organization's org-wide install. `tenant_id` is the Enterprise organization's id where there is
+ * one, else the workspace's, as a chat identity's. The token is sealed through the KMS port and
+ * read only to call the platform; removing the workspace ends it at the platform and clears it,
+ * and a token the platform ended is recorded as removed with no Actor. One live row per tenant in
+ * an Organization; removing keeps the row.
+ */
+export const chatWorkspaces = pgTable(
+  "chat_workspaces",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    platform: text("platform", { enum: chatPlatforms }).notNull(),
+    tenantId: text("tenant_id").notNull(),
+    teamId: text("team_id"),
+    enterpriseId: text("enterprise_id"),
+    name: text("name").notNull(),
+    scopes: text("scopes").array().notNull(),
+    tokenSealed: text("token_sealed"),
+    revokedAt: timestamptz("revoked_at"),
+    revokedByActorId: uuid("revoked_by_actor_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("chat_workspaces", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.revokedByActorId, "revoked_by_actor_id"),
+      c.oneOf(t.platform, chatPlatforms),
+      // A live workspace holds its token; one removed by a person was removed when they said.
+      c.check("token", sql`${t.revokedAt} is not null or ${t.tokenSealed} is not null`),
+      c.check("revoked_by", sql`${t.revokedByActorId} is null or ${t.revokedAt} is not null`),
+      uniqueIndex("chat_workspaces_live_unique")
+        .on(t.organizationId, t.platform, t.tenantId)
+        .where(sql`${t.revokedAt} is null`),
     ];
   },
 );

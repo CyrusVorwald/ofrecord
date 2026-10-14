@@ -1569,6 +1569,17 @@ async function seedProject(
     message_id: "1",
     ...base,
   });
+  // The Slack workspace the Organization added the app to (ADR 0014).
+  await s.insert("chat_workspaces", {
+    id: uuidv7(),
+    platform: "slack",
+    tenant_id: `T${projectId}`,
+    team_id: `T${projectId}`,
+    name: "Example workspace",
+    scopes: ["chat:write", "im:write"],
+    token_sealed: "sealed",
+    ...orgBase,
+  });
   await s.insert("chat_interactions", {
     id: uuidv7(),
     case_id: caseId,

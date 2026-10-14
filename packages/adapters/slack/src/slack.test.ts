@@ -1,0 +1,438 @@
+import { readFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { join } from "node:path";
+import { type ChatCard, type ChatRequest, isPortError } from "@ofrecord/ports";
+import { type ChatFixture, chatContract, type Forgery } from "@ofrecord/ports/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { blocksOf } from "./blocks.ts";
+import {
+  FAKE_SLACK_PATH,
+  FAKE_SLACK_USERS,
+  type FakeSlack,
+  fakeSlack,
+  formOf,
+  signedHeaders,
+} from "./fake.ts";
+import { type SlackHost, slackHost } from "./hosts.ts";
+import { slackChat } from "./slack.ts";
+
+/**
+ * The Slack adapter against Slack's side of the wire played locally: the fake Slack for the Web
+ * API, the OAuth exchanges, and response URLs. The requests are the recorded fixtures under
+ * src/fixtures: real-shaped `block_actions` payloads from Slack's reference
+ * (https://docs.slack.dev/reference/interaction-payloads/block_actions-payload), a press of a
+ * decision button, of the Open in OfRecord button, and one from a workspace in an Enterprise
+ * organization, with made-up ids; no live workspace was used. Each is signed here as Slack signs.
+ */
+const APP_ID = "A07R1D2F3GH";
+const SECRET = "8f742231b10e8888abcd99yyyzzz85a5";
+const CLIENT = { clientId: "7000000000.7000000001", clientSecret: "client-secret" };
+const fixture = (name: string) =>
+  JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", name), "utf8")) as Record<
+    string,
+    unknown
+  >;
+
+async function serve(handle: (request: Request) => Promise<Response>) {
+  const server = createServer(async (req: IncomingMessage, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const body = chunks.length ? Buffer.concat(chunks) : undefined;
+    const request = new Request(`http://127.0.0.1${req.url}`, {
+      method: req.method ?? "GET",
+      headers: req.headers as Record<string, string>,
+      ...(body && req.method !== "GET" ? { body } : {}),
+    });
+    const answered = await handle(request);
+    res.writeHead(answered.status, Object.fromEntries(answered.headers));
+    res.end(Buffer.from(await answered.arrayBuffer()));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("no port");
+  return { server, origin: `http://127.0.0.1:${address.port}` };
+}
+
+let server: Server;
+let origin = "";
+let fake: FakeSlack;
+/** The Web API's answers for the error tests, in order. */
+let script: Response[] = [];
+let scriptedCalls = 0;
+
+beforeAll(async () => {
+  let surface: ((r: Request) => Promise<Response>) | undefined;
+  const served = await serve(async (request) => {
+    const path = new URL(request.url).pathname;
+    if (path.startsWith("/scripted/")) {
+      scriptedCalls += 1;
+      return script.shift() ?? Response.json({ ok: true, channel: "D1", ts: "1.1" });
+    }
+    if (path.startsWith(FAKE_SLACK_PATH) && surface) return surface(request);
+    return new Response(null, { status: 404 });
+  });
+  server = served.server;
+  origin = served.origin;
+  fake = fakeSlack({
+    publicUrl: origin,
+    appId: APP_ID,
+    ...CLIENT,
+    signingSecret: SECRET,
+    actionsEndpoint: `${origin}/actions`,
+  });
+  surface = fake.surface.fetch;
+});
+
+afterAll(() => {
+  server.close();
+});
+
+const clock = { now: () => new Date() };
+const port = (host: SlackHost = fake.host) =>
+  slackChat({ host, appId: APP_ID, ...CLIENT, signingSecret: SECRET, clock });
+
+/** A token the fake honours, from an install through its own pages. */
+async function botToken(): Promise<string> {
+  const chat = port();
+  const redirectUri = `${origin}/installed`;
+  const approve = await fetch(
+    `${origin}${FAKE_SLACK_PATH}/oauth/v2/approve?redirect_uri=${encodeURIComponent(redirectUri)}&state=s`,
+    { redirect: "manual" },
+  );
+  const code = new URL(approve.headers.get("location") ?? "").searchParams.get("code") ?? "";
+  const grant = await chat.oauth?.install({ code, redirectUri });
+  return grant?.token ?? "";
+}
+
+/** The fixture's press, its response URL one the fake answers, as a form body. */
+function pressBody(
+  name = "block-actions.json",
+  edit: (p: Record<string, unknown>) => void = () => {},
+) {
+  const payload = fixture(name);
+  payload.response_url = fake.replyUrl("D07QK2C1P0R", "1791780000.000100");
+  edit(payload);
+  return formOf(payload);
+}
+
+/** The request Slack would send with `body`, signed, or forged as asked. */
+async function sign(body: string, forgery?: Forgery): Promise<ChatRequest> {
+  if (forgery === "unsigned") return { headers: {}, body };
+  const now = Math.floor(Date.now() / 1000);
+  const at = forgery === "expired" ? now - 6 * 60 : now;
+  const headers = signedHeaders(forgery === "other-key" ? "another-secret" : SECRET, body, at);
+  return { headers, body };
+}
+
+const sentCards = async (): Promise<unknown[]> =>
+  (await (await fetch(`${origin}${FAKE_SLACK_PATH}/sent`)).json()) as unknown[];
+
+type Json = Record<string, unknown>;
+
+const knownBlocks = new Set(["header", "context", "rich_text", "actions", "section"]);
+
+/** What Slack would refuse in one block (https://docs.slack.dev/reference/block-kit/blocks). */
+function blockProblems(block: Json): string[] {
+  if (!knownBlocks.has(String(block.type))) return [`unknown block ${block.type}`];
+  if (block.type === "header") {
+    const t = block.text as Json;
+    return t.type === "plain_text" && String(t.text).length <= 150
+      ? []
+      : ["a header Slack refuses"];
+  }
+  if (block.type === "actions") return buttonProblems((block.elements as Json[]) ?? []);
+  if (block.type === "context")
+    return ((block.elements as Json[]) ?? []).every((e) => e.type === "plain_text")
+      ? []
+      : ["a context element that is not plain text"];
+  return [];
+}
+
+function buttonProblems(buttons: Json[]): string[] {
+  const ids = buttons.map((b) => b.action_id);
+  return [
+    ...(new Set(ids).size === ids.length ? [] : ["two buttons with one action id"]),
+    ...(buttons.length <= 25 ? [] : ["more than 25 buttons"]),
+    ...buttons.flatMap((b) => [
+      ...(b.type === "button" ? [] : [`a ${b.type} where a button was meant`]),
+      ...(String((b.text as Json).text).length <= 75 ? [] : ["a label past 75 characters"]),
+      ...(b.value === undefined || String(b.value).length <= 2000 ? [] : ["a value past 2000"]),
+      ...(b.url === undefined || URL.canParse(String(b.url))
+        ? []
+        : ["a button URL that is not one"]),
+      ...(b.value === undefined && b.url === undefined ? ["a button that carries nothing"] : []),
+    ]),
+  ];
+}
+
+/** What Slack would refuse in a message: no `text` for notifications, too many blocks, a bad block. */
+function problems(payload: unknown): string[] {
+  const message = payload as Json;
+  const blocks = (message.blocks as Json[] | undefined) ?? [];
+  return [
+    ...(typeof message.text === "string" && message.text ? [] : ["no text"]),
+    ...(blocks.length > 0 && blocks.length <= 50 ? [] : [`${blocks.length} blocks`]),
+    ...blocks.flatMap(blockProblems),
+  ];
+}
+
+const decisionButtons = (payload: unknown) =>
+  (((payload as Json).blocks as Json[] | undefined) ?? [])
+    .filter((b) => b.type === "actions")
+    .flatMap((b) => b.elements as Json[])
+    .filter((b) => String(b.action_id).startsWith("decide:"))
+    .map((b) => String((b.text as Json).text));
+
+chatContract("slack", async (): Promise<ChatFixture> => {
+  const token = await botToken();
+  const chat = port();
+  return {
+    port: {
+      ...chat,
+      // The contract's made-up token and person stand for the fake's own.
+      post: (to, card) =>
+        chat.post(
+          { ...to, user: { ...to.user, userId: FAKE_SLACK_USERS[1].id }, access: { token } },
+          card,
+        ),
+      update: (at, card) => chat.update(at, card, { token }),
+    },
+    sign,
+    forgeries: ["unsigned", "other-key", "expired"],
+    requests: {
+      press: pressBody(),
+      other: pressBody("block-actions-open.json"),
+      elsewhere: pressBody("block-actions.json", (p) => {
+        p.trigger_id = "1791780099.1.ffff";
+      }),
+    },
+    pressData: JSON.parse(String((fixture("block-actions.json").actions as Json[])[0]?.value)),
+    problems,
+    decisionButtons,
+    sent: sentCards,
+  };
+});
+
+describe("the Slack adapter", () => {
+  it("reads the press fixture's person, conversation, message, press, and reply address as Slack signed them", async () => {
+    const body = pressBody();
+    const read = await port().receive(await sign(body));
+    expect(read).toEqual({
+      kind: "action",
+      interactionId: "1791780031.7464928735.4fd5bba3c1e3a2f1d9b8c7e6a5f4d3c2",
+      verb: "decide",
+      data: {
+        o: "0199d0a1-0000-7000-8000-00000000000a",
+        c: "0199d0a1-0000-7000-8000-00000000000c",
+        v: "7",
+        e: "",
+        outcome: "Approve",
+      },
+      user: { tenantId: "T07QJ3L5N8A", userId: "U07QK2B9M4D", name: "rowan.reviewer" },
+      conversation: { serviceUrl: fake.host.api, conversationId: "D07QK2C1P0R" },
+      messageId: "1791780000.000100",
+      replyUrl: expect.stringContaining(`${FAKE_SLACK_PATH}/hooks/`),
+    });
+  });
+
+  it("names a person in an Enterprise organization by the organization, whose user ids span its workspaces", async () => {
+    const read = await port().receive(await sign(pressBody("block-actions-enterprise.json")));
+    expect(read).toMatchObject({ user: { tenantId: "E07PZ1A2B3C", userId: "W07QK2B9M4D" } });
+  });
+
+  it("keeps a response URL only when it is Slack's own, on the profile's host", async () => {
+    const body = pressBody("block-actions.json", (p) => {
+      p.response_url = "https://hooks.slack.com.evil.test/actions/T/1/x";
+    });
+    const commercial = slackChat({
+      host: slackHost("slack.com"),
+      appId: APP_ID,
+      ...CLIENT,
+      signingSecret: SECRET,
+      clock,
+    });
+    const read = await commercial.receive(await sign(body));
+    expect(read.kind).toBe("action");
+    expect(read).not.toHaveProperty("replyUrl");
+    const real = await commercial.receive(await sign(formOf(fixture("block-actions.json"))));
+    expect(real).toMatchObject({
+      replyUrl: expect.stringMatching(/^https:\/\/hooks\.slack\.com\//),
+    });
+  });
+
+  it("refuses before parsing: a timestamp from the future, a signature in another form, another app, and a body Slack does not send", async () => {
+    const body = pressBody();
+    const later = Math.floor(Date.now() / 1000) + 6 * 60;
+    const refusals: [ChatRequest, string][] = [
+      [{ headers: signedHeaders(SECRET, body, later), body }, "invalid_token"],
+      [
+        { headers: { ...signedHeaders(SECRET, body), "x-slack-signature": "v1=abc" }, body },
+        "invalid_token",
+      ],
+      [
+        await sign(
+          pressBody("block-actions.json", (p) => {
+            p.api_app_id = "A0ANOTHER";
+          }),
+        ),
+        "invalid_token",
+      ],
+      [await sign("not a form"), "invalid_input"],
+      [await sign("payload=%7Bnope"), "invalid_input"],
+    ];
+    for (const [request, code] of refusals)
+      await expect(port().receive(request)).rejects.toSatisfy((e) =>
+        isPortError(e, code as "invalid_token"),
+      );
+  });
+
+  it("answers at once with 200 and nothing, and replies in place, or beside the card for an offer to connect", async () => {
+    const chat = port();
+    const pressed = await chat.receive(await sign(pressBody()));
+    if (pressed.kind !== "action") throw new Error("not a press");
+    const card: ChatCard = {
+      summary: "Connect.",
+      title: "Connect your Slack account",
+      blocks: [],
+      actions: [],
+    };
+    const inPlace = chat.answer(card, pressed);
+    expect(inPlace).toMatchObject({ status: 200, body: "" });
+    await inPlace.reply?.(() => {});
+    expect((await sentCards()).at(-1)).toMatchObject({ replace_original: true });
+    await chat.answer({ ...card, aside: true }, pressed).reply?.(() => {});
+    expect((await sentCards()).at(-1)).toMatchObject({
+      response_type: "ephemeral",
+      replace_original: false,
+    });
+    // A response URL that has gone is said in the log, never thrown at the request.
+    const logged: string[] = [];
+    await chat
+      .answer(card, { ...pressed, replyUrl: `${fake.host.replyPrefix}gone` })
+      .reply?.((m) => logged.push(m));
+    expect(logged).toEqual([expect.stringContaining("chat.reply_failed")]);
+  });
+
+  it("draws text literally, cuts to Slack's limits, and sends a decision it cannot carry to OfRecord", () => {
+    const long = "x".repeat(2100);
+    const blocks = blocksOf({
+      summary: "s",
+      title: `*Laptop* <for> ${"y".repeat(200)}`,
+      blocks: Array.from({ length: 60 }, (_, i) => ({ kind: "text" as const, text: `line ${i}` })),
+      actions: [
+        { kind: "decide", label: "Approve", confirmation: "Approve ends it.", data: { o: long } },
+        { kind: "open", label: "Open in OfRecord", url: "https://ofrecord.test/c" },
+      ],
+    });
+    expect(blocks.length).toBe(50);
+    const header = blocks.find((b) => b.type === "header") as Json;
+    expect(String((header.text as Json).text)).toMatch(/^\*Laptop\* <for> y+…$/);
+    expect(String((header.text as Json).text)).toHaveLength(150);
+    expect(JSON.stringify(blocks)).toContain("Open it in OfRecord to decide.");
+    expect(JSON.stringify(blocks)).not.toContain("Approve ends it.");
+    expect(decisionButtons({ blocks })).toEqual([]);
+  });
+
+  it("gives each decision button a spoken name and the first the primary style", () => {
+    const blocks = blocksOf({
+      summary: "s",
+      title: "Laptop for Rowan",
+      blocks: [],
+      actions: [
+        { kind: "decide", label: "Approve", confirmation: "a", data: { o: "1" } },
+        { kind: "decide", label: "Approve with note", confirmation: "b", data: { o: "2" } },
+      ],
+    });
+    const [first, second] = ((blocks.at(-1) as Json).elements as Json[]) ?? [];
+    expect(first).toMatchObject({
+      style: "primary",
+      accessibility_label: "Approve: Laptop for Rowan",
+    });
+    expect(second).not.toHaveProperty("style");
+  });
+
+  it("tells Slack's refusals apart: gone, the workspace's token gone, slowed down, waited once when short", async () => {
+    const chat = port({ ...fake.host, api: `${origin}/scripted/` });
+    const at = { serviceUrl: "x", conversationId: "D1", messageId: "1.1" };
+    const access = { token: "xoxb-1" };
+    const card: ChatCard = { summary: "s", title: "t", blocks: [], actions: [] };
+    const refusedWith = async (answer: Response) => {
+      script = [answer];
+      return chat.update(at, card, access).then(
+        () => "none",
+        (e: unknown) => (isPortError(e) ? e.code : String(e)),
+      );
+    };
+    expect(await refusedWith(Response.json({ ok: false, error: "channel_not_found" }))).toBe(
+      "gone",
+    );
+    expect(await refusedWith(Response.json({ ok: false, error: "token_revoked" }))).toBe(
+      "access_revoked",
+    );
+    expect(await refusedWith(Response.json({ ok: false, error: "fatal_error" }))).toBe(
+      "provider_error",
+    );
+    script = [
+      new Response(JSON.stringify({ ok: false, error: "ratelimited" }), {
+        status: 429,
+        headers: { "retry-after": "0" },
+      }),
+      Response.json({ ok: true }),
+    ];
+    scriptedCalls = 0;
+    await chat.update(at, card, access);
+    expect(scriptedCalls).toBe(2);
+    script = [
+      new Response(null, { status: 429, headers: { "retry-after": "30" } }),
+      Response.json({ ok: true }),
+    ];
+    await expect(chat.update(at, card, access)).rejects.toSatisfy((e) =>
+      isPortError(e, "rate_limited"),
+    );
+    // With no token, nothing is sent.
+    await expect(chat.update(at, card)).rejects.toSatisfy((e) => isPortError(e, "access_revoked"));
+  });
+
+  it("adds the app by OAuth v2, signs a person in by OpenID Connect with the sign-in's nonce, and revokes a token", async () => {
+    const chat = port();
+    const oauth = chat.oauth;
+    if (!oauth) throw new Error("no OAuth");
+    const install = new URL(
+      oauth.authorizeUrl("install", { state: "st", redirectUri: `${origin}/i`, nonce: "n" }),
+    );
+    expect(Object.fromEntries(install.searchParams)).toEqual({
+      client_id: CLIENT.clientId,
+      scope: "chat:write,im:write",
+      redirect_uri: `${origin}/i`,
+      state: "st",
+    });
+    const signIn = new URL(
+      oauth.authorizeUrl("sign-in", { state: "st", redirectUri: `${origin}/c`, nonce: "n1" }),
+    );
+    expect(signIn.searchParams.get("scope")).toBe("openid profile");
+    expect(signIn.searchParams.get("nonce")).toBe("n1");
+    const person = FAKE_SLACK_USERS[1];
+    const codeFor = async (nonce: string) => {
+      const answered = await fetch(
+        `${origin}${FAKE_SLACK_PATH}/openid/connect/approve?user=${person.id}&nonce=${nonce}&state=st&redirect_uri=${encodeURIComponent(`${origin}/c`)}`,
+        { redirect: "manual" },
+      );
+      return new URL(answered.headers.get("location") ?? "").searchParams.get("code") ?? "";
+    };
+    expect(
+      await oauth.signIn({ code: await codeFor("n1"), redirectUri: `${origin}/c`, nonce: "n1" }),
+    ).toEqual({ tenantId: "T0FAKE0001", userId: person.id, name: person.realName });
+    await expect(
+      oauth.signIn({ code: await codeFor("n1"), redirectUri: `${origin}/c`, nonce: "n2" }),
+    ).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
+    const token = await botToken();
+    const user = { tenantId: "T0FAKE0001", userId: person.id };
+    const card: ChatCard = { summary: "s", title: "t", blocks: [], actions: [] };
+    await chat.post({ user, access: { token } }, card);
+    await oauth.revoke({ token });
+    await oauth.revoke({ token });
+    await expect(chat.post({ user, access: { token } }, card)).rejects.toSatisfy((e) =>
+      isPortError(e, "access_revoked"),
+    );
+  });
+});

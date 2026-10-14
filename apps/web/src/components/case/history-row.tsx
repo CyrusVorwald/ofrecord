@@ -38,7 +38,11 @@ export function HistoryRow({
             {entry.decision_id && <Id term="Decision">{entry.decision_id}</Id>}
             {entry.identification && (
               <Id term="Identified by" plain>
-                {identificationText(entry.identification.method, entry.identification.provider)}
+                {identificationText(
+                  entry.identification.method,
+                  entry.identification.provider,
+                  entry.channel,
+                )}
               </Id>
             )}
             {entry.evidence_ids.length > 0 && (

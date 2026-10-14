@@ -1,64 +1,96 @@
-import { type ChatPort, isPortError } from "@ofrecord/ports";
+import {
+  type ChatInbound,
+  type ChatPlatform,
+  type ChatPort,
+  type ChatPorts,
+  isPortError,
+} from "@ofrecord/ports";
 import { connectChatIdentity } from "@ofrecord/schemas/contracts/chat";
 import { isServiceError, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { callerFrom } from "./caller.ts";
 import {
   connectConfirmPage,
   connectedPage,
   connectRefusedPage,
   connectSignInPage,
+  slackRefusedPage,
 } from "./chat-pages.ts";
-import { TEAMS_MESSAGES_PATH } from "./profile.ts";
+import { SLACK_ACTIONS_PATH, TEAMS_MESSAGES_PATH } from "./profile.ts";
 
 /**
- * Approval cards in Teams (ADR 0014, section 4; docs/api-surface.md, Approval cards). Two surfaces
- * outside `/api`, as the emailed pages are: the bot's messaging endpoint, which Teams posts every
- * activity to, and the page a Connect button opens. Every post to the endpoint is verified by the
- * adapter before its body is read, and a request that is not is refused with 401 and a line in
- * the process log, since no Organization can be known from it. A press is answered inside Teams'
- * five seconds: the service records it and queues its decision before the answer goes.
+ * Approval cards in Teams and Slack (ADR 0014, section 4; docs/api-surface.md, Approval cards).
+ * Surfaces outside `/api`, as the emailed pages are: each platform's endpoint it posts to (Teams'
+ * messaging endpoint, Slack's Interactivity URL), the page a Connect button opens, and Slack's two
+ * browser sign-ins, Add to Slack and Sign in with Slack, with their returns. Every post to an
+ * endpoint is verified by the adapter before its body is read, and a request that is not is refused
+ * with 401 and a line in the process log, since no Organization can be known from it. A press is
+ * answered inside the platform's deadline (Teams' five seconds, Slack's three): the service records
+ * it and queues its decision before the answer goes, and for Slack the card it then shows goes
+ * through the press's response URL after the answer.
  */
 export interface ChatDeps {
   service: Service;
-  chat: ChatPort | undefined;
+  chat: ChatPorts | undefined;
   /** The Organization a sign-in falls back to, so the Connect page asks for one only without it. */
   defaultOrganizationSlug: string | undefined;
 }
 
 const CONNECT = "/chat/connect/:token";
+/** The most a platform's post may hold: Slack's payload carries the message it was pressed on. */
+const CHAT_BODY_LIMIT = 256 * 1024;
+
+/** Where the web app's Notifications and Organization settings are, which Slack's returns lead back to. */
+const NOTIFICATIONS = "/settings/notifications";
+const ORGANIZATION = "/settings/organization";
+
+/** A request's headers by lower-case name, as the port reads them. */
+const headersOf = (c: Context): Record<string, string> =>
+  Object.fromEntries([...c.req.raw.headers].map(([k, v]) => [k.toLowerCase(), v]));
+
+const logLine = (c: Context, event: string, reason: string) =>
+  console.warn(JSON.stringify({ event, request_id: c.get("requestId"), reason }));
+
+/**
+ * What a post to a platform's endpoint asks, once the adapter verified it; or the refusal: 401 for
+ * one it could not verify, logged, and 400 for a verified body the platform does not send.
+ */
+async function readInbound(c: Context, port: ChatPort): Promise<ChatInbound | Response> {
+  try {
+    return await port.receive({ headers: headersOf(c), body: await c.req.text() });
+  } catch (error) {
+    if (isPortError(error, "invalid_token")) {
+      logLine(c, "chat.refused", error.message);
+      return c.json({ error: { code: "unauthorized" } }, 401);
+    }
+    if (isPortError(error, "invalid_input")) return c.json({ error: { code: "bad_request" } }, 400);
+    throw error;
+  }
+}
 
 export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
   const { service, chat } = deps;
 
-  app.post(TEAMS_MESSAGES_PATH, async (c) => {
-    if (!chat) return c.json({ error: { code: "not_found" } }, 404);
-    let inbound: Awaited<ReturnType<ChatPort["receive"]>>;
-    try {
-      inbound = await chat.receive({
-        authorization: c.req.header("authorization"),
-        body: await c.req.text(),
-      });
-    } catch (error) {
-      if (isPortError(error, "invalid_token")) {
-        console.warn(
-          JSON.stringify({
-            event: "chat.refused",
-            request_id: c.get("requestId"),
-            reason: error.message,
-          }),
-        );
-        return c.json({ error: { code: "unauthorized" } }, 401);
-      }
-      if (isPortError(error, "invalid_input"))
-        return c.json({ error: { code: "bad_request" } }, 400);
-      throw error;
-    }
-    const card = await service.chat.receive(inbound);
-    if (!card) return c.body(null, 200);
-    const answered = chat.answer(card);
-    return c.json(answered.body, answered.status as 200);
-  });
+  /** A platform's endpoint: verified, read, answered within its deadline, and replied to after. */
+  const endpoint = (platform: ChatPlatform, path: string) =>
+    app.post(path, bodyLimit({ maxSize: CHAT_BODY_LIMIT }), async (c) => {
+      const port = chat?.[platform];
+      if (!port?.inbound) return c.json({ error: { code: "not_found" } }, 404);
+      const read = await readInbound(c, port);
+      if (read instanceof Response) return read;
+      const card = await service.chat.receive(platform, read);
+      if (!card) return c.body(null, 200);
+      const answered = port.answer(card, read.kind === "action" ? read : undefined);
+      // Out of band, after the answer: a reply that fails is logged, and the decision's own
+      // rewrite still reaches the copy.
+      void answered.reply?.((reason) => logLine(c, "chat.reply_failed", reason));
+      return typeof answered.body === "string"
+        ? c.body(answered.body, answered.status as 200)
+        : c.json(answered.body, answered.status as 200);
+    });
+  endpoint("teams", TEAMS_MESSAGES_PATH);
+  endpoint("slack", SLACK_ACTIONS_PATH);
 
   const connectPath = (c: Context) => `/chat/connect/${c.req.param("token")}`;
 
@@ -67,16 +99,14 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
     const token = c.req.param("token") ?? "";
     const named = chat
       ? await service.chat.connecting(token)
-      : { ok: false as const, reason: "invalid" as const };
+      : {
+          ok: false as const,
+          reason: "invalid" as const,
+          message: "This connect link is not valid.",
+        };
     if (named.ok) return { token, named };
     return {
-      refused: connectRefusedPage(
-        c,
-        named.reason === "expired" ? 410 : 404,
-        named.reason === "expired"
-          ? "This connect link has expired. It works for 10 minutes. Choose Connect in Teams again."
-          : "This connect link is not valid. Choose Connect in Teams again.",
-      ),
+      refused: connectRefusedPage(c, named.reason === "expired" ? 410 : 404, named.message),
     };
   }
 
@@ -85,15 +115,18 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
     if ("refused" in found) return found.refused;
     const caller = await callerFrom(c, deps);
     const path = connectPath(c);
+    const { platform, name } = found.named;
     if (!caller)
       return connectSignInPage(c, {
+        platform,
         path,
-        name: found.named.name,
+        name,
         askOrganization: !deps.defaultOrganizationSlug,
       });
     return connectConfirmPage(c, {
+      platform,
       path,
-      name: found.named.name,
+      name,
       member: caller.actor.displayName,
       confirmation: connectChatIdentity.confirmation,
     });
@@ -110,6 +143,59 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
       if (!isServiceError(error) || error.status >= 500) throw error;
       return connectRefusedPage(c, error.status === 409 ? 409 : 400, error.message);
     }
-    return connectedPage(c, found.named.name);
+    return connectedPage(c, found.named.platform, found.named.name);
   });
+
+  bindSlackSignIns(app, deps);
+}
+
+/**
+ * Slack's browser sign-ins, each started from settings by a signed-in person and returned to with
+ * a code and the state OfRecord sealed: Add to Slack for an administrator, which adds the
+ * workspace, and Sign in with Slack, which connects the person's own account. Each goes back to the
+ * settings page it started from, which then shows the workspace or the account; a refusal is a
+ * page saying why, since a reason carried back in an address could be anyone's words. Nothing is
+ * done on a return without a session, and a return Slack says was cancelled changes nothing.
+ */
+function bindSlackSignIns(app: Hono<Env>, deps: ChatDeps): void {
+  const { service } = deps;
+  const kinds = {
+    install: { start: "/chat/slack/install", back: "/chat/slack/installed", page: ORGANIZATION },
+    "sign-in": { start: "/chat/slack/connect", back: "/chat/slack/connected", page: NOTIFICATIONS },
+  } as const;
+
+  for (const [kind, at] of Object.entries(kinds) as [
+    keyof typeof kinds,
+    (typeof kinds)[keyof typeof kinds],
+  ][]) {
+    app.get(at.start, async (c) => {
+      if (!deps.chat?.slack) return c.json({ error: { code: "not_found" } }, 404);
+      const caller = await callerFrom(c, deps);
+      if (!caller)
+        return c.redirect(`/auth/sign-in?return_to=${encodeURIComponent(at.start)}`, 302);
+      try {
+        return c.redirect(await service.chat.slackAuthorizeUrl(caller, kind), 302);
+      } catch (error) {
+        if (!isServiceError(error) || error.status >= 500) throw error;
+        return slackRefusedPage(c, { kind, why: error.message, back: at.page });
+      }
+    });
+
+    app.get(at.back, async (c) => {
+      const caller = await callerFrom(c, deps);
+      const code = c.req.query("code");
+      const state = c.req.query("state");
+      // Slack sends an `error` instead of a code when the person cancelled.
+      if (!caller || !code || !state) return c.redirect(at.page, 302);
+      try {
+        if (kind === "install")
+          await service.execute("add-chat-workspace", caller, { platform: "slack", code, state });
+        else await service.chat.slackSignedIn(caller, { code, state });
+      } catch (error) {
+        if (!isServiceError(error) || error.status >= 500) throw error;
+        return slackRefusedPage(c, { kind, why: error.message, back: at.page });
+      }
+      return c.redirect(at.page, 302);
+    });
+  }
 }

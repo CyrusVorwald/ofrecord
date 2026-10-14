@@ -187,11 +187,12 @@ export function teamsChat(options: TeamsOptions): ChatPort {
 
   return {
     platform: "teams",
+    inbound: true,
 
-    async receive({ authorization, body }) {
+    async receive({ headers, body }) {
       // The token first: the body is read only once it holds, must come from Teams, and must name
       // the token's endpoint.
-      const named = await checker.verify(authorization);
+      const named = await checker.verify(headers.authorization);
       const activity = activityOf(body);
       fromTeams(activity);
       sameServiceUrl(named, serviceUrlOf(activity));

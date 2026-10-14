@@ -16,10 +16,11 @@
     "model_decisions": "fixture",
     "audit_filings": "file",
     "logs": "stdout",
-    "chat": "teams"
+    "chat": ["teams", "slack"]
   },
   "chat": {
-    "cloud": "local"
+    "teams": { "cloud": "local" },
+    "slack": { "host": "local" }
   },
   "defaults": {
     "require_sign_in_for_decisions": false,

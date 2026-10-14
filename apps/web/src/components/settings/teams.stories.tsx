@@ -29,7 +29,9 @@ let disconnected: string[] = [];
 const meta = {
   title: "Settings/Teams",
   component: TeamsSection,
-  parameters: { queries: queries({ teams: true, items: [connected] }) },
+  parameters: {
+    queries: queries({ teams: true, teams_tab: false, slack: false, items: [connected] }),
+  },
   beforeEach: () => {
     disconnected = [];
     mockApi([
@@ -43,7 +45,13 @@ const meta = {
       ],
       [
         /GET \/api\/v1\/chat-identities$/,
-        () => json(200, { teams: true, items: disconnected.length ? [] : [connected] }),
+        () =>
+          json(200, {
+            teams: true,
+            teams_tab: false,
+            slack: false,
+            items: disconnected.length ? [] : [connected],
+          }),
       ],
     ]);
   },
@@ -75,7 +83,7 @@ export const Connected: Story = {
 
 /** No account yet: how to connect one, from Teams. */
 export const NoneConnected: Story = {
-  parameters: { queries: queries({ teams: true, items: [] }) },
+  parameters: { queries: queries({ teams: true, teams_tab: false, slack: false, items: [] }) },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByText(
@@ -88,7 +96,7 @@ export const NoneConnected: Story = {
 
 /** An account the organization's Microsoft sign-in made the reader's, which a disconnect would not end. */
 export const ThroughMicrosoftSignIn: Story = {
-  parameters: { queries: queries({ teams: true, items: [entra] }) },
+  parameters: { queries: queries({ teams: true, teams_tab: false, slack: false, items: [entra] }) },
   play: async ({ canvas }) => {
     await expect(
       canvas.getByText("Yours through your organization's Microsoft sign-in."),
@@ -99,7 +107,7 @@ export const ThroughMicrosoftSignIn: Story = {
 
 /** A deployment that does not use Teams shows nothing. */
 export const NoTeams: Story = {
-  parameters: { queries: queries({ teams: false, items: [] }) },
+  parameters: { queries: queries({ teams: false, teams_tab: false, slack: false, items: [] }) },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector("section")).toBeNull();
   },
@@ -112,7 +120,10 @@ export const Refused: Story = {
   beforeEach: () =>
     mockApi([
       [/DELETE \/api\/v1\/chat-identities\/[^/]+$/, () => json(404, failure("not_found", refusal))],
-      [/GET \/api\/v1\/chat-identities$/, () => json(200, { teams: true, items: [connected] })],
+      [
+        /GET \/api\/v1\/chat-identities$/,
+        () => json(200, { teams: true, teams_tab: false, slack: false, items: [connected] }),
+      ],
     ]),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Disconnect" }));

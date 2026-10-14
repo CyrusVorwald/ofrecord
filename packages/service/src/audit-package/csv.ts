@@ -299,7 +299,7 @@ export function bundleCsvFiles(
           "channel rationale evidence_ids policy_version_ids due_at_snapshot deadline_met superseded_by_sequence reconfirms_decision_id identification_method identity_provider",
         ),
         col("identified_by", ({ item: d }) =>
-          identificationText(d.identification_method, d.identity_provider),
+          identificationText(d.identification_method, d.identity_provider, d.channel),
         ),
         ...checks.decisions,
       ],

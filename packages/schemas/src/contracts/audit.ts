@@ -171,7 +171,7 @@ export const listAuditPackages = contract({
  * (docs/audit-package.md, Certificate): without `evidence_id`, each open Assignment on the Case
  * that waits on the caller; with it, that item's Document Version. Each is recorded once per person,
  * as `case_opens`, and changes nothing else: no history entry, no event, no notice. `from` names the
- * approval card in Teams whose link opened the case.
+ * approval card in Teams or Slack, or OfRecord's tab in Teams, whose link opened the case.
  */
 export const recordCaseOpen = contract({
   name: "record-case-open",
@@ -184,7 +184,7 @@ export const recordCaseOpen = contract({
     project_id: rowId,
     case_id: rowId,
     evidence_id: rowId.optional(),
-    from: z.enum(["teams"]).optional(),
+    from: z.enum(["teams", "slack"]).optional(),
   }),
   output: z.object({
     /** How many first opens this call recorded: 0 when each was already recorded or nothing asks the caller. */

@@ -67,6 +67,13 @@ export const envSchema = z.object({
    */
   TEAMS_APP_ID: z.string().min(1).optional(),
   TEAMS_TENANT_ID: z.string().min(1).optional(),
+  /**
+   * The Slack app's id and OAuth client id (ADR 0014); read only when the profile selects `slack`.
+   * Its client and signing secrets are `slack-client-secret` and `slack-signing-secret`, through
+   * the KMS port.
+   */
+  SLACK_APP_ID: z.string().min(1).optional(),
+  SLACK_CLIENT_ID: z.string().min(1).optional(),
   EMAIL_FROM: z
     .string()
     .transform(parseEmailAddress)

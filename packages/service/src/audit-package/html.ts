@@ -77,6 +77,7 @@ const channelNames: Record<(typeof channels)[number], string> = {
   check: "Check",
   fac: "FAC",
   teams: "Teams",
+  slack: "Slack",
 };
 const channel = (c: string): string => channelNames[c as keyof typeof channelNames] ?? c;
 
@@ -458,7 +459,7 @@ ${pairs([
     ),
   ],
   ["Channel", e(channel(d.channel))],
-  ["Identified by", e(identificationText(d.identification_method, d.identity_provider))],
+  ["Identified by", e(identificationText(d.identification_method, d.identity_provider, d.channel))],
   ["Decision id", `<span class="hash">${e(d.id)}</span>`],
   ["Time", e(when(d.occurred_at))],
   [
@@ -768,6 +769,7 @@ const openedOn: Record<string, string> = {
   web: "web app",
   email: "emailed page",
   teams: "web app, from Teams",
+  slack: "web app, from Slack",
 };
 const openedText = (o: AuditOpen) => `${instant(o.opened_at)}, ${openedOn[o.channel] ?? o.channel}`;
 
@@ -776,7 +778,7 @@ function askedCell(l: CertificateLine): string {
   const asked = e(l.askedAt ? instant(l.askedAt) : "Not asked");
   const n = l.notified;
   if (!n) return asked;
-  const how = n.channel === "teams" ? "Teams" : "email";
+  const how = n.channel === "email" ? "email" : channel(n.channel);
   return `${asked}<br><span class="muted">${e(`${n.pool ? "Role notified" : "Notified"} ${instant(n.sent_at)}, ${how}`)}</span>`;
 }
 
@@ -793,7 +795,7 @@ function certificateLine({ c, index, asOf }: CaseView, l: CertificateLine): stri
         : `Not decided by ${asOf}`,
     ),
     d
-      ? `${e(identificationText(d.identification_method, d.identity_provider))}<br><span class="hash">${e(`Decision id ${d.id}`)}</span>`
+      ? `${e(identificationText(d.identification_method, d.identity_provider, d.channel))}<br><span class="hash">${e(`Decision id ${d.id}`)}</span>`
       : "",
   ]);
 }
