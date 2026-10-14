@@ -14,6 +14,8 @@ import {
   removeMilestone,
   removeRequirement,
   removeStage,
+  renewId,
+  retiredHere,
   sameDefinition,
   satisfactionOf,
   setDescription,
@@ -111,16 +113,17 @@ describe("the process draft", () => {
   });
 
   it("mints ids from the part's kind, unique across every part, kept through a rename", () => {
-    expect(mintId(purchase, "milestone")).toBe("milestone");
+    expect(mintId(purchase, "milestone", [])).toBe("milestone");
     const staged = addPart(purchase, "stages", "stage");
-    expect(mintId(staged, "stage")).toBe("stage-2");
+    expect(mintId(staged, "stage", [])).toBe("stage-2");
     expect(
       mintId(
         { ...purchase, milestones: [{ id: "requirement", name: "", requires: [] }] },
         "requirement",
+        [],
       ),
     ).toBe("requirement-2");
-    const added = addRequirement(purchase, mintId(purchase, "requirement"), "decision");
+    const added = addRequirement(purchase, mintId(purchase, "requirement", []), "decision");
     expect(added.stages?.[1]?.requirements).toEqual(["approval", "requirement"]);
     expect(
       updateRequirement(added, "requirement", { name: "Sign-off" }).requirements.at(-1),
@@ -140,6 +143,59 @@ describe("the process draft", () => {
     // Turned off, the field is gone, as an emptied field is.
     const off = updateRequirement(asApproval, "requirement", { distinctFromSubmitter: false });
     expect(off.requirements.at(-1)).not.toHaveProperty("distinctFromSubmitter");
+  });
+
+  it("never mints an id a saved version held, the one the draft was edited from included", () => {
+    const v1 = addRequirement(addRequirement(purchase, "requirement", null), "requirement-2", null);
+    const v2 = removeRequirement(v1, "requirement-2");
+    expect(mintId(v2, "requirement", [])).toBe("requirement-2");
+    expect(mintId(v2, "requirement", [v1, v2])).toBe("requirement-3");
+    // Removed and added in one edit, the new part still takes a new id.
+    expect(mintId(v2, "requirement", [v1])).toBe("requirement-3");
+    expect(mintId(purchase, "milestone", [addPart(purchase, "milestones", "milestone")])).toBe(
+      "milestone-2",
+    );
+  });
+
+  it("finds a part whose id an earlier version gave a different part, which a new id renews", () => {
+    const v1 = addRequirement(purchase, "requirement", "review");
+    const v2 = removeRequirement(v1, "requirement");
+    const edited = updateRequirement(v1, "requirement", { name: "Site visit" });
+    // Based on v1, the part keeps its id; based on v2, which removed it, the id is retired.
+    expect(retiredHere(edited, "requirements", "requirement", [v1, v2], v1)).toBe(false);
+    expect(retiredHere(edited, "requirements", "requirement", [v1, v2], v2)).toBe(true);
+    // Exactly as a version held it, it is restored.
+    expect(retiredHere(v1, "requirements", "requirement", [v1, v2], v2)).toBe(false);
+    expect(retiredHere(edited, "milestones", "requirement", [v1, v2], v2)).toBe(false);
+
+    // A requirement's new id goes everywhere the draft names it, and back again.
+    const renewed = renewId(edited, "requirements", "documents", "requirement-2");
+    const approval = renewed.requirements[3];
+    expect(ids(renewed)).toEqual(["requirement-2", "budget", "legal", "approval", "requirement"]);
+    expect(renewed.requirements[1]?.dependsOn).toEqual(["requirement-2"]);
+    expect(approval?.distinctFrom).toEqual(["requirement-2"]);
+    expect(approval?.outcomes?.[1]?.returns).toEqual(["requirement-2"]);
+    expect(renewed.stages?.[0]?.requirements).toEqual([
+      "requirement-2",
+      "budget",
+      "legal",
+      "requirement",
+    ]);
+    expect(renewed.milestones[0]?.requires).toEqual(["requirement-2", "budget", "legal"]);
+    expect(Object.keys(renewed.impact?.perRequirement ?? {})).toEqual(["requirement-2"]);
+    expect(renewId(renewed, "requirements", "requirement-2", "documents")).toEqual(edited);
+    // A milestone's, in what waits for it and each stage it starts or ends.
+    const moved = renewId(purchase, "milestones", "reviewed", "milestone");
+    expect(moved.milestones[0]?.id).toBe("milestone");
+    expect(moved.requirements[3]?.dependsOn).toEqual(["milestone"]);
+    expect(moved.stages?.map((x) => [x.entersWhen, x.completesAt])).toEqual([
+      [undefined, "milestone"],
+      ["milestone", "approved"],
+    ]);
+    expect(renewId(moved, "milestones", "milestone", "reviewed")).toEqual(purchase);
+    expect(renewId(purchase, "stages", "review", "stage").stages?.map((x) => x.id)).toContain(
+      "stage",
+    );
   });
 
   it("removes a requirement from every place that names it, deleting what that empties", () => {
