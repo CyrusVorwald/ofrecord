@@ -151,7 +151,7 @@ export async function insertDocument(
 }
 
 /**
- * A Document's own change (ADR 0012), read only where the Document is: its subject the Document,
+ * A Document's own change (ADR 0011), read only where the Document is: its subject the Document,
  * its Project the Document's, and its id in the payload.
  */
 function documentEvent(
@@ -169,7 +169,7 @@ function documentEvent(
   ]);
 }
 
-/** Documents by id, those the caller cannot read left out (ADR 0012, sections 3 and 4). */
+/** Documents by id, those the caller cannot read left out (ADR 0011, sections 3 and 4). */
 export function documentsByIds(ctx: OperationContext, ids: readonly string[]) {
   return rows<z.input<typeof DocumentRow>>(
     ctx.tx,

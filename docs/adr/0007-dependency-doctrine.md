@@ -19,7 +19,7 @@ A runtime dependency is imported only when it is one of these:
 
 Everything else is a bounded in-house implementation: study the reference, port its tests, and implement the subset needed.
 
-Each such build is decided with its subject. Examples are the job queue and the registry ([ADR 0004](0004-modular-monolith-on-postgres.md), sections 4 and 6), webhook delivery ([ADR 0018](0018-integrations-and-the-extension-platform.md), section 2), the Run loop ([ADR 0017](0017-people-and-agents-decide.md), section 10), and the UUIDv7 generator and the ZIP and CSV writers ([DECISIONS.md](../../DECISIONS.md), the entries on them).
+Each such build is decided with its subject. Examples are the job queue and the registry ([ADR 0004](0004-modular-monolith-on-postgres.md), sections 4 and 6), webhook delivery ([ADR 0014](0014-integrations-and-the-extension-platform.md), section 2), the Run loop ([ADR 0013](0013-people-and-agents-decide.md), section 10), and the UUIDv7 generator and the ZIP and CSV writers ([DECISIONS.md](../../DECISIONS.md), the entries on them).
 
 ### 3. Gates on every import
 

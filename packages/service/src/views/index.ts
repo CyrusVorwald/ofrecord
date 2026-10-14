@@ -58,7 +58,7 @@ async function loadView(ctx: OperationContext, projectId: string, viewId: string
   return parsed(ctx, row);
 }
 
-/** Case Views by id as `get-view` answers them, those the caller cannot read left out (ADR 0012). */
+/** Case Views by id as `get-view` answers them, those the caller cannot read left out (ADR 0011). */
 export async function viewsByIds(ctx: OperationContext, ids: readonly string[]) {
   const found = await rows<StoredView>(
     ctx.tx,
@@ -141,7 +141,7 @@ async function requireProcess(ctx: OperationContext, projectId: string, processI
 }
 
 /**
- * A View's change (ADR 0012). Row-level security reads its events by `owner_actor_id` and `shared`,
+ * A View's change (ADR 0011). Row-level security reads its events by `owner_actor_id` and `shared`,
  * which is true while it is shared and on the change that made it private, so the Project learns a
  * shared View left it; a deleted View has no row to read the rule from, hence the payload.
  */

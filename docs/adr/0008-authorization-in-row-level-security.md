@@ -9,7 +9,7 @@ Row visibility depends on an Organization tree with two edge kinds, Projects, Ro
 ### 1. Three enforcement points
 
 - **Row visibility**: the database, through row-level security (section 2).
-- **Operation permission**: the service, against the caller's grants, whose sources [Tenancy and authorization](../tenancy-and-authorization.md), Permissions and Roles, lists. For a command, the engine's authority check is that enforcement ([DECISIONS.md](../../DECISIONS.md), the entry on operation permission being enforced where the spec places it). Permission rules ([ADR 0017](0017-people-and-agents-decide.md), section 9), which decide whether an act through the assistant or an outside client, or by an Agent, runs, waits as a Draft for a person, or is refused, are also checked in the service.
+- **Operation permission**: the service, against the caller's grants, whose sources [Tenancy and authorization](../tenancy-and-authorization.md), Permissions and Roles, lists. For a command, the engine's authority check is that enforcement ([DECISIONS.md](../../DECISIONS.md), the entry on operation permission being enforced where the spec places it). Permission rules ([ADR 0013](0013-people-and-agents-decide.md), section 9), which decide whether an act through the assistant or an outside client, or by an Agent, runs, waits as a Draft for a person, or is refused, are also checked in the service.
 - **Eligibility, authority, and separation of duties**: the engine, inside the command's one transaction under the Case row lock ([ADR 0002](0002-pure-engine-verification-on-save.md), section 9), so separation of duties binds each decision when it is made ([ADR 0002](0002-pure-engine-verification-on-save.md), section 6).
 
 No external authorization service runs beside them.

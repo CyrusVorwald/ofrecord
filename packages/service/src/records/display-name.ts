@@ -126,7 +126,7 @@ export async function retitleCases(
 }
 
 /**
- * `case.updated` for each case whose stored row changed outside a command (ADR 0012, section 5;
+ * `case.updated` for each case whose stored row changed outside a command (ADR 0011, section 5;
  * docs/api-surface.md, Events): its title, or a repair of its requirements or its end, as `changed`
  * names them.
  */

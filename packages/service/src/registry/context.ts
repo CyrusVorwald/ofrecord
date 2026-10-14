@@ -127,7 +127,7 @@ export async function inSavepoint<T>(
  * until commit, so within an Organization sequences rise in commit order and a stream that has read
  * sequence N has read every committed event below it. Ids stay UUIDv7 and play no part in the
  * order. It is the transaction's last statement, so the lock is held only for these inserts, and
- * answers the last sequence it wrote, the request's sync id (ADR 0012, section 2;
+ * answers the last sequence it wrote, the request's sync id (ADR 0011, section 2;
  * docs/api-surface.md, REST conventions).
  */
 export async function writeEvents(

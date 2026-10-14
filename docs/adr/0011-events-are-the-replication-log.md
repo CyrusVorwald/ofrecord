@@ -1,4 +1,4 @@
-# ADR 0012: The change feed: the events table is the replication log
+# ADR 0011: The change feed: the events table is the replication log
 
 ## Context
 
@@ -6,7 +6,7 @@ The web app keeps a client store that holds rows and keeps them current ([client
 
 Cursors over `case_history` and the attribute-value history would cover neither Comments, Views, Documents, Records being created, Assignments, nor a Case retitled by its Record, and two feeds have no common order. The `events` table has what the read path needs: it is written in the transaction of each change, its `sequence` rises in commit order within an Organization, row-level security scopes it by Project, and every command and most soft writes emit to it.
 
-Outside systems hear from the same feed: a Webhook delivers its events to a URL ([ADR 0018](0018-integrations-and-the-extension-platform.md)).
+Outside systems hear from the same feed: a Webhook delivers its events to a URL ([ADR 0014](0014-integrations-and-the-extension-platform.md)).
 
 ## Decision
 
@@ -26,15 +26,15 @@ An event names rows: its subject and its Case, and the others its type names ([A
 
 - **The SSE stream** sends the events in the feed's order. How it resumes after a position, and when it sends `reset` instead, is in API and MCP surface, REST conventions, and the client's half in [client architecture](../client-architecture.md), The client store.
 - **`get-sync-delta`** answers the events after a cursor with the current rows they name, read as the caller in one transaction, in the shapes the list and detail reads already answer. It answers rows at the caller's API version, like any read. Its fields, its tombstones, and the read each model mirrors are in API and MCP surface, Sync.
-- **A Webhook** is the one reader whose body carries ids alone: the event's id and type, the subscription's API version (its owner's pin when the subscription was created), the time the event was created, and the ids of the rows it names: subject, Project, and Case. It carries no content, `case.command_applied`'s history entry included. Its receiver reads the rows through `get-sync-delta` or the read operations with its own credential, so access is checked when it reads, and so a Webhook needs no versioning of its own ([ADR 0019](0019-api-versioning.md), section 8). The field names are in API and MCP surface, Apps, webhooks, and chat.
+- **A Webhook** is the one reader whose body carries ids alone: the event's id and type, the subscription's API version (its owner's pin when the subscription was created), the time the event was created, and the ids of the rows it names: subject, Project, and Case. It carries no content, `case.command_applied`'s history entry included. Its receiver reads the rows through `get-sync-delta` or the read operations with its own credential, so access is checked when it reads, and so a Webhook needs no versioning of its own ([ADR 0015](0015-api-versioning.md), section 8). The field names are in API and MCP surface, Apps, webhooks, and chat.
 
 ### 4. An event is read as its subject is read, with parity tested
 
 A client that keeps rows makes the feed and the delta an access-control surface. They enforce the same scopes as row-level security ([ADR 0008](0008-authorization-in-row-level-security.md), section 2), with the same `project.read` filters as the reads they mirror, and parity is tested: a caller without access gets a tombstone or nothing, never content.
 
-An event is read as its subject is read, and each reader reads as its owner: the stream as its session's Actor, the delta as its caller, and a Webhook as the Member or App Actor it belongs to, so it delivers only the events its owner can read ([API and MCP surface](../api-surface.md), Apps, webhooks, and chat). The Organization's System Actor reads every event. The event's writer reads every one but an event whose subject's own reader rule keeps the writer out, as the inbox events' rule does ([ADR 0016](0016-inbox-personal-notification-state.md), section 4).
+An event is read as its subject is read, and each reader reads as its owner: the stream as its session's Actor, the delta as its caller, and a Webhook as the Member or App Actor it belongs to, so it delivers only the events its owner can read ([API and MCP surface](../api-surface.md), Apps, webhooks, and chat). The Organization's System Actor reads every event. The event's writer reads every one but an event whose subject's own reader rule keeps the writer out, as the inbox events' rule does ([ADR 0012](0012-inbox-personal-notification-state.md), section 4).
 
-The reader rule of each kind of subject is in the specifications ([data model](../data-model.md), Collaboration and access; [tenancy and authorization](../tenancy-and-authorization.md), Row-level security), and the inbox events' is ADR 0016's.
+The reader rule of each kind of subject is in the specifications ([data model](../data-model.md), Collaboration and access; [tenancy and authorization](../tenancy-and-authorization.md), Row-level security), and the inbox events' is ADR 0012's.
 
 ### 5. Every write emits, or says why not
 

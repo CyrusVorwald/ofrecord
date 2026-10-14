@@ -14,7 +14,7 @@ Every write belongs to one of two classes: soft data, which the client may show 
 
 ### 2. Soft data may be shown before the server confirms it
 
-Soft data may be optimistic: applied locally, synced through the change feed ([ADR 0012](0012-events-are-the-replication-log.md)), and undoable (sections 5 and 6). It includes Comments, read markers, Inbox state, View preferences, Record edits (`update-record`), and administration. A Case's own value is not soft data: setting it is `set-fact`, a command. How the client applies a soft write, and rolls it back on a refusal, is in [client architecture](../client-architecture.md), Write paths.
+Soft data may be optimistic: applied locally, synced through the change feed ([ADR 0011](0011-events-are-the-replication-log.md)), and undoable (sections 5 and 6). It includes Comments, read markers, Inbox state, View preferences, Record edits (`update-record`), and administration. A Case's own value is not soft data: setting it is `set-fact`, a command. How the client applies a soft write, and rolls it back on a refusal, is in [client architecture](../client-architecture.md), Write paths.
 
 ### 3. A command shows only what the server confirmed
 
@@ -28,7 +28,7 @@ Offline decision writes never silently replay: either decision actions are disab
 
 ### 5. Undo is a second write the server judges
 
-Undo sends the write that reverts a soft write; it is not a local rollback. The exception is a held delete, which was never sent (section 6). An update is put back against the time it was stored, a deleted View is made again under its id, and a Snooze is ended (the Inbox's, [ADR 0016](0016-inbox-personal-notification-state.md)). How the revert is built from what the write changed in the client store is in client architecture, Toasts and undo and The client store.
+Undo sends the write that reverts a soft write; it is not a local rollback. The exception is a held delete, which was never sent (section 6). An update is put back against the time it was stored, a deleted View is made again under its id, and a Snooze is ended (the Inbox's, [ADR 0012](0012-inbox-personal-notification-state.md)). How the revert is built from what the write changed in the client store is in client architecture, Toasts and undo and The client store.
 
 Because Undo is a write, the server judges it and can refuse it, as when someone else changed the View in between. A refused undo says why where the reader sees it, since the control that made the change may be gone (client architecture, Toasts and undo).
 

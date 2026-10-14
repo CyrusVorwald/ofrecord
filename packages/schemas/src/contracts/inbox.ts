@@ -6,7 +6,7 @@ import { limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
 /**
- * The inbox (ADR 0016; docs/api-surface.md, Inbox): what happened that involves the caller, as
+ * The inbox (ADR 0012; docs/api-surface.md, Inbox): what happened that involves the caller, as
  * Linear's inbox answers it beside My issues. Each row is a group of the caller's notices, one per
  * case, or one notice that names no case, with the caller's own state of it: read or unread, Done,
  * snoozed. That state is theirs alone and changes nothing about any case, so every write here is a

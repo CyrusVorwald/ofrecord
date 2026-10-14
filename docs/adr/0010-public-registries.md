@@ -1,4 +1,4 @@
-# ADR 0011: Public registries and the System's own changes
+# ADR 0010: Public registries and the System's own changes
 
 ## Context
 
@@ -28,7 +28,7 @@ Evaluation never reads a registry. The engine reads only what is stored ([ADR 00
 
 ### 5. Each write says where it came from
 
-The Facts a registry reports are written on the registry's own channel, so the channel on each Attribute value says where it came from. The System's own act, such as the yearly start (section 8), is written on the System's own channel, since a start on the registry's channel would credit the registry with a Case it never named. That every write records its channel is [ADR 0017](0017-people-and-agents-decide.md)'s (section 6). The channel names are values ([glossary](../glossary.md), Channel; [DECISIONS.md](../../DECISIONS.md), the entry on P3's choices the public records plan left open).
+The Facts a registry reports are written on the registry's own channel, so the channel on each Attribute value says where it came from. The System's own act, such as the yearly start (section 8), is written on the System's own channel, since a start on the registry's channel would credit the registry with a Case it never named. That every write records its channel is [ADR 0013](0013-people-and-agents-decide.md)'s (section 6). The channel names are values ([glossary](../glossary.md), Channel; [DECISIONS.md](../../DECISIONS.md), the entry on P3's choices the public records plan left open).
 
 ### 6. A registry never overrules a person
 

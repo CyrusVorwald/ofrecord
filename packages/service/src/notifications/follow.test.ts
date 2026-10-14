@@ -6,7 +6,7 @@ import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase, type Person } from "../testing/harness.ts";
 
 /**
- * Following and the inbox's own notices (ADR 0016; docs/api-surface.md, Inbox): a decision or a
+ * Following and the inbox's own notices (ADR 0012; docs/api-surface.md, Inbox): a decision or a
  * comment on a case reaches everyone who follows it but whoever made it, in the inbox and by email
  * only to those who chose it, and a notice is read by its recipient and the System Actor only.
  */

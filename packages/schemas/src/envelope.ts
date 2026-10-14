@@ -24,7 +24,7 @@ export const Meta = z
     channel: Channel,
     request_id: z.string().nullable(),
     /**
-     * The Organization's newest change-feed position once the operation ran (ADR 0012, section 2;
+     * The Organization's newest change-feed position once the operation ran (ADR 0011, section 2;
      * docs/api-surface.md, REST conventions): for a write, its own last event's, or the newest when
      * it wrote none. A client whose feed has reached it holds every change the response reflects.
      * A replay answers the first one.

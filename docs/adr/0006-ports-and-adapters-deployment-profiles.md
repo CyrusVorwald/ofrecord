@@ -6,7 +6,7 @@ One codebase serves commercial SaaS, state and local, federal civilian boundary,
 
 A boundary makes no call outside its profile and allows no vendor-controlled endpoint (ADR 0005), and each release ships into it with an SBOM. So each shape needs more than its own providers: it needs an image without the adapters it does not select, and a fixed set of hosts the API may reach.
 
-The hosts the API may reach include model providers ([ADR 0009](0009-model-gateway.md)), public registries ([ADR 0011](0011-public-registries.md)), and each chat cloud and a boundary's Webhook destinations ([ADR 0018](0018-integrations-and-the-extension-platform.md)). The profile selects the adapters and fixes the hosts they may call.
+The hosts the API may reach include model providers ([ADR 0009](0009-model-gateway.md)), public registries ([ADR 0010](0010-public-registries.md)), and each chat cloud and a boundary's Webhook destinations ([ADR 0014](0014-integrations-and-the-extension-platform.md)). The profile selects the adapters and fixes the hosts they may call.
 
 ## Decision
 
@@ -18,7 +18,7 @@ Every environment-varying dependency, such as identity, email, storage, keys, do
 - **Adapters** in `packages/adapters/*` implement ports for concrete providers.
 - Every external touch goes through a port, even where only one adapter exists, and a port is designed to the least capable provider it is meant to serve.
 
-The ports, the adapter each shape selects for each, and what selects no adapter yet are in [deployment profiles](../deployment-profiles.md), Ports and adapters. Later ports follow the same pattern, among them a port per public registry (ADR 0011) and the chat port (ADR 0018).
+The ports, the adapter each shape selects for each, and what selects no adapter yet are in [deployment profiles](../deployment-profiles.md), Ports and adapters. Later ports follow the same pattern, among them a port per public registry (ADR 0010) and the chat port (ADR 0014).
 
 ### 2. The deployment profile selects the adapters
 

@@ -47,7 +47,7 @@ export type EventType = (typeof eventTypes)[number];
 /**
  * One message on the stream: the `events` row it announces, with no event name, or a heartbeat,
  * which names nothing and carries the stream's cursor as its id. `project_id` is null for an Organization-level subject; `sync_id` is the
- * row's place in the change feed (ADR 0012), which the stream also sends as the message's id.
+ * row's place in the change feed (ADR 0011), which the stream also sends as the message's id.
  */
 export type EventMessage =
   | {

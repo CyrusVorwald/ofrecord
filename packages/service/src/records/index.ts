@@ -538,7 +538,7 @@ const listRecords = implement(contracts.listRecords, {
 
 /**
  * Records by id with their values, now or as of an instant, those the caller cannot read left out:
- * `get-records-by-ids`, and the delta's rows (ADR 0012).
+ * `get-records-by-ids`, and the delta's rows (ADR 0011).
  */
 export async function recordsByIds(ctx: OperationContext, ids: readonly string[], asOf?: Date) {
   const items = await rows<RecordColumns>(

@@ -1,4 +1,4 @@
-# ADR 0016: Inbox, personal notification state
+# ADR 0012: Inbox, personal notification state
 
 ## Context
 
@@ -24,12 +24,12 @@ Notices are written as the System Actor, so whoever caused one, who could otherw
 
 ### 4. Inbox events are the recipient's alone
 
-The event of a new notice and the event of a change to inbox state go into `events`, the one ordered feed ([ADR 0012](0012-events-are-the-replication-log.md)). Each is read only by the Member its payload names and by the System Actor. Their names and payloads are in the [API and MCP surface](../api-surface.md), Events. This is the inbox's branch of ADR 0012's rule that an event is read as its subject is read: the writer branch of the events policy leaves them out, and a notice's event is written as the System Actor.
+The event of a new notice and the event of a change to inbox state go into `events`, the one ordered feed ([ADR 0011](0011-events-are-the-replication-log.md)). Each is read only by the Member its payload names and by the System Actor. Their names and payloads are in the [API and MCP surface](../api-surface.md), Events. This is the inbox's branch of ADR 0011's rule that an event is read as its subject is read: the writer branch of the events policy leaves them out, and a notice's event is written as the System Actor.
 
 ## Alternatives considered
 
 - **A row of state per notice**, rejected. It needs a mark of every notice on each read and Done, and a new notice would not reopen a Done group without extra logic.
-- **A second stream for the inbox's events**, rejected, to keep one feed filtered by row-level security, as ADR 0012 wants.
+- **A second stream for the inbox's events**, rejected, to keep one feed filtered by row-level security, as ADR 0011 wants.
 - **A recipient column on `events`**, rejected. It is cleaner to index, but every other event would carry a null, and the payload already names the recipient.
 
 ## Consequences

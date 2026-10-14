@@ -17,11 +17,11 @@ Each decision is stated once, in the record whose question it answers. Another r
 | [0007](0007-dependency-doctrine.md) | Dependency doctrine | When may the product take a runtime dependency, and what gates every import? |
 | [0008](0008-authorization-in-row-level-security.md) | Row visibility is enforced in Postgres row-level security; no external authorization service | Where is authorization enforced, and is there an authorization service? |
 | [0009](0009-model-gateway.md) | Model calls without a gateway service: provider adapters in process, the blind sample as the gate | How does the product call models, and when may a model's answer hold or decide? |
-| [0011](0011-public-registries.md) | Public registries and the System's own changes | How does a registry's fact reach a Case, and what may the System do with it? |
-| [0012](0012-events-are-the-replication-log.md) | The change feed: the events table is the replication log | What is the one ordered feed of changes, who may read which event, and how does each reader get it? |
-| [0016](0016-inbox-personal-notification-state.md) | Inbox, personal notification state | Where does a person's own state over their notices live, and who reads a notice? |
-| [0017](0017-people-and-agents-decide.md) | People and Agents decide under rules the record proves | When the assistant, an outside client, a press on a card, or an Agent acts, as whom is it recorded, what may it do by itself, what waits for a person, and what must the record keep? |
-| [0018](0018-integrations-and-the-extension-platform.md) | Integrations and the extension platform | How do outside systems and surfaces act on OfRecord and hear from it? |
-| [0019](0019-api-versioning.md) | API versioning | How does the public API change over time, so old clients keep working, new clients fail loudly, and meaning never varies by client? |
-| [0021](0021-the-workspace.md) | The workspace: references pinned to versions, replayable questions, working text | How do writing, citing, and finding live inside a Case, and how does working text become Evidence? |
+| [0010](0010-public-registries.md) | Public registries and the System's own changes | How does a registry's fact reach a Case, and what may the System do with it? |
+| [0011](0011-events-are-the-replication-log.md) | The change feed: the events table is the replication log | What is the one ordered feed of changes, who may read which event, and how does each reader get it? |
+| [0012](0012-inbox-personal-notification-state.md) | Inbox, personal notification state | Where does a person's own state over their notices live, and who reads a notice? |
+| [0013](0013-people-and-agents-decide.md) | People and Agents decide under rules the record proves | When the assistant, an outside client, a press on a card, or an Agent acts, as whom is it recorded, what may it do by itself, what waits for a person, and what must the record keep? |
+| [0014](0014-integrations-and-the-extension-platform.md) | Integrations and the extension platform | How do outside systems and surfaces act on OfRecord and hear from it? |
+| [0015](0015-api-versioning.md) | API versioning | How does the public API change over time, so old clients keep working, new clients fail loudly, and meaning never varies by client? |
+| [0016](0016-the-workspace.md) | The workspace: references pinned to versions, replayable questions, working text | How do writing, citing, and finding live inside a Case, and how does working text become Evidence? |
 

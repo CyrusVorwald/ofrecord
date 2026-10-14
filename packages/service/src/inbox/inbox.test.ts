@@ -15,7 +15,7 @@ import {
 } from "../testing/harness.ts";
 
 /**
- * The inbox (ADR 0016; docs/api-surface.md, Inbox): a person's notices one row per case, their own
+ * The inbox (ADR 0012; docs/api-surface.md, Inbox): a person's notices one row per case, their own
  * read, Done, and snoozed state of each, following, and how a decision and a viewing of the case
  * read a row. Its own harness, since each test reads the people's whole inboxes.
  */

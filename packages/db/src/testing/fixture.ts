@@ -405,7 +405,7 @@ async function seedLimitedMember(
     });
   });
   // A notice to them and the inbox events that announce it and their state, written by the System
-  // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0016).
+  // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0012).
   await seeding(client, rows, org.system, async (s) => {
     await s.notice({
       id: uuidv7(),

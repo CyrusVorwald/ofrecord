@@ -27,7 +27,7 @@ interface Executed {
   /** The stored answer of an earlier request with the same key. */
   replayed: boolean;
   /**
-   * The response's `meta.sync_id` (ADR 0012, section 2; docs/api-surface.md, REST conventions): the
+   * The response's `meta.sync_id` (ADR 0011, section 2; docs/api-surface.md, REST conventions): the
    * last event sequence the operation wrote, or the Organization's newest when it wrote none; a
    * replay answers the first request's.
    */

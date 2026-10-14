@@ -7,7 +7,7 @@ import type { OperationContext } from "./registry/definition.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 
 /**
- * The Organization's change feed (ADR 0012; docs/api-surface.md, Events): rows written in the same
+ * The Organization's change feed (ADR 0011; docs/api-surface.md, Events): rows written in the same
  * transaction as the change, payloads in public API shapes, and a notification on commit for the
  * stream to wake on. A handler queues them with `ctx.emit`, and the transaction writes them last
  * (registry/context.ts).

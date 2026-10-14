@@ -255,7 +255,7 @@ export function assignmentEvents(
         }),
       ),
     // Its subject is the Requirement's row; `assignment_ids` names the rows that closed and opened,
-    // so the delta can read each (ADR 0012).
+    // so the delta can read each (ADR 0011).
     ...[...reassigned].map((id) =>
       event("assignment.reassigned", input.rowIdOf(id) ?? input.caseId, {
         requirement_id: id,
@@ -429,7 +429,7 @@ export async function repairProjections(
       ),
   });
   ctx.emit(assignmentEvents(report.assignments, reconcile).map((e) => ({ ...e, at: scope.now })));
-  // What the repair changed on the case's own row, so a client reads it again (ADR 0012).
+  // What the repair changed on the case's own row, so a client reads it again (ADR 0011).
   const changed = [
     ...(retitled.length ? (["title"] as const) : []),
     ...(statuses.length ? (["requirements"] as const) : []),
@@ -482,7 +482,7 @@ function openPoolAssignments(tx: Tx, caseId: string) {
  * For each `<assignment>:<actor>` with notices about these Assignments: how many, and whether any
  * told the person. A notice dropped because the person had lost their grant or was not an active
  * Member told them nothing, so a repair may tell them again. Read as the System Actor, since a notice
- * is its recipient's alone (ADR 0016).
+ * is its recipient's alone (ADR 0012).
  */
 async function earlierNotices(
   tx: Tx,

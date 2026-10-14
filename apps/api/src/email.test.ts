@@ -348,7 +348,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const resent = await query<{ n: string }>(
       t,
       sql`SELECT count(*) AS n FROM notifications WHERE kind = 'resent' AND detail->>'link_id' = ${linkId}`,
-      // As the System Actor, since a notice is its recipient's alone (ADR 0016).
+      // As the System Actor, since a notice is its recipient's alone (ADR 0012).
       "system",
     );
     expect(resent[0]?.n).toBe("1");

@@ -1,4 +1,4 @@
-# ADR 0019: API versioning
+# ADR 0015: API versioning
 
 ## Context
 
@@ -36,11 +36,11 @@ Values and sentences are in [DECISIONS.md](../../DECISIONS.md), the entry on Val
 
 ### 3. API versions change shape, never meaning or rules
 
-Engine rules ([ADR 0002](0002-pure-engine-verification-on-save.md)), authorization and row-level security ([ADR 0008](0008-authorization-in-row-level-security.md)), safety tiers, every rule of [ADR 0017](0017-people-and-agents-decide.md) (the `assistant` and `agent` fields, permission rules, modes, and Drafts), and audit fields never vary by API version. Every caller gets the deployment's current rules, whatever API version it names. A change module that would need a side effect, or a different answer from the engine, is refused in review: that change needs a new name instead (section 2).
+Engine rules ([ADR 0002](0002-pure-engine-verification-on-save.md)), authorization and row-level security ([ADR 0008](0008-authorization-in-row-level-security.md)), safety tiers, every rule of [ADR 0013](0013-people-and-agents-decide.md) (the `assistant` and `agent` fields, permission rules, modes, and Drafts), and audit fields never vary by API version. Every caller gets the deployment's current rules, whatever API version it names. A change module that would need a side effect, or a different answer from the engine, is refused in review: that change needs a new name instead (section 2).
 
 ### 4. Each credential holds a pin, and a request is served exactly or fails
 
-- **The API version is pinned per credential, when the credential is created**, not per Organization. An API token records the deployment's newest API version when it is made, an OAuth client when it is added to the Organization's list of clients ([ADR 0017](0017-people-and-agents-decide.md), section 9), and an Installation when it is installed ([ADR 0018](0018-integrations-and-the-extension-platform.md), section 1): the API version its App's manifest names, which the deployment must serve. A request that names no API version is served at its credential's. How a request names one for itself, and what the web app sends, is in [API and MCP surface](../api-surface.md), API versions, Header and echo.
+- **The API version is pinned per credential, when the credential is created**, not per Organization. An API token records the deployment's newest API version when it is made, an OAuth client when it is added to the Organization's list of clients ([ADR 0013](0013-people-and-agents-decide.md), section 9), and an Installation when it is installed ([ADR 0014](0014-integrations-and-the-extension-platform.md), section 1): the API version its App's manifest names, which the deployment must serve. A request that names no API version is served at its credential's. How a request names one for itself, and what the web app sends, is in [API and MCP surface](../api-surface.md), API versions, Header and echo.
 - **Moving a pin forward** is an explicit change by the credential's owner, recorded in the audit log.
 - **A request is never silently moved to another API version.** It is served at exactly the API version it named or its credential holds, or it fails with one of two refusals: one for an API version newer than the deployment knows, or a date that is no API version, and one for an API version the deployment no longer serves. Each names the API versions the deployment serves, so a client built against newer SaaS learns at once that it reached an older deployment. Their codes, statuses, and sentence are in [DECISIONS.md](../../DECISIONS.md).
 
@@ -60,19 +60,19 @@ Every enum in the API is documented as open: a client must handle a value it doe
 
 ### 8. Webhooks sit outside API versioning
 
-A Webhook carries only ids ([ADR 0012](0012-events-are-the-replication-log.md)), and its receiver reads the current rows with its own credential, at its own API version. So Webhooks need no versioning of their own, and change modules never touch them.
+A Webhook carries only ids ([ADR 0011](0011-events-are-the-replication-log.md)), and its receiver reads the current rows with its own credential, at its own API version. So Webhooks need no versioning of their own, and change modules never touch them.
 
 ### 9. Discovery, and Apps that declare what they need
 
 - **One discovery read, `get-meta`, open to any signed-in caller, says what a deployment serves:** its build; the API versions it serves; each operation present, with the API version it arrived in and any deprecation; and the features the deployment and the caller's Organization make available that no API version expresses. Its fields and the features it lists are in [API and MCP surface](../api-surface.md), API versions, Discovery; who owns that list is [open question 33](../../OPEN_QUESTIONS.md). A client may check a single need at runtime from the same answer.
-- **Apps declare what they require.** An App's manifest, and later its bundle ([ADR 0018](0018-integrations-and-the-extension-platform.md), section 6), names its API version and what it requires: the operations and features without which it cannot work. Installing it on a deployment that lacks one is refused with a plain sentence naming what is missing, which [DECISIONS.md](../../DECISIONS.md) holds.
+- **Apps declare what they require.** An App's manifest, and later its bundle ([ADR 0014](0014-integrations-and-the-extension-platform.md), section 6), names its API version and what it requires: the operations and features without which it cannot work. Installing it on a deployment that lacks one is refused with a plain sentence naming what is missing, which [DECISIONS.md](../../DECISIONS.md) holds.
 - This is what makes an App built against SaaS work against an older agency deployment: it either installs and works, or is refused before anything runs.
 
 ### 10. MCP
 
 - **Tools follow the deployment's newest API version.** A model reads the tool list every session, so a rename costs it nothing; there is no API version pin on MCP.
 - **A renamed or merged tool keeps an alias** for its old name, resolved with a warning in the tool result, kept on SaaS as long as an API version is kept (section 5).
-- **A tool whose tier rises is drafted for every client at once**, since tiers and every rule of ADR 0017 are never versioned (section 3).
+- **A tool whose tier rises is drafted for every client at once**, since tiers and every rule of ADR 0013 are never versioned (section 3).
 - How a tool's output schema and description may change, and how the protocol's version and discovery call are answered, is in [API and MCP surface](../api-surface.md), MCP.
 
 ### 11. Testing

@@ -34,9 +34,9 @@ A boundary install uses the customer's own identity, keys, and logs: OIDC to the
 
 AI feature quality varies with whatever models each agency has authorized, and features degrade with the model the deployment selects. The product works without a model. Each AI feature, the assistant included, says it is unavailable in this deployment when the profile selects no model adapter for it, so a profile with no text adapter has no assistant. The sentence is [DECISIONS.md](../../DECISIONS.md)'s, and what each port's absence turns off is in [deployment profiles](../deployment-profiles.md), Ports and adapters.
 
-A boundary install may have no model. It keeps everything that needs none: the record; permission rules, Drafts, and the floor ([ADR 0017](0017-people-and-agents-decide.md), sections 4, 9, and 12); typed references, filters, and working text ([ADR 0021](0021-the-workspace.md)); and the fixed rule ([ADR 0002](0002-pure-engine-verification-on-save.md), section 7). Of the [README](../../README.md)'s test, "faster" is weaker there; "provable" is whole.
+A boundary install may have no model. It keeps everything that needs none: the record; permission rules, Drafts, and the floor ([ADR 0013](0013-people-and-agents-decide.md), sections 4, 9, and 12); typed references, filters, and working text ([ADR 0016](0016-the-workspace.md)); and the fixed rule ([ADR 0002](0002-pure-engine-verification-on-save.md), section 7). Of the [README](../../README.md)'s test, "faster" is weaker there; "provable" is whole.
 
-A boundary customer's own agent may connect inward, on a path the agency has authorized (section 4), as an outside client once the Organization allows it. It drafts, as every outside client does, and never decides a judgement ([ADR 0017](0017-people-and-agents-decide.md), section 2). That a hosted Agent needs a text endpoint the profile authorizes is [ADR 0009](0009-model-gateway.md)'s rule (section 2).
+A boundary customer's own agent may connect inward, on a path the agency has authorized (section 4), as an outside client once the Organization allows it. It drafts, as every outside client does, and never decides a judgement ([ADR 0013](0013-people-and-agents-decide.md), section 2). That a hosted Agent needs a text endpoint the profile authorizes is [ADR 0009](0009-model-gateway.md)'s rule (section 2).
 
 ## Alternatives considered
 
@@ -49,4 +49,4 @@ A boundary customer's own agent may connect inward, on a path the agency has aut
 - N installations upgrade on customer schedules. Version skew is permanent, so migrations must be forward-compatible across skipped versions and tested that way.
 - No telemetry means no fleet observability. Diagnosis works through customer-exported logs, so those exports must be good.
 - The deployment kit and the High-baseline control statements are a recurring release-engineering cost, paid once for both paths ([deployment profiles](../deployment-profiles.md), Deployment kit (boundary shapes)).
-- Section 4 decides each boundary variant [ADR 0018](0018-integrations-and-the-extension-platform.md) names: a Teams app with no bot, bundles imported as files, and no Zapier or Make.
+- Section 4 decides each boundary variant [ADR 0014](0014-integrations-and-the-extension-platform.md) names: a Teams app with no bot, bundles imported as files, and no Zapier or Make.

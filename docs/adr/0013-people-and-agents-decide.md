@@ -1,4 +1,4 @@
-# ADR 0017: People and Agents decide under rules the record proves
+# ADR 0013: People and Agents decide under rules the record proves
 
 ## Context
 
@@ -8,7 +8,7 @@ Three layers make the product:
 
 - **The record**, the proof: append-only history, pinned Policy versions and Evidence, and an Audit package that regenerates the same for the same instant ([ADR 0001](0001-dual-sources-of-truth.md); [Audit package](../audit-package.md), Determinism).
 - **The rules**, who and what may act and how: Drafts that wait for a person, and permission rules that act, draft, or deny, in layers and modes. This record.
-- **The workspace**, where people and Agents think, write, find, and link ([ADR 0021](0021-the-workspace.md)).
+- **The workspace**, where people and Agents think, write, find, and link ([ADR 0016](0016-the-workspace.md)).
 
 An assistant that drafts a comment or a reason puts model-written text before a person, and an Agent's Decision cannot be proved without its reason, so section 7 says where model-written text may appear.
 
@@ -31,9 +31,9 @@ Each of these acts in exactly one way, and the record names which.
 | The assistant | the Member who asked, on the assistant's channel | what the tiers (section 3) and that Member's rules (section 9) allow; never a judgement |
 | An outside client: a person's own agent, an agency's agent, any MCP client or OAuth client acting over REST, on the Organization's list | the Member who connected it, on the client's channel | the same as the assistant; never a judgement, by any rule or mode |
 | An Agent OfRecord runs | its own Actor, on its own channel | what the two keys allow, judgements included (sections 10 to 14); never a waiver or an override |
-| An App | its own App Actor | what [ADR 0018](0018-integrations-and-the-extension-platform.md), section 1, App authority, allows |
+| An App | its own App Actor | what [ADR 0014](0014-integrations-and-the-extension-platform.md), section 1, App authority, allows |
 | An API token | as [Tenancy and authorization](../tenancy-and-authorization.md), Actors, says | as that specification says; never a review or approval |
-| The System | the System Actor | what [ADR 0011](0011-public-registries.md) allows |
+| The System | the System Actor | what [ADR 0010](0010-public-registries.md) allows |
 | The Check Actor | its own Actor | what [DECISIONS.md](../../DECISIONS.md), the entry on the Check Actor, allows |
 | A fixed rule | the System records its Decision | what [ADR 0002](0002-pure-engine-verification-on-save.md), section 7, allows |
 
@@ -43,7 +43,7 @@ This keeps the security row "Non-human Actor decides a review or approval outsid
 
 **Outside clients.** Outside MCP clients, and OAuth clients acting as a Member over REST, follow the same draft rules as the assistant, since an agent calls REST as easily as MCP and every surface should behave alike. Wherever this record says "an MCP client" of a rule, the same holds for a REST OAuth client. API tokens are unchanged. An outside client acts as the Member who connected it, and never decides a judgement by a rule or a mode, whatever its Member could do. OfRecord sees what it served the client and not what the client's model weighed, so the act would not be provable. It drafts, and its Member confirms. A later record may admit an attested run manifest, in which the client declares its inputs by reference and hash, its model, and its tools, signed with a key the Organization registered; the record would then mark those reads as declared, never as observed (the words are [DECISIONS.md](../../DECISIONS.md)'s). An assistant or agent acting through a chat platform, such as an assistant built into Slack or Teams calling OfRecord's MCP endpoint, is an outside client on channel `mcp:<client>` or `api:<client>`, never a card press.
 
-**A press on a card.** A person pressing a button OfRecord drew on a Teams or Slack card acts in their own right, as on the emailed page, on channel `teams` or `slack`. The press is not an assistant act or an MCP act, and the tiers do not apply to it. What a card may decide, and how it is drawn and recorded, is [ADR 0018](0018-integrations-and-the-extension-platform.md)'s, section 4. A card's decision buttons may confirm an open Draft (section 5).
+**A press on a card.** A person pressing a button OfRecord drew on a Teams or Slack card acts in their own right, as on the emailed page, on channel `teams` or `slack`. The press is not an assistant act or an MCP act, and the tiers do not apply to it. What a card may decide, and how it is drawn and recorded, is [ADR 0014](0014-integrations-and-the-extension-platform.md)'s, section 4. A card's decision buttons may confirm an open Draft (section 5).
 
 ### 3. The tiers: what the assistant and outside clients may do by themselves
 
@@ -97,7 +97,7 @@ Only a person confirms a Draft, in their own web session, from their own emailed
 
 ### 6. What the record keeps of each act
 
-**A channel on every write.** Every write records its Actor and its channel wherever it records an Actor: the Case history, an Attribute value, a Comment, Evidence, a File, a Form response, and the audit log. The Actor is who acted, the person for the assistant and for an outside client; the channel names the means ([glossary](../glossary.md), Channel; [ADR 0011](0011-public-registries.md) says which channel the System writes on). `on_behalf_of_actor_id` keeps its meaning, delegation, so a delegate deciding for a delegator through the assistant records all three.
+**A channel on every write.** Every write records its Actor and its channel wherever it records an Actor: the Case history, an Attribute value, a Comment, Evidence, a File, a Form response, and the audit log. The Actor is who acted, the person for the assistant and for an outside client; the channel names the means ([glossary](../glossary.md), Channel; [ADR 0010](0010-public-registries.md) says which channel the System writes on). `on_behalf_of_actor_id` keeps its meaning, delegation, so a delegate deciding for a delegator through the assistant records all three.
 
 **A sent Draft is the person's act.** Its sentence is the person's, since they adopted it. It is recorded on the channel it was sent from, together with the channel that drafted it. The provenance shows in the entry's detail, one click away, as principle 9 asks of every audit surface: readers of the Case can learn that an act was drafted, never mistake a direct act for a reviewed one, and auditability stays the substrate. The sentences are [DECISIONS.md](../../DECISIONS.md)'s.
 
@@ -123,7 +123,7 @@ The product side of an Agent's reason is principle 11 ([product principles](../p
 
 ### 8. Injection defenses
 
-**Outside text** is text written outside the Organization: an External Participant's comment or answer, an emailed page's comment, text extracted from a document from outside, a value set on channel `portal` or `email` or by a public registry (`fac`, [ADR 0011](0011-public-registries.md)), and a Check answer that read any of these. Every tool result returns it in its own field with its source, author, and Organization, never mixed into the result's prose, and tool descriptions hold no instructions.
+**Outside text** is text written outside the Organization: an External Participant's comment or answer, an emailed page's comment, text extracted from a document from outside, a value set on channel `portal` or `email` or by a public registry (`fac`, [ADR 0010](0010-public-registries.md)), and a Check answer that read any of these. Every tool result returns it in its own field with its source, author, and Organization, never mixed into the result's prose, and tool descriptions hold no instructions.
 
 - **After reading outside text, anything outsiders can see is drafted.** The service tracks, per assistant turn, whether the turn has read outside text; from then on every write whose result someone outside the Organization can see is a Draft whatever its class, marked as drafted after outside text, and the assistant may not offer to send it in the conversation. Over MCP or REST the server cannot see the client's context, so the rule there is the audience rule of 2b, which already drafts every write outsiders can see. This closes the leak whose way out is an ordinary write. The mark is [DECISIONS.md](../../DECISIONS.md)'s.
 - **A Run that read outside text is tainted.** It drafts every write the rule above drafts, and its Draft says it read outside text. It makes no Decision by itself; a Process version may allow it for a named Requirement, only under a permission rule a second person confirmed, and the record says so (the mark is [DECISIONS.md](../../DECISIONS.md)'s). This keeps vendor quotes, subrecipient reports, and audit results in people's hands; auto reaches values people typed and judgements over the Organization's own text.
@@ -131,11 +131,11 @@ The product side of an Agent's reason is principle 11 ([product principles](../p
 - **The steering probe is a tripwire** for an Agent ([Assisted submission](../assisted-submission.md), Adversarial input): a hit forces a Draft, and a miss proves nothing.
 - **No remote images.** The assistant and the Draft page load no remote image, unfurl no link, and show every link's full address; only OfRecord's own addresses open without a warning.
 - **Summaries cite their evidence.** A summary the assistant writes links each claim to the Evidence item, value, or history entry it draws on, and marks what came from the requester.
-- **A citation is an id, never matched text.** A citation names what it cites by id: an Evidence item and its Version, with the span where it has one, a history entry, a value, or a Comment; or a Policy version span, an Evidence Version span, or a Decision ([ADR 0021](0021-the-workspace.md), section 2, pins each to its version and lists what cites it). It is never found again by searching for its quoted text. A citation the assistant makes never cites text a model wrote, the assistant's own earlier answers and summaries included; such a citation is refused when the answer is made. Its card shows the source's kind, author, and time from the cited row, not from the model. A citation whose id no longer resolves, or that the reader cannot read, shows as unavailable, never as a quote; the words are [DECISIONS.md](../../DECISIONS.md)'s.
+- **A citation is an id, never matched text.** A citation names what it cites by id: an Evidence item and its Version, with the span where it has one, a history entry, a value, or a Comment; or a Policy version span, an Evidence Version span, or a Decision ([ADR 0016](0016-the-workspace.md), section 2, pins each to its version and lists what cites it). It is never found again by searching for its quoted text. A citation the assistant makes never cites text a model wrote, the assistant's own earlier answers and summaries included; such a citation is refused when the answer is made. Its card shows the source's kind, author, and time from the cited row, not from the model. A citation whose id no longer resolves, or that the reader cannot read, shows as unavailable, never as a quote; the words are [DECISIONS.md](../../DECISIONS.md)'s.
 
 ### 9. Permission rules, layers, and modes
 
-**Rules.** A rule has an effect, to act, to draft, or to deny, an operation (a registry name, a group, or every operation), and an optional scope: Projects, Processes by slug, clients, Agents, and input fields by name. The tiers of section 3 are the built-in rule set: the registry's fields and the findings that draft a 2a write. Every applicable rule is read and the strictest effect wins, deny before draft before act. An App's Scopes take the same shape ([ADR 0018](0018-integrations-and-the-extension-platform.md), section 1). The effects' identifiers are [DECISIONS.md](../../DECISIONS.md)'s.
+**Rules.** A rule has an effect, to act, to draft, or to deny, an operation (a registry name, a group, or every operation), and an optional scope: Projects, Processes by slug, clients, Agents, and input fields by name. The tiers of section 3 are the built-in rule set: the registry's fields and the findings that draft a 2a write. Every applicable rule is read and the strictest effect wins, deny before draft before act. An App's Scopes take the same shape ([ADR 0014](0014-integrations-and-the-extension-platform.md), section 1). The effects' identifiers are [DECISIONS.md](../../DECISIONS.md)'s.
 
 **Layers.** Organization policy, written under `org.manage`, is the managed layer: nothing below it overrides it. Then the Project, under `project.manage`. Then the person's own preferences. A lower layer may only tighten what the layer above allows; a rule that would loosen is refused when saved, in a sentence naming what the layer above set ([DECISIONS.md](../../DECISIONS.md)). A ceiling above beats a bypass below.
 

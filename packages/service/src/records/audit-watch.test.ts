@@ -11,7 +11,7 @@ import { asOwner, createHarness, fails, type Harness, hasDatabase } from "../tes
 import { auditWatchParty } from "./audit-watch.ts";
 
 /**
- * The single audit watch (docs/api-surface.md, Organization; ADR 0011): the
+ * The single audit watch (docs/api-surface.md, Organization; ADR 0010): the
  * setting, the daily sweep, the Facts the System sets from the FAC on channel `fac`, and the
  * subrecipient's next Audit year the System starts when its fiscal year ends.
  */

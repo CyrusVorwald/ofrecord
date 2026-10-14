@@ -84,7 +84,7 @@ export function expectedVisible(
       case "comment_versions":
         return ownedNullable(r, () => caseOrRecord(r));
       case "events":
-        // An event about a row with a reader rule of its own only with that row (ADR 0012); a
+        // An event about a row with a reader rule of its own only with that row (ADR 0011); a
         // package's event with no Case only where the package is read.
         return (
           eventSubject(r) &&
@@ -147,7 +147,7 @@ export function expectedVisible(
     return bySubject[type.split(".")[0] ?? ""]?.() ?? true;
   }
 
-  /** A notice is its recipient's alone, and the System Actor's, while they read its Case (ADR 0016). */
+  /** A notice is its recipient's alone, and the System Actor's, while they read its Case (ADR 0012). */
   function noticeVisible(r: SeededRow): boolean {
     return (
       (value(r, "actor_id") === me || me === systemActorId) &&

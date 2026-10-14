@@ -4,7 +4,7 @@
 
 A Case is a matter that evolves: documents change after approval, an office joins midway, a reviewer concurs with conditions, a Requirement is waived under authority. The engine must answer what obligations remain and who may discharge them, explain every state, and let the same evaluation drive worklists, authorization, progress, and completion. Definitions must be checked for defects before they run. Engine vocabulary must never reach users ([glossary](../glossary.md), Words that never appear on a user-facing surface).
 
-A deterministic rule, such as "Amount under 500 USD and Vendor on the approved list", may satisfy a Requirement by itself where the Process definition says so, and an Agent OfRecord runs may decide by itself within what [ADR 0017](0017-people-and-agents-decide.md) allows. Neither a rule's Decision nor an Agent's own Decision holds a person's judgement.
+A deterministic rule, such as "Amount under 500 USD and Vendor on the approved list", may satisfy a Requirement by itself where the Process definition says so, and an Agent OfRecord runs may decide by itself within what [ADR 0013](0013-people-and-agents-decide.md) allows. Neither a rule's Decision nor an Agent's own Decision holds a person's judgement.
 
 ## Decision
 
@@ -30,11 +30,11 @@ Every change to a Case is a command, and every command has a preview that return
 
 Decisions are immutable ([ADR 0001](0001-dual-sources-of-truth.md), section 4, enforces it by grants). Whether one still satisfies its Requirement is decided by evaluation under the impact policy ([case model](../case-model.md), Impact).
 
-A fixed rule's Decision (section 7) and an Agent's own Decision, one no person confirmed ([ADR 0017](0017-people-and-agents-decide.md), sections 10 and 11), are not kept by the impact policy. A change to a fact the rule read, or to a fact or an Evidence Version the Agent read, supersedes the Decision and reopens the Requirement for people to decide, whatever the impact policy says, since it holds no person's judgement to keep. A Decision a person sent from an Agent's Draft is that person's, so the impact policy governs it as any other.
+A fixed rule's Decision (section 7) and an Agent's own Decision, one no person confirmed ([ADR 0013](0013-people-and-agents-decide.md), sections 10 and 11), are not kept by the impact policy. A change to a fact the rule read, or to a fact or an Evidence Version the Agent read, supersedes the Decision and reopens the Requirement for people to decide, whatever the impact policy says, since it holds no person's judgement to keep. A Decision a person sent from an Agent's Draft is that person's, so the impact policy governs it as any other.
 
 ### 6. Separation of duties binds each decision when it is made
 
-Separation of duties is enforced when each decision is made, under the Case row lock (section 9), not verified structurally. [ADR 0017](0017-people-and-agents-decide.md), section 12, adds who counts as a decider for an Agent, and section 7 says who counts for a fixed rule.
+Separation of duties is enforced when each decision is made, under the Case row lock (section 9), not verified structurally. [ADR 0013](0013-people-and-agents-decide.md), section 12, adds who counts as a decider for an Agent, and section 7 says who counts for a fixed rule.
 
 ### 7. A fixed rule may satisfy a Requirement
 
@@ -54,7 +54,7 @@ Verification runs on every save of a definition and refuses to persist one with 
 - **One transaction per command** under the Case row lock.
 - **Idempotent commands.**
 - **Durable timers.** Deadlines and escalations fire as wake-up calls that read the current evaluation, never a stored status. They run on the job queue in Postgres ([ADR 0004](0004-modular-monolith-on-postgres.md), section 4).
-- **An outbox.** External effects leave through it after commit, so a delivery failure never loses a Decision. The outbox is the events table, which [ADR 0012](0012-events-are-the-replication-log.md), section 1, also makes the change feed.
+- **An outbox.** External effects leave through it after commit, so a delivery failure never loses a Decision. The outbox is the events table, which [ADR 0011](0011-events-are-the-replication-log.md), section 1, also makes the change feed.
 
 ### 10. Built in house on bounded subsets of known models
 

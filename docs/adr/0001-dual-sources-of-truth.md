@@ -12,7 +12,7 @@ History lives in Postgres ([ADR 0004](0004-modular-monolith-on-postgres.md)). In
 
 Data history and case history live in two stores, each the sole truth for its half: Attribute values for data, and the case history for process. Each history is kept in its primary table, in plain Postgres, not in a shadow table beside it and not in tables an extension versions.
 
-The two histories are joined only when assembling audit exports and `as_of` reads. No table, view, or service merges them into one event stream that serves as the record. The change feed names rows changed in either store, but it is never the record and is never consulted for audit ([ADR 0012](0012-events-are-the-replication-log.md), section 1).
+The two histories are joined only when assembling audit exports and `as_of` reads. No table, view, or service merges them into one event stream that serves as the record. The change feed names rows changed in either store, but it is never the record and is never consulted for audit ([ADR 0011](0011-events-are-the-replication-log.md), section 1).
 
 ### 2. Attribute values are temporal rows
 

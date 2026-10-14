@@ -128,7 +128,7 @@ So a fiscal year from 1 July 2024 to 30 June 2025 keeps the $750,000 threshold. 
 
 # The registry, as verified on 2026-10-10
 
-For the single audit watch ([ADR 0011](../adr/0011-public-registries.md), sections 1 and 2; [API and MCP surface](../api-surface.md), Organization). Sources: fac.gov/api and its getting-started page, the FAC's data dictionary, the FAC's own source on GitHub (GSA-TTS/FAC, `search_forms.py`, `general_information.py`, `InstructionsFederalAwards.libsonnet`), and the api.data.gov developer manual.
+For the single audit watch ([ADR 0010](../adr/0010-public-registries.md), sections 1 and 2; [API and MCP surface](../api-surface.md), Organization). Sources: fac.gov/api and its getting-started page, the FAC's data dictionary, the FAC's own source on GitHub (GSA-TTS/FAC, `search_forms.py`, `general_information.py`, `InstructionsFederalAwards.libsonnet`), and the api.data.gov developer manual.
 
 | Fact | Status |
 |---|---|

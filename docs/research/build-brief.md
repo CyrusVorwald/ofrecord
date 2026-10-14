@@ -1,6 +1,6 @@
 # Build brief (original)
 
-The statement of intent the project started from. The specifications in `docs/` supersede it where they overlap: Steps became Requirements, the workflow net became the obligation model, the firing log became the case history, Submissions became Filings, and federal delivery is sequenced per ADR 0005. Its customer list, non-goals, reporting jobs, automation and AI surface, templates, and acceptance criteria remain the requirements for the phases not yet specified; see `docs/roadmap.md`. Its Agent rule (Agents propose, humans decide; a Review gate on every decision) is superseded by [ADR 0017](../adr/0017-people-and-agents-decide.md), section 11, under which an Agent may act inside an Envelope and under a confirmed permission rule.
+The statement of intent the project started from. The specifications in `docs/` supersede it where they overlap: Steps became Requirements, the workflow net became the obligation model, the firing log became the case history, Submissions became Filings, and federal delivery is sequenced per ADR 0005. Its customer list, non-goals, reporting jobs, automation and AI surface, templates, and acceptance criteria remain the requirements for the phases not yet specified; see `docs/roadmap.md`. Its Agent rule (Agents propose, humans decide; a Review gate on every decision) is superseded by [ADR 0013](../adr/0013-people-and-agents-decide.md), section 11, under which an Agent may act inside an Envelope and under a confirmed permission rule.
 
 ---
 

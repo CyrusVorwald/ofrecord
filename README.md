@@ -18,7 +18,7 @@ Not a CRM, project management, chat, a general document editor or notes app, a g
 
 ## How it works
 
-A Case is a matter: a purchase request, a clearance, a subaward. A Process defines the Requirements a Case must satisfy, who may satisfy each, how they group into Stages, and which Milestones they enable. People and Agents discharge Requirements by making Decisions against exact Evidence under cited Policy versions; an Agent decides only where the Process and the Organization's permission rules both allow it, and otherwise drafts for a person to confirm. Agents are specified in ADR 0017 and not yet built. Every value ever set and every command ever applied is kept, so an auditor can see what was true and what was decided at any instant, and an Audit package reproduces it without editing.
+A Case is a matter: a purchase request, a clearance, a subaward. A Process defines the Requirements a Case must satisfy, who may satisfy each, how they group into Stages, and which Milestones they enable. People and Agents discharge Requirements by making Decisions against exact Evidence under cited Policy versions; an Agent decides only where the Process and the Organization's permission rules both allow it, and otherwise drafts for a person to confirm. Agents are specified in ADR 0013 and not yet built. Every value ever set and every command ever applied is kept, so an auditor can see what was true and what was decided at any instant, and an Audit package reproduces it without editing.
 
 ## Deployment shapes
 

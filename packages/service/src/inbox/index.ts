@@ -16,7 +16,7 @@ import { inboxRows } from "./read.ts";
 import { type Group, inboxChanged, later, type Marks, writeStates } from "./state.ts";
 
 /**
- * The inbox's operations (ADR 0016; docs/api-surface.md, Inbox). Reads list the caller's groups;
+ * The inbox's operations (ADR 0012; docs/api-surface.md, Inbox). Reads list the caller's groups;
  * every write is a soft write of the caller's own state, tier 1, which an Undo reverses and which
  * changes no case.
  */
