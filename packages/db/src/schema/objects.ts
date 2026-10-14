@@ -45,7 +45,12 @@ export const records = pgTable(
   },
   (t) => {
     const c = constraints("records", t);
-    return [...c.scoped(), c.ref(t.objectId, (): Scoped => objects), c.index(t.objectId)];
+    return [
+      ...c.scoped(),
+      c.ref(t.objectId, (): Scoped => objects),
+      // An object's records in id order, as `list-records` pages them (0070).
+      c.index(t.objectId, t.id),
+    ];
   },
 );
 

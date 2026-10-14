@@ -10,7 +10,7 @@ import {
   type ValueRow,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/data";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
   caseListItems,
@@ -36,15 +36,15 @@ import {
   reevaluateCase,
   reprojectOpenCases,
 } from "../jobs/kinds/rebuild-projections.ts";
-import { idKey, idPage, pagedRowsBy } from "../pagination.ts";
+import { idKey, idPage, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { peopleOf } from "../participants.ts";
 import { asSystem } from "../permissions.ts";
 import { mayDefine, refuseArchived } from "../projects.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { jsonb, lockTx, orgOrProject, uuidArray } from "../sql.ts";
-import { recordDisplayNames } from "./display-name.ts";
+import { containing, jsonb, lockTx, orgOrProject, startingWith, uuidArray } from "../sql.ts";
+import { displayNameOf, recordDisplayNames } from "./display-name.ts";
 import {
   type AttributeDef,
   type AttributeTypeName,
@@ -520,19 +520,56 @@ async function usesOf(
   return { processes, forms: [...forms] };
 }
 
+/**
+ * How a search ranks a Record by its display name `title` against `q`, as Linear's pickers do: the
+ * name itself (0), then a name that starts with it (1), then one that holds it (2).
+ */
+const matchRank = (title: SQL, q: string) =>
+  sql`(CASE WHEN lower(${title}) = lower(${q}) THEN 0 WHEN ${title} ILIKE ${startingWith(q)} THEN 1 ELSE 2 END)`;
+const rankKey = (column: SQL): SortKey => ({
+  column,
+  cursor: { text: sql`${column}::text` },
+  parse: (v) => (/^[012]$/.test(v) ? sql`${Number(v)}::int` : null),
+});
+
+/**
+ * An object's Records in the order they were made; with `q`, those whose display name contains it,
+ * whatever its case, ranked by `matchRank` and then made order. The display name is read per
+ * Record, so the search is a filter over the object's Records, and Postgres's just-in-time
+ * compilation, which its cost estimate turns on, adds more time than it saves (DECISIONS.md).
+ */
 const listRecords = implement(contracts.listRecords, {
   scope: "handler",
   async handler(ctx, input) {
-    const found = await idPage<RecordColumns>(
-      ctx.tx,
-      input,
-      contracts.listRecords.name,
-      sql`${recordColumns} FROM records`,
-      sql`object_id = ${input.object_id}
+    const asOf = input.as_of ?? null;
+    const where = sql`object_id = ${input.object_id}
         AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}`,
-    );
-    return { ...found, items: await withValues(ctx, found.items, input.as_of ?? null) };
+        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}`;
+    const { q } = input;
+    if (q !== undefined) await ctx.tx.execute(sql`SET LOCAL jit = off`);
+    const found =
+      q === undefined
+        ? await idPage<RecordColumns>(
+            ctx.tx,
+            input,
+            contracts.listRecords.name,
+            sql`${recordColumns} FROM records`,
+            where,
+          )
+        : await pagedRowsBy<RecordColumns>(
+            ctx.tx,
+            input,
+            {
+              name: `${contracts.listRecords.name}:q`,
+              direction: "asc",
+              keys: [rankKey(matchRank(sql`t.title`, q)), idKey(sql`records.id`)],
+            },
+            (p) =>
+              sql`SELECT ${recordColumns}${p.keys} FROM records
+                    CROSS JOIN LATERAL (SELECT ${displayNameOf(sql`records.id`, asOf)} AS title) t
+                   WHERE ${where} AND t.title ILIKE ${containing(q)} AND ${p.after} ${p.tail}`,
+          );
+    return { ...found, items: await withValues(ctx, found.items, asOf) };
   },
 });
 

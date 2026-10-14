@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { named, nullableProject, optionalInstant, rowId, slug } from "../inputs.ts";
+import { since } from "../api-versions.ts";
+import { named, nullableProject, optionalInstant, rowId, searchQuery, slug } from "../inputs.ts";
 import { attributeOwnerKinds, attributeTypeNames } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
@@ -271,12 +272,15 @@ export const listRecords = contract({
   input: z.strictObject({
     object_id: rowId,
     project_id: nullableProject,
+    /** Keeps the Records whose display name (`title`) contains it, whatever its case, ranked by how it matches. */
+    q: since(searchQuery.optional(), "2026-10-11"),
     as_of: optionalInstant,
     ...pageInput,
   }),
   output: page(RecordRow),
   permissions: ["project.read"],
-  description: "The records of an object with their current values, or their values as of a time.",
+  description:
+    "The records of an object with their current values, or their values as of a time; with q, those whose display name contains it, the name itself first, then names that start with it.",
 });
 
 export const getRecordsByIds = contract({

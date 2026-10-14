@@ -48,12 +48,19 @@ export const recordDisplayName = (
   named?: (recordId: string) => string | null,
 ): string => recordText(values, named) ?? caseLabel(caseNumber);
 
+/**
+ * Whether value `v` of Attribute `a` is held now, or at `asOf`, among the Attributes that may title
+ * a Record. As of an instant, an Attribute archived since still names the Record.
+ */
+const titling = (v: SQL, a: SQL, asOf: Date | null) =>
+  sql`${a}.type IN ('text', 'record_reference') AND ${a}.object_id IS NOT NULL AND ${
+    asOf
+      ? sql`${v}.active_from <= ${asOf} AND (${v}.active_until IS NULL OR ${v}.active_until > ${asOf}) AND (${a}.archived_at IS NULL OR ${a}.archived_at > ${asOf})`
+      : sql`${v}.active_until IS NULL AND ${a}.archived_at IS NULL`
+  }`;
+
 /** The title values the Records hold, now or at `asOf`, by Record. */
 async function titleValues(tx: Tx, recordIds: readonly string[], asOf: Date | null) {
-  // As of an instant, an Attribute archived since still names the Record.
-  const held = asOf
-    ? sql`v.active_from <= ${asOf} AND (v.active_until IS NULL OR v.active_until > ${asOf}) AND (a.archived_at IS NULL OR a.archived_at > ${asOf})`
-    : sql`v.active_until IS NULL AND a.archived_at IS NULL`;
   const found =
     recordIds.length === 0
       ? []
@@ -62,7 +69,7 @@ async function titleValues(tx: Tx, recordIds: readonly string[], asOf: Date | nu
           sql`SELECT v.record_id, v.attribute_id, v.value
                 FROM attribute_values v JOIN attributes a ON a.id = v.attribute_id
                WHERE v.record_id = ANY(${uuidArray([...new Set(recordIds)])})
-                 AND a.type IN ('text', 'record_reference') AND a.object_id IS NOT NULL AND ${held}
+                 AND ${titling(sql`v`, sql`a`, asOf)}
                ORDER BY v.record_id, v.attribute_id, v.ordinal`,
         );
   const byRecord = new Map<string, TitleValue[]>();
@@ -103,6 +110,36 @@ export async function recordDisplayNames(
     attribute: (recordId: string) => titleValue(byRecord.get(recordId) ?? [])?.attribute_id,
     reference: (recordId: string) => referenced(titleValue(byRecord.get(recordId) ?? [])?.value),
   });
+}
+
+/**
+ * The value that titles Record `record`, as `titleValue` picks it, as `v` of Attribute `a`: the
+ * FROM, WHERE, and order of a query that reads at most that one row.
+ */
+const firstTitleValue = (record: SQL, v: SQL, a: SQL, asOf: Date | null) =>
+  sql`FROM attribute_values ${v} JOIN attributes ${a} ON ${a}.id = ${v}.attribute_id
+     WHERE ${v}.record_id = ${record} AND ${titling(v, a, asOf)}
+       AND ((jsonb_typeof(${v}.value) = 'string' AND ${v}.value #>> '{}' ~ '\\S')
+         OR jsonb_typeof(${v}.value -> 'record_id') = 'string')
+     ORDER BY ${v}.attribute_id, ${v}.ordinal LIMIT 1`;
+
+/** Value `v` as text when it is text, else null. */
+const textOf = (v: SQL) =>
+  sql`CASE WHEN jsonb_typeof(${v}.value) = 'string' THEN ${v}.value #>> '{}' END`;
+
+/**
+ * The display name of Record `record`, now or at `asOf`, one line and trimmed, else null
+ * (docs/api-surface.md, `list-records` `q`): `recordText`'s rule in SQL, so a search pages with its
+ * list. The first title value on one line, else, for a reference, the first title value of the
+ * Record it names when that is text; read under the caller's row security, as `recordDisplayNames`
+ * reads, so a Record they cannot see names nothing. records.test.ts holds the search to the titles
+ * `list-records` answers.
+ */
+export function displayNameOf(record: SQL, asOf: Date | null): SQL {
+  const [v, a, w, b] = [sql`v`, sql`a`, sql`w`, sql`b`];
+  const named = sql`(SELECT ${textOf(w)} ${firstTitleValue(sql`(${v}.value ->> 'record_id')::uuid`, w, b, asOf)})`;
+  return sql`(SELECT btrim(regexp_replace(COALESCE(${textOf(v)}, ${named}), '\\s+', ' ', 'g'))
+                ${firstTitleValue(record, v, a, asOf)})`;
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "date": "2026-10-14",
-  "reason": "the email specs' existing import and setup clones, rehashed where they now take the decide bar from support",
+  "reason": "lowered",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",

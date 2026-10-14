@@ -4,7 +4,7 @@ import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker, onlyWorkOn, test } from "./support/fixtures.ts";
 import { magicLink } from "./support/mailpit.ts";
-import { axe } from "./support/page.ts";
+import { axe, chooseRecord, startFromIntake } from "./support/page.ts";
 import { cleanUp, grantRole } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
 import { addOnPage, awardedSubaward, emailTo, returnQuarter1 } from "./support/subaward.ts";
@@ -67,9 +67,7 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
 
     // With two processes the new case page's address names the one it starts under.
     await page.goto(`/projects/${slug}/cases/new?process=subaward-monitoring`);
-    await page
-      .getByRole("combobox", { name: "Subrecipient's name" })
-      .selectOption({ label: subrecipient });
+    await chooseRecord(page.getByRole("combobox", { name: "Subrecipient's name" }), subrecipient);
     const dates: [string, string][] = [
       ["Federal award date", "2026-06-01"],
       ["Subaward period of performance start date", "2026-07-01"],
@@ -98,10 +96,7 @@ test("both templates enable, a subaward names its subrecipient, its site visit s
         .getByRole("combobox", { name: label, exact: true })
         .selectOption({ label: option });
     expect(await axe(page)).toEqual([]);
-    await page.getByRole("button", { name: "Start case" }).click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/[0-9a-f-]{36}$`));
-    const caseId = page.url().split("/").pop() as string;
-    const casePath = `/api/v1/projects/${projectId}/cases/${caseId}`;
+    const { caseId, casePath } = await startFromIntake(page, slug, projectId);
     started.push(casePath);
     const { case: subaward } = await calls.get<CaseDetail>(casePath);
 
@@ -227,9 +222,10 @@ test("an audit year starts from the choice of process, its management decision r
     // Keyboard first: j to the first, j to the second, Enter to follow it.
     for (const key of ["j", "j", "Enter"]) await page.keyboard.press(key);
     await expect(page).toHaveURL(/\?process=single-audit-follow-up$/);
-    await page
-      .getByRole("combobox", { name: "Subrecipient", exact: true })
-      .selectOption({ label: subrecipient });
+    await chooseRecord(
+      page.getByRole("combobox", { name: "Subrecipient", exact: true }),
+      subrecipient,
+    );
     await page
       .getByRole("combobox", { name: "Entity type", exact: true })
       .selectOption({ label: "Nonprofit" });
@@ -240,10 +236,7 @@ test("an audit year starts from the choice of process, its management decision r
     await page
       .getByRole("textbox", { name: "Assistance listings (optional)", exact: true })
       .fill("93.568");
-    await page.getByRole("button", { name: "Start case" }).click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/[0-9a-f-]{36}$`));
-    const caseId = page.url().split("/").pop() as string;
-    const casePath = `/api/v1/projects/${projectId}/cases/${caseId}`;
+    const { caseId, casePath } = await startFromIntake(page, slug, projectId);
     started.push(casePath);
     const { case: year } = await calls.get<CaseDetail>(casePath);
 

@@ -16,6 +16,9 @@ export const rowId = idOf("That is not an id.");
 /** A key an author or the product names, any text but empty: a choice's id, a Check's, a field's. */
 export const key = z.string().min(1);
 
+/** What a person types to search a list, 1 to 100 characters, matched as typed. */
+export const searchQuery = z.string().min(1).max(MAX_SLUG_LENGTH);
+
 /** Whether a string is a row's id as `rowId` reads one; the one test for a UUID. */
 export const isRowId = (value: string): boolean => rowId.safeParse(value).success;
 

@@ -1,9 +1,9 @@
 import { FieldGroup } from "@ofrecord/ui/components/field";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import type { ValueField } from "@/lib/intake";
-import { actorDirectory, records } from "@/lib/tables";
-import { caseQueries, OBJECT_ID, people, recordRow } from "@/testing/stories";
+import { actorDirectory } from "@/lib/tables";
+import { caseQueries, choicesQuery, OBJECT_ID, people, recordRow } from "@/testing/stories";
 import { ValueControl } from "./value-control";
 
 const options = [
@@ -67,10 +67,7 @@ const meta = {
           next_cursor: null,
         },
       ],
-      [
-        records.listOptions({ object_id: OBJECT_ID, limit: 200 }).queryKey,
-        { items: [recordRow(1), recordRow(2, { title: null })], next_cursor: null },
-      ],
+      choicesQuery(OBJECT_ID, [recordRow(1), recordRow(2, { title: null })]),
     ],
   },
 } satisfies Meta<typeof EveryType>;
@@ -80,7 +77,7 @@ type Story = StoryObj<typeof meta>;
 /** Each type's control, holding the value as stored, labelled, the optional ones saying so, a currency's code beside its amount. */
 export const EachType: Story = {
   name: "Each type",
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByRole("textbox", { name: "Vendor" })).toHaveValue("Acme");
     await expect(canvas.getByRole("textbox", { name: "Reason (optional)" })).toHaveValue("Laptops");
     await expect(canvas.getByRole("textbox", { name: "Phone (optional)" })).toHaveValue(
@@ -106,9 +103,16 @@ export const EachType: Story = {
     await expect(site.getByRole("textbox", { name: "Address line 1" })).toHaveValue("1 Dock Road");
     await expect(site.getByRole("textbox", { name: "City" })).toHaveValue("Leeds");
     const parent = canvas.getByRole("combobox", { name: "Parent (optional)" });
-    await expect(within(parent).getByRole("option", { name: "Sentinel vendor 1" })).toBeVisible();
+    await expect(parent).toHaveAttribute("placeholder", "None");
+    await userEvent.click(parent);
+    const list = within(document.body);
+    const option = await list.findByRole("option", { name: "Sentinel vendor 1" });
+    // The popup fades in, so the option is visible once its animation ends.
+    await waitFor(() => expect(option).toBeVisible());
     // A record with no title is named by its first fact.
-    await expect(within(parent).getByRole("option", { name: "Sentinel vendor 2" })).toBeVisible();
+    await expect(list.getByRole("option", { name: "Sentinel vendor 2" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(list.queryByRole("listbox")).toBeNull());
     const owner = canvas.getByRole("combobox", { name: "Owner (optional)" });
     await expect(owner).toHaveValue(people.sam.id);
     // Members alone, never the System Actor.
