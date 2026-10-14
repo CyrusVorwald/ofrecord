@@ -70,7 +70,10 @@ test("an approver names what a return asks for from the emailed page with JavaSc
         (r) =>
           r.request().method() === "POST" && new URL(r.url()).pathname === `${secretPath}/decide`,
       ),
-      form.getByRole("button", { name: "Return", exact: true }).click(),
+      page
+        .getByRole("group", { name: "Decide" })
+        .getByRole("button", { name: "Return", exact: true })
+        .click(),
     ]);
     expect(answer.status()).toBe(200);
     await expect(page.getByRole("status")).toContainText("Decision recorded");

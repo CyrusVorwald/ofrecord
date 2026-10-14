@@ -423,9 +423,9 @@ function decisionBar(view: LandingView) {
       : o.effect === "rejects" || o.effect === "vetoes"
         ? ui.buttonDestructive
         : ui.buttonOutline;
-  return html`<div role="group" aria-label="Decide" class="sticky bottom-0 z-10 -mx-5 flex gap-3 border-t bg-background px-5 py-3">${ordered.map(
+  return html`<div role="group" aria-label="Decide" class="sticky bottom-0 z-10 -mx-5 flex flex-wrap gap-3 border-t bg-background px-5 py-3">${ordered.map(
     (o) =>
-      html`<button type="submit" form="decision" name="outcome" value="${o.name}" class="${classes(o)} min-w-0 flex-1">${o.name}</button>`,
+      html`<button type="submit" form="decision" name="outcome" value="${o.name}" class="${classes(o)} flex-auto">${o.name}</button>`,
   )}</div>`;
 }
 

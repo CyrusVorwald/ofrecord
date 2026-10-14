@@ -179,8 +179,8 @@ test("an approver approves from the emailed link at phone width with JavaScript 
         "https://example.com/quote",
       );
 
-      // One decision form: Approve first, then the reason, then the other Outcomes, each button
-      // posting its Outcome's name.
+      // One decision form, its reason, and the Outcomes in the bar held at the foot of the screen,
+      // Approve first, each button posting its Outcome's name to the form by its id.
       const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
       await expect(form).toHaveCount(1);
       await expect(form).toHaveAttribute("method", /^post$/i);
@@ -188,10 +188,13 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       await expect(why).toHaveCount(1);
       await expect(why).not.toHaveAttribute("required");
       await expect(form.getByText("Needed for Return and Reject.")).toBeVisible();
-      const buttons = form.locator('button[type="submit"][name="outcome"]');
+      const buttons = page
+        .getByRole("group", { name: "Decide" })
+        .locator('button[type="submit"][name="outcome"]');
       await expect(buttons).toHaveText([...outcomes]);
       for (const [i, outcome] of outcomes.entries()) {
         await expect(buttons.nth(i)).toHaveAttribute("value", outcome);
+        await expect(buttons.nth(i)).toHaveAttribute("form", "decision");
         const size = await buttons.nth(i).boundingBox();
         expect(size?.height, `the ${outcome} button's height`).toBeGreaterThanOrEqual(44);
       }

@@ -70,17 +70,20 @@ test("a reviewer vetoes from the emailed page with JavaScript off, giving the re
     const { link, secretPath } = await test.step("find the reviewer's email in Mailpit", () =>
       emailedLink(inbox, reviewerAddress, run, "reviewer"));
     const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
-    const veto = form.getByRole("button", { name: "Veto", exact: true });
+    const veto = page
+      .getByRole("group", { name: "Decide" })
+      .getByRole("button", { name: "Veto", exact: true });
     const decided = decidedBy(page, secretPath, veto);
 
     await test.step("the page offers Veto after the reason, which it says Veto needs", async () => {
       expect(page.viewportSize()?.width).toBe(390);
       expect((await page.goto(link))?.status()).toBe(200);
       await expect(form.getByText("Needed for Veto.")).toBeVisible();
-      await expect(form.locator('button[type="submit"][name="outcome"]')).toHaveText([
-        "Approve",
-        "Veto",
-      ]);
+      await expect(
+        page
+          .getByRole("group", { name: "Decide" })
+          .locator('button[type="submit"][name="outcome"]'),
+      ).toHaveText(["Approve", "Veto"]);
       const size = await veto.boundingBox();
       expect(size?.height, "the Veto button's height").toBeGreaterThanOrEqual(44);
       await scanStatic(browser, await page.content());

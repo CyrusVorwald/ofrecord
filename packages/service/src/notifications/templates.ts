@@ -279,7 +279,7 @@ function digestParts(c: DigestNotice, footer: string[]): NoticeParts {
         link: { label: "Open settings", url: link.url },
       })),
     ],
-    action: { label: "My work", url: c.link.url },
+    action: { label: "Open my work", url: c.link.url },
     footer,
   };
 }
