@@ -63,6 +63,21 @@ describe("what an App may hold, read from its manifest", () => {
     expect(asking("frobnicate")).toBe(
       "Expense sync asks for frobnicate, which this deployment does not have.",
     );
+    // What later slices added: chat workspaces, connections, and permission rules are access and
+    // settings, and a Draft is a person's to send, edit, discard, or audit.
+    for (const operation of [
+      "add-chat-workspace",
+      "remove-chat-workspace",
+      "disconnect-connection",
+      "save-permission-rule",
+      "remove-permission-rule",
+      "set-permission-mode",
+    ])
+      expect(asking(operation)).toBe(
+        `Expense sync asks for ${operation}, but no app changes access, settings, or installations.`,
+      );
+    for (const operation of ["send-draft", "update-draft", "discard-draft", "audit-draft"])
+      expect(asking(operation)).toBe(`Expense sync asks for ${operation}, but only a person can.`);
     expect(asking("decide")).toBeNull();
     // A group grants what an App may hold of it, and nothing else.
     const [cases] = resolveScopes(manifest({ scopes: [{ group: "cases", purpose: "x" }] }));

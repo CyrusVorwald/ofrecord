@@ -17,6 +17,10 @@ export const isOutsideClient = (channel: string): boolean =>
 /** Why a sensitive tier 2 operation (2b) is drafted, from the closed list (DECISIONS.md). */
 const sensitiveReasons: Partial<Record<string, DraftReason>> = {
   "invite-external-participant": "outside",
+  "send-notice-again": "outside",
+  "create-webhook": "outside",
+  "update-webhook": "outside",
+  "redeliver-webhook": "outside",
   "create-comment": "text",
   "update-comment": "text",
   "save-policy-version": "text",
@@ -28,6 +32,8 @@ const sensitiveReasons: Partial<Record<string, DraftReason>> = {
   "revoke-oauth-client": "access",
   "disconnect-connection": "access",
   "remove-permission-rule": "access",
+  "remove-chat-workspace": "access",
+  "uninstall-app": "access",
 };
 
 /** Why the tiers alone hold an operation for a person, or nothing when they let it act. */

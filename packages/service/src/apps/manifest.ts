@@ -38,6 +38,22 @@ export const neverForApps: ReadonlySet<string> = new Set([
   "install-app",
   "update-installation",
   "uninstall-app",
+  // Wave 5: a chat workspace, a person's connection, and the permission rules and modes the
+  // gateway reads are access and settings too.
+  "add-chat-workspace",
+  "remove-chat-workspace",
+  "disconnect-connection",
+  "save-permission-rule",
+  "remove-permission-rule",
+  "set-permission-mode",
+]);
+
+/** A person's own Drafts (ADR 0013, sections 4 to 6): sent, edited, discarded, or audited by a person. */
+const draftOperations: ReadonlySet<string> = new Set([
+  "send-draft",
+  "update-draft",
+  "discard-draft",
+  "audit-draft",
 ]);
 
 /** What an App submits for its own Installation, and nothing else of the Installation operations. */
@@ -50,6 +66,7 @@ export const OWN_VERSION = "submit-app-version";
  */
 export function refusedForApps(op: OperationDefinition): string | null {
   if (neverForApps.has(op.name)) return "no app changes access, settings, or installations";
+  if (draftOperations.has(op.name)) return "only a person can";
   if (op.tierByRequirementKind) return null;
   const mode = assistantOf(op);
   if (mode === "person" || (mode === "draft" && op.tier > 2)) return "only a person can";

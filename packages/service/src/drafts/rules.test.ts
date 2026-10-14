@@ -56,6 +56,18 @@ const mode = (
 });
 
 describe("permission rules", () => {
+  it("drafts what reaches outside as reaching outside, and what ends access as access", () => {
+    for (const name of [
+      "send-notice-again",
+      "create-webhook",
+      "update-webhook",
+      "redeliver-webhook",
+    ])
+      expect([name, act(name).tierReasons]).toEqual([name, ["outside"]]);
+    for (const name of ["remove-chat-workspace", "uninstall-app", "disconnect-connection"])
+      expect([name, act(name).tierReasons]).toEqual([name, ["access"]]);
+  });
+
   it("lets a structured internal write act, and names the built-in rule that decided it", () => {
     const d = decide(act("claim-assignment"), [], []);
     expect(d).toMatchObject({
