@@ -45,6 +45,7 @@ export const connectChatIdentity = contract({
   group: "chat",
   kind: "write",
   tier: 2,
+  assistant: "draft",
   method: "POST",
   path: "/chat-identities",
   status: 201,

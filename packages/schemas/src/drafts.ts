@@ -22,6 +22,7 @@ const draftReasons = [
   "judge_escalated",
   "judge_unavailable",
 ] as const;
+export type DraftReason = (typeof draftReasons)[number];
 
 /**
  * The answer to a write held for a person to confirm (ADR 0017, section 8; docs/api-surface.md,
@@ -44,3 +45,4 @@ export const Drafted = z.object({
     url: z.string().meta({ description: "Where the person reviews and sends it in OfRecord." }),
   }),
 });
+export type Drafted = z.infer<typeof Drafted>;

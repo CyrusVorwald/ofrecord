@@ -11,6 +11,7 @@ import { evidenceContracts } from "./evidence.ts";
 import { formContracts } from "./forms.ts";
 import { inboxContracts } from "./inbox.ts";
 import { metaContracts } from "./meta.ts";
+import { oauthContracts } from "./oauth.ts";
 import { organizationContracts } from "./organization.ts";
 import { policyContracts } from "./policies.ts";
 import { processContracts } from "./processes.ts";
@@ -30,6 +31,7 @@ export * from "./evidence.ts";
 export * from "./forms.ts";
 export * from "./inbox.ts";
 export * from "./meta.ts";
+export * from "./oauth.ts";
 export * from "./organization.ts";
 export * from "./policies.ts";
 export * from "./processes.ts";
@@ -59,4 +61,5 @@ export const contracts = [
   ...checkContracts,
   ...syncContracts,
   ...chatContracts,
+  ...oauthContracts,
 ] as const;

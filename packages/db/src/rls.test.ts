@@ -487,6 +487,29 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
     expect(await as(fx.A.admin).insert("sessions", rowOf.session(fx.B))).toBe("42501");
   });
 
+  it("lets a request find an OAuth connection by the hash of its code or a token alone, and nothing else", async () => {
+    const projectId = fx.A.projects[0]?.id as string;
+    const grants = (await as(fx.A.admin).ids("oauth_grants")).filter((id) =>
+      fixtureIds("oauth_grants").has(id),
+    );
+    const ofProject = fx.rows.find(
+      (r) => r.table === "oauth_grants" && r.values.code_hash === `code-${projectId}`,
+    )?.id;
+    expect(grants).toContain(ofProject);
+    for (const hash of [`code-${projectId}`, `access-${projectId}`, `refresh-${projectId}`]) {
+      expect(await visibleIds("oauth_grants", { oauthSecretHash: hash })).toEqual([ofProject]);
+    }
+    expect(await visibleIds("oauth_grants", { oauthSecretHash: "no-such-hash" })).toEqual([]);
+    // The hash shows the connection alone: never the allowed client, nor anything in another table.
+    expect(await visibleIds("oauth_clients", { oauthSecretHash: `access-${projectId}` })).toEqual(
+      [],
+    );
+    // A bound session in another Organization never sees it, whatever hash it carries.
+    expect(
+      await visibleIds("oauth_grants", { ...fx.B.admin, oauthSecretHash: `access-${projectId}` }),
+    ).not.toContain(ofProject);
+  });
+
   it("lets a worker session read jobs, events, and Organizations' settings across Organizations, and nothing else", async () => {
     const s = { worker: true };
     expect(await visibleIds("jobs", s)).toEqual(all("jobs"));

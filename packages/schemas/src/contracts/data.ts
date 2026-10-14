@@ -187,6 +187,7 @@ export const updateObject = contract({
   group: "data",
   kind: "write",
   tier: 2,
+  idempotent: true,
   method: "PATCH",
   path: "/objects/{object_id}",
   input: z.strictObject({
@@ -227,6 +228,7 @@ export const updateAttribute = contract({
   group: "data",
   kind: "write",
   tier: 2,
+  idempotent: true,
   method: "PATCH",
   path: "/attributes/{attribute_id}",
   input: z.strictObject({
@@ -250,6 +252,7 @@ export const archiveAttribute = contract({
   group: "data",
   kind: "write",
   tier: 2,
+  assistant: "draft",
   method: "POST",
   path: "/attributes/{attribute_id}/archive",
   input: z.strictObject({ attribute_id: rowId }),

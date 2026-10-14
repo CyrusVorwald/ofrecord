@@ -1,0 +1,103 @@
+import { sql } from "drizzle-orm";
+import { pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { createdAt, id, timestamptz, updatedAt } from "./columns.ts";
+import { constraints, createdByActorId, organizationId } from "./tenancy.ts";
+
+/** The lists equal `@ofrecord/schemas`' (contracts/oauth.ts). */
+export const oauthClientKinds = ["metadata_document", "registered"] as const;
+export const oauthClientAccess = ["read", "write"] as const;
+export const oauthScopes = ["read", "read write"] as const;
+
+/**
+ * The Organization's list of OAuth clients (ADR 0013, section 9, Clients; docs/data-model.md,
+ * OAuth): an MCP or REST OAuth client signs a Member in only while a live row names its client id.
+ * Revoking keeps the row; allowing the client again adds a new one. `slug` names the channel its
+ * calls are recorded on, `mcp:<slug>`, and is the Organization's alone, revoked rows included, so a
+ * channel in the record always names one client.
+ */
+export const oauthClients = pgTable(
+  "oauth_clients",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    clientId: text("client_id").notNull(),
+    kind: text("kind", { enum: oauthClientKinds }).notNull(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    redirectUris: text("redirect_uris").array().notNull(),
+    access: text("access", { enum: oauthClientAccess }).notNull(),
+    apiVersion: text("api_version").notNull(),
+    revokedAt: timestamptz("revoked_at"),
+    revokedByActorId: uuid("revoked_by_actor_id"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("oauth_clients", t);
+    return [
+      ...c.scoped(),
+      c.actor(t.revokedByActorId, "revoked_by_actor_id"),
+      c.oneOf(t.kind, oauthClientKinds),
+      c.oneOf(t.access, oauthClientAccess),
+      c.check("revoked", sql`(${t.revokedAt} is null) = (${t.revokedByActorId} is null)`),
+      c.unique(t.organizationId, t.slug),
+      uniqueIndex("oauth_clients_live_unique")
+        .on(t.organizationId, t.clientId)
+        .where(sql`${t.revokedAt} is null`),
+    ];
+  },
+);
+
+/**
+ * One Member's connection of one allowed client: the authorization code it began with, then its
+ * access and refresh tokens, each a random secret stored only as its SHA-256 and found by that
+ * hash before any Actor is bound (`app.oauth_secret_hash`), as a session is. Refreshing rotates
+ * both tokens and keeps the refresh token it replaced, so a second use of that one, which only a
+ * thief or a lost answer could send, ends the connection. The resource is the MCP endpoint the
+ * tokens are for (RFC 8707); a token never works anywhere else.
+ */
+export const oauthGrants = pgTable(
+  "oauth_grants",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    oauthClientId: uuid("oauth_client_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    scope: text("scope", { enum: oauthScopes }).notNull(),
+    resource: text("resource").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    codeHash: text("code_hash").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    codeExpiresAt: timestamptz("code_expires_at").notNull(),
+    codeUsedAt: timestamptz("code_used_at"),
+    accessHash: text("access_hash"),
+    accessExpiresAt: timestamptz("access_expires_at"),
+    refreshHash: text("refresh_hash"),
+    refreshExpiresAt: timestamptz("refresh_expires_at"),
+    previousRefreshHash: text("previous_refresh_hash"),
+    revokedAt: timestamptz("revoked_at"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("oauth_grants", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.oauthClientId, () => oauthClients, { name: "oauth_client_id" }),
+      c.actor(t.actorId),
+      c.oneOf(t.scope, oauthScopes),
+      c.check(
+        "tokens",
+        sql`(${t.accessHash} is null) = (${t.codeUsedAt} is null) and (${t.accessHash} is null) = (${t.refreshHash} is null)`,
+      ),
+      c.unique(t.codeHash),
+      c.unique(t.accessHash),
+      c.unique(t.refreshHash),
+      c.index(t.previousRefreshHash),
+      c.index(t.oauthClientId),
+      c.index(t.actorId),
+    ];
+  },
+);

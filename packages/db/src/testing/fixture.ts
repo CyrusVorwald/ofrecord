@@ -1579,6 +1579,35 @@ async function seedProject(
     outcome: "Approve",
     ...base,
   });
+  // An MCP client the Organization allowed, and the Admin's connection of it (ADR 0013, section 9).
+  const oauthClientId = await s.insert("oauth_clients", {
+    id: uuidv7(),
+    client_id: `https://client.example.test/${projectId}`,
+    kind: "metadata_document",
+    name: "Example client",
+    slug: `example-${projectId}`,
+    redirect_uris: ["https://client.example.test/callback"],
+    access: "write",
+    api_version: "2026-10-11",
+    ...orgBase,
+  });
+  await s.insert("oauth_grants", {
+    id: uuidv7(),
+    oauth_client_id: oauthClientId,
+    actor_id: adminActorId,
+    scope: "read write",
+    resource: "https://ofrecord.example.test/mcp",
+    redirect_uri: "https://client.example.test/callback",
+    code_hash: `code-${projectId}`,
+    code_challenge: "challenge",
+    code_expires_at: new Date(Date.now() + 60_000),
+    code_used_at: new Date(),
+    access_hash: `access-${projectId}`,
+    access_expires_at: new Date(Date.now() + 3_600_000),
+    refresh_hash: `refresh-${projectId}`,
+    refresh_expires_at: new Date(Date.now() + 86_400_000),
+    ...orgBase,
+  });
   // The Admin's first open of the Assignment and of the cited Version (docs/audit-package.md).
   await s.insert("case_opens", {
     id: uuidv7(),

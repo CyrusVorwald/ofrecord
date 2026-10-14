@@ -174,6 +174,7 @@ export const saveProcessVersion = contract({
   group: "processes",
   kind: "write",
   tier: 2,
+  assistant: "draft",
   method: "POST",
   path: "/projects/{project_id}/processes/{process_id}/versions",
   input: z.strictObject({
@@ -238,6 +239,7 @@ export const enableTemplate = contract({
   group: "processes",
   kind: "write",
   tier: 2,
+  assistant: "draft",
   method: "POST",
   path: "/projects/{project_id}/enable-template",
   input: z.strictObject({ project_id: rowId, template: z.string() }),

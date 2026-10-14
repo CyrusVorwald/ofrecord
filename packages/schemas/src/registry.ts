@@ -73,6 +73,22 @@ export interface OperationDefinition<
   deprecation?: { since: ApiVersion; sunset: string | null; replacement: string | null };
   /** Ends or removes something: MCP `destructiveHint`. */
   destructive?: true;
+  /**
+   * Calling it again with the same input changes nothing more: MCP `idempotentHint`. Said of the
+   * updates that set fields to values and the marks that only move one way.
+   */
+  idempotent?: true;
+  /**
+   * What the assistant and an outside client may do with it by themselves (ADR 0013, section 3):
+   * set to `draft` on a tier 2 operation that is sensitive (2b); every other value follows from the
+   * tier (`assistantOf`).
+   */
+  assistant?: "draft";
+  /**
+   * Names the operation had before a rename or merge (ADR 0015, section 10): an MCP client calling
+   * one is answered by this operation, with a warning. Never listed as tools.
+   */
+  aliases?: readonly string[];
   description: string;
 }
 
@@ -109,3 +125,19 @@ export const contract = <const D extends OperationDefinition>(definition: D): D 
 /** The API version an operation arrived in: its own `since`, else the first API version. */
 export const sinceOf = (op: Pick<OperationDefinition, "name" | "since">): ApiVersion =>
   op.since ?? FIRST_API_VERSION;
+
+/**
+ * What the assistant and an outside client may do with an operation by themselves (ADR 0013,
+ * section 3; docs/api-surface.md, The assistant and MCP clients): `direct` for tier 1 and 2a, `draft`
+ * for 2b and tier 3, `person` for tier 4. `decide` and `reconfirm` are `person`, since their tier is
+ * 4 on the Requirements a judgement is made on.
+ */
+export type AssistantMode = "direct" | "draft" | "person";
+
+export const assistantOf = (
+  op: Pick<OperationDefinition, "tier" | "assistant" | "tierByRequirementKind">,
+): AssistantMode => {
+  if (op.tier === 4) return "person";
+  if (op.tier === 3) return "draft";
+  return op.assistant ?? "direct";
+};

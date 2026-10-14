@@ -109,6 +109,7 @@ export const saveFormVersion = contract({
   group: "forms",
   kind: "write",
   tier: 2,
+  assistant: "draft",
   method: "POST",
   path: "/forms/{form_id}/versions",
   input: z.strictObject({

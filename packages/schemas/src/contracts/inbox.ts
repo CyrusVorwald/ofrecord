@@ -185,6 +185,7 @@ const soft = {
 export const markInboxRead = contract({
   ...soft,
   name: "mark-inbox-read",
+  idempotent: true,
   group: "inbox",
   path: "/inbox/read",
   input: z.strictObject({ group_keys: groupKeys, through }),
@@ -196,6 +197,7 @@ export const markInboxRead = contract({
 export const markInboxUnread = contract({
   ...soft,
   name: "mark-inbox-unread",
+  idempotent: true,
   group: "inbox",
   path: "/inbox/unread",
   input: z.strictObject({ group_keys: groupKeys }),
@@ -206,6 +208,7 @@ export const markInboxUnread = contract({
 export const markAllInboxRead = contract({
   ...soft,
   name: "mark-all-inbox-read",
+  idempotent: true,
   group: "inbox",
   path: "/inbox/read-all",
   input: z.strictObject({ through }),
@@ -217,6 +220,7 @@ export const markAllInboxRead = contract({
 export const markInboxDone = contract({
   ...soft,
   name: "mark-inbox-done",
+  idempotent: true,
   group: "inbox",
   path: "/inbox/done",
   input: z.strictObject({ group_keys: groupKeys, through }),
@@ -243,6 +247,7 @@ export const undoInboxDone = contract({
 export const markReadInboxDone = contract({
   ...soft,
   name: "mark-read-inbox-done",
+  idempotent: true,
   group: "inbox",
   path: "/inbox/done-read",
   input: z.strictObject({}),
@@ -265,6 +270,7 @@ export const snoozeInbox = contract({
 export const unsnoozeInbox = contract({
   ...soft,
   name: "unsnooze-inbox",
+  idempotent: true,
   group: "inbox",
   path: "/inbox/unsnooze",
   input: z.strictObject({ group_keys: groupKeys }),
@@ -281,6 +287,7 @@ const CaseFollow = z
 export const followCase = contract({
   ...soft,
   name: "follow-case",
+  idempotent: true,
   group: "inbox",
   path: "/projects/{project_id}/cases/{case_id}/follow",
   input: z.strictObject({ project_id: rowId, case_id: rowId }),
@@ -293,6 +300,7 @@ export const followCase = contract({
 export const unfollowCase = contract({
   ...soft,
   name: "unfollow-case",
+  idempotent: true,
   group: "inbox",
   path: "/projects/{project_id}/cases/{case_id}/unfollow",
   input: z.strictObject({ project_id: rowId, case_id: rowId }),

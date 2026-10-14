@@ -920,6 +920,28 @@ export const operations = {
     pathFields: ["chat_identity_id"],
     permissions: [],
   },
+  "list-oauth-clients": {
+    method: "GET",
+    path: "/oauth-clients",
+    pathFields: [],
+    permissions: [],
+  },
+  "allow-oauth-client": {
+    method: "POST",
+    path: "/oauth-clients",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation:
+      "Allow this client to connect. Each member who connects it acts through it as themselves.",
+  },
+  "revoke-oauth-client": {
+    method: "POST",
+    path: "/oauth-clients/{oauth_client_id}/revoke",
+    pathFields: ["oauth_client_id"],
+    permissions: ["org.manage"],
+    confirmation:
+      "Revoke this client. Every member connected through it is signed out of it at once.",
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

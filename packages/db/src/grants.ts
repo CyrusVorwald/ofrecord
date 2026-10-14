@@ -269,6 +269,26 @@ export const tableGrants = {
   },
   /** Each press of a decision button, once; append-only. */
   chat_interactions: { policy: "case", update: [], delete: false },
+  /** Revoked once and never restored; allowing the client again adds a row. */
+  oauth_clients: {
+    policy: "home",
+    update: ["revoked_at", "revoked_by_actor_id"],
+    delete: false,
+  },
+  /** A connection's code is used once and its tokens rotate; revoked once and never restored. */
+  oauth_grants: {
+    policy: "home",
+    update: [
+      "code_used_at",
+      "access_hash",
+      "access_expires_at",
+      "refresh_hash",
+      "refresh_expires_at",
+      "previous_refresh_hash",
+      "revoked_at",
+    ],
+    delete: false,
+  },
   /** The first open of an Assignment or a cited Version, once per person; append-only. */
   case_opens: { policy: "case", update: [], delete: false },
   /** When an Assignment's notice went out, written by triggers as the System Actor; append-only. */

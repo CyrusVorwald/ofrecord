@@ -85,6 +85,7 @@ export const savePolicyVersion = contract({
   group: "policies",
   kind: "write",
   tier: 2,
+  assistant: "draft",
   method: "POST",
   path: "/policies/{policy_id}/versions",
   input: z

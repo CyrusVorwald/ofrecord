@@ -37,6 +37,10 @@ const MetaOutput = z
       /** Replies by email reach the organization. */
       inbound_mail: z.boolean(),
       webhooks: z.boolean(),
+      /**
+       * The deployment serves MCP; signed in, also that the caller's organization has allowed a
+       * client, without which no client can sign in.
+       */
       mcp: z.boolean(),
       /** The profile lets an MCP client take tier 4 operations. */
       mcp_tier4_enabled: z.boolean(),
@@ -59,7 +63,7 @@ export const getMeta = contract({
   output: MetaOutput,
   permissions: [],
   description:
-    "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered. Answered without sign-in too, with no `meta`, so a client can choose an API version before it signs in; every fact in it is the deployment's and none is an organization's.",
+    "What this deployment serves: its release, its API versions, each operation with the API version it arrived in, what this deployment makes available, and the MCP toolsets offered. Answered without sign-in too, with no `meta`, so a client can choose an API version before it signs in; every fact in it is the deployment's, but that signed in, `mcp` also says whether the caller's organization has allowed an MCP client.",
 });
 
 export const metaContracts = [getMeta] as const;

@@ -18,6 +18,8 @@ export interface Session {
   auditPackageHash?: string;
   /** Shows a request its own session row before an Actor is bound. */
   sessionTokenHash?: string;
+  /** Shows a request the OAuth connection whose code or token has this hash, before an Actor is bound. */
+  oauthSecretHash?: string;
 }
 
 /** A bound session: an enabled Actor of the Organization. */
@@ -33,6 +35,7 @@ export const settingNames: Record<keyof Session, string> = {
   magicLinkHash: "app.magic_link_hash",
   auditPackageHash: "app.audit_package_hash",
   sessionTokenHash: "app.session_token_hash",
+  oauthSecretHash: "app.oauth_secret_hash",
 };
 
 /**
