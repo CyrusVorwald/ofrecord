@@ -679,6 +679,59 @@ describe("an opening day (2)", () => {
       { requirementId: "budget", kind: "due", at: new Date("2026-06-03T00:00:00Z") },
     ]);
   });
+
+  it("may be waived or removed before its day, since it waits on no requirement; reopened, it waits for its day again", () => {
+    const waive = {
+      command: "waive-requirement",
+      requirementId: "budget",
+      reason: "Excused.",
+    } as const;
+    const waived = ok(waiting(), waive, actors.kim);
+    expect(of(waived.state, at(10))).toMatchObject({ status: "waived" });
+    // Waiving it does not open it: nothing records "Budget review opened.", and no deadline counts.
+    expect(waived.entry.detail.opened).toBeUndefined();
+    expect(waived.state.openedAt.budget).toBeUndefined();
+    expect(waived.timers).toEqual([]);
+    // Reopened before its day, it waits for the day, and the day is scheduled again.
+    const reopen = {
+      command: "reopen-requirement",
+      requirementId: "budget",
+      reason: "Needed.",
+    } as const;
+    const early = ok(waived.state, reopen, actors.kim, at(11));
+    expect(of(early.state, at(11))?.explanation).toBe("Budget review waits for 31 May 2026.");
+    expect(early.state.openedAt.budget).toBeUndefined();
+    expect(early.timers).toContainEqual({ requirementId: "budget", kind: "opens", at: opensAt });
+    expect(sentenceOf(opens(early.state))).toBe("Budget review opened.");
+    // Reopened after its day, it opens now.
+    const late = ok(waived.state, reopen, actors.kim, opensAt);
+    expect(of(late.state, opensAt)).toMatchObject({ status: "open", waitingOn: ["sam"] });
+    expect(late.entry.detail.opened).toEqual([
+      { requirement_id: "budget", at: opensAt.toISOString() },
+    ]);
+    const removed = ok(
+      waiting(),
+      { command: "remove-requirement", requirementId: "budget", reason: "Not this year." },
+      actors.kim,
+    );
+    expect(of(removed.state, at(10))).toMatchObject({ status: "withdrawn" });
+  });
+
+  it("is still held by a dependency, which the refusal names without the day", () => {
+    const unsubmitted = waiting({ decisions: [], lastSequence: 2 });
+    expect(of(unsubmitted, at(10))?.explanation).toBe(
+      "Budget review waits for Quote and justification and 31 May 2026.",
+    );
+    const r = run(
+      unsubmitted,
+      { command: "waive-requirement", requirementId: "budget", reason: "x" },
+      actors.kim,
+      at(10),
+    );
+    expect(r.ok ? null : r.refusal.message).toBe(
+      "Budget review cannot be waived while it waits for Quote and justification.",
+    );
+  });
 });
 
 describe("deadlines and escalation in the definition's sentences", () => {
