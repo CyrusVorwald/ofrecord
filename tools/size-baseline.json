@@ -36,8 +36,8 @@
       "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
     },
     "@ofrecord/service": {
-      "lines": 32380,
-      "reason": "merge of wave 5 slice A: stored drafts, permission rules in layers and modes, the gateway, and connections, beside slices B, C and D"
+      "lines": 32399,
+      "reason": "wave 5 merge follow-up: apps are refused the later slices' access operations and every draft operation, and the gateway's reasons name webhooks and sending again as reaching outside"
     },
     "@ofrecord/ui": {
       "lines": 3951,
