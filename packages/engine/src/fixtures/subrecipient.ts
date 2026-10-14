@@ -1,6 +1,8 @@
 import type { ConditionSpec, Outcome, ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import type { CommandInput } from "../commands/run.ts";
+import { conditionId, provideOf, verifyOf } from "../evaluate/conditions.ts";
 import type { Actor, CaseState, Fact, Names, PolicyVersion, References } from "../state.ts";
+import { caseWith } from "./state.ts";
 
 /**
  * The service's Subaward monitoring and Single audit follow-up definitions without their Checks
@@ -16,6 +18,8 @@ const corrective = (text: string, verifier: string): ConditionSpec => ({
   requires: { evidence: { min: 1 } },
   verifier: { role: verifier },
   blocks: { closure: true },
+  deadlineDays: 30,
+  escalation: { afterHours: 336, to: { role: "Grants manager" } },
 });
 const monitored: Outcome[] = [
   { name: "Accept", effect: "satisfies" },
@@ -58,6 +62,7 @@ const quarter = (n: number): Requirement[] => [
     assignment: { partyAttribute: "party" },
     requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
     cites: ["cfr-200-328", "cfr-200-329", "subrecipient-monitoring-procedures"],
+    opensFrom: { fact: "budget_period_start", months: 3 * n },
     deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
     escalation: { afterHours: 336, to: { role: "Grants manager" } },
     outcomes: [{ name: "Submit", effect: "satisfies" }],
@@ -185,6 +190,7 @@ export const subawardMonitoring: ProcessDefinition = {
       assignment: { partyAttribute: "party" },
       requires: { documents: [{ type: "financial-report" }, { type: "performance-report" }] },
       cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329", "subrecipient-monitoring-procedures"],
+      opensFrom: { fact: "period_of_performance_end", days: 1 },
       deadlineFrom: { fact: "period_of_performance_end", days: 90 },
       escalation: { afterHours: 336, to: { role: "Grants manager" } },
       outcomes: [{ name: "Submit", effect: "satisfies" }],
@@ -679,7 +685,6 @@ export const people = {
   ada: { id: "ada", kind: "member", permissions: contributor },
   avery: { id: "avery", kind: "member", permissions: contributor },
   dana: { id: "dana", kind: "external_participant", permissions: ["project.assignments.complete"] },
-  system: { id: "system", kind: "system", permissions: [] },
 } satisfies Record<string, Actor>;
 
 /** Who holds each Role. */
@@ -736,67 +741,37 @@ export function subrecipientCase(
 ): CaseState {
   const facts = { party: "ferncliff", ...given };
   const roleOf = (policy: Requirement["assignment"]) => peopleOf(policy, facts);
-  const eligibility: Record<string, string[]> = {};
-  for (const r of definition.requirements) {
-    eligibility[r.id] = roleOf(r.assignment);
-    for (const o of r.outcomes ?? []) {
-      if (!o.condition) continue;
-      for (const n of [1, 2]) {
-        eligibility[`${r.id}-condition-${n}-provide`] = roleOf(o.condition.owner);
-        eligibility[`${r.id}-condition-${n}-verify`] = roleOf(o.condition.verifier);
-      }
-    }
-  }
-  return {
+  const each = (f: (r: Requirement) => string[]) =>
+    Object.fromEntries(definition.requirements.map((r) => [r.id, f(r)]));
+  return caseWith({
     definition,
     facts,
-    factChanges: [],
-    evidence: [],
-    decisions: [],
-    changes: [],
-    reassignments: [],
     openedAt: {},
     policies,
-    eligibility,
-    plannable: Object.fromEntries(
-      definition.requirements.map((r) => [
-        r.id,
-        (r.plannableBy ?? []).flatMap((role) => holders[role] ?? []),
-      ]),
-    ),
-    escalationEligibility: Object.fromEntries(
-      definition.requirements.map((r) => [r.id, r.escalation ? roleOf(r.escalation.to) : []]),
-    ),
-    delegations: [],
+    eligibility: {
+      ...each((r) => roleOf(r.assignment)),
+      // The first Condition each Outcome may set, by its owner and verifier.
+      ...Object.fromEntries(
+        definition.requirements.flatMap((r) =>
+          (r.outcomes ?? []).flatMap(({ condition: c }) =>
+            c
+              ? [
+                  [provideOf(conditionId(r.id, 1)), roleOf(c.owner)],
+                  [verifyOf(conditionId(r.id, 1)), roleOf(c.verifier)],
+                ]
+              : [],
+          ),
+        ),
+      ),
+    },
+    plannable: each((r) => (r.plannableBy ?? []).flatMap((role) => holders[role] ?? [])),
+    escalationEligibility: each((r) => (r.escalation ? roleOf(r.escalation.to) : [])),
     names,
-    lastSequence: 1,
     ...patch,
-  };
+  });
 }
 
-let n = 0;
-/** The commands the tests run on these Cases, each with ids of its own. */
-export const decide = (
-  requirementId: string,
-  outcome: string,
-  more: object = {},
-): CommandInput => ({
-  command: "decide",
-  requirementId,
-  decisionId: `d-${++n}`,
-  outcome,
-  ...more,
-});
-export const upload = (requirementId: string, documentTypeSlug: string): CommandInput => ({
-  command: "add-evidence",
-  evidenceId: `e-${++n}`,
-  kind: "document",
-  requirementId,
-  documentId: `doc-${n}`,
-  documentVersionId: `v-${n}`,
-  documentCurrentVersionId: `v-${n}`,
-  documentTypeSlug,
-});
+/** The fact the tests set on these Cases. */
 export const fact = (attribute: string, value: Fact): CommandInput => ({
   command: "set-fact",
   attribute,

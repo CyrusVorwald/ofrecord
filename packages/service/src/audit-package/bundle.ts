@@ -1,8 +1,9 @@
-import { byCodeUnit, evaluate, explanationWithDue } from "@ofrecord/engine";
+import { byCodeUnit, caseLabel, evaluate, explanationWithDue } from "@ofrecord/engine";
 import {
   AUDIT_BUNDLE_SCHEMA_VERSION,
   AuditBundle,
   type AuditCase,
+  type AuditEvidence,
   type AuditFilterTerm,
   type AuditRequirement,
   type FinalState,
@@ -57,18 +58,26 @@ interface BuildInput {
   defaults?: ServiceDefaults;
 }
 
-/** Orders by each key in turn: numbers numerically, strings by code unit, null first. */
-function compareBy<T>(...keys: ((item: T) => string | number | null | undefined)[]) {
-  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
+type Key = string | number | null;
+
+/** Two keys in order: numbers numerically, strings by code unit, null first. */
+const compareKey = (x: Key, y: Key): number =>
+  x === y
+    ? 0
+    : x === null
+      ? -1
+      : y === null
+        ? 1
+        : typeof x === "number" && typeof y === "number"
+          ? x - y
+          : byCodeUnit(String(x), String(y));
+
+/** Orders by each key in turn. */
+function compareBy<T>(...keys: ((item: T) => Key | undefined)[]) {
   return (a: T, b: T): number => {
     for (const key of keys) {
-      const x = key(a) ?? null;
-      const y = key(b) ?? null;
-      if (x === y) continue;
-      if (x === null) return -1;
-      if (y === null) return 1;
-      if (typeof x === "number" && typeof y === "number") return x - y;
-      return byCodeUnit(String(x), String(y));
+      const order = compareKey(key(a) ?? null, key(b) ?? null);
+      if (order !== 0) return order;
     }
     return 0;
   };
@@ -231,6 +240,7 @@ async function bundleEvidence(
   lastSequence: number,
   requirementNameAt: (sequence: number | null, id: string) => string,
 ) {
+  type Document = NonNullable<AuditEvidence["document"]>;
   const evidenceRows = await rows<
     Record<string, unknown> & {
       id: string;
@@ -238,24 +248,18 @@ async function bundleEvidence(
       form_response_id: string | null;
       created_by_actor_id: string;
       sequence: number;
-      doc_id: string | null;
-      doc_name: string | null;
-      doc_type_slug: string | null;
-      doc_type_name: string | null;
-      version_id: string | null;
-      version_number: number | null;
-      file_id: string | null;
-      file_sha256: string | null;
-      file_size: number | null;
-      file_content_type: string | null;
-      file_original_name: string | null;
+      document: Document | null;
     }
   >(
     tx,
     sql`SELECT ${evidenceColumns}, h.sequence::int AS sequence,
-               d.id AS doc_id, d.name AS doc_name, d.document_type_slug AS doc_type_slug, dt.name AS doc_type_name,
-               dv.id AS version_id, dv.version_number AS version_number,
-               f.id AS file_id, f.sha256 AS file_sha256, f.size_bytes::float8 AS file_size, f.content_type AS file_content_type, f.original_name AS file_original_name
+               CASE WHEN d.id IS NOT NULL AND f.id IS NOT NULL THEN json_build_object(
+                 'id', d.id, 'name', d.name, 'document_type_slug', d.document_type_slug,
+                 'document_type_name', COALESCE(dt.name, d.document_type_slug),
+                 'version', json_build_object('id', dv.id, 'version_number', dv.version_number),
+                 'file', json_build_object('id', f.id, 'sha256', f.sha256, 'size_bytes', f.size_bytes::float8,
+                   'content_type', f.content_type, 'original_name', f.original_name),
+                 'bytes_included', false) END AS document
           FROM evidence e
           LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
           JOIN case_history h ON h.id = e.history_id
@@ -266,44 +270,10 @@ async function bundleEvidence(
          WHERE e.case_id = ${caseId} AND h.sequence <= ${lastSequence}`,
   );
   return evidenceRows
-    .map((e) => {
-      const {
-        doc_id,
-        doc_name,
-        doc_type_slug,
-        doc_type_name,
-        version_id,
-        version_number,
-        file_id,
-        file_sha256,
-        file_size,
-        file_content_type,
-        file_original_name,
-        ...item
-      } = e;
-      return {
-        ...item,
-        requirement_name: e.requirement_id ? requirementNameAt(e.sequence, e.requirement_id) : null,
-        document:
-          doc_id && version_id && file_id
-            ? {
-                id: doc_id,
-                name: doc_name ?? "",
-                document_type_slug: doc_type_slug ?? "",
-                document_type_name: doc_type_name ?? doc_type_slug ?? "",
-                version: { id: version_id, version_number: version_number ?? 0 },
-                file: {
-                  id: file_id,
-                  sha256: file_sha256 ?? "",
-                  size_bytes: file_size ?? 0,
-                  content_type: file_content_type ?? "",
-                  original_name: file_original_name ?? "",
-                },
-                bytes_included: false as const,
-              }
-            : null,
-      };
-    })
+    .map((e) => ({
+      ...e,
+      requirement_name: e.requirement_id ? requirementNameAt(e.sequence, e.requirement_id) : null,
+    }))
     .sort(
       compareBy(
         (e) => e.sequence,
@@ -402,7 +372,6 @@ function withVersions(
 }
 
 /** Every Actor the package names, from each part that names one. */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function actorIdsNamed(parts: {
   startedBy: string;
   history: readonly { actor_id: string; on_behalf_of_actor_id: string | null }[];
@@ -423,52 +392,39 @@ function actorIdsNamed(parts: {
   processVersions: readonly { saved_by_actor_id: string }[];
   policyVersions: readonly { saved_by_actor_id: string }[];
 }): Set<string> {
-  const ids = new Set<string>([parts.startedBy]);
-  const add = (id: string | null | undefined) => {
-    if (id) ids.add(id);
-  };
-  for (const h of parts.history) {
-    add(h.actor_id);
-    add(h.on_behalf_of_actor_id);
-  }
-  for (const d of parts.details) {
-    for (const c of d.detail.changes) add(c.by);
-    for (const id of d.detail.reassignment?.actor_ids ?? []) add(id);
-  }
-  for (const d of parts.decisions) {
-    add(d.actor_id);
-    add(d.on_behalf_of_actor_id);
-  }
-  for (const e of parts.evidence) add(e.created_by_actor_id);
-  for (const r of parts.responses) add(r.submitted_by_actor_id);
-  for (const v of parts.values) {
-    add(v.created_by_actor_id);
-    if (parts.attributeById.get(v.attribute_id)?.type === "actor_reference")
-      add((v.value as { actor_id?: string }).actor_id);
-  }
-  for (const a of parts.assignments) add(a.assignee_actor_id);
-  for (const c of parts.comments) {
-    add(c.author_actor_id);
-    add(c.deleted_by_actor_id);
-    for (const body of [c.body, ...(c.versions ?? []).map((v) => v.body)]) {
-      for (const id of body ? mentionIds(body) : []) add(id);
-    }
-  }
-  for (const r of parts.requirements) {
-    for (const s of r.satisfiedBy) {
-      add(s.actorId);
-      add(s.deciderId);
-    }
-    for (const n of r.needsReconfirmation) {
-      add(n.decision.actorId);
-      add(n.decision.deciderId);
-    }
-    add(r.waivedBy?.actorId);
-    add(r.changedBy?.actorId);
-  }
-  for (const v of parts.processVersions) add(v.saved_by_actor_id);
-  for (const v of parts.policyVersions) add(v.saved_by_actor_id);
-  return ids;
+  const ids = [
+    parts.startedBy,
+    ...parts.history.flatMap((h) => [h.actor_id, h.on_behalf_of_actor_id]),
+    ...parts.details.flatMap(({ detail }) => [
+      ...detail.changes.map((c) => c.by),
+      ...(detail.reassignment?.actor_ids ?? []),
+    ]),
+    ...parts.decisions.flatMap((d) => [d.actor_id, d.on_behalf_of_actor_id]),
+    ...parts.evidence.map((e) => e.created_by_actor_id),
+    ...parts.responses.map((r) => r.submitted_by_actor_id),
+    ...parts.values.flatMap((v) => [
+      v.created_by_actor_id,
+      parts.attributeById.get(v.attribute_id)?.type === "actor_reference"
+        ? (v.value as { actor_id?: string }).actor_id
+        : null,
+    ]),
+    ...parts.assignments.map((a) => a.assignee_actor_id),
+    ...parts.comments.flatMap((c) => [
+      c.author_actor_id,
+      c.deleted_by_actor_id,
+      ...[c.body, ...(c.versions ?? []).map((v) => v.body)].flatMap((b) =>
+        b ? mentionIds(b) : [],
+      ),
+    ]),
+    ...parts.requirements.flatMap((r) => [
+      ...r.satisfiedBy.flatMap((s) => [s.actorId, s.deciderId]),
+      ...r.needsReconfirmation.flatMap(({ decision: d }) => [d.actorId, d.deciderId]),
+      r.waivedBy?.actorId,
+      r.changedBy?.actorId,
+    ]),
+    ...[...parts.processVersions, ...parts.policyVersions].map((v) => v.saved_by_actor_id),
+  ];
+  return new Set(ids.filter((id): id is string => Boolean(id)));
 }
 
 /**
@@ -492,6 +448,7 @@ async function bundleActors(
   const parties = await participantParties(
     tx,
     actorRows.filter((a) => a.kind === "external_participant").map((a) => a.id),
+    context.asOf,
   );
   const emails = await emailsOf(
     tx,
@@ -505,11 +462,9 @@ async function bundleActors(
   );
   return actorRows
     .map((a) => ({
-      id: a.id,
-      display_name: a.display_name,
-      kind: a.kind,
+      ...a,
       display_name_snapshots: namesRecorded(context.decisions, a),
-      organization: { id: context.organization.id, name: context.organization.name },
+      organization: context.organization,
       roles_as_of: [
         ...new Set(roleRows.filter((r) => r.actor_id === a.id).map((r) => r.name)),
       ].sort(byCodeUnit),
@@ -692,18 +647,11 @@ function namedValues(
 /** Each response with its Form, version, and every field's value as the package prints it. */
 function namedResponses(responseRows: ResponseRows, textOf: Texter) {
   return responseRows
-    .map((r) => ({
-      id: r.id,
-      project_id: r.project_id,
-      form_version_id: r.form_version_id,
-      values: r.values,
-      submitted_by_actor_id: r.submitted_by_actor_id,
-      channel: r.channel,
-      submitted_at: r.submitted_at,
-      created_at: r.created_at,
-      form: { id: r.form_id, name: r.form_name },
-      form_version: { id: r.form_version_id, version_number: r.version_number },
-      fields: r.schema.fields.map((f) => ({
+    .map(({ form_id, form_name, version_number, schema, ...r }) => ({
+      ...r,
+      form: { id: form_id, name: form_name },
+      form_version: { id: r.form_version_id, version_number },
+      fields: schema.fields.map((f) => ({
         slug: f.slug,
         label: f.label,
         value_text: textOf(
@@ -797,7 +745,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     loaded,
   );
 
-  // The evaluation at the instant, without what today's grants decide.
+  // The evaluation at the instant, its pools asked by the grants in force then (loadCase).
   const evaluation = evaluate(loaded.state, asOf);
   const requirementsAsOf: AuditRequirement[] = evaluation.requirements.map((r) => ({
     ...r,
@@ -884,13 +832,13 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   const caseItem = {
     id: row.id,
     number: row.number,
-    display_name: `Case ${row.number}`,
+    display_name: caseLabel(row.number),
     record: {
       id: row.record_id,
-      object: { id: object.id, name: object.name },
+      object,
       display_name: recordName,
     },
-    process: { id: process.id, name: process.name },
+    process,
     process_version_id: row.process_version_id,
     started_at: row.started_at,
     started_by_actor_id: row.created_by_actor_id,
@@ -927,8 +875,8 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
   const bundle = {
     schema_version: AUDIT_BUNDLE_SCHEMA_VERSION,
     as_of: asOf,
-    organization: { id: organization.id, name: organization.name },
-    project: { id: project.id, name: project.name },
+    organization,
+    project,
     filter: { case_ids: [row.id] },
     cases: [caseItem],
     actors,
@@ -945,7 +893,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
       .sort(byPolicyVersion),
     process_versions: processVersionRows.map((v) => ({
       ...v,
-      process: { id: process.id, name: process.name },
+      process,
     })),
   };
   // Wire values throughout (ISO strings for instants), then the one shape the package promises.

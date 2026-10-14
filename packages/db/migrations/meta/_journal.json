@@ -484,6 +484,13 @@
       "when": 1791899046047,
       "tag": "0068_unsent_order",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1791899046048,
+      "tag": "0069_lock_order_and_notice_writer",
+      "breakpoints": true
     }
   ]
 }

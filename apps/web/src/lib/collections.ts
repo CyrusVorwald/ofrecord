@@ -1,10 +1,9 @@
-import type { SyncModel } from "@ofrecord/schemas";
 import type { OperationName } from "@ofrecord/schemas/operations";
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import { apiFetch, type Input, type Output } from "./api";
 import { keys } from "./keys";
 import { hold } from "./replica";
-import type { DataOf } from "./store";
+import type { DataOf, Model } from "./store";
 import { laterOrSame } from "./sync";
 
 // One table's rows as the UI reads them (docs/client-architecture.md). A table the change feed
@@ -22,7 +21,7 @@ type ListParams<L extends OperationName> = Omit<Input<L>, "cursor">;
 
 /** A replicated table: its model, and for a list read whole, the scope its rows join it by. */
 interface Replicated<L extends OperationName> {
-  model: SyncModel;
+  model: Model;
   scope?: (params: ListParams<L>) => string | null;
 }
 
@@ -45,7 +44,7 @@ export function defineCollection<L extends OperationName>(
       ...(onSyncId ? { onSyncId } : {}),
     }) as Promise<Output<L> & Page<RowOf<L>>>;
   const rowsOf = (items: RowOf<L>[]) =>
-    (items as { id: string }[]).map((data) => ({ id: data.id, data: data as DataOf<SyncModel> }));
+    (items as { id: string }[]).map((data) => ({ id: data.id, data: data as DataOf<Model> }));
   const meta = (params: ListParams<L>) =>
     replicated && {
       meta: {

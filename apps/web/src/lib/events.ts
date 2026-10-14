@@ -24,8 +24,8 @@ const byKind: Record<string, (project: Record<string, string>) => QueryKey[]> = 
 /**
  * The reads each event makes stale, by the case and Project the message names. The client store
  * keeps the rows it replicates current from the delta (src/lib/replica.ts): a Project's case lists,
- * My work's assignments, the comments now, and the Views, so no event reads those again; it reads
- * a list again itself where only the server can say a row joined it.
+ * a record's cases, My work's assignments, the comments now, and the Views, so no event reads those
+ * again; it reads a list again itself where only the server can say a row joined it.
  */
 const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "case.command_applied": caseChanged,
@@ -118,16 +118,11 @@ function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};
 }
 /**
- * A change to the case: its own reads, the counts its process's and its record's lists show, and
- * how many rows each list's filters hide.
+ * A change to the case: its own reads, the counts its process's list shows, and how many rows each
+ * list's filters hide; a record's cases are the store's, which the delta keeps current.
  */
 function caseChanged(event: Event): QueryKey[] {
-  return [
-    ...ofCase(event),
-    keys.lists("processes", ofProject(event)),
-    keys.lists("record-cases"),
-    keys.everyUnfilteredCount(),
-  ];
+  return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.everyUnfilteredCount()];
 }
 /**
  * A notice that did not reach its person: the case, and whether its Project now shows Delivery

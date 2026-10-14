@@ -9,7 +9,7 @@ import {
   checkUnavailableReasons,
 } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
-import { Check, CheckInput, checkSettings } from "../process-definition.ts";
+import { Check, CheckInput, checkSettings, compareOps } from "../process-definition.ts";
 import { contract } from "../registry.ts";
 import { ReturnAskAbout } from "../return-asks.ts";
 
@@ -46,7 +46,7 @@ const Compared = z.object({
   parsed: z.string().nullable(),
   /** The value compared with, as a person reads it. */
   expected: z.string().nullable(),
-  op: z.enum(["=", "<", "<=", ">", ">="]),
+  op: z.enum(compareOps),
   within: z.number(),
   /** Null when nothing was compared. */
   outcome: z.boolean().nullable(),
@@ -128,7 +128,7 @@ export const HeldCheck = z
     check_name: z.string(),
     requirement_id: z.string().nullable(),
     requirement_name: z.string().nullable(),
-    result: z.enum(["concern", "unavailable"]),
+    result: z.enum(checkRunResults).extract(["concern", "unavailable"]),
     /** The ask of a Return it checks, which the sentence names; null for a Check. */
     ask_id: z.string().nullable(),
     sentence: z.string(),

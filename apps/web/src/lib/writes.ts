@@ -1,7 +1,6 @@
 import type { OperationName } from "@ofrecord/schemas/operations";
 import { createTransaction, type Transaction } from "@tanstack/react-db";
 import {
-  hashKey,
   type QueryClient,
   type QueryKey,
   useMutation,
@@ -9,15 +8,14 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { apiFetch, type Input, type Output, retryTransient } from "./api";
-import type { Page } from "./collections";
 import { uuidv7 } from "./ids";
 import { replicaOf } from "./replica";
 import { type DataOf, scopeOf } from "./store";
 import { ECHO_MS } from "./sync";
 import { say } from "./toasts";
 
-// A soft write (docs/client-architecture.md, Write paths): applied before the server answers, in the
-// cache and, for a replicated model, in the store, and undone there if the server refuses it.
+// A soft write (docs/client-architecture.md, Write paths): for a replicated model, applied in the
+// store before the server answers, and undone there if the server refuses it.
 
 /** The models a soft write changes in the store before the server answers (ADR 0003). */
 type SoftModel = "comment" | "view" | "inbox";
@@ -93,7 +91,7 @@ function editStore<M extends SoftModel, I>(
           if (!held?.data) return;
           before.set(id, held.data);
           collection.update(id, (draft) => {
-            draft.data = change(held.data as DataOf<M>);
+            (draft as { data: unknown }).data = change(held.data as DataOf<M>);
           });
         },
         remove: (id) => {
@@ -134,16 +132,13 @@ async function sendEchoed<N extends OperationName>(
   return { output, echoed };
 }
 
-interface WriteOptions<N extends OperationName, T> {
+interface WriteOptions<N extends OperationName> {
   invalidates: QueryKey[];
   /** Writes that share a scope run one after another, so a later one never lands first. */
   scope?: string;
-  /** A patch to a list's rows applied as the write is sent; the read that follows replaces it. */
-  patch?: { queryKey: QueryKey; items: (rows: T[], input: Input<N>) => T[] };
   /**
-   * The same change in the store, for a replicated model: it shows wherever the rows show, and
-   * is kept once the store has the server's own change (settle on echo), so the patched list
-   * is not read again; refused, it is rolled back.
+   * The change in the store, for a replicated model: it shows wherever the rows show, and is kept
+   * once the store has the server's own change (settle on echo); refused, it is rolled back.
    */
   store?: StoreEdit<Input<N>>;
   /**
@@ -155,20 +150,12 @@ interface WriteOptions<N extends OperationName, T> {
    * Runs once the server answers, even after the control that sent it has gone, with what the
    * write changed as it was sent.
    */
-  onSuccess?: (output: Output<N>, input: Input<N>, context: WriteContext<T>) => void;
+  onSuccess?: (output: Output<N>, input: Input<N>, context: Applied) => void;
 }
 
-/** What a write changed as it was sent: the store's rows before it, and the patched list's rows. */
-export interface WriteContext<T> extends Applied {
-  rows: T[] | undefined;
-}
-
-export function useWrite<N extends OperationName, T = never>(
-  operation: N,
-  options: WriteOptions<N, T>,
-) {
+export function useWrite<N extends OperationName>(operation: N, options: WriteOptions<N>) {
   const queryClient = useQueryClient();
-  const { invalidates, scope, patch, store, unechoed, onSuccess } = options;
+  const { invalidates, scope, store, unechoed, onSuccess } = options;
   // The writes, by key, whose own change reached the store before they settled.
   const echoes = useRef(new Set<string>());
   const shown = useShown();
@@ -183,20 +170,8 @@ export function useWrite<N extends OperationName, T = never>(
       return output;
     },
     retry: retryTransient,
-    onMutate: async ({ input }: { input: Input<N>; key: string }): Promise<WriteContext<T>> => {
-      let rows: T[] | undefined;
-      if (patch) {
-        const { queryKey, items } = patch;
-        await queryClient.cancelQueries({ queryKey });
-        rows = queryClient.getQueryData<Page<T>>(queryKey)?.items;
-        queryClient.setQueryData<Page<T>>(
-          queryKey,
-          (page) => page && { ...page, items: items(page.items, input) },
-        );
-      }
-      const applied = store ? applyEdit(queryClient, store, input) : unapplied();
-      return { ...applied, rows };
-    },
+    onMutate: ({ input }: { input: Input<N>; key: string }): Applied =>
+      store ? applyEdit(queryClient, store, input) : unapplied(),
     onSuccess: (output, { input }, context) => {
       if (context) onSuccess?.(output, input, context);
     },
@@ -208,14 +183,7 @@ export function useWrite<N extends OperationName, T = never>(
     },
     onSettled: async (_output, error, { key }, applied) => {
       const echoed = echoes.current.delete(key);
-      // Once echoed, the store holds the server's rows; the patched list takes them, unread.
-      const kept = echoed && patch ? hashKey(patch.queryKey) : undefined;
-      if (kept && patch) takeStored(queryClient, patch.queryKey, store?.model);
-      const reads = echoed ? invalidates : [...invalidates, ...(unechoed ?? [])];
-      await invalidate(
-        queryClient,
-        reads.filter((queryKey) => hashKey(queryKey) !== kept),
-      );
+      await invalidate(queryClient, echoed ? invalidates : [...invalidates, ...(unechoed ?? [])]);
       if (error) applied?.settle?.reject(error);
       else applied?.settle?.resolve();
     },
@@ -246,20 +214,6 @@ const refusedSentence = (error: unknown): string =>
 
 const invalidate = (queryClient: QueryClient, keys: QueryKey[]) =>
   Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
-
-/** A patched list's rows replaced by the store's, which carry no marks. */
-function takeStored(queryClient: QueryClient, queryKey: QueryKey, model: SoftModel | undefined) {
-  if (!model) return;
-  const { store } = replicaOf(queryClient);
-  queryClient.setQueryData<Page<{ id: string }>>(
-    queryKey,
-    (page) =>
-      page && {
-        ...page,
-        items: page.items.map((row) => (store.get(model, row.id)?.data as typeof row) ?? row),
-      },
-  );
-}
 
 /** Where a write sent from no component reads again once answered. */
 interface Reads {
@@ -340,13 +294,13 @@ const runUndo = (revert: () => unknown) => async () => {
 /**
  * A soft write that, once applied, says so in a toast with Undo (Linear, Gmail): `undo` names what
  * it says and the write that reverts it, from the write, its answer, and what it changed as it was
- * sent (the store's rows before it, and the patched list's), or nothing for no toast. A new soft
+ * sent (the store's rows before it), or nothing for no toast. A new soft
  * write opts in here.
  */
-export function useUndoableWrite<N extends OperationName, T = never>(
+export function useUndoableWrite<N extends OperationName>(
   operation: N,
-  options: Omit<WriteOptions<N, T>, "onSuccess"> & {
-    undo: (input: Input<N>, output: Output<N>, context: WriteContext<T>) => Undo | undefined;
+  options: Omit<WriteOptions<N>, "onSuccess"> & {
+    undo: (input: Input<N>, output: Output<N>, context: Applied) => Undo | undefined;
   },
 ) {
   const queryClient = useQueryClient();
@@ -415,7 +369,6 @@ export function useHeldWrite<N extends OperationName>(
   options: {
     invalidates: QueryKey[];
     idOf: (input: Input<N>) => string;
-    title: string;
     store?: StoreEdit<Input<N>>;
   },
 ) {
@@ -425,9 +378,10 @@ export function useHeldWrite<N extends OperationName>(
     () => held,
     () => held,
   );
-  const { invalidates, idOf, title, store } = options;
+  const { invalidates, idOf, store } = options;
   const keyOf = (id: string) => `${operation}:${id}`;
-  const hold = (input: Input<N>) => {
+  /** Holds `input` under a toast saying `title`, which names what it changes. */
+  const hold = (input: Input<N>, title: string) => {
     const key = keyOf(idOf(input));
     // One key for the send however it goes, so a page restored after an unload sends it once.
     const idempotencyKey = uuidv7();

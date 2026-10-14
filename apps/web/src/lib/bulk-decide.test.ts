@@ -82,7 +82,7 @@ describe("which rows the bulk decide panel takes", () => {
     const decided = storyCase({ evaluation: { actions: [] } });
     expect(judge(row(), decided, nameOf)).toEqual({
       ok: false,
-      reason: "Case 12 no longer waits on you.",
+      reason: "Case 12 does not wait on you.",
     });
   });
 
@@ -117,9 +117,10 @@ describe("what the panel says once every decision has answered", () => {
     const done = { state: "done" as const, result: {} as never };
     const refused = { state: "refused" as const, message: "", changes: [], conflict: true };
     expect(decidedSentence("Approve", [done, done, done, done, done, done, refused])).toBe(
-      "Approved 6. 1 needs a look.",
+      "Chose Approve on 6. 1 needs a look.",
     );
-    expect(decidedSentence("Reject", [done])).toBe("Rejected 1.");
+    // The Outcome's name as its author gave it, never put in the past: no "Denyed".
+    expect(decidedSentence("Deny", [done])).toBe("Chose Deny on 1.");
     expect(decidedSentence("Return", [refused, refused])).toBe("2 need a look.");
   });
 });

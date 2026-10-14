@@ -91,12 +91,11 @@ export const setFact: Handler<Input<"set-fact">> = {
     const cleared = value === null || (Array.isArray(value) && value.length === 0);
     return {
       ...(cleared ? { changedAttributes: [attribute] } : {}),
-      state: {
-        ...ctx.state,
-        facts: { ...ctx.state.facts, [attribute]: value },
-        factChanges: [...ctx.state.factChanges, { attribute, sequence: ctx.sequence, at: ctx.now }],
-        lastSequence: ctx.sequence,
-      },
+      state: withFactChanges(
+        ctx,
+        { ...ctx.state, facts: { ...ctx.state.facts, [attribute]: value } },
+        [attribute],
+      ),
       authority: "project.write",
     };
   },
@@ -104,7 +103,7 @@ export const setFact: Handler<Input<"set-fact">> = {
 
 /**
  * Recorded only when a Record Attribute change alters applicability, affects a Decision, or moves a
- * deadline (docs/case-model.md).
+ * deadline or an opening day (docs/case-model.md), or a Requirement opens (2).
  */
 /** The state counting its deadlines in `calendar`, or with null in UTC, every day. */
 function onCalendar(state: CaseState, calendar: WorkingCalendar | null): CaseState {
@@ -129,6 +128,7 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       ctx.input.changedAttributes,
     );
     const after = analyze(next, ctx.now);
+    // A re-evaluation changes no definition, so a Requirement missing before is a recount's.
     const changed =
       recount ||
       [...after.requirements.values()].some((a) => {
@@ -137,11 +137,12 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
         return (
           before.applies !== a.applies ||
           before.decisions.affected.size !== a.decisions.affected.size ||
-          !sameInstant(before.dueAt, a.dueAt)
+          !sameInstant(before.dueAt, a.dueAt) ||
+          !sameInstant(before.blockedUntil, a.blockedUntil)
         );
       });
     return {
-      state: changed ? next : ctx.state,
+      state: next,
       authority: "system",
       changed,
       changedAttributes: ctx.input.changedAttributes,

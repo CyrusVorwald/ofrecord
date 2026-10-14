@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ResolvedLink } from "../auth/magic-links.ts";
 import { participantHeading } from "../cases/summary.ts";
-import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import { createHarness, decideByLink, type Harness, hasDatabase } from "../testing/harness.ts";
 import {
   emailFile,
   type PartyFixture,
   partyFixture,
   REPORTS,
   REVIEW,
+  submitReports,
 } from "../testing/participants.ts";
 import { without } from "./landing.ts";
 
@@ -139,14 +139,6 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     await h.close();
   });
 
-  const submit = async (link: ResolvedLink) =>
-    h.service.execute("decide", f.callerOf(link), {
-      project_id: f.projectId,
-      case_id: link.caseId,
-      requirement_id: REPORTS,
-      outcome: "Submit",
-    });
-
   it("holds no fact, comment, other requirement, or member's name but her inviter's, and credits a member's file to the organization", async () => {
     const { link } = await f.linkTo("dana@ferncliff.example");
     const view = await h.service.participantView(link);
@@ -205,7 +197,7 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     expect((await h.service.participantView(link)).ready).toBe(
       `Everything asked for is here. Submit sends it to ${link.organization.name}.`,
     );
-    await submit(link);
+    await decideByLink(h, link, "Submit");
     const used = await h.service.emailUsedLink({
       organizationId: h.organization.organizationId,
       actorId: link.actor.id,
@@ -214,9 +206,8 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
     expect(holds(used)).toEqual([]);
     expect(used).toMatchObject({
       recipient: "Dana Reyes",
-      case: { title: "Ferncliff Housing Alliance", processName: "Subaward monitoring" },
-      next: { open: [] },
-      facts: [],
+      title: "Ferncliff Housing Alliance",
+      caseLine: expect.stringMatching(/^Subaward monitoring, Case \d+$/),
     });
     expect(used?.decided).toMatch(/^You chose Submit on /);
     await h.decide("reviewer", caseId, REVIEW, "Return", {
@@ -270,9 +261,7 @@ describe.skipIf(!hasDatabase())("an External Participant's page", () => {
   it("shows a condition she is asked to provide without the member who set it or their reason", async () => {
     const c = await f.start(f.ferncliff);
     const { link } = await f.linkTo("dana@ferncliff.example");
-    for (const type of ["financial-report", "performance-report"])
-      await h.service.emailAddEvidence(link, { file: emailFile("Q3."), documentTypeSlug: type });
-    await submit(link);
+    await submitReports(h, link);
     await h.decide("reviewer", c.id, REVIEW, "Not excluded, with conditions", {
       rationale: "Their audit lapsed, Ada Approver says.",
       condition_text: "Send the signed audit.",

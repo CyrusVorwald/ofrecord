@@ -1,18 +1,12 @@
 import { templateUrl } from "@ofrecord/db/testing";
 import { contracts } from "@ofrecord/schemas";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { operations } from "./index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { RECORD_JOB_FAILURE_JOB } from "./jobs/record-failure.ts";
 import { Registry, reservedOutputKeys } from "./registry/index.ts";
-import {
-  clearCoverage,
-  coveredOperations,
-  coveredRuns,
-  EMITTED,
-  emitters,
-} from "./testing/coverage.ts";
+import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/coverage.ts";
 
 /**
  * The writes and jobs that emit no event, each with why: none changes a row a client holds, or the
@@ -61,8 +55,6 @@ const emitsNothing: Record<string, string> = {
  * answered a success in some test of this run (CLAUDE.md, Tests).
  */
 describe.skipIf(!templateUrl())("registry coverage", () => {
-  afterAll(clearCoverage);
-
   it("every operation has a test that ran it to a success", () => {
     const covered = coveredOperations();
     const missing = operations.map((o) => o.name).filter((n) => !covered.has(n));

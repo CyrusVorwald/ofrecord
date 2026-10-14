@@ -14,6 +14,7 @@ import {
   people,
   type Route,
   viewRow,
+  wide,
 } from "@/testing/stories";
 import { ViewsBar } from "./views-bar";
 
@@ -62,7 +63,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const wide = { viewport: { value: "wide" } };
 type Canvas = Parameters<NonNullable<Story["play"]>>[0]["canvas"];
 const tabs = (canvas: Canvas) => within(canvas.getByRole("navigation", { name: "Views" }));
 const address = (canvas: Canvas) => canvas.getByRole("status", { name: "Address" });
@@ -127,7 +127,9 @@ export const Reset: Story = {
     await waitFor(() =>
       expect(tabs(canvas).getByRole("link", { name: "Sentinel my open cases" })).toHaveFocus(),
     );
-    const toast = await within(toasts()).findByRole("dialog", { name: "Filters reset" });
+    const toast = await within(toasts()).findByRole("dialog", {
+      name: "Reset view Sentinel my open cases",
+    });
     await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
     await waitFor(() =>
       expect(address(canvas)).toHaveTextContent(
@@ -209,13 +211,20 @@ export const SavingANewView: Story = {
   name: "Saving a new view",
   globals: wide,
   parameters: { url: "/?view=active&final_state=active&overdue=true" },
-  beforeEach: () =>
+  beforeEach: () => {
+    // The list read again after the save holds the new View, as the server's would.
+    let made: ViewRow[] = [];
     mockApi([
       [
         /POST .*\/views$/,
-        (_request, body) => json(201, viewRow(body as Pick<ViewRow, "id" | "name">)),
+        (_request, body) => {
+          made = [viewRow(body as Pick<ViewRow, "id" | "name">)];
+          return json(201, made[0]);
+        },
       ],
-    ]),
+      [/GET .*\/views/, () => json(200, { items: [mine, shared, ...made], next_cursor: null })],
+    ]);
+  },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Save as new view" }));
     await userEvent.type(

@@ -125,7 +125,7 @@ export function watchConnectivity(fetcher: typeof fetch = (...args) => fetch(...
 export const useOnline = (): boolean =>
   useSyncExternalStore(
     onlineManager.subscribe,
-    () => onlineManager.isOnline() && navigator.onLine,
+    () => onlineManager.isOnline(),
     () => true,
   );
 

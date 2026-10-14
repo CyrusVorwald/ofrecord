@@ -22,8 +22,6 @@ import {
   type CreateOrganizationInput,
   createMember,
   createOrganization,
-  ensureRoleGrants,
-  findMemberByEmail,
   findOrganization,
   type SignedIn,
   signIn,
@@ -152,15 +150,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     /** Invites a Member; an active one is told of waiting work at the clock's time. */
     createMember: (session: BoundSession, input: Omit<MemberInput, "now">) =>
       createMember(db, session, { ...input, now: clock.now() }),
-    /** Adds the Role grants a Member lacks; answers how many were added. */
-    ensureRoleGrants: (
-      session: BoundSession,
-      memberId: string,
-      grants: { roleId: string; projectId: string | null }[],
-    ) => ensureRoleGrants(db, session, memberId, grants, clock.now()),
     findOrganization: (slug: string) => findOrganization(db, slug),
-    findMemberByEmail: (session: BoundSession, email: string) =>
-      findMemberByEmail(db, session, email),
+    /** Adds the Role grants a Member lacks; answers how many were added. */
     /** Resolves sign-in claims to a Member; a first sign-in's repair reads the clock port. */
     signIn: (input: Omit<Parameters<typeof signIn>[1], "now">) =>
       signIn(db, { ...input, now: clock.now() }),
@@ -176,7 +167,7 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       recordFailure: (input: { organizationSlug: string; reason: string; channel: string }) =>
         recordSignInFailure(db, { ...input, now: clock.now() }),
     },
-    /** The event outbox as the stream reads it, under the caller's session. */
+    /** The change feed as the stream reads it, under the caller's session. */
     events: {
       /** The Organization's newest event sequence, whichever Project it belongs to; a number only. */
       newestInOrganization: (session: BoundSession) => newestEventSequence(db, session),

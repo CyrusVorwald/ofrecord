@@ -341,7 +341,7 @@ describe.skipIf(!hasDatabase())("check accuracy", () => {
       ),
     } as ProcessDefinition;
     expect((await findings(deciding)).map((f) => f.message)).toContain(
-      "Quote signed is set to decide but has 5 scored submissions.",
+      "Quote signed is set to decide but has 5 of the 60 scored runs it needs.",
     );
   });
 

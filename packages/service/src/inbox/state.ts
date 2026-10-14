@@ -4,8 +4,9 @@ import { sql } from "drizzle-orm";
 import { writeEvents } from "../registry/context.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { jsonb, textArray } from "../sql.ts";
+import { jsonb, lockTx, textArray } from "../sql.ts";
 import { type GroupRow, inboxGroups } from "./groups.ts";
+import { urgent } from "./rank.ts";
 
 /**
  * Writing a Member's inbox state (ADR 0016): each write reads the groups it names as the Member's
@@ -65,7 +66,7 @@ async function groupsOf(
   }));
 }
 
-const iso = (d: Date | null) => (d ? d.toISOString() : null);
+export const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 /** The group as the write left it, with its marks before. */
 const stateOf = (key: string, before: Marks, after: Marks): InboxGroupState => ({
@@ -119,6 +120,8 @@ export async function writeStates(
   next: (group: Group) => Marks | undefined,
 ): Promise<InboxGroupState[]> {
   const me = scope.actorId;
+  // Writes of one Member's inbox take turns, so each reads the marks the last one stored.
+  await lockTx(tx, "inbox", me);
   const changed = (await groupsOf(tx, me, scope.now, keys)).flatMap((g): [Group, Marks][] => {
     const after = next(g);
     return after && !same(g.marks, after) ? [[g, after]] : [];
@@ -135,17 +138,11 @@ export async function writeStates(
 }
 
 /** The kinds a viewing of the case does not read: what asks the reader to act, and the System's. */
-const important = [
-  "overdue",
-  "due_soon",
-  "reminder",
-  "returned",
-  "job_failed",
-  "checks_ceiling_raised",
-];
+const important = [...urgent, "reminder", "job_failed", "checks_ceiling_raised"];
 
 /**
- * Marks the Member's group of a case read now, as viewing the case reads it; but, as Linear's
+ * Marks the Member's group of a case read through `through`, now unless a viewing names an earlier
+ * instant (ADR 0016), as viewing the case reads it; but, as Linear's
  * `markNonImportantNotificationsAsRead` spares SLA, reminder, and urgent notices, it leaves a group
  * that holds an unread overdue deadline, reminder, Return, or System notice to be read in the inbox.
  */
@@ -153,7 +150,7 @@ export async function readCaseGroup(
   tx: Tx,
   scope: Scope,
   caseId: string,
-  options: { sparing: boolean },
+  options: { sparing: boolean; through?: Date },
 ): Promise<void> {
   const key = `case:${caseId}`;
   if (options.sparing) {
@@ -169,6 +166,6 @@ export async function readCaseGroup(
   }
   await writeStates(tx, scope, [key], (g) => ({
     ...g.marks,
-    read_through: later(g.marks.read_through, scope.now),
+    read_through: later(g.marks.read_through, options.through ?? scope.now),
   }));
 }

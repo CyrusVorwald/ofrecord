@@ -127,8 +127,37 @@ export const lower = (s: string): string =>
 /** Ends a sentence with a full stop unless it already ends with punctuation, as a typed reason may. */
 export const stop = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
+/** "anyone with the Approver role", "anyone with the Buyer or Requester role"; beside the reader, "anyone else with ...". */
+export const anyoneWith = (roles: string[], beside = false): string =>
+  `anyone ${beside ? "else " : ""}with the ${joinNames(roles, "or")} role`;
+
+/** How every sentence says a Requirement is discretionary. */
+export const WHEN_NEEDED = "added only when needed";
+
+/** ", under Procurement policy", or nothing with no Policy. */
+export const underPolicies = (policies: string[]): string =>
+  policies.length ? `, under ${joinNames(policies)}` : "";
+
+/** "Legal review applies when Amount is at least 25,000, under Procurement policy." */
+export const appliesWhen = (name: string, rule: string, policies: string[]): string =>
+  `${name} applies when ${rule}${underPolicies(policies)}.`;
+
+/** How a sentence about an act ends: " on 3 May 2026: The reason.", or " on 3 May 2026." with none. */
+export const onDay = (at: Date, reason?: string): string =>
+  ` on ${formatDate(at)}${reason ? `: ${stop(reason)}` : "."}`;
+
+/** "Purchase request response": how every sentence names a Form's response. */
+export const formResponse = (form: string): string => `${form} response`;
+
+/** "the Review stage": how every sentence names a Stage. */
+export const theStage = (name: string): string => `the ${name} stage`;
+
 /** "the Approved milestone": how every sentence names a Milestone. */
 export const theMilestone = (name: string): string => `the ${name} milestone`;
+
+/** "the Reviewed and Approved milestones": how a sentence names several. */
+export const theMilestones = (names: string[]): string =>
+  names.length === 1 ? theMilestone(names[0] as string) : `the ${joinNames(names)} milestones`;
 
 /** Names by slug, from a list of references. */
 export const bySlug = (list: { slug: string; name: string }[]): Record<string, string> =>
@@ -166,7 +195,7 @@ const orderWords = {
 
 /**
  * "at least 25,000"; "person"; "not set"; "1 May 2026"; "on or after 1 May 2026"; a range in one
- * phrase, so "not" takes all of it: "from 0 to 25,000", "from 0 (left out) to 25,000", and an open
+ * phrase, so "not" takes all of it: "from 0 to 25,000", "from 0 (not included) to 25,000", and an open
  * end of days as the closed day beside it, "from 2 May 2026 to 31 May 2026".
  */
 function describeUnary(test: UnaryTest): string {
@@ -177,20 +206,25 @@ function describeUnary(test: UnaryTest): string {
   const end = (bound: number | { date: string }, side: "from" | "to", step: number) => {
     const day = isDateLiteral(bound) ? parseDay(bound.date) : undefined;
     if (!open.includes(side)) return renderLiteral(bound);
-    return day ? formatDate(addCalendar(day, 0, step)) : `${renderLiteral(bound)} (left out)`;
+    return day ? formatDate(addCalendar(day, 0, step)) : `${renderLiteral(bound)} (not included)`;
   };
   return `from ${end(test.from, "from", 1)} to ${end(test.to, "to", -1)}`;
 }
 
-/** "Amount is at least 25,000"; "Category is services or works"; "Urgent is not yes"; "Vendor is set". */
+/** "Amount is at least 25,000"; "Category is services or works"; "Urgent is no or not set"; "Vendor is set". */
 export function describeTests(attribute: string, tests: UnaryTests): string {
   if (tests === "-") return `${attribute} is set`;
   if (Array.isArray(tests)) {
     const parts = tests.map(describeUnary);
     return `${attribute} is ${joinNames(parts, "or")}`;
   }
+  const [only] = tests.not;
+  // A lone value left out, which not set passes too: "Urgent is no or not set", "Findings is not set to no".
+  if (tests.not.length === 1 && typeof only === "boolean")
+    return `${attribute} is ${renderLiteral(!only)} or not set`;
+  if (tests.not.length === 1 && typeof only === "string" && only)
+    return `${attribute} is not set to ${only}`;
   const parts = tests.not.map(describeUnary);
-  if (parts.length === 1) return `${attribute} is not ${parts[0]}`;
   if (parts.length === 2) return `${attribute} is neither ${parts[0]} nor ${parts[1]}`;
   return `${attribute} is not ${joinNames(parts, "or")}`;
 }
@@ -208,6 +242,32 @@ const negated = (tests: UnaryTests): UnaryTests =>
 /** How a composition's parts join once said, `not` turning "and" to "or" and back. */
 const joinerOf = (a: Applicability | Test, negate: boolean): "and" | "or" =>
   "any" in a !== negate ? "or" : "and";
+
+type Composed = Extract<Applicability, { all: unknown } | { any: unknown }>;
+
+/**
+ * The parts a composition joins, a part that joins as its parent does said as its own parts, so one
+ * list carries its serial commas; whether the first part is grouped.
+ */
+function joinedParts(
+  a: Composed,
+  names: { attributes: Record<string, string>; tables: Record<string, string> },
+  negate: boolean,
+): { parts: string[]; firstGrouped: boolean } {
+  const joiner = joinerOf(a, negate);
+  let firstGrouped = false;
+  const parts = ("any" in a ? a.any : a.all).flatMap((x, i) => {
+    let [inner, flip] = [x, negate];
+    while ("not" in inner) [inner, flip] = [inner.not, !flip];
+    const items = "any" in inner ? inner.any : "all" in inner ? inner.all : [];
+    if (items.length < 2) return [describeApplicability(x, names, negate)];
+    if (joinerOf(inner, flip) === joiner) return joinedParts(inner as Composed, names, flip).parts;
+    const both = joinerOf(inner, flip) === "and" ? ["both", "all of"] : ["either", "one of"];
+    firstGrouped ||= i === 0;
+    return [`${both[items.length === 2 ? 0 : 1]} ${describeApplicability(x, names, negate)}`];
+  });
+  return { parts, firstGrouped };
+}
 
 /**
  * "Amount is at least 25,000 or Vendor is new": an `all` joined by "and", an `any` by "or", a
@@ -229,18 +289,7 @@ export function describeApplicability(
       negate ? negated(a.is) : a.is,
     );
   const joiner = joinerOf(a, negate);
-  let firstGrouped = false;
-  const parts = ("any" in a ? a.any : a.all).map((x, i) => {
-    let [inner, flip] = [x, negate];
-    while ("not" in inner) [inner, flip] = [inner.not, !flip];
-    const said = describeApplicability(x, names, negate);
-    const items = "any" in inner ? inner.any : "all" in inner ? inner.all : [];
-    const own = joinerOf(inner, flip);
-    if (items.length < 2 || own === joiner) return said;
-    const both = own === "and" ? ["both", "all of"] : ["either", "one of"];
-    firstGrouped ||= i === 0;
-    return `${both[items.length === 2 ? 0 : 1]} ${said}`;
-  });
+  const { parts, firstGrouped } = joinedParts(a, names, negate);
   // A grouped part ends at a comma, the first of two too.
   return firstGrouped && parts.length === 2 ? parts.join(`, ${joiner} `) : joinNames(parts, joiner);
 }

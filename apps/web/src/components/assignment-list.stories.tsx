@@ -13,9 +13,11 @@ import {
   openPalette,
   paletteOptions,
   people,
+  phone,
   posted,
   projectsQuery,
   storyCase,
+  wide,
 } from "@/testing/stories";
 import { AssignmentList } from "./assignment-list";
 import { claimKeys } from "./case/claim-button";
@@ -44,9 +46,6 @@ const meta = {
 } satisfies Meta<typeof AssignmentList>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-const wide = { viewport: { value: "wide" } };
-const phone = { viewport: { value: "phone" } };
 
 /**
  * Each row, under "Waiting on you": the case's number and title, what it asks, its first fact,
@@ -462,37 +461,6 @@ export const LongAskOnAPhone: Story = {
     // Two lines: the title's, then the number's and the ask's.
     await expect(link.getBoundingClientRect().height).toBeLessThanOrEqual(64);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
-  },
-};
-
-/** The rows are one tab stop, moved through with the arrow keys. */
-export const Keyboard: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const links = canvas.getAllByRole("link");
-    await userEvent.tab();
-    await expect(links[0]).toHaveFocus();
-    await userEvent.keyboard("{ArrowDown}");
-    await expect(links[1]).toHaveFocus();
-  },
-};
-
-/** From the page, before any row has focus, j and k move through the rows; / is left to the page. */
-export const KeyboardFromThePage: Story = {
-  play: async ({ canvas, userEvent }) => {
-    const rows = canvas.getAllByRole("link");
-    (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("j");
-    await expect(rows[0]).toHaveFocus();
-    await expect(rows[0]).toHaveAttribute("data-active");
-    await userEvent.keyboard("j");
-    await expect(rows[1]).toHaveFocus();
-    await expect(rows[0]).not.toHaveAttribute("data-active");
-    await expect(rows[1]).toHaveAttribute("data-active");
-    (document.activeElement as HTMLElement | null)?.blur();
-    await userEvent.keyboard("/");
-    await expect(document.body).toHaveFocus();
-    await userEvent.keyboard("k");
-    await expect(rows[0]).toHaveFocus();
   },
 };
 

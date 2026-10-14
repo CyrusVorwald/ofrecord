@@ -1,5 +1,5 @@
-import { Item } from "@ofrecord/ui/components/item";
 import { Link } from "@tanstack/react-router";
+import { ListGroup, ListRow } from "@/components/list-rows";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 
 /**
@@ -24,25 +24,28 @@ export function ProcessChoice({
     <>
       <h1 className="text-xl font-semibold tracking-tight">New case</h1>
       <p className="mt-1 mb-6 text-sm text-muted-foreground">Choose a process.</p>
-      <ul aria-label="Processes" className="-mx-3 flex max-w-2xl flex-col">
-        {processes.map((p) => (
-          <li key={p.id}>
-            <Item
-              render={
-                <Link
-                  to="/projects/$projectSlug/cases/new"
-                  params={{ projectSlug }}
-                  search={{ process: p.slug }}
-                />
-              }
-              {...itemProps(p.slug)}
-              className="font-medium data-[active]:bg-muted max-md:min-h-11"
-            >
-              {p.name}
-            </Item>
-          </li>
-        ))}
-      </ul>
+      <div className="max-w-2xl">
+        <ListGroup name="Processes" layout="plain">
+          {processes.map((p) => (
+            <li key={p.id}>
+              <ListRow
+                layout="plain"
+                render={
+                  <Link
+                    to="/projects/$projectSlug/cases/new"
+                    params={{ projectSlug }}
+                    search={{ process: p.slug }}
+                  />
+                }
+                {...itemProps(p.slug)}
+                className="font-medium max-md:min-h-11"
+              >
+                {p.name}
+              </ListRow>
+            </li>
+          ))}
+        </ListGroup>
+      </div>
     </>
   );
 }

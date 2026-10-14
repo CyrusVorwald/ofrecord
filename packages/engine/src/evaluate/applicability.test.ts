@@ -76,7 +76,7 @@ describe("applicability composition", () => {
         "Legal review does not apply because Amount is 10,000 and Vendor is known. It applies only when Amount is at least 25,000 or Vendor is new.",
     });
     expect(legal(withTable({}, { not: largeOrNew }), facts(10000, "known"))?.whyRequired).toBe(
-      "Legal review applies when Amount is not at least 25,000 and Vendor is not new, under Procurement policy. Amount is 10,000 and Vendor is known.",
+      "Legal review applies when Amount is not at least 25,000 and Vendor is not set to new, under Procurement policy. Amount is 10,000 and Vendor is known.",
     );
   });
 });

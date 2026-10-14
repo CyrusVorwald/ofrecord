@@ -1,10 +1,10 @@
 # Roadmap
 
-Capabilities beyond Phase 1, one or two lines each, so their requirements are not lost before their specifications are written. Each becomes a specification when its phase starts, written against a running system.
+Capabilities beyond Phase 1, one or two lines each, so their requirements are not lost before their specifications are written. Each becomes a specification when its phase starts, written against a running system. What a shipped plan left is on the [backlog](backlog.md).
 
 ## Assisted submission
 
-A slice of its own, marked A in the specifications, which shipped after work package 12 of the [Phase 1 plan](phase-1-plan.md) and before Phase 2; its follow-ups are in its plan. It is not part of Phase 3's AI work, since it needs none of it. Specification: [Assisted submission](assisted-submission.md). Work packages: [Assisted submission plan](assisted-submission-plan.md).
+A slice of its own, marked A in the specifications, which shipped after work package 12 of the [Phase 1 plan](phase-1-plan.md) and before Phase 2; its follow-ups are on the [backlog](backlog.md). It is not part of Phase 3's AI work, since it needs none of it. Specification: [Assisted submission](assisted-submission.md). Work packages: [Assisted submission plan](assisted-submission-plan.md).
 
 - Checks: typed questions a Process author attaches to a Form, a document type, or a Requirement, answered by a model while the requester is on the page, stored, and shown to the reviewer beside the Evidence.
 - The dial per Check (advise, require, decide) under a ceiling the deployment profile sets; `decide` on submission and acknowledgement Requirements only.
@@ -22,15 +22,13 @@ Must keep: evaluation never reads a model; reviews, approvals, waivers, and over
 
 ## Phase 2: outside the walls
 
-Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reopen-case`, Conditions, delegation, and the reads across Cases shipped in the [Core depth plan](core-depth-plan.md), complete on 2026-10-10. Offices, listed below, wait for a plan of their own.
+Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reopen-case`, Conditions, delegation, and the reads across Cases shipped in the [Core depth plan](core-depth-plan.md), complete on 2026-10-10. Offices and office authority wait for a plan of their own ([backlog](backlog.md)).
 
-- External Participants: by emailed link first ([External Participants plan](external-participants-plan.md)), then the portal (a session by emailed one-time code, a list of open asks), server-rendered, themed per Organization; Shares to non-tenants.
+- External Participants: by emailed link, shipped on 2026-10-11 ([External Participants plan](external-participants-plan.md)); then the portal (a session by emailed one-time code, a list of open asks), server-rendered, themed per Organization; Shares to non-tenants.
 - Organization tree with ownership and monitoring edges, Shares, roll-ups; the monitoring isolation test.
 - Case mailboxes: inbound email only to system-owned addresses; never mailbox read scopes on user mailboxes.
-- Escalation on overdue Requirements: an additional Assignment to a named assignment policy after a delay; never a state change.
-- Deadlines from a fact: a Requirement's deadline counted in calendar months from a date fact, such as six months from an audit's acceptance or nine from a fiscal year end; flagged and never enforced, like every deadline.
-- Public records sources: a port per public registry (the Federal Audit Clearinghouse first, SAM exclusions with v1.5's screening) whose adapters set facts as the System on the registry's channel, never over a person's value, add Evidence once `reference` Evidence exists, and never decide; the System starts a Case on a timer behind a Project setting; boundary profiles read an imported file ([Public records plan](public-records-plan.md), ADR 0011).
-- Across Cases: a Party's Cases in one view, a Case citing another Case's Decisions as Evidence, and an Audit package over several Cases.
+- Public records sources: a port per public registry whose adapters set facts as the System on the registry's channel, never over a person's value, and never decide; boundary profiles read an imported file (ADR 0011). The FAC watch and the System starting a subrecipient's next Audit year shipped on the `file` adapter on 2026-10-11 ([Public records plan](public-records-plan.md)); the live FAC adapter, SAM exclusions with v1.5's screening, and Evidence once `reference` Evidence exists are on the [backlog](backlog.md).
+- Across Cases: a Case citing another Case's Decisions as Evidence. A Party's Cases and an Audit package over several Cases shipped in the core depth plan.
 - Plans and entitlements: Free, Team, and Enterprise, under the rule in `DECISIONS.md` that a plan never gates the record and taking part is free; boundary installs read the offline entitlement file in [Deployment profiles](deployment-profiles.md).
 - Webhooks for every event type: signed to Standard Webhooks, thin, retried for three days, logged and sent again by hand, disabled with an Assignment to their owner after the last failure; REST Hooks for automation tools; `external_ref` and a signed, expiring callback on `start-case`; every inbound call verified (ADR 0018).
 - Apps (ADR 0018): an Installation per Organization with its App Actor on channel `app:<slug>`, scopes as registry permissions with a purpose each, re-approval when they grow, never a review or approval, a submission or acknowledgement only where a Process names it; uninstalling cancels pending work visibly.
@@ -41,8 +39,7 @@ Deadlines from a fact, escalation, rule tables, vetoes and override, claim, `reo
 - Power Platform custom connector generated from OpenAPI, for GCC, GCC High, and DoD tenants, generated against a pinned API version (ADR 0018, ADR 0019).
 - Microsoft Graph document source adapter; Drive and Box by demand.
 - Operational reporting: `run-report` and `query-sql` over tenant-scoped views, with `as_of`; per Process, what the product saved, from the history: time from open to Decision, deadlines met, and time to export an Audit package.
-- Offices and office authority, delegation, vetoes and override, Conditions, rule tables, claim, `reopen-case`.
-- Templates: subrecipient monitoring under 2 CFR 200 ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md)), subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
+- Templates: Subaward monitoring and Single audit follow-up under 2 CFR 200 shipped on 2026-10-10 ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md)); next, subcontract and vendor approval, 8(a) compliance (subcontract files against the purchasing-review criteria, consent to subcontract, and the self-performance ledger per contract, option, and order), purchase request variants per segment.
 
 ## Phase 3: automation and AI
 

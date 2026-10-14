@@ -5,13 +5,14 @@ import type { InboxNotice, InboxRow } from "@ofrecord/schemas/contracts/inbox";
 import { sql } from "drizzle-orm";
 import { caseOverdue, definitionsOf, rowCatalog } from "../cases/reads.ts";
 import { commentsNow } from "../comments/reads.ts";
-import { actorNames } from "../members.ts";
+import { actorNames, labelled, type NamedActor } from "../members.ts";
 import { firstWords } from "../notifications/follow.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows, type Tx } from "../session/index.ts";
 import { textArray, uuidArray } from "../sql.ts";
 import { type GroupRow, inboxGroups, mine } from "./groups.ts";
 import { mainFirst } from "./rank.ts";
+import { iso, later } from "./state.ts";
 
 /**
  * The inbox's rows (ADR 0016; docs/api-surface.md, Inbox): each group with its case, its notices,
@@ -35,10 +36,12 @@ interface CaseRow {
   number: number;
   title: string;
   process_name: string;
-  final_state: "approved" | "closed" | "rejected" | null;
+  state: "active" | "approved" | "closed" | "rejected";
   overdue: boolean;
   process_version_id: string;
 }
+
+type ActorKind = NonNullable<InboxNotice["actor"]>["kind"];
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value ? value : undefined;
@@ -58,18 +61,27 @@ async function pageContext(ctx: OperationContext, groups: GroupRow[]) {
     ctx.tx,
     notices.flatMap((n) => text(n.detail.comment_id) ?? []),
   );
-  const actors = await rows<{ id: string; display_name: string; kind: string }>(
+  const actors = await rows<NamedActor>(
     ctx.tx,
     sql`SELECT id, display_name, kind FROM actors WHERE id = ANY(${uuidArray([...new Set(notices.flatMap((n) => n.by_actor_id ?? []))])})`,
   );
-  return { notices, cases, requirements, comments, actors: new Map(actors.map((a) => [a.id, a])) };
+  const names = await labelled(ctx.tx, actors);
+  return {
+    notices,
+    cases,
+    requirements,
+    comments,
+    actors: new Map(
+      actors.map((a) => [a.id, { ...a, display_name: names[a.id] ?? a.display_name }]),
+    ),
+  };
 }
 
 async function casesOf(ctx: OperationContext, ids: string[]): Promise<Map<string, CaseRow>> {
   if (ids.length === 0) return new Map();
   const found = await rows<CaseRow>(
     ctx.tx,
-    sql`SELECT c.id, c.project_id, c.number, c.title, pr.name AS process_name, c.final_state,
+    sql`SELECT c.id, c.project_id, c.number, c.title, pr.name AS process_name, COALESCE(c.final_state, 'active') AS state,
                ${caseOverdue(ctx.now)} AS overdue, c.process_version_id
           FROM cases c JOIN processes pr ON pr.id = c.process_id
          WHERE c.id = ANY(${uuidArray(ids)})`,
@@ -146,16 +158,8 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
     id: n.id,
     kind: n.kind,
     created_at: n.created_at.toISOString(),
-    unread:
-      n.created_at > (group.read_through ?? new Date(0)) &&
-      n.created_at > (group.done_through ?? new Date(0)),
-    actor: actor
-      ? {
-          id: actor.id,
-          name: actor.display_name,
-          kind: actor.kind as NonNullable<InboxNotice["actor"]>["kind"],
-        }
-      : null,
+    unread: n.created_at > later(group.read_through, group.done_through ?? new Date(0)),
+    actor: actor ? { id: actor.id, name: actor.display_name, kind: actor.kind as ActorKind } : null,
     reason: inboxReason(n.kind, {
       by: actor?.display_name,
       requirement: requirement?.name,
@@ -174,8 +178,6 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
   };
 }
 
-const iso = (d: Date | null) => (d ? d.toISOString() : null);
-
 /** A group's row: its case, its main notice and the others, and the caller's state of it. */
 function rowOf(group: GroupRow, page: Page): InboxRow | undefined {
   const shown = page.notices.filter(
@@ -192,17 +194,7 @@ function rowOf(group: GroupRow, page: Page): InboxRow | undefined {
   const c = group.case_id ? page.cases.get(group.case_id) : undefined;
   return {
     id: group.group_key,
-    case: c
-      ? {
-          id: c.id,
-          project_id: c.project_id,
-          number: c.number,
-          title: c.title,
-          process_name: c.process_name,
-          state: c.final_state ?? "active",
-          overdue: c.overdue,
-        }
-      : null,
+    case: c ? (({ process_version_id: _version, ...shown }) => shown)(c) : null,
     main,
     others,
     unread: group.unread,

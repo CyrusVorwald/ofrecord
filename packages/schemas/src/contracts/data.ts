@@ -79,9 +79,20 @@ export const ParticipantRow = z
   })
   .meta({ id: "ParticipantRow" });
 
-/** A Record by id, a Party's with the people invited for it (2). */
+/**
+ * A person on a Party's page (2): to a reader who may disable them, while enabled, what disabling
+ * them would close, the open cases that ask them and how many of those would then ask no one, and
+ * the confirmation that says so; null otherwise.
+ */
+const PartyPerson = ParticipantRow.extend({
+  disabling: z
+    .object({ open_cases: z.int(), unasked_cases: z.int(), confirmation: z.string() })
+    .nullable(),
+}).meta({ id: "PartyPerson" });
+
+/** A Record by id, a Party's with the people invited for it (2), the enabled first. */
 const RecordWithPeople = RecordRow.extend({
-  people: z.array(ParticipantRow).optional(),
+  people: z.array(PartyPerson).optional(),
 }).meta({ id: "RecordWithPeople" });
 
 export const ValueRow = z

@@ -14,6 +14,7 @@ import {
   partyObject,
   people,
   recordRow,
+  wide,
 } from "@/testing/stories";
 import { FilterBar } from "./filter-bar";
 
@@ -41,8 +42,6 @@ const meta = {
 } satisfies Meta<typeof FilterBar>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-
-const wide = { viewport: { value: "wide" } };
 
 /** Nothing set: the search, one Filter control, and the display with its order. */
 export const NoFilters: Story = {

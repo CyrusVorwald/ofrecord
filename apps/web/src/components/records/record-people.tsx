@@ -7,7 +7,7 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
-import { ListRow, RowContent, RowReason, RowTitle } from "@/components/list-rows";
+import { ListGroup, ListRow, RowContent, RowReason, RowTitle } from "@/components/list-rows";
 import { RowMenu } from "@/components/row-menu";
 import { Section } from "@/components/section";
 import { inGroup, useActions } from "@/lib/actions";
@@ -35,9 +35,10 @@ const invalidates = [keys.lists("records"), keys.lists("cases"), keys.lists("act
 
 /**
  * A Party's people (docs/client-architecture.md, Objects and records): each External Participant
- * invited, the name over their email, who invited them and when, and when they last acted; a
- * disabled one muted with who disabled them. Invite, in the heading, opens a form in place; Disable
- * and Enable are in each row's menu and confirm in place, since each reaches past the app.
+ * invited, the name over their email, who invited them and when, and when they last acted, counted
+ * in the heading; a disabled one after them, muted with who disabled them. Invite, in the heading,
+ * opens a form in place; Disable and Enable are in each row's menu and confirm in place, since each
+ * reaches past the app.
  */
 export function RecordPeople({
   recordId,
@@ -69,7 +70,7 @@ export function RecordPeople({
   return (
     <Section
       id="people"
-      title={`People ${people.length}`}
+      title={`People ${people.filter((p) => !p.disabled_at).length}`}
       actions={
         mayInvite &&
         (inviting ? (
@@ -91,7 +92,7 @@ export function RecordPeople({
       {people.length === 0 ? (
         !inviting && <p className="text-muted-foreground">No one is invited.</p>
       ) : (
-        <ul aria-label="People" className="-mx-3 flex flex-col">
+        <ListGroup name="People" layout="plain">
           {people.map((person) => (
             <PersonRow
               key={person.actor_id}
@@ -101,7 +102,7 @@ export function RecordPeople({
               onDone={() => focusOn(rowId(person.actor_id))}
             />
           ))}
-        </ul>
+        </ListGroup>
       )}
     </Section>
   );
@@ -136,12 +137,17 @@ function PersonRow({
   const disabled = person.disabled_at !== null;
   const write = disabled ? enable : disable;
   const act = disabled ? "Enable" : "Disable";
+  // Disable confirms with what it would close, which the row carries for whoever may disable.
+  const confirmation = disabled
+    ? operations["invite-external-participant"].confirmation
+    : person.disabling?.confirmation;
+  const may = manages && confirmation !== undefined;
   const settle = () => {
     write.reset();
     setConfirming(false);
     onDone();
   };
-  const actions = manages
+  const actions = may
     ? [
         {
           id: "person-access",
@@ -170,7 +176,7 @@ function PersonRow({
           <RowTitle className="font-medium">{person.display_name}</RowTitle>
           <RowReason>{[person.email, ...personLines(person, nameOf)].join(" · ")}</RowReason>
         </RowContent>
-        {manages && !confirming && (
+        {may && !confirming && (
           <ActionsMenu
             label={`${act} ${person.display_name}`}
             className={onRow}
@@ -180,13 +186,10 @@ function PersonRow({
           />
         )}
       </ListRow>
-      {confirming && (
+      {confirming && confirmation && (
         <div className="px-3 pb-2.5">
           <InlineConfirm
-            text={
-              operations[disabled ? "invite-external-participant" : "disable-external-participant"]
-                .confirmation
-            }
+            text={confirmation}
             action={act}
             destructive={!disabled}
             pending={write.isPending}

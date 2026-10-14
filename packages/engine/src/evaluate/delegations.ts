@@ -1,4 +1,5 @@
 import type { delegationStandings, Requirement } from "@ofrecord/schemas";
+import { lastDay } from "../dates.ts";
 import type { CaseState, Delegation } from "../state.ts";
 import { capitalize, formatDate, joinNames } from "../text.ts";
 import { actorName } from "./names.ts";
@@ -39,7 +40,7 @@ export function delegationSentence(
   const to = actorName(actors, d.to, reader);
   const whose = from === "you" ? "your" : `${from}'s`;
   const kinds = joinNames(d.kinds.map((k) => `${k}s`));
-  const until = formatDate(new Date(d.endsAt.getTime() - 1));
+  const until = formatDate(lastDay(d.endsAt));
   const made =
     d.by && d.by !== d.from
       ? `${whose} ${kinds} were delegated to ${to} by ${actorName(actors, d.by, reader)}`

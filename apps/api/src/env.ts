@@ -2,17 +2,7 @@ import { resolve } from "node:path";
 import type { EmailAddress } from "@ofrecord/ports";
 import { z } from "zod";
 
-/**
- * Settings the adapters need, from the environment. The profile file selects adapters; these say
- * where they point. The dev profile has defaults that match compose.yaml and dev/keycloak; every
- * other profile must set each variable; only `OFRECORD_ORGANIZATION` (unless single-tree),
- * `CHROMIUM_PATH`, the `SES_` settings (unless `ses` is selected, which needs the region and topic),
- * `MODEL_DECISIONS_URL` (unless the endpoint is selected), `OFRECORD_AUDIT_FILINGS_FILE` (unless
- * audit filings are read from a file), the `ANTHROPIC_` settings (unless the `claude` entry names
- * `federation`), and the `TEAMS_` settings (unless the profile selects `teams`, or uses the local
- * fake) may be left unset.
- * Relative directories resolve from the repository root.
- */
+/** Settings the adapters need, from the environment: docs/deployment-profiles.md, Environment. */
 export const repoRoot = resolve(import.meta.dirname, "../../..");
 
 const dir = z

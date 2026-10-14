@@ -168,7 +168,7 @@ describe.skipIf(!hasDatabase())("reopen-case, requires.forms, and plannableBy", 
     );
     const added = await h.run<Answer>("add-requirement", "requester", add);
     const check = () => added.evaluation.requirements.find((r) => r.id === "vendor-check");
-    expect(check()?.evidence.missing).toEqual(["The Purchase request form response is missing."]);
+    expect(check()?.evidence.missing).toEqual(["The Purchase request response is missing."]);
     const read = await h.run<CaseDetail>("get-case", "requester", at(caseId));
     const answered = await h.run<Answer>("add-evidence", "requester", {
       ...at(caseId),

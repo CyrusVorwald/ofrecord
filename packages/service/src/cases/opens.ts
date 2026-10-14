@@ -6,7 +6,7 @@ import { notFound } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { inMyWork } from "./eligibility.ts";
-import { caseIn } from "./reads.ts";
+import { caseIn } from "./rows.ts";
 
 /**
  * Opened (docs/audit-package.md, Certificate): the first open of an Assignment, or of a Document

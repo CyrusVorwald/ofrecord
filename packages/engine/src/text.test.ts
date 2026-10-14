@@ -181,7 +181,7 @@ describe("describeTests", () => {
       "Amount is at least 1,000",
       "Amount is services or works",
       "Amount is set",
-      "Amount is not yes",
+      "Amount is no or not set",
       "Amount is neither a nor b",
       "Amount is not a, b, or c",
     ]);
@@ -216,8 +216,8 @@ describe("applicability in words", () => {
       "Start is on or after 1 May 2026",
       "Start is from 1 May 2026 to 31 May 2026",
       "Start is from 2 May 2026 to 30 May 2026",
-      "Start is from 0 (left out) to 10",
-      "Start is from 0 to 10 (left out)",
+      "Start is from 0 (not included) to 10",
+      "Start is from 0 to 10 (not included)",
     ]);
     expect(renderLiteral({ date: "2026-02-30" })).toBe("2026-02-30");
   });
@@ -228,7 +228,7 @@ describe("applicability in words", () => {
     expect([not("-"), not([null]), not(["a"]), not(["a", "b"]), not({ not: ["a"] })]).toEqual([
       "Start is not set",
       "Start is set",
-      "Start is not a",
+      "Start is not set to a",
       "Start is neither a nor b",
       "Start is a",
     ]);
@@ -244,6 +244,6 @@ describe("applicability in words", () => {
         },
         names,
       ),
-    ).toBe("Vendor risk is not high and gone is not set");
+    ).toBe("Vendor risk is not set to high and gone is not set");
   });
 });

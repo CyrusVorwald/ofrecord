@@ -2,14 +2,15 @@ import type { Db } from "@ofrecord/db";
 import type { EventMessage, EventType } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { asActor, asSystem, systemActorOf } from "./permissions.ts";
+import { asSystem } from "./permissions.ts";
 import type { OperationContext } from "./registry/definition.ts";
 import { type BoundSession, one, rows, type Tx, withSession } from "./session/index.ts";
 
 /**
- * The delivery outbox (docs/api-surface.md, Events): rows written in the same transaction as the
- * change, payloads in public API shapes, and a notification on commit for the stream to wake on. A
- * handler queues them with `ctx.emit`, and the transaction writes them last (registry/context.ts).
+ * The Organization's change feed (ADR 0012; docs/api-surface.md, Events): rows written in the same
+ * transaction as the change, payloads in public API shapes, and a notification on commit for the
+ * stream to wake on. A handler queues them with `ctx.emit`, and the transaction writes them last
+ * (registry/context.ts).
  */
 export interface OutboundEvent {
   type: EventType;
@@ -71,7 +72,7 @@ export const EventNotification = z.union([
 export type EventNotification = z.infer<typeof EventNotification>;
 
 /**
- * One row of the outbox: its `sequence`, the stream's cursor and never sent, and the message the
+ * One row of the feed: its `sequence`, the stream's cursor and never sent, and the message the
  * stream sends for it (docs/api-surface.md, REST conventions).
  */
 export interface StoredEvent {
@@ -84,23 +85,13 @@ export const newestEventQuery = (organizationId: string) =>
   sql`SELECT sequence FROM events WHERE organization_id = ${organizationId} ORDER BY sequence DESC LIMIT 1`;
 
 /**
- * The newest event sequence of the session's Organization, whichever Project it belongs to: a
- * number and nothing else, so it reveals no row the caller cannot read. The stream starts from it,
- * and advances past events the caller cannot see with it. Row-level security shows each Member
- * only their Projects' events, so the read binds the Organization's System Actor, which sees every
- * Project, in the one transaction.
+ * The newest event sequence of the session's Organization, whichever Project it belongs to, 0
+ * before the first: a number and nothing else, so it reveals no row the caller cannot read. The
+ * stream starts from it, and advances past events the caller cannot see with it. Read as
+ * `newestSequenceIn` reads it, as the Organization's System Actor.
  */
-export async function newestEventSequence(db: Db, session: BoundSession): Promise<number | null> {
-  const { organizationId } = session;
-  return withSession(db, { organizationId }, async (tx) => {
-    const system = await systemActorOf(tx, organizationId);
-    if (!system) return null;
-    const found = await asActor(tx, system.id, (inner) =>
-      one<{ sequence: string }>(inner, newestEventQuery(organizationId)),
-    );
-    return found ? Number(found.sequence) : null;
-  });
-}
+export const newestEventSequence = (db: Db, { organizationId }: BoundSession): Promise<number> =>
+  withSession(db, { organizationId }, (tx) => newestSequenceIn(tx, organizationId));
 
 /**
  * Whether a stream may resume after `after` (ADR 0012): the cursor is not ahead of the
@@ -137,8 +128,7 @@ export async function resumable(
 /**
  * The newest event sequence of the Organization, read inside a transaction already open as anyone:
  * the sync id a response answers when its operation wrote no event (ADR 0012). Bound to the System
- * Actor for the one read, as `newestEventSequence` is, so it is the Organization's newest, not the
- * caller's; 0 before the first event.
+ * Actor for the one read, so it is the Organization's newest, not the caller's; 0 before the first.
  */
 export async function newestSequenceIn(tx: Tx, organizationId: string): Promise<number> {
   const found = await asSystem(tx, { organizationId }, (inner) =>

@@ -1,5 +1,6 @@
 import {
   addedByOrganization,
+  caseLine,
   decisionEvidenceIds,
   decisionSentence,
   evaluate,
@@ -46,7 +47,7 @@ import {
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
 import { returnedAsks } from "../checks/asks-standing.ts";
 import { caseChecks, withChecks } from "../checks/case-checks.ts";
-import { heldCheck, holds, raised, standing, unique } from "../checks/hold.ts";
+import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
 import { signedFile } from "../documents/files.ts";
@@ -269,7 +270,7 @@ const addressed = (link: ResolvedLink, whyYouMayAct?: string | null) => ({
 /** The target's own Actor on `channel`, email unless said, reading under the target's session. */
 const readAs = <T>(
   deps: ServiceDeps,
-  target: LandingTarget,
+  target: Pick<LandingTarget, "session" | "actor">,
   operation: string,
   fn: (ctx: OperationContext) => Promise<T>,
   channel: Channel = "email",
@@ -280,6 +281,26 @@ const readAs = <T>(
     { auditSubject: { kind: "operation", detail: { operation } } },
     fn,
   );
+
+/** An Evidence item as the emailed page lists it, with the Requirement it is toward. */
+function landingEvidence(
+  e: Awaited<ReturnType<typeof evidenceItems>>[number],
+  requirementNames: ReadonlyMap<string, string>,
+  intakeId: string | null,
+) {
+  const towardName = e.requirement_id ? requirementNames.get(e.requirement_id) : undefined;
+  return {
+    id: e.id,
+    kind: e.kind,
+    label:
+      e.kind === "document" ? (e.document_name ?? "Document") : (e.form_name ?? "Form response"),
+    ...(e.version_text ? { version: e.version_text } : {}),
+    ...(e.file_text ? { file: e.file_text } : {}),
+    ...(towardName ? { towardName } : {}),
+    downloadable: e.kind === "document" && e.document_id !== null,
+    inFacts: e.form_response_id !== null && e.form_response_id === intakeId,
+  };
+}
 
 export async function emailLanding(
   deps: ServiceDeps,
@@ -393,25 +414,9 @@ export async function landingFor(
         checklist: requirement.checklist,
         ...(requirement.checklistSummary ? { checklistSummary: requirement.checklistSummary } : {}),
       },
-      // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-      evidence: evidence.map((e) => {
-        const towardName = e.requirement_id ? requirementNames.get(e.requirement_id) : undefined;
-        return {
-          id: e.id,
-          kind: e.kind,
-          label:
-            e.kind === "document"
-              ? (e.document_name ?? "Document")
-              : (e.form_name ?? "Form response"),
-          ...(e.version_text ? { version: e.version_text } : {}),
-          ...(e.file_text ? { file: e.file_text } : {}),
-          ...(towardName ? { towardName } : {}),
-          downloadable: e.kind === "document" && e.document_id !== null,
-          inFacts:
-            e.form_response_id !== null &&
-            e.form_response_id === loaded.row.intake_form_response_id,
-        };
-      }),
+      evidence: evidence.map((e) =>
+        landingEvidence(e, requirementNames, loaded.row.intake_form_response_id),
+      ),
       outcomes,
       reasonHelp: requirement.reasonHelp,
       upload,
@@ -488,8 +493,9 @@ export interface ParticipantView {
   }[];
   /** The line above the satisfying Outcome once every type asked for is here. */
   ready?: string;
-  /** What happens once they have acted. */
+  /** What happens once they have acted, under "Sent", or "Acknowledged" for an acknowledgement. */
   next: string;
+  done: "Sent" | "Acknowledged";
   /** "Avery Admin at Kettle Basin Community Action Agency added you for Ferncliff Housing Alliance." */
   addedYou: string;
   outcomes: RequirementEvaluation["outcomes"];
@@ -527,7 +533,7 @@ export async function participantView(
     return {
       ...addressed(link),
       case: { id: loaded.row.id, ...heading },
-      caseLine: `${heading.processName}, Case ${heading.number}`,
+      caseLine: caseLine(heading.processName, heading.number),
       ...askedOf(
         requirement,
         spec,
@@ -539,6 +545,7 @@ export async function participantView(
       returned,
       evidence: await towardEvidence(tx, loaded, link),
       next: participantPage.next(organization, requirement.kind === "acknowledgement"),
+      done: requirement.kind === "acknowledgement" ? "Acknowledged" : "Sent",
       addedYou: participantPage.addedYou(
         (await inviterOf(tx, link.actor.id))?.display_name ?? null,
         organization,
@@ -691,7 +698,7 @@ async function submissionChecks(
   };
   const found = kind === "submission" ? await standing(ctx, scope, { blind: true }) : null;
   const items = unique(found ?? []).flatMap((s) =>
-    s.run ? [{ run: s.run, held: holds(s) && raised(s.run) ? heldCheck(s.run) : null }] : [],
+    s.run ? [{ run: s.run, held: mayHold(s) && raised(s.run) ? heldCheck(s.run) : null }] : [],
   );
   return items.length
     ? {
@@ -801,7 +808,7 @@ function reasonBeside(next: UsedLinkView["next"], rationale: string | null): str
 export async function emailUsedLink(
   deps: ServiceDeps,
   used: { organizationId: string; actorId: string; linkId: string },
-): Promise<UsedLinkView | undefined> {
+): Promise<UsedLinkView | ParticipantUsedView | undefined> {
   const { actorId } = used;
   const bound = await linkSession(deps.db, {
     organization_id: used.organizationId,
@@ -812,61 +819,63 @@ export async function emailUsedLink(
   const [member] = await withSession(deps.db, session, (tx) => activeMembers(tx, [actorId]));
   if (!member) return undefined;
   const actor = { id: actorId, kind: "member" as const, displayName: member.display_name };
-  return runInContext(
-    deps,
-    { session, actor, channel: "email" },
-    { auditSubject: { kind: "operation", detail: { operation: "email-used-link" } } },
-    async (ctx) => {
-      const { tx, now } = ctx;
-      const target = await one<{ case_id: string; case_requirement_id: string; used_at: Date }>(
-        tx,
-        sql`SELECT a.case_id, a.case_requirement_id, l.used_at FROM magic_links l
+  return readAs(deps, { session, actor }, "email-used-link", async (ctx) => {
+    const { tx, now } = ctx;
+    const target = await one<{ case_id: string; case_requirement_id: string; used_at: Date }>(
+      tx,
+      sql`SELECT a.case_id, a.case_requirement_id, l.used_at FROM magic_links l
               JOIN assignments a ON a.id = l.assignment_id
              WHERE l.id = ${used.linkId} AND l.used_at IS NOT NULL`,
-      );
-      if (!target) return undefined;
-      const loaded = await loadCase(ctx, { caseId: target.case_id });
-      // The Decision recorded when the link was used: its entry's instant is never earlier.
-      const decided = await one<{
-        actor_id: string;
-        on_behalf_of_actor_id: string | null;
-        outcome: string;
-        rationale: string | null;
-        occurred_at: Date;
-      }>(
-        tx,
-        sql`SELECT actor_id, on_behalf_of_actor_id, outcome, rationale, occurred_at FROM decisions
+    );
+    if (!target) return undefined;
+    const loaded = await loadCase(ctx, { caseId: target.case_id });
+    // The Decision recorded when the link was used: its entry's instant is never earlier.
+    const decided = await one<{
+      actor_id: string;
+      on_behalf_of_actor_id: string | null;
+      outcome: string;
+      rationale: string | null;
+      occurred_at: Date;
+    }>(
+      tx,
+      sql`SELECT actor_id, on_behalf_of_actor_id, outcome, rationale, occurred_at FROM decisions
              WHERE case_requirement_id = ${target.case_requirement_id} AND actor_id = ${actorId}
                AND occurred_at >= ${target.used_at}
              ORDER BY occurred_at, id LIMIT 1`,
-      );
-      const next = nextOf(
-        evaluate(loaded.state, now, actorFor(ctx, loaded.row.project_id), actorId),
-      );
-      const reason = reasonBeside(next, decided?.rationale ?? null);
-      return {
-        recipient: member.display_name,
-        case: await readCaseHeading(tx, target.case_id),
-        next,
-        ...(reason ? { reason } : {}),
-        facts: await caseFacts(tx, loaded),
-        ...(decided
-          ? {
-              decided: decisionSentence(
-                loaded.state.names.actors,
-                {
-                  actorId: decided.actor_id,
-                  deciderId: decided.on_behalf_of_actor_id ?? decided.actor_id,
-                  outcome: decided.outcome,
-                  at: new Date(decided.occurred_at),
-                },
-                actorId,
-              ),
-            }
-          : {}),
-      };
-    },
-  );
+    );
+    const next = nextOf(evaluate(loaded.state, now, actorFor(ctx, loaded.row.project_id), actorId));
+    const reason = reasonBeside(next, decided?.rationale ?? null);
+    return {
+      recipient: member.display_name,
+      case: await readCaseHeading(tx, target.case_id),
+      next,
+      ...(reason ? { reason } : {}),
+      facts: await caseFacts(tx, loaded),
+      ...(decided
+        ? {
+            decided: decisionSentence(
+              loaded.state.names.actors,
+              {
+                actorId: decided.actor_id,
+                deciderId: decided.on_behalf_of_actor_id ?? decided.actor_id,
+                outcome: decided.outcome,
+                at: new Date(decided.occurred_at),
+              },
+              actorId,
+            ),
+          }
+        : {}),
+    };
+  });
+}
+
+/** A participant's used link (2): the Case's title for their Party, its Process and number, and the Decision. */
+interface ParticipantUsedView {
+  recipient: string;
+  title: string | null;
+  /** "Subaward monitoring, Case 4" */
+  caseLine: string;
+  decided?: string;
 }
 
 /**
@@ -877,7 +886,7 @@ async function participantUsedLink(
   deps: ServiceDeps,
   used: { actorId: string; linkId: string },
   session: BoundSession,
-): Promise<UsedLinkView | undefined> {
+): Promise<ParticipantUsedView | undefined> {
   return withSession(deps.db, session, async (tx) => {
     // The Decision recorded when the link was used: its entry's instant is never earlier.
     const target = await one<{
@@ -896,13 +905,11 @@ async function participantUsedLink(
     );
     if (!target) return undefined;
     const heading = await participantHeading(tx, target.case_id, used.actorId);
-    const line = `${heading.processName}, Case ${heading.number}`;
     const { outcome, occurred_at: at } = target;
     return {
       recipient: target.display_name,
-      case: { ...heading, title: heading.title ?? line, untitled: !heading.title, started: "" },
-      next: { open: [] },
-      facts: [],
+      title: heading.title,
+      caseLine: caseLine(heading.processName, heading.number),
       ...(outcome && at
         ? {
             decided: decisionSentence(
@@ -924,7 +931,7 @@ async function participantUsedLink(
  */
 export interface RejectedLinkView {
   organization: string;
-  used?: UsedLinkView;
+  used?: UsedLinkView | ParticipantUsedView;
 }
 
 export async function emailRejectedLink(

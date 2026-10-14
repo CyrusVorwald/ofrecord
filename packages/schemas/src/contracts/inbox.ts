@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { instant, queryBoolean, rowId } from "../inputs.ts";
-import { caseStates, inboxNoticeKinds, inboxOrders, snoozedFilters } from "../lists.ts";
+import { caseStates, inboxNoticeKinds } from "../lists.ts";
 import { countedPage, limitUpTo, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 
@@ -93,6 +93,11 @@ export const InboxRow = z
   .meta({ id: "InboxRow" });
 export type InboxRow = z.infer<typeof InboxRow>;
 
+/** Which snoozed groups `list-inbox` lists: none of them, only them, or both. */
+const snoozedFilters = ["exclude", "only", "include"] as const;
+/** The orders `list-inbox` offers: newest first, as Linear's inbox opens, or oldest first. */
+const inboxOrders = ["newest", "oldest"] as const;
+
 export const listInbox = contract({
   name: "list-inbox",
   group: "inbox",
@@ -156,10 +161,10 @@ export type InboxGroupState = z.infer<typeof InboxGroupState>;
 
 const changed = z.object({ groups: z.array(InboxGroupState) });
 
-const groupKeys = z
-  .array(inboxGroupKey)
-  .min(1, "Choose at least one notice.")
-  .max(500, "Choose at most 500 notices.");
+/** One to 500 of the caller's groups, as a bulk inbox write takes them. */
+const someNotices = <T extends z.ZodType>(item: T) =>
+  z.array(item).min(1, "Choose at least one notice.").max(500, "Choose at most 500 notices.");
+const groupKeys = someNotices(inboxGroupKey);
 
 /**
  * Up to when: the newest notice the caller was shown, so one that arrived after they looked stays
@@ -226,10 +231,9 @@ export const undoInboxDone = contract({
   group: "inbox",
   path: "/inbox/undo-done",
   input: z.strictObject({
-    groups: z
-      .array(z.strictObject({ group_key: inboxGroupKey, done_through: instant.nullable() }))
-      .min(1, "Choose at least one notice.")
-      .max(500, "Choose at most 500 notices."),
+    groups: someNotices(
+      z.strictObject({ group_key: inboxGroupKey, done_through: instant.nullable() }),
+    ),
   }),
   output: changed,
   description:

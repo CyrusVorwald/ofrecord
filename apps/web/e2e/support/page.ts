@@ -109,3 +109,7 @@ export const dismiss = async (shown: Locator) => {
   await shown.hover();
   await shown.locator("[data-slot=toast-close]").click();
 };
+
+/** Whether a response answers a decision, or its dry run when `dryRun` says so. */
+export const isDecide = (url: string, dryRun = false) =>
+  /\/decide$/.test(new URL(url).pathname) && url.includes("dry_run") === dryRun;

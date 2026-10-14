@@ -1,5 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type Fact, historyCommand, run } from "@ofrecord/engine";
+import { sql } from "drizzle-orm";
+import { caseUpdated, retitleCases } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { RequirementCatalog } from "./catalog.ts";
@@ -10,11 +12,13 @@ import { repairProjections } from "./projections.ts";
 
 /**
  * Re-evaluates one Case after its Record's values changed (docs/case-model.md, `reevaluate`), in a
- * job of its own as the System, under the Case's row lock. `changed` holds the changed Attributes,
- * in the order the change named them, with their values before it, as literals; the state carries them and the command brings the values
- * the Case reads now. An ended Case, or one that reads none of them, is left alone; a re-evaluation
- * that changes nothing writes nothing, and one the engine refuses fails the job, which is recorded
- * and raised. A change of the Attribute a `partyAttribute` policy reads asks the new Party's people
+ * job of its own as the System, under the Case's row lock, and titles it by its Record first, ended
+ * or not. `changed` holds the changed Attributes, in the order the change named them, with their
+ * values before it, as literals; the state carries them and the command brings the values the Case
+ * reads now; with none, it re-evaluates as the clock stands, which records the opening of a
+ * Requirement whose opening day has come (2). An ended Case, or one that reads none of the changed
+ * Attributes, is left alone; a re-evaluation that changes nothing writes nothing, and one the
+ * engine refuses fails the job, which is recorded and raised. A change of the Attribute a `partyAttribute` policy reads asks the new Party's people
  * even so, by the repair, which closes the earlier Party's Assignments (2).
  */
 export async function reevaluateCase(
@@ -23,10 +27,12 @@ export async function reevaluateCase(
   changed: readonly [attribute: string, previous: Fact][],
 ): Promise<void> {
   const loaded = await loadCase(ctx, { caseId, forUpdate: true });
+  const retitled = await retitleCases(ctx.tx, loaded.row.record_id, sql`id = ${caseId}`);
+  ctx.emit(caseUpdated(retitled, ["title"]));
   if (loaded.row.final_state !== null) return;
   const previous = Object.fromEntries(changed);
   const relevant = changed.map(([s]) => s).filter((s) => s in loaded.state.facts);
-  if (relevant.length === 0) return;
+  if (changed.length > 0 && relevant.length === 0) return;
   const now = await entryInstant(ctx.tx, caseId, ctx.clock.now());
   const before = {
     ...loaded.state,
@@ -45,9 +51,8 @@ export async function reevaluateCase(
   if (!result.changed) {
     const asksParty = RequirementCatalog.of(loaded.definition, loaded.state.changes)
       .all()
-      .some(
-        (r) => "partyAttribute" in r.assignment && relevant.includes(r.assignment.partyAttribute),
-      );
+      .flatMap((r) => [r.assignment, ...(r.escalation ? [r.escalation.to] : [])])
+      .some((p) => "partyAttribute" in p && relevant.includes(p.partyAttribute));
     if (asksParty) await repairProjections(ctx, scopeOf(ctx), caseId);
     return;
   }

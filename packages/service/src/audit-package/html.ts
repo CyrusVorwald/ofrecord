@@ -18,6 +18,7 @@ import {
   type AuditDecision,
   type AuditEvidence,
   type AuditOpen,
+  type channels,
   defaultEnforcement,
   type HistoryCommand,
 } from "@ofrecord/schemas";
@@ -66,15 +67,18 @@ const capital = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s
 /** A stored word as the document prints it: "no_longer_needed" as "No longer needed". */
 const words = (s: string): string => capital(s.replaceAll("_", " "));
 
-const channels: Record<string, string> = {
+/** Every channel's name, a channel the list adds failing the typecheck until it is named. */
+const channelNames: Record<(typeof channels)[number], string> = {
   web: "Web",
   email: "Email",
   api: "API",
   system: "System",
+  import: "Import",
+  check: "Check",
   fac: "FAC",
   teams: "Teams",
 };
-const channel = (c: string): string => channels[c] ?? c;
+const channel = (c: string): string => channelNames[c as keyof typeof channelNames] ?? c;
 
 /** Fonts a print host has; single quotes, since the bands put it inside a double-quoted attribute. */
 const FONT = "'Liberation Sans', 'DejaVu Sans', Arial, Helvetica, sans-serif";
@@ -309,38 +313,36 @@ function coverEnd(bundle: AuditBundle, meta: PackageMeta, unfiltered?: string): 
   ];
 }
 
-function coverSection({ bundle, c, meta, index, asOf }: CaseView): string {
-  return `<section class="cover">
+/** A cover: what the package is of, the instant it reflects, then its facts. */
+const cover = (title: string, asOf: string, items: [string, string][]) => `<section class="cover">
 <p class="muted">Audit package</p>
-<h1>${e(c.record.display_name === c.display_name ? c.display_name : `${c.display_name}: ${c.record.display_name}`)}</h1>
+<h1>${e(title)}</h1>
 <p class="notice">This package reflects the record as of ${e(asOf)}.</p>
-${pairs([
-  ["Organization", e(bundle.organization.name)],
-  ["Project", e(bundle.project.name)],
-  ["Case number", String(c.number)],
-  ["Case id", `<span class="hash">${e(c.id)}</span>`],
-  ["Record", e(c.record.display_name)],
-  ["Process", e(index.versionName(c.process_version_id) ?? c.process.name)],
-  ["Status", e(standingOf(c))],
-  ...coverEnd(bundle, meta),
-])}
+${pairs(items)}
 </section>`;
+
+function coverSection({ bundle, c, meta, index, asOf }: CaseView): string {
+  const record = c.record.display_name;
+  return cover(c.display_name + (record === c.display_name ? "" : `: ${record}`), asOf, [
+    ["Organization", e(bundle.organization.name)],
+    ["Project", e(bundle.project.name)],
+    ["Case number", String(c.number)],
+    ["Case id", `<span class="hash">${e(c.id)}</span>`],
+    ["Record", e(record)],
+    ["Process", e(index.versionName(c.process_version_id) ?? c.process.name)],
+    ["Status", e(standingOf(c))],
+    ...coverEnd(bundle, meta),
+  ]);
 }
 
 /** The combined cover of a package of several Cases: the Project, how they were chosen, and when. */
-function packageCover(bundle: AuditBundle, meta: PackageMeta): string {
-  return `<section class="cover">
-<p class="muted">Audit package</p>
-<h1>${e(packageTitle(bundle))}</h1>
-<p class="notice">This package reflects the record as of ${e(instant(bundle.as_of))}.</p>
-${pairs([
-  ["Organization", e(bundle.organization.name)],
-  ["Project", e(bundle.project.name)],
-  ["Cases", String(bundle.cases.length)],
-  ...coverEnd(bundle, meta, "By case number"),
-])}
-</section>`;
-}
+const packageCover = (bundle: AuditBundle, meta: PackageMeta): string =>
+  cover(packageTitle(bundle), instant(bundle.as_of), [
+    ["Organization", e(bundle.organization.name)],
+    ["Project", e(bundle.project.name)],
+    ["Cases", String(bundle.cases.length)],
+    ...coverEnd(bundle, meta, "By case number"),
+  ]);
 
 /** The index of a package of several Cases: each Case, in the order its sections follow. */
 function packageIndex(bundle: AuditBundle, index: BundleIndex): string {

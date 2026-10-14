@@ -1,7 +1,7 @@
 import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
 import type { WorkingCalendar } from "./calendar.ts";
-import { type CommandInput, run } from "./commands/run.ts";
+import { run, startCase } from "./commands/run.ts";
 import { addCalendar, parseDay } from "./dates.ts";
 import { definitionChanges } from "./definition-changes.ts";
 import { definitionSentences } from "./definition-sentences.ts";
@@ -13,10 +13,11 @@ import {
   references,
   withRequirement,
 } from "./fixtures/purchase-request.ts";
-import { actors, at, caseWith, decision, document } from "./fixtures/state.ts";
+import { actors, at, caseWith, decision, document, okAt } from "./fixtures/state.ts";
 import { type HistorySentenceEntry, historySentence } from "./history-sentence.ts";
 import { assignments } from "./index.ts";
 import type { Actor, CaseState, References } from "./state.ts";
+import { verify } from "./verify.ts";
 
 // Deadlines from a fact and escalation (docs/process-definition.md, Deadlines), on the purchase
 // request: Budget review opens at(1), 1 May 2026 10:00 UTC.
@@ -47,11 +48,7 @@ const submitted = (patch: Partial<CaseState> = {}) =>
     ...patch,
   });
 
-const ok = (state: CaseState, input: CommandInput, actor: Actor, when: Date) => {
-  const r = run(state, input, actor, when);
-  if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
-  return r;
-};
+const ok = okAt(at(10));
 const of = (state: CaseState, when: Date, id = "budget", actor?: Actor, reader?: string) =>
   evaluate(state, when, actor, reader).requirements.find((r) => r.id === id);
 const recheck = (state: CaseState, accepted: string | null, when = at(10)) =>
@@ -591,6 +588,147 @@ describe("escalation", () => {
   });
 });
 
+// Budget review opens on 31 May 2026, 2 months after Audit accepted, and is due 30 June 2026.
+const opening = (patch: Partial<Requirement> = {}) =>
+  budget({
+    opensFrom: { fact: "accepted", months: 2 },
+    deadlineFrom: { fact: "accepted", months: 3 },
+    ...patch,
+  });
+const opensAt = new Date("2026-05-31T00:00:00Z");
+/** A case whose Budget review has not opened, as its start leaves one whose day has not come. */
+const waiting = (patch: Partial<CaseState> = {}) =>
+  submitted({
+    definition: opening(),
+    openedAt: { documents: at(1), legal: at(1), approval: at(1) },
+    ...patch,
+  });
+/** The `opens` timer's re-evaluation, which changes no fact. */
+const opens = (state: CaseState, when = opensAt) =>
+  ok(
+    state,
+    { command: "reevaluate", facts: state.facts, changedAttributes: [] },
+    actors.system,
+    when,
+  );
+
+describe("an opening day (2)", () => {
+  it("holds a requirement blocked until its day, opening no assignment, and the command that sets its fact schedules the opening", () => {
+    const s = waiting();
+    expect(of(s, at(10))).toMatchObject({ status: "blocked", blockedBy: [] });
+    expect(of(s, at(10))?.explanation).toBe("Budget review waits for 31 May 2026.");
+    expect(assignments(s, at(10)).filter((a) => a.requirementId === "budget")).toEqual([]);
+    // Its deadline from the fact reads while it waits.
+    expect(of(s, at(10))?.dueSentence).toBe(
+      "It is due on 30 June 2026, 3 months after Audit accepted.",
+    );
+    const unset = waiting({ facts: { amount: 30000, accepted: null } });
+    // A fact not set holds nothing back, so the requirement opens at once.
+    expect(of(unset, at(10))).toMatchObject({ status: "open", waitingOn: ["sam"] });
+    expect(
+      recheck(waiting({ facts: { amount: 30000, accepted: null } }), "2026-03-31").timers,
+    ).toEqual([
+      { requirementId: "budget", kind: "opens", at: opensAt },
+      { requirementId: "budget", kind: "due", at: new Date("2026-07-01T00:00:00Z") },
+    ]);
+    // A later fact moves the day, and the new day is scheduled.
+    expect(recheck(s, "2026-04-30").timers).toContainEqual({
+      requirementId: "budget",
+      kind: "opens",
+      at: new Date("2026-06-30T00:00:00Z"),
+    });
+  });
+
+  it("records the opening once, on the opens timer's entry, which says so", () => {
+    const opened = opens(waiting());
+    expect(opened.changed).toBe(true);
+    expect(opened.entry.detail.opened).toEqual([
+      { requirement_id: "budget", at: opensAt.toISOString() },
+    ]);
+    expect(sentenceOf(opened)).toBe("Budget review opened.");
+    expect(of(opened.state, opensAt)).toMatchObject({ status: "open", waitingOn: ["sam"] });
+    // A second timer finds it open and writes nothing.
+    expect(opens(opened.state, new Date(opensAt.getTime() + 1000)).changed).toBe(false);
+  });
+
+  it("stays open when its fact moves later after it opened, moving only its deadline", () => {
+    const opened = opens(waiting()).state;
+    const moved = recheck(opened, "2026-04-30", new Date("2026-06-02T10:00:00Z"));
+    const r = of(moved.state, new Date("2026-06-02T10:00:00Z"));
+    expect(r).toMatchObject({ status: "open", waitingOn: ["sam"], dueOn: "2026-07-30" });
+    expect(moved.assignments.filter((a) => a.requirementId === "budget")).toHaveLength(1);
+    expect(moved.timers.map((t) => t.kind)).toEqual(["due"]);
+  });
+
+  it("is neither overdue nor escalated while it waits, though its deadline has passed", () => {
+    const s = waiting({
+      definition: opening({
+        opensFrom: { fact: "accepted", months: 5 },
+        escalation: { afterHours: 48, to: { role: "Finance lead" } },
+      }),
+      escalationEligibility: { budget: ["lee"] },
+    });
+    const late = new Date("2026-08-15T10:00:00Z");
+    expect(of(s, late)).toMatchObject({ status: "blocked", overdue: false, waitingOn: ["sam"] });
+  });
+
+  it("a moved opening day alone is a change, scheduling the new day", () => {
+    const s = waiting({ definition: opening({ deadlineFrom: undefined }) });
+    const moved = recheck(s, "2026-03-15");
+    expect(moved.changed).toBe(true);
+    expect(moved.timers).toEqual([
+      { requirementId: "budget", kind: "opens", at: new Date("2026-05-15T00:00:00Z") },
+    ]);
+  });
+
+  it("a migration that adds an opening day holds only the requirements that have not opened", () => {
+    const s = submitted({
+      facts: { amount: 20000, accepted: "2026-03-31" },
+      openedAt: { documents: at(1), budget: at(1) },
+    });
+    const day = { opensFrom: { fact: "accepted", months: 2 } };
+    const v2 = withRequirement("legal", day, opening());
+    const migrated = ok(s, { command: "migrate-case", definition: v2 }, actors.kim, at(12)).state;
+    expect(of(migrated, at(12))).toMatchObject({ status: "open", waitingOn: ["sam"] });
+    const large = ok(
+      migrated,
+      {
+        command: "reevaluate",
+        facts: { ...migrated.facts, amount: 30000 },
+        changedAttributes: ["amount"],
+      },
+      actors.system,
+      at(13),
+    ).state;
+    expect(of(large, at(13), "legal")?.explanation).toBe("Legal review waits for 31 May 2026.");
+  });
+
+  it("a case started on or after the day opens the requirement at start", () => {
+    const base = waiting();
+    const start = (when: Date) =>
+      startCase(
+        {
+          ...base,
+          intake: { formId: "form", formResponseId: "response", evidenceId: "intake" },
+        },
+        actors.ana,
+        when,
+      ).state.openedAt.budget;
+    expect(start(opensAt)).toEqual(opensAt);
+    expect(start(at(10))).toBeUndefined();
+  });
+
+  it("counts a deadline in hours from the opening", () => {
+    const s = waiting({ definition: opening({ deadlineFrom: undefined, deadlineHours: 72 }) });
+    expect(of(s, at(10))?.dueAt).toBeUndefined();
+    const opened = opens(s);
+    expect(of(opened.state, opensAt)?.dueAt).toBe("2026-06-03T00:00:00.000Z");
+    expect(opened.timers).toEqual([
+      { requirementId: "budget", kind: "due", at: new Date("2026-06-03T00:00:00Z") },
+    ]);
+  });
+});
+
 describe("deadlines and escalation in the definition's sentences", () => {
   it("says a deadline from a fact and an escalation, and their changes", () => {
     const d = escalating({
@@ -647,5 +785,170 @@ describe("deadlines and escalation in the definition's sentences", () => {
     expect(definitionChanges(escalating(), budget({ deadlineHours: 72 }), refs)).toEqual([
       "Budget review no longer escalates.",
     ]);
+  });
+});
+
+describe("verification of deadlines from a fact and escalation", () => {
+  const visits = { slug: "visits", name: "Site visits", type: "date", multiValue: true } as const;
+  const escalating = (patch: Partial<Requirement> = {}) =>
+    budget({
+      deadlineHours: 72,
+      escalation: { afterHours: 48, to: { role: "Finance lead" } },
+      ...patch,
+    });
+  const found = (definition: ProcessDefinition, code: string) =>
+    verify(definition, { ...refs, attributes: [...refs.attributes, visits] })
+      .findings.filter((f) => f.code === code)
+      .map((f) => [f.level, f.message]);
+
+  it("deadline-fact-type", () => {
+    expect(
+      found(budget({ deadlineFrom: { fact: "vendor", months: 6 } }), "deadline-fact-type"),
+    ).toEqual([
+      ["blocking", "Budget review counts its deadline from Vendor, which is not a date."],
+    ]);
+    expect(
+      found(budget({ deadlineFrom: { fact: "visits", months: 6 } }), "deadline-fact-type"),
+    ).toEqual([
+      [
+        "blocking",
+        "Budget review counts its deadline from Site visits, which holds several dates.",
+      ],
+    ]);
+    expect(found(fromAudit, "deadline-fact-type")).toEqual([]);
+  });
+
+  it("deadline-twice", () => {
+    expect(
+      found(
+        budget({ deadlineHours: 72, deadlineFrom: { fact: "accepted", months: 6 } }),
+        "deadline-twice",
+      ),
+    ).toEqual([["blocking", "Budget review has two deadlines. Keep one."]]);
+    expect(found(fromAudit, "deadline-twice")).toEqual([]);
+  });
+
+  it("deadline-empty", () => {
+    expect(
+      found(budget({ deadlineFrom: { fact: "accepted", months: 0 } }), "deadline-empty"),
+    ).toEqual([
+      ["blocking", "Budget review counts its deadline from Audit accepted but adds no time to it."],
+    ]);
+    expect(found(fromAudit, "deadline-empty")).toEqual([]);
+    expect(
+      found(budget({ deadlineFrom: { fact: "accepted", days: 1 } }), "deadline-empty"),
+    ).toEqual([]);
+  });
+
+  it("opens-fact-type", () => {
+    expect(found(budget({ opensFrom: { fact: "vendor", months: 6 } }), "opens-fact-type")).toEqual([
+      ["blocking", "Budget review counts its opening day from Vendor, which is not a date."],
+    ]);
+    expect(found(budget({ opensFrom: { fact: "visits", days: 1 } }), "opens-fact-type")).toEqual([
+      [
+        "blocking",
+        "Budget review counts its opening day from Site visits, which holds several dates.",
+      ],
+    ]);
+    expect(found(opening(), "opens-fact-type")).toEqual([]);
+  });
+
+  it("opens-after-deadline", () => {
+    const after = (opensFrom: Requirement["opensFrom"], patch: Partial<Requirement> = {}) =>
+      found(opening({ opensFrom, ...patch }), "opens-after-deadline");
+    expect(after({ fact: "accepted", months: 3, days: 1 })).toEqual([
+      ["blocking", "Budget review opens after it is due, so it is overdue the day it opens."],
+    ]);
+    // Later on some days: 4 months against 3 months and 29 days, from 31 January; a month's end
+    // against its day, from 28 February.
+    const due = (d: Requirement["deadlineFrom"]) => ({ deadlineFrom: d });
+    expect(
+      after({ fact: "accepted", months: 4 }, due({ fact: "accepted", months: 3, days: 29 })),
+    ).toHaveLength(1);
+    expect(
+      after({ fact: "accepted", months: 3, monthEnd: true }, due({ fact: "accepted", months: 3 })),
+    ).toHaveLength(1);
+    // The day it is due, and the template's quarters, are not refused; nor is another fact.
+    expect(after({ fact: "accepted", months: 3 })).toEqual([]);
+    expect(
+      after({ fact: "accepted", months: 6 }, due({ fact: "accepted", months: 6, days: 29 })),
+    ).toEqual([]);
+    const yearEnd = { slug: "year-end", name: "Fiscal year end", type: "date" } as const;
+    expect(
+      verify(opening({ opensFrom: { fact: "year-end", months: 4 } }), {
+        ...refs,
+        attributes: [...refs.attributes, yearEnd],
+      }).findings.filter((f) => f.code === "opens-after-deadline"),
+    ).toEqual([]);
+    expect(
+      found(
+        opening({
+          opensFrom: { fact: "accepted", months: 4 },
+          deadlineFrom: undefined,
+          deadlineHours: 1,
+        }),
+        "opens-after-deadline",
+      ),
+    ).toEqual([]);
+    expect(verify(opening(), refs).blocking).toBe(false);
+  });
+
+  it("escalation-without-deadline", () => {
+    expect(
+      found(
+        budget({ escalation: { afterHours: 48, to: { role: "Finance lead" } } }),
+        "escalation-without-deadline",
+      ),
+    ).toEqual([["blocking", "Budget review escalates after its deadline but has none."]]);
+    expect(found(escalating(), "escalation-without-deadline")).toEqual([]);
+  });
+
+  it("escalation-under-all", () => {
+    const all = escalating({
+      assignment: { members: ["sam@example.org"] },
+      satisfiedBy: { all: true },
+    });
+    expect(found(all, "escalation-under-all")).toEqual([
+      [
+        "blocking",
+        "Budget review escalates, but asks everyone it names, so no one it adds can decide it.",
+      ],
+    ]);
+    expect(found(escalating(), "escalation-under-all")).toEqual([]);
+  });
+
+  it("escalation-to-same", () => {
+    expect(
+      found(
+        escalating({ escalation: { afterHours: 48, to: { role: "Finance" } } }),
+        "escalation-to-same",
+      ),
+    ).toEqual([["warning", "Budget review escalates to the people it already asks."]]);
+    expect(found(escalating(), "escalation-to-same")).toEqual([]);
+  });
+
+  it("unknown-reference and unsatisfiable reach the fact and the escalation", () => {
+    expect(
+      found(
+        budget({
+          deadlineFrom: { fact: "closing", months: 6 },
+          escalation: { afterHours: 1, to: { role: "Board" } },
+        }),
+        "unknown-reference",
+      ),
+    ).toEqual([
+      ["blocking", "Budget review refers to closing, which does not exist."],
+      ["blocking", "Budget review refers to Board, which does not exist."],
+    ]);
+    expect(
+      found(
+        escalating({ escalation: { afterHours: 1, to: { members: ["kim@example.org"] } } }),
+        "unknown-reference",
+      ),
+    ).toEqual([["blocking", "Budget review refers to kim@example.org, which does not exist."]]);
+    expect(
+      found(escalating({ escalation: { afterHours: 1, to: { members: [] } } }), "unsatisfiable"),
+    ).toEqual([["blocking", "Budget review can never be satisfied: its escalation asks no one."]]);
+    expect(verify(escalating(), refs).blocking).toBe(false);
   });
 });

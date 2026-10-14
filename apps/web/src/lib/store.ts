@@ -1,4 +1,4 @@
-import type { CaseDetail, SyncModel, SyncRow } from "@ofrecord/schemas";
+import type { SyncModel, SyncRow } from "@ofrecord/schemas";
 import { type Collection, createCollection } from "@tanstack/react-db";
 import type { Output } from "./api";
 import { laterOrSame } from "./sync";
@@ -6,14 +6,12 @@ import { laterOrSame } from "./sync";
 // The client store (docs/client-architecture.md, The client store): one TanStack DB collection per
 // replicated model, each row as its own read answers it, kept current by the change feed (ADR 0012).
 
-/** The models the store holds: those the delta answers, and the case page's one read. */
-export type Model = SyncModel | "case_detail";
+/** The models the store holds: those the delta answers that a list reads. */
+export type Model = Exclude<SyncModel, "record" | "document">;
 
 /** A soft write's marks on a row it changed before the server answered. */
 type Marks = { pending?: true; saving?: true };
-export type DataOf<M extends Model> = M extends SyncModel
-  ? Extract<SyncRow, { model: M }>["data"] & Marks
-  : CaseDetail;
+export type DataOf<M extends Model> = Extract<SyncRow, { model: M }>["data"] & Marks;
 
 /**
  * A row as the store holds it: its data, null once the row is gone or no longer readable, the
@@ -35,16 +33,15 @@ export interface Change<M extends Model = Model> {
 }
 
 type Delta = Pick<Output<"get-sync-delta">, "rows" | "tombstones" | "sync_id">;
+export type Kept = Extract<SyncRow, { model: Model }>;
+type Gone = { model: Model; id: string };
 
 const models = [
   "case",
   "assignment",
   "comment",
-  "record",
-  "document",
   "view",
   "inbox",
-  "case_detail",
 ] as const satisfies readonly Model[];
 
 /** Where a whole list of a model's rows is held: a subject's comments, a Project's Views, the inbox. */
@@ -70,7 +67,7 @@ let stores = 0;
 /** What applying a delta gathers: the changes, the entrants, and the rows to write by model. */
 interface Applied {
   changes: Change[];
-  entrants: SyncRow[];
+  entrants: Kept[];
   add: (model: Model, row: Held) => void;
 }
 
@@ -198,7 +195,7 @@ export function createStore() {
   }
 
   /** A row the delta names: taken where a read or a whole list holds it, else an entrant. */
-  function take(row: SyncRow, at: string, into: Applied) {
+  function take(row: Kept, at: string, into: Applied) {
     const was = held.get(row.model)?.get(row.id);
     const scope = scopeOf(row.model, row.data);
     const holders = was ? [] : holdersOf(scope);
@@ -219,7 +216,7 @@ export function createStore() {
   }
 
   /** A tombstone empties the row it names, where the store holds it. */
-  function bury(gone: { model: SyncModel; id: string }, at: string, into: Applied) {
+  function bury(gone: Gone, at: string, into: Applied) {
     const was = held.get(gone.model)?.get(gone.id);
     if (!was?.data) return;
     into.add(gone.model, { ...was, at, data: null });
@@ -270,8 +267,11 @@ export function createStore() {
         entrants: [],
         add: (model, row) => byModel.set(model, [...(byModel.get(model) ?? []), row]),
       };
-      for (const row of delta.rows) take(row, delta.sync_id, into);
-      for (const gone of delta.tombstones) bury(gone, delta.sync_id, into);
+      // A record's or a document's row no list reads from the store.
+      const kept = (model: SyncModel): model is Model => held.has(model as Model);
+      for (const row of delta.rows) if (kept(row.model)) take(row as Kept, delta.sync_id, into);
+      for (const gone of delta.tombstones)
+        if (kept(gone.model)) bury(gone as Gone, delta.sync_id, into);
       for (const [model, rows] of byModel) write(model, rows);
       write("assignment", joinCase(byModel.get("case") ?? []));
       return { changes: into.changes, entrants: into.entrants };
@@ -298,13 +298,21 @@ export function createStore() {
         closed.map((row) => ({ ...row, at, data: null })),
       );
     },
+    /**
+     * The reader read a case's comments, which the server confirmed but sends no row for: its row as
+     * held counts none unread, until a later read or delta replaces it.
+     */
+    markRead(caseId: string) {
+      const was = held.get("case")?.get(caseId) as Held<"case"> | undefined;
+      if (was?.data) write("case", [{ ...was, data: { ...was.data, unread_comments: 0 } }]);
+    },
     /** Every row held, emptied: the feed could not resume, so every read is made again. */
     clear() {
       for (const model of models) write(model, [], [...(held.get(model)?.keys() ?? [])]);
       owners.clear();
       refs.clear();
     },
-    /** How many reads hold rows: what bounds the store. */
+    /** How many rows the store holds, which the reads holding them bound. */
     size: () => models.reduce((n, model) => n + (held.get(model)?.size ?? 0), 0),
   };
 }

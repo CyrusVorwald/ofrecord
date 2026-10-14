@@ -211,7 +211,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     });
     expect(response.status).toBe(403);
     expect(response.headers.get("content-type")).toMatch(/^text\/html/);
-    expect(await response.text()).toContain("sent from another site, so nothing was recorded");
+    expect(await response.text()).toContain("This form was sent from another site.");
     expect(await decisions(caseId)).toHaveLength(0);
     expect((await t.app.request(`/email/${secret}`)).status).toBe(200);
   });
@@ -444,7 +444,7 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     const response = await press(page, "Approve", "Fine.");
     expect(response.status).toBe(200);
     expect(await response.text()).toContain(
-      '<p class="text-pretty">Your decision was recorded. This page could not be shown.</p>',
+      '<p class="text-pretty">This page could not be shown.</p>',
     );
     expect(await decisions(other.case.id)).toMatchObject([
       { channel: "email", outcome: "Approve" },
@@ -807,9 +807,11 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     const none = await upload({ document_type_slug: "quote" });
     expect(none.status).toBe(400);
     const page = await none.text();
-    expect(page).toMatch(
-      /role="alert">[\s\S]*?>Not added<\/div><div[^>]*>Choose a file to add\.<\/div>/,
+    // Said at the file, as a participant's refusal is, with the file field naming it.
+    expect(page).toContain(
+      '<p id="upload-error" class="text-sm font-medium text-destructive">Choose a file to add.</p>',
     );
+    expect(page).toContain('aria-describedby="upload-error" aria-invalid="true"');
     expect(page).toContain('enctype="multipart/form-data"');
     expect(await documentEvidence()).toEqual([]);
   });
@@ -821,12 +823,12 @@ describe.skipIf(!hasDatabase())("attaching a file from the emailed page", () => 
     });
     expect(response.status).toBe(422);
     const page = await response.text();
-    expect(page).toContain(">Quote and justification asks for no budget.</div>");
+    expect(page).toContain(">Quote and justification asks for no budget.</p>");
     expect(page).toContain('enctype="multipart/form-data"');
     expect(await documentEvidence()).toEqual([]);
   });
 
-  const tooLarge = ">Choose a file up to 32 MB.</div>";
+  const tooLarge = ">Choose a file up to 32 MB.</p>";
 
   it("answers a request over the size limit with the page and its form, attaching nothing", async () => {
     const response = await upload(

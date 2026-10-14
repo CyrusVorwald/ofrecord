@@ -63,7 +63,26 @@ export function currentOf(id: string, evidence: EvidenceAnalysis): string {
   return current;
 }
 
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
+/** The changes its impact policy reconfirms a Decision after: a migration that tightened it, a dependency reopened or returned. */
+function changeTriggers(requirement: NormalizedRequirement, state: CaseState): Trigger[] {
+  const { impact } = requirement;
+  return state.changes.flatMap((c): Trigger[] => {
+    const at = { sequence: c.sequence, at: c.at };
+    if (c.kind === "migrated" && impact.onFactChange === "reconfirm")
+      return c.requirementIds.includes(requirement.id) ? [{ kind: "migration", ...at }] : [];
+    const dependency = (c.kind === "reopened" || c.kind === "returned") && c.requirementId;
+    return dependency &&
+      impact.onDependencyReopen === "reconfirm" &&
+      requirement.requirementDependencies.includes(dependency)
+      ? [{ kind: "dependency", requirementId: dependency, change: c, ...at }]
+      : [];
+  });
+}
+
+/**
+ * What affects a Decision since it or its latest reconfirmation, in order: a reconfirmation affirmed
+ * the Decision against the Evidence it cites, which is what a later change must touch.
+ */
 function triggersFor(
   decision: Decision,
   requirement: NormalizedRequirement,
@@ -72,49 +91,22 @@ function triggersFor(
 ): Trigger[] {
   const reconfirm = latestReconfirm(state, decision.id);
   const since = Math.max(decision.sequence, reconfirm?.sequence ?? 0);
-  const out: Trigger[] = [];
-  if (requirement.impact.onEvidenceSuperseded === "reconfirm") {
-    // A reconfirmation affirmed the Decision against the Evidence it cites; that is what a later change must touch.
-    for (const id of reconfirm ? reconfirm.evidenceIds : decision.evidenceIds) {
+  const { impact } = requirement;
+  const cited =
+    impact.onEvidenceSuperseded === "reconfirm" ? (reconfirm ?? decision).evidenceIds : [];
+  const facts = impact.onFactChange === "reconfirm" ? state.factChanges : [];
+  return [
+    ...cited.flatMap((id): Trigger[] => {
       const by = evidence.superseded.get(id);
-      if (by && by.sequence > since)
-        out.push({ kind: "evidence", evidenceId: id, sequence: by.sequence, at: by.at });
-    }
-  }
-  if (requirement.impact.onFactChange === "reconfirm") {
-    for (const f of state.factChanges) {
-      if (requirement.reads.includes(f.attribute) && f.sequence > since) {
-        out.push({ kind: "fact", attribute: f.attribute, sequence: f.sequence, at: f.at });
-      }
-    }
-    for (const c of state.changes) {
-      if (
-        c.kind === "migrated" &&
-        c.requirementIds.includes(requirement.id) &&
-        c.sequence > since
-      ) {
-        out.push({ kind: "migration", sequence: c.sequence, at: c.at });
-      }
-    }
-  }
-  if (requirement.impact.onDependencyReopen === "reconfirm") {
-    for (const c of state.changes) {
-      if (
-        (c.kind === "reopened" || c.kind === "returned") &&
-        requirement.requirementDependencies.includes(c.requirementId) &&
-        c.sequence > since
-      ) {
-        out.push({
-          kind: "dependency",
-          requirementId: c.requirementId,
-          change: c,
-          sequence: c.sequence,
-          at: c.at,
-        });
-      }
-    }
-  }
-  return out.sort((a, b) => a.sequence - b.sequence);
+      return by ? [{ kind: "evidence", evidenceId: id, sequence: by.sequence, at: by.at }] : [];
+    }),
+    ...facts
+      .filter((f) => requirement.reads.includes(f.attribute))
+      .map((f): Trigger => ({ kind: "fact", ...f })),
+    ...changeTriggers(requirement, state),
+  ]
+    .filter((t) => t.sequence > since)
+    .sort((a, b) => a.sequence - b.sequence);
 }
 
 /** A Requirement's `decide` Decisions, in sequence order since the state is (`ordered()`). */

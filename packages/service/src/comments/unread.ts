@@ -4,13 +4,13 @@ import * as contracts from "@ofrecord/schemas/contracts/collaboration";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { inMyWork } from "../cases/eligibility.ts";
-import { notFound } from "../errors.ts";
+import { caseIn } from "../cases/rows.ts";
 import { readCaseGroup } from "../inbox/state.ts";
 import { followedCases } from "../notifications/follow.ts";
 import { idKey, instantKey, pagedRowsBy } from "../pagination.ts";
 import { implement } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
-import { exactlyOne, one } from "../session/index.ts";
+import { exactlyOne } from "../session/index.ts";
 
 /**
  * Unread comments (docs/api-surface.md, Collaboration; DECISIONS.md, the unread model). A person
@@ -36,11 +36,7 @@ export const unreadCount = (actorId: string, caseId: SQL): SQL =>
 const markCaseRead = implement(contracts.markCaseRead, {
   scope: "project",
   async handler(ctx, input) {
-    const found = await one<{ id: string }>(
-      ctx.tx,
-      sql`SELECT id FROM cases WHERE id = ${input.case_id} AND project_id = ${input.project_id}`,
-    );
-    if (!found) throw notFound("That case was not found.");
+    const found = await caseIn(ctx.tx, input);
     const { read_through } = await exactlyOne<{ read_through: Date }>(
       ctx.tx,
       sql`INSERT INTO case_reads (id, organization_id, project_id, case_id, actor_id, read_through, created_by_actor_id)
@@ -51,7 +47,7 @@ const markCaseRead = implement(contracts.markCaseRead, {
       "case read",
     );
     // Viewing the case reads its inbox group, but what asks the reader to act (ADR 0016).
-    await readCaseGroup(ctx.tx, scopeOf(ctx), found.id, { sparing: true });
+    await readCaseGroup(ctx.tx, scopeOf(ctx), found.id, { sparing: true, through: read_through });
     return { read_through: read_through.toISOString() };
   },
 });

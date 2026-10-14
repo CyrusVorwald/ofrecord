@@ -108,7 +108,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     ]);
     // The System is no Member.
     const system = h.organization.systemActorId;
-    const asSystem = await h.service.execute(
+    const asSystem = await h.run<{ member: unknown }>(
       "whoami",
       {
         session: { organizationId: h.organization.organizationId, actorId: system },
@@ -117,7 +117,7 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
       },
       {},
     );
-    expect((asSystem.body as { member: unknown }).member).toBeNull();
+    expect(asSystem.member).toBeNull();
   });
 
   it("lists members, roles, and projects with cursors", async () => {

@@ -152,19 +152,6 @@ export function packageFilter(
   return given.length ? Object.fromEntries(given) : undefined;
 }
 
-/** The columns a View's definition must name; the row shows a fixed set, so every View saves these. */
-const columns: CaseViewDefinition["columns"] = [
-  "number",
-  "title",
-  "process",
-  "stage",
-  "open",
-  "waiting",
-  "due",
-  "updated",
-  "state",
-];
-
 /** What a View saves of the list: its Process, and the rest as its definition. */
 export function viewOf(search: CasesSearch) {
   const {
@@ -184,12 +171,11 @@ export function viewOf(search: CasesSearch) {
       sort: sort ?? listDefaults.sort,
       direction: direction ?? listDefaults.direction,
       group: group ?? listDefaults.group,
-      columns,
     } satisfies CaseViewDefinition,
   };
 }
 
-/** A saved View's list as the URL holds it; the columns it names are not read. */
+/** A saved View's list as the URL holds it. */
 export function searchOf(view: Pick<ViewRow, "process_id" | "definition">): CasesSearch {
   const { filters, sort, direction, group } = view.definition;
   return validateCasesSearch({ ...filters, process_id: view.process_id, sort, direction, group });

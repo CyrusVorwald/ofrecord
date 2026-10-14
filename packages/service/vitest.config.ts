@@ -15,7 +15,7 @@ const timeout = process.env.CI ? 90_000 : 30_000;
 
 export default defineConfig({
   test: {
-    globalSetup: ["../db/src/testing/setup.ts"],
+    globalSetup: ["../db/src/testing/setup.ts", "src/testing/coverage-setup.ts"],
     projects: [
       {
         test: {

@@ -4,7 +4,7 @@ import { type NormalizedRequirement, normalize } from "../definition.ts";
 import { openAdditions, openClosureConditions } from "../evaluate/actions.ts";
 import { conditionHolds, provideOf } from "../evaluate/conditions.ts";
 import { milestoneName, requirementName } from "../evaluate/names.ts";
-import type { CaseAnalysis } from "../evaluate/requirements.ts";
+import type { CaseAnalysis, RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals } from "../refusals.ts";
 import type { Change } from "../state.ts";
 import { byCodeUnit, canonical } from "../text.ts";
@@ -108,8 +108,22 @@ export function tightened(prior: NormalizedRequirement, next: NormalizedRequirem
   return canonicalApplicability(prior) !== canonicalApplicability(next);
 }
 
+/**
+ * What a newer version does to a Requirement on the Case: removes it, tightens it, or neither. A
+ * Condition's go with the Decision that set them, never with a version; one the case added from its
+ * version is withdrawn with the version that drops it.
+ */
+function fateOf(
+  a: RequirementAnalysis,
+  after: NormalizedRequirement | undefined,
+): "removed" | "migrated" | undefined {
+  if (!a.present || a.origin === "condition") return undefined;
+  if (a.origin === "added") return !a.addedBy?.spec && !after ? "removed" : undefined;
+  if (!after || after.discretionary) return "removed";
+  return tightened(a.spec, after) ? "migrated" : undefined;
+}
+
 /** The difference between the running version and a newer one (docs/process-definition.md, Versioning). */
-// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function migrationPlan(
   state: { definition: ProcessDefinition; changes: Change[] },
   analysis: CaseAnalysis,
@@ -129,19 +143,12 @@ function migrationPlan(
     if (commandRemoved.has(r.id)) notReAdded.push(r.id);
     else if (!prior.requirements.has(r.id) || !existing) added.push(r.id);
   }
-  const removed: string[] = [];
-  const migrated: string[] = [];
-  for (const a of analysis.requirements.values()) {
-    // A Condition's Requirements go with the Decision that set them, never with a version.
-    if (!a.present || a.origin === "condition") continue;
-    const after = next.requirements.get(a.id);
-    // One the case added from its version is withdrawn with the version that drops it.
-    if (a.origin === "added") {
-      if (!a.addedBy?.spec && !after) removed.push(a.id);
-    } else if (!after || after.discretionary) removed.push(a.id);
-    else if (tightened(a.spec, after)) migrated.push(a.id);
-  }
-  return { added, removed, migrated, notReAdded };
+  const fates = [...analysis.requirements.values()].map((a) => ({
+    id: a.id,
+    fate: fateOf(a, next.requirements.get(a.id)),
+  }));
+  const which = (fate: string) => fates.filter((f) => f.fate === fate).map((f) => f.id);
+  return { added, removed: which("removed"), migrated: which("migrated"), notReAdded };
 }
 
 export const migrateCase: Handler<Input<"migrate-case">> = {

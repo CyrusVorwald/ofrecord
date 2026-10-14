@@ -1,5 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { keys } from "./keys";
+import { replicaOf } from "./replica";
 import { useWrite } from "./writes";
 
 /** How long the newest comment shown waits before it is marked read, so a burst sends one mark. */
@@ -27,8 +28,11 @@ export function useMarkRead(
   seen = true,
 ) {
   const visible = useSyncExternalStore(onVisibility, pageVisible, () => false);
+  const { store } = replicaOf(useQueryClient());
+  // The server sends no row for a marker, so the case's row in the store takes the change itself.
   const mark = useWrite("mark-case-read", {
-    invalidates: [keys.lists("cases", { project_id: projectId }), keys.lists("assignments")],
+    invalidates: [],
+    onSuccess: (_output, { case_id }) => store.markRead(case_id),
   });
   const send = useEffectEvent((project_id: string, case_id: string, read_through: string) =>
     mark.mutate({ project_id, case_id, read_through }),

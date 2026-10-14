@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { type CommandInput, run } from "./commands/run.ts";
 import { evaluate } from "./evaluate/index.ts";
+import { decide, okAt, upload } from "./fixtures/state.ts";
 import {
-  decide,
   fact,
   people,
   singleAuditFollowUp,
   subawardMonitoring,
   subrecipientCase,
-  upload,
 } from "./fixtures/subrecipient.ts";
 import { fileTarget } from "./index.ts";
 import type { Actor, CaseState, Fact } from "./state.ts";
@@ -19,20 +18,16 @@ import type { Actor, CaseState, Fact } from "./state.ts";
  */
 
 const when = (day: string) => new Date(`${day}T10:00:00Z`);
-type Ran = Extract<ReturnType<typeof run>, { ok: true }>;
-function ok(state: CaseState, input: CommandInput, actor: Actor, at = when("2026-10-01")): Ran {
-  const r = run(state, input, actor, at);
-  if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
-  return r;
-}
+const ok = okAt(when("2026-10-01"));
+type Ran = ReturnType<typeof ok>;
 const refusal = (state: CaseState, input: CommandInput, actor: Actor) => {
   const r = run(state, input, actor, when("2026-10-01"));
   return r.ok ? null : r.refusal.message;
 };
-/** Each command in turn, by whom, from `state`. */
-const chain = (state: CaseState, steps: [CommandInput, Actor][]): Ran => {
+/** Each command in turn, by whom, from `state`, on `day`. */
+const chain = (state: CaseState, steps: [CommandInput, Actor][], day = "2026-10-01"): Ran => {
   let r: Ran | undefined;
-  for (const [input, actor] of steps) r = ok(r?.state ?? state, input, actor);
+  for (const [input, actor] of steps) r = ok(r?.state ?? state, input, actor, when(day));
   return r as Ran;
 };
 const statusOf = (r: Ran, id: string) => r.after.requirements.find((x) => x.id === id)?.status;
@@ -73,13 +68,17 @@ const reported = (of: string): [CommandInput, Actor][] => [
   [decide(`${of}-reports`, "Submit"), dana],
   [decide(`${of}-review`, "Accept"), rowan],
 ];
-/** Monitored and closed out, from an awarded subaward at low. */
+/** Monitored and closed out, from an awarded subaward at low, once the final reports open. */
 const closedOut = (state: CaseState) =>
-  chain(state, [
-    ...["q1", "q2", "q3", "q4", "final"].flatMap(reported),
-    [decide("records-considered", "Acknowledge"), ada],
-    [decide("closeout", "Approve"), ada],
-  ]);
+  chain(
+    state,
+    [
+      ...["q1", "q2", "q3", "q4", "final"].flatMap(reported),
+      [decide("records-considered", "Acknowledge"), ada],
+      [decide("closeout", "Approve"), ada],
+    ],
+    "2027-07-01",
+  );
 const requirementOf = (state: CaseState, id: string, day: string) =>
   evaluate(state, when(day), rowan, "rowan").requirements.find((r) => r.id === id);
 
@@ -127,6 +126,15 @@ describe("subaward monitoring", () => {
       dueSentence: "It is due on 30 October 2026, 3 months and 29 days after Budget period start.",
     });
     expect(requirementOf(start, "q1-review", "2026-10-01")?.status).toBe("blocked");
+    // Each later quarter's reports are asked when the quarter ends, since they cover an ended quarter.
+    expect(requirementOf(start, "q2-reports", "2026-10-01")).toMatchObject({
+      status: "blocked",
+      explanation: "Quarter 2 reports waits for 1 January 2027.",
+    });
+    expect(requirementOf(start, "q2-reports", "2027-01-01")?.status).toBe("open");
+    expect(requirementOf(start, "final-reports", "2027-06-30")?.explanation).toBe(
+      "Final reports waits for the Monitored milestone and 1 July 2027.",
+    );
     const sent = chain(start, reported("q1").slice(0, 3));
     expect(requirementOf(sent.state, "q1-review", "2026-10-01")?.waitingOn).toEqual(["rowan"]);
     // Dana Reyes may not review her own reports.
@@ -136,17 +144,17 @@ describe("subaward monitoring", () => {
   });
 
   it("a Return reopens the reports and asks the subrecipient's people again", () => {
-    const sent = chain(awarded().state, reported("q2").slice(0, 3));
+    const sent = chain(awarded().state, reported("q1").slice(0, 3));
     const returned = ok(
       sent.state,
-      decide("q2-review", "Return", { rationale: "The performance report covers July only." }),
+      decide("q1-review", "Return", { rationale: "The performance report covers July only." }),
       rowan,
     );
-    expect([statusOf(returned, "q2-reports"), statusOf(returned, "q2-review")]).toEqual([
+    expect([statusOf(returned, "q1-reports"), statusOf(returned, "q1-review")]).toEqual([
       "open",
       "blocked",
     ]);
-    expect(requirementOf(returned.state, "q2-reports", "2026-10-02")?.waitingOn).toEqual(["dana"]);
+    expect(requirementOf(returned.state, "q1-reports", "2026-10-02")?.waitingOn).toEqual(["dana"]);
   });
 
   it("a Party with no one invited waits on no one and says so, and the escalation asks the grants manager", () => {
@@ -378,7 +386,7 @@ describe("single audit follow-up", () => {
     const year = auditYear({ federal_expenditures: 400000 });
     // No rule matched, so every input of the table says why it applies.
     expect(evaluate(year, when("2026-01-02")).requirements[1]?.whyRequired).toBe(
-      "Audit exemption confirmed applies when Audit required is no and Entity type is not for-profit, under 2 CFR 200.501, 2 CFR 200.332(g), and Subrecipient monitoring procedures. Entity type is nonprofit, Federal expenditures is 400,000, and Fiscal year end is 31 December 2025. No rule of Audit required matched, so it is no.",
+      "Audit exemption confirmed applies when Audit required is no and Entity type is not set to for-profit, under 2 CFR 200.501, 2 CFR 200.332(g), and Subrecipient monitoring procedures. Entity type is nonprofit, Federal expenditures is 400,000, and Fiscal year end is 31 December 2025. No rule of Audit required matched, so it is no.",
     );
     expect(ok(year, decide("exemption", "Accept"), rowan).ended).toMatchObject({
       state: "approved",

@@ -1,6 +1,6 @@
 # Assisted submission plan
 
-The slice is done when every row of the acceptance table in [Assisted submission](assisted-submission.md) passes. Every row passes and every package below has landed, A8 last, so the slice is complete; what it leaves for later is listed after the table.
+Status: A0 to A8 shipped and every row of the acceptance table in [Assisted submission](assisted-submission.md) passes; the slice was complete on 2026-10-08, A8 last. What it left is on the [backlog](backlog.md).
 
 ## Work packages
 
@@ -15,13 +15,7 @@ The slice is done when every row of the acceptance table in [Assisted submission
 | A7 | Return asks | `suggest-return-asks` (yes or no per candidate from a closed list; the model writes no text); asks stored on the Decision; the resubmission checked in code and by the model; the requester's Done and Still to do; asks named by hand when no model is available | Return asks | A10 |
 | A8 | Scoring, health, Audit package | `get-check-accuracy` derived on read with `as_of`; `check-setting-raised` and `check-unproven` fed into verification on save; `get-process-health`; the Audit package's Automated checks section with its fields left out when a Case has no runs; `check_run_ids` and `check_overrides` on `HistoryEntryPublic`, with the generator version that moves; the notice and audit entry when a profile's ceiling rises, which needs the last-seen profile value stored; the proving rule (sampled at 0.5 until 60 submissions are scored under the model in force) replaces A6's rate of 0.5 for every `decide` Check; the emailed Return's by-hand asks | Scoring against what people decided; Process health; Audit package | A8, A11, the determinism test |
 
-Left, each with what brings it forward:
-
-- The process page reads accuracy and health at now; the API takes `as_of`. An as-of control on the process page comes once a reader asks for history.
-- The process page shows a process's health over all its versions; `get-process-health` also answers each version's. Per-version health comes once two versions run at once.
-- A Check's track record is counted on each read that shows its results, at most 60 scored runs a combination. A cache for it comes once a Process has more scored runs than one scan reads cheaply.
-- SaaS selects no typed-decision adapter. `jev` comes once its hosting region and retention are in writing (The model port).
-- In a rolling deploy two API processes with different profiles each record their own ceiling, so an Organization can be told twice. A guard comes once there are two API processes.
+The slice left `jev` for SaaS, a guard for two API processes, and three reads of the process page that wait on a reader or on scale. Each item, with what brings it forward, is on the [backlog](backlog.md).
 
 The slice follows two patterns. On the reviewer's side it is GitHub's checks: a check runs against what was submitted and the reviewer sees it beside the change, which is `advise`; a required check blocks until it passes or someone with authority overrides it, which is `require`; auto-merge on green is `decide`, allowed only on submission and acknowledgement Requirements. On the requester's side it is inline validation as Stripe and Typeform do it: the concern beside the field while typing, and the page never blocking typing (DECISIONS.md).
 

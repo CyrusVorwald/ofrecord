@@ -1,3 +1,5 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 
@@ -22,8 +24,18 @@ describe.skipIf(!hasDatabase())("separation of duties on waive, remove, and over
     reason: "Urgent",
   });
 
-  it("refuses the person who submitted the case, though they hold the Admin Role in the Project", async () => {
-    await h.grantRole("requester", "Admin", h.organization.projectId);
+  it("refuses the person who submitted the case, though they may waive and route in the Project", async () => {
+    // Admin is granted across the organization alone, which would make them an owner; a role of
+    // the Project's own holds the same powers there.
+    const roleId = uuidv7();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO roles (id, organization_id, name, permissions, created_by_actor_id)
+            VALUES (${roleId}, ${h.organization.organizationId}, 'Project lead',
+                    ARRAY['project.read', 'project.cases.read_all', 'project.write', 'project.waive', 'project.route', 'project.override']::text[], ${h.people.admin.id})`,
+      ),
+    );
+    await h.grantRole("requester", "Project lead", h.organization.projectId);
     const c = await h.submittedPurchase();
     const name = h.people.requester.displayName;
     await fails(
@@ -51,7 +63,7 @@ describe.skipIf(!hasDatabase())("separation of duties on waive, remove, and over
     await h.grantRole("admin", "Requester", null);
     const started = await h.startPurchase({ amount: "30000", by: "admin" });
     const caseId = started.case.id;
-    await h.bindQuoteAndJustification(caseId);
+    await h.bindQuoteAndJustification(caseId, "admin");
     await h.decide("admin", caseId, "documents", "Submit");
     await h.run("waive-requirement", "admin", on(caseId, "budget"));
     const history = await h.run<{ items: { command: string; sentence: string }[] }>(

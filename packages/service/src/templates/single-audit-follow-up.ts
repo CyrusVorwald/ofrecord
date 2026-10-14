@@ -2,18 +2,18 @@ import type { ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schema
 import type { Template } from "./index.ts";
 import {
   accept,
-  any,
+  advises,
   correctiveAction,
   entityType,
-  type Fact,
   financeDirector,
   formOf,
-  grantsManager,
   ids,
   installs,
   objectOf,
   procedures,
   subrecipient,
+  type TemplateAttribute,
+  work,
   yesNo,
 } from "./subrecipient.ts";
 
@@ -69,15 +69,12 @@ const auditRequired: RuleTable = {
 };
 
 const audit: Requirement[] = [
-  {
+  work({
     id: "audit-obtained",
     name: "Single audit obtained",
-    kind: "review",
     description:
       "Take it from the FAC and set Audit accepted. A tribe that opted out of posting sends it directly. It is due sooner when the auditor reported early: 30 days after the report.",
     appliesWhen: required,
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     requires: { documents: [{ type: "single-audit-reporting-package" }] },
     cites: ["cfr-200-512-a", "cfr-200-512-b", "cfr-200-332-g", procedures],
@@ -85,62 +82,52 @@ const audit: Requirement[] = [
     deadlineFrom: { fact: "fiscal_year_end", months: 9, monthEnd: true, nextBusinessDay: true },
     escalation: { afterHours: 30 * 24, to: financeDirector },
     outcomes: accept,
-  },
-  {
+  }),
+  work({
     id: "exemption",
     name: "Audit exemption confirmed",
-    kind: "review",
     appliesWhen: {
       all: [
         { table: "audit-required", is: ["no"] },
         { attribute: "entity_type", is: { not: ["for-profit"] } },
       ],
     },
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     deadlineBusinessDays: 20,
     cites: ["cfr-200-501", "cfr-200-332-g"],
     outcomes: accept,
-  },
-  {
+  }),
+  work({
     id: "for-profit-terms",
     name: "Compliance terms for a for-profit",
-    kind: "review",
     appliesWhen: { all: [{ attribute: "entity_type", is: ["for-profit"] }] },
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     deadlineBusinessDays: 20,
     requires: { documents: [{ type: "subaward-agreement" }] },
     cites: ["cfr-200-501-i", "cfr-200-332-g"],
     outcomes: accept,
-  },
-  {
+  }),
+  work({
     id: "audit-review",
     name: "Audit review",
-    kind: "review",
     description:
       "Set Findings on our subaward and Repeat finding on the record before you decide. Copy Latest audit, Repeat finding, and Open corrective action onto the subrecipient's open subawards.",
     appliesWhen: required,
     dependsOn: ["audit-obtained"],
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     deadlineFrom: { fact: "audit_accepted", months: 3 },
     cites: ["cfr-200-332-e", "cfr-200-332-g"],
     outcomes: [...accept, { name: "Return", effect: "returns", returns: ["audit-obtained"] }],
-  },
+  }),
 ];
 
 const resolution: Requirement[] = [
-  {
+  work({
     id: "management-decision",
     name: "Management decision",
     kind: "approval",
     appliesWhen: findings,
     dependsOn: ["audit-review"],
-    satisfiedBy: any,
     assignment: financeDirector,
     distinctFromSubmitter: true,
     requires: { documents: [{ type: "management-decision-letter" }] },
@@ -159,17 +146,16 @@ const resolution: Requirement[] = [
       { name: "Not sustained", effect: "satisfies" },
       { name: "Return", effect: "returns", returns: ["audit-review"] },
     ],
-  },
-  {
+  }),
+  work({
     id: "records-adjusted",
     name: "Records adjustment considered",
     kind: "acknowledgement",
     appliesWhen: findings,
     dependsOn: ["management-decision"],
-    satisfiedBy: any,
     assignment: financeDirector,
     cites: ["cfr-200-332-h"],
-  },
+  }),
 ];
 
 const reportingPackage = "single-audit-reporting-package";
@@ -205,17 +191,16 @@ const definition: ProcessDefinition = {
     {
       type: reportingPackage,
       checks: [
-        {
+        advises(reportingPackage, {
           id: "audit-findings-on-listings",
           name: "Findings on our listings",
           question:
             "Does the reporting package report a finding on any of these assistance listings?",
           answer: { type: "yes_no", expect: "no" },
           reads: [{ document: reportingPackage }, { fact: "assistance_listings" }],
-          setting: "advise",
           advice: "Set Findings on our subaward at audit review, and decide each finding.",
-        },
-        {
+        }),
+        advises(reportingPackage, {
           id: "audit-expenditures",
           name: "Federal expenditures",
           question: "What total of Federal awards expended does the reporting package report?",
@@ -224,11 +209,9 @@ const definition: ProcessDefinition = {
             of: "amount",
             compare: { op: "=", with: { fact: "federal_expenditures" }, within: 1 },
           },
-          reads: [{ document: reportingPackage }],
-          setting: "advise",
           advice: "Correct Federal expenditures on the record, or ask for the right package.",
-        },
-        {
+        }),
+        advises(reportingPackage, {
           id: "audit-period-end",
           name: "Audit period end",
           question: "On what day does the audit period the reporting package covers end?",
@@ -237,51 +220,47 @@ const definition: ProcessDefinition = {
             of: "date",
             compare: { op: "=", with: { fact: "fiscal_year_end" } },
           },
-          reads: [{ document: reportingPackage }],
-          setting: "advise",
           advice: "Ask for the reporting package of this fiscal year.",
-        },
-        {
+        }),
+        advises(reportingPackage, {
           id: "audit-corrective-action-plan",
           name: "Corrective action plan",
           question:
             "Does the reporting package include a corrective action plan for each finding it reports?",
           answer: { type: "yes_no" },
-          reads: [{ document: reportingPackage }],
-          setting: "advise",
           advice: "Ask the subrecipient for its corrective action plan.",
-        },
+        }),
       ],
     },
     {
       type: "management-decision-letter",
       checks: [
-        {
+        advises("management-decision-letter", {
           id: "decision-reference-numbers",
           name: "Reference numbers",
           question:
             "Does the letter give the auditor's reference number for each finding it decides?",
           answer: { type: "yes_no" },
-          reads: [{ document: "management-decision-letter" }],
-          setting: "advise",
           advice: "Add the auditor's reference number for each finding.",
-        },
-        {
+        }),
+        advises("management-decision-letter", {
           id: "decision-each-finding",
           name: "Each finding decided",
           question:
             "Does the letter say, for each finding, whether it is sustained and what action is expected?",
           answer: { type: "yes_no" },
-          reads: [{ document: "management-decision-letter" }],
-          setting: "advise",
           advice: "Say for each finding whether it is sustained and what the subrecipient must do.",
-        },
+        }),
       ],
     },
   ],
 };
 
-const notAsked = (slug: string, name: string, type: Fact["type"]): Fact => ({
+const notAsked = (
+  slug: string,
+  name: string,
+  type: TemplateAttribute["type"],
+): TemplateAttribute => ({
   slug,
   name,
   type,
@@ -290,7 +269,7 @@ const notAsked = (slug: string, name: string, type: Fact["type"]): Fact => ({
 });
 
 /** The year's facts: those the intake asks for, then those set later by a person or the single audit watch. */
-const facts: Fact[] = [
+const facts: TemplateAttribute[] = [
   subrecipient,
   entityType(true),
   { slug: "fiscal_year_end", name: "Fiscal year end", type: "date", required: true },

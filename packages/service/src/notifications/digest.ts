@@ -4,13 +4,14 @@ import { defineJobKind } from "../jobs/define.ts";
 import type { OperationContext, ServiceDeps } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { rows, type Tx, withSession } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
 import {
   caseNoticeContent,
   createNotice,
   type DropReason,
+  dropNotices,
   managerDrop,
   type NoticeRow,
+  noticeColumns,
   noticeKey,
 } from "./index.ts";
 import { modesOf, SUMMARY_HOUR, UNKNOWN_TIME_ZONE } from "./preferences.ts";
@@ -92,19 +93,11 @@ async function heldDrop(ctx: OperationContext, notice: NoticeRow): Promise<DropR
   return read && "drop" in read ? read.drop : null;
 }
 
-const dropAs = (ctx: OperationContext, ids: string[], reason: DropReason) =>
-  ids.length === 0
-    ? Promise.resolve()
-    : ctx.tx.execute(
-        sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${reason} WHERE id = ANY(${uuidArray(ids)})`,
-      );
-
 /** The Member's summary for `day`, of the notices they hold, each locked so a send cannot race it. */
 async function digestFor(ctx: OperationContext, actorId: string, day: string, zone: string) {
   const held = await rows<NoticeRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, assignment_id, actor_id, kind, sent_at, dropped_at, detail
-          FROM notifications
+    sql`SELECT ${noticeColumns} FROM notifications
          WHERE actor_id = ${actorId} AND held AND sent_at IS NULL AND dropped_at IS NULL
          ORDER BY created_at, id FOR UPDATE`,
   );
@@ -121,7 +114,7 @@ async function digestFor(ctx: OperationContext, actorId: string, day: string, zo
     if (reason) dropped.set(reason, [...(dropped.get(reason) ?? []), notice.id]);
     else kept.push(notice.id);
   }
-  for (const [reason, ids] of dropped) await dropAs(ctx, ids, reason);
+  for (const [reason, ids] of dropped) await dropNotices(ctx, ids, reason);
   if (kept.length === 0) return;
   const digest = await createNotice(ctx.tx, scopeOf(ctx), {
     kind: "digest",
@@ -133,7 +126,7 @@ async function digestFor(ctx: OperationContext, actorId: string, day: string, zo
     detail: { notification_ids: kept, day, time_zone: zone },
   });
   // Today's went already: these wait for tomorrow's.
-  if (digest) await dropAs(ctx, kept, "digested");
+  if (digest) await dropNotices(ctx, kept, "digested");
 }
 
 export const sendDigests = defineJobKind({

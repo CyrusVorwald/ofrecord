@@ -170,10 +170,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     ).rejects.toSatisfy(refusedWith("version-not-ready"));
     const other = await createHarness();
     try {
-      await other.run("enable-template", "admin", {
-        project_id: other.organization.projectId,
-        template: "purchase-request",
-      });
+      await other.enable("purchase-request");
       const theirs = await other.seedDocument({
         name: "Theirs",
         typeSlug: "quote",
@@ -206,7 +203,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       },
     });
     await expect(
-      h.service.execute("decide", system, {
+      h.run("decide", system, {
         project_id: projectId,
         case_id: c.case.id,
         requirement_id: "budget",
@@ -214,7 +211,7 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
       }),
     ).rejects.toSatisfy(refusedWith("not-a-person"));
     await expect(
-      h.service.execute("waive-requirement", system, {
+      h.run("waive-requirement", system, {
         project_id: projectId,
         case_id: c.case.id,
         requirement_id: "budget",

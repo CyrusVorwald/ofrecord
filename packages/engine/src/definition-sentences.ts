@@ -8,7 +8,9 @@ import { leaves, reading } from "./definition.ts";
 import { formResponseLabel } from "./evaluate/evidence.ts";
 import type { References } from "./state.ts";
 import {
+  anyoneWith,
   bySlug,
+  capitalize,
   count,
   describeApplicability,
   documentAsk,
@@ -16,6 +18,8 @@ import {
   renderLiteral,
   tableNames,
   theMilestone,
+  theStage,
+  WHEN_NEEDED,
   withArticle,
 } from "./text.ts";
 
@@ -28,7 +32,7 @@ const policyWords = (
   conjunction: string,
   attributes: Record<string, string>,
 ): string => {
-  if ("role" in policy) return `anyone with the ${policy.role} role`;
+  if ("role" in policy) return anyoneWith([policy.role]);
   if ("partyAttribute" in policy)
     return `the people invited for ${attributes[policy.partyAttribute] ?? policy.partyAttribute}`;
   return joinNames(policy.members, conjunction);
@@ -54,13 +58,28 @@ export function deadlineWords(
       return onDay ? undefined : `within ${count(r.deadlineBusinessDays, "business day")}`;
     return r.deadlineHours === undefined ? undefined : `within ${count(r.deadlineHours, "hour")}`;
   }
+  return dayWords(from, attributes, onDay);
+}
+
+/**
+ * A day counted from a fact: "3 months after Budget period start", "on Period of performance end",
+ * with ", or the next business day" under `nextBusinessDay`; undefined for none.
+ */
+export function dayWords(
+  from: Requirement["deadlineFrom"] | Requirement["opensFrom"],
+  attributes: Record<string, string>,
+  onDay = false,
+): string | undefined {
+  if (!from) return undefined;
   const parts = [
     from.months ? count(from.months, "month") : "",
     from.days ? count(from.days, "day") : "",
   ].filter(Boolean);
   const ends = from.monthEnd && from.months && !onDay ? ", from month end to month end" : "";
-  const rolls = from.nextBusinessDay ? ", or the next business day" : "";
-  return `${joinNames(parts) || count(0, "day")} after ${attributes[from.fact] ?? from.fact}${ends}${rolls}`;
+  const rolls =
+    "nextBusinessDay" in from && from.nextBusinessDay ? ", or the next business day" : "";
+  const fact = attributes[from.fact] ?? from.fact;
+  return parts.length ? `${joinNames(parts)} after ${fact}${ends}${rolls}` : `on ${fact}${rolls}`;
 }
 
 /**
@@ -92,13 +111,9 @@ export const escalationWords = (
   escalation &&
   `escalated to ${policyWords(escalation.to, "or", attributes) || "no one"} ${escalation.afterHours % 24 ? count(escalation.afterHours, "hour") : count(escalation.afterHours / 24, "day")} after it is overdue`;
 
-/** Who may add a discretionary requirement besides route holders: "anyone with the Buyer or Requester role". */
-export const plannedBy = (roles: string[]): string =>
-  `anyone with the ${joinNames(roles, "or")} role`;
-
 /** "added only when needed", with who may add it besides route holders. */
 const discretionaryClause = (roles: string[] = []): string =>
-  `added only when needed${roles.length ? `, also by ${plannedBy(roles)}` : ""}`;
+  `${WHEN_NEEDED}${roles.length ? `, also by ${anyoneWith(roles)}` : ""}`;
 
 /** The decisions a requirement needs: "a decision from each person asked", or "2 decisions". */
 export const decisionsNeeded = ({ satisfiedBy: s }: Requirement): string =>
@@ -167,6 +182,8 @@ function separationWords(r: Requirement, names: SentenceNames): string | false {
   ];
   return did.length > 0 && `by someone other than whoever ${did.join(" or ")}`;
 }
+/** `words` after `word`, or nothing when there are none. */
+const after = (word: string, words: string | undefined) => words && `${word} ${words}`;
 
 /** What a requirement is, after its name: "an approval by anyone with the Approver role, after Budget review". */
 export function requirementClauses(r: Requirement, names: SentenceNames): string {
@@ -191,7 +208,8 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     asked.length > 0 && `asking for ${joinNames(asked)}`,
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
     separationWords(r, names),
-    deadlineWords(r, names.attributes) && `due ${deadlineWords(r, names.attributes)}`,
+    after("opening", dayWords(r.opensFrom, names.attributes)),
+    after("due", deadlineWords(r, names.attributes)),
     escalationWords(r, names.attributes),
     r.enforcement !== "standard" && r.enforcement,
     r.discretionary && discretionaryClause(r.plannableBy),
@@ -217,7 +235,7 @@ export function definitionSentences(
     stages: Object.fromEntries(
       (d.stages ?? []).map((s) => [
         s.id,
-        `${s.name} begins ${s.entersWhen ? `at ${milestone(s.entersWhen)}` : "when the case starts"} and completes at ${milestone(s.completesAt)}.`,
+        `${capitalize(theStage(s.name))} begins ${s.entersWhen ? `at ${milestone(s.entersWhen)}` : "when the case starts"} and completes at ${milestone(s.completesAt)}.`,
       ]),
     ),
     milestones: Object.fromEntries(

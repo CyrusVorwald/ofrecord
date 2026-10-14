@@ -290,7 +290,7 @@ async function start(
   const facts = Object.fromEntries(
     attributes.map((a) => [a.slug, toLiteral(a, recordValues[a.slug] ?? null)]),
   );
-  const { policies, eligibility, plannable, escalationEligibility, names } = await engineContext(
+  const context = await engineContext(
     ctx.tx,
     input.project_id,
     ctx.actor.id,
@@ -300,17 +300,14 @@ async function start(
     { facts, links: ctx.defaults.external_participant_links },
   );
   const actor = actorFor(ctx, input.project_id);
+  const calendar = await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId });
   const started = engineStart(
     {
       definition,
       facts,
       intake: { formId: intake.formId, formResponseId: intake.responseId, evidenceId: uuidv7() },
-      policies,
-      eligibility,
-      plannable,
-      escalationEligibility,
-      names,
-      calendar: await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }),
+      ...context,
+      ...(calendar ? { calendar } : {}),
     },
     actor,
     ctx.now,

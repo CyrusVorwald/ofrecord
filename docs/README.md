@@ -24,5 +24,6 @@ Specifications are authoritative over code. New here: read the repository README
 | [Public records plan](public-records-plan.md) | the audit filings port and its FAC adapter, the Project's single audit watch, the facts the System sets on the registry's channel, and the System starting a subrecipient's next Audit year when its fiscal year ends; its work packages and the tests that prove each |
 | [External Participants plan](external-participants-plan.md) | a subrecipient's own person acting from an emailed link without a seat or a sign-in: who they are, how a Requirement asks them, what their page shows, the templates asking the subrecipient directly; its work packages and the reference teardown that precedes the screens |
 | [Roadmap](roadmap.md) | later-phase capabilities, one line each, with the requirements they must keep |
+| [Backlog](backlog.md) | what the shipped plans left, ranked, each with what brings it forward; code items and test debt |
 
 Architecture decisions: [adr/](adr/README.md). Research and the original brief: [research/](research/). Smaller choices: [DECISIONS.md](../DECISIONS.md). Open questions: [OPEN_QUESTIONS.md](../OPEN_QUESTIONS.md).

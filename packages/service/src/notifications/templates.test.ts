@@ -1,3 +1,4 @@
+import { jobFailure } from "@ofrecord/engine";
 import { describe, expect, it } from "vitest";
 import { palette } from "../palette.ts";
 import { escapeHtml } from "../text.ts";
@@ -8,7 +9,6 @@ import {
   type DecisionNotice,
   type DigestNotice,
   type FailureNotice,
-  failureSentence,
   type InvitationNotice,
   type NoticeCase,
   type NoticeContent,
@@ -134,7 +134,7 @@ const digest = (extra: Partial<DigestNotice> = {}): DigestNotice => ({
 });
 const returnedBy = { byName: "Ada Approver", fromName: "Approval" };
 /** What a raised acknowledgement's addition recorded as its reason (raise.ts). */
-const raised = failureSentence("track the deadline for Approval", 3);
+const raised = jobFailure.sentence("track the deadline for Approval", 3);
 const toRequester = { recipientName: "Riley Requester" };
 
 /** An External Participant's notices (2): Dana Reyes, invited for Ferncliff Housing Alliance by Avery Admin. */
@@ -380,7 +380,7 @@ describe("notice templates", () => {
 
   it("says after the lead who set a condition and its hint (2)", () => {
     const condition =
-      "Rowan Reviewer set the condition Provide the insurance certificate on Legal review on 1 June 2026. Name what the vendor must send. It blocks the Approved milestone until it is met.";
+      "Rowan Reviewer set a condition on Legal review on 1 June 2026: Provide the insurance certificate. Name what the vendor must send. It blocks the Approved milestone until it is met.";
     const { text } = renderNotice(
       assignment("assigned", {
         requirement: { name: "Provide the insurance certificate", condition, overdue: false },

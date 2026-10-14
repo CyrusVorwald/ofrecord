@@ -159,9 +159,8 @@ export const MayBeAddedBy: Story = {
 
 /** The definitions each check of the stories below was sent, in order. */
 const checked: ProcessDefinition[] = [];
-
-/** Records each definition the check is sent, and answers with no findings. */
-const recordingChecks = api(
+/** Each check's definition kept in `checked`, the draft the story's. */
+const checking = api(
   [
     [
       /POST .*\/process-check$/,
@@ -173,13 +172,20 @@ const recordingChecks = api(
   ],
   { draft: parallel },
 );
+/** Budget review's card opened, with `checked` emptied. */
+async function openBudget(canvas: Parameters<typeof card>[0]) {
+  checked.length = 0;
+  await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+  await userEvent.click(card(canvas, "budget"));
+  return opened(canvas, "Sentinel budget review");
+}
 
 /**
  * A review already left so in the version the draft is edited from says nothing: anyone may save
  * it so. Checked, the check is sent the rule.
  */
 export const SeparationFromSubmitter: Story = {
-  beforeEach: recordingChecks,
+  beforeEach: checking,
   play: async ({ canvas }) => {
     checked.length = 0;
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
@@ -222,12 +228,9 @@ export const SeparationOwnerOnly: Story = {
  * what the fields say, and no deadline takes the escalation away with it.
  */
 export const DueAfterADate: Story = {
-  beforeEach: recordingChecks,
+  beforeEach: checking,
   play: async ({ canvas }) => {
-    checked.length = 0;
-    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
-    await userEvent.click(card(canvas, "budget"));
-    const fields = opened(canvas, "Sentinel budget review");
+    const fields = await openBudget(canvas);
     await userEvent.clear(fields.getByRole("spinbutton", { name: "Due within hours" }));
     await expect(fields.getByRole("spinbutton", { name: "Due within hours" })).toHaveValue(null);
     await userEvent.selectOptions(fields.getByRole("combobox", { name: "Due" }), "fact");
@@ -260,7 +263,7 @@ export const DueAfterADate: Story = {
  * business day; changing the kind clears the other.
  */
 export const DueInBusinessDays: Story = {
-  beforeEach: recordingChecks,
+  beforeEach: checking,
   play: async ({ canvas }) => {
     checked.length = 0;
     await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
@@ -286,6 +289,27 @@ export const DueInBusinessDays: Story = {
   },
 };
 
+/** Opens beside Due (2): after a date, a day counted from a date attribute, then when it is asked again. */
+export const OpensAfterADate: Story = {
+  beforeEach: checking,
+  play: async ({ canvas }) => {
+    const fields = await openBudget(canvas);
+    const opens = fields.getByRole("combobox", { name: "Opens" });
+    await expect(opens).toHaveValue("");
+    await userEvent.selectOptions(opens, "fact");
+    await userEvent.selectOptions(
+      fields.getByRole("combobox", { name: "Opens after" }),
+      "accepted",
+    );
+    await userEvent.type(fields.getByRole("spinbutton", { name: "Opens months after" }), "3");
+    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    await waitFor(() => expect(budget()?.opensFrom).toEqual({ fact: "accepted", months: 3 }));
+    await userEvent.selectOptions(opens, "");
+    await expect(fields.queryByRole("combobox", { name: "Opens after" })).toBeNull();
+    await waitFor(() => expect(budget()?.opensFrom).toBeUndefined());
+  },
+};
+
 /** The budget review of the story's draft with `patch` over it. */
 const withBudget = (patch: Partial<ProcessDefinition["requirements"][number]>) => ({
   ...parallel,
@@ -307,7 +331,7 @@ export const EscalationToMembers: Story = {
   },
 };
 
-/** With no date attribute on the object, After a date is not offered. */
+/** With no date attribute on the object, After a date is not offered, and Opens is not shown. */
 export const NoDateAttribute: Story = {
   parameters: {
     queries: [
@@ -324,6 +348,7 @@ export const NoDateAttribute: Story = {
     const fields = opened(canvas, "Sentinel budget review");
     await expect(fields.getByRole("option", { name: "Hours after it opens" })).toBeInTheDocument();
     await expect(fields.queryByRole("option", { name: "After a date" })).toBeNull();
+    await expect(fields.queryByRole("combobox", { name: "Opens" })).toBeNull();
   },
 };
 

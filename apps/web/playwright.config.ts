@@ -40,9 +40,7 @@ export default defineConfig({
       // The main app at the acceptance width, 390 px, on a phone with JavaScript.
       name: "phone",
       use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
-      // The exit walk runs on the desktop and opens its own phone with no JavaScript for the email.
-      testIgnore:
-        /(email-approve|email-held|email-return-asks|email-veto|email-condition|email-participant|phase-1-exit)\.spec\.ts$/,
+      testIgnore: /email-(approve|held|return-asks|veto|condition|participant)\.spec\.ts$/,
     },
     {
       // The emailed pages must work on a phone with no JavaScript, at the 390 px acceptance width.

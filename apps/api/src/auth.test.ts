@@ -162,7 +162,9 @@ describe.skipIf(!hasDatabase() || !issuer)("sign-in through the identity provide
     expect(asked.status).toBe(200);
     expect(await asked.text()).toContain('id="kc-form-login"');
     // The sign-in named its Organization, so the page does too.
-    expect(failed).toMatch(/<header class="text-sm font-medium">[^<]+<\/header>/);
+    expect(failed).toMatch(
+      /<header class="flex flex-col gap-0.5 text-sm"><p class="font-medium">[^<]+<\/p><\/header>/,
+    );
     type Audits = { items: { id: string; occurred_at: string }[] };
     const audits = await t.harness.run<Audits>("list-audit-events", "admin", {
       kind: "sign_in.failed",

@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-13",
+  "date": "2026-10-14",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -16,40 +16,40 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 4442,
-      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
+      "lines": 4490,
+      "reason": "merge of main into wave 4: reminders count from the entry that opened an assignment, and the demo holds reminders for today"
     },
     "@ofrecord/db": {
-      "lines": 3205,
-      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
+      "lines": 3068,
+      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
     },
     "@ofrecord/engine": {
-      "lines": 7768,
-      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
+      "lines": 7794,
+      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
     },
     "@ofrecord/ports": {
       "lines": 588,
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7190,
-      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
+      "lines": 7211,
+      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
     },
     "@ofrecord/service": {
-      "lines": 26131,
-      "reason": "a worker may keep to named organizations, so a test's worker does not claim the jobs of other test files in the shared database"
+      "lines": 25801,
+      "reason": "merge of main into wave 4: reminders count from the entry that opened an assignment, and the demo holds reminders for today"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29237,
-      "reason": "the comment field keeps unsent words that arrive before its editor exists"
+      "lines": 29391,
+      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
     },
     "tools": {
-      "lines": 1719,
-      "reason": "the three wave 4 parity fix branches merged: Teams and SES delivery, deadlines history, separation-of-duties bypass refusal, package verification, the working calendar, reminders, unsent order and live sync, the offline probe, running checks, strict inputs, and public get-meta"
+      "lines": 1738,
+      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

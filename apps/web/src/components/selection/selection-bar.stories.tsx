@@ -11,6 +11,7 @@ import {
   posted,
   projectsQuery,
   storyCase,
+  wide,
 } from "@/testing/stories";
 
 // Selecting rows of My work and acting on all of them (docs/client-architecture.md, Selection and
@@ -40,7 +41,6 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const wide = { viewport: { value: "wide" } };
 const bar = () => within(screen.getByRole("region", { name: "Selected rows" }));
 const selected = (canvas: ReturnType<typeof within>) =>
   canvas.getAllByRole("link").map((link: HTMLElement) => link.hasAttribute("data-selected"));
@@ -65,7 +65,18 @@ export const SelectionBar: Story = {
     const names = bar()
       .getAllByRole("button")
       .map((b) => b.getAttribute("aria-label") ?? b.textContent);
-    await expect(names).toEqual(["TakeT", "Copy links", "Decide on 2…D", "Clear the selection"]);
+    // Release applies to none of these, so it shows disabled with why rather than leaving.
+    await expect(names).toEqual([
+      "TakeT",
+      "Release⇧T",
+      "Copy links",
+      "Decide on 2…D",
+      "Clear the selection",
+    ]);
+    await expect(bar().getByRole("button", { name: /^Release/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     // The count, the actions, and Clear, set apart by shadcn's vertical separators.
     const separators = bar().getAllByRole("separator");
     await expect(separators).toHaveLength(2);

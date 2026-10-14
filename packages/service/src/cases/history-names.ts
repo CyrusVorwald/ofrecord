@@ -9,6 +9,7 @@ import {
 } from "@ofrecord/engine";
 import { CONFLICT_CHANGES_LIMIT, HistoryDetail, ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { actorNames } from "../members.ts";
 import { valueTexter } from "../records/values.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { rows, type Tx } from "../session/index.ts";
@@ -135,16 +136,15 @@ async function sentenceNames(
   const present = <V>(values: (V | null | undefined)[]): V[] => [
     ...new Set(values.filter((v): v is V => v !== null && v !== undefined)),
   ];
-  const actorNames =
+  const actors =
     known?.state.names.actors ??
-    Object.fromEntries(
-      (
-        await rows<{ id: string; name: string }>(
-          tx,
-          sql`SELECT id, display_name AS name FROM actors`,
-        )
-      ).map((a) => [a.id, a.name]),
-    );
+    (await actorNames(
+      tx,
+      present([
+        ...entries.flatMap((e) => [e.actor_id, e.on_behalf_of_actor_id]),
+        ...details.flatMap((d) => d.reassignment?.actor_ids ?? []),
+      ]),
+    ));
   const decisions = present(entries.map((e) => e.decision_id));
   const outcomes = decisions.length
     ? await rows<{ id: string; outcome: string }>(
@@ -196,7 +196,7 @@ async function sentenceNames(
          WHERE pv.id = ANY(${uuidArray(present(entries.map((e) => e.process_version_id)))})`,
   );
   return {
-    actors: actorNames,
+    actors,
     attributes: Object.fromEntries(attributes.map((a) => [a.slug, a.name])),
     outcomes: Object.fromEntries(outcomes.map((d) => [d.id, d.outcome])),
     evidence: Object.fromEntries(

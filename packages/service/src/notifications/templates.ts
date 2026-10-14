@@ -1,4 +1,14 @@
-import { deliveryFailure, inboxReason, noticeLead, participantNotice } from "@ofrecord/engine";
+import {
+  caseLabel,
+  caseLine,
+  caseSubject,
+  commentNotice,
+  deliveryFailure,
+  inboxReason,
+  jobFailure,
+  noticeLead,
+  participantNotice,
+} from "@ofrecord/engine";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import { linkLife } from "../auth/magic-links.ts";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
@@ -54,7 +64,7 @@ export interface AssignmentNotice extends Addressed {
     overdue?: boolean;
   };
   link: { url: string; expiresAt: Date };
-  returned?: { byName: string; fromName: string; rationale?: string };
+  returned?: { byName: string; fromName?: string | undefined; rationale?: string };
   /** Opened by the Requirement's escalation, which the lead says. */
   escalated?: boolean;
 }
@@ -181,18 +191,11 @@ function quoted(lines: string[]): { lines: string[]; more?: string } {
   return { lines: out };
 }
 
-/** "1 try", "3 tries". */
-const tries = (n: number): string => (n === 1 ? "1 try" : `${n} tries`);
-
 /** Where the error of a failed job is read, since what a person reads never carries it. */
 export const ERROR_IN_AUDIT_LOG = "An administrator can read the error in the audit log.";
 
 /** The description of an acknowledgement raised because a job failed, and its notices' lead. */
 export const ACKNOWLEDGE_FAILURE = `${ERROR_IN_AUDIT_LOG} Acknowledge this once it is sorted out.`;
-
-/** The sentence saying why a job failure reached this person, without the error itself. */
-export const failureSentence = (what: string, attempts: number): string =>
-  `OfRecord could not ${what} after ${tries(attempts)}.`;
 
 /**
  * The opening sentences: the engine's lead by kind; a raised acknowledgement's notices, but for a
@@ -201,7 +204,7 @@ export const failureSentence = (what: string, attempts: number): string =>
 function leadOf(c: AssignmentNotice | FailureNotice): string[] {
   if (c.kind === "job_failed") {
     const f = c.failure;
-    return "said" in f ? [f.said] : [failureSentence(f.what, f.attempts), ERROR_IN_AUDIT_LOG];
+    return "said" in f ? [f.said] : [jobFailure.sentence(f.what, f.attempts), ERROR_IN_AUDIT_LOG];
   }
   if (c.requirement.raised && c.kind !== "resent")
     return [c.requirement.raised, ACKNOWLEDGE_FAILURE];
@@ -240,11 +243,11 @@ interface NoticeGroup {
 
 /** A record with no title is headed by its case line, which the started sentence then leaves out. */
 const headingOf = (k: CaseHeading) => ({
-  title: k.untitled ? `${k.processName}, Case ${k.number}` : k.title,
+  title: k.untitled ? caseLine(k.processName, k.number) : k.title,
   started: k.untitled ? k.started : startedSentence(k),
 });
 
-const caseSubject = (k: CaseHeading) => `${k.processName} (Case ${k.number})`;
+const subjectOf = (k: CaseHeading) => caseSubject(k.processName, k.number);
 
 /** "1 case", "3 cases". */
 const casesCount = (n: number) => (n === 1 ? "1 case" : `${n} cases`);
@@ -267,16 +270,16 @@ function digestParts(c: DigestNotice, footer: string[]): NoticeParts {
     groups: [
       ...c.cases.map(({ case: k, lines, link }) => ({
         title: headingOf(k).title,
-        meta: k.untitled ? undefined : `${k.processName}, Case ${k.number}`,
+        meta: k.untitled ? undefined : caseLine(k.processName, k.number),
         lines,
-        link: { label: `Open Case ${k.number}`, url: link.url },
+        link: { label: `Open ${caseLabel(k.number)}`, url: link.url },
       })),
       ...c.ceilings.map(({ from, to, link }) => ({
         lines: ceilingLead({ ...c, kind: "checks_ceiling_raised", from, to, link }).slice(0, 1),
         link: { label: "Open settings", url: link.url },
       })),
     ],
-    action: { label: "Open my work", url: c.link.url },
+    action: { label: "My work", url: c.link.url },
     footer,
   };
 }
@@ -299,7 +302,7 @@ function participantParts(c: ParticipantNotice, footer: string[]): NoticeParts {
   const { party, inviter, introduce } = c.participant;
   const org = c.organizationName;
   const { name, due, overdue, condition } = c.requirement;
-  const line = `${c.case.processName}, Case ${c.case.number}`;
+  const line = caseLine(c.case.processName, c.case.number);
   return {
     subject: participantNotice.subject(org, name, condition),
     lead: [
@@ -340,19 +343,12 @@ function invitationParts(c: InvitationNotice, footer: string[]): NoticeParts {
   };
 }
 
-/** What a notice about a comment says first, by its kind. */
-const commentLeads: Record<CommentNotice["kind"], (by: string, n: number) => string> = {
-  mentioned: (by, n) => `${by} mentioned you on Case ${n}.`,
-  replied: (by, n) => `${by} replied to your comment on Case ${n}.`,
-  commented: (by, n) => `${by} commented on Case ${n}.`,
-};
-
 /**
  * A decision's parts: the engine's sentence for it, as the inbox words its row ("Rowan Reviewer
  * chose Approve on Legal review."), under the case, and a button to the Requirement on it.
  */
 const decisionParts = (c: DecisionNotice, footer: string[]): NoticeParts => ({
-  subject: caseSubject(c.case),
+  subject: subjectOf(c.case),
   lead: [inboxReason("decided", { by: c.byName, outcome: c.outcome, requirement: c.requirement })],
   heading: headingOf(c.case),
   facts: [],
@@ -384,8 +380,8 @@ function noticeParts(c: NoticeContent): NoticeParts {
   if (c.kind === "decided") return decisionParts(c, footer);
   if ("quote" in c) {
     return {
-      subject: caseSubject(c.case),
-      lead: [commentLeads[c.kind](c.byName, c.case.number)],
+      subject: subjectOf(c.case),
+      lead: [commentNotice.lead(c.kind, c.byName, c.case.number)],
       quote: quoted(c.quote),
       heading: headingOf(c.case),
       facts: [],
@@ -397,12 +393,12 @@ function noticeParts(c: NoticeContent): NoticeParts {
   const heading = k && headingOf(k);
   if (c.kind === "job_failed") {
     const f = c.failure;
-    const own = "said" in f ? f.said.slice(0, -1) : `OfRecord could not ${f.what}`;
-    return { subject: k ? caseSubject(k) : own, lead: leadOf(c), heading, facts: [], footer };
+    const own = "said" in f ? f.said.slice(0, -1) : jobFailure.couldNot(f.what);
+    return { subject: k ? subjectOf(k) : own, lead: leadOf(c), heading, facts: [], footer };
   }
   const { name, due, overdue } = c.requirement;
   return {
-    subject: caseSubject(c.case),
+    subject: subjectOf(c.case),
     lead: leadOf(c),
     due: due ? { sentence: due, overdue: overdue === true } : undefined,
     heading,

@@ -1,13 +1,20 @@
-import { addCalendar, parseDay, refusals, slugLacked, yearNotStarted } from "@ofrecord/engine";
+import {
+  addCalendar,
+  jobFailure,
+  parseDay,
+  refusals,
+  slugLacked,
+  yearNotStarted,
+} from "@ofrecord/engine";
 import { type AuditFiling, isUei } from "@ofrecord/ports";
 import type { ProcessDefinition } from "@ofrecord/schemas";
-import { type SQL, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { startCase } from "../cases/start-case.ts";
 import { refused, ServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
 import { createNotice } from "../notifications/index.ts";
-import { activeGrants } from "../permissions.ts";
+import { holdersOf } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -86,15 +93,6 @@ export async function lackedSlug(
   return slug ? { key: `subaward.${slug}`, said: slugLacked(subaward?.name, slug) } : undefined;
 }
 
-/** The active Members who manage the Projects `project` names, or the whole Organization. */
-const managers = (tx: Tx, project: SQL) =>
-  rows<{ actor_id: string }>(
-    tx,
-    sql`SELECT DISTINCT g.actor_id FROM ${activeGrants}
-         WHERE 'project.manage' = ANY(g.permissions) AND g.member_status = 'active'
-           AND (g.project_id IS NULL OR g.project_id ${project})`,
-  );
-
 interface PartyPayload {
   project_id: string;
   party_id: string;
@@ -107,7 +105,7 @@ async function tell(
   job: { id: string; kind: string },
   t: { project_id: string; key: string; said: string },
 ) {
-  for (const { actor_id } of await managers(ctx.tx, sql`= ${t.project_id}::uuid`))
+  for (const actor_id of await holdersOf(ctx.tx, "project.manage", sql`= ${t.project_id}::uuid`))
     await createNotice(ctx.tx, scopeOf(ctx), {
       kind: "job_failed",
       key: `${job.kind}:${t.project_id}:${t.key}:${actor_id}`,
@@ -183,11 +181,11 @@ export const auditWatchSweep = defineJobKind({
     await scheduleAuditWatch(ctx.tx, scopeOf(ctx));
   },
   async failure(ctx) {
-    const told = await managers(ctx.tx, sql`IN (SELECT project_id FROM project_audit_watches)`);
+    const watching = sql`IN (SELECT project_id FROM project_audit_watches)`;
     return {
-      title: "Single audit watch failed",
+      title: jobFailure.name("Single audit watch"),
       what: "read the FAC for the projects that watch single audits",
-      ownerActorIds: told.map((m) => m.actor_id),
+      ownerActorIds: await holdersOf(ctx.tx, "project.manage", watching),
       projectId: null,
     };
   },
@@ -378,12 +376,11 @@ export const auditWatchParty = defineJobKind({
   /** No case and no one person: those who manage the Project are told. */
   async failure(ctx, job) {
     const { project_id, party_id } = job.payload;
-    const told = await managers(ctx.tx, sql`= ${project_id}::uuid`);
     const names = await recordDisplayNames(ctx.tx, [{ record_id: party_id, number: 0 }], null);
     return {
-      title: "Single audit watch failed",
+      title: jobFailure.name("Single audit watch"),
       what: `read the FAC for ${names.text(party_id) ?? "a subrecipient"}`,
-      ownerActorIds: told.map((m) => m.actor_id),
+      ownerActorIds: await holdersOf(ctx.tx, "project.manage", sql`= ${project_id}::uuid`),
       projectId: project_id,
     };
   },

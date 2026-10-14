@@ -32,11 +32,11 @@ import {
 import { definitionChanged } from "../events.ts";
 import { findIntakeForm, loadFormVersion } from "../forms/index.ts";
 import {
-  rebuildProjections,
+  rebuildCasesReferencing,
   reevaluateCase,
   reprojectOpenCases,
 } from "../jobs/kinds/rebuild-projections.ts";
-import { idKey, pagedRows, pagedRowsBy } from "../pagination.ts";
+import { idKey, idPage, pagedRowsBy } from "../pagination.ts";
 import { peopleOf } from "../participants.ts";
 import { asSystem } from "../permissions.ts";
 import { mayDefine, refuseArchived } from "../projects.ts";
@@ -44,7 +44,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { jsonb, lockTx, orgOrProject, uuidArray } from "../sql.ts";
-import { caseUpdated, recordDisplayNames, retitleCases } from "./display-name.ts";
+import { recordDisplayNames } from "./display-name.ts";
 import {
   type AttributeDef,
   type AttributeTypeName,
@@ -163,31 +163,26 @@ const withValues = async (ctx: OperationContext, records: RecordColumns[], at: D
 
 const listObjects = implement(contracts.listObjects, {
   scope: "handler",
-  async handler(ctx, input) {
-    return pagedRows<z.input<typeof ObjectRow>>(
+  handler: (ctx, input) =>
+    idPage<z.input<typeof ObjectRow>>(
       ctx.tx,
       input,
       contracts.listObjects.name,
-      sql`id`,
-      (p) => sql`SELECT ${objectColumns} FROM objects
-           WHERE ${orgOrProject(input.project_id, ctx)}
-             AND ${p.after} ${p.tail}`,
-    );
-  },
+      sql`${objectColumns} FROM objects`,
+      orgOrProject(input.project_id, ctx),
+    ),
 });
 
 const listAttributeDefinitions = implement(contracts.listAttributeDefinitions, {
   scope: "handler",
   async handler(ctx, input) {
-    return pagedRows<z.input<typeof AttributeRow>>(
+    return idPage<z.input<typeof AttributeRow>>(
       ctx.tx,
       input,
       contracts.listAttributeDefinitions.name,
-      sql`id`,
-      (p) => sql`SELECT ${attributeRowColumns} FROM attributes
-           WHERE (object_id = ${input.object_id ?? null}::uuid OR process_id = ${input.process_id ?? null}::uuid)
-             AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-             AND ${p.after} ${p.tail}`,
+      sql`${attributeRowColumns} FROM attributes`,
+      sql`(object_id = ${input.object_id ?? null}::uuid OR process_id = ${input.process_id ?? null}::uuid)
+        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})`,
     );
   },
 });
@@ -506,7 +501,7 @@ async function usesOf(
   const found = await rows<{ name: string; project_id: string; definition: unknown }>(
     ctx.tx,
     sql`SELECT p.name, p.project_id, v.definition FROM processes p JOIN process_versions v ON v.id = p.current_version_id
-         WHERE ${a.object_id ? sql`p.object_id = ${a.object_id}` : sql`p.id = ${a.process_id}`} AND p.archived_at IS NULL
+         WHERE ${a.object_id ? sql`p.object_id = ${a.object_id}` : sql`p.id = ${a.process_id}`}
          ORDER BY p.name, p.id FOR SHARE OF p`,
   );
   const processes: { process: string; requirements: string[] }[] = [];
@@ -528,16 +523,14 @@ async function usesOf(
 const listRecords = implement(contracts.listRecords, {
   scope: "handler",
   async handler(ctx, input) {
-    const found = await pagedRows<RecordColumns>(
+    const found = await idPage<RecordColumns>(
       ctx.tx,
       input,
       contracts.listRecords.name,
-      sql`id`,
-      (p) => sql`SELECT ${recordColumns} FROM records
-           WHERE object_id = ${input.object_id}
-             AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-             AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")})
-             AND ${madeBy(input.as_of)} AND ${p.after} ${p.tail}`,
+      sql`${recordColumns} FROM records`,
+      sql`object_id = ${input.object_id}
+        AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
+        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}`,
     );
     return { ...found, items: await withValues(ctx, found.items, input.as_of ?? null) };
   },
@@ -563,7 +556,7 @@ const getRecordsByIds = implement(contracts.getRecordsByIds, {
     // A Party's Record lists the people invited for it now, so not on a read as of an instant (2).
     if (input.as_of) return { items };
     const people = await peopleOf(
-      ctx.tx,
+      ctx,
       items.map((r) => r.id),
     );
     return { items: items.map((r) => (people.has(r.id) ? { ...r, people: people.get(r.id) } : r)) };
@@ -680,11 +673,11 @@ const createRecord = implement(contracts.createRecord, {
 });
 
 /**
- * After a Record's values change, its cases' titles follow in one statement, and each open case is
- * re-evaluated in a job of its own (cases/reevaluate.ts), as a role change repairs its cases
- * (DECISIONS.md): the request holds no Case lock and answers before any case changes. The open
- * cases of the Records that reference it are repaired each in a job, which titles them again. The
- * System reads every case of the Record, those the caller cannot read among them.
+ * After a Record's values change, each of its cases is retitled and, if open, re-evaluated in a job
+ * of its own (cases/reevaluate.ts), as a role change repairs its cases (DECISIONS.md): the request,
+ * a soft write, holds no Case lock and answers before any case changes. The open cases of the
+ * Records that reference it are repaired each in a job, which titles them again. The System reads
+ * every case of the Record, those the caller cannot read among them.
  */
 async function afterRecordChange(
   ctx: OperationContext,
@@ -692,28 +685,16 @@ async function afterRecordChange(
   previous: Record<string, Fact>,
 ): Promise<void> {
   await asSystem(ctx.tx, ctx.session, async (tx, system) => {
-    // Its cases may lie in Projects the caller cannot read, so their events are the System's.
-    const retitled = await retitleCases(tx, recordId, sql`record_id = ${recordId}`);
-    ctx.emit(caseUpdated(retitled, ["title"], { system: true }));
-    const open = await rows<{ id: string }>(
+    const cases = await rows<{ id: string }>(
       tx,
-      sql`SELECT id FROM cases WHERE record_id = ${recordId} AND final_state IS NULL ORDER BY id`,
+      sql`SELECT id FROM cases WHERE record_id = ${recordId} ORDER BY id`,
     );
     await reevaluateCase.enqueueAll(
       tx,
       { ...scopeOf(ctx), actorId: system.id },
-      open.map((c) => ({ case_id: c.id, changed: Object.entries(previous) })),
+      cases.map((c) => ({ case_id: c.id, changed: Object.entries(previous) })),
     );
-    const referencing = await rows<{ id: string }>(
-      tx,
-      sql`SELECT id FROM cases WHERE final_state IS NULL AND record_id IN (SELECT v.record_id FROM attribute_values v
-           WHERE v.reference_record_id = ${recordId} AND v.active_until IS NULL) ORDER BY id`,
-    );
-    await rebuildProjections.enqueueAll(
-      tx,
-      { ...scopeOf(ctx), actorId: system.id },
-      referencing.map((c) => ({ case_id: c.id })),
-    );
+    await rebuildCasesReferencing(tx, { ...scopeOf(ctx), actorId: system.id }, recordId);
   });
 }
 

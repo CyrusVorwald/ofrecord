@@ -40,8 +40,8 @@ describe("evaluate", () => {
       ["decision", "not_entered"],
     ]);
     expect(e.stages.map((s) => s.explanation)).toEqual([
-      "Review is active with Quote and justification, Budget review, and Legal review open.",
-      "Decision starts when the Reviewed milestone is reached.",
+      "The Review stage is active with Quote and justification, Budget review, and Legal review open.",
+      "The Decision stage begins at the Reviewed milestone.",
     ]);
     expect(e.milestones.map((m) => [m.id, m.reached])).toEqual([
       ["reviewed", false],
@@ -272,8 +272,8 @@ describe("evaluate", () => {
     expect(e.milestones.find((m) => m.id === "reviewed")?.reached).toBe(true);
     expect(e.stages.map((s) => s.status)).toEqual(["complete", "active"]);
     expect(e.stages.map((s) => s.explanation)).toEqual([
-      "Review is complete.",
-      "Decision is active with Approval open.",
+      "The Review stage is complete.",
+      "The Decision stage is active with Approval open.",
     ]);
     expect(e.milestones.find((m) => m.id === "reviewed")?.explanation).toBe(
       "The Reviewed milestone has been reached.",
@@ -923,7 +923,9 @@ describe("evaluate", () => {
       },
     });
     const e = evaluate(signOff, now);
-    expect(e.stages.find((s) => s.id === "sign-off")?.explanation).toBe("Sign-off is active.");
+    expect(e.stages.find((s) => s.id === "sign-off")?.explanation).toBe(
+      "The Sign-off stage is active.",
+    );
     expect(e.blockers).toEqual([
       "The Approved milestone waits for Approval and Budget review.",
       "Approval waits for the Reviewed milestone.",
@@ -1279,8 +1281,8 @@ describe("evaluate", () => {
     expect(e.actions).toEqual([{ command: "reopen-case", authority: "route" }]);
     expect(evaluate(s, now, actors.ana).actions).toEqual([]);
     expect(e.stages.map((x) => [x.status, x.explanation])).toEqual([
-      ["ended", "The case ended before Review was complete."],
-      ["ended", "The case ended before Decision was complete."],
+      ["ended", "The case ended before the Review stage was complete."],
+      ["ended", "The case ended before the Decision stage was complete."],
     ]);
   });
 

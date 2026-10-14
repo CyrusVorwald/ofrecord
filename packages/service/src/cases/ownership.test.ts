@@ -8,7 +8,6 @@ import {
   hasDatabase,
   isNotFound,
   type PurchaseRequest,
-  type StartedCase,
 } from "../testing/harness.ts";
 
 type Page<T> = { items: T[] };
@@ -45,15 +44,7 @@ describe.skipIf(!hasDatabase())("case ownership", () => {
     });
 
   const startAsQuinn = () =>
-    h.run<StartedCase>("start-case", quinn, {
-      project_id: purchase.projectId,
-      process_id: purchase.processId,
-      intake_values: {
-        amount: { amount: "200", currency: "USD" },
-        vendor: "Quinn Co",
-        reason: "Desk",
-      },
-    });
+    h.startPurchase({ amount: "200", vendor: "Quinn Co", reason: "Desk", by: quinn });
 
   it("shows a requester their own cases and what belongs to them, and not another requester's", async () => {
     const mine = await h.startPurchase({ amount: "100", vendor: "Riley Co" });

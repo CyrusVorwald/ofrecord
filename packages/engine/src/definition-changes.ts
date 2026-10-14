@@ -2,10 +2,10 @@ import type { ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schema
 import { checkNotes } from "./checks.ts";
 import {
   askedWords,
+  dayWords,
   deadlineWords,
   decisionsNeeded,
   escalationWords,
-  plannedBy,
   remindersWords,
   requirementClauses,
   sentenceNames,
@@ -14,12 +14,15 @@ import {
 import { formResponseLabel } from "./evaluate/evidence.ts";
 import type { References } from "./state.ts";
 import {
+  anyoneWith,
   canonical,
   capitalize,
   describeApplicability,
   joinNames,
   theMilestone,
+  theStage,
   typeName,
+  WHEN_NEEDED,
   withArticle,
 } from "./text.ts";
 
@@ -137,6 +140,9 @@ export function definitionChanges(
             ? `${r} no longer has a deadline.`
             : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${formerDeadline(p, q, dueWas)}`}.`,
         );
+      const opens = dayWords(q.opensFrom, attributes);
+      if (dayWords(p.opensFrom, attributes) !== opens)
+        out.push(opens ? `${r} now opens ${opens}.` : `${r} no longer waits for an opening day.`);
       if (!same(p.escalation, q.escalation))
         out.push(
           q.escalation
@@ -147,13 +153,13 @@ export function definitionChanges(
       if (bound !== binds)
         out.push(binds === "standard" ? `${r} is no longer ${bound}.` : `${r} is now ${binds}.`);
       if (!!p.discretionary !== !!q.discretionary)
-        out.push(`${r} is ${q.discretionary ? "now" : "no longer"} added only when needed.`);
+        out.push(`${r} is ${q.discretionary ? "now" : "no longer"} ${WHEN_NEEDED}.`);
       for (const [from, to, words] of [
         [p, q, "now"],
         [q, p, "no longer"],
       ] as const) {
         const roles = (to.plannableBy ?? []).filter((x) => !from.plannableBy?.includes(x));
-        if (roles.length) out.push(`${r} may ${words} be added by ${plannedBy(roles)}.`);
+        if (roles.length) out.push(`${r} may ${words} be added by ${anyoneWith(roles)}.`);
       }
       if ((p.description ?? "") !== (q.description ?? ""))
         out.push(
@@ -161,14 +167,14 @@ export function definitionChanges(
         );
       const [was, now] = [stageOf(before, q.id), stageOf(after, q.id)];
       if (was?.id !== now?.id)
-        out.push(now ? `${r} is now in the ${now.name} stage.` : `${r} is now in no stage.`);
+        out.push(now ? `${r} is now in ${theStage(now.name)}.` : `${r} is now in no stage.`);
       if (!same(p.outcomes, q.outcomes)) out.push(`The outcomes of ${r} changed.`);
       if (!same(settingsOf(p), settingsOf(q))) out.push(`Other settings of ${r} changed.`);
     },
     (q) => `${q.name} added: ${requirementClauses(q, names)}.`,
   );
   each(before?.stages, after.stages, [" stage", "stages"], (p, q) => {
-    const s = `The ${q.name} stage`;
+    const s = capitalize(theStage(q.name));
     if (p.entersWhen !== q.entersWhen)
       out.push(
         `${s} now begins ${q.entersWhen ? `at ${milestone(q.entersWhen)}` : "when the case starts"}.`,

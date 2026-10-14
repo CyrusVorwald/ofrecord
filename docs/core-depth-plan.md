@@ -1,12 +1,14 @@
 # Core depth plan
 
-The slice deepens the engine and the Case model for Phase 2: deadlines from a fact, escalation, applicability composition and rule tables, vetoes and their override, `strict`, claim, `reopen-case`, `requires.forms`, Conditions, delegation, and two reads across Cases. It adds no port, adapter, or service; its new tables are `delegations` and `audit_package_cases`. Every acceptance row below passes and every package has landed, C5 last on 2026-10-10, so the slice is complete; what it leaves is listed at the end, each item with what brings it forward.
+Status: C0 to C7b shipped and every acceptance row passes; the slice was complete on 2026-10-10, C5 last. What it left is on the [backlog](backlog.md).
+
+The slice deepens the engine and the Case model for Phase 2: deadlines from a fact, escalation, applicability composition and rule tables, vetoes and their override, `strict`, claim, `reopen-case`, `requires.forms`, Conditions, delegation, and two reads across Cases. It adds no port, adapter, or service; its new tables are `delegations` and `audit_package_cases`.
 
 Like the other specifications, this plan capitalizes the terms the glossary defines; every sentence quoted as the product's follows "How the product writes".
 
 ## Patterns
 
-Each package applies a known pattern, recorded in `DECISIONS.md` by C0.
+Each package applies a known pattern, named below; `DECISIONS.md` points here.
 
 - Deadlines from a fact are calendar-month arithmetic that clamps to the month's last day, as java.time's `plusMonths` and PostgreSQL's `date + interval '6 months'` do. They fire as durable timers do in workflow engines (Temporal's timers, BPMN timer events): the job is a wake-up call that reads the current state when it fires, never a copy of the rule.
 - Escalation is BPMN's non-interrupting timer boundary event on a user task: when the timer fires, a second party is asked and the task stays where it was. An SLA breach adds an assignee without changing state.
@@ -49,10 +51,10 @@ Sentences:
 
 Engine:
 - `dates.ts` (about 60 lines): `addCalendar(date, months, days)` with clamping, and the day parse C2a reuses. `dueAtOf` becomes the deadline of a Requirement read from the state: `{ dueAt?, dueOn?, escalatesAt? }`; `dueOn` lets the sentence name the day.
-- `dueSentence` gains "It is due on 30 September 2026, 6 months after Audit accepted." and "It has no deadline until Audit accepted is set." Definition sentences: "due 6 months after Audit accepted"; "escalated to anyone with the Finance lead role 48 hours after it is overdue". Change sentence: "Budget review is now due 9 months after Fiscal year end, not within 72 hours."
-- Findings, each with a fixture: `deadline-fact-type` (blocking) "{requirement} counts its deadline from {attribute}, which is not a date."; `deadline-twice` (blocking) "{requirement} has two deadlines. Keep one."; `deadline-empty` (blocking) "{requirement} is due 0 days after {attribute}."; `escalation-without-deadline` (blocking) "{requirement} escalates after its deadline but has none."; `escalation-to-same` (warning) "{requirement} escalates to the people it already asks." `unknown-reference` and `unsatisfiable` extend to `deadlineFrom.fact` and `escalation.to`.
-- The moved deadline: `reevaluate`'s change test (`data.ts:110-117`) adds "a deadline moved", so the move goes through the ordinary persist path and is recorded. `HistoryEntry` gains `deadlines`, the deadline of each Requirement the command set or moved, and the history sentence renders a move: "Budget review is now due on 30 September 2026, not 31 August 2026."; "Budget review has no deadline now."
-- Escalation: the state gains `escalationEligibility[requirementId]`, resolved by the service as `eligibility` is. When `now` reaches `escalatesAt` and the Requirement is workable, those Actors join `eligible`, `waitingOn`, and `actions`, barred Actors left out, and the desired Assignments gain the escalation's, marked `via: "escalated"`. `whyYouMayAct`: "Budget review was escalated to you on 3 May 2026." The time rule lives in the engine, so an as-of read before the escalation lists no one it added.
+- `dueSentence` gains "It is due on 30 September 2026, 6 months after Audit accepted." and "It has no deadline until Audit accepted is set." Definition sentences: "due 6 months after Audit accepted"; "escalated to anyone with the Finance lead role 2 days after it is overdue". Change sentence: "Budget review is now due 9 months after Fiscal year end, not within 72 hours."
+- Findings, each with a fixture: `deadline-fact-type` (blocking) "{requirement} counts its deadline from {attribute}, which is not a date."; `deadline-twice` (blocking) "{requirement} has two deadlines. Keep one."; `deadline-empty` (blocking) "{requirement} counts its deadline from {attribute} but adds no time to it."; `escalation-without-deadline` (blocking) "{requirement} escalates after its deadline but has none."; `escalation-to-same` (warning) "{requirement} escalates to the people it already asks." `unknown-reference` and `unsatisfiable` extend to `deadlineFrom.fact` and `escalation.to`.
+- The moved deadline: `reevaluate`'s change test (`data.ts:110-117`) adds "a deadline moved", so the move goes through the ordinary persist path and is recorded. `HistoryEntry` gains `deadlines`, the deadline of each Requirement the command set or moved, and the history sentence renders a move: "Budget review is now due on 30 September 2026, not 31 August 2026."; "Budget review no longer has a deadline."
+- Escalation: the state gains `escalationEligibility[requirementId]`, resolved by the service as `eligibility` is. When `now` reaches `escalatesAt` and the Requirement is workable, those Actors join `eligible`, `waitingOn`, and `actions`, barred Actors left out, and the desired Assignments gain the escalation's, marked `via: "escalated"`. `whyYouMayAct`: "This requirement was escalated to you on 3 May 2026." The time rule lives in the engine, so an as-of read before the escalation lists no one it added.
 - The Assignment key becomes Requirement, assignee, and Role (`projections.ts:69`), and `reassignedRequirements` follows it, so a second pool, on another Role, can be asked; the data model already says "a pool moved to another Role is a new row" (`data-model.md:102`).
 - `noticeLead("assigned", …)` takes `escalated` as it takes `returned`: "Budget review is overdue and was escalated to you." No new notice kind.
 
@@ -118,7 +120,7 @@ Sentences:
 - Authority: `route`'s source widens to "`project.route`, or for a discretionary Requirement a Role its `plannableBy` names".
 - Audit package: "The Summary lists each end and each reopening."
 
-Engine: change kind `case_reopened`; `analysis.ended` is the latest `ended` with no later `case_reopened`; `recordEnding` takes the final Milestones reached before the command (none at `start-case`) and ends on a transition only; `reopen-case` records the changed Attributes as fact changes, as `reevaluate` does; preview "This reopens the case.", and its consequence "Reopening Case 4 returns it to active."; refusal `not-ended`; history "Ada Approver reopened the case: {reason}." `requires.forms` (about 60 lines): the missing sentence "The Vendor questionnaire form response is missing.", `unknown-reference` for the Form, the definition and change sentences. `plannableBy`: the state gains `plannable[requirementId]`, resolved by the service as `eligibility` is; about 40 lines.
+Engine: change kind `case_reopened`; `analysis.ended` is the latest `ended` with no later `case_reopened`; `recordEnding` takes the final Milestones reached before the command (none at `start-case`) and ends on a transition only; `reopen-case` records the changed Attributes as fact changes, as `reevaluate` does; preview "This reopens the case.", and its consequence "Reopening Case 4 returns it to active."; refusal `not-ended`; history "Ada Approver reopened the case: {reason}." `requires.forms` (about 60 lines): the missing sentence "The Vendor questionnaire response is missing.", `unknown-reference` for the Form, the definition and change sentences. `plannableBy`: the state gains `plannable[requirementId]`, resolved by the service as `eligibility` is; about 40 lines.
 
 Service: the `reopen-case` contract (tier 3, `project.route`); the service passes the Attributes whose values changed since `ended_at`; persist sets `final_state` and `ended_at` to NULL; notices dropped while it was ended stay dropped; the reconcile opens new Assignments. The readers of the end move to the engine's rule: `load-state.ts:161-163`, `health.ts:192`, `score.ts:111-118`. Web: "Reopen case" in an ended Case's header menu and the command palette; "Forms" on the requirement card. Audit package: the Summary prints each end and reopening (`reopenings`, absent when none).
 
@@ -269,20 +271,4 @@ The owner answered on 2026-10-09; `DECISIONS.md` records the reasons.
 
 ## Left
 
-Each item with what brings it forward:
-
-- Offices and office authority, `eachOffice`, and the `offices` and `table` assignment policies get their own plan once a template needs concurrence by office and the owner settles how a definition names a Party (recommended: `external_id`, with a blocking `ambiguous-reference`).
-- A Case citing another Case's Decisions as Evidence, and `reference` and fact Evidence kinds, come once the owner decides whether a later supersession of the cited Decision touches the citing Case (recommended: marks it stale only, with a snapshot and a fan-out like `check-source-versions`) and a template needs them.
-- File inclusion (`include_file_content`), in one-Case and multi-Case packages, comes once a reader must hold the bytes without access to the document source, with a size limit for the zip.
-- The `partyAttribute` policy comes with External Participants ([External Participants plan](external-participants-plan.md)); `request-evidence` after it.
-- Relationships between Parties stay in Phase 3; today an Object with two `record_reference` Attributes holds one.
-- A second level of escalation comes once a template names two.
-- A time zone per Organization for fact deadlines comes once a customer's deadlines must fall at local midnight; `timestamp` facts once a deadline counts from an instant.
-- The rule-table editor comes with the first customer that changes a row of a shipped template's table ([Subrecipient monitoring plan](subrecipient-monitoring-plan.md), Left).
-- Packages across Projects come once a reader holds read-all in several Projects and asks for one.
-- Conditions on the emailed page beyond the text field come once an owner provides a Condition by email.
-- `casesNaming` as a union of its three parts, so `cases` is read by index, comes once a Party's Cases are slow.
-- The Party filter's list pages once an Organization holds hundreds of Parties.
-- The web adds a form response toward a Requirement once a template asks for one; until then the API adds it.
-- A deadline on a Condition ("before occupation") comes once a template times one; until then its owner is never told it is overdue and escalation cannot reach it.
-- Telling the owner when their Condition is withdrawn comes once an owner asks; today its Assignment is cancelled with no notice, as for any withdrawal.
+Offices wait for their own plan, cited Decisions for the owner's answer on supersession, and the rest for a template or a customer that needs them; the `partyAttribute` policy shipped with External Participants. Each item this plan left, with what brings it forward, is on the [backlog](backlog.md).

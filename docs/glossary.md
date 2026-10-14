@@ -16,6 +16,8 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Actor** | Whoever did something: a Member, External Participant, Agent, Automation, API token, an App Actor (2), the Check Actor (A), or the System. Every write names one. |
 | **Member** | A licensed user of an Organization, signed in through its identity provider. |
 | **External Participant** | An Actor who is not a Member: a person at a Party, invited by email, who acts by link on what a Case asks of them and never signs in; Shares widen that later. Not a licensed seat. |
+| **Contact** | What the product calls an External Participant to the people at their Party: "added you as a contact for Ferncliff Housing Alliance." |
+| **System Actor** | The one Actor per Organization that acts in the Organization's own right: it records re-evaluations and deadline events, sends notices, runs an External Participant's commands, and does what a watch or a job decides. Never a person, and never decides a review or approval. The product says "the System". |
 | **Role** | A named set of permissions granted to a Member, Organization-wide or per Project. |
 | **Document** | A work product with a continuing identity across edits and formats: a memorandum, a budget, an agreement. Has a document type. |
 | **Version** | An immutable snapshot of a Document's content: one File, numbered per Document, with the source it came from. |
@@ -33,7 +35,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 |---|---|
 | **Process** | A versioned definition of what a Case must satisfy: its Requirements, Stages, Milestones, and impact policy, with the Cases running under it. |
 | **Process version** | One saved, verified snapshot of a definition. A Case always knows which version it runs under. |
-| **Template** | A Process with its Forms, Policies, Roles, and document types, installable in one step. |
+| **Template** | A Process with its Forms, Policies, Roles, and document types, which one action installs. |
 | **Case** | One matter moving toward a defensible outcome: a Record with its facts, Evidence, Requirements, Decisions, and Conditions. |
 | **Requirement** | An obligation the Case must satisfy: a review, approval, submission, or acknowledgement. Applies by facts, depends on other Requirements, and is satisfied by Decisions under its rule. Distinct from who is asked to do it. |
 | **Case Requirement** | One Requirement as it stands on one Case, with its status. |
@@ -59,7 +61,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Reminder** | A notice that an open Assignment is still waiting, sent on a schedule of three numbers (first after, then every, a warning before the deadline) and a cap. Recorded as a case event. Never decides. |
 | **Business day** | A day the working calendar works. "Due within 3 business days" falls due at the midnight that ends the third. |
 | **Decision** | An immutable, attributable judgement: this Actor, exercising this authority, chose this Outcome about this Evidence under these Policy versions, with this rationale, at this time. The product says "reason" to people; the API field is `rationale`. |
-| **Authority** | Why an Actor may act: eligibility, office, delegation, route change, waiver, override, or a Check set to decide (A). |
+| **Authority** | Why an Actor may act. Each kind is in [Case model](case-model.md), Authority. |
 | **Delegation** | Authority to decide on behalf of another Actor for a scope and period. |
 | **Reopen** | A command that returns a satisfied, waived, or vetoed Requirement to open and supersedes its Decisions, or returns an ended Case to active. Either takes a reason. |
 | **Reconfirmation** | A currently eligible Actor affirming that an earlier Decision still holds against changed Evidence or facts. |
@@ -86,7 +88,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 | Term | Definition |
 |---|---|
-| **Ownership edge** | A parent–child link between Organizations in one legal family. The parent sees the child per explicit Role grant. |
+| **Ownership edge** | A parent and child link between Organizations in one legal family. The parent sees the child per explicit Role grant. |
 | **Monitoring edge** | A link between different legal entities. The monitoring Organization sees only what has been shared. |
 | **Share** | A scoped grant of access to one Case for another Organization or an External Participant. |
 | **Roll-up** | A parent's aggregate over its children. Complete over ownership edges; shared data only over monitoring edges. |
@@ -115,6 +117,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Schedule** | When a Report or Filing is produced and to whom. |
 | **Export** | A CSV, XLSX, or PDF of a Report, stamped with `as_of`, Actor, filters, and version. |
 | **`as_of`** | A timestamp parameter on every read of history. Results reflect what was true then. Default now. |
+| **Watch** | A Project's audit watch (2): the System reads the FAC for the subrecipients the Project has Cases about, sets the facts it reports, and may start each one's next Audit year Case ([Public records plan](public-records-plan.md)). |
 
 ## Access
 
@@ -194,7 +197,7 @@ Every sentence a person reads follows one set of rules, the practice of Linear, 
 
 ## Words that never appear on a user-facing surface
 
-The product's nouns are the ones this glossary defines, and the engine renders every sentence about a Case. Workflow-tool words for a unit of work are not used. The word below never appears in UI strings, API fields and schemas, MCP tool descriptions, error messages, or generated documents; code, internal storage, and documentation sections marked **internal** may use it. `pnpm banned-words` holds it: every such string begins as a literal or, in `packages/schemas`, a property name in the source, and the scan reads them all.
+The product's nouns are the ones this glossary defines, and the engine renders every sentence about a Case; the web app words only identifiers and instants, beside the fixed sentences about the reader's own lists and controls that [Client architecture](client-architecture.md), Design system, quotes. Workflow-tool words for a unit of work are not used. The word below never appears in UI strings, API fields and schemas, MCP tool descriptions, error messages, or generated documents; code, internal storage, and documentation sections marked **internal** may use it. `pnpm banned-words` holds it: every such string begins as a literal or, in `packages/schemas`, a property name in the source, and the scan reads them all.
 
 | Banned | Use instead |
 |---|---|

@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { templateUrl } from "@ofrecord/db/testing";
@@ -7,10 +7,12 @@ import { sha256Hex } from "../hash.ts";
 /**
  * Every registry operation has a test (CLAUDE.md). The harness records each operation it runs in a
  * file keyed by the run's template database, which every test file clones, and the coverage test,
- * which runs last, compares the set with the registry.
+ * which runs last, compares the set with the registry. The run's teardown removes the file, whichever
+ * files ran (`coverage-setup.ts`).
  */
-const coverageFile = () =>
-  join(tmpdir(), `ofrecord-covered-${sha256Hex(templateUrl() ?? "").slice(0, 12)}.txt`);
+export const coverageFileFor = (template: string | undefined) =>
+  join(tmpdir(), `ofrecord-covered-${sha256Hex(template ?? "").slice(0, 12)}.txt`);
+const coverageFile = () => coverageFileFor(templateUrl());
 
 export function recordCovered(operation: string): void {
   appendFileSync(coverageFile(), `${operation}\n`);
@@ -45,8 +47,4 @@ export function coveredOperations(): Set<string> {
     if (op && status && /^2\d\d$/.test(status)) out.add(op);
   }
   return out;
-}
-
-export function clearCoverage(): void {
-  rmSync(coverageFile(), { force: true });
 }

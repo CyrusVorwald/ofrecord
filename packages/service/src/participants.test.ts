@@ -1,10 +1,24 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { CaseDetail } from "@ofrecord/schemas";
+import { mentionMarkdown } from "@ofrecord/schemas/comment-text";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { rows } from "./session/index.ts";
-import { asOwner, createHarness, fails, type Harness, hasDatabase } from "./testing/harness.ts";
-import { emailFile, type PartyFixture, partyFixture, REPORTS } from "./testing/participants.ts";
+import {
+  asOwner,
+  createHarness,
+  fails,
+  failure,
+  type Harness,
+  hasDatabase,
+} from "./testing/harness.ts";
+import {
+  emailFile,
+  type PartyFixture,
+  partyFixture,
+  REPORTS,
+  submitReports,
+} from "./testing/participants.ts";
 
 /**
  * Inviting and disabling External Participants (2; docs/tenancy-and-authorization.md,
@@ -142,6 +156,54 @@ describe.skipIf(!hasDatabase())("external participants", () => {
       file: emailFile("Q2."),
       documentTypeSlug: "financial-report",
     });
+    // A second case asks him too, and for one requirement that, overdue and escalated, also asks
+    // Rowan: that case would still ask someone else, though its reports would wait on no one.
+    const c2 = await f.start(f.marrow);
+    await h.run("add-requirement", "admin", {
+      project_id: f.projectId,
+      case_id: c2.id,
+      reason: "The site visit needs his answers.",
+      requirement: {
+        id: "visit-answers",
+        name: "Site visit answers",
+        kind: "submission",
+        satisfiedBy: { any: true },
+        assignment: { partyAttribute: "party" },
+        outcomes: [{ name: "Submit", effect: "satisfies" }],
+        deadlineHours: 1,
+        escalation: { afterHours: 1, to: { role: "Grants manager" } },
+      },
+    });
+    h.clock.set(new Date(h.clock.now().getTime() + 3 * 3_600_000));
+    await h.drain();
+    // What Disable would close, counted as its repair closes it, to whoever may disable him.
+    const personOf = async (person: "admin" | "reviewer") =>
+      (
+        await h.run<{ items: { people?: { actor_id: string; disabling: unknown }[] }[] }>(
+          "get-records-by-ids",
+          person,
+          { ids: [f.marrow] },
+        )
+      ).items[0]?.people?.find((p) => p.actor_id === owen.actor_id);
+    expect((await personOf("admin"))?.disabling).toEqual({
+      open_cases: 2,
+      unasked_cases: 1,
+      confirmation:
+        "Disable Owen Pruitt. Their links stop working, and 1 of the 2 open cases that ask them waits on no one until someone else is invited.",
+    });
+    expect((await personOf("reviewer"))?.disabling).toBeNull();
+    const waitingIn = async () =>
+      (
+        await h.run<{
+          items: {
+            id: string;
+            summary: { open_requirements: { id: string; waiting_on: string }[] };
+          }[];
+        }>("list-cases", "reviewer", { project_id: f.projectId })
+      ).items
+        .find((i) => i.id === c.id)
+        ?.summary.open_requirements.find((r) => r.id === REPORTS)?.waiting_on;
+    expect(await waitingIn()).toContain("Owen Pruitt");
     const disabled = await h.run<{ disabled_at: string | null }>(
       "disable-external-participant",
       "admin",
@@ -166,6 +228,9 @@ describe.skipIf(!hasDatabase())("external participants", () => {
     expect((await waitingOn(c.id))?.explanation).toContain(
       "No one at Marrow Hill Senior Services is invited.",
     );
+    // The case list no longer waits on him for the reports, and his row carries no confirmation.
+    expect(await waitingIn()).toBeUndefined();
+    expect((await personOf("admin"))?.disabling).toBeNull();
     // Disabling again answers the same; inviting again brings the same Actor back and asks them.
     expect(
       await h.run("disable-external-participant", "admin", { actor_id: owen.actor_id }),
@@ -193,6 +258,36 @@ describe.skipIf(!hasDatabase())("external participants", () => {
       }),
       "not_permitted",
     );
+  });
+  it("names a participant with their Party in the history, the inbox, a notice, and a mention", async () => {
+    await h.run("update-notification-preferences", "reviewer", { decided: "immediate" });
+    const nora = await f.invite(f.ferncliff, "nora@ferncliff.example", "Nora Vance");
+    const label = "Nora Vance of Ferncliff Housing Alliance";
+    await f.start(f.ferncliff);
+    const { link } = await f.linkTo("nora@ferncliff.example");
+    const c = { id: link.caseId };
+    await submitReports(h, link);
+    await h.drain();
+    const at = { project_id: f.projectId, case_id: c.id };
+    const history = await h.run<{ items: { actor_id: string; sentence: string }[] }>(
+      "get-case-history",
+      "reviewer",
+      at,
+    );
+    const hers = history.items.filter((e) => e.actor_id === nora.actor_id);
+    expect(hers.length).toBeGreaterThan(0);
+    for (const e of hers) expect(e.sentence).toContain(label);
+    const inbox = await h.run<{
+      items: { main: { actor: { id: string; name: string } | null } }[];
+    }>("list-inbox", "reviewer", { from_actor_id: nora.actor_id });
+    expect(inbox.items.map((g) => g.main.actor)).toEqual([
+      { id: nora.actor_id, name: label, kind: "external_participant" },
+    ]);
+    const told = (await h.mailTo("reviewer")).find((m) => m.text.includes("Nora Vance"));
+    expect(told?.text).toContain(label);
+    const body = mentionMarkdown("Nora", nora.actor_id);
+    const refused = await failure(h.run("create-comment", "reviewer", { case_id: c.id, body }));
+    expect(refused.message).toBe(`${label} cannot see this case.`);
   });
 });
 

@@ -207,7 +207,9 @@ describe.skipIf(!databaseUrl())("immutability as ofrecord_app", () => {
         kind: "overdue",
         key: `overdue:${id}`,
       });
-      return admin().updater("notifications", await fresh("notifications", row));
+      // Written by the System Actor alone, as every notice is.
+      expect(await actingAs(client, fx.A.system).insert("notifications", row)).toBeNull();
+      return admin().updater("notifications", id);
     };
 
     const dropped = await freshNotice();

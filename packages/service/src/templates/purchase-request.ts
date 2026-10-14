@@ -1,6 +1,14 @@
 import type { ProcessDefinition } from "@ofrecord/schemas";
 import { builtinRoles } from "../permissions.ts";
 import type { Template } from "./index.ts";
+import {
+  advises,
+  formOf,
+  objectOf,
+  options,
+  type TemplateAttribute,
+  work,
+} from "./subrecipient.ts";
 
 /** The example in docs/process-definition.md; a test holds the engine's fixture equal to it. */
 const purchaseRequest: ProcessDefinition = {
@@ -8,44 +16,38 @@ const purchaseRequest: ProcessDefinition = {
   name: "Purchase request",
   intake: "purchase-request",
   requirements: [
-    {
+    work({
       id: "documents",
       name: "Quote and justification",
       kind: "submission",
-      satisfiedBy: { any: true },
       assignment: { role: "Requester" },
       requires: { documents: [{ type: "quote" }, { type: "justification" }] },
-    },
-    {
+    }),
+    work({
       id: "budget",
       name: "Budget review",
-      kind: "review",
       dependsOn: ["documents"],
-      satisfiedBy: { any: true },
       assignment: { role: "Finance" },
       distinctFromSubmitter: true,
       cites: ["procurement-policy"],
       deadlineHours: 72,
-    },
-    {
+    }),
+    work({
       id: "legal",
       name: "Legal review",
-      kind: "review",
       enforcement: "mandatory",
       appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">=", value: 25000 }] }] },
       dependsOn: ["documents"],
-      satisfiedBy: { any: true },
       assignment: { role: "Legal" },
       distinctFromSubmitter: true,
       cites: ["procurement-policy"],
       deadlineBusinessDays: 5,
-    },
-    {
+    }),
+    work({
       id: "approval",
       name: "Approval",
       kind: "approval",
       dependsOn: ["reviewed"],
-      satisfiedBy: { any: true },
       assignment: { role: "Approver" },
       distinctFrom: ["documents"],
       distinctFromSubmitter: true,
@@ -56,7 +58,7 @@ const purchaseRequest: ProcessDefinition = {
         { name: "Return", effect: "returns", returns: ["documents"] },
         { name: "Reject", effect: "rejects" },
       ],
-    },
+    }),
   ],
   stages: [
     {
@@ -100,62 +102,51 @@ const purchaseRequest: ProcessDefinition = {
     {
       type: "quote",
       checks: [
-        {
+        advises("quote", {
           id: "vendor-on-quote",
           name: "Vendor on quote",
           question: "Is the quote from the vendor the request names?",
           answer: { type: "yes_no" },
           reads: [{ document: "quote" }, { field: "vendor" }],
-          setting: "advise",
           advice: "Replace the quote with one from the vendor on the request.",
-        },
-        {
+        }),
+        advises("quote", {
           id: "quote-amount",
           name: "Quoted amount",
           question: "What total does the quote ask for?",
           answer: { type: "value", of: "amount", compare: { op: "=", with: { field: "amount" } } },
-          reads: [{ document: "quote" }],
-          setting: "advise",
           advice: "Replace the quote with one whose total matches the request.",
-        },
+        }),
       ],
     },
   ],
 };
 
-const categoryOptions = [
-  { id: "equipment", label: "Equipment" },
-  { id: "services", label: "Services" },
-  { id: "software", label: "Software" },
+const attributes: TemplateAttribute[] = [
+  { slug: "amount", name: "Amount", type: "currency", required: true },
+  { slug: "vendor", name: "Vendor", type: "text", required: true },
+  { slug: "urgent", name: "Urgent", type: "checkbox" },
+  {
+    slug: "category",
+    name: "Category",
+    type: "select",
+    options: options("Equipment", "Services", "Software"),
+  },
 ];
+const form = formOf("purchase-request", "Purchase request", attributes);
+form.schema.fields.push({
+  slug: "reason",
+  label: "Reason for the purchase",
+  type: "text",
+  required: true,
+});
 
 export const purchaseRequestTemplate = {
   name: "purchase-request",
   title: "Purchase request",
   description:
     "A purchase with its quote and justification, reviewed by Finance and Legal, then approved.",
-  object: {
-    name: "Purchase request",
-    pluralName: "Purchase requests",
-    slug: "purchase-request",
-    attributes: [
-      {
-        slug: "amount",
-        name: "Amount",
-        type: "currency",
-        required: true,
-        config: { currency: "USD" },
-      },
-      { slug: "vendor", name: "Vendor", type: "text", required: true },
-      { slug: "urgent", name: "Urgent", type: "checkbox" },
-      {
-        slug: "category",
-        name: "Category",
-        type: "select",
-        config: { options: categoryOptions },
-      },
-    ],
-  },
+  object: objectOf("Purchase request", "Purchase requests", "purchase-request", attributes),
   roles: {
     Requester: ["project.read", "project.write", "project.assignments.complete"],
     Finance: builtinRoles.Contributor,
@@ -183,32 +174,6 @@ export const purchaseRequestTemplate = {
       effectiveFrom: "2024-01-01",
     },
   ],
-  form: {
-    slug: "purchase-request",
-    name: "Purchase request",
-    schema: {
-      schemaVersion: 1,
-      fields: [
-        {
-          slug: "amount",
-          label: "Amount",
-          type: "currency",
-          currency: "USD",
-          required: true,
-          attribute: "amount",
-        },
-        { slug: "vendor", label: "Vendor", type: "text", required: true, attribute: "vendor" },
-        { slug: "urgent", label: "Urgent", type: "checkbox", attribute: "urgent" },
-        {
-          slug: "category",
-          label: "Category",
-          type: "select",
-          attribute: "category",
-          options: categoryOptions,
-        },
-        { slug: "reason", label: "Reason for the purchase", type: "text", required: true },
-      ],
-    },
-  },
+  form,
   process: { slug: "purchase-request", definition: purchaseRequest },
 } satisfies Template;

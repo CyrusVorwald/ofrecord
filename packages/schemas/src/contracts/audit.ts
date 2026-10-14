@@ -95,6 +95,8 @@ export const generateAuditPackage = contract({
 
 /** The most Cases one package covers. */
 export const MAX_PACKAGE_CASES = 100;
+/** What a package of more Cases than that is told. */
+export const PACKAGE_CASES_LIMIT = `A package covers at most ${MAX_PACKAGE_CASES} cases.`;
 
 export const generateCasesAuditPackage = contract({
   name: "generate-cases-audit-package",
@@ -104,15 +106,20 @@ export const generateCasesAuditPackage = contract({
   method: "POST",
   status: 202,
   path: "/projects/{project_id}/audit-packages",
-  input: z.strictObject({
-    project_id: rowId,
-    /** The Cases by id; or `filter`, not both. */
-    case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES).optional(),
-    /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
-    filter: caseListFilter.optional(),
-    as_of: optionalInstant,
-    formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
-  }),
+  input: z
+    .strictObject({
+      project_id: rowId,
+      /** The Cases by id; or `filter`, not both. */
+      case_ids: z.array(rowId).min(1).max(MAX_PACKAGE_CASES, PACKAGE_CASES_LIMIT).optional(),
+      /** A `list-cases` filter, resolved when the request is made and recorded in the package. */
+      filter: caseListFilter.optional(),
+      as_of: optionalInstant,
+      formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+    })
+    .refine(
+      (v) => (v.case_ids === undefined) !== (v.filter === undefined),
+      "Name the cases or a filter, not both.",
+    ),
   output: AuditPackageRow,
   permissions: ["project.audit_package.generate"],
   archived: "allowed",

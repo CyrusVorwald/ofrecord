@@ -154,16 +154,12 @@ const classPolicies = {
     ),
     insert: write(`id = ${ORGANIZATION} AND system_actor_id = ${ACTOR}`),
   },
-  /**
-   * `actors`: the raw Organization setting, because the session binding is derived from it; only an
-   * External Participant is updated, in its home Organization, to disable it or bring it back (2).
-   */
+  /** `actors`: the raw Organization setting, because the session binding is derived from it. */
   actors: {
     select: read(`organization_id = ${ORGANIZATION}`),
     insert: write(
       `organization_id = ${ORGANIZATION} AND (${HOME} OR (id = ${ACTOR} AND id = (SELECT system_actor_id FROM organizations WHERE id = ${ORGANIZATION})))`,
     ),
-    update: both(`kind = 'external_participant' AND (${HOME})`),
   },
   /** The bound session's home Organization, never a set function. */
   home: { select: read(HOME), insert: write(HOME), update: both(HOME) },
@@ -197,13 +193,12 @@ const classPolicies = {
   },
   /**
    * `pending_uploads`: its creator in its home Organization, inserting only into a visible Project
-   * or none, or the System Actor, which reserves an External Participant's upload under its own
-   * session (2); the worker reads and deletes expired rows, confirmed or not, across Organizations.
+   * or none; the worker reads and deletes expired rows, confirmed or not, across Organizations.
    */
   creator_or_worker: {
-    select: read(`(${CREATOR}) OR (${SYSTEM_ACTOR}) OR (${WORKER_EXPIRED})`),
-    insert: write(`((${CREATOR}) OR (${SYSTEM_ACTOR})) AND (project_id IS NULL OR ${PROJECTS})`),
-    update: both(`(${CREATOR}) OR (${SYSTEM_ACTOR})`),
+    select: read(`(${CREATOR}) OR (${WORKER_EXPIRED})`),
+    insert: write(`(${CREATOR}) AND (project_id IS NULL OR ${PROJECTS})`),
+    update: both(CREATOR),
     delete: read(WORKER_EXPIRED),
   },
 } satisfies Record<string, TablePolicies>;
@@ -216,6 +211,14 @@ export type PolicyClass = keyof typeof classPolicies;
  * worker sessions only (policies.test.ts holds the rule and its two exceptions).
  */
 export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
+  /** Only an External Participant is updated, in its home Organization, to disable it or bring it back (2). */
+  actors: { update: both(`kind = 'external_participant' AND (${HOME})`) },
+  /** The System Actor reserves an External Participant's upload under its own session (2). */
+  pending_uploads: {
+    select: read(`(${CREATOR}) OR (${SYSTEM_ACTOR}) OR (${WORKER_EXPIRED})`),
+    insert: write(`((${CREATOR}) OR (${SYSTEM_ACTOR})) AND (project_id IS NULL OR ${PROJECTS})`),
+    update: both(`(${CREATOR}) OR (${SYSTEM_ACTOR})`),
+  },
   /** The worker reads every Organization, to tell each of a raised profile ceiling (A). */
   organizations: { select: read(`${classPolicies.self.select.using} OR ${WORKER}`) },
   /**
@@ -389,9 +392,10 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   attribute_values: { select: read(ownedNullable(CASE_OR_RECORD)) },
   /**
    * A notice is read by its recipient alone, while they read its Case, and by the System Actor,
-   * which records and sends notices; nobody else learns who was told (ADR 0016).
+   * which records and sends notices and alone writes one; nobody else learns who was told (ADR 0016).
    */
   notifications: {
+    insert: write(`(${SYSTEM_ACTOR}) AND (${NULLABLE_WRITE})`),
     select: read(
       [
         `(${RECIPIENT}) AND (project_id IS NULL AND ${ORGANIZATIONS})`,

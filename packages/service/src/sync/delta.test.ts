@@ -192,6 +192,7 @@ describe.skipIf(!hasDatabase())("the change feed", () => {
       record_id: recordId,
       values: { vendor: "Umbrella Holdings" },
     });
+    await h.drain();
     const document = await h.run<{ id: string }>("create-document", "requester", {
       project_id: projectId,
       document_type_slug: "quote",

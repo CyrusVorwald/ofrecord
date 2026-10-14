@@ -61,6 +61,8 @@ export interface RequirementAnalysis {
   /** The day a deadline counted from a fact names, `YYYY-MM-DD`. */
   dueOn?: string;
   escalatesAt?: Date;
+  /** Its opening day, while that holds it blocked before it has opened (2). */
+  blockedUntil?: Date;
   overdue: boolean;
   /** Once `now` reaches `escalatesAt` while it is still to be worked: whom the escalation asks, and since when. */
   escalated?: { at: Date; actorIds: string[] };
@@ -89,22 +91,15 @@ export function endOf<C extends { kind: string }>(
 
 /** Sorting every history-derived input once makes the evaluation independent of input order. */
 export function ordered(state: CaseState): CaseState {
-  const bySequence = <T extends { sequence: number; id?: string }>(list: T[]) =>
-    [...list].sort((a, b) => a.sequence - b.sequence || byCodeUnit(a.id ?? "", b.id ?? ""));
-  const changeKey = (c: Change) => ("requirementId" in c ? c.requirementId : "");
+  const by = <T extends { sequence: number }>(list: T[], key: (x: T) => string) =>
+    [...list].sort((a, b) => a.sequence - b.sequence || byCodeUnit(key(a), key(b)));
   return {
     ...state,
-    evidence: bySequence(state.evidence),
-    decisions: bySequence(state.decisions),
-    changes: [...state.changes].sort(
-      (a, b) => a.sequence - b.sequence || byCodeUnit(changeKey(a), changeKey(b)),
-    ),
-    factChanges: [...state.factChanges].sort(
-      (a, b) => a.sequence - b.sequence || byCodeUnit(a.attribute, b.attribute),
-    ),
-    reassignments: [...state.reassignments].sort(
-      (a, b) => a.sequence - b.sequence || byCodeUnit(a.requirementId, b.requirementId),
-    ),
+    evidence: by(state.evidence, (e) => e.id),
+    decisions: by(state.decisions, (d) => d.id),
+    changes: by(state.changes, (c) => ("requirementId" in c ? c.requirementId : "")),
+    factChanges: by(state.factChanges, (f) => f.attribute),
+    reassignments: by(state.reassignments, (r) => r.requirementId),
   };
 }
 
@@ -122,9 +117,8 @@ type Base = Pick<
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
 function requirementSet(state: CaseState, n: Normalized): Map<string, Base> {
   const set = new Map<string, Base>();
-  for (const r of n.requirements.values()) {
+  for (const r of n.requirements.values())
     if (!r.discretionary) set.set(r.id, { id: r.id, spec: r, origin: "definition", present: true });
-  }
   for (const c of state.changes) {
     if (c.kind === "added") {
       const spec = c.spec
@@ -186,10 +180,9 @@ type Unblocked = Omit<
 
 /** The waiver in force: the last one, unless a later reopen or Return lifted it. */
 function waiverOf(state: CaseState, id: string, present: boolean) {
-  const waivers = state.changes.filter(
+  const last = state.changes.findLast(
     (c): c is Change & { kind: "waived" } => c.kind === "waived" && c.requirementId === id,
   );
-  const last = waivers.at(-1);
   if (!present || !last) return undefined;
   const lifted = state.changes.some(
     (c) =>
@@ -225,18 +218,29 @@ const HOUR_MS = 3_600_000;
 export const dueAtOf = (openedAt: Date | undefined, deadlineHours: number | undefined) =>
   openedAt && deadlineHours ? new Date(openedAt.getTime() + deadlineHours * HOUR_MS) : undefined;
 
+/** The day `from` counts from a date fact, at its midnight UTC; none while the fact is not set. */
+function dayFrom(from: NormalizedRequirement["deadlineFrom"], state: CaseState) {
+  const fact = from && parseDay(state.facts[from.fact]);
+  return from && fact && addCalendar(fact, from.months ?? 0, from.days ?? 0, from.monthEnd);
+}
+
 /**
  * The day a Requirement's deadline falls on, when it is a day (docs/process-definition.md,
  * Deadlines): a date fact's plus its months and days, moved to the next working day under
- * `nextBusinessDay`, none while the fact is not set; or the `deadlineBusinessDays`th working day
+ * `nextBusinessDay`, none while the fact is not set or before it opens and is not held; or the `deadlineBusinessDays`th working day
  * after the day it opened, in the calendar's zone.
  */
-function dueDay(r: NormalizedRequirement, state: CaseState, openedAt: Date | undefined) {
+function dueDay(
+  r: NormalizedRequirement,
+  state: CaseState,
+  openedAt: Date | undefined,
+  held: boolean,
+) {
   const calendar = state.calendar ?? ALWAYS;
   const from = r.deadlineFrom;
   if (from) {
-    const fact = openedAt ? parseDay(state.facts[from.fact]) : undefined;
-    const day = fact && addCalendar(fact, from.months ?? 0, from.days ?? 0, from.monthEnd);
+    // Known once it opens, or while its opening day holds it (2).
+    const day = openedAt || held ? dayFrom(from, state) : undefined;
     return day && from.nextBusinessDay ? nextWorkingDay(day, calendar) : day;
   }
   if (!openedAt || !r.deadlineBusinessDays) return undefined;
@@ -246,14 +250,17 @@ function dueDay(r: NormalizedRequirement, state: CaseState, openedAt: Date | und
 /**
  * The deadline of a Requirement that has opened (docs/process-definition.md, Deadlines): counted
  * from the opening in hours, or a day from a date fact or in working days, which falls due at the
- * midnight that ends it in the calendar's zone, UTC without one; with when its escalation is due.
+ * midnight that ends it in the calendar's zone, UTC without one, none while the fact is not set;
+ * with when its escalation is due. One counted from a fact is known while its opening day holds the
+ * Requirement (2).
  */
 function deadlineOf(
   r: NormalizedRequirement,
   state: CaseState,
   openedAt: Date | undefined,
+  held: boolean,
 ): Pick<RequirementAnalysis, "dueAt" | "dueOn" | "escalatesAt"> {
-  const day = dueDay(r, state, openedAt);
+  const day = dueDay(r, state, openedAt, held);
   const dueAt = day ? endOfDay(day, state.calendar ?? ALWAYS) : dueAtOf(openedAt, r.deadlineHours);
   if (!dueAt) return {};
   return {
@@ -265,7 +272,12 @@ function deadlineOf(
   };
 }
 
-function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalysis): Unblocked {
+function analyzeUnblocked(
+  base: Base,
+  state: CaseState,
+  evidence: EvidenceAnalysis,
+  now: Date,
+): Unblocked {
   const r = base.spec;
   const applicable = applies(r, state.facts);
   const barred = decidersOf(state, r.distinctFrom ?? [], r.distinctFromSubmitter);
@@ -279,6 +291,9 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     { present: base.present, applies: applicable, waiver, decisions },
     openedAt !== undefined,
   );
+  // The opening is history (2): its day holds a pending Requirement only until it has opened.
+  const opens = !openedAt && isPending(baseStatus) ? dayFrom(r.opensFrom, state) : undefined;
+  const blockedUntil = opens && now.getTime() < opens.getTime() ? opens : undefined;
   return {
     ...base,
     applies: applicable,
@@ -287,7 +302,8 @@ function analyzeUnblocked(base: Base, state: CaseState, evidence: EvidenceAnalys
     barred,
     evidence: requirementEvidence(r, evidence, state),
     baseStatus,
-    ...deadlineOf(r, state, openedAt),
+    ...(blockedUntil ? { blockedUntil } : {}),
+    ...deadlineOf(r, state, openedAt, blockedUntil !== undefined),
   };
 }
 
@@ -354,7 +370,29 @@ function whoMayDecide(id: string, state: CaseState, escalated: Date | undefined)
   return { eligible, reassignment, asked: [...own, ...added], added };
 }
 
-/** Blocked: dependencies, Stage entry, pending Returns. Blocking outranks needing reconfirmation. */
+/** What holds a pending Requirement besides its opening day: dependencies, Stage entry, pending Returns. */
+function holdsOf(
+  a: Unblocked,
+  state: CaseState,
+  requirements: Map<string, Unblocked>,
+  milestones: CaseAnalysis["milestones"],
+) {
+  if (!isPending(a.baseStatus))
+    return { pendingReturns: [], blockedByRequirements: [], blockedByMilestones: [] };
+  const pendingReturns = pendingReturnsOf(a, state, requirements);
+  // A dependency it returned is waited for as the Return, the more specific reason, and only so.
+  const blockedByRequirements = a.spec.requirementDependencies.filter(
+    (id) =>
+      !isHeld(requirements.get(id)?.baseStatus) &&
+      !pendingReturns.some((r) => r.requirementId === id),
+  );
+  const blockedByMilestones = a.spec.milestoneDependencies.filter(
+    (id) => !(milestones.get(id)?.reached ?? true),
+  );
+  return { pendingReturns, blockedByRequirements, blockedByMilestones };
+}
+
+/** Blocked by what holds it. Blocking outranks needing reconfirmation. */
 function analyzeBlocking(
   a: Unblocked,
   state: CaseState,
@@ -363,25 +401,13 @@ function analyzeBlocking(
   milestones: CaseAnalysis["milestones"],
   ended: boolean,
 ): RequirementAnalysis {
-  const pending = isPending(a.baseStatus);
-  const pendingReturns = pending ? pendingReturnsOf(a, state, requirements) : [];
-  // A dependency it returned is waited for as the Return, the more specific reason, and only so.
-  const blockedByRequirements = pending
-    ? a.spec.requirementDependencies.filter(
-        (id) =>
-          !isHeld(requirements.get(id)?.baseStatus) &&
-          !pendingReturns.some((r) => r.requirementId === id),
-      )
-    : [];
-  const blockedByMilestones = pending
-    ? a.spec.milestoneDependencies.filter((id) => !(milestones.get(id)?.reached ?? true))
-    : [];
-  const blocked =
-    blockedByRequirements.length > 0 || blockedByMilestones.length > 0 || pendingReturns.length > 0;
+  const holds = holdsOf(a, state, requirements, milestones);
+  const blocked = !!a.blockedUntil || Object.values(holds).some((held) => held.length > 0);
   const live = blocked ? "blocked" : a.baseStatus;
   // On a Case that ended, what was still to be worked ended with it; what was settled keeps its status.
   const status = ended && isWorkable(live) ? "ended" : live;
-  const workable = isWorkable(status);
+  // Neither overdue nor escalated before it opens (2).
+  const workable = isWorkable(status) && !a.blockedUntil;
   const due = a.escalatesAt && workable && now.getTime() >= a.escalatesAt.getTime();
   const { reassignment, added, ...who } = whoMayDecide(
     a.id,
@@ -393,9 +419,7 @@ function analyzeBlocking(
     ...(reassignment ? { reassignment } : {}),
     ...who,
     status,
-    blockedByRequirements,
-    blockedByMilestones,
-    pendingReturns,
+    ...holds,
     overdue: a.dueAt !== undefined && now.getTime() > a.dueAt.getTime() && workable,
     ...(due && a.escalatesAt ? { escalated: { at: a.escalatesAt, actorIds: added } } : {}),
   };
@@ -406,20 +430,21 @@ export function analyze(input: CaseState, now: Date): CaseAnalysis {
   const n = normalize(input.definition);
   const state = ordered(input);
   const evidence = analyzeEvidence(state);
-  const unblocked = new Map<string, Unblocked>();
-  for (const base of requirementSet(state, n).values()) {
-    unblocked.set(base.id, analyzeUnblocked(base, state, evidence));
-  }
+  const unblocked = new Map(
+    [...requirementSet(state, n)].map(([id, base]) => [
+      id,
+      analyzeUnblocked(base, state, evidence, now),
+    ]),
+  );
   withdrawConditions(unblocked, state);
   const milestones = analyzeMilestones(n, unblocked);
   const ended = endOf(state.changes);
-  const requirements = new Map<string, RequirementAnalysis>();
-  for (const [id, a] of unblocked) {
-    requirements.set(
+  const requirements = new Map(
+    [...unblocked].map(([id, a]) => [
       id,
       analyzeBlocking(a, state, now, unblocked, milestones, ended !== undefined),
-    );
-  }
+    ]),
+  );
   const order = displayOrder(n, [...requirements.keys()]);
   return { normalized: n, evidence, requirements, order, milestones, ...(ended ? { ended } : {}) };
 }

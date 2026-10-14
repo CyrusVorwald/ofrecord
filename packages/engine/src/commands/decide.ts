@@ -21,10 +21,6 @@ import {
   stamp,
 } from "./context.ts";
 
-/** The Policy versions in force today for what the Requirement cites; every Decision records them. */
-const citedVersionIds = (ctx: Context, a: RequirementAnalysis): string[] =>
-  policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).versions.map((p) => p.versionId);
-
 /** Why a Requirement takes no Decision now, whoever asks; `decide` and `reconfirm` both start here. */
 function gate(ctx: Context, a: RequirementAnalysis, verb: string): Refusal | null {
   if (a.status === "blocked") return refusals.blocked(a.spec.name, verb, waitsFor(ctx.analysis, a));
@@ -66,6 +62,31 @@ function byCheckRefusal(ctx: Context<Input<"decide">>, a: RequirementAnalysis): 
 /** The delegator a delegate decides for (2); naming oneself is as if absent. */
 const behalfOf = (ctx: Context<Input<"decide"> | Input<"reconfirm">>): string | undefined =>
   ctx.input.onBehalfOf === ctx.actor.id ? undefined : ctx.input.onBehalfOf;
+
+/**
+ * What every Decision records: who made it and for whom, when, the Policy versions in force today
+ * for what the Requirement cites, its deadline, and the authority it rests on.
+ */
+function recorded(
+  ctx: Context<Input<"decide"> | Input<"reconfirm">>,
+  a: RequirementAnalysis,
+  byCheck: boolean,
+) {
+  const onBehalfOf = behalfOf(ctx);
+  return {
+    id: ctx.input.decisionId,
+    sequence: ctx.sequence,
+    at: ctx.now,
+    requirementId: a.id,
+    actorId: ctx.actor.id,
+    deciderId: onBehalfOf ?? ctx.actor.id,
+    policyVersionIds: policiesInForce(ctx.state, a.spec.cites ?? [], ctx.now).versions.map(
+      (p) => p.versionId,
+    ),
+    ...(a.dueAt ? { dueAt: a.dueAt } : {}),
+    authority: decisionAuthority(byCheck, onBehalfOf),
+  };
+}
 
 /** The Condition a Decision sets (2; docs/process-definition.md, Conditions): its two Requirements, by the ordinary `added` change. */
 function conditionChanges(
@@ -129,9 +150,8 @@ export const decide: Handler<Input<"decide">> = {
     const returns = outcome.effect === "returns" ? outcome.returns : [];
     const vetoed = returns.find((id) => ctx.analysis.requirements.get(id)?.status === "vetoed");
     if (vetoed) return refusals.vetoed(requirementName(ctx.analysis, vetoed));
-    if (needsRationale(outcome.effect) && !ctx.input.rationale?.trim()) {
+    if (needsRationale(outcome.effect) && !ctx.input.rationale?.trim())
       return refusals.rationaleRequired(outcome.name, a.spec.name);
-    }
     const sets = outcome.effect === "satisfies_with_condition";
     if (sets !== !!ctx.input.conditionText?.trim())
       return (sets ? refusals.conditionRequired : refusals.conditionUnexpected)(
@@ -140,9 +160,8 @@ export const decide: Handler<Input<"decide">> = {
       );
     const cited = citedRefusal(ctx, a);
     if (cited) return cited;
-    if (isSatisfying(outcome.effect) && !a.evidence.complete) {
+    if (isSatisfying(outcome.effect) && !a.evidence.complete)
       return refusals.evidenceMissing(a.spec.name, outcome.name, a.evidence.missing);
-    }
     return null;
   },
   apply(ctx) {
@@ -155,23 +174,13 @@ export const decide: Handler<Input<"decide">> = {
     const rationale = checks
       ? checkDecidedSentence({ requirement: a.spec.name, outcome: outcome.name, checks })
       : ctx.input.rationale;
-    const onBehalfOf = behalfOf(ctx);
-    const authority = decisionAuthority(checks !== undefined, onBehalfOf);
     const decision: Decision = {
-      id: ctx.input.decisionId,
-      sequence: ctx.sequence,
-      at: ctx.now,
+      ...recorded(ctx, a, checks !== undefined),
       kind: "decide",
-      requirementId: a.id,
-      actorId: ctx.actor.id,
-      deciderId: onBehalfOf ?? ctx.actor.id,
       outcome: outcome.name,
       effect: outcome.effect,
       ...(rationale ? { rationale } : {}),
       evidenceIds: ctx.input.evidenceIds ?? [],
-      policyVersionIds: citedVersionIds(ctx, a),
-      ...(a.dueAt ? { dueAt: a.dueAt } : {}),
-      authority,
     };
     const changes: Change[] = conditionChanges(ctx, decision, outcome);
     const supersededDecisionIds: string[] = [];
@@ -198,7 +207,7 @@ export const decide: Handler<Input<"decide">> = {
         changes: [...ctx.state.changes, ...changes],
         lastSequence: ctx.sequence,
       },
-      authority,
+      authority: decision.authority,
       requirementId: a.id,
       decision,
       ...(checks ? { checks } : {}),
@@ -238,22 +247,12 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
       (d) => d.id === ctx.input.reconfirmsDecisionId,
     ) as Decision;
     const a = ctx.analysis.requirements.get(original.requirementId) as RequirementAnalysis;
-    const onBehalfOf = behalfOf(ctx);
-    const authority = decisionAuthority(false, onBehalfOf);
     const decision: Decision = {
-      id: ctx.input.decisionId,
-      sequence: ctx.sequence,
-      at: ctx.now,
+      ...recorded(ctx, a, false),
       kind: "reconfirm",
-      requirementId: a.id,
-      actorId: ctx.actor.id,
-      deciderId: onBehalfOf ?? ctx.actor.id,
       outcome: "Reconfirm",
       effect: "satisfies",
       evidenceIds: original.evidenceIds.map((id) => currentOf(id, ctx.analysis.evidence)),
-      policyVersionIds: citedVersionIds(ctx, a),
-      ...(a.dueAt ? { dueAt: a.dueAt } : {}),
-      authority,
       reconfirmsDecisionId: original.id,
     };
     return {
@@ -262,7 +261,7 @@ export const reconfirm: Handler<Input<"reconfirm">> = {
         decisions: [...ctx.state.decisions, decision],
         lastSequence: ctx.sequence,
       },
-      authority,
+      authority: decision.authority,
       requirementId: a.id,
       decision,
     };

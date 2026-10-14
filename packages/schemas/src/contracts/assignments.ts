@@ -11,7 +11,7 @@ import {
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ReturnedAsks } from "../return-asks.ts";
-import { AssignmentRow, CaseRow, EvidenceItem } from "./cases.ts";
+import { AssignmentRow, CaseRow, EvidenceItem, Fact } from "./cases.ts";
 
 /**
  * An Assignment as a list of them shows it, so a person can choose what to open first: what the
@@ -26,7 +26,7 @@ export const AssignmentListItem = AssignmentRow.extend({
   process_id: z.string(),
   process_name: z.string(),
   ask: z.string().nullable(),
-  facts: z.array(z.object({ label: z.string(), text: z.string() })),
+  facts: z.array(Fact.omit({ slug: true })),
   since: z.string(),
   due_sentence: z.string().nullable(),
   /** Open, not overdue, and due within 48 hours of now by the server's clock. */

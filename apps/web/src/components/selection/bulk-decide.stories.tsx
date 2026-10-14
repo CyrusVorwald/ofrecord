@@ -165,14 +165,15 @@ export const BulkDecideMixedResults: Story = {
     const approve = await dialog.findByRole("button", { name: "Approve 3 cases" });
     await waitFor(() => expect(approve).toBeEnabled());
     await userEvent.click(approve);
-    // The refusal fades in, so it is waited for until it shows, not only until it is there.
-    const refusal = await dialog.findByText("Sentinel the case changed since you last saw it.");
-    await waitFor(() => expect(refusal).toBeVisible());
+    // The refused case is read again, so its line may draw anew once more: each read is waited on.
+    await waitFor(() =>
+      expect(dialog.getByText("Sentinel the case changed since you last saw it.")).toBeVisible(),
+    );
     await waitFor(() =>
       expect(dialog.getByText("Sentinel Sam Lee chose Return on Approval.")).toBeVisible(),
     );
     await waitFor(() => expect(dialog.getAllByText("Done", { selector: "p" })).toHaveLength(2));
-    await expect(await dialog.findByText("Approved 2. 1 needs a look.")).toBeVisible();
+    await expect(await dialog.findByText("Chose Approve on 2. 1 needs a look.")).toBeVisible();
     await expect(posted.map((body) => body.expected_version)).toEqual([7, 7, 7]);
     await expect(posted.every((body) => body.outcome === "Approve")).toBe(true);
     await userEvent.click(dialog.getByRole("button", { name: "Done" }));

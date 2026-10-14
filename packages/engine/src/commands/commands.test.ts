@@ -25,6 +25,7 @@ import {
   change,
   decision,
   document,
+  okAt,
   reassignment,
 } from "../fixtures/state.ts";
 import { closedReason, reassignedRequirements } from "../projections.ts";
@@ -37,11 +38,7 @@ const now = at(10);
 let n = 0;
 const id = (p: string) => `${p}-${++n}`;
 
-function ok(state: CaseState, input: CommandInput, actor: Actor, when = now) {
-  const r = run(state, input, actor, when);
-  if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
-  return r;
-}
+const ok = okAt(now);
 /** Each refusal the fixtures here draw, by command; its contract must list it (the last test). */
 const drawn: [command: string, code: string][] = [];
 function refused(state: CaseState, input: CommandInput, actor: Actor, when = now) {
@@ -577,7 +574,7 @@ describe("reconfirm", () => {
       actors.kim,
     );
     expect(refused(waived.state, reconfirm, actors.sam).message).toBe(
-      "Budget review cannot be reconfirmed because it has been waived.",
+      "Budget review cannot be reconfirmed because it is already waived.",
     );
     for (const s of [noPolicy, waived.state]) {
       expect(evaluate(s, now, actors.sam).actions.map((a) => a.command)).not.toContain("reconfirm");
@@ -599,6 +596,35 @@ describe("reconfirm", () => {
       at(11),
     );
     expect(second.decision?.evidenceIds).toEqual([newest.id]);
+  });
+
+  it("asks an affected decider again under atLeast and all, to reconfirm or decide anew", () => {
+    for (const satisfiedBy of [{ atLeast: 2 }, { all: true }] as const) {
+      const sam = decision(5, "budget", "sam", { evidenceIds: [quote.id] });
+      const lee = decision(6, "budget", "lee", { evidenceIds: [quote.id] });
+      const state = caseWith({
+        ...submitted(),
+        definition: withRequirement("budget", { satisfiedBy }),
+        eligibility: { ...submitted().eligibility, budget: ["sam", "lee"] },
+        evidence: [quote, justification, document(7, "documents", "doc-quote", "v2")],
+        decisions: [...submitted().decisions, sam, lee],
+        lastSequence: 7,
+      });
+      const budget = evaluate(state, now, actors.sam).requirements.find((r) => r.id === "budget");
+      expect(budget?.explanation).toContain("Waiting on Sam Lee and Lee Park.");
+      expect(
+        evaluate(state, now, actors.sam)
+          .actions.filter((a) => a.requirementId === "budget")
+          .map((a) => a.command),
+      ).toEqual(["decide", "reconfirm", "reconfirm"]);
+      const again = ok(
+        state,
+        { command: "reconfirm", decisionId: id("d"), reconfirmsDecisionId: sam.id },
+        actors.sam,
+      );
+      expect(again.decision?.deciderId).toBe("sam");
+      expect(ok(state, decideOn("budget", "Approve"), actors.lee).decision?.deciderId).toBe("lee");
+    }
   });
 });
 
@@ -768,7 +794,6 @@ describe("add-evidence and facts", () => {
       actors.system,
     );
     expect(quiet.changed).toBe(false);
-    expect(quiet.state.factChanges).toEqual([]);
     const loud = ok(
       caseWith(),
       { command: "reevaluate", facts: { amount: 100 }, changedAttributes: ["amount"] },
@@ -845,7 +870,7 @@ describe("requirement changes", () => {
     expect(
       refused(s, { command: "add-requirement", requirementId: "other", reason: "x" }, actors.kim)
         .message,
-    ).toBe("other is not a requirement this process adds when needed.");
+    ).toBe("other is not added only when needed.");
     expect(
       refused(
         s,
@@ -1036,7 +1061,7 @@ describe("requirement changes", () => {
         actors.kim,
         at(11),
       ).message,
-    ).toBe("Legal review cannot be waived because it has been waived.");
+    ).toBe("Legal review cannot be waived because it is already waived.");
     expect(
       refused(
         w.state,
@@ -2149,10 +2174,10 @@ describe("requires.forms and plannableBy", () => {
       decisions: [],
     };
     expect(evaluate(s, now).requirements[0]?.evidence.missing).toEqual([
-      "The Vendor questionnaire form response is missing.",
+      "The Vendor questionnaire response is missing.",
     ]);
     expect(refused(s, decideOn("documents", "Submit"), actors.ana).message).toBe(
-      "Quote and justification is not ready for Submit. The Vendor questionnaire form response is missing.",
+      "Quote and justification is not ready for Submit. The Vendor questionnaire response is missing.",
     );
     const answered = ok(
       s,

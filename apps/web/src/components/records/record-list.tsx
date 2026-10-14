@@ -3,7 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { AddButton } from "@/components/card-stack";
-import { ErrorMessage } from "@/components/error-message";
+import { Pending } from "@/components/error-message";
 import { Facts } from "@/components/facts";
 import { rowLink } from "@/components/list-rows";
 import { ShowMore } from "@/components/show-more";
@@ -57,14 +57,7 @@ export function RecordList({
     ),
   );
   let list: ReactNode;
-  if (!data)
-    list = error ? (
-      <ErrorMessage error={error} />
-    ) : (
-      <p aria-busy className="text-muted-foreground">
-        Loading the records
-      </p>
-    );
+  if (!data) list = <Pending error={error} what="records" />;
   else if (!rows.length) list = <p className="text-muted-foreground">No records</p>;
   else
     list = (

@@ -1,9 +1,10 @@
 /** What a command changes, structured and in sentences (docs/case-model.md, Commands). */
 import type { Difference, Evaluation } from "@ofrecord/schemas";
 import { provideOf, verifyOf } from "./evaluate/conditions.ts";
+import { noOneAble } from "./evaluate/explain.ts";
 import { milestoneDelta, reachedMilestones } from "./milestones.ts";
 import { isGone, isPending, isReopenable, isWorkable } from "./status.ts";
-import { canonical, capitalize, joinNames, theMilestone } from "./text.ts";
+import { canonical, capitalize, joinNames, theMilestones } from "./text.ts";
 
 /** What changed between two evaluations, by id, with the names the sentences use. */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
@@ -58,7 +59,7 @@ function changesOf(before: Evaluation, after: Evaluation) {
     ended: after.ended && !before.ended ? after.ended.state : undefined,
     caseReopened: before.ended !== undefined && !after.ended,
     name: (id: string) => names.get(id) ?? id,
-    milestone: (id: string) => theMilestone(milestoneNames.get(id) ?? id),
+    milestones: (ids: string[]) => theMilestones(ids.map((id) => milestoneNames.get(id) ?? id)),
   };
 }
 type Changes = ReturnType<typeof changesOf>;
@@ -81,7 +82,7 @@ function requirementClauses(c: Changes, named: readonly string[] = [], opened: s
 }
 
 const reachedClause = (c: Changes): string[] =>
-  c.milestonesReached.length ? [`reaches ${joinNames(c.milestonesReached.map(c.milestone))}`] : [];
+  c.milestonesReached.length ? [`reaches ${c.milestones(c.milestonesReached)}`] : [];
 
 /** "Budget review remains valid.", when a Decision was at stake. */
 const remainsSentence = (c: Changes): string[] =>
@@ -91,17 +92,22 @@ const remainsSentence = (c: Changes): string[] =>
       ]
     : [];
 
-/** "No one is currently able to act on Insurance check.", for a Requirement introduced asking no one. */
-const unaskedSentence = (c: Changes): string[] =>
-  c.unasked.length
-    ? [`No one is currently able to act on ${joinNames(c.unasked.map(c.name))}.`]
-    : [];
+/**
+ * Who cannot act on a Requirement introduced asking no one: "No one is currently able to act on
+ * Insurance check.", or for a Party with no one invited, "No one at Ferncliff Housing Alliance is invited."
+ */
+function unaskedSentences(c: Changes, after: Evaluation): string[] {
+  const party = (id: string) => after.requirements.find((r) => r.id === id)?.noOneInvited?.sentence;
+  const nobody = c.unasked.filter((id) => !party(id)).map(c.name);
+  return [
+    ...new Set(c.unasked.flatMap((id) => party(id) ?? [])),
+    ...(nobody.length ? [noOneAble(joinNames(nobody))] : []),
+  ];
+}
 
 /** "the Approved milestone would no longer be reached" */
 const lostPhrase = (c: Changes): string =>
-  c.milestonesLost.length
-    ? `${joinNames(c.milestonesLost.map(c.milestone))} would no longer be reached`
-    : "";
+  c.milestonesLost.length ? `${c.milestones(c.milestonesLost)} would no longer be reached` : "";
 
 const lostSentence = (c: Changes): string[] =>
   lostPhrase(c) ? [`${capitalize(lostPhrase(c))}.`] : [];
@@ -142,7 +148,7 @@ export function difference(
         : sentences),
       ...notes,
     ],
-    unattended: unaskedSentence(c),
+    unattended: unaskedSentences(c, after),
   };
 }
 

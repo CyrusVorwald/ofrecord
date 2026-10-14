@@ -4,7 +4,7 @@ import { type CommandInput, run } from "./commands/run.ts";
 import { consequence } from "./difference.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { purchaseRequest, references, withRequirement } from "./fixtures/purchase-request.ts";
-import { actors, at, caseWith, decision, document } from "./fixtures/state.ts";
+import { actors, at, caseWith, decide, decision, document, okAt } from "./fixtures/state.ts";
 import { conditionRequirementsOf } from "./index.ts";
 import type { Actor, CaseState } from "./state.ts";
 import { verify, verifyRequirement } from "./verify.ts";
@@ -62,27 +62,11 @@ const ready = (definition = conditional(), verifiers = ["lee"]): CaseState =>
     lastSequence: 5,
   });
 
-let n = 0;
-const decide = (
-  requirementId: string,
-  outcome: string,
-  extra: Partial<Extract<CommandInput, { command: "decide" }>> = {},
-): CommandInput => ({
-  command: "decide",
-  requirementId,
-  decisionId: `c-${++n}`,
-  outcome,
-  ...extra,
-});
 const withCondition = decide("legal", "Approve with conditions", {
   conditionText: "Provide the insurance certificate",
 });
 const close = { command: "close-case", reason: "No longer needed." } as const;
-function ok(state: CaseState, input: CommandInput, actor: Actor, when = at(10)) {
-  const r = run(state, input, actor, when);
-  if (!r.ok) throw new Error(`refused: ${r.refusal.message}`);
-  return r;
-}
+const ok = okAt(at(10));
 function refused(state: CaseState, input: CommandInput, actor: Actor, when = at(10)) {
   const r = run(state, input, actor, when);
   if (r.ok) throw new Error("expected a refusal");
@@ -472,6 +456,42 @@ describe("conditions in verification", () => {
       "Legal review refers to signed, which does not exist.",
       "Legal review refers to Auditor, which does not exist.",
       "Legal review refers to nobody@example.org, which does not exist.",
+    ]);
+  });
+
+  it("a condition's deadline counts its days from the decision, and its escalation asks once overdue", () => {
+    const timed = conditional({
+      ...condition(),
+      deadlineDays: 30,
+      escalation: { afterHours: 24, to: { role: "Finance" } },
+    });
+    const set = ok(
+      { ...ready(timed), escalationEligibility: { [provide]: ["kim"] } },
+      withCondition,
+      actors.ana,
+    );
+    const owner = (when: Date) =>
+      evaluate(set.state, when).requirements.find((r) => r.id === provide);
+    expect(owner(at(11))).toMatchObject({
+      dueAt: at(730).toISOString(),
+      overdue: false,
+      waitingOn: ["sam"],
+    });
+    expect(owner(at(754))).toMatchObject({ overdue: true, waitingOn: ["sam", "kim"] });
+    expect(set.timers).toContainEqual({ requirementId: provide, kind: "escalate", at: at(754) });
+    expect(verify(timed, references).blocking).toBe(false);
+  });
+
+  it("escalation-without-deadline and whom it names reach a condition's escalation", () => {
+    const untimed = conditional({
+      ...condition(),
+      escalation: { afterHours: 24, to: { role: "Board" } },
+    });
+    expect(finding(untimed, "escalation-without-deadline")).toEqual([
+      "The condition of Approve with conditions on Legal review escalates after its deadline but has none.",
+    ]);
+    expect(finding(untimed, "unknown-reference")).toEqual([
+      "The condition of Approve with conditions on Legal review refers to Board, which does not exist.",
     ]);
   });
 

@@ -1,11 +1,12 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { disableConfirmation } from "@ofrecord/engine";
 import type { ParticipantRow } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { audit } from "./audit/log.ts";
 import { invalid, notFound, ServiceError } from "./errors.ts";
-import { rebuildProjections } from "./jobs/kinds/rebuild-projections.ts";
+import { rebuildCasesReferencing } from "./jobs/kinds/rebuild-projections.ts";
 import { participantParties } from "./members.ts";
 import { asSystem } from "./permissions.ts";
 import { recordDisplayNames } from "./records/display-name.ts";
@@ -33,12 +34,12 @@ const participantColumns = sql`ep.actor_id, a.display_name, ep.email, ep.party_r
     WHERE e.kind = 'external_participant.disabled' AND e.subject_id = ep.actor_id
     ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1) END AS disabled_by_actor_id`;
 
-/** The participants `where` names, as `ParticipantRow`, by when they were invited. */
+/** The participants `where` names, as `ParticipantRow`, the enabled first, by when they were invited. */
 const participantRows = (tx: Tx, where: SQL) =>
   rows<z.input<typeof ParticipantRow>>(
     tx,
     sql`SELECT ${participantColumns} FROM external_participants ep JOIN actors a ON a.id = ep.actor_id
-         WHERE ${where} ORDER BY ep.created_at, ep.actor_id`,
+         WHERE ${where} ORDER BY a.disabled_at IS NOT NULL, ep.created_at, ep.actor_id`,
   );
 
 async function participantRow(tx: Tx, actorId: string) {
@@ -58,28 +59,6 @@ async function partyRecord(tx: Tx, recordId: string): Promise<void> {
   if (!found.archived) return;
   const names = await recordDisplayNames(tx, [{ record_id: recordId, number: 0 }], null);
   throw invalid(`${names.text(recordId) ?? "That party"} is archived.`);
-}
-
-/**
- * The repair of each open Case whose Party fact names the Record, read as the System, which reads
- * them all: it asks the Party's people now, opening their Assignments or closing them.
- */
-async function repairCasesOf(ctx: OperationContext, recordId: string): Promise<void> {
-  const open = await asSystem(ctx.tx, ctx.session, (tx) =>
-    rows<{ id: string }>(
-      tx,
-      sql`SELECT DISTINCT c.id FROM cases c
-            JOIN attribute_values v ON (v.record_id = c.record_id OR v.case_id = c.id) AND v.active_until IS NULL
-            JOIN attributes t ON t.id = v.attribute_id AND t.type = 'record_reference'
-           WHERE c.final_state IS NULL AND v.value->>'record_id' = ${recordId}
-           ORDER BY c.id`,
-    ),
-  );
-  await rebuildProjections.enqueueAll(
-    ctx.tx,
-    scopeOf(ctx),
-    open.map((c) => ({ case_id: c.id })),
-  );
 }
 
 /** The audit entry and the Party Record's event of a change to its people. */
@@ -170,7 +149,9 @@ const inviteExternalParticipant = implement(contracts.inviteExternalParticipant,
     const row = await participantRow(ctx.tx, actorId);
     if (existing && !returning) return row;
     await recorded(ctx, "external_participant.invited", row, { email: row.email, returning });
-    await repairCasesOf(ctx, input.record_id);
+    await asSystem(ctx.tx, ctx.session, (tx) =>
+      rebuildCasesReferencing(tx, scopeOf(ctx), input.record_id),
+    );
     return row;
   },
 });
@@ -200,20 +181,61 @@ const disableExternalParticipant = implement(contracts.disableExternalParticipan
     await recorded(ctx, "external_participant.disabled", row, {
       revoked_link_ids: revoked.map((l) => l.id),
     });
-    await repairCasesOf(ctx, row.party_record_id);
+    await asSystem(ctx.tx, ctx.session, (tx) =>
+      rebuildCasesReferencing(tx, scopeOf(ctx), row.party_record_id),
+    );
     return row;
   },
 });
 
-/** The people invited for each of `recordIds` that is a Party's, by Record, none for a Party with none. */
-export async function peopleOf(tx: Tx, recordIds: readonly string[]) {
-  const parties = await rows<{ id: string }>(
+/**
+ * What disabling each of `actorIds` would close, counted as the repair closes it and read as the
+ * System, since the repair reaches every Case: the open Cases an open Assignment asks them on, and
+ * those where none of the Requirements asking them would still ask someone else.
+ */
+const disableCounts = (tx: Tx, actorIds: string[]) =>
+  rows<{ actor_id: string; open_cases: number; unasked_cases: number }>(
     tx,
+    sql`SELECT actor_id, count(*)::int AS open_cases, count(*) FILTER (WHERE unasked)::int AS unasked_cases
+        FROM (SELECT a.assignee_actor_id AS actor_id, a.case_id,
+                bool_and(NOT EXISTS (SELECT 1 FROM assignments o
+                  WHERE o.case_requirement_id = a.case_requirement_id AND o.status = 'open'
+                    AND o.assignee_actor_id IS DISTINCT FROM a.assignee_actor_id)) AS unasked
+              FROM assignments a JOIN cases c ON c.id = a.case_id AND c.final_state IS NULL
+              WHERE a.status = 'open' AND a.assignee_actor_id = ANY(${uuidArray(actorIds)})
+              GROUP BY a.assignee_actor_id, a.case_id) asked
+        GROUP BY actor_id`,
+  );
+
+/**
+ * The people invited for each of `recordIds` that is a Party's, by Record, none for a Party with
+ * none; to a reader who may disable them, each enabled one with what disabling them would close
+ * and the engine's confirmation of it (2).
+ */
+export async function peopleOf(ctx: OperationContext, recordIds: readonly string[]) {
+  const parties = await rows<{ id: string }>(
+    ctx.tx,
     sql`SELECT r.id FROM records r JOIN objects o ON o.id = r.object_id AND o.slug = 'party' AND o.is_builtin
          WHERE r.id = ANY(${uuidArray(recordIds)}) AND o.project_id IS NULL`,
   );
-  const found = await participantRows(tx, sql`ep.party_record_id = ANY(${uuidArray(recordIds)})`);
-  return new Map(parties.map((r) => [r.id, found.filter((p) => p.party_record_id === r.id)]));
+  const found = await participantRows(
+    ctx.tx,
+    sql`ep.party_record_id = ANY(${uuidArray(recordIds)})`,
+  );
+  const enabled = ctx.permissions.organization.has("org.members.manage")
+    ? found.filter((p) => !p.disabled_at).map((p) => p.actor_id)
+    : [];
+  const counts = enabled.length
+    ? await asSystem(ctx.tx, ctx.session, (tx) => disableCounts(tx, enabled))
+    : [];
+  const people = found.map((p) => {
+    if (!enabled.includes(p.actor_id)) return { ...p, disabling: null };
+    const { open_cases = 0, unasked_cases = 0 } =
+      counts.find((c) => c.actor_id === p.actor_id) ?? {};
+    const confirmation = disableConfirmation(p.display_name, open_cases, unasked_cases);
+    return { ...p, disabling: { open_cases, unasked_cases, confirmation } };
+  });
+  return new Map(parties.map((r) => [r.id, people.filter((p) => p.party_record_id === r.id)]));
 }
 
 export const participantOperations = [inviteExternalParticipant, disableExternalParticipant];

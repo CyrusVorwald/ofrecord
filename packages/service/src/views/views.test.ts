@@ -71,8 +71,6 @@ describe.skipIf(!hasDatabase())("views", () => {
       h.run("create-view", "reviewer", { project_id: projectId, id, name: "Mine", definition }),
     ).rejects.toSatisfy((e) => isServiceError(e, "conflict"));
     for (const bad of [
-      { ...definition, columns: [] },
-      { ...definition, columns: ["number", "number"] },
       { ...definition, filters: { owner: "me" } },
       { ...definition, sort: "priority" },
       { ...definition, group: "active_stage" },

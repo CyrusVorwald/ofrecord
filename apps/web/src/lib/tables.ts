@@ -126,8 +126,8 @@ export const asOfSearch = ({ as_of }: Record<string, unknown>): { as_of?: string
 /** One record, now or as of an instant, under the records so a change reaches it. */
 export const recordOptions = (id: string, asOf?: string) =>
   readUnder("records", "get-records-by-ids", { ids: [id], ...(asOf ? { as_of: asOf } : {}) });
-/** A record's cases in every project the reader can read, page by page. */
-export const recordCases = defineCollection("record-cases", "list-record-cases");
+/** A record's cases in every project the reader can read, page by page, replicated as a case list. */
+export const recordCases = defineCollection("record-cases", "list-record-cases", { model: "case" });
 /** Every value a record and its cases held, with when each held, page by page. */
 export const recordHistory = defineCollection("record-history", "get-record-history");
 const assignments = defineCollection("assignments", "list-assignments", { model: "assignment" });

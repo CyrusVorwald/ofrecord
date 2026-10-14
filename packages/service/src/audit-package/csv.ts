@@ -50,6 +50,21 @@ type OnCase<T> = { c: AuditCase; item: T };
 const col = <T>(name: string, value: (row: T) => CsvValue): CsvColumn<T> => ({ name, value });
 const caseNumber = <T>(): CsvColumn<OnCase<T>> => col("case_number", ({ c }) => c.number);
 
+type Words<S extends string> = S extends `${infer A} ${infer B}` ? A | Words<B> : S;
+type Names<T, S extends string> = S & (Words<S> extends keyof T ? S : never);
+/** A column per field of the row, each named as its field, in the order `names` lists them. */
+const fields =
+  <T>() =>
+  <S extends string>(names: Names<T, S>) =>
+    names.split(" ").map((name) => col<T>(name, (row) => row[name as keyof T] as CsvValue));
+/** The same for the item of a per-Case row. */
+const own =
+  <T>() =>
+  <S extends string>(names: Names<T, S>) =>
+    names
+      .split(" ")
+      .map((name) => col<OnCase<T>>(name, ({ item }) => item[name as keyof T] as CsvValue));
+
 /** Every body of an edited Comment, oldest first, its current one last; none of an unedited one. */
 const everyVersion = (x: AuditCase["comments"][number]) =>
   x.versions && x.edited_at && x.body !== null
@@ -124,47 +139,26 @@ function checkRunsFile(cases: readonly AuditCase[], index: BundleIndex): Record<
     check_runs: csvFile<Row>(
       [
         caseNumber(),
-        col("id", ({ item: r }) => r.id),
-        col("created_at", ({ item: r }) => r.created_at),
-        col("check_id", ({ item: r }) => r.check_id),
-        col("check_name", ({ item: r }) => r.check_name),
-        col("check_version", ({ item: r }) => r.check_version),
-        col("process_version_id", ({ item: r }) => r.process_version_id),
+        ...own<Run>()("id created_at check_id check_name check_version process_version_id"),
         col("process_version_name", ({ item: r }) => index.versionName(r.process_version_id)),
-        col("attached_to", ({ item: r }) => r.attached_to),
-        col("moment", ({ item: r }) => r.moment),
-        col("requirement_id", ({ item: r }) => r.requirement_id),
-        col("requirement_name", ({ item: r }) => r.requirement_name),
-        col("case_requirement_id", ({ item: r }) => r.case_requirement_id),
-        col("decision_id", ({ item: r }) => r.decision_id),
-        col("ask_id", ({ item: r }) => r.ask_id),
+        ...own<Run>()(
+          "attached_to moment requirement_id requirement_name case_requirement_id decision_id ask_id",
+        ),
         col("ask_text", (row) => askOf(row)?.text ?? null),
         col("question", ({ item: r }) => r.check_snapshot.question),
         col("input_labels", ({ item: r }) => r.inputs.map((i) => i.label)),
         col("input_sha256", ({ item: r }) => r.inputs.map((i) => i.sha256 ?? "")),
-        col("input_hash", ({ item: r }) => r.input_hash),
-        col("result", ({ item: r }) => r.result),
-        col("unavailable_reason", ({ item: r }) => r.unavailable_reason),
-        col("confidence", ({ item: r }) => r.confidence),
+        ...own<Run>()("input_hash result unavailable_reason confidence"),
         col("compared_found", ({ item: r }) => r.compared?.parsed ?? null),
         col("compared_with", ({ item: r }) => r.compared?.expected ?? null),
         col("compared_outcome", ({ item: r }) => r.compared?.outcome ?? null),
-        col("steering_suspected", ({ item: r }) => r.steering_suspected),
+        ...own<Run>()("steering_suspected"),
         col("cut", ({ item: r }) => r.inputs.some((i) => i.cut)),
-        col("setting_authored", ({ item: r }) => r.setting_authored),
-        col("setting_in_force", ({ item: r }) => r.setting_in_force),
-        col("threshold", ({ item: r }) => r.threshold),
-        col("sampled", ({ item: r }) => r.sampled),
-        col("adapter", ({ item: r }) => r.adapter),
-        col("model_name", ({ item: r }) => r.model_name),
-        col("model_version", ({ item: r }) => r.model_version),
-        col("input_units", ({ item: r }) => r.input_units),
-        col("output_units", ({ item: r }) => r.output_units),
-        col("latency_ms", ({ item: r }) => r.latency_ms),
-        col("channel", ({ item: r }) => r.channel),
-        col("asked_by_actor_id", ({ item: r }) => r.asked_by_actor_id),
+        ...own<Run>()(
+          "setting_authored setting_in_force threshold sampled adapter model_name model_version input_units output_units latency_ms channel asked_by_actor_id",
+        ),
         col("asked_by_name", ({ item: r }) => index.actorName(r.asked_by_actor_id)),
-        col("sequence", ({ item: r }) => r.sequence),
+        ...own<Run>()("sequence"),
         col("override_by_actor_id", ({ item: r }) => r.override?.actor_id ?? null),
         col("override_by_name", ({ item: r }) => r.override?.actor_name ?? null),
         col("override_reason_kind", ({ item: r }) => r.override?.reason_kind ?? null),
@@ -238,19 +232,17 @@ export function bundleCsvFiles(
       [
         col("case_id", (c) => c.id),
         col("case_number", (c) => c.number),
-        col("display_name", (c) => c.display_name),
+        ...fields<AuditCase>()("display_name"),
         col("record_id", (c) => c.record.id),
         col("record_display_name", (c) => c.record.display_name),
         col("object_name", (c) => c.record.object.name),
         col("process_id", (c) => c.process.id),
         col("process_name", (c) => c.process.name),
-        col("process_version_id", (c) => c.process_version_id),
+        ...fields<AuditCase>()("process_version_id"),
         col("process_version_name", (c) => index.versionName(c.process_version_id)),
-        col("started_at", (c) => c.started_at),
-        col("started_by_actor_id", (c) => c.started_by_actor_id),
+        ...fields<AuditCase>()("started_at started_by_actor_id"),
         col("started_by_name", (c) => index.actorName(c.started_by_actor_id)),
-        col("ended_at", (c) => c.ended_at),
-        col("final_state", (c) => c.final_state),
+        ...fields<AuditCase>()("ended_at final_state"),
         col("as_of", () => bundle.as_of),
       ],
       cases,
@@ -259,12 +251,7 @@ export function bundleCsvFiles(
       [
         caseNumber(),
         col("requirement_id", ({ item: r }) => r.id),
-        col("case_requirement_id", ({ item: r }) => r.case_requirement_id),
-        col("name", ({ item: r }) => r.name),
-        col("kind", ({ item: r }) => r.kind),
-        col("enforcement", ({ item: r }) => r.enforcement),
-        col("origin", ({ item: r }) => r.origin),
-        col("status", ({ item: r }) => r.status),
+        ...own<Requirement["item"]>()("case_requirement_id name kind enforcement origin status"),
         col("satisfied_by_decision_ids", ({ item: r }) => r.satisfiedBy.map((d) => d.id)),
         col("satisfied_by", ({ item: r }) =>
           r.satisfiedBy.map((d) => `${d.outcome} by ${index.actorName(d.deciderId) ?? "someone"}`),
@@ -283,30 +270,18 @@ export function bundleCsvFiles(
     history: csvFile<Entry>(
       [
         caseNumber(),
-        col("sequence", ({ item: h }) => h.sequence),
-        col("id", ({ item: h }) => h.id),
-        col("occurred_at", ({ item: h }) => h.occurred_at),
-        col("command", ({ item: h }) => h.command),
+        ...own<Entry["item"]>()("sequence id occurred_at command"),
         col("sentence", ({ item: h }) => sentences.get(h.id)?.sentence ?? null),
         col("state_after", ({ item: h }) => sentences.get(h.id)?.state ?? null),
-        col("requirement_id", ({ item: h }) => h.requirement_id),
-        col("requirement_name", ({ item: h }) => h.requirement_name),
-        col("actor_id", ({ item: h }) => h.actor_id),
+        ...own<Entry["item"]>()("requirement_id requirement_name actor_id"),
         col("actor_name", ({ item: h }) => index.actorName(h.actor_id)),
-        col("on_behalf_of_actor_id", ({ item: h }) => h.on_behalf_of_actor_id),
+        ...own<Entry["item"]>()("on_behalf_of_actor_id"),
         col("on_behalf_of_name", ({ item: h }) => index.actorName(h.on_behalf_of_actor_id)),
-        col("authority", ({ item: h }) => h.authority),
-        col("channel", ({ item: h }) => h.channel),
-        col("reason", ({ item: h }) => h.reason),
-        col("process_version_id", ({ item: h }) => h.process_version_id),
+        ...own<Entry["item"]>()("authority channel reason process_version_id"),
         col("process_version_name", ({ item: h }) => index.versionName(h.process_version_id)),
-        col("decision_id", ({ item: h }) => h.decision_id),
-        col("attribute_value_id", ({ item: h }) => h.attribute_value_id),
-        col("evidence_ids", ({ item: h }) => h.evidence_ids),
-        col("policy_version_ids", ({ item: h }) => h.policy_version_ids),
-        col("open_requirements_after", ({ item: h }) => h.open_requirements_after),
-        col("milestone_names_after", ({ item: h }) => h.milestone_names_after),
-        col("xid", ({ item: h }) => h.xid),
+        ...own<Entry["item"]>()(
+          "decision_id attribute_value_id evidence_ids policy_version_ids open_requirements_after milestone_names_after xid",
+        ),
         ...checks.history,
       ],
       onCases((c) => c.history),
@@ -314,29 +289,15 @@ export function bundleCsvFiles(
     decisions: csvFile<Decision>(
       [
         caseNumber(),
-        col("sequence", ({ item: d }) => d.sequence),
-        col("id", ({ item: d }) => d.id),
-        col("occurred_at", ({ item: d }) => d.occurred_at),
-        col("requirement_id", ({ item: d }) => d.requirement_id),
-        col("requirement_name_snapshot", ({ item: d }) => d.requirement_name_snapshot),
-        col("outcome", ({ item: d }) => d.outcome),
-        col("effect", ({ item: d }) => d.effect),
-        col("actor_id", ({ item: d }) => d.actor_id),
+        ...own<Decision["item"]>()(
+          "sequence id occurred_at requirement_id requirement_name_snapshot outcome effect actor_id",
+        ),
         col("actor_name", ({ item: d }) => index.actorName(d.actor_id)),
-        col("actor_display_name_snapshot", ({ item: d }) => d.actor_display_name_snapshot),
-        col("authority", ({ item: d }) => d.authority),
-        col("on_behalf_of_actor_id", ({ item: d }) => d.on_behalf_of_actor_id),
+        ...own<Decision["item"]>()("actor_display_name_snapshot authority on_behalf_of_actor_id"),
         col("on_behalf_of_name", ({ item: d }) => index.actorName(d.on_behalf_of_actor_id)),
-        col("channel", ({ item: d }) => d.channel),
-        col("rationale", ({ item: d }) => d.rationale),
-        col("evidence_ids", ({ item: d }) => d.evidence_ids),
-        col("policy_version_ids", ({ item: d }) => d.policy_version_ids),
-        col("due_at_snapshot", ({ item: d }) => d.due_at_snapshot),
-        col("deadline_met", ({ item: d }) => d.deadline_met),
-        col("superseded_by_sequence", ({ item: d }) => d.superseded_by_sequence),
-        col("reconfirms_decision_id", ({ item: d }) => d.reconfirms_decision_id),
-        col("identification_method", ({ item: d }) => d.identification_method),
-        col("identity_provider", ({ item: d }) => d.identity_provider),
+        ...own<Decision["item"]>()(
+          "channel rationale evidence_ids policy_version_ids due_at_snapshot deadline_met superseded_by_sequence reconfirms_decision_id identification_method identity_provider",
+        ),
         col("identified_by", ({ item: d }) =>
           identificationText(d.identification_method, d.identity_provider),
         ),
@@ -347,28 +308,22 @@ export function bundleCsvFiles(
     evidence: csvFile<Evidence>(
       [
         caseNumber(),
-        col("sequence", ({ item: x }) => x.sequence),
-        col("id", ({ item: x }) => x.id),
-        col("created_at", ({ item: x }) => x.created_at),
-        col("requirement_id", ({ item: x }) => x.requirement_id),
-        col("requirement_name", ({ item: x }) => x.requirement_name),
-        col("role", ({ item: x }) => x.role),
-        col("kind", ({ item: x }) => x.kind),
-        col("supersedes_evidence_id", ({ item: x }) => x.supersedes_evidence_id),
-        col("created_by_actor_id", ({ item: x }) => x.created_by_actor_id),
+        ...own<Evidence["item"]>()(
+          "sequence id created_at requirement_id requirement_name role kind supersedes_evidence_id created_by_actor_id",
+        ),
         col("created_by_name", ({ item: x }) => index.actorName(x.created_by_actor_id)),
-        col("channel", ({ item: x }) => x.channel),
+        ...own<Evidence["item"]>()("channel"),
         col("document_id", ({ item: x }) => x.document?.id ?? null),
         col("document_name", ({ item: x }) => x.document?.name ?? null),
         col("document_type", ({ item: x }) => x.document?.document_type_name ?? null),
-        col("document_version_id", ({ item: x }) => x.document_version_id),
+        ...own<Evidence["item"]>()("document_version_id"),
         col("version_number", ({ item: x }) => x.document?.version.version_number ?? null),
         col("file_sha256", ({ item: x }) => x.document?.file.sha256 ?? null),
         col("file_size_bytes", ({ item: x }) => x.document?.file.size_bytes ?? null),
         col("content_type", ({ item: x }) => x.document?.file.content_type ?? null),
         col("original_name", ({ item: x }) => x.document?.file.original_name ?? null),
         col("bytes_included", ({ item: x }) => (x.document ? false : null)),
-        col("form_response_id", ({ item: x }) => x.form_response_id),
+        ...own<Evidence["item"]>()("form_response_id"),
         col(
           "form_name",
           ({ c, item: x }) =>
@@ -380,49 +335,33 @@ export function bundleCsvFiles(
     attribute_history: csvFile<Value>(
       [
         caseNumber(),
-        col("id", ({ item: v }) => v.id),
-        col("attribute_id", ({ item: v }) => v.attribute_id),
-        col("attribute", ({ item: v }) => v.attribute),
-        col("attribute_name", ({ item: v }) => v.attribute_name),
+        ...own<Value["item"]>()("id attribute_id attribute attribute_name"),
         col("held_by", ({ item: v }) => (v.case_id ? "case" : "record")),
         // A number goes out as its numeral, which every spreadsheet reads as one; the grouped
         // `value_text` is for people, and a decimal-comma locale would read "12,500" as 12.5.
         col("value", ({ item: v }) => (typeof v.value === "number" ? v.value : v.value_text)),
-        col("ordinal", ({ item: v }) => v.ordinal),
-        col("active_from", ({ item: v }) => v.active_from),
-        col("active_until", ({ item: v }) => v.active_until),
-        col("created_by_actor_id", ({ item: v }) => v.created_by_actor_id),
+        ...own<Value["item"]>()("ordinal active_from active_until created_by_actor_id"),
         col("created_by_name", ({ item: v }) => index.actorName(v.created_by_actor_id)),
-        col("channel", ({ item: v }) => v.channel),
-        col("history_id", ({ item: v }) => v.history_id),
-        col("history_sequence", ({ item: v }) => v.history_sequence),
+        ...own<Value["item"]>()("channel history_id history_sequence"),
       ],
       onCases((c) => c.attribute_history),
     ),
     assignments: csvFile<Assignment>(
       [
         caseNumber(),
-        col("id", ({ item: a }) => a.id),
-        col("requirement_id", ({ item: a }) => a.requirement_id),
+        ...own<Assignment["item"]>()("id requirement_id"),
         col("requirement_name", ({ c, item: a }) => index.requirementName(c, a.requirement_id)),
-        col("assignee_actor_id", ({ item: a }) => a.assignee_actor_id),
+        ...own<Assignment["item"]>()("assignee_actor_id"),
         col("assignee_name", ({ item: a }) => index.actorName(a.assignee_actor_id)),
-        col("status", ({ item: a }) => a.status),
-        col("due_at", ({ item: a }) => a.due_at),
-        col("created_at", ({ item: a }) => a.created_at),
-        col("completed_by_history_id", ({ item: a }) => a.completed_by_history_id),
+        ...own<Assignment["item"]>()("status due_at created_at completed_by_history_id"),
       ],
       onCases((c) => c.assignments),
     ),
     actors: csvFile<Actor>(
       [
-        col("id", (a) => a.id),
-        col("display_name", (a) => a.display_name),
-        col("display_name_snapshots", (a) => a.display_name_snapshots),
-        col("kind", (a) => a.kind),
+        ...fields<Actor>()("id display_name display_name_snapshots kind"),
         col("organization", (a) => a.organization.name),
-        col("roles_as_of", (a) => a.roles_as_of),
-        col("email", (a) => a.email),
+        ...fields<Actor>()("roles_as_of email"),
         // An External Participant's Party (2), when some Actor is one, so a package keeps its bytes.
         ...(bundle.actors.some((a) => a.party)
           ? [col<Actor>("party", (a) => a.party?.name ?? null)]
@@ -432,31 +371,21 @@ export function bundleCsvFiles(
     ),
     policy_versions: csvFile<Policy>(
       [
-        col("id", (p) => p.id),
-        col("policy_id", (p) => p.policy_id),
+        ...fields<Policy>()("id policy_id"),
         col("policy_name", (p) => p.policy.name),
         col("citation", (p) => p.policy.citation),
-        col("version_number", (p) => p.version_number),
-        col("effective_from", (p) => p.effective_from),
-        col("effective_until", (p) => p.effective_until),
-        col("source_url", (p) => p.source_url),
-        col("text", (p) => p.text),
+        ...fields<Policy>()("version_number effective_from effective_until source_url text"),
       ],
       bundle.policy_versions,
     ),
     comments: csvFile<Comment>(
       [
         caseNumber(),
-        col("id", ({ item: x }) => x.id),
-        col("parent_comment_id", ({ item: x }) => x.parent_comment_id),
-        col("author_actor_id", ({ item: x }) => x.author_actor_id),
+        ...own<Comment["item"]>()("id parent_comment_id author_actor_id"),
         col("author_name", ({ item: x }) => index.actorName(x.author_actor_id)),
-        col("created_at", ({ item: x }) => x.created_at),
-        col("deleted_at", ({ item: x }) => x.deleted_at),
-        col("deleted_by_actor_id", ({ item: x }) => x.deleted_by_actor_id),
+        ...own<Comment["item"]>()("created_at deleted_at deleted_by_actor_id"),
         col("deleted_by_name", ({ item: x }) => index.actorName(x.deleted_by_actor_id)),
-        col("channel", ({ item: x }) => x.channel),
-        col("body", ({ item: x }) => x.body),
+        ...own<Comment["item"]>()("channel body"),
       ],
       onCases((c) => c.comments),
     ),
@@ -464,12 +393,7 @@ export function bundleCsvFiles(
     ...(cases.some((c) => c.comments.some((x) => x.versions))
       ? {
           comment_versions: csvFile<CommentVersion>(
-            [
-              caseNumber(),
-              col("comment_id", ({ item: v }) => v.comment_id),
-              col("created_at", ({ item: v }) => v.created_at),
-              col("body", ({ item: v }) => v.body),
-            ],
+            [caseNumber(), ...own<CommentVersion["item"]>()("comment_id created_at body")],
             onCases((c) => c.comments.flatMap(everyVersion)),
           ),
         }

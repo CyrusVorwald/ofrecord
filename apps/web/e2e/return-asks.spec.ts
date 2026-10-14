@@ -2,7 +2,7 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
-import { axe } from "./support/page.ts";
+import { axe, isDecide } from "./support/page.ts";
 import { addFile } from "./support/purchase.ts";
 
 /**
@@ -15,9 +15,7 @@ import { addFile } from "./support/purchase.ts";
 const casePage = (caseId: string, requirement: string) =>
   `/projects/purchasing/cases/${caseId}?requirement=${requirement}`;
 const answered = (page: Page, dryRun: boolean) =>
-  page.waitForResponse(
-    (r) => /\/decide$/.test(new URL(r.url()).pathname) && r.url().includes("dry_run") === dryRun,
-  );
+  page.waitForResponse((r) => isDecide(r.url(), dryRun));
 /** Presses `outcome`, which confirms on intent, once its confirmation for the body as it stands is read. */
 async function decide(page: Page, outcome: string) {
   const button = page.getByRole("button", { name: outcome, exact: true });

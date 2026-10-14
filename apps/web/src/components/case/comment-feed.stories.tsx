@@ -306,7 +306,7 @@ const deleteMine = async (
 };
 
 /**
- * Delete at once, Gmail's Undo send: the comment shows as deleted, the toast says "Comment deleted"
+ * Delete at once, Gmail's Undo send: the comment shows as deleted, the toast says "Deleted your comment"
  * with Undo, and nothing is sent; Undo puts it back, still unsent.
  */
 export const UndoAComment: Story = {
@@ -328,7 +328,7 @@ export const UndoAComment: Story = {
     await deleteMine(canvasElement, userEvent);
     await waitFor(() => expect(row(canvasElement, "Ada Approver")).toHaveTextContent(/Deleted$/));
     await waitFor(() => expect(row(canvasElement, "Ada Approver")).toHaveFocus());
-    const toast = await within(toasts()).findByRole("dialog", { name: "Comment deleted" });
+    const toast = await within(toasts()).findByRole("dialog", { name: "Deleted your comment" });
     await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
     await expect(await within(canvasElement).findByText("Sentinel my own comment.")).toBeVisible();
     await expect(sent).toEqual([]);
@@ -348,7 +348,7 @@ export const DeleteRefused: Story = {
     ]),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await deleteMine(canvasElement, userEvent);
-    const toast = await within(toasts()).findByRole("dialog", { name: "Comment deleted" });
+    const toast = await within(toasts()).findByRole("dialog", { name: "Deleted your comment" });
     await userEvent.click(toast.querySelector("[data-slot=toast-close]") as HTMLElement);
     await expect(await canvas.findByText("That comment was not found.")).toBeVisible();
     await expect(canvas.getByText("Sentinel my own comment.")).toBeVisible();
@@ -392,15 +392,18 @@ export const Sending: Story = {
   },
 };
 
-/** Posted offline: it waits for the connection, and says so. */
-export const WaitingForAConnection: Story = {
-  name: "Waiting for a connection",
-  args: { comments: [{ ...mine, pending: true }] },
+/** Offline, the field refuses a comment, says why, and keeps the text, as Slack does. */
+export const Offline: Story = {
   beforeEach: () => offline(),
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(row(canvasElement, "Ada Approver")).getByText("Waiting for a connection"),
-    ).toBeVisible();
+  play: async ({ canvas, userEvent }) => {
+    const textbox = await canvas.findByRole("textbox", { name: "Comment" });
+    await userEvent.type(textbox, "Kept while offline");
+    const send = canvas.getByRole("button", { name: "Comment" });
+    await expect(send).toHaveAttribute("aria-disabled", "true");
+    await expect(canvas.getByText("You are offline. Comments need a connection.")).toBeVisible();
+    await userEvent.click(send);
+    await expect(textbox).toHaveTextContent("Kept while offline");
+    await expect(canvas.queryByRole("article", { name: "Comment by Ada Approver" })).toBeNull();
   },
 };
 

@@ -2,13 +2,12 @@ import type { Outcome, ProcessDefinition, Requirement, RuleTable } from "@ofreco
 import type { Template } from "./index.ts";
 import {
   accept,
-  any,
+  advises,
+  chased,
   correctiveAction,
   entityType,
-  type Fact,
   financeDirector,
   formOf,
-  grantsManager,
   ids,
   installs,
   objectOf,
@@ -16,6 +15,8 @@ import {
   procedures,
   subrecipient,
   subrecipientPeople,
+  type TemplateAttribute,
+  work,
   yesNo,
 } from "./subrecipient.ts";
 
@@ -39,29 +40,28 @@ const monitored: Outcome[] = [
 ];
 
 const bothReports = { documents: [{ type: "financial-report" }, { type: "performance-report" }] };
-/** Overdue reports ask the grants manager 14 days on, who chases them or records what came on paper. */
-const chased = { afterHours: 14 * 24, to: grantsManager };
 const submit: Outcome[] = [{ name: "Submit", effect: "satisfies" }];
 
 /**
- * Quarter `n`'s reports, the subrecipient's submission by link, due 30 days after the quarter ends
- * (200.328(c)), counted from the budget period's start; then the grants manager's review, which may
- * return them with asks and is due 30 days after the reports are, so it never waits unseen.
+ * Quarter `n`'s reports, the subrecipient's submission by link, asked when the quarter ends, since
+ * they cover an ended quarter, and due 30 days later (200.328(c)), counted from the budget period's
+ * start; then the grants manager's review, which may return them with asks and is due 30 days after
+ * the reports are, so it never waits unseen.
  */
 const quarter = (n: number): Requirement[] => [
-  {
+  work({
     id: `q${n}-reports`,
     name: `Quarter ${n} reports`,
     kind: "submission",
     description: "Add the quarter's financial report and performance report, then submit.",
-    satisfiedBy: any,
     assignment: subrecipientPeople,
     requires: bothReports,
     cites: ["cfr-200-328", "cfr-200-329", procedures],
+    opensFrom: { fact: "budget_period_start", months: 3 * n },
     deadlineFrom: { fact: "budget_period_start", months: 3 * n, days: 29 },
     escalation: chased,
     outcomes: submit,
-  },
+  }),
   reviewOf(`q${n}`, `Quarter ${n} review`, ["cfr-200-332-e", procedures], {
     fact: "budget_period_start",
     months: 3 * n,
@@ -76,18 +76,15 @@ function reviewOf(
   cites: string[],
   due: Requirement["deadlineFrom"],
 ): Requirement {
-  return {
+  return work({
     id: `${of}-review`,
     name,
-    kind: "review",
     dependsOn: [`${of}-reports`],
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     cites,
     deadlineFrom: due,
     outcomes: [...accept, { name: "Return", effect: "returns", returns: [`${of}-reports`] }],
-  };
+  });
 }
 
 const factors = [
@@ -167,12 +164,9 @@ const monitoringLevel: RuleTable = {
 };
 
 const beforeAward: Requirement[] = [
-  {
+  work({
     id: "determination",
     name: "Subrecipient determination",
-    kind: "review",
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     deadlineBusinessDays: 5,
     cites: ["cfr-200-331"],
@@ -180,14 +174,11 @@ const beforeAward: Requirement[] = [
       { name: "Subaward", effect: "satisfies" },
       { name: "Contract, not a subaward", effect: "rejects" },
     ],
-  },
-  {
+  }),
+  work({
     id: "exclusion",
     name: "Exclusion check",
-    kind: "review",
     dependsOn: ["determination"],
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     deadlineBusinessDays: 10,
     requires: { documents: [{ type: "sam-exclusion-record" }] },
@@ -197,38 +188,32 @@ const beforeAward: Requirement[] = [
       { name: "Not excluded", effect: "satisfies" },
       { name: "Excluded", effect: "rejects" },
     ],
-  },
-  {
+  }),
+  work({
     id: "risk",
     name: "Risk assessment",
-    kind: "review",
     dependsOn: ["exclusion"],
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     deadlineBusinessDays: 15,
     requires: { documents: [{ type: "risk-assessment-memo" }] },
     cites: ["cfr-200-332-c", procedures],
     enforcement: "mandatory",
     outcomes: accept,
-  },
-  {
+  }),
+  work({
     id: "agreement",
     name: "Subaward agreement",
     kind: "submission",
     dependsOn: ["risk"],
-    satisfiedBy: any,
-    assignment: grantsManager,
     requires: { documents: [{ type: "subaward-agreement" }] },
     cites: ["cfr-200-332-b"],
     outcomes: [{ name: "Submit", effect: "satisfies" }],
-  },
-  {
+  }),
+  work({
     id: "agreement-approval",
     name: "Agreement approval",
     kind: "approval",
     dependsOn: ["agreement"],
-    satisfiedBy: any,
     assignment: financeDirector,
     distinctFromSubmitter: true,
     deadlineBusinessDays: 20,
@@ -239,30 +224,25 @@ const beforeAward: Requirement[] = [
       { name: "Return", effect: "returns", returns: ["agreement"] },
       { name: "Reject", effect: "rejects" },
     ],
-  },
+  }),
 ];
 
 const monitoring: Requirement[] = [
   ...[1, 2, 3, 4].flatMap(quarter),
-  {
+  work({
     id: "desk-review",
     name: "Desk review",
-    kind: "review",
     appliesWhen: { table: "monitoring-level", is: ["moderate", "high"] },
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     requires: { documents: [{ type: "desk-review-checklist" }] },
     cites: ["cfr-200-332-e", "cfr-200-332-f", procedures],
     deadlineFrom: { fact: "budget_period_start", months: 6 },
     outcomes: monitored,
-  },
-  {
+  }),
+  work({
     id: "site-visit",
     name: "Site visit",
-    kind: "review",
     appliesWhen: { table: "monitoring-level", is: ["high"] },
-    satisfiedBy: any,
     assignment: { role: "Program officer" },
     distinctFromSubmitter: true,
     requires: { documents: [{ type: "site-visit-report" }] },
@@ -270,41 +250,40 @@ const monitoring: Requirement[] = [
     deadlineFrom: { fact: "budget_period_start", months: 9 },
     escalation: { afterHours: 14 * 24, to: financeDirector },
     outcomes: monitored,
-  },
+  }),
 ];
 
 const closeout: Requirement[] = [
-  {
+  work({
     id: "final-reports",
     name: "Final reports",
     kind: "submission",
     description: "Add the final financial report and performance report, then submit.",
-    satisfiedBy: any,
     assignment: subrecipientPeople,
     requires: bothReports,
     cites: ["cfr-200-344", "cfr-200-328", "cfr-200-329", procedures],
+    // The first day after the period, as Budget period start plus 3 months is the first after Quarter 1.
+    opensFrom: { fact: "period_of_performance_end", days: 1 },
     deadlineFrom: { fact: "period_of_performance_end", days: 90 },
     escalation: chased,
     outcomes: submit,
-  },
+  }),
   reviewOf("final", "Final review", ["cfr-200-344", "cfr-200-332-e", procedures], {
     fact: "period_of_performance_end",
     days: 120,
   }),
-  {
+  work({
     id: "records-considered",
     name: "Records adjustment considered",
     kind: "acknowledgement",
-    satisfiedBy: any,
     assignment: financeDirector,
     cites: ["cfr-200-332-h"],
-  },
-  {
+  }),
+  work({
     id: "closeout",
     name: "Closeout",
     kind: "approval",
     dependsOn: ["final-review", "records-considered"],
-    satisfiedBy: any,
     assignment: financeDirector,
     distinctFromSubmitter: true,
     deadlineFrom: { fact: "period_of_performance_end", months: 12, nextBusinessDay: true },
@@ -313,17 +292,14 @@ const closeout: Requirement[] = [
       { name: "Approve", effect: "satisfies" },
       { name: "Return", effect: "returns", returns: ["final-review"] },
     ],
-  },
+  }),
 ];
 
 /** Added when needed: specific conditions (200.208) and enforcement (200.339), each a Condition, never a veto. */
 const discretionary: Requirement[] = [
-  {
+  work({
     id: "specific-conditions",
     name: "Specific conditions",
-    kind: "review",
-    satisfiedBy: any,
-    assignment: grantsManager,
     distinctFromSubmitter: true,
     deadlineBusinessDays: 10,
     requires: {
@@ -342,12 +318,10 @@ const discretionary: Requirement[] = [
         ),
       },
     ],
-  },
-  {
+  }),
+  work({
     id: "enforcement",
     name: "Enforcement review",
-    kind: "review",
-    satisfiedBy: any,
     assignment: financeDirector,
     distinctFromSubmitter: true,
     deadlineBusinessDays: 10,
@@ -366,7 +340,7 @@ const discretionary: Requirement[] = [
       },
       { name: "Terminate", effect: "satisfies" },
     ],
-  },
+  }),
 ];
 
 const definition: ProcessDefinition = {
@@ -407,7 +381,7 @@ const definition: ProcessDefinition = {
     {
       type: "subaward-agreement",
       checks: [
-        {
+        advises("subaward-agreement", {
           id: "agreement-amount",
           name: "Amount obligated",
           question: "What amount of Federal funds does the agreement obligate in this subaward?",
@@ -416,10 +390,8 @@ const definition: ProcessDefinition = {
             of: "amount",
             compare: { op: "=", with: { field: "amount_obligated" } },
           },
-          reads: [{ document: "subaward-agreement" }],
-          setting: "advise",
           advice: "Correct the agreement or the form so both give the same amount obligated.",
-        },
+        }),
       ],
     },
   ],
@@ -428,7 +400,7 @@ const definition: ProcessDefinition = {
 /** An element of 200.332(b)(1) of `type`, required when a date or an amount. */
 const element =
   (type: "text" | "date" | "currency") =>
-  (slug: string, name: string, label: string, description?: string): Fact => ({
+  (slug: string, name: string, label: string, description?: string): TemplateAttribute => ({
     slug,
     name,
     type,
@@ -440,7 +412,12 @@ const text = element("text");
 const day = element("date");
 const amount = element("currency");
 /** A risk factor of 200.332(c), required so the table never reads one left unanswered. */
-const factor = (slug: string, name: string, choices: string[], description: string): Fact => ({
+const factor = (
+  slug: string,
+  name: string,
+  choices: string[],
+  description: string,
+): TemplateAttribute => ({
   slug,
   name,
   type: "select",
@@ -451,7 +428,7 @@ const factor = (slug: string, name: string, choices: string[], description: stri
 const fromAudit = "Copy them from the subrecipient's latest Audit year.";
 
 /** The 14 elements of 200.332(b)(1) as the regulation names them, then the risk factors of 200.332(c). */
-const facts: Fact[] = [
+const facts: TemplateAttribute[] = [
   {
     ...subrecipient,
     label: "Subrecipient's name",

@@ -129,7 +129,7 @@ describe.skipIf(!hasDatabase())("conditions", () => {
         blocks: { milestone: "approved" },
         status: "open",
         sentence: expect.stringMatching(
-          /^You set the condition Provide the insurance certificate on Legal review on .+\. It blocks the Approved milestone until it is met\.$/,
+          /^You set a condition on Legal review on .+: Provide the insurance certificate\. It blocks the Approved milestone until it is met\.$/,
         ),
       },
     ]);

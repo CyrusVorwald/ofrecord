@@ -2,9 +2,8 @@ import type { CaseDetail } from "@ofrecord/schemas";
 import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
-import { type MailpitSummary, magicLink, message, search } from "./support/mailpit.ts";
+import { emailedLink } from "./support/mailpit.ts";
 import { scanStatic } from "./support/page.ts";
-import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
 
 /**
@@ -38,22 +37,8 @@ test("an approver names what a return asks for from the emailed page with JavaSc
     baseURL: origin,
   });
 
-  const link = await test.step("find the approver's email in Mailpit", async () => {
-    let hits: MailpitSummary[] = [];
-    await expect
-      .poll(
-        async () => {
-          hits = await search(inbox, `to:${approverAddress} ${marker}`);
-          return hits.length;
-        },
-        { message: "one email to the approver for this run", ...pollOptions },
-      )
-      .toBe(1);
-    const found = magicLink((await message(inbox, (hits[0] as MailpitSummary).ID)).Text);
-    expect(found, "the email text carries the magic link").toBeTruthy();
-    return found as string;
-  });
-  const secretPath = new URL(link).pathname;
+  const { link, secretPath } = await test.step("find the approver's email in Mailpit", () =>
+    emailedLink(inbox, approverAddress, marker, "approver"));
   const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
   const asks = form.getByRole("group", { name: legend });
 

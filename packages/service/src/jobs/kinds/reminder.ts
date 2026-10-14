@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { loadRequirementSpec } from "../../cases/catalog.ts";
 import { loadCase } from "../../cases/load-state.ts";
+import { assignmentOpenedAt } from "../../cases/rows.ts";
 import type { OutboundEvent } from "../../events.ts";
 import { noticeReminder } from "../../notifications/index.ts";
 import {
@@ -19,7 +20,8 @@ import { defineJobKind } from "../define.ts";
 
 interface AssignmentRow {
   status: string;
-  created_at: Date;
+  /** When it opened: the instant of the entry that opened it, as a read as of an instant reads it. */
+  opened_at: Date;
   reminders_sent: number;
   reminders_max: number;
   reminded_at: Date | null;
@@ -109,7 +111,7 @@ export const reminder = defineJobKind({
     const { case_id: caseId, assignment_id: assignmentId, number } = job.payload;
     const row = await one<AssignmentRow>(
       ctx.tx,
-      sql`SELECT a.status, a.created_at, a.reminders_sent, a.reminders_max, a.reminded_at, a.assignee_actor_id, cr.requirement_id
+      sql`SELECT a.status, ${assignmentOpenedAt} AS opened_at, a.reminders_sent, a.reminders_max, a.reminded_at, a.assignee_actor_id, cr.requirement_id
             FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
            WHERE a.id = ${assignmentId} FOR UPDATE OF a`,
     );
@@ -127,7 +129,7 @@ export const reminder = defineJobKind({
       max: row.reminders_max,
     };
     const dueAt = requirement.dueAt ? new Date(requirement.dueAt) : undefined;
-    const schedule = scheduleOf(loaded.state, { openedAt: row.created_at, dueAt }, reminders);
+    const schedule = scheduleOf(loaded.state, { openedAt: row.opened_at, dueAt }, reminders);
     const scope = scopeOf(ctx);
     const next = schedule[number - 1];
     if (!next) return;
@@ -266,12 +268,12 @@ export async function continueReminders(
   const open = await rows<{
     id: string;
     requirement_id: string;
-    created_at: Date;
+    opened_at: Date;
     reminders_sent: number;
     reminders_max: number;
   }>(
     ctx.tx,
-    sql`SELECT a.id, cr.requirement_id, a.created_at, a.reminders_sent, a.reminders_max
+    sql`SELECT a.id, cr.requirement_id, ${assignmentOpenedAt} AS opened_at, a.reminders_sent, a.reminders_max
           FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
          WHERE a.case_id = ${input.caseId} AND a.status = 'open'
            AND cr.requirement_id = ANY(${textArray(moved.map((r) => r.id))})
@@ -288,7 +290,7 @@ export async function continueReminders(
     const due = moved.find((r) => r.id === a.requirement_id)?.dueAt;
     const schedule = scheduleOf(
       input.state,
-      { openedAt: a.created_at, dueAt: due ? new Date(due) : undefined },
+      { openedAt: a.opened_at, dueAt: due ? new Date(due) : undefined },
       { ...reminders, max: a.reminders_max },
     );
     const next = schedule.findIndex((r) => r.at > scope.now);

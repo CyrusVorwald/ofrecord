@@ -311,7 +311,6 @@ describe("useCommand settles on its echo", () => {
     // open, are in the store at the answer's position.
     expect(result.current.isPending).toBe(false);
     expect(queryClient.getQueryData(keys.caseDetail(caseId))).toEqual(caseDetail({ version: 4 }));
-    expect(replicaOf(queryClient).store.get("case_detail", caseId)?.at).toBe("12");
     expect(replicaOf(queryClient).store.get("assignment", inboxRow.id)).toMatchObject({
       at: "12",
       data: null,

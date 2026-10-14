@@ -13,44 +13,35 @@ import { formatAge, formatDate, formatShortDate } from "@/lib/format";
 
 // The parts the lists of rows share: My work's and a Project's cases, the records, and the Inbox.
 
-/**
- * How a list lays out its rows. `inset`, as Linear's lists are drawn: an 8 px gutter each side and
- * above, no dividers, each row tinted with an 8 px radius under the pointer and on the keys' row
- * (`data-active`). `divided`: full width, divided by lines, the cases' and the records' lists.
- */
-const dividedRow =
-  "rounded-none px-4 py-2 hover:bg-muted/50 focus-visible:bg-muted data-active:bg-muted";
-const rowLayouts = {
-  inset: cn(
-    "rounded-lg [a]:hover:bg-accent data-active:bg-accent",
-    // Selected, a run of rows shares one tint, the accent at 8%, the most that keeps muted text at
-    // 4.5:1; the keys' row within it carries an edge in the one accent.
-    "data-selected:bg-brand/8 data-selected:hover:bg-brand/8 data-selected:data-active:bg-brand/8",
-    "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand before:opacity-0 data-selected:data-active:before:opacity-100",
-  ),
-  // Item tints a link under the pointer by `[a]:hover`, which only the same variant replaces.
-  divided: cn(dividedRow, "[a]:hover:bg-muted/50"),
-};
-
 /** A list row drawn as a link, divided: the cases and the records; the keys' row marked `data-active`. */
-export const rowLink = cn(
-  "outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-  dividedRow,
-);
+export const rowLink =
+  "rounded-none px-4 py-2 outline-none hover:bg-muted/50 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-active:bg-muted";
 
 /**
- * A row as `ListRow` draws it, over shadcn's `Item`, whose border, wrap, padding, and hover it
- * replaces here rather than in `item.tsx`. `lines`: two, as Linear's Inbox and My issues rows, 10 px
- * above and below, the title's line at 13 px and the line that says why at 12 px, 56 px in all, so
- * 44 px and more on a phone too. `run`: where a selected row stands in its run, so the run reads as
- * one block, rounded only at its ends. No control shows on a row, at rest or under the pointer.
+ * A row as `ListRow` draws it, over shadcn's `Item`, whose border and hover it replaces here rather
+ * than in `item.tsx`, as `layout` lays it out. `inset`, as Linear's Inbox and My issues rows: two
+ * lines, 10 px above and below, the title's line at 13 px and the line that says why at 12 px, 56 px
+ * in all, so 44 px and more on a phone too, tinted with an 8 px radius under the pointer and on the
+ * keys' row (`data-active`), and no control at rest or under the pointer. `plain`, the settings'
+ * and the other short lists: Item's own padding, tinted muted the same way. `run`: where a selected
+ * row stands in its run, so the run reads as one block, rounded only at its ends.
  */
 const listRowVariants = cva(
-  "relative min-w-0 flex-nowrap gap-2 border-0 select-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+  "relative min-w-0 border-0 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
   {
     variants: {
-      layout: rowLayouts,
-      lines: { one: "", two: "px-3 py-2.5" },
+      layout: {
+        inset: cn(
+          "flex-nowrap gap-2 px-3 py-2.5 select-none",
+          "rounded-lg [a]:hover:bg-accent data-active:bg-accent",
+          // Selected, a run of rows shares one tint, the accent at 8%, the most that keeps muted
+          // text at 4.5:1; the keys' row within it carries an edge in the one accent.
+          "data-selected:bg-brand/8 data-selected:hover:bg-brand/8 data-selected:data-active:bg-brand/8",
+          "before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand before:opacity-0 data-selected:data-active:before:opacity-100",
+        ),
+        // Item tints a link under the pointer by `[a]:hover`, which only the same variant replaces.
+        plain: "hover:bg-muted/50 data-active:bg-muted [a]:hover:bg-muted/50",
+      },
       run: {
         none: "",
         alone: "",
@@ -59,7 +50,7 @@ const listRowVariants = cva(
         last: "rounded-t-none",
       },
     },
-    defaultVariants: { layout: "inset", lines: "two", run: "none" },
+    defaultVariants: { layout: "inset", run: "none" },
   },
 );
 
@@ -73,7 +64,6 @@ export type SelectionRun = "alone" | "first" | "middle" | "last";
  */
 export function ListRow({
   layout,
-  lines,
   run,
   className,
   ...props
@@ -83,7 +73,7 @@ export function ListRow({
     <Item
       data-selected={run ? "true" : undefined}
       data-run={run}
-      className={listRowVariants({ layout, lines, run: run ?? "none", className })}
+      className={listRowVariants({ layout, run: run ?? "none", className })}
       {...props}
     />
   );
@@ -156,14 +146,14 @@ export const shiftExtends = (extend: () => void) => ({
 
 const listGroupVariants = cva("flex flex-col empty:hidden", {
   variants: {
-    layout: { inset: "px-2 pt-2", divided: "divide-y border-b" },
+    layout: { inset: "px-2 pt-2", divided: "divide-y border-b", plain: "-mx-3" },
   },
   defaultVariants: { layout: "divided" },
 });
 
 const listHeadingVariants = cva("text-xs font-medium text-muted-foreground", {
   variants: {
-    layout: { inset: "px-5 pt-4 pb-1", divided: "border-b px-4 pt-4 pb-1.5" },
+    layout: { inset: "px-5 pt-4 pb-1", divided: "border-b px-4 pt-4 pb-1.5", plain: "" },
   },
   defaultVariants: { layout: "divided" },
 });
@@ -174,13 +164,13 @@ const listHeadingVariants = cva("text-xs font-medium text-muted-foreground", {
  */
 export function ListGroup({
   name,
-  titled,
+  titled = false,
   count,
   layout,
   children,
 }: {
   name: string;
-  titled: boolean;
+  titled?: boolean;
   count?: number | undefined;
   children: ReactNode;
 } & VariantProps<typeof listGroupVariants>) {
@@ -204,37 +194,27 @@ export function ListGroup({
   );
 }
 
-/**
- * Comments the reader has not read, `count` of them: a dot in the one accent and the count beside
- * it, named "{count} unread"; or, given a `label`, the dot alone, so named. Nothing when none.
- */
-export function UnreadMark({
-  count,
+/** The one accent's dot, named `label`, on a row with something unread; else `read`, unseen. */
+export function UnreadDot({
+  unread,
   label,
+  read,
   className,
 }: {
-  count: number;
-  label?: string;
+  unread: boolean;
+  label: string;
+  read?: string;
   className?: string;
 }) {
-  return (
-    <span className={cn("flex shrink-0 items-center gap-1", className)}>
-      {count > 0 && (
-        <>
-          <span
-            role="img"
-            aria-label={label ?? `${count} unread`}
-            className="size-2 shrink-0 rounded-full bg-brand"
-          />
-          {!label && (
-            <span aria-hidden className="text-xs font-medium text-brand tabular-nums">
-              {count}
-            </span>
-          )}
-        </>
-      )}
-    </span>
-  );
+  if (unread)
+    return (
+      <span
+        role="img"
+        aria-label={label}
+        className={cn("size-2 shrink-0 rounded-full bg-brand", className)}
+      />
+    );
+  return read ? <span className="sr-only">{read}</span> : null;
 }
 
 /** How long ago `at` was, short, and the day in words to a screen reader after `label`. */

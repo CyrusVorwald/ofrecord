@@ -1,6 +1,5 @@
 import { operations } from "@ofrecord/schemas/operations";
 import { Button } from "@ofrecord/ui/components/button";
-import { Item } from "@ofrecord/ui/components/item";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
@@ -9,6 +8,7 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, selectOptions, TextField, useProblems } from "@/components/fields";
 import { InlineConfirm } from "@/components/inline-confirm";
+import { ListGroup, ListRow } from "@/components/list-rows";
 import { useListNavigation } from "@/hooks/use-list-navigation";
 import type { Output } from "@/lib/api";
 import { useFocusOn } from "@/lib/focus";
@@ -100,7 +100,7 @@ export function MembersPage() {
           onCancel={closeInvite}
         />
       )}
-      <ul aria-label="Members" className="-mx-3 flex flex-col">
+      <ListGroup name="Members" layout="plain">
         {listed.map((member, i) => (
           <MemberRow
             key={member.id}
@@ -118,7 +118,7 @@ export function MembersPage() {
             item={itemProps(member.id)}
           />
         ))}
-      </ul>
+      </ListGroup>
     </SettingsLayout>
   );
 }
@@ -154,12 +154,7 @@ function MemberRow({
     onDone();
   };
   return (
-    <Item
-      render={<li />}
-      id={rowId(member.id)}
-      {...item}
-      className="gap-1 hover:bg-muted/50 data-[active]:bg-muted"
-    >
+    <ListRow layout="plain" render={<li />} id={rowId(member.id)} {...item} className="gap-1">
       <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-3 gap-y-1 md:basis-0 md:flex-1">
         <span className="font-medium">
           {member.display_name}
@@ -264,7 +259,7 @@ function MemberRow({
           />
         </div>
       )}
-    </Item>
+    </ListRow>
   );
 }
 

@@ -18,7 +18,7 @@ import { ATTEMPTS, defineJobKind } from "../jobs/define.ts";
 import type { ActingActor, OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
 import { decidingRequirementIds } from "./ceiling.ts";
-import { holds, raised, type Standing, standing, unique } from "./hold.ts";
+import { mayHold, raised, type Standing, standing, unique } from "./hold.ts";
 import { planRuns } from "./inputs.ts";
 import { runPlannedIn } from "./operations.ts";
 import { probed } from "./run.ts";
@@ -46,7 +46,7 @@ function verdict(found: Standing[]) {
   const deciding = unique(
     found.filter((s) => s.planned.attachedTo === "requirement" && s.setting === "decide"),
   );
-  const holding = unique(found.filter(holds));
+  const holding = unique(found.filter(mayHold));
   const runs = unique(found).flatMap((s) => (s.run ? [s.run] : []));
   if (
     !deciding.length ||
@@ -61,26 +61,22 @@ function verdict(found: Standing[]) {
     // Every run in scope, `advise` included, which the entry names so each can be scored.
     counted: runs.map((r) => r.id),
     decide: deciding.map((s) => s.run as CheckRunView),
-    read: new Set(
-      held.flatMap((r) =>
-        r.inputs.flatMap((i) => [
-          ...(i.ref.document_version_ids ?? []),
-          ...(i.ref.form_response_id ? [i.ref.form_response_id] : []),
-        ]),
-      ),
-    ),
   };
 }
 
-/** The current Evidence the runs read, which the Decision cites. */
-const citedBy = (state: CaseState, read: ReadonlySet<string>) => {
+/** The current Evidence the held runs read, which the Decision cites. */
+const citedBy = (state: CaseState, held: CheckRunView[]) => {
+  const read = new Set(
+    held.flatMap((r) =>
+      r.inputs.flatMap((i) => [
+        ...(i.ref.document_version_ids ?? []),
+        ...(i.ref.form_response_id ? [i.ref.form_response_id] : []),
+      ]),
+    ),
+  );
   const current = new Set(decisionEvidenceIds(state));
   return state.evidence
-    .filter(
-      (e) =>
-        current.has(e.id) &&
-        (read.has(e.documentVersionId ?? "") || read.has(e.formResponseId ?? "")),
-    )
+    .filter((e) => current.has(e.id) && read.has(e.documentVersionId ?? e.formResponseId ?? ""))
     .map((e) => e.id);
 };
 
@@ -123,7 +119,7 @@ async function unchangedSinceReturn(
 const checkDecide: CommandRunner = {
   name: "decide",
   confirmation: contracts.decide.confirmation,
-  async map(ctx, loaded, body, vars) {
+  async map(ctx, loaded, body) {
     const requirementId = body.requirement_id as string;
     const found = await standing(ctx, {
       project_id: loaded.projectId,
@@ -150,7 +146,7 @@ const checkDecide: CommandRunner = {
         decisionId: uuidv7(),
         // With no Outcome that satisfies, the engine refuses it.
         outcome: (spec && checkOutcome(spec)) ?? "",
-        evidenceIds: citedBy(loaded.state, v.read),
+        evidenceIds: citedBy(loaded.state, v.held),
         checks: v.decide.map((r) => ({ name: r.check_name, confidence: r.confidence as number })),
       },
       state: {
@@ -162,7 +158,6 @@ const checkDecide: CommandRunner = {
       },
       idempotencyKey: key,
       held: { runIds, counted: v.counted, overrides: [] },
-      confirmationVars: vars,
     };
   },
 };

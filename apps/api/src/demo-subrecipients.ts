@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { formatDate } from "@ofrecord/engine";
+import { addCalendar, formatDate } from "@ofrecord/engine";
 import {
   asParticipant,
   DAY,
@@ -9,30 +9,23 @@ import {
   grantRoles,
   HOUR,
   type InProject,
+  items,
   type Person,
+  projectWith,
   run,
   uploadDocument,
 } from "./demo-common.ts";
 
 /**
- * The subrecipient monitoring demo (docs/subrecipient-monitoring-plan.md, The sample package and
- * the demo seed): a Subrecipient monitoring Project with both templates, Kettle Basin Community
- * Action Agency's four subrecipients as Party Records, the UEI each one's external id, and their
- * subawards and audit years written through the service as three of the users and, for each
- * subrecipient, the External Participant Avery Admin invites for it, acting from their emailed page
- * (`asParticipant`), from dev/demo-subrecipients.json and the documents in
- * dev/documents/subrecipient. Every day is counted
- * from the run's now, so each case's state holds whenever the demo runs; a document's `{{name}}`
- * is that day, the subrecipient's name or UEI, `audit_year` and `prior_audit_year` from its fiscal
- * year end, or `dated`, the day it was uploaded. A second run finds the Project's cases and stops.
- * The Project watches single audits and starts each subrecipient's next audit year; the watch's
- * first sweep is due when the seed ends, and reads the FAC's answers `renderAuditFilings` writes.
+ * The subrecipient monitoring demo, as docs/subrecipient-monitoring-plan.md's "The sample package
+ * and the demo seed" describes it, from dev/demo-subrecipients.json and dev/documents/subrecipient.
  */
 
 /**
  * A day counted from now: the first or last of a month from now's, or now; or the latest day of the
  * year at `latest` ("06-30") on or before the first of the month `monthsBefore` months before now's,
- * so a fiscal year end moves once a year, on the first of a month, not each month; then moved by days.
+ * so a fiscal year end moves once a year, on the first of a month, not each month; then moved by
+ * days; then, with `months`, moved by calendar months, clamped to the month's last day.
  */
 interface When {
   month?: number;
@@ -40,6 +33,7 @@ interface When {
   latest?: string;
   monthsBefore?: number;
   days?: number;
+  months?: number;
 }
 
 /** A step's act, by a person, or by the subrecipient's participant from their emailed page. */
@@ -91,7 +85,7 @@ function dayOf(now: Date, w: When): Date {
         : w.latest !== undefined
           ? latestOn(Date.UTC(year, month - (w.monthsBefore ?? 0), 1), w.latest)
           : Date.UTC(year, month, now.getUTCDate());
-  return new Date(base + (w.days ?? 0) * DAY);
+  return addCalendar(new Date(base + (w.days ?? 0) * DAY), w.months ?? 0, 0);
 }
 
 /** The `n`th act on a day: mid-afternoon UTC, ten minutes apart, so a case's history keeps its order. */
@@ -252,20 +246,10 @@ async function seedCase(
   }
 }
 
-const items = async (d: Demo, operation: string, input: Record<string, unknown>) =>
-  (await run(d, "admin", operation, { ...input, limit: 200 })).items as Record<string, string>[];
-
 /** The Project, found or created, with both templates enabled and the users' Roles granted. */
-async function project(
-  d: Demo,
-  found: string | undefined,
-): Promise<Omit<Seeding, "now" | "pages">> {
-  const projectId = found ?? ((await run(d, "admin", "create-project", seed.project)).id as string);
-  const processes: Record<string, string> = {};
-  for (const template of ["subaward-monitoring", "single-audit-follow-up"]) {
-    const enabled = await run(d, "admin", "enable-template", { project_id: projectId, template });
-    processes[template] = (enabled.process as { id: string }).id;
-  }
+async function project(d: Demo): Promise<Omit<Seeding, "now" | "pages">> {
+  const templates = ["subaward-monitoring", "single-audit-follow-up"];
+  const { projectId, processes } = await projectWith(d, seed.project, templates);
   await grantRoles(d, projectId, Object.entries(seed.roles) as [Person, string][]);
   return { ...d, projectId, processes };
 }
@@ -304,7 +288,7 @@ export async function seedSubrecipients(demo: Demo, now: Date) {
   if (found && (await items(demo, "list-cases", { project_id: found.id })).length > 0) return 0;
   const starts = seed.subrecipients.flatMap((s) => s.cases.map((c) => dayOf(now, c.at).getTime()));
   demo.clock.set(new Date(Math.min(...starts) - DAY));
-  const d: Seeding = { ...(await project(demo, found?.id)), now, pages: new Map() };
+  const d: Seeding = { ...(await project(demo)), now, pages: new Map() };
   const invitedFor = await parties(d);
   let made = 0;
   for (const [n, s] of seed.subrecipients.entries()) {

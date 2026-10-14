@@ -13,7 +13,6 @@ import type { ServiceDefaults } from "../registry/definition.ts";
  * the model in force (docs/assisted-submission.md, Sampling, Proving).
  */
 const PROVING_RATE = 0.5;
-export const PROVEN_AT = 60;
 
 /** The share a `decide` Check samples: its own, the profile's floor, or while proving the proving rate, the highest. */
 export const sampleRate = (

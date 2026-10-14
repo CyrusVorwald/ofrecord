@@ -1,10 +1,12 @@
 # Phase 1 plan
 
+Status: Phase 1 closed on 2026-10-04 with packages 1 to 12, 14, and 15, and every Phase 1 row passes; package 13 (SSO) is held. What it left is on the [backlog](backlog.md).
+
 Phase 1 is done when every Phase 1 row in the acceptance table passes and a new Organization can enable the purchase request template, submit a request, approve it from a phone, and download the Audit package without an engineer.
 
 ## Work packages
 
-Packages 1–8 satisfy the acceptance criteria. Packages 9–15 make the result usable by one organization.
+Packages 1 to 8 satisfy the acceptance criteria. Packages 9 to 15 make the result usable by one organization.
 
 | # | Package | Delivers |
 |---|---|---|
@@ -26,15 +28,11 @@ Packages 1–8 satisfy the acceptance criteria. Packages 9–15 make the result 
 
 Four small changes stood on their own and are done: the ISO 4217 minor-unit table in `packages/schemas` with its test, which limits an amount's decimal places and shows them; a sign-in that found no Member retried with `prompt=login`, since a browser already signed in to the identity provider as someone else repeats the same silent sign-on; and case search reading a title stored on the case, kept by the start and the record change path, instead of building each title with a subquery per row. A trigram index was planned for it and left out, since row-level security keeps `ILIKE` from using one. The retention default per profile waits on its purge (roadmap Phase 3): the dev profile keeps everything, which is what the product does.
 
-Two follow-ups to package 10 wait outside Phase 1. A read-only diagram of a version and of a case's path, laid out automatically (xyflow with elkjs), waits because the stack and its sentences already say what the diagram would draw, and it adds two runtime imports for a view. A sample case run through a draft (`simulate-process`), as GitHub's evaluate mode runs a rule set before it is enforced, waits because the report already proves what criterion 1 asks, and a run needs a form of its own for the sample's values and decisions.
+Two follow-ups to package 10 (a read-only diagram and `simulate-process`), one to package 11 (a preview of what a record change does to each case), and package 11's web gaps wait outside Phase 1, each on the [backlog](backlog.md) with what brings it forward.
 
-One follow-up to package 11 waits on a reader of the engine across cases: a change to a record re-evaluates every open case about it with no preview of what each would show, as a command's dry run shows one case's difference. The record's page lists those cases beside Save instead; a preview would dry-run `afterRecordChange` over each.
+Mutation (Stryker): since 2026-10-10 a hand tool on the engine alone, out of CI, with the engine's `thresholds.break` at 90 and no run on the schemas (DECISIONS.md); the engine scored 94.96 on 2026-10-12 (consolidation pass E). Its survivors left are defaults no reader sees (an empty evaluation's arrays, the history entry's empty lists), optional chains on values the definition guarantees, and equivalent mutants in graph walks and sorts.
 
-Package 11 leaves these for later: an attribute's default is set through the API, not the web; objects, records, forms, and policies are neither archived nor renamed in the web; an archived attribute is not restored; attributes keep the order they were made in, with no reorder; a policy's or a form's versions are not compared, since the policy's source and the form's cards say what changed; and the audit package's policy lines read From and Until as the policy's page does.
-
-Mutation floors (Stryker, 2026-10-05; since 2026-10-10 a hand tool on the engine alone, out of CI, DECISIONS.md): engine 93 percent and schemas 71 percent, up from 78 and 27 once every refusal code, finding level, comparison boundary, supersession rule, and routing refusal was pinned. The engine's survivors left are defaults no reader sees (an empty evaluation's arrays, the history entry's empty lists) and equivalent mutants in graph walks and sorts; the schemas' are zod descriptions, `.meta` ids, and the output shapes in `audit-package.ts`, `evaluation.ts`, and `history-detail.ts`, whose objects no test in the package parses.
-
-3 and 4 may run alongside 2. 9–11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
+3 and 4 may run alongside 2. 9 to 11 may run in parallel after 6, and 14 follows 9. 15 follows 12, and the Phase 1 exit waits on it.
 
 ## After the consolidation
 
@@ -42,13 +40,9 @@ The architecture pass (October 2026) applied the patterns the line-by-line conso
 
 The dynamic review ran on 5 and 6 October 2026: every registry operation as each role, and every screen at 1440 and 390 px in both modes, keyboard only, with axe. Of its 203 findings, 171 were confirmed and 4 were blocking; each fix is pinned by a test seen to fail first, in the browser tests (`apps/web/e2e`), the stories, and the service and API suites. Two conventions it named are stated where they bind: a rule for what a person sends goes on an input schema beside the schema that reads stored rows ([Data model](data-model.md), JSON columns), and a list filter is a condition, not an address ([API and MCP surface](api-surface.md), Errors).
 
-The stack audit ran on 7 October 2026: one expert reader per library (zod, Hono, Drizzle and pg, React, TanStack Router and Query, Tailwind with Base UI, TipTap, EmbedPDF, Playwright, Vitest with Storybook, Node, oauth4webapi, and the toolchain), each finding checked against the pinned version's documentation and reproduced in a scratch copy before it was made. Of 366 findings, 173 were made and 193 dropped. The code is 233 lines shorter and its tests 894, with no change of behaviour but one defect fixed: the OpenAPI document described list-cases' `assignee_actor_id`, which takes `me` or a person, as a boolean. None of the items below moved.
+The stack audit ran on 7 October 2026: one expert reader per library (zod, Hono, Drizzle and pg, React, TanStack Router and Query, Tailwind with Base UI, TipTap, EmbedPDF, Playwright, Vitest with Storybook, Node, oauth4webapi, and the toolchain), each finding checked against the pinned version's documentation and reproduced in a scratch copy before it was made. Of 366 findings, 173 were made and 193 dropped. The code is 233 lines shorter and its tests 894, with no change of behaviour but one defect fixed: the OpenAPI document described list-cases' `assignee_actor_id`, which takes `me` or a person, as a boolean.
 
-Left, each with what brings it forward:
-
-1. `list-unread-cases` driven from the comments newer than the reader's markers, once a reader follows thousands of cases; today its cost grows with the cases followed.
-2. Re-projection in batches, once a grant change touches thousands of open cases.
-3. Module boundaries inside `packages/service`, when a second team or an extracted worker arrives.
+The consolidation left three items that wait on scale or a second team: unread cases from the comments, re-projection in batches, and module boundaries inside `packages/service`. Each is on the [backlog](backlog.md).
 
 ## Acceptance criteria
 
@@ -67,8 +61,8 @@ Left, each with what brings it forward:
 | 11 | A Filing cannot be sent without completing its Process | 3 | |
 | 12 | Importing a tracker produces a runnable Process and closed Cases queryable `as_of` | 3 | |
 | 13 | No user-facing string, API field, or generated document uses a word the glossary bans | 1 | `pnpm banned-words` over the literals every such string begins as and the property names in `packages/schemas`, with its match proved by `pnpm lint-selftest` |
-| Exit | A new Organization enables the purchase request template, submits a request, approves it from a phone, and downloads the Audit package without an engineer | 1 | `apps/web/e2e/phase-1-exit.spec.ts`, one walk on a fresh Organization chaining what the other browser tests prove apart: the operator's `create-organization` and the Admin's invitation email; New project from the first screen; enabling the template with its verification report; inviting the requester, reviewer, and approver with their Roles; the intake Form and the two documents; Finance decided in the web and Legal through the REST API; Approval from the emailed link at 390 px with JavaScript disabled; the Audit package generated from the History tab, its JSON holding the four Decisions and the two Documents |
+| Exit | A new Organization enables the purchase request template, submits a request, approves it from a phone, and downloads the Audit package without an engineer | 1 | Proven by the browser tests apart, since Phase 1 closed (the walk that chained them, `phase-1-exit.spec.ts`, went in the consolidation): `organization-setup.spec.ts` (the operator's `create-organization`, the Admin's invitation email, New project from the first screen, enabling the template, inviting and granting Roles), `start-case.spec.ts`, `case-page.spec.ts`, `email-approve.spec.ts` (Approval from the emailed link at 390 px with JavaScript disabled, recorded on the email channel), and `audit-package.spec.ts` (the package generated from the History tab, its JSON's Decisions by channel) |
 
 ## Not in Phase 1
 
-Everything the schema marks 2 or 3: rule tables, applicability composition, intervals and dates, offices and office authority, delegation, vetoes and override, Conditions, `partyAttribute` and table assignment, `plannableBy`, `strict`, `requires.forms`, `reference` Evidence. Also: External Participants and the portal; Case mailboxes; Organization edges, Shares, roll-ups; Webhooks; MCP; API tokens; claim; `reopen-case`; Graph, Drive, and Box adapters; multi-Case audit packages and file inclusion; Automations, Agents, Runs, model gateway, Knowledge base; Reports, `query-sql`, Filings; drafting and import; diagrams; templates 2–7; boundary profiles beyond the loader and dev adapters. Assisted submission is a slice of its own that follows package 12 ([Assisted submission](assisted-submission.md), [Roadmap](roadmap.md)); it adds nothing to Phase 1 and none of its rows, marked A, is a Phase 1 criterion.
+Everything the schema marks 2 or 3: rule tables, applicability composition, intervals and dates, offices and office authority, delegation, vetoes and override, Conditions, `partyAttribute` and table assignment, `plannableBy`, `strict`, `requires.forms`, `reference` Evidence. Also: External Participants and the portal; Case mailboxes; Organization edges, Shares, roll-ups; Webhooks; MCP; API tokens; claim; `reopen-case`; Graph, Drive, and Box adapters; multi-Case audit packages and file inclusion; Automations, Agents, Runs, model gateway, Knowledge base; Reports, `query-sql`, Filings; drafting and import; diagrams; templates 2 to 7; boundary profiles beyond the loader and dev adapters. Assisted submission is a slice of its own that follows package 12 ([Assisted submission](assisted-submission.md), [Roadmap](roadmap.md)); it adds nothing to Phase 1 and none of its rows, marked A, is a Phase 1 criterion.

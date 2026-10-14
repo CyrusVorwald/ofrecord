@@ -3,7 +3,7 @@ import type { TableName } from "../grants.ts";
 import { uuidv7 } from "../ids.ts";
 import type { BoundSession } from "../session.ts";
 import { rowOf } from "./rows.ts";
-import { actingAs, insertStatement, type Queryable, type Row } from "./session.ts";
+import { actingAs, applySession, insertStatement, type Queryable, type Row } from "./session.ts";
 
 /**
  * Two Organizations, A with one Project and B with two, each with a row in every table,
@@ -155,9 +155,25 @@ export interface Fixture {
 class Seeder {
   private readonly client: Queryable;
   private readonly rows: SeededRow[];
-  constructor(client: Queryable, rows: SeededRow[]) {
+  private readonly session: BoundSession;
+  constructor(client: Queryable, rows: SeededRow[], session: BoundSession) {
     this.client = client;
     this.rows = rows;
+    this.session = session;
+  }
+
+  /** Inserts a notice as its Organization's System Actor, its one writer (policies.ts). */
+  async notice(row: Row & { id: string; organization_id: string; created_by_actor_id: string }) {
+    const { rows } = await this.client.query<{ id: string }>(
+      "SELECT system_actor_id AS id FROM organizations WHERE id = $1",
+      [row.organization_id],
+    );
+    await applySession(this.client, { ...this.session, actorId: rows[0]?.id ?? "" });
+    try {
+      return await this.insert("notifications", row);
+    } finally {
+      await applySession(this.client, this.session);
+    }
   }
 
   async insert(
@@ -186,7 +202,7 @@ const seeding = <T>(
   rows: SeededRow[],
   session: BoundSession,
   fn: (s: Seeder, c: Queryable) => Promise<T>,
-): Promise<T> => actingAs(client, session).tx((c) => fn(new Seeder(c, rows), c));
+): Promise<T> => actingAs(client, session).tx((c) => fn(new Seeder(c, rows, session), c));
 
 export async function seed(client: Queryable): Promise<Fixture> {
   const suffix = randomBytes(3).toString("hex");
@@ -236,7 +252,7 @@ async function seedParticipantRows(
       expires_at: new Date(Date.now() + 3_600_000),
       ...base,
     });
-    await s.insert("notifications", {
+    await s.notice({
       id: uuidv7(),
       case_id: project.caseId,
       assignment_id: assignmentId,
@@ -414,7 +430,7 @@ async function seedLimitedMember(
   // A notice to them and the inbox events that announce it and their state, written by the System
   // Actor: read by them alone, never by a holder of read_all who reads the case (ADR 0016).
   await seeding(client, rows, org.system, async (s) => {
-    await s.insert("notifications", {
+    await s.notice({
       id: uuidv7(),
       organization_id: org.id,
       project_id: project.id,
@@ -1008,7 +1024,7 @@ async function seedOrganization(
       expires_at: new Date(Date.now() + 12 * 3_600_000),
       ...base,
     });
-    const orgNotificationId = await s.insert("notifications", {
+    const orgNotificationId = await s.notice({
       id: uuidv7(),
       project_id: null,
       case_id: null,
@@ -1413,7 +1429,7 @@ async function seedProject(
     following: false,
     ...base,
   });
-  const notificationId = await s.insert("notifications", {
+  const notificationId = await s.notice({
     id: uuidv7(),
     case_id: caseId,
     assignment_id: assignmentId,

@@ -12,7 +12,16 @@ import { parseDay } from "./dates.ts";
 import { actorName, nameOrId } from "./evaluate/names.ts";
 import { milestoneDelta } from "./milestones.ts";
 import { isWorkable } from "./status.ts";
-import { byCodeUnit, capitalize, formatDate, formatDateTime, joinNames, stop } from "./text.ts";
+import {
+  byCodeUnit,
+  capitalize,
+  formatDate,
+  formatDateTime,
+  formResponse,
+  joinNames,
+  stop,
+  theMilestones,
+} from "./text.ts";
 
 /**
  * The sentence of a history entry (docs/audit-package.md, PDF section 3; `get-case-history`): who
@@ -74,10 +83,10 @@ export const historyLabels = {
   }): string | null {
     if (item.document_name !== null)
       return historyLabels.version(item.document_name, item.version_number);
-    return item.form_name === null ? null : `${item.form_name} response`;
+    return item.form_name === null ? null : formResponse(item.form_name);
   },
   /** The response a confirmation adds: "the Purchase request response". */
-  theResponse: (form: string): string => `the ${form} response`,
+  theResponse: (form: string): string => `the ${formResponse(form)}`,
 };
 
 /** The name fields a history entry carries beside its ids (docs/audit-package.md, JSON). */
@@ -222,6 +231,9 @@ function command(entry: HistorySentenceEntry, names: HistoryNames, reader?: stri
     if (entry.detail.calendar)
       return "The open deadlines were counted again on the organization's working calendar";
     const changed = changedAttributes(entry, names);
+    // The `opens` timer's re-evaluation changes no fact and records the opening (2).
+    const opened = (entry.detail.opened ?? []).map((o) => requirement(names, o.requirement_id));
+    if (!changed.length && opened.length) return `${capitalize(joinNames(opened))} opened`;
     return changed.length
       ? `The requirements were rechecked after ${joinNames(changed)} changed`
       : "The requirements were rechecked after a change to the record";
@@ -332,9 +344,8 @@ function changeClauses(
   const req = (id: string) => requirement(names, id);
   const clauses: string[] = bypassClauses(entry, names, reader);
   for (const c of changes) {
-    if (c.kind === "returned") {
+    if (c.kind === "returned")
       clauses.push(`${capitalize(req(c.requirementId))} was sent back for resubmission.`);
-    }
   }
   const added = changes.flatMap((c) =>
     c.kind === "added" && c.byMigration ? [req(c.requirementId)] : [],
@@ -343,9 +354,8 @@ function changeClauses(
   const removed = changes.flatMap((c) =>
     c.kind === "removed" && c.byMigration ? [req(c.requirementId)] : [],
   );
-  if (removed.length) {
+  if (removed.length)
     clauses.push(`${joinNames(removed)} ${were(removed)} removed by the new version.`);
-  }
   const migrated = changes.flatMap((c) => (c.kind === "migrated" ? c.requirementIds.map(req) : []));
   if (migrated.length) {
     clauses.push(
@@ -378,11 +388,6 @@ export function historySentence(
   return [stop(command(entry, names, reader)), ...changeClauses(entry, names, reader)].join(" ");
 }
 
-/**
- * Where the Case stood after the entry: "Open: Budget review and Legal review. Reached the
- * Submitted milestone. Lost the Approved milestone." The open Requirements and the Milestones
- * reached are the entry's own name fields; a lost Milestone is named from `names`.
- */
 /** "Open: Budget review and Legal review.", or "Nothing open.": what a Case still has to work. */
 export const openSentence = (open: string[]): string =>
   open.length ? `Open: ${joinNames(open)}.` : "Nothing open.";
@@ -398,6 +403,11 @@ export const standingSentence = (stages: string[], open: string[]): string =>
 export const startSentence = (actors: Record<string, string>, by: string, at: Date): string =>
   `Started by ${actorName(actors, by)} on ${formatDate(at)}.`;
 
+/**
+ * Where the Case stood after the entry: "Open: Budget review and Legal review. Reached the
+ * Submitted milestone. Lost the Approved milestone." The open Requirements and the Milestones
+ * reached are the entry's own name fields; a lost Milestone is named from `names`.
+ */
 export function historyStateSentence(entry: HistorySentenceEntry, names: HistoryNames): string {
   const open = entry.open_requirements_after;
   const reached = entry.milestone_names_after;
@@ -405,7 +415,7 @@ export function historyStateSentence(entry: HistorySentenceEntry, names: History
     nameOrId(names.milestones, id),
   );
   const milestones = (verb: string, list: string[]) =>
-    list.length ? [`${verb} the ${joinNames(list)} milestone${list.length === 1 ? "" : "s"}.`] : [];
+    list.length ? [`${verb} ${theMilestones(list)}.`] : [];
   return [openSentence(open), ...milestones("Reached", reached), ...milestones("Lost", lost)].join(
     " ",
   );

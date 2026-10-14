@@ -7,6 +7,9 @@
 
 export const DAY_MS = 86_400_000;
 
+/** The last day an exclusive end covers, a deadline's or a delegation's: the day of the instant before it. */
+export const lastDay = (end: Date): Date => new Date(end.getTime() - 1);
+
 /** Whether two instants, either perhaps absent, are the same. */
 export const sameInstant = (x?: Date, y?: Date): boolean => x?.getTime() === y?.getTime();
 

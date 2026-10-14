@@ -5,8 +5,8 @@ import type { Session } from "./session";
 import { views } from "./tables";
 import { type StoreEdits, type Undo, useUndoableWrite } from "./writes";
 
-// Saving a View is a soft write: the list of Views and the store change at once, the store's change
-// rolled back if the server refuses it (docs/client-architecture.md). A change or a delete, once
+// Saving a View is a soft write: the store, and so the list of Views, changes at once, rolled back if
+// the server refuses it (docs/client-architecture.md). A change or a delete, once
 // applied, is said in a toast with Undo, as Linear's are.
 
 export const viewList = (projectId: string) =>
@@ -21,7 +21,6 @@ const byName = (a: ViewRow, b: ViewRow) =>
 function useViewWrite<N extends Write>(
   name: N,
   projectId: string,
-  patch: (rows: ViewRow[], input: Input<N>) => ViewRow[],
   edit: (store: StoreEdits<"view">, input: Input<N>) => void,
   undo: (
     input: Input<N>,
@@ -33,20 +32,12 @@ function useViewWrite<N extends Write>(
   return useUndoableWrite(name, {
     invalidates: [queryKey],
     scope: `views:${projectId}`,
-    patch: { queryKey, items: patch },
-    store: {
-      model: "view",
-      edit,
-    },
-    // What the View was before the write: the store's row where it held one, else the list's.
-    undo: (input, output, { before, rows }) => {
+    store: { model: "view", edit },
+    // What the View was before the write: the store's row, which every read of the list fills.
+    undo: (input, output, { before }) => {
       const { view_id } = input as { view_id?: string };
-      const stored = view_id === undefined ? undefined : before.get(view_id);
-      return undo(
-        input,
-        output,
-        (stored as ViewRow | null | undefined) ?? rows?.find((row) => row.id === view_id),
-      );
+      const was = view_id === undefined ? undefined : before.get(view_id);
+      return undo(input, output, (was as ViewRow | null | undefined) ?? undefined);
     },
   });
 }
@@ -125,7 +116,7 @@ const updated = (row: ViewRow, input: Input<"update-view">): ViewRow => ({
 });
 
 /**
- * The View writes, each applied in the cache and the store as it is sent. A delete's Undo makes the
+ * The View writes, each applied in the store as it is sent. A delete's Undo makes the
  * View again under its id, which reaches the store before `onRestored` opens it, and a change's
  * puts back what it changed, from the row the store held before it.
  */
@@ -134,16 +125,12 @@ export function useViewWrites(
   session: Session,
   onRestored: (row: ViewRow) => void = () => {},
 ) {
-  const create = useViewWrite(
-    "create-view",
-    projectId,
-    (rows, input) => [...rows, pendingRow(input, projectId, session)].sort(byName),
-    (store, input) => store.insert(pendingRow(input, projectId, session)),
+  const create = useViewWrite("create-view", projectId, (store, input) =>
+    store.insert(pendingRow(input, projectId, session)),
   );
   const update = useViewWrite(
     "update-view",
     projectId,
-    (rows, input) => rows.map((row) => (row.id === input.view_id ? updated(row, input) : row)),
     (store, input) => store.update(input.view_id, (row) => updated(row, input)),
     (input, output, before) =>
       before && {
@@ -156,7 +143,6 @@ export function useViewWrites(
   const remove = useViewWrite(
     "delete-view",
     projectId,
-    (rows, input) => rows.filter((row) => row.id !== input.view_id),
     (store, input) => store.remove(input.view_id),
     (_input, _output, before) =>
       before && {

@@ -1,7 +1,7 @@
 import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
-import { type CaseState, evaluate, inboxReason } from "@ofrecord/engine";
+import { type CaseState, commentNotice, evaluate, inboxReason } from "@ofrecord/engine";
 import type { SendResult } from "@ofrecord/ports";
 import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
@@ -90,7 +90,7 @@ export const noticeKey = {
   digest: (actorId: string, day: string) => `digest:${actorId}:${day}`,
 };
 
-interface NoticeInput {
+export interface NoticeInput {
   kind: NoticeKind;
   key: string;
   /** The recipient. */
@@ -407,6 +407,21 @@ export interface NoticeRow {
   detail: Record<string, unknown>;
 }
 
+/** A `NoticeRow`'s columns, as every read of a notice to send selects them. */
+export const noticeColumns = sql`id, project_id, case_id, assignment_id, actor_id, kind, sent_at, dropped_at, detail`;
+
+/** Drops the notices with one reason, once; a notice already sent or dropped is left alone by its caller's lock. */
+export async function dropNotices(
+  ctx: OperationContext,
+  ids: readonly string[],
+  reason: DropReason,
+) {
+  if (ids.length)
+    await ctx.tx.execute(
+      sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${reason} WHERE id = ANY(${uuidArray([...ids])})`,
+    );
+}
+
 const hostOf = (publicUrl: string) => new URL(publicUrl).host;
 
 /** Text bound for a mail header, without the control characters that could end the header. */
@@ -518,14 +533,9 @@ async function assignmentDrop(
   };
 }
 
-/** The display name of the Actor a notice's detail names, "Someone" for one the session cannot see. */
-async function nameOf(tx: Tx, actorId: string): Promise<string> {
-  const actor = await one<{ display_name: string }>(
-    tx,
-    sql`SELECT display_name FROM actors WHERE id = ${actorId}`,
-  );
-  return actor?.display_name ?? "Someone";
-}
+/** The name of the Actor a notice's detail names, with their Party; "Someone" for one the session cannot see. */
+const nameOf = async (tx: Tx, actorId: string): Promise<string> =>
+  (await actorNames(tx, [actorId]))[actorId] ?? "Someone";
 
 /** The name of whoever returned a Case and of the Requirement they returned it from. */
 async function returnedContent(
@@ -538,8 +548,7 @@ async function returnedContent(
   const rationale = notice.detail.rationale;
   return {
     byName: await nameOf(ctx.tx, notice.detail.by_actor_id as string),
-    fromName:
-      requirements.find((r) => r.id === from)?.name ?? "a requirement no longer on the case",
+    fromName: requirements.find((r) => r.id === from)?.name,
     ...(typeof rationale === "string" && rationale ? { rationale } : {}),
   };
 }
@@ -557,11 +566,17 @@ type CaseNoticeRead =
       page: string;
     };
 
-/** Whether the recipient has read the Case since the notice was recorded. */
+/**
+ * Whether the recipient has read the Case since the notice was recorded: on its page, or in the
+ * inbox, read or Done (ADR 0016), as Linear's inbox read stops the email.
+ */
 const readSince = async (tx: Tx, caseId: string, notice: NoticeRow) =>
   (await one(
     tx,
-    sql`SELECT 1 FROM case_reads WHERE case_id = ${caseId} AND actor_id = ${notice.actor_id} AND read_through >= (SELECT created_at FROM notifications WHERE id = ${notice.id})`,
+    sql`SELECT 1 FROM notifications n WHERE n.id = ${notice.id}
+          AND (EXISTS (SELECT 1 FROM case_reads r WHERE r.case_id = ${caseId} AND r.actor_id = n.actor_id AND r.read_through >= n.created_at)
+            OR EXISTS (SELECT 1 FROM inbox_states s WHERE s.actor_id = n.actor_id AND s.group_key = ${`case:${caseId}`}
+                         AND GREATEST(s.read_through, s.done_through) >= n.created_at))`,
   )) !== undefined;
 
 /** Whether the recipient may still read the Case. */
@@ -697,13 +712,6 @@ async function organizationContent(
   };
 }
 
-/** How the summary says who wrote a comment, before its first words. */
-const digestSaid: Record<CommentNotice["kind"], string> = {
-  mentioned: "mentioned you",
-  replied: "replied to your comment",
-  commented: "commented",
-};
-
 /**
  * A held notice's line in the summary: who wrote what, its first words; or a decision in the
  * engine's sentence, as the inbox words it.
@@ -713,7 +721,7 @@ const digestLine = (c: Extract<CaseNoticeRead, { content: unknown }>["content"])
     return inboxReason("decided", { by: c.byName, outcome: c.outcome, requirement: c.requirement });
   const said = c.quote.join(" ");
   const words = said.length > 140 ? `${said.slice(0, 140).replace(/\s+\S*$/, "")}…` : said;
-  return `${c.byName} ${digestSaid[c.kind]}: ${words}`;
+  return commentNotice.summaryLine(c.kind, c.byName, words);
 };
 
 /**
@@ -729,8 +737,7 @@ async function digestContent(
 ): Promise<{ drop: DropReason } | { content: DigestNotice }> {
   const covered = await rows<NoticeRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, assignment_id, actor_id, kind, sent_at, dropped_at, detail
-          FROM notifications WHERE id = ANY(${uuidArray(notice.detail.notification_ids as string[])})
+    sql`SELECT ${noticeColumns} FROM notifications WHERE id = ANY(${uuidArray(notice.detail.notification_ids as string[])})
          ORDER BY created_at, id`,
   );
   const cases = new Map<string, DigestNotice["cases"][number]>();
@@ -893,8 +900,7 @@ async function sendToParticipant(
   const { name, due, overdue, condition } = checked.requirement;
   const content: ParticipantNotice = {
     kind: notice.kind as ParticipantNotice["kind"],
-    recipientName: recipient.display_name,
-    organizationName: recipient.organization,
+    ...addressedTo(recipient),
     participant: {
       party: party?.name ?? null,
       inviter: inviter?.display_name ?? null,
@@ -918,22 +924,19 @@ async function sendToParticipant(
   return undefined;
 }
 
+/** Whom a notice is to: the recipient's name and their Organization's. */
+const addressedTo = (r: Recipient): Addressed => ({
+  recipientName: r.display_name,
+  organizationName: r.organization,
+});
+
 /** Sends a summary to its recipient while they are an active Member, else drops it. */
 async function sendDigest(ctx: OperationContext, notice: NoticeRow, attempt: number) {
   const [recipient] = await activeMembers(ctx.tx, [notice.actor_id]);
-  const addressed = recipient && {
-    recipientName: recipient.display_name,
-    organizationName: recipient.organization,
-  };
   const built = recipient
-    ? await digestContent(ctx, notice, recipient, addressed as Addressed)
+    ? await digestContent(ctx, notice, recipient, addressedTo(recipient))
     : { drop: "no_email" as const };
-  if ("drop" in built) {
-    await ctx.tx.execute(
-      sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${built.drop} WHERE id = ${notice.id}`,
-    );
-    return;
-  }
+  if ("drop" in built) return dropNotices(ctx, [notice.id], built.drop);
   await deliver(ctx, notice, recipient as Recipient, built.content, attempt);
 }
 
@@ -961,16 +964,11 @@ export const sendNotification = defineJobKind({
   async handler(ctx, job) {
     const notice = await one<NoticeRow>(
       ctx.tx,
-      sql`SELECT id, project_id, case_id, assignment_id, actor_id, kind, sent_at, dropped_at, detail
-            FROM notifications WHERE id = ${job.payload.notification_id} FOR UPDATE`,
+      sql`SELECT ${noticeColumns} FROM notifications WHERE id = ${job.payload.notification_id} FOR UPDATE`,
     );
     if (!notice || notice.sent_at || notice.dropped_at) return;
     if (notice.kind === "digest") return sendDigest(ctx, notice, job.attempts);
-    const drop = async (reason: DropReason) => {
-      await ctx.tx.execute(
-        sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = ${reason} WHERE id = ${notice.id}`,
-      );
-    };
+    const drop = (reason: DropReason) => dropNotices(ctx, [notice.id], reason);
     const checked = notice.assignment_id ? await assignmentDrop(ctx, notice) : undefined;
     if (checked && "drop" in checked) return drop(checked.drop);
     const commented = (await caseNoticeContent(ctx, notice)) ?? (await managerDrop(ctx, notice));
@@ -991,10 +989,7 @@ export const sendNotification = defineJobKind({
       const dropped = await sendToParticipant(ctx, notice, recipient, checked, job.attempts);
       return dropped ? drop(dropped) : undefined;
     }
-    const addressed = {
-      recipientName: recipient.display_name,
-      organizationName: recipient.organization,
-    };
+    const addressed = addressedTo(recipient);
     let content: NoticeContent;
     let link: { id: string; expiresAt: Date } | undefined;
     const toOrganization = await organizationContent(ctx, notice, recipient, addressed);

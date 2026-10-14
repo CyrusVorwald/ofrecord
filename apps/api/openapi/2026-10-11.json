@@ -1471,21 +1471,8 @@
         "properties": {
           "columns": {
             "items": {
-              "enum": [
-                "number",
-                "title",
-                "process",
-                "stage",
-                "open",
-                "waiting",
-                "due",
-                "started",
-                "updated",
-                "state"
-              ],
               "type": "string"
             },
-            "minItems": 1,
             "type": "array"
           },
           "direction": {
@@ -1518,8 +1505,7 @@
           "filters",
           "sort",
           "direction",
-          "group",
-          "columns"
+          "group"
         ],
         "type": "object"
       },
@@ -1528,22 +1514,8 @@
         "properties": {
           "columns": {
             "items": {
-              "enum": [
-                "number",
-                "title",
-                "process",
-                "stage",
-                "open",
-                "waiting",
-                "due",
-                "started",
-                "updated",
-                "state",
-                "unknown"
-              ],
               "type": "string"
             },
-            "minItems": 1,
             "type": "array"
           },
           "direction": {
@@ -1579,8 +1551,7 @@
           "filters",
           "sort",
           "direction",
-          "group",
-          "columns"
+          "group"
         ],
         "type": "object"
       },
@@ -3161,6 +3132,71 @@
                 "type": "object"
               }
             ]
+          },
+          "deadlineDays": {
+            "maximum": 36600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "escalation": {
+            "additionalProperties": false,
+            "properties": {
+              "afterHours": {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              "to": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "role": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "role"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "members": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "members"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "partyAttribute": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "partyAttribute"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "afterHours",
+              "to"
+            ],
+            "type": "object"
           },
           "owner": {
             "anyOf": [
@@ -7121,6 +7157,81 @@
         ],
         "type": "object"
       },
+      "PartyPerson": {
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "disabled_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disabled_by_actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disabling": {
+            "properties": {
+              "confirmation": {
+                "type": "string"
+              },
+              "open_cases": {
+                "type": "integer"
+              },
+              "unasked_cases": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open_cases",
+              "unasked_cases",
+              "confirmation"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "invited_at": {
+            "type": "string"
+          },
+          "invited_by_actor_id": {
+            "type": "string"
+          },
+          "last_acted_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "party_record_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor_id",
+          "display_name",
+          "email",
+          "party_record_id",
+          "invited_by_actor_id",
+          "invited_at",
+          "last_acted_at",
+          "disabled_at",
+          "disabled_by_actor_id",
+          "disabling"
+        ],
+        "type": "object"
+      },
       "PolicyRow": {
         "properties": {
           "archived_at": {
@@ -7793,7 +7904,7 @@
           },
           "people": {
             "items": {
-              "$ref": "#/components/schemas/ParticipantRow"
+              "$ref": "#/components/schemas/PartyPerson"
             },
             "type": "array"
           },
@@ -8316,6 +8427,32 @@
           },
           "nudge": {
             "type": "boolean"
+          },
+          "opensFrom": {
+            "additionalProperties": false,
+            "properties": {
+              "days": {
+                "maximum": 36600,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "fact": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "monthEnd": {
+                "type": "boolean"
+              },
+              "months": {
+                "maximum": 1200,
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "fact"
+            ],
+            "type": "object"
           },
           "outcomes": {
             "items": {
@@ -10897,8 +11034,44 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "requirements carry the engine's one line above their conditions (checklistSummary), additive",
-      "date": "2026-10-14"
+      "reason": "merge of main: opening days (opensFrom), a condition's deadline and escalation, a party person's disabling, and the view columns main retired",
+      "date": "2026-10-14",
+      "allowed_breaking": {
+        "reason": "2026-10-11 is not released: main, which never held a snapshot, retired a view's columns (now optional, any string) and added history change variants for opening days; both land before the public API ships",
+        "changes": [
+          "response-property-one-of-added",
+          "response-property-became-optional",
+          "response-property-min-items-unset",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "response-property-became-optional",
+          "response-property-min-items-unset",
+          "response-property-became-optional",
+          "response-property-min-items-unset",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "request-property-enum-value-removed",
+          "response-property-became-optional",
+          "response-property-min-items-unset",
+          "response-property-became-optional",
+          "response-property-min-items-unset"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -25808,6 +25981,32 @@
                       "nudge": {
                         "type": "boolean"
                       },
+                      "opensFrom": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "days": {
+                            "maximum": 36600,
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "fact": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "monthEnd": {
+                            "type": "boolean"
+                          },
+                          "months": {
+                            "maximum": 1200,
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "fact"
+                        ],
+                        "type": "object"
+                      },
                       "outcomes": {
                         "items": {
                           "additionalProperties": false,
@@ -26346,7 +26545,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/claim-assignment": {
       "post": {
-        "description": "Takes an open pool assignment under an any rule for the caller, or with `release` gives back the caller's own claim. Recorded as a reassignment.",
+        "description": "Takes an open pool assignment under an any rule for the caller, or with `release` gives back one the caller took. Recorded as a reassignment.",
         "operationId": "claim-assignment",
         "parameters": [
           {
@@ -32501,6 +32700,32 @@
                             "nudge": {
                               "type": "boolean"
                             },
+                            "opensFrom": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "days": {
+                                  "maximum": 36600,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "fact": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "monthEnd": {
+                                  "type": "boolean"
+                                },
+                                "months": {
+                                  "maximum": 1200,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "fact"
+                              ],
+                              "type": "object"
+                            },
                             "outcomes": {
                               "items": {
                                 "additionalProperties": false,
@@ -33019,7 +33244,7 @@
     },
     "/api/v1/projects/{project_id}/processes": {
       "get": {
-        "description": "The processes of a project, or only those a case can start under: not archived, with a current version.",
+        "description": "The processes of a project, or only those a case can start under: those with a current version.",
         "operationId": "list-processes",
         "parameters": [
           {
@@ -34871,6 +35096,32 @@
                             },
                             "nudge": {
                               "type": "boolean"
+                            },
+                            "opensFrom": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "days": {
+                                  "maximum": 36600,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "fact": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "monthEnd": {
+                                  "type": "boolean"
+                                },
+                                "months": {
+                                  "maximum": 1200,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "fact"
+                              ],
+                              "type": "object"
                             },
                             "outcomes": {
                               "items": {

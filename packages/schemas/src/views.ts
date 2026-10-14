@@ -5,26 +5,12 @@ import { caseGroups, caseSorts, sortDirections } from "./lists.ts";
 
 /**
  * A View's `definition` (docs/data-model.md, views: a saved `list-cases` query): the filters, the
- * sort, the grouping, and the columns a Case list shows. Stored with its schema version, and read
- * by the version it was stored under.
+ * sort, and the grouping. Stored with its schema version, and read by the version it was stored
+ * under.
  */
 export const VIEW_DEFINITION_SCHEMA_VERSION = 1;
 
-/** The Case list's columns, a closed list. */
-export const caseViewColumns = [
-  "number",
-  "title",
-  "process",
-  "stage",
-  "open",
-  "waiting",
-  "due",
-  "started",
-  "updated",
-  "state",
-] as const;
-
-/** What a View may target; Phase 1 saves Views of Cases only, and Views of Records arrive with package 11. */
+/** What a View may target; Phase 1 saves Views of Cases only (docs/data-model.md, views). */
 export const viewTargets = ["cases"] as const;
 
 /**
@@ -52,10 +38,8 @@ export const CaseViewDefinition = z
     sort: z.enum(caseSorts),
     direction: z.enum(sortDirections),
     group: z.enum(caseGroups),
-    columns: z
-      .array(z.enum(caseViewColumns))
-      .min(1)
-      .refine((columns) => new Set(columns).size === columns.length, "Name each column once."),
+    /** Columns a definition stored before may name; the list shows a fixed set and reads none. */
+    columns: z.array(z.string()).optional(),
   })
   .meta({ id: "CaseViewDefinition" });
 export type CaseViewDefinition = z.infer<typeof CaseViewDefinition>;

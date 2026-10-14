@@ -1,5 +1,6 @@
 import { createDb } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
+import { createOrganizationCommand } from "./create-organization.ts";
 import { loadProfile, serviceFor } from "./profile.ts";
 
 const realmUsers = [
@@ -18,55 +19,56 @@ const realmUsers = [
  * stopped half way, or an older database, is completed by the next.
  */
 export async function seedDevelopment(service: Service, slug: string, name = "Example") {
-  const existing = await service.findOrganization(slug);
-  const { organizationId, systemActorId } = existing
-    ? { organizationId: existing.id, systemActorId: existing.systemActorId }
-    : await service.createOrganization({
-        name,
-        slug,
-        project: { name: "Purchasing", slug: "purchasing" },
-        admin: { email: "admin@example.com", displayName: "Avery Admin" },
-      });
-  const session = { organizationId, actorId: systemActorId };
+  const { created, organizationId, systemActorId } = await createOrganizationCommand(service, {
+    name,
+    slug,
+    project: "Purchasing",
+    projectSlug: "purchasing",
+    adminEmail: "admin@example.com",
+    adminName: "Avery Admin",
+  });
   const caller = {
-    session,
+    session: { organizationId, actorId: systemActorId },
     actor: { id: systemActorId, kind: "system" as const, displayName: "System" },
     channel: "system" as const,
   };
-  const projects = await service.execute("list-projects", caller, {});
-  const project = (projects.body as { items: { id: string }[] }).items[0];
+  const read = async <T>(operation: string, input: Record<string, unknown> = {}) =>
+    ((await service.execute(operation, caller, { limit: 200, ...input })).body as { items: T[] })
+      .items;
+  const [project] = await read<{ id: string }>("list-projects");
   if (!project) throw new Error("The organization has no project to seed.");
   // The template first: it adds the Roles its Requirements are assigned to.
   await service.execute("enable-template", caller, {
     project_id: project.id,
     template: "purchase-request",
   });
-  const roles = await service.execute("list-roles", caller, {});
-  const roleIds = new Map(
-    (roles.body as { items: { id: string; name: string }[] }).items.map((r) => [r.name, r.id]),
-  );
-  const roleId = (name: string) => {
-    const id = roleIds.get(name);
-    if (!id) throw new Error(`The organization has no ${name} role.`);
-    return id;
-  };
+  const roles = await read<{ id: string; name: string }>("list-roles");
+  const members = await read<{ id: string; email: string }>("list-members");
   let invited = 0;
   let granted = 0;
   for (const [email, displayName, names] of realmUsers) {
-    const grants = names.map((name) => ({
-      roleId: roleId(name),
-      projectId: project.id,
-    }));
-    const member = await service.findMemberByEmail(session, email);
-    if (member) {
-      granted += await service.ensureRoleGrants(session, member.id, grants);
+    const grants = names.map((role) => {
+      const found = roles.find((r) => r.name === role);
+      if (!found) throw new Error(`The organization has no ${role} role.`);
+      return { role_id: found.id, project_id: project.id };
+    });
+    const member = members.find((m) => m.email === email);
+    if (!member) {
+      await service.execute("invite-member", caller, { email, display_name: displayName, grants });
+      invited += 1;
+      granted += grants.length;
       continue;
     }
-    await service.createMember(session, { email, displayName, grants });
-    invited += 1;
-    granted += grants.length;
+    const held = await read<{ role_id: string }>("list-role-grants", {
+      member_id: member.id,
+      project_id: project.id,
+    });
+    for (const grant of grants.filter((g) => !held.some((h) => h.role_id === g.role_id))) {
+      await service.execute("grant-role", caller, { member_id: member.id, ...grant });
+      granted += 1;
+    }
   }
-  return { created: existing === null, organizationId, slug, invited, granted };
+  return { created, organizationId, slug, invited, granted };
 }
 
 if (import.meta.main) {

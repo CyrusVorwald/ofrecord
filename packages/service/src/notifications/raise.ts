@@ -1,3 +1,4 @@
+import { jobFailure } from "@ofrecord/engine";
 import type { Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { caseCommands, runCaseCommand } from "../cases/command.ts";
@@ -10,7 +11,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { createNotice, noticeKey, RAISED_REQUIREMENT_PREFIX } from "./index.ts";
-import { ACKNOWLEDGE_FAILURE, failureSentence } from "./templates.ts";
+import { ACKNOWLEDGE_FAILURE } from "./templates.ts";
 
 /**
  * A job that ran out of attempts is raised to a person (docs/product-principles.md, 2), in the
@@ -151,7 +152,7 @@ async function raiseOnCase(
       await runCaseCommand(inner, caseCommands["add-requirement"], {
         projectId: c.project_id,
         caseId: c.id,
-        body: { requirement, reason: failureSentence(subject.what, job.attempts) },
+        body: { requirement, reason: jobFailure.sentence(subject.what, job.attempts) },
       });
     });
     return true;

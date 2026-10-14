@@ -1,10 +1,8 @@
 import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
-import { cn } from "@ofrecord/ui/lib/utils";
-import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Announcement } from "@/components/announcement";
+import { useCallback, useMemo, useState } from "react";
 import {
   AssignmentList,
   type Selection,
@@ -14,14 +12,13 @@ import {
 import { NotHere } from "@/components/empty-states";
 import { HiddenByFilters } from "@/components/hidden-by-filters";
 import type { Pages } from "@/components/show-more";
+import { clearChoice, SplitView, useChoice, usePrefetch } from "@/components/split-view";
 import { useWide } from "@/hooks/use-wide";
-import { bind, ESCAPE_RANK, useActions } from "@/lib/actions";
-import { caseOptions } from "@/lib/case";
+import { useActions } from "@/lib/actions";
 import { focusShown } from "@/lib/focus";
 import { projectKeys } from "@/lib/project-key";
 import { projectList } from "@/lib/tables";
 import {
-  around,
   byRequirement,
   filtered,
   isSelected,
@@ -31,9 +28,6 @@ import {
   type WorkSearch,
 } from "@/lib/work";
 import { WorkPane } from "./work-pane";
-
-/** A row as it was last shown chosen, and the order shown then. */
-type Seen = { row: AssignmentListItem; before: AssignmentListItem[] };
 
 /**
  * My work: the list, and from 1280 px the row chosen beside it (Linear's Inbox). The address holds
@@ -68,11 +62,17 @@ export function WorkView({
     useMemo(() => byRequirement(rows), [rows]),
     order,
   );
-  const { selected, chosen, following } = useChoice(shown, search);
+  const { selected, chosen, before } = useChoice(shown, !!search.case, (row) =>
+    isSelected(row, search),
+  );
+  const following = nextAfter(before, chosen?.id ?? "", shown);
   const [announcement, setAnnouncement] = useState<string[]>([]);
   const [turn, setTurn] = useState<string | null>(null);
   const turned = useCallback(() => setTurn(null), []);
-  usePrefetch(wide ? shown : [], selected);
+  usePrefetch(wide ? shown : [], selected, (row) => ({
+    project_id: row.project_id,
+    id: row.case_id,
+  }));
 
   const choose = (row: AssignmentListItem | undefined) =>
     navigate({
@@ -109,26 +109,7 @@ export function WorkView({
     ]);
     void goTo(following);
   };
-  // Escape lets the row chosen go, once focus has left its pane, and leaves focus on the row.
-  useActions(
-    wide && search.case
-      ? [
-          {
-            id: "clear-choice",
-            label: "Let the row chosen go",
-            key: bind("Escape"),
-            rank: ESCAPE_RANK.chosen,
-            scope: "page",
-            kind: "focus",
-            run: async () => {
-              const row = selected;
-              await choose(undefined);
-              focusShown(row ? document.getElementById(workRowId(row.id)) : null);
-            },
-          },
-        ]
-      : [],
-  );
+  useActions(wide && search.case ? [clearChoice(selected, choose, workRowId)] : []);
   const split = rows.length > 0 || search.case !== undefined;
   const clearFilters = () =>
     void navigate({
@@ -139,100 +120,66 @@ export function WorkView({
     projects.find((p) => p.id === row.project_id)?.slug ?? "";
 
   return (
-    <div className="flex flex-col md:min-h-0 md:flex-1 xl:flex-row xl:overflow-hidden">
-      {/* Outside both columns, so it speaks while either is hidden. */}
-      <Announcement lines={announcement} />
-      <div
-        className={cn(
-          "flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto",
-          split && "xl:w-list xl:flex-none xl:border-r",
-        )}
-      >
-        {rows.length === 0 && filtered(search) ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm">
-            <p className="text-muted-foreground">No work matches these filters.</p>
-            <Button variant="outline" size="sm" touch onClick={clearFilters}>
-              Clear filters
-            </Button>
-          </div>
-        ) : (
-          rows.length === 0 && (
+    <SplitView
+      lines={announcement}
+      split={split}
+      paneKey={chosen?.id ?? "none"}
+      list={
+        <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
+          {rows.length === 0 && (
             <div className="flex flex-1 p-6">
-              <NotHere
-                title="Nothing is waiting on you"
-                description="When a case needs you to decide or add something, it appears here."
-                level={2}
-              />
+              {filtered(search) ? (
+                <NotHere
+                  title="No work matches these filters."
+                  action={
+                    <Button variant="outline" size="sm" touch onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                  level={2}
+                />
+              ) : (
+                <NotHere
+                  title="Nothing is waiting on you"
+                  description="When a case needs you to decide or add something, it appears here."
+                  level={2}
+                />
+              )}
             </div>
-          )
-        )}
-        <AssignmentList
-          rows={shown}
-          more={more}
-          grouped={!order}
-          selection={wide ? selection : undefined}
-        />
-        <HiddenByFilters
-          count={hiddenByFilters}
-          shown={rows.length}
-          noun={["assignment", "assignments"]}
-          onClear={clearFilters}
-        />
-      </div>
-      {split && (
-        // Keyed by the row, so a row newly chosen opens at its own top, not where the last was scrolled.
-        <div
-          key={chosen?.id ?? "none"}
-          className="max-xl:hidden xl:flex xl:min-w-0 xl:flex-1 xl:flex-col xl:overflow-y-auto"
-        >
-          <WorkPane
-            chosen={
-              chosen && {
-                row: chosen,
-                projectSlug: slugOf(chosen),
-                project: projectKeyMap.get(chosen.project_id),
-                gone: !selected,
-              }
-            }
-            missing={search.case !== undefined && !chosen}
-            onNext={following && (() => void goTo(following))}
-            onDecided={onDecided}
-            onClose={() => focusShown(chosen && document.getElementById(workRowId(chosen.id)))}
-            waiting={total}
-            focusTurn={turn !== null && turn === chosen?.id}
-            onFocused={turned}
+          )}
+          <AssignmentList
+            rows={shown}
+            more={more}
+            grouped={!order}
+            selection={wide ? selection : undefined}
+          />
+          <HiddenByFilters
+            count={hiddenByFilters}
+            shown={rows.length}
+            noun={["assignment", "assignments"]}
+            onClear={clearFilters}
           />
         </div>
-      )}
-    </div>
+      }
+      pane={
+        <WorkPane
+          chosen={
+            chosen && {
+              row: chosen,
+              projectSlug: slugOf(chosen),
+              project: projectKeyMap.get(chosen.project_id),
+              gone: !selected,
+            }
+          }
+          missing={search.case !== undefined && !chosen}
+          onNext={following && (() => void goTo(following))}
+          onDecided={onDecided}
+          onClose={() => focusShown(chosen && document.getElementById(workRowId(chosen.id)))}
+          waiting={total}
+          focusTurn={turn !== null && turn === chosen?.id}
+          onFocused={turned}
+        />
+      }
+    />
   );
-}
-
-/**
- * The row `search` chooses: `selected` while the list shows it, and `chosen` as it was last shown
- * once it leaves; and the row `following` it, the next to go to, in the order shown while it was
- * there, else the first row.
- */
-function useChoice(shown: AssignmentListItem[], search: WorkSearch) {
-  const selected = search.case ? shown.find((row) => isSelected(row, search)) : undefined;
-  const seen = useRef<Seen | undefined>(undefined);
-  useEffect(() => {
-    if (selected) seen.current = { row: selected, before: shown };
-  });
-  const last = selected ? { row: selected, before: shown } : seen.current;
-  const kept = last && isSelected(last.row, search) ? last : undefined;
-  const chosen = kept?.row;
-  return { selected, chosen, following: nextAfter(kept?.before ?? [], chosen?.id ?? "", shown) };
-}
-
-/**
- * Reads ahead the cases of the rows within two of the one chosen, or of the first rows while none
- * is, so a key that moves the choice shows its case at once; each is read once a minute at most.
- */
-function usePrefetch(rows: AssignmentListItem[], selected: AssignmentListItem | undefined) {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    for (const row of around(rows, selected ? rows.indexOf(selected) : 0))
-      void queryClient.prefetchQuery(caseOptions(row.project_id, row.case_id));
-  });
 }

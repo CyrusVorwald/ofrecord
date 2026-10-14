@@ -57,9 +57,9 @@ export interface OperationDefinition<
   /** Refusal codes the operation can answer with 422, beyond the uniform errors. */
   errors?: readonly RefusalCode[];
   /**
-   * A write or command whose input names a project is refused `project-archived` in an archived
-   * one, at the registry, before its handler; `allowed` exempts it, and any write that names no
-   * project declares it too, so every write says how it meets an archived project.
+   * How a write meets an archived project: `allowed`, or else it lists `project-archived`, refused
+   * at the registry before its handler when its input names the project, and by its handler after
+   * the read otherwise; every write says one, never both.
    */
   archived?: "allowed";
   /** Reaches a port that can be away, such as a document source: answers 503 while it is. */

@@ -8,6 +8,7 @@ import {
   directoryQuery,
   mockApi,
   people,
+  phone,
   recordId,
   session,
 } from "@/testing/stories";
@@ -24,10 +25,25 @@ const person = (n: number, name: string, fields: Record<string, unknown> = {}) =
   last_acted_at: null,
   disabled_at: null,
   disabled_by_actor_id: null,
+  disabling: null,
   ...fields,
 });
-const dana = person(1, "Dana Reyes", { last_acted_at: "2026-09-12T10:00:00.000Z" });
-const theo = person(2, "Theo Marsh");
+const dana = person(1, "Dana Reyes", {
+  last_acted_at: "2026-09-12T10:00:00.000Z",
+  disabling: {
+    open_cases: 2,
+    unasked_cases: 0,
+    confirmation:
+      "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them still ask someone else.",
+  },
+});
+const theo = person(2, "Theo Marsh", {
+  disabling: {
+    open_cases: 0,
+    unasked_cases: 0,
+    confirmation: "Disable Theo Marsh. Their links stop working, and no open case asks them.",
+  },
+});
 const owen = person(3, "Owen Pruitt", {
   disabled_at: "2026-10-04T09:00:00.000Z",
   disabled_by_actor_id: people.ada.id,
@@ -79,7 +95,6 @@ export const Some: Story = {
   },
 };
 
-const phone = { viewport: { value: "phone" } };
 /** At 390 px each row is still two lines, the second cut at its end, with no page scroll. */
 export const Phone: Story = {
   name: "Two lines, phone",
@@ -97,7 +112,10 @@ export const Phone: Story = {
   },
 };
 
-/** A disabled person stays, muted, with who disabled them and when; their menu offers Enable. */
+/**
+ * A disabled person stays, after the enabled and not counted, muted, with who disabled them and
+ * when; their menu offers Enable.
+ */
 export const OneDisabled: Story = {
   name: "One disabled",
   args: { people: [dana, owen] },
@@ -106,6 +124,7 @@ export const OneDisabled: Story = {
       [/POST .*\/participants$/, (_r, body) => json(201, { ...owen, ...body, disabled_at: null })],
     ]),
   play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole("heading", { name: "People 1" })).toBeVisible();
     const row = within(canvas.getAllByRole("listitem")[1] as HTMLElement);
     await expect(
       row.getByText("owen@ferncliff.example · Disabled 4 October 2026 by Ada Approver"),
@@ -174,8 +193,9 @@ export const Taken: Story = {
 };
 
 /**
- * Disable confirms in place with the server's sentence, Cancel focused, and is no Undo: once the
- * server answers, the row reads disabled and nothing offers to take it back.
+ * Disable confirms in place with the sentence the row carries, what it would close, Cancel
+ * focused, and is no Undo: once the server answers, the row reads disabled and nothing offers to
+ * take it back.
  */
 export const Confirmation: Story = {
   name: "The disable confirmation",
@@ -191,7 +211,9 @@ export const Confirmation: Story = {
     await userEvent.click(row.getByRole("button", { name: "Disable Dana Reyes" }));
     await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Disable" }));
     await expect(
-      row.getByText(operations["disable-external-participant"].confirmation),
+      row.getByText(
+        "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them still ask someone else.",
+      ),
     ).toBeVisible();
     await expect(row.getByRole("button", { name: "Cancel" })).toHaveFocus();
     await userEvent.click(row.getByRole("button", { name: "Disable" }));

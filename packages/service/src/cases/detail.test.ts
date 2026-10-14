@@ -499,6 +499,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
         values: { vendor: `${mark} Renamed` },
       });
     }
+    await h.drain();
     const found = (q: string) =>
       h.run<Counted<ListedCase>>("list-cases", "admin", { project_id: projectId, q });
     const renamed = await found(mark);
@@ -516,6 +517,7 @@ describe.skipIf(!hasDatabase())("case reads for the web", () => {
       record_id: ended.case.record_id,
       values: { amount: { amount: "20", currency: "USD" } },
     });
+    await h.drain();
     expect(await updatedAt()).toBe(retitled);
   });
 

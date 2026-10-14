@@ -1,4 +1,5 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { byCodeUnit } from "@ofrecord/engine";
 import type { CommentRow, CommentVersionRow } from "@ofrecord/schemas";
 import { type CommentNode, commentTree, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import * as contracts from "@ofrecord/schemas/contracts/collaboration";
@@ -7,6 +8,7 @@ import type { z } from "zod";
 import { caseReaders } from "../cases/eligibility.ts";
 import { idTaken, invalidFields, notFound } from "../errors.ts";
 import type { OutboundEvent } from "../events.ts";
+import { actorNames } from "../members.ts";
 import { followedCases, noticeCommented } from "../notifications/follow.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idKey, instantKey, type KeysetSort, pagedRowsBy } from "../pagination.ts";
@@ -15,7 +17,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
-import { columnsAsOf, commentNow, commentsAt, createdBy } from "./reads.ts";
+import { commentNow, commentRowsAt } from "./reads.ts";
 
 /**
  * Comments (docs/api-surface.md, Collaboration). Every body a Comment has had is a row of
@@ -92,7 +94,7 @@ async function checkParent(
 /** What a write checks of a body: that it renders some text. */
 function checkBody(body: string) {
   if (!holdsText(commentTree(body)))
-    throw invalidFields([{ path: ["body"], message: "Write a comment first." }]);
+    throw invalidFields([{ path: ["body"], message: contracts.EMPTY_COMMENT }]);
 }
 
 /** The Comment a write touches and the subject it is on. */
@@ -102,6 +104,16 @@ interface Commented {
   caseId: string | null;
   recordId: string | null;
 }
+
+const commented = (
+  id: string,
+  row: { project_id: string | null; case_id: string | null; record_id: string | null },
+): Commented => ({
+  id,
+  projectId: row.project_id,
+  caseId: row.case_id,
+  recordId: row.record_id,
+});
 
 const insertVersion = (ctx: OperationContext, c: Commented, id: string, body: string) =>
   ctx.tx.execute(
@@ -148,12 +160,9 @@ async function noticeMentions(
   );
   const strangers = ids.filter((id) => !readers.has(id));
   if (strangers.length > 0) {
-    const named = await rows<{ display_name: string }>(
-      ctx.tx,
-      sql`SELECT display_name FROM actors WHERE id = ANY(${uuidArray(strangers)}) ORDER BY display_name, id`,
-    );
+    const named = Object.values(await actorNames(ctx.tx, strangers)).sort(byCodeUnit);
     throw invalidFields(
-      (named.length ? named.map((a) => a.display_name) : ["Someone"]).map((name) => ({
+      (named.length ? named : ["Someone"]).map((name) => ({
         path: ["body"],
         message: `${name} cannot see this case.`,
       })),
@@ -232,12 +241,7 @@ const updateComment = implement(contracts.updateComment, {
     checkBody(input.body);
     await refuseArchived(ctx.tx, found.project_id);
     if (found.body === input.body) return found;
-    const c = {
-      id: found.id,
-      projectId: found.project_id,
-      caseId: found.case_id,
-      recordId: found.record_id,
-    };
+    const c = commented(found.id, found);
     await insertVersion(ctx, c, uuidv7(), input.body);
     const kept = new Set(mentionIds(found.body));
     const added = mentionIds(input.body).filter((id) => !kept.has(id));
@@ -300,10 +304,8 @@ const listComments = implement(contracts.listComments, {
       ctx.tx,
       input,
       threadOrder(contracts.listComments.name),
-      (
-        p,
-      ) => sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM ${commentsAt(input.as_of ?? null)}
-           WHERE ${onSubject(input)} AND (${input.replies ?? false}::boolean OR parent_comment_id IS NULL) AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
+      (p) =>
+        sql`${commentRowsAt(input.as_of ?? null, sql`${onSubject(input)} AND (${input.replies ?? false}::boolean OR parent_comment_id IS NULL) AND ${p.after}`, p.keys)} ${p.tail}`,
     );
     return { ...found, read_through: read?.read_through?.toISOString() ?? null };
   },
@@ -323,7 +325,7 @@ const listCommentReplies = implement(contracts.listCommentReplies, {
       input,
       threadOrder(contracts.listCommentReplies.name),
       (p) =>
-        sql`SELECT ${columnsAsOf(input.as_of ?? null)}${p.keys} FROM ${commentsAt(input.as_of ?? null)} WHERE parent_comment_id = ${parent.id} AND ${createdBy(input.as_of ?? null)} AND ${p.after} ${p.tail}`,
+        sql`${commentRowsAt(input.as_of ?? null, sql`parent_comment_id = ${parent.id} AND ${p.after}`, p.keys)} ${p.tail}`,
     );
   },
 });
@@ -354,14 +356,7 @@ const deleteComment = implement(contracts.deleteComment, {
     await ctx.tx.execute(
       sql`UPDATE comments SET deleted_at = ${after(ctx, input.comment_id, sql`interval '0'`)}, deleted_by_actor_id = ${ctx.actor.id} WHERE id = ${input.comment_id}`,
     );
-    ctx.emit([
-      commentEvent("comment.deleted", {
-        id: input.comment_id,
-        projectId: found.project_id,
-        caseId: found.case_id,
-        recordId: found.record_id,
-      }),
-    ]);
+    ctx.emit([commentEvent("comment.deleted", commented(input.comment_id, found))]);
     return loadComment(ctx, input.comment_id);
   },
 });

@@ -239,6 +239,17 @@ app.get("/used", (c) =>
     },
   }),
 );
+app.get("/used/participant", (c) =>
+  rejectionPage(c, "s", "used", undefined, {
+    organization: org,
+    used: {
+      recipient: "Dana Reyes",
+      title: "Ferncliff Housing Alliance",
+      caseLine: "Subaward monitoring, Case 4",
+      decided: "You chose Submit on 27 September 2026.",
+    },
+  }),
+);
 app.get("/sign-in", (c) =>
   signInPage(c, 403, {
     organization: "Acme",
@@ -409,6 +420,7 @@ const participant: ParticipantView = {
   ],
   evidence: [],
   next: `${org} looks at it next. If it needs more, you will get a new email.`,
+  done: "Sent",
   addedYou: `Avery Admin at ${org} added you for Ferncliff Housing Alliance.`,
   outcomes: [{ name: "Submit", effect: "satisfies", rationaleRequired: false }],
   noteHelp: `Anything ${org} should know.`,
@@ -520,6 +532,7 @@ app.get("/participant/acknowledged", (c) =>
     requirement: { ...ready.requirement, kind: "acknowledgement" },
     evidence: [],
     next: `${org} has your acknowledgement.`,
+    done: "Acknowledged",
   }),
 );
 // The failure page of a sign-in whose cookie is gone reads nothing but the clock.
@@ -534,6 +547,7 @@ const paths = [
   "/unknown",
   "/expired",
   "/used",
+  "/used/participant",
   "/sign-in",
   "/someone-else",
   "/landing/sign-in",
@@ -646,14 +660,15 @@ describe("the decision page", () => {
       "Purchase request, Case 12. Started by Rowan Requester on 20 September 2026.",
       ">Approval</h2>",
       "Waiting on you.",
+      // A passed deadline is the engine's sentence beside the clock, in amber, with no word of the API's.
+      '<p class="flex items-center gap-2 text-warning"><svg',
       "It was due 2 days ago.",
-      ">Overdue</span>",
       "You hold the Approver role in Purchasing. Approval applies to every case, under Delegation of authority.",
       ">30,000.00 USD</dd>",
       ">Evidence</h2>",
       'action="/email/s/decide#decision"',
       "This link works once, until 27 October 2026.",
-      "Not Ada Approver? Please close this page.",
+      "Not Ada Approver? Close this page.",
     ]);
   });
 
@@ -713,7 +728,8 @@ describe("the decision page", () => {
       /role="alert"><svg[^>]*>[\s\S]*?<\/svg><div data-slot="alert-title"[^>]*>Not recorded<\/div><div data-slot="alert-description"[^>]*>The evidence cited has been replaced\.<\/div>/,
     );
     const ended = await text("/landing/cannot-decide");
-    expect(ended).toContain('>This case has ended</div><div data-slot="alert-description" class="');
+    // The engine's sentence is the alert's title; the API adds no words of its own.
+    expect(ended).toContain(">This case ended on 3 May 2026 as withdrawn.</div></div>");
     expect(ended).toContain(">You cannot decide now</div>");
   });
 });
@@ -966,6 +982,17 @@ describe("a link that does not open", () => {
       "You chose Approve on 27 September 2026.",
       'action="/email/s/resend"',
     ]);
+  });
+
+  it("says, for a participant's used link, the case by their title and its process and number", async () => {
+    const page = await text("/used/participant");
+    inOrder(page, [
+      "For Dana Reyes",
+      ">Ferncliff Housing Alliance</h1>",
+      ">Subaward monitoring, Case 4</p>",
+      "You chose Submit on 27 September 2026.",
+    ]);
+    expect(page).not.toContain("Case 4. ");
   });
 
   it("names only the Organization for an expired link, and nothing for an unknown one", async () => {

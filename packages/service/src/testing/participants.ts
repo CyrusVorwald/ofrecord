@@ -3,9 +3,8 @@ import type { ParticipantRow, ProcessDefinition, Requirement } from "@ofrecord/s
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { ResolvedLink } from "../auth/magic-links.ts";
-import type { CallerContext } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
-import type { Harness } from "./harness.ts";
+import { decideByLink, type Harness } from "./harness.ts";
 
 /**
  * A Project that asks a Party's External Participants (2; docs/external-participants-plan.md): the
@@ -33,8 +32,6 @@ export interface PartyFixture {
   mailTo(address: string): OutboundEmail[];
   /** The newest emailed link to an address, opened. */
   linkTo(address: string): Promise<{ message: OutboundEmail; secret: string; link: ResolvedLink }>;
-  /** The caller a link's page and posts run as. */
-  callerOf(link: ResolvedLink): CallerContext;
 }
 
 export const REPORTS = "determination";
@@ -85,11 +82,7 @@ export async function partyFixture(
   patches: Record<string, Partial<Requirement>> = {},
 ): Promise<PartyFixture> {
   const projectId = h.organization.projectId;
-  const enabled = await h.run<{ process: { id: string } }>("enable-template", "admin", {
-    project_id: projectId,
-    template: "subaward-monitoring",
-  });
-  const processId = enabled.process.id;
+  const processId = (await h.enable("subaward-monitoring")).process.id;
   await h.grantRole("reviewer", "Grants manager");
   await h.grantRole("approver", "Finance director");
   const current = await h.run<{ current_version: { id: string; definition: ProcessDefinition } }>(
@@ -178,13 +171,14 @@ export async function partyFixture(
         throw new Error(`The link to ${address} does not open: ${resolved.reason}.`);
       return { message, secret, link: resolved.link };
     },
-    callerOf: (link) => ({
-      session: link.session,
-      actor: link.actor,
-      channel: "email",
-      magicLink: { id: link.id },
-    }),
   };
+}
+
+/** Emails a financial report and a performance report through the link, then submits. */
+export async function submitReports(h: Harness, link: ResolvedLink) {
+  for (const type of ["financial-report", "performance-report"])
+    await h.service.emailAddEvidence(link, { file: emailFile(`${type}.`), documentTypeSlug: type });
+  return decideByLink(h, link, "Submit");
 }
 
 /** The notices recorded for an Actor, as the System reads them: kind, drop reason, sent. */

@@ -1,9 +1,9 @@
-import { Item } from "@ofrecord/ui/components/item";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { type QueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import { ActorName } from "@/components/actor-name";
 import type { Fact } from "@/components/facts";
+import { ListGroup, ListRow } from "@/components/list-rows";
 import { Section } from "@/components/section";
 import { ProjectPage, useDefinitionCrumbs } from "@/components/shell/page-header";
 import { textLink } from "@/components/tab-link";
@@ -160,9 +160,10 @@ function CitedBy({ project, slug }: { project: Project; slug: string }) {
   return (
     <Section title="Cited in this project">
       {cited.length ? (
-        <ul aria-label="Cited in this project" className="-mx-3 flex flex-col">
+        <ListGroup name="Cited in this project" layout="plain">
           {cited.map(({ id, sentence, process }) => (
-            <Item
+            <ListRow
+              layout="plain"
               key={`${process.id}-${id}`}
               render={<li />}
               className="items-start max-md:flex-col max-md:gap-1"
@@ -175,9 +176,9 @@ function CitedBy({ project, slug }: { project: Project; slug: string }) {
               >
                 {process.name}
               </Link>
-            </Item>
+            </ListRow>
           ))}
-        </ul>
+        </ListGroup>
       ) : (
         <p className="text-muted-foreground">No requirement in this project cites it.</p>
       )}

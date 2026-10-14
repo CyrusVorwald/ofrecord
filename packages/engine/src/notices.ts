@@ -1,4 +1,71 @@
-import { count, formatDate, joinNames, stop } from "./text.ts";
+import { count, formatDate, formatInstant, joinNames, stop } from "./text.ts";
+
+/** A Case by its number, "Case 12": how one whose Record has no title is named. */
+export const caseLabel = (n: number): string => `Case ${n}`;
+
+/** A Case by its Process and number: "Purchase request, Case 12". */
+export const caseLine = (processName: string, n: number): string =>
+  `${processName}, ${caseLabel(n)}`;
+
+/** The one subject of every notice about a Case, so a mail client threads them: "Purchase request (Case 12)". */
+export const caseSubject = (processName: string, n: number): string =>
+  `${processName} (${caseLabel(n)})`;
+
+/** A Case as a notice heads it: "Purchase request, Case 12. Started by Riley Requester on 1 June 2026." */
+export const caseStarted = (processName: string, n: number, started: string): string =>
+  `${caseLine(processName, n)}. ${started}`;
+
+const commentActs = {
+  mentioned: "mentioned you",
+  replied: "replied to your comment",
+  commented: "commented",
+} as const;
+
+/**
+ * What a notice about a comment says first, "Rowan Reviewer mentioned you on Case 12.", and its
+ * line in the daily summary, "Rowan Reviewer mentioned you: can you check the quote?"
+ */
+export const commentNotice = {
+  lead: (kind: keyof typeof commentActs, by: string, n: number): string =>
+    `${by} ${commentActs[kind]} on ${caseLabel(n)}.`,
+  summaryLine: (kind: keyof typeof commentActs, by: string, words: string): string =>
+    `${by} ${commentActs[kind]}: ${words}`,
+};
+
+/**
+ * What a job that failed for good says, never its error: what OfRecord could not do, "OfRecord
+ * could not track the deadline for Approval", with how often it tried; and the name of what it
+ * raises, "Deadline tracking failed: Approval", or "Source watch failed".
+ */
+export const jobFailure = {
+  couldNot: (what: string): string => `OfRecord could not ${what}`,
+  sentence: (what: string, attempts: number): string =>
+    `${jobFailure.couldNot(what)} after ${attempts === 1 ? "1 try" : `${attempts} tries`}.`,
+  name: (work: string, subject?: string): string =>
+    subject ? `${work} failed: ${subject}` : `${work} failed`,
+};
+
+/** A package asked for as of before a Case it covers started: "Choose a time after Case 4 started on ...". */
+export const asOfBeforeStart = (startedAt: Date, caseNumber?: number): string =>
+  `Choose a time after ${caseNumber === undefined ? "the case" : caseLabel(caseNumber)} started on ${formatInstant(startedAt)}.`;
+
+/** A sentence that ends on quoted words cut short keeps their ellipsis and takes no full stop. */
+const line = (text: string): string => (text.endsWith("…") ? text : stop(text));
+
+/** "Approval is waiting on you", or for an Assignment an escalation opened, "Approval is overdue and was escalated to you". */
+const waitingOnYou = (name: string, escalated?: boolean): string =>
+  `${name} is ${escalated ? "overdue and was escalated to you" : "waiting on you"}`;
+
+/** "Ana Ruiz returned Case 12 to you from Legal review: The quote is old": a Return, with what was said. */
+const returnedToYou = (by: string, what: string, from?: string, said?: string): string =>
+  `${by} returned ${what} to you${from ? ` from ${from}` : ""}${said ? `: ${said}` : ""}`;
+
+/** "Here is a new link for Approval." */
+const newLink = (what: string): string => `Here is a new link for ${what}.`;
+
+/** "Nora Vance at Kettle Basin", or the Organization alone: who added a participant. */
+const addedBy = (inviter: string | null, organization: string): string =>
+  inviter ? `${inviter} at ${organization}` : organization;
 
 /** The kinds of notice that ask the reader to work an open Assignment. */
 export type AssignmentNoticeKind =
@@ -22,29 +89,33 @@ export function noticeLead(
   input: {
     requirement: string;
     caseNumber: number;
-    returned?: { byName: string; fromName: string; rationale?: string } | undefined;
+    /** Who returned it, and from where: a Requirement the Case no longer has has no name. */
+    returned?: { byName: string; fromName?: string | undefined; rationale?: string } | undefined;
     escalated?: boolean | undefined;
   },
 ): string[] {
   const name = input.requirement;
   const r = input.returned;
   const leads: Record<AssignmentNoticeKind, string[]> = {
-    assigned: [
-      input.escalated
-        ? `${name} is overdue and was escalated to you.`
-        : `${name} is waiting on you.`,
-    ],
+    assigned: [`${waitingOnYou(name, input.escalated)}.`],
     reassigned: [`${name} was reassigned to you.`],
     returned: [
       ...(r
         ? [
-            `${r.byName} returned Case ${input.caseNumber} to you from ${r.fromName}${r.rationale ? `: ${stop(r.rationale)}` : "."}`,
+            line(
+              returnedToYou(
+                r.byName,
+                caseLabel(input.caseNumber),
+                r.fromName ?? "a requirement no longer on the case",
+                r.rationale,
+              ),
+            ),
           ]
         : []),
       `${name} is open again.`,
     ],
     overdue: [`${name} is overdue.`],
-    resent: [`Here is a new link for ${name}.`],
+    resent: [newLink(name)],
     reminder: [`${name} is still waiting on you.`],
     due_soon: [`${name} is due soon.`],
   };
@@ -78,7 +149,7 @@ export const participantNotice = {
       reassigned: asks,
       returned: `${organization} sent ${what} back and asks for more.`,
       overdue: `${input.condition ? "The condition" : what} for ${organization} is overdue.`,
-      resent: `Here is a new link for ${what}.`,
+      resent: newLink(what),
       reminder: `${organization} still asks ${input.party ?? "you"} for ${what}.`,
       due_soon: `${input.condition ? "The condition" : what} for ${organization} is due soon.`,
     };
@@ -88,7 +159,7 @@ export const participantNotice = {
   action: (requirement: string, condition = false): string =>
     `Open ${condition ? "the condition" : requirement}`,
   introduction: (inviter: string | null, organization: string, party: string | null): string[] => [
-    `${inviter ? `${inviter} at ${organization}` : organization} added you as a contact${party ? ` for ${party}` : ""}.`,
+    `${addedBy(inviter, organization)} added you as a contact${party ? ` for ${party}` : ""}.`,
     "You never sign in: each email brings a link to what is asked of you.",
   ],
   replies: (inviter: string | null, organization: string): string =>
@@ -125,7 +196,7 @@ export const participantPage = {
       ? `${organization} has your acknowledgement.`
       : `${organization} looks at it next. If it needs more, you will get a new email.`,
   addedYou: (inviter: string | null, organization: string, party: string | null): string =>
-    `${inviter ? `${inviter} at ${organization}` : organization} added you${party ? ` for ${party}` : ""}.`,
+    `${addedBy(inviter, organization)} added you${party ? ` for ${party}` : ""}.`,
   noteHelp: (organization: string): string => `Anything ${organization} should know.`,
 };
 
@@ -171,9 +242,6 @@ export type InboxReasonKind =
   | "job_failed"
   | "checks_ceiling_raised";
 
-/** A sentence that ends on quoted words cut short keeps their ellipsis and takes no full stop. */
-const line = (text: string): string => (text.endsWith("…") ? text : stop(text));
-
 /**
  * An inbox row's reason line (ADR 0016): one sentence saying why the notice reached the reader,
  * as Linear's inbox words its rows, quoting what was said where there is something to quote:
@@ -198,13 +266,9 @@ export function inboxReason(
   const requirement = input.requirement ?? "A requirement";
   const quoting = (said: string) => (input.excerpt ? `${said}: ${input.excerpt}` : said);
   const reasons: Record<InboxReasonKind, () => string> = {
-    assigned: () =>
-      input.escalated
-        ? `${requirement} is overdue and was escalated to you`
-        : `${requirement} is waiting on you`,
+    assigned: () => waitingOnYou(requirement, input.escalated),
     reassigned: () => `${by} reassigned ${input.requirement ?? "a requirement"} to you`,
-    returned: () =>
-      quoting(`${by} returned it to you${input.fromName ? ` from ${input.fromName}` : ""}`),
+    returned: () => returnedToYou(by, "it", input.fromName, input.excerpt),
     overdue: () => `${requirement} is overdue`,
     reminder: () => `${requirement} is still waiting on you`,
     due_soon: () => `${requirement} is due soon`,
@@ -213,7 +277,7 @@ export function inboxReason(
     commented: () => quoting(`${by} commented`),
     decided: () =>
       `${by} chose ${input.outcome ?? "an outcome"} on ${input.requirement ?? "a requirement"}`,
-    job_failed: () => `OfRecord could not ${input.what ?? "finish a job"}`,
+    job_failed: () => jobFailure.couldNot(input.what ?? "finish a job"),
     checks_ceiling_raised: () =>
       `Checks are now allowed up to ${input.ceiling ?? "a higher setting"}`,
   };

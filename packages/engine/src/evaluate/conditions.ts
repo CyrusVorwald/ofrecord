@@ -20,14 +20,22 @@ export interface ConditionLink {
   blocks: Blocks;
 }
 
-export const provideOf = (conditionId: string): string => `${conditionId}-provide`;
-export const verifyOf = (conditionId: string): string => `${conditionId}-verify`;
+/**
+ * A Condition's id, "legal-condition-1" for the first set on Legal review, and its Requirements'
+ * ids, which add "-provide" and "-verify"; no Requirement of a definition may take one of those.
+ */
+export const conditionId = (requirementId: string, n: number): string =>
+  `${requirementId}-condition-${n}`;
+export const provideOf = (id: string): string => `${id}-provide`;
+export const verifyOf = (id: string): string => `${id}-verify`;
+export const isConditionPart = (id: string): boolean =>
+  /-condition-[1-9]\d*-(provide|verify)$/.test(id);
 
 /**
  * The two Requirements a Decision on `requirementId` creates under `condition` with the decider's
  * `text`, numbered after the Conditions already set on it: the owner's submission, named by the
- * text and described by the hint, and the verifier's acknowledgement, which waits for it, is
- * decided by someone else, and may send it back.
+ * text and described by the hint, with the deadline and the escalation the author gave, and the
+ * verifier's acknowledgement, which waits for it, is decided by someone else, and may send it back.
  */
 export function conditionRequirements(
   state: CaseState,
@@ -41,7 +49,7 @@ export function conditionRequirements(
     ),
   );
   const n = state.decisions.filter((d) => setting.has(d.id) && d.requirementId === requirementId);
-  const id = `${requirementId}-condition-${n.length + 1}`;
+  const id = conditionId(requirementId, n.length + 1);
   const provide: Requirement = {
     id: provideOf(id),
     name: text,
@@ -51,6 +59,9 @@ export function conditionRequirements(
     assignment: condition.owner,
     enforcement: "mandatory",
     ...(condition.requires ? { requires: condition.requires } : {}),
+    // Its deadline counts from its opening, which is the Decision's instant.
+    ...(condition.deadlineDays ? { deadlineHours: condition.deadlineDays * 24 } : {}),
+    ...(condition.escalation ? { escalation: condition.escalation } : {}),
   };
   const verify: Requirement = {
     id: verifyOf(id),

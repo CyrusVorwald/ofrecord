@@ -7,7 +7,7 @@ import { magicLink } from "./support/mailpit.ts";
 import { axe } from "./support/page.ts";
 import { cleanUp, grantRole } from "./support/projects.ts";
 import { addFile } from "./support/purchase.ts";
-import { addOnPage, awardedSubaward, emailTo } from "./support/subaward.ts";
+import { addOnPage, awardedSubaward, emailTo, returnQuarter1 } from "./support/subaward.ts";
 import { inboxRow } from "./support/work.ts";
 
 // The subrecipient monitoring templates against the running app (docs/subrecipient-monitoring-
@@ -17,8 +17,9 @@ import { inboxRow } from "./support/work.ts";
 // then (T4) an audit year started from the new case page's choice of process, its management
 // decision's due sentence, and a sustained finding holding Resolved until its verifier accepts,
 // the subrecipient's person providing its corrective action from her link; then (External
-// Participants plan, EP3) her returned Quarter 2 reports sent again from her phone, the review in
-// the grants manager's work, her Party's People, and a Party with no one invited saying so.
+// Participants plan, EP3) her returned Quarter 1 reports sent again from her phone, the review in
+// the grants manager's work, her Party's People with what disabling her would close, and a Party
+// with no one invited saying so.
 
 /** The inbox the participants' emails reach; the tests that read it skip without one outside CI. */
 const mailpit = () => {
@@ -409,9 +410,10 @@ test("the subrecipient's person sends returned reports again from her phone, the
       });
     const subaward = await award(ferncliff.id);
     started.push(subaward.path);
-    const subject = `${org} asks for Quarter 2 reports`;
+    // Quarter 1 has ended, so its reports are asked; the later quarters wait for their ends.
+    const subject = `${org} asks for Quarter 1 reports`;
 
-    // Dana sends Quarter 2 reports from her phone, as the page her email opens shows them.
+    // Dana sends Quarter 1 reports from her phone, as the page her email opens shows them.
     const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
     try {
       const hers = await phone.newPage();
@@ -425,21 +427,26 @@ test("the subrecipient's person sends returned reports again from her phone, the
       await signedIn("reviewer");
       await onlyWorkOn(page, subaward.id);
       await page.goto("/work");
-      await expect(inboxRow(page, subaward.number)).toContainText("Quarter 2 review");
+      await expect(inboxRow(page, subaward.number)).toContainText("Quarter 1 review");
       expect(await axe(page)).toEqual([]);
-      await api(reviewer.ctx).post(`${subaward.path}/decide`, {
-        requirement_id: "q2-review",
-        outcome: "Return",
-        rationale: "The performance report covers July only.",
-        asks: [
-          { about: { document: "performance-report" }, origin: "named" },
-          {
-            about: { other: true },
-            origin: "named",
-            text: "Send a performance report for the whole quarter",
-          },
-        ],
-      });
+      await returnQuarter1(reviewer.ctx, subaward.path);
+
+      // Ferncliff's page lists Dana among its People; Disable says the case that asks her would
+      // wait on no one, and Cancel leaves her be.
+      await signedIn("admin");
+      await page.goto(`/projects/${slug}/objects/party/records/${ferncliff.id}`);
+      const people = page.getByRole("region", { name: /^People 1$/ });
+      await expect(people.getByRole("listitem")).toContainText(`Dana Reyes${dana}`);
+      await people.getByRole("button", { name: "Disable Dana Reyes" }).click();
+      await page.getByRole("menuitem", { name: "Disable" }).click();
+      await expect(
+        people.getByText(
+          "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
+        ),
+      ).toBeVisible();
+      expect(await axe(page)).toEqual([]);
+      await people.getByRole("button", { name: "Cancel" }).click();
+      await expect(people.getByRole("button", { name: "Cancel" })).toBeHidden();
 
       // Her new link: the reason, the ask, her two files, then the report for the whole quarter.
       await hers.goto(magicLink((await emailTo(inbox, dana, subject, 2)).Text) as string);
@@ -456,13 +463,6 @@ test("the subrecipient's person sends returned reports again from her phone, the
     } finally {
       await phone.close();
     }
-
-    // Ferncliff's page lists Dana among its People.
-    await signedIn("admin");
-    await page.goto(`/projects/${slug}/objects/party/records/${ferncliff.id}`);
-    const people = page.getByRole("region", { name: /^People/ });
-    await expect(people.getByRole("listitem")).toContainText(`Dana Reyes${dana}`);
-    expect(await axe(page)).toEqual([]);
 
     // Marrow Hill has no one invited: its Quarter 1 reports say so, linking to its People.
     const unasked = await award(marrow.id);

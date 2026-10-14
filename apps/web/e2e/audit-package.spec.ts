@@ -1,9 +1,29 @@
+import { readFile } from "node:fs/promises";
+import { inflateRawSync } from "node:zlib";
+import type { AuditBundle } from "@ofrecord/schemas";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { axe, openPalette } from "./support/page.ts";
-import { startPurchase } from "./support/purchase.ts";
+import { startPurchase, submitDocuments } from "./support/purchase.ts";
 
 // Generating a case's audit package from its History tab, against the running app, whose worker
 // renders the PDF with Chromium.
+
+/** One file of a ZIP, read through its central directory, as the package's writer lays it out. */
+function zipEntry(zip: Buffer, path: string): Buffer {
+  const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  let at = zip.readUInt32LE(end + 16);
+  for (let i = 0; i < zip.readUInt16LE(end + 10); i++) {
+    const nameLength = zip.readUInt16LE(at + 28);
+    const offset = zip.readUInt32LE(at + 42);
+    if (zip.toString("utf8", at + 46, at + 46 + nameLength) === path) {
+      const start = offset + 30 + zip.readUInt16LE(offset + 26) + zip.readUInt16LE(offset + 28);
+      const body = zip.subarray(start, start + zip.readUInt32LE(at + 20));
+      return zip.readUInt16LE(at + 10) === 8 ? inflateRawSync(body) : body;
+    }
+    at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+  }
+  throw new Error(`The package holds no ${path}.`);
+}
 
 /** Long enough for a render that waits its turn behind the other tests' packages. */
 const READY_MS = 120_000;
@@ -12,10 +32,13 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
   page,
   person,
   signedIn,
+  origin,
 }) => {
   test.setTimeout(READY_MS + 60_000);
   const requester = await person("requester");
-  const started = await startPurchase({ requester: requester.ctx, marker: marker() });
+  const run = marker();
+  const started = await startPurchase({ requester: requester.ctx, marker: run });
+  await submitDocuments({ requester: requester.ctx, marker: run, baseURL: origin, ...started });
   await signedIn("admin");
   const casePage = `/projects/purchasing/cases/${started.caseId}?tab=history`;
 
@@ -45,9 +68,19 @@ test("an admin generates a package, it turns ready with no reload, and a contrib
 
   const saved = page.waitForEvent("download");
   await download.click();
-  expect((await saved).suggestedFilename()).toMatch(
+  const file = await saved;
+  expect(file.suggestedFilename()).toMatch(
     new RegExp(`^case-${started.caseNumber}-audit-\\d{4}-\\d{2}-\\d{2}-\\d{6}\\.zip$`),
   );
+  // The package holds the PDF and the bundle, whose decisions say the channel each was made on.
+  const zip = await readFile(await file.path());
+  expect(zipEntry(zip, "package.pdf").byteLength).toBeGreaterThan(0);
+  const bundle = JSON.parse(zipEntry(zip, "package.json").toString("utf8")) as AuditBundle;
+  const audited = bundle.cases[0];
+  expect(audited?.id).toBe(started.caseId);
+  expect(audited?.decisions.map((d) => [d.requirement_id, d.outcome, d.channel])).toEqual([
+    ["documents", "Submit", "web"],
+  ]);
 
   // A contributor may not generate one, but reads the list and downloads.
   await signedIn("requester");

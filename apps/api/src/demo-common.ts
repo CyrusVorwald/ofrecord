@@ -83,8 +83,9 @@ export async function activate(service: Service, slug: string): Promise<People> 
 
 /**
  * What a seed writes with: the service as the people, their uploads' storage, the jobs, the clock.
- * The worker holds the notices, which the last drain sends at the real time, so a closed
- * Assignment's ask is dropped and Mailpit holds what a person would be told today.
+ * The worker holds the notices and the reminders, which the last drain runs at the real time, so a
+ * closed Assignment's ask is dropped, each open one is reminded once for today, and Mailpit holds
+ * what a person would be told today.
  */
 export interface Demo {
   service: Service;
@@ -99,12 +100,8 @@ export interface InProject extends Demo {
   projectId: string;
 }
 
-export const run = async (
-  d: Demo,
-  person: Person,
-  operation: string,
-  input: Record<string, unknown>,
-) => (await d.service.execute(operation, d.people[person], input)).body as Record<string, unknown>;
+export const run = async (d: Demo, person: Person, operation: string, input: object) =>
+  (await d.service.execute(operation, d.people[person], input)).body as Record<string, unknown>;
 
 /**
  * An External Participant at their emailed page (2): a link for their open Assignment on the
@@ -130,14 +127,8 @@ export async function asParticipant(
   const { link } = opened;
   return {
     add: (documentTypeSlug: string, name: string, text: string) => {
-      const bytes = new TextEncoder().encode(text);
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(bytes);
-          controller.close();
-        },
-      });
-      const file = { body, contentType: "text/plain", sizeBytes: bytes.byteLength };
+      const blob = new Blob([text]);
+      const file = { body: blob.stream(), contentType: "text/plain", sizeBytes: blob.size };
       return d.service.emailAddEvidence(link, {
         file: { ...file, originalName: fileName(name) },
         documentTypeSlug,
@@ -231,17 +222,34 @@ export async function addVersion(
   return { documentId, versionId: confirmed.id as string };
 }
 
-/** Grants each person the Role named in a Project; a grant already in force stays as it is. */
+/** Every row a list answers, up to 200, read as the administrator. */
+export const items = async (d: Demo, operation: string, input: Record<string, unknown>) =>
+  (await run(d, "admin", operation, { ...input, limit: 200 })).items as Record<string, string>[];
+
+/** Grants each person the Role named in a Project (`grant-role`), which answers one in force as it is. */
 export async function grantRoles(d: Demo, projectId: string, grants: [Person, string][]) {
-  const roles = (await run(d, "admin", "list-roles", { limit: 200 })).items as {
-    id: string;
-    name: string;
-  }[];
-  const session = d.people.admin.session;
+  const roles = await items(d, "list-roles", {});
+  const members = await items(d, "list-members", {});
   for (const [person, role] of grants) {
-    const member = await d.service.findMemberByEmail(session, `${person}@example.com`);
-    const roleId = roles.find((r) => r.name === role)?.id;
-    if (!member || !roleId) throw new Error(`${person}@example.com cannot be granted ${role}.`);
-    await d.service.ensureRoleGrants(session, member.id, [{ roleId, projectId }]);
+    const member = members.find((m) => m.email === `${person}@example.com`);
+    const role_id = roles.find((r) => r.name === role)?.id;
+    if (!member || !role_id) throw new Error(`${person}@example.com cannot be granted ${role}.`);
+    await run(d, "admin", "grant-role", { member_id: member.id, role_id, project_id: projectId });
   }
+}
+
+/** The Project `slug`, found or made, with each template enabled: its id and each template's process. */
+export async function projectWith(
+  d: Demo,
+  project: { name: string; slug: string },
+  templates: string[],
+) {
+  const found = (await items(d, "list-projects", {})).find((p) => p.slug === project.slug);
+  const projectId = found?.id ?? ((await run(d, "admin", "create-project", project)).id as string);
+  const processes: Record<string, string> = {};
+  for (const template of templates) {
+    const enabled = await run(d, "admin", "enable-template", { project_id: projectId, template });
+    processes[template] = (enabled.process as { id: string }).id;
+  }
+  return { projectId, processes };
 }

@@ -52,13 +52,12 @@ const previews = keys.casePreviews(caseId);
 const projectCases = keys.lists("cases", { project_id: projectId });
 const everyAssignmentList = keys.lists("assignments");
 const projectProcesses = keys.lists("processes", { project_id: projectId });
-const everyRecordsCases = keys.lists("record-cases");
 // The case lists, My work's rows, the comments now, and the Views are the store's, which the delta
 // keeps current (src/lib/replica.ts), so no event reads them again.
 const projectFailing = keys.lists("delivery-failing", { project_id: projectId });
 // How many rows each list's filters hide is counted again on any case's change.
 const unfilteredCounts = keys.everyUnfilteredCount();
-const caseChanged = [theCase, previews, projectProcesses, everyRecordsCases, unfilteredCounts];
+const caseChanged = [theCase, previews, projectProcesses, unfilteredCounts];
 const noticeFailed = [...caseChanged, projectFailing];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
@@ -103,7 +102,7 @@ const expected: Record<
   "record.updated": [
     keys.everyCase(),
     projectCases,
-    everyRecordsCases,
+    keys.lists("record-cases"),
     keys.lists("records"),
     keys.lists("record-history", { record_id: subject }),
   ],
@@ -214,11 +213,17 @@ describe("invalidationsFor", () => {
     expect(reaches(recordHistory.infiniteListOptions({ record_id: "other" }).queryKey)).toBe(false);
   });
 
-  it.each(["case.ended", "assignment.created", "record.updated"] as const)(
-    "%s reaches a record's cases",
-    (type) => {
+  it.each([
+    ["record.updated", true],
+    ["case.ended", false],
+    ["comment.created", false],
+  ] as const)(
+    "%s reaches a record's cases: %s, the store keeping them current",
+    (type, reached) => {
       const read = recordCases.infiniteListOptions({ record_id: "party-1", limit: 50 }).queryKey;
-      expect(invalidationsFor(message(type)).some((key) => partialMatchKey(read, key))).toBe(true);
+      expect(invalidationsFor(message(type)).some((key) => partialMatchKey(read, key))).toBe(
+        reached,
+      );
     },
   );
 
@@ -368,7 +373,6 @@ describe("subscribeToEvents", () => {
       [{ queryKey: theCase }, { cancelRefetch: false }],
       [{ queryKey: previews }, { cancelRefetch: false }],
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
-      [{ queryKey: everyRecordsCases }, { cancelRefetch: false }],
       [{ queryKey: unfilteredCounts }, { cancelRefetch: false }],
     ]);
 

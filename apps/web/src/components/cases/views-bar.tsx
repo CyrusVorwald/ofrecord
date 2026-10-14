@@ -169,7 +169,7 @@ export function ViewsBar({
             open(current, { replace: true });
             settle(current.id);
             // Linear's undo of a filter change: the list as it was, its changes unsaved.
-            say("Filters reset", {
+            say(`Reset view ${current.name}`, {
               undo: () => {
                 if (shown.current) go(before, { replace: true });
               },
