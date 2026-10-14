@@ -77,7 +77,11 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     expect(meta.operations.map((o) => o.name)).toContain("get-meta");
     expect(meta.operations.every((o) => o.since === "2026-10-11")).toBe(true);
     expect(typeof meta.features.model_decisions).toBe("boolean");
-    expect(meta.toolsets).toEqual([]);
+    // One MCP toolset per registry group, each naming its operations.
+    expect(meta.toolsets).toContainEqual({
+      name: "cases",
+      operations: expect.arrayContaining(["decide", "list-cases"]),
+    });
   });
 
   it("whoami names the actor, the organization, and the permissions held", async () => {

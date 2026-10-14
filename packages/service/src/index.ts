@@ -1,5 +1,6 @@
 import type { ChatInbound, DeliveryReport } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
+import { audit } from "./audit/log.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
 import { verifyAuditPackage } from "./audit-package/verify.ts";
 import {
@@ -56,6 +57,16 @@ import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
 import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
+import { describeClient, register } from "./oauth/clients.ts";
+import {
+  allowedClient,
+  exchangeCode,
+  issueCode,
+  refreshTokens,
+  resolveAccessToken,
+  revokeToken,
+} from "./oauth/grants.ts";
+import { oauthOperations } from "./oauth/operations.ts";
 import { organizationOperations } from "./organization/index.ts";
 import { deploymentMeta } from "./organization/meta.ts";
 import type { MemberInput } from "./organization/writes.ts";
@@ -65,7 +76,7 @@ import { dataOperations } from "./records/index.ts";
 import type { CallerContext, ServiceDeps } from "./registry/definition.ts";
 import { execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
-import type { BoundSession } from "./session/index.ts";
+import { type BoundSession, withSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
 import { unsentOperations } from "./unsent/index.ts";
 import { viewOperations } from "./views/index.ts";
@@ -90,6 +101,8 @@ export type {
 export { isServiceError, ServiceError, UNKNOWN_FIELD, unknownSummary } from "./errors.ts";
 export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
+export { redirectAllowed } from "./oauth/clients.ts";
+export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
 export type { CallerContext, ServiceDefaults } from "./registry/definition.ts";
 
 /** Every operation, by group: Phase 1's, then the assisted submission slice's (A). */
@@ -116,6 +129,7 @@ export const operations = [
   ...checkOperations,
   ...syncOperations,
   ...chatIdentityOperations,
+  ...oauthOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
@@ -227,6 +241,38 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
           ? { ok: true as const, name: opened.token.name ?? null, tenantId: opened.token.tenant_id }
           : opened;
       },
+    },
+    /**
+     * OAuth for MCP clients (ADR 0013, section 9; docs/security.md, OAuth): registration, the
+     * Organization's list, codes, tokens, and revocation, each at the clock's time.
+     */
+    oauth: {
+      register,
+      describe: (clientId: string) =>
+        describeClient(clientId, {
+          metadataDocuments: options.defaults.oauth_metadata_documents,
+          ...(options.fetchClientMetadata ? { fetch: options.fetchClientMetadata } : {}),
+        }),
+      /** The live entry for a client id in the session's Organization, or null. */
+      allowed: async (session: BoundSession, clientId: string) =>
+        (await withSession(db, session, (tx) => allowedClient(tx, clientId))) ?? null,
+      issueCode: (session: BoundSession, input: Omit<Parameters<typeof issueCode>[2], "now">) =>
+        issueCode(db, session, { ...input, now: clock.now() }),
+      exchangeCode: (input: Omit<Parameters<typeof exchangeCode>[1], "now">) =>
+        exchangeCode(db, { ...input, now: clock.now() }),
+      refresh: (input: Omit<Parameters<typeof refreshTokens>[1], "now">) =>
+        refreshTokens(db, { ...input, now: clock.now() }),
+      resolve: (token: string) => resolveAccessToken(db, token, clock.now()),
+      revoke: (token: string) => revokeToken(db, token, clock.now()),
+      /** Audits a sign-in a client could not complete in the Member's Organization: not allowed, or asked too much. */
+      recordRefusal: (session: BoundSession, detail: { client_id: string; reason: string }) =>
+        withSession(db, session, (tx) =>
+          audit(
+            tx,
+            { ...session, now: clock.now() },
+            { kind: "oauth.refused", actorId: session.actorId, channel: "web", detail },
+          ),
+        ),
     },
     /** The first open of a link's page, which says its notice arrived (delivery.ts). */
     markLinkOpened: (link: ResolvedLink) => markLinkOpened(db, link, clock.now()),

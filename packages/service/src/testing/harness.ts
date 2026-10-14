@@ -334,6 +334,8 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       checks_timeout_ms: 2000,
       checks_sample_rate: 0.1,
       external_participant_links: true,
+      mcp_enabled: true,
+      oauth_metadata_documents: true,
       ...options.defaults,
     },
     publicUrl,

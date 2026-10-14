@@ -1,0 +1,250 @@
+import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { gate, tierReasons } from "../drafts/holder.ts";
+import type { Operation } from "../registry/definition.ts";
+import { rows } from "../session/index.ts";
+import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
+import {
+  describeClient,
+  isPrivateAddress,
+  redirectAllowed,
+  register,
+  registered,
+} from "./clients.ts";
+import { channelSlug } from "./operations.ts";
+
+/**
+ * MCP and OAuth clients (ADR 0013, section 9; docs/security.md, OAuth): how a client names itself,
+ * the Organization's list, and each Member's connection, with every refusal OAuth asks for.
+ */
+describe("a client naming itself", () => {
+  it("registers to the same id for the same app, its loopback port left out", () => {
+    const a = register({ client_name: "Claude Code", redirect_uris: ["http://127.0.0.1:5000/cb"] });
+    const b = register({ client_name: "Claude Code", redirect_uris: ["http://127.0.0.1:6000/cb"] });
+    expect(a.ok && b.ok && a.client.clientId === b.client.clientId).toBe(true);
+    if (!a.ok) return;
+    expect(a.client.redirectUris).toEqual(["http://127.0.0.1/cb"]);
+    expect(registered(a.client.clientId)).toEqual(a.client);
+  });
+
+  it("refuses a redirect that is not https or loopback, has a fragment, or is missing", () => {
+    for (const redirect_uris of [["http://example.com/cb"], ["https://a.example/cb#x"], [], "x"])
+      expect(register({ client_name: "X", redirect_uris }).ok).toBe(false);
+  });
+
+  it("matches a loopback redirect at any port, on localhost or 127.0.0.1, and any other exactly", () => {
+    const uris = ["http://localhost/cb", "https://app.example/cb"];
+    expect(redirectAllowed(uris, "http://localhost:4312/cb")).toBe(true);
+    expect(redirectAllowed(uris, "http://127.0.0.1:4312/cb")).toBe(true);
+    expect(redirectAllowed(uris, "http://localhost:4312/other")).toBe(false);
+    expect(redirectAllowed(uris, "https://app.example/cb")).toBe(true);
+    expect(redirectAllowed(uris, "https://app.example:444/cb")).toBe(false);
+    expect(redirectAllowed(uris, "https://evil.example/cb")).toBe(false);
+  });
+
+  it("reads a metadata document that names itself, and refuses one that names another", async () => {
+    const id = "https://client.example/oauth/metadata.json";
+    const fetch = async () =>
+      JSON.stringify({
+        client_id: id,
+        client_name: "Claude",
+        redirect_uris: ["https://client.example/cb"],
+      });
+    expect(await describeClient(id, { metadataDocuments: true, fetch })).toEqual({
+      clientId: id,
+      kind: "metadata_document",
+      name: "Claude",
+      redirectUris: ["https://client.example/cb"],
+    });
+    const other = async () =>
+      JSON.stringify({ client_id: "https://x.example/m", redirect_uris: ["https://x.example/cb"] });
+    await expect(describeClient(id, { metadataDocuments: true, fetch: other })).rejects.toThrow(
+      "That client's metadata document names another client id.",
+    );
+    await expect(describeClient(id, { metadataDocuments: false, fetch })).rejects.toThrow(
+      /does not read client metadata documents/,
+    );
+    await expect(describeClient("some-client", { metadataDocuments: true, fetch })).rejects.toThrow(
+      /not a client id OfRecord knows/,
+    );
+  });
+
+  it("never reads a document on a private network", () => {
+    for (const a of [
+      "127.0.0.1",
+      "10.1.2.3",
+      "172.16.0.1",
+      "192.168.1.1",
+      "169.254.169.254",
+      "::1",
+      "fd00::1",
+      "::ffff:10.0.0.1",
+    ])
+      expect(isPrivateAddress(a), a).toBe(true);
+    for (const a of ["8.8.8.8", "2606:4700::1111"]) expect(isPrivateAddress(a), a).toBe(false);
+  });
+
+  it("names a client's channel once in the organization, numbering a repeat", () => {
+    expect(channelSlug("Claude Code (test)", new Set())).toBe("claude-code-test");
+    expect(channelSlug("Claude Code", new Set(["claude-code"]))).toBe("claude-code-2");
+    expect(channelSlug("!!!", new Set())).toBe("client");
+  });
+});
+
+describe("the draft gate", () => {
+  const op = (o: Partial<Operation>) =>
+    ({ name: "x", kind: "write", tier: 2, ...o }) as unknown as Operation;
+
+  it("holds a judgement, a command, and a sensitive write, each with its reason", () => {
+    expect(
+      tierReasons(op({ name: "decide", kind: "command", tier: 4, tierByRequirementKind: true })),
+    ).toEqual(["judgement"]);
+    expect(tierReasons(op({ name: "close-case", kind: "command", tier: 3 }))).toEqual(["command"]);
+    expect(tierReasons(op({ name: "create-comment", assistant: "draft" }))).toEqual(["text"]);
+    expect(tierReasons(op({ name: "delete-view", assistant: "draft", destructive: true }))).toEqual(
+      ["removes"],
+    );
+    expect(tierReasons(op({ name: "invite-member", assistant: "draft" }))).toEqual(["access"]);
+    expect(tierReasons(op({ name: "create-record" }))).toEqual([]);
+  });
+
+  it("drafts every write above tier 1 for an outside client until the findings run, and refuses all in read-only", () => {
+    expect(gate(op({ name: "create-record" }))).toEqual(["permission"]);
+    expect(gate(op({ name: "create-record" }), "default")).toEqual([]);
+    expect(gate(op({ name: "mark-inbox-read", tier: 1 }))).toEqual([]);
+    expect(() => gate(op({ name: "create-record" }), "read_only")).toThrow(
+      "This client may only read.",
+    );
+  });
+});
+
+const verifier = "v".repeat(43);
+const challenge = createHash("sha256").update(verifier).digest("base64url");
+const resource = "http://localhost:3000/mcp";
+const redirect = "http://127.0.0.1:43123/cb";
+
+describe.skipIf(!hasDatabase())("a member's connection", () => {
+  let h: Harness;
+  let clientId: string;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    const r = register({ client_name: "Claude Code", redirect_uris: [redirect] });
+    if (!r.ok) throw new Error("registration refused");
+    clientId = r.client.clientId;
+    await h.run("allow-oauth-client", "admin", { client_id: clientId });
+  });
+  afterAll(() => h.close());
+
+  const session = () => h.caller("approver").session;
+  const code = async () => {
+    const client = await h.service.oauth.allowed(session(), clientId);
+    if (!client) throw new Error("not allowed");
+    return h.service.oauth.issueCode(session(), {
+      client,
+      scope: "read write",
+      resource,
+      redirectUri: redirect,
+      codeChallenge: challenge,
+    });
+  };
+  const exchange = (c: string, extra: Record<string, string> = {}) =>
+    h.service.oauth.exchangeCode({
+      code: c,
+      codeVerifier: verifier,
+      clientId,
+      redirectUri: redirect,
+      resource,
+      ...extra,
+    });
+
+  it("refuses allowing a client twice", async () => {
+    await expect(h.run("allow-oauth-client", "admin", { client_id: clientId })).rejects.toThrow(
+      "This client is already allowed.",
+    );
+  });
+
+  it("exchanges a code once, for tokens that act as the member in their organization", async () => {
+    const answered = await exchange(await code());
+    if (!answered.ok) throw new Error(answered.description);
+    expect(answered.tokens).toMatchObject({
+      token_type: "Bearer",
+      expires_in: 3600,
+      scope: "read write",
+    });
+    const resolved = await h.service.oauth.resolve(answered.tokens.access_token);
+    expect(resolved).toMatchObject({
+      session: { organizationId: h.organization.organizationId, actorId: h.people.approver.id },
+      resource,
+      client: { slug: "claude-code" },
+    });
+  });
+
+  it("refuses a wrong verifier, another redirect, another resource, and another client", async () => {
+    const c = await code();
+    expect(await exchange(c, { codeVerifier: "w".repeat(43) })).toMatchObject({
+      ok: false,
+      error: "invalid_grant",
+    });
+    expect(await exchange(c, { redirectUri: "http://127.0.0.1:1/other" })).toMatchObject({
+      error: "invalid_grant",
+    });
+    expect(await exchange(c, { resource: "https://elsewhere.example/mcp" })).toMatchObject({
+      error: "invalid_target",
+    });
+    expect(await exchange(c, { clientId: "ofr_client_other" })).toMatchObject({
+      error: "invalid_grant",
+    });
+  });
+
+  it("ends the connection when its code is used twice", async () => {
+    const c = await code();
+    const first = await exchange(c);
+    if (!first.ok) throw new Error(first.description);
+    expect(await exchange(c)).toMatchObject({
+      ok: false,
+      description: "That code was already used.",
+    });
+    expect(await h.service.oauth.resolve(first.tokens.access_token)).toBeNull();
+  });
+
+  it("rotates both tokens on refresh, and ends the connection when a replaced refresh token comes back", async () => {
+    const first = await exchange(await code());
+    if (!first.ok) throw new Error(first.description);
+    const refresh = (token: string) =>
+      h.service.oauth.refresh({ refreshToken: token, clientId, resource: undefined });
+    const second = await refresh(first.tokens.refresh_token);
+    if (!second.ok) throw new Error(second.description);
+    expect(second.tokens.refresh_token).not.toBe(first.tokens.refresh_token);
+    expect(await h.service.oauth.resolve(first.tokens.access_token)).toBeNull();
+    expect(await h.service.oauth.resolve(second.tokens.access_token)).not.toBeNull();
+    expect(await refresh(first.tokens.refresh_token)).toMatchObject({
+      ok: false,
+      error: "invalid_grant",
+    });
+    expect(await h.service.oauth.resolve(second.tokens.access_token)).toBeNull();
+    const kinds = await h.sql("admin", (tx) =>
+      rows<{ kind: string }>(tx, sql`SELECT kind FROM audit_events WHERE kind LIKE 'oauth%'`),
+    );
+    expect(kinds.map((r) => r.kind)).toContain("oauth.replayed");
+  });
+
+  it("ends a member's tokens when they are removed, and every token of a revoked client", async () => {
+    const answered = await exchange(await code());
+    if (!answered.ok) throw new Error(answered.description);
+    const restore = await h.removeMember("approver");
+    expect(await h.service.oauth.resolve(answered.tokens.access_token)).toBeNull();
+    await restore();
+    const again = await exchange(await code());
+    if (!again.ok) throw new Error(again.description);
+    expect(await h.service.oauth.resolve(again.tokens.access_token)).not.toBeNull();
+    const listed = (await h.run("list-oauth-clients", "admin", {})) as { items: { id: string }[] };
+    const revoked = (await h.run("revoke-oauth-client", "admin", {
+      oauth_client_id: listed.items[0]?.id,
+    })) as { revoked_at: string | null };
+    expect(revoked.revoked_at).not.toBeNull();
+    expect(await h.service.oauth.resolve(again.tokens.access_token)).toBeNull();
+    expect(await h.service.oauth.allowed(session(), clientId)).toBeNull();
+  });
+});

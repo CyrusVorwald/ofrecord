@@ -42,6 +42,11 @@ export const auditKinds = [
   "separation.turned_off",
   "separation.bypassed",
   "deadlines.recomputed",
+  "oauth_client.allowed",
+  "oauth_client.revoked",
+  "oauth.connected",
+  "oauth.refused",
+  "oauth.replayed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

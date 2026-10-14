@@ -40,6 +40,17 @@ export interface ServiceDefaults {
    * notices are dropped (docs/deployment-profiles.md).
    */
   external_participant_links: boolean;
+  /**
+   * Whether the deployment serves MCP (docs/deployment-profiles.md, MCP per shape): on in dev and
+   * SaaS, off in every boundary shape unless its profile turns it on.
+   */
+  mcp_enabled: boolean;
+  /**
+   * Whether an MCP client may name itself by a metadata document at its https address, which
+   * OfRecord reads when an administrator allows it: an outbound call, so off where the profile
+   * makes none it does not list. Off, clients register instead.
+   */
+  oauth_metadata_documents: boolean;
 }
 
 /** What the service runs on: the database, the ports, the clock, the profile's defaults, and its public origin. */
@@ -56,6 +67,8 @@ export interface ServiceDeps {
    * Told how many events each committed transaction of an operation or a job wrote; the tests'
    * emit-coverage check listens (registry-coverage.test.ts), and nothing else does.
    */
+  /** Reads a client's metadata document in place of the network; tests pass one. */
+  fetchClientMetadata?: (url: string) => Promise<string>;
   observeEvents?: (subject: { kind: "operation" | "job"; name: string }, written: number) => void;
 }
 

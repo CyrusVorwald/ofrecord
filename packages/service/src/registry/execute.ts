@@ -1,6 +1,17 @@
 import { isPerson } from "@ofrecord/engine";
-import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
+import { type Drafted, personOnly, personOnlyMessage } from "@ofrecord/schemas";
 import { consumeMagicLink } from "../auth/magic-links.ts";
+import {
+  confirmationOf,
+  type DraftHolder,
+  type DraftRequest,
+  draftId,
+  draftUrl,
+  gate,
+  isOutsideClient,
+  judgementKinds,
+  requirementKindOf,
+} from "../drafts/holder.ts";
 import {
   inFlight,
   invalid,
@@ -35,6 +46,8 @@ interface Executed {
 
 interface Executor extends ServiceDeps {
   registry: Registry;
+  /** Holds what the draft gate holds; the preview holder below until Drafts are stored (slice A). */
+  drafts?: DraftHolder;
 }
 
 /**
@@ -64,6 +77,8 @@ export async function execute(
   if (caller.magicLink && (op.name !== "decide" || caller.dryRun)) {
     throw notPermitted("An emailed link can only record a decision.");
   }
+  const drafted = await heldAsDraft(executor, op, caller, input);
+  if (drafted) return drafted;
   const now = executor.clock.now();
   const key = op.kind !== "read" && !caller.dryRun ? caller.idempotencyKey : undefined;
   if (key !== undefined && key.length > 255) {
@@ -215,3 +230,84 @@ function fromStored(body: unknown): ServiceError {
   error.replayed = true;
   return error;
 }
+
+/**
+ * The draft gate at the boundary (drafts/holder.ts): an outside client's write that the tiers or
+ * its channel's mode hold answers 202 with a Draft, and records nothing on the record.
+ */
+async function heldAsDraft(
+  executor: Executor,
+  op: Operation,
+  caller: CallerContext,
+  input: Record<string, unknown>,
+): Promise<Executed | null> {
+  if (caller.dryRun || op.kind === "read" || !isOutsideClient(caller.channel)) return null;
+  const why = gate(op);
+  if (why.length === 0) return null;
+  const draft = await (executor.drafts ?? previewHolder(executor)).hold({ op, input, caller, why });
+  const syncId = await newestEventSequence(executor.db, caller.session);
+  const body: Drafted = { draft };
+  return { status: 202, body, replayed: false, syncId };
+}
+
+/** Rolls a rehearsal back once the handler has answered. */
+class Rehearsed extends Error {
+  readonly body: unknown;
+  constructor(body: unknown) {
+    super("rehearsed");
+    this.body = body;
+  }
+}
+
+/**
+ * Runs the operation as the caller and rolls everything back, so a Draft the person could not send
+ * is refused now with the operation's own refusal (ADR 0013, section 4); answers its output.
+ */
+async function rehearse(executor: Executor, request: DraftRequest): Promise<unknown> {
+  const { op, caller, input } = request;
+  const prepared = await op.prepare?.(executor, caller, input);
+  try {
+    await runAs(executor, caller, op.name, async (ctx) => {
+      await checkScope(ctx, op, input);
+      throw new Rehearsed(op.output.parse(serialize(await op.handler(ctx, input, prepared))));
+    });
+  } catch (error) {
+    if (error instanceof Rehearsed) return error.body;
+    throw error;
+  }
+  return undefined;
+}
+
+/**
+ * The holder until Drafts are stored (slice A replaces it): it checks the act as sending it would,
+ * and answers the Draft's confirmation, what it would change, why it was held, an id a retry
+ * answers again, and the page where the person acts in OfRecord. Nothing is kept.
+ */
+const previewHolder = (executor: Executor): DraftHolder => ({
+  async hold(request) {
+    const { op, caller, input } = request;
+    const answer = (
+      op.kind === "command" && !input.file_id
+        ? (await execute(executor, op.name, { ...caller, dryRun: true }, input)).body
+        : await rehearse(executor, request)
+    ) as { confirmation?: string; difference?: { sentences: string[] } } | undefined;
+    const url = await runAs(executor, caller, op.name, async (ctx) => {
+      if (op.tierByRequirementKind && !executor.defaults.mcp_tier4_enabled) {
+        const kind = await requirementKindOf(ctx.tx, op, input);
+        if (kind && judgementKinds.has(kind))
+          throw notPermitted(
+            "This deployment does not let an MCP client draft a review or approval.",
+          );
+      }
+      return draftUrl(ctx, input);
+    });
+    return {
+      id: draftId(request),
+      operation: op.name,
+      confirmation: answer?.confirmation ?? confirmationOf(op, input),
+      changes: answer?.difference?.sentences ?? [],
+      why: request.why,
+      url,
+    };
+  },
+});

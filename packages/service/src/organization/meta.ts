@@ -7,7 +7,9 @@ import {
   sinceOf,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/meta";
+import { sql } from "drizzle-orm";
 import { implement, type ServiceDeps } from "../registry/definition.ts";
+import { one } from "../session/index.ts";
 
 /** What the deployment's answer is made from: its build, its ports, and its profile's defaults. */
 type Deployment = Pick<ServiceDeps, "ports" | "defaults"> & { release: string };
@@ -18,8 +20,9 @@ type Deployment = Pick<ServiceDeps, "ports" | "defaults"> & { release: string };
  * on every response; the API versions, which a refused version names; the operations, which the
  * OpenAPI document lists; and what the deployment's profile makes available. Nothing in it is an
  * Organization's. The operations are the contracts, which the registry implements one for one
- * (registry-coverage.test.ts). Inbound mail, webhooks, and MCP are not built yet, so this deployment
- * offers none of them.
+ * (registry-coverage.test.ts). Inbound mail and webhooks are not built yet, so this deployment offers
+ * neither. MCP is the profile's (docs/deployment-profiles.md, MCP per shape), and its toolsets are
+ * the registry's groups, each with its operations (docs/api-surface.md, MCP).
  */
 export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
   release,
@@ -37,17 +40,37 @@ export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
     model_decisions: ports.model.answer !== undefined,
     inbound_mail: false,
     webhooks: false,
-    mcp: false,
+    mcp: defaults.mcp_enabled,
     mcp_tier4_enabled: defaults.mcp_tier4_enabled,
     chat_teams: ports.chat?.platform === "teams",
   },
-  toolsets: [],
+  toolsets: toolsets(everyContract as readonly OperationDefinition[]),
 });
 
-/** `get-meta` for a signed-in caller: the same answer anyone gets. */
+/** The MCP toolsets: one per registry group, in registry order, each naming its operations. */
+function toolsets(ops: readonly Pick<OperationDefinition, "name" | "group">[]) {
+  const groups = new Map<string, string[]>();
+  for (const op of ops) groups.set(op.group, [...(groups.get(op.group) ?? []), op.name]);
+  return [...groups].map(([name, operations]) => ({ name, operations }));
+}
+
+/**
+ * `get-meta` for a signed-in caller: the answer anyone gets, but that MCP is on only once the
+ * caller's Organization has allowed a client, since no client can sign in to it before then.
+ */
 const getMeta = implement(contracts.getMeta, {
   scope: "organization",
-  handler: async (ctx) => deploymentMeta(ctx),
+  handler: async (ctx) => {
+    const meta = deploymentMeta(ctx);
+    const allowed = await one(
+      ctx.tx,
+      sql`SELECT 1 FROM oauth_clients WHERE revoked_at IS NULL LIMIT 1`,
+    );
+    return {
+      ...meta,
+      features: { ...meta.features, mcp: meta.features.mcp && allowed !== undefined },
+    };
+  },
 });
 
 export const metaOperations = [getMeta];

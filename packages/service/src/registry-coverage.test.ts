@@ -13,6 +13,10 @@ import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/cov
  * change reaches clients through an event of another write or job (ADR 0011).
  */
 const emitsNothing: Record<string, string> = {
+  "operation:allow-oauth-client":
+    "The organization's list of MCP clients is read through list-oauth-clients alone; no client store holds it, and the audit log records the change.",
+  "operation:revoke-oauth-client":
+    "As allow-oauth-client: the list is not replicated, and revoking ends the tokens on the next request.",
   "operation:record-case-open":
     "A first open is read by the Audit package alone; no client holds it as a row (docs/audit-package.md, Certificate).",
   "operation:create-document-type":
