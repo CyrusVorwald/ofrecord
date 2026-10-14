@@ -46,6 +46,11 @@ export const AuditPackageRow = z
     package_hash: z.string().nullable(),
     /** SHA-256 of `manifest.json`. */
     manifest_hash: z.string().nullable(),
+    /**
+     * The fingerprint of the key that sealed it, as `manifest.json` and the PDF's integrity section
+     * name it; null until ready.
+     */
+    signing_key_id: z.string().nullable(),
     generator_version: z.string().nullable(),
     generated_at: z.string().nullable(),
     /** Who asked for it; the job generates only while they may. */

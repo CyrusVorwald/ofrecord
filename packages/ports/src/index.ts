@@ -25,6 +25,16 @@ export type {
 } from "./chat.ts";
 export type { Clock } from "./clock.ts";
 export {
+  type DerElement,
+  der,
+  derBytes,
+  derChildren,
+  fromPem,
+  pem,
+  readDer,
+  tlv,
+} from "./der.ts";
+export {
   cleanText,
   type DocumentProcessingPort,
   EXTRACTED_TEXT_MAX_CHARS,
@@ -53,10 +63,11 @@ export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
 export { boundedFetch } from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
-export type { KmsPort } from "./kms.ts";
+export type { KmsPort, SigningKey } from "./kms.ts";
 export * from "./model.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
 export { isStorageKey, type SignedUpload, type StoragePort } from "./storage.ts";
+export { certificateParts, OID, selfSignedCertificate } from "./x509.ts";
 
 export interface Ports {
   clock: Clock;

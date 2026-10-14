@@ -64,7 +64,7 @@ export const NoneYet: Story = {
     await expect(canvas.getByRole("heading", { level: 3, name: "Audit package" })).toBeVisible();
     await expect(
       canvas.getByText(
-        "A PDF of the case for an auditor, with JSON and CSV files and the files cited as evidence. Each package shows the case as of when it was generated.",
+        "A sealed PDF of the case for an auditor, with JSON and CSV files and the files cited as evidence. Each package shows the case as of when it was generated.",
       ),
     ).toBeVisible();
     await expect(

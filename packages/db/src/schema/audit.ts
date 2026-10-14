@@ -42,6 +42,11 @@ export const auditPackages = pgTable(
      * check of its hash answers, so that check reads this row alone (docs/security.md).
      */
     caseNumbers: integer("case_numbers").array(),
+    /**
+     * The fingerprint of the key that sealed it, written as it becomes ready (docs/audit-package.md,
+     * The seal); what the public check answers beside the match.
+     */
+    signingKeyId: text("signing_key_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -62,7 +67,7 @@ export const auditPackages = pgTable(
       c.check("file", sql`(${t.status} = 'ready') = (${t.fileId} is not null)`),
       c.check(
         "hash",
-        sql`(${t.packageHash} is null or ${t.packageHash} ~ '^[0-9a-f]{64}$') and (${t.manifestHash} is null or ${t.manifestHash} ~ '^[0-9a-f]{64}$')`,
+        sql`(${t.packageHash} is null or ${t.packageHash} ~ '^[0-9a-f]{64}$') and (${t.manifestHash} is null or ${t.manifestHash} ~ '^[0-9a-f]{64}$') and (${t.signingKeyId} is null or ${t.signingKeyId} ~ '^[0-9a-f]{64}$')`,
       ),
       c.check(
         "result",

@@ -103,7 +103,7 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `DATABASE_URL` | the compose Postgres | the service, the worker, and the event stream's listener |
 | `OFRECORD_PUBLIC_URL` | `http://localhost:3000` | signed storage URLs, the sign-in callback, emailed links, the origin form posts must come from |
 | `OFRECORD_ORGANIZATION` | `example` | the Organization a sign-in uses when the request names none; required for a single tree |
-| `OFRECORD_DATA_DIR` | `.data` | local storage objects and the local key |
+| `OFRECORD_DATA_DIR` | `.data` | local storage objects, the local key, and the local signing keys under `signing-keys/` (wave 5; [Security](security.md), Signing keys) |
 | `OFRECORD_DOCUMENTS_DIR` | `dev/documents` | the local folder document source |
 | `OFRECORD_AUDIT_FILINGS_FILE` | `dev/audit-filings.json`, the sample's UEIs with no filings; `pnpm dev:demo` writes `.data/audit-filings.json`, which a server started for the demo names here; required when `audit_filings` is `file`, and refused at startup when no file is there | the `file` adapter for audit filings, read on each lookup |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |

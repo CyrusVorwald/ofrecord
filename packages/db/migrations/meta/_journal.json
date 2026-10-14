@@ -519,6 +519,13 @@
       "when": 1791997992633,
       "tag": "0073_audit_package_files",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1791998838600,
+      "tag": "0074_audit_package_seal",
+      "breakpoints": true
     }
   ]
 }

@@ -1002,6 +1002,12 @@
           "project_id": {
             "type": "string"
           },
+          "signing_key_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "enum": [
               "queued",
@@ -1027,6 +1033,7 @@
           "file_id",
           "package_hash",
           "manifest_hash",
+          "signing_key_id",
           "generator_version",
           "generated_at",
           "generated_by_actor_id",
@@ -25228,6 +25235,12 @@
                         "project_id": {
                           "type": "string"
                         },
+                        "signing_key_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "status": {
                           "enum": [
                             "queued",
@@ -25253,6 +25266,7 @@
                         "file_id",
                         "package_hash",
                         "manifest_hash",
+                        "signing_key_id",
                         "generator_version",
                         "generated_at",
                         "generated_by_actor_id",

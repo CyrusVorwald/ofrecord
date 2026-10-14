@@ -1002,6 +1002,12 @@
           "project_id": {
             "type": "string"
           },
+          "signing_key_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "enum": [
               "queued",
@@ -1027,6 +1033,7 @@
           "file_id",
           "package_hash",
           "manifest_hash",
+          "signing_key_id",
           "generator_version",
           "generated_at",
           "generated_by_actor_id",
@@ -11198,7 +11205,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5 slice D: audit packages hold the cited evidence files (include_file_content)",
+      "reason": "wave 5 slice D: audit packages answer the key that sealed them (signing_key_id)",
       "date": "2026-10-14"
     }
   },
@@ -25232,6 +25239,12 @@
                         "project_id": {
                           "type": "string"
                         },
+                        "signing_key_id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "status": {
                           "enum": [
                             "queued",
@@ -25257,6 +25270,7 @@
                         "file_id",
                         "package_hash",
                         "manifest_hash",
+                        "signing_key_id",
                         "generator_version",
                         "generated_at",
                         "generated_by_actor_id",

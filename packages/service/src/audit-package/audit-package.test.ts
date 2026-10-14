@@ -1,3 +1,4 @@
+import { createPublicKey, verify } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { formatInstant } from "@ofrecord/engine";
@@ -25,6 +26,7 @@ import { rows } from "../session/index.ts";
 import {
   type AuditScenario,
   auditScenario,
+  readZip,
   unresolvedIds,
   zipText,
 } from "../testing/audit-scenario.ts";
@@ -155,6 +157,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready.manifest_hash).toBe(sha256Hex(files["manifest.json"] as string));
     expect(Object.keys(files)).toEqual([
       "manifest.json",
+      "manifest.sig",
+      "signing-key.pem",
       "package.json",
       "package.html",
       "package.pdf",
@@ -181,7 +185,25 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       actor_id: h.people.approver.id,
       display_name: "Ada Approver",
     });
-    expect(manifest.files.map((f) => f.path)).toEqual(Object.keys(files).slice(1));
+    expect(manifest.files.map((f) => f.path)).toEqual(Object.keys(files).slice(2));
+    // Sealed: manifest.sig is the key's signature of manifest.json, the key's fingerprint is its id
+    // and the row's, and the PDF carries the seal (docs/audit-package.md, The seal).
+    const zipped = new Map(readZip(zip).map((e) => [e.path, e.data]));
+    const key = createPublicKey(files["signing-key.pem"] as string);
+    expect(
+      verify(
+        "sha256",
+        zipped.get("manifest.json") as Uint8Array,
+        { key, dsaEncoding: "der" },
+        zipped.get("manifest.sig") as Uint8Array,
+      ),
+    ).toBe(true);
+    expect(manifest.signing?.key_id).toBe(sha256Hex(key.export({ type: "spki", format: "der" })));
+    expect(ready.signing_key_id).toBe(manifest.signing?.key_id);
+    expect(manifest.signing?.keys_at).toMatch(/\/verify\/keys$/);
+    expect(Buffer.from(zipped.get("package.pdf") as Uint8Array).toString("latin1")).toMatch(
+      /\/SubFilter \/ETSI\.CAdES\.detached[\s\S]*<pdfaid:part>|<pdfaid:part>[\s\S]*\/SubFilter \/ETSI\.CAdES\.detached/,
+    );
     const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
     expect(bundle.cases[0]?.id).toBe(s.caseId);
     // Each cited Version's bytes are in the package once, under files/, named by their SHA-256
@@ -252,6 +274,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     const csv = zipText(await zipOf((await get(csvJson.id)).file_id as string));
     expect(Object.keys(csv).filter((p) => !p.startsWith("csv/"))).toEqual([
       "manifest.json",
+      "manifest.sig",
+      "signing-key.pem",
       "package.json",
     ]);
     // Asked for without files, each Document says so, and the manifest records the choice.

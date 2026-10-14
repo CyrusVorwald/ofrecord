@@ -23,6 +23,8 @@ export const packageFileName = (stem: string, asOf: Date): string =>
   `${stem}-audit-${asOf.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`;
 
 const MANIFEST_PATH = "manifest.json";
+const SIGNATURE_PATH = "manifest.sig";
+const SIGNING_KEY_PATH = "signing-key.pem";
 const PACKAGE_JSON_PATH = "package.json";
 const PACKAGE_HTML_PATH = "package.html";
 const PACKAGE_PDF_PATH = "package.pdf";
@@ -38,11 +40,14 @@ export function packageFiles(input: {
   pdf: Uint8Array | null;
   csv: Record<string, string>;
   evidence?: readonly ZipEntry[];
+  /** The sealing key's public half, first, when the package is sealed. */
+  signingKeyPem?: string | null;
 }): ZipEntry[] {
   const csv = Object.entries(input.csv)
     .sort(([a], [b]) => byCodeUnit(a, b))
     .map(([path, text]) => ({ path, data: utf8(text) }));
   return [
+    ...(input.signingKeyPem ? [{ path: SIGNING_KEY_PATH, data: utf8(input.signingKeyPem) }] : []),
     { path: PACKAGE_JSON_PATH, data: utf8(input.packageJson) },
     ...(input.html ? [{ path: PACKAGE_HTML_PATH, data: utf8(input.html) }] : []),
     ...(input.pdf ? [{ path: PACKAGE_PDF_PATH, data: input.pdf }] : []),
@@ -61,6 +66,7 @@ export function buildManifest(input: {
   files: ZipEntry[];
   includeFileContent: boolean;
   filesLeftOut: AuditManifest["files_left_out"];
+  signing: { keyId: string; keysAt: string | null } | null;
 }): AuditManifest {
   return {
     schema_version: AUDIT_BUNDLE_SCHEMA_VERSION,
@@ -77,6 +83,15 @@ export function buildManifest(input: {
     package_hash: input.packageHash,
     files: listedFiles(input.files),
     files_left_out: input.filesLeftOut,
+    signing: input.signing
+      ? {
+          key_id: input.signing.keyId,
+          algorithm: "ES256",
+          public_key: SIGNING_KEY_PATH,
+          signature: SIGNATURE_PATH,
+          keys_at: input.signing.keysAt,
+        }
+      : null,
   };
 }
 
@@ -89,7 +104,18 @@ export function listedFiles(files: ZipEntry[]): AuditManifest["files"] {
   }));
 }
 
-/** Every entry of the ZIP in its fixed order: the manifest first, then the files it lists. */
-export function zipEntries(manifestJson: string, files: ZipEntry[]): ZipEntry[] {
-  return [{ path: MANIFEST_PATH, data: utf8(manifestJson) }, ...files];
+/**
+ * Every entry of the ZIP in its fixed order: the manifest first, its signature when sealed, then the
+ * files it lists.
+ */
+export function zipEntries(
+  manifestJson: string,
+  files: ZipEntry[],
+  signature: Uint8Array | null = null,
+): ZipEntry[] {
+  return [
+    { path: MANIFEST_PATH, data: utf8(manifestJson) },
+    ...(signature ? [{ path: SIGNATURE_PATH, data: signature }] : []),
+    ...files,
+  ];
 }

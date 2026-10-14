@@ -372,5 +372,19 @@ export const AuditManifest = z.strictObject({
    * once, in the order the Evidence section lists them.
    */
   files_left_out: z.array(z.strictObject({ sha256: z.string(), size_bytes: z.int() })),
+  /**
+   * The seal: `manifest.sig` is the key's ECDSA signature of `manifest.json`'s bytes, and
+   * `signing-key.pem` its public key, whose SHA-256 (of the DER) is `key_id`, as the deployment
+   * publishes it at `keys_at` (docs/audit-package.md, The seal). Null for a package not sealed.
+   */
+  signing: z
+    .strictObject({
+      key_id: z.string(),
+      algorithm: z.literal("ES256"),
+      public_key: z.literal("signing-key.pem"),
+      signature: z.literal("manifest.sig"),
+      keys_at: z.string().nullable(),
+    })
+    .nullable(),
 });
 export type AuditManifest = z.infer<typeof AuditManifest>;

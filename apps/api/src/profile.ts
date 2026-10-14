@@ -104,6 +104,7 @@ const buildKms = (l: Loading) =>
     local: () =>
       localKms({
         keyFile: resolve(l.settings.OFRECORD_DATA_DIR, "local.key"),
+        signingKeyDir: resolve(l.settings.OFRECORD_DATA_DIR, "signing-keys"),
         secrets: { env: l.env, defaults: l.dev ? devSecrets : {} },
       }),
   });

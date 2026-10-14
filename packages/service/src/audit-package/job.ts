@@ -23,6 +23,7 @@ import { buildBundle, packageBundle } from "./bundle.ts";
 import { bundleCsvFiles } from "./csv.ts";
 import { planPackageFiles, readPackageFiles } from "./files.ts";
 import {
+  packageDocumentTitle,
   packageFooterHtml,
   packageHeaderHtml,
   renderPackageHtml,
@@ -37,6 +38,7 @@ import {
   packageFiles,
   zipEntries,
 } from "./manifest.ts";
+import { type PackageSealer, packageSealer } from "./seal.ts";
 import { writeZip, type ZipEntry } from "./zip.ts";
 
 /**
@@ -64,11 +66,15 @@ interface AssembledPackage {
   pdf: Uint8Array | null;
   manifest: AuditManifest;
   manifestJson: string;
+  /** `manifest.sig`, when sealed. */
+  signature: Uint8Array | null;
   zip: Uint8Array;
 }
 
 /** The public check of a package hash on this deployment (apps/api/src/verify.ts). */
 const checkAddress = (publicUrl: string): string => `${publicUrl.replace(/\/+$/, "")}/verify`;
+/** Where this deployment publishes every key it has signed with. */
+const keysAddress = (publicUrl: string): string => `${checkAddress(publicUrl)}/keys`;
 
 /**
  * The files of a package from its bundle, in their fixed order. The bundle and the formats decide
@@ -88,6 +94,8 @@ export async function assemblePackage(input: {
    * absent, as a package asked for without file content.
    */
   evidence?: { entries: ZipEntry[]; leftOut: AuditManifest["files_left_out"]; include: boolean };
+  /** Seals the PDF and signs the manifest; none leaves the package unsealed, as tests may. */
+  sealer?: PackageSealer;
 }): Promise<AssembledPackage> {
   const { bundle } = input;
   const packageJson = `${canonical(bundle, 2)}\n`;
@@ -96,7 +104,8 @@ export async function assemblePackage(input: {
   const sentences = timelineSentences(bundle, index);
   const csv = input.formats.includes("csv") ? bundleCsvFiles(bundle, sentences, index) : {};
   const evidence = input.evidence?.entries ?? [];
-  const before = packageFiles({ packageJson, pdf: null, csv, evidence });
+  const signingKeyPem = input.sealer?.publicKeyPem ?? null;
+  const before = packageFiles({ packageJson, pdf: null, csv, evidence, signingKeyPem });
   let html: string | null = null;
   let pdf: Uint8Array | null = null;
   if (input.formats.includes("pdf")) {
@@ -108,6 +117,7 @@ export async function assemblePackage(input: {
       index,
       sentences,
       checkAt: input.checkAt ?? null,
+      seal: input.sealer ? { keyId: input.sealer.key.id, keysAt: input.sealer.keysAt } : null,
       filesLeftOut: input.evidence?.leftOut ?? [],
     });
     pdf = await input.pdfRenderer.render(html, {
@@ -115,8 +125,11 @@ export async function assemblePackage(input: {
       headerHtml: packageHeaderHtml(bundle),
       footerHtml: packageFooterHtml(packageHash),
     });
+    if (input.sealer) {
+      pdf = await input.sealer.sealPdf(pdf, packageDocumentTitle(bundle), input.generatedAt);
+    }
   }
-  const files = packageFiles({ packageJson, html, pdf, csv, evidence });
+  const files = packageFiles({ packageJson, html, pdf, csv, evidence, signingKeyPem });
   const manifest = buildManifest({
     caseIds: bundle.filter.case_ids,
     asOf: bundle.as_of,
@@ -127,10 +140,16 @@ export async function assemblePackage(input: {
     files,
     includeFileContent: input.evidence?.include ?? false,
     filesLeftOut: input.evidence?.leftOut ?? [],
+    signing: input.sealer ? { keyId: input.sealer.key.id, keysAt: input.sealer.keysAt } : null,
   });
   const manifestJson = `${canonical(manifest, 2)}\n`;
-  const zip = writeZip(zipEntries(manifestJson, files), { modifiedAt: input.generatedAt });
-  return { packageJson, csv, html, pdf, manifest, manifestJson, zip };
+  const signature = input.sealer
+    ? await input.sealer.signManifest(new TextEncoder().encode(manifestJson))
+    : null;
+  const zip = writeZip(zipEntries(manifestJson, files, signature), {
+    modifiedAt: input.generatedAt,
+  });
+  return { packageJson, csv, html, pdf, manifest, manifestJson, signature, zip };
 }
 
 interface PackageRow {
@@ -231,7 +250,9 @@ async function generateAuditPackageJob(
       now: ctx.now,
       pdfRenderer: ctx.ports.pdfRenderer,
       storage: ctx.ports.storage,
+      kms: ctx.ports.kms,
       checkAt: checkAddress(ctx.publicUrl),
+      keysAt: keysAddress(ctx.publicUrl),
     };
   });
   if (!read) return;
@@ -274,6 +295,7 @@ async function generateAuditPackageJob(
     generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },
     pdfRenderer: read.pdfRenderer,
     checkAt: read.checkAt,
+    sealer: await packageSealer(read.kms, read.keysAt),
   });
   const manifestHash = sha256Hex(assembled.manifestJson);
   // What the public check of its hash answers (verify.ts), so it reads this row alone.
@@ -292,6 +314,7 @@ async function generateAuditPackageJob(
     await ctx.tx.execute(
       sql`UPDATE audit_packages SET status = 'ready', file_id = ${stored.id}, package_hash = ${packageHash}, manifest_hash = ${manifestHash},
             generator_version = ${AUDIT_PACKAGE_GENERATOR_VERSION}, generated_at = ${read.now},
+            signing_key_id = ${assembled.manifest.signing?.key_id ?? null},
             case_numbers = ${`{${caseNumbers.join(",")}}`}::integer[]
            WHERE id = ${row.id}`,
     );
@@ -304,6 +327,7 @@ async function generateAuditPackageJob(
       file_sha256: stored.sha256,
       package_hash: packageHash,
       manifest_hash: manifestHash,
+      signing_key_id: assembled.manifest.signing?.key_id ?? null,
     };
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "audit_package.generated",

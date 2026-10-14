@@ -2,7 +2,7 @@ import type { ChatInbound, DeliveryReport } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
 import { audit } from "./audit/log.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
-import { verifyAuditPackage } from "./audit-package/verify.ts";
+import { publishedSigningKeys, verifyAuditPackage } from "./audit-package/verify.ts";
 import {
   type LinkRejection,
   linkForOpenAssignment,
@@ -281,6 +281,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
      * not: the match, the case numbers, and when (docs/security.md, Verifying a package).
      */
     verifyAuditPackage: (hash: string) => verifyAuditPackage(db, hash),
+    /** Every key the deployment has sealed packages with, public halves only (docs/security.md). */
+    signingKeys: () => publishedSigningKeys(options.ports.kms),
     /** The mail provider's delivery reports, as the email adapter read them; answers how many it took. */
     recordDeliveryReports: (reports: readonly DeliveryReport[]) =>
       recordDeliveryReports(db, clock.now(), reports),

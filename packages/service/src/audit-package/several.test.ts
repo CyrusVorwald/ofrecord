@@ -7,7 +7,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { eventsAfter } from "../events.ts";
 import { type BoundSession, rows } from "../session/index.ts";
-import { readZip, unresolvedIds, uuidsIn } from "../testing/audit-scenario.ts";
+import {
+  readZip,
+  storedPackage,
+  unresolvedIds,
+  unsealed,
+  uuidsIn,
+} from "../testing/audit-scenario.ts";
 import {
   createHarness,
   failure,
@@ -162,11 +168,10 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     const several = await ask({ case_ids: [mine[0]?.id], ...at });
     await h.drain();
     const [a, b] = [await get(one.id), await get(several.id)];
-    expect(b).toMatchObject({
-      case_id: mine[0]?.id,
-      package_hash: a.package_hash,
-      file_id: a.file_id,
-    });
+    expect(b).toMatchObject({ case_id: mine[0]?.id, package_hash: a.package_hash });
+    expect(unsealed(await storedPackage(h, b.file_id))).toEqual(
+      unsealed(await storedPackage(h, a.file_id)),
+    );
   });
 
   it("names a filter's record by its object, and prints the filter on a one-case cover", async () => {

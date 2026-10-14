@@ -1,10 +1,12 @@
 import { crc32, inflateRawSync } from "node:zlib";
 import { byCodeUnit } from "@ofrecord/engine";
 import type { AuditBundle } from "@ofrecord/schemas";
+import { sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { evidenceLabel } from "../audit-package/html.ts";
 import { jobKinds } from "../jobs/kinds/index.ts";
 import { SEND_NOTIFICATION_JOB } from "../notifications/index.ts";
+import { rows } from "../session/index.ts";
 import { isUuid } from "../text.ts";
 import type { Harness, Person, StartedCase } from "./harness.ts";
 
@@ -283,6 +285,37 @@ export function readZip(zip: Uint8Array): ReadEntry[] {
   }
   expect(expectedLocal).toBe(directoryStart);
   return entries;
+}
+
+/** A stored package's ZIP bytes, by its File. */
+export async function storedPackage(h: Harness, fileId: string | null): Promise<Uint8Array> {
+  const [file] = await h.sql("admin", (tx) =>
+    rows<{ storage_key: string }>(tx, sql`SELECT storage_key FROM files WHERE id = ${fileId}`),
+  );
+  const stored = h.ports.storage.objects.get(file?.storage_key ?? "");
+  if (!stored) throw new Error("The package is not in storage.");
+  return stored.bytes;
+}
+
+/**
+ * A sealed package's entries as text with its two signatures taken out (docs/audit-package.md,
+ * Determinism): ECDSA signs anew each time, so `manifest.sig`, the PDF's signature, and the PDF's
+ * hash and size in the manifest are the only parts two generations at one instant may differ in.
+ */
+export function unsealed(zip: Uint8Array): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of readZip(zip)) {
+    if (e.path === "manifest.sig") continue;
+    const text = Buffer.from(e.data).toString("latin1");
+    if (e.path === "package.pdf")
+      out[e.path] = text.replace(/\/Contents <[0-9A-F]+>/, "/Contents <>");
+    else if (e.path === "manifest.json") {
+      const manifest = JSON.parse(text) as { files: { path: string; sha256: string }[] };
+      for (const f of manifest.files) if (f.path === "package.pdf") f.sha256 = "sealed";
+      out[e.path] = JSON.stringify(manifest);
+    } else out[e.path] = text;
+  }
+  return out;
 }
 
 /** The entries of a ZIP by path, as text. */

@@ -4,40 +4,40 @@
   "growthFloor": 100,
   "packages": {
     "@ofrecord/adapter-chromium": {
-      "lines": 175,
-      "reason": "Lowered by the consolidation merge: the consolidation's fix passes removed more than the merge added back."
+      "lines": 176,
+      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
     },
     "@ofrecord/adapter-local": {
-      "lines": 909,
-      "reason": "merge of wave 4 slices B and E (delivery failures, the SES adapter, server-kept unsent text) onto slice A (Teams)"
+      "lines": 1049,
+      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
     },
     "@ofrecord/adapter-oidc": {
       "lines": 155,
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 5237,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary; tools listed by what the caller may use"
+      "lines": 5276,
+      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
     },
     "@ofrecord/db": {
-      "lines": 3184,
-      "reason": "wave 5 slice D: evidence bytes in the audit package"
+      "lines": 3185,
+      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
     },
     "@ofrecord/engine": {
       "lines": 7885,
       "reason": "a separation-of-duties bypass is a person's alone (ADR 0017, section 5)"
     },
     "@ofrecord/ports": {
-      "lines": 588,
-      "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
+      "lines": 811,
+      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
     },
     "@ofrecord/schemas": {
-      "lines": 7410,
-      "reason": "wave 5 slice D: evidence bytes in the audit package"
+      "lines": 7420,
+      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
     },
     "@ofrecord/service": {
-      "lines": 26898,
-      "reason": "wave 5 slice D: evidence bytes in the audit package"
+      "lines": 27434,
+      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
     },
     "@ofrecord/ui": {
       "lines": 3951,
@@ -45,7 +45,7 @@
     },
     "@ofrecord/web": {
       "lines": 29638,
-      "reason": "the record choice: a searchable combobox that keeps results while searching and pins the record held"
+      "reason": "wave 5 slice D: the audit package seal"
     },
     "tools": {
       "lines": 2112,
