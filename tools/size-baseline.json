@@ -36,8 +36,8 @@
       "reason": "wave 5 slice D: send again beside reassign, verification fixes"
     },
     "@ofrecord/service": {
-      "lines": 27666,
-      "reason": "wave 5 slice D: send again after a delivery failure, and delivery state per address"
+      "lines": 27668,
+      "reason": "wave 5 slice D: a case read leaves out an assignment newer than its load"
     },
     "@ofrecord/ui": {
       "lines": 3951,
