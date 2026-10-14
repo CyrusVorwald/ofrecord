@@ -7,7 +7,8 @@ import type {
   UnaryTests,
 } from "@ofrecord/schemas";
 import { describe, expect, it } from "vitest";
-import { attributeUses, definitionSentences } from "./definition-sentences.ts";
+import { attributeUses } from "./attribute-references.ts";
+import { definitionSentences } from "./definition-sentences.ts";
 import { findings } from "./findings.ts";
 import { check } from "./fixtures/checks.ts";
 import {
@@ -807,12 +808,154 @@ describe("attributeUses", () => {
       },
     });
     expect(attributeUses(both, "vendor")).toEqual(["Legal review"]);
-    const uses = [{ process: purchaseRequest.name, requirements: ["Legal review"] }];
+    const uses = [{ process: purchaseRequest.name, parts: ["Legal review"] }];
     expect(refusals.attributeInUse("Amount", uses, ["Purchase request"]).message).toBe(
       "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it there to archive Amount.",
     );
     expect(refusals.attributeInUse("Vendor", [], ["Purchase request"]).message).toBe(
       "The form Purchase request sets Vendor. Remove it there to archive Vendor.",
+    );
+  });
+
+  // Every place verification looks an attribute up, and nothing else, is a use: archiving one
+  // used nowhere changes no finding, and archiving one used anywhere makes the definition blocking.
+  const party = (slug: string, name: string) =>
+    ({ slug, name, type: "record_reference", party: true }) as const;
+  const named = {
+    ...references,
+    attributes: [
+      ...references.attributes,
+      party("supplier", "Supplier"),
+      party("contact", "Contact"),
+      party("signer", "Signer"),
+      party("backup", "Backup"),
+      party("deputy", "Deputy"),
+      { slug: "opened", name: "Opened", type: "date" as const },
+      { slug: "starts", name: "Starts", type: "date" as const },
+      { slug: "region", name: "Region", type: "text" as const },
+      { slug: "cap", name: "Cap", type: "currency" as const },
+      { slug: "ceiling", name: "Ceiling", type: "currency" as const },
+    ],
+  };
+  const condition = (owner: string, verifier: string) => ({
+    name: "Approve with conditions",
+    effect: "satisfies_with_condition" as const,
+    condition: {
+      text: "Name it.",
+      owner: { partyAttribute: owner },
+      verifier: { partyAttribute: verifier },
+      blocks: { closure: true as const },
+      escalation: { afterHours: 24, to: { partyAttribute: "deputy" } },
+    },
+  });
+  const quoted = check("quoted", "Quoted total", {
+    answer: { type: "value", of: "amount", compare: { op: "<=", with: { fact: "ceiling" } } },
+  });
+  const asking = withRequirement("documents", { assignment: { partyAttribute: "supplier" } });
+  const everywhere: ProcessDefinition = {
+    ...asking,
+    requirements: [
+      ...asking.requirements,
+      {
+        id: "terms",
+        name: "Terms",
+        kind: "acknowledgement",
+        satisfiedBy: { any: true },
+        assignment: { role: "Legal" },
+        appliesWhen: { all: [{ table: "tier", is: ["high"] }, when("urgent", [true])] },
+        deadlineFrom: { fact: "opened", days: 30 },
+        opensFrom: { fact: "starts", days: 3 },
+        escalation: { afterHours: 24, to: { partyAttribute: "backup" } },
+        outcomes: [{ name: "Done", effect: "satisfies" }, condition("contact", "signer")],
+        checks: [check("cap", "Within cap", { reads: [{ fact: "cap" }] })],
+      },
+    ],
+    tables: [
+      {
+        id: "tier",
+        name: "Spend tier",
+        inputs: [{ attribute: "region" }],
+        output: { name: "Tier", otherwise: "standard" },
+        rules: [{ when: [["North"]], result: "high" }],
+      },
+    ],
+    documentTypes: [{ type: "quote", checks: [quoted] }],
+  };
+
+  it("is every attribute verification looks up, by the part to change", () => {
+    const uses = Object.fromEntries(
+      named.attributes.map((a) => [a.slug, attributeUses(everywhere, a.slug)]),
+    );
+    expect(uses).toEqual({
+      amount: ["Legal review"],
+      vendor: [],
+      urgent: ["Terms"],
+      category: [],
+      supplier: ["Quote and justification"],
+      contact: ["Terms"],
+      signer: ["Terms"],
+      backup: ["Terms"],
+      deputy: ["Terms"],
+      opened: ["Terms"],
+      starts: ["Terms"],
+      region: ["the rule table Spend tier"],
+      cap: ["the check Within cap"],
+      ceiling: ["the check Quoted total"],
+    });
+    const blocking = (archived: string) => {
+      const before = new Set(verify(everywhere, named).findings.map((f) => f.message));
+      const refs = { ...named, attributes: named.attributes.filter((a) => a.slug !== archived) };
+      return verify(everywhere, refs).findings.filter(
+        (f) => f.level === "blocking" && !before.has(f.message),
+      );
+    };
+    for (const [slug, parts] of Object.entries(uses))
+      expect(blocking(slug).length > 0, slug).toBe(parts.length > 0);
+    // An escalation to a Party is refused anyway; one that does not exist is said so too.
+    expect(blocking("backup").map((f) => f.message)).toContain(
+      "Terms refers to backup, which does not exist.",
+    );
+    expect(blocking("region").map((f) => f.message)).toEqual([
+      "Spend tier refers to region, which does not exist.",
+    ]);
+    // An opening day's fact is held as a deadline's is, and archiving it is refused.
+    expect(blocking("starts").map((f) => f.message)).toEqual([
+      "Terms refers to starts, which does not exist.",
+    ]);
+  });
+
+  it("holds a condition's parties on an outcome that never sets it, which verification refuses", () => {
+    // Stricter than a warning alone: an outcome that cannot create its condition still names it.
+    const unused = withRequirement("budget", {
+      outcomes: [
+        {
+          name: "Approve",
+          effect: "satisfies",
+          condition: condition("contact", "signer").condition,
+        },
+      ],
+    });
+    expect(attributeUses(unused, "contact")).toEqual(["Budget review"]);
+    const refs = { ...named, attributes: named.attributes.filter((a) => a.slug !== "contact") };
+    const report = verify(unused, refs);
+    expect(messages(unused, "condition-unused").length).toBeGreaterThan(0);
+    expect(report.blocking).toBe(true);
+    expect(
+      report.findings.filter((f) => f.code === "unknown-reference").map((f) => f.message),
+    ).toEqual(["Budget review refers to contact, which does not exist."]);
+  });
+
+  it("names each part once, requirements, then rule tables, then checks", () => {
+    const d = withRequirement("budget", {
+      appliesWhen: { all: [when("cap", [{ op: ">", value: 0 }])] },
+      deadlineFrom: { fact: "cap", days: 1 },
+      checks: [check("cap", "Within cap", { reads: [{ fact: "cap" }, { fact: "cap" }] })],
+    });
+    const twice = { ...d, tables: [{ ...vendorRisk, inputs: [{ attribute: "cap" }] }] };
+    const parts = attributeUses(twice, "cap");
+    expect(parts).toEqual(["Budget review", "the rule table Vendor risk", "the check Within cap"]);
+    expect(refusals.attributeInUse("Cap", [{ process: d.name, parts }], []).message).toBe(
+      "Purchase request uses Cap in Budget review, the rule table Vendor risk, and the check Within cap. Remove it there to archive Cap.",
     );
   });
 });
@@ -984,8 +1127,8 @@ describe("applicability composition, ranges, dates, and rule tables", () => {
     expect(found(applying(adjacent as Applicability), "unreachable-milestone")).toHaveLength(1);
   });
 
-  it("names the requirements that read an attribute through a table or a composition", () => {
-    expect(attributeUses(withTable(), "vendor")).toEqual(["Legal review"]);
+  it("names the table, not the requirements that test it, for an attribute the table reads", () => {
+    expect(attributeUses(withTable(), "vendor")).toEqual(["the rule table Vendor risk"]);
     expect(attributeUses(applying(largeOrNew), "vendor")).toEqual(["Legal review"]);
     expect(attributeUses(withTable(), "urgent")).toEqual([]);
   });

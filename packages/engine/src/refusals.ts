@@ -223,18 +223,19 @@ export const refusals = {
   unknownAttribute: (attribute: string) =>
     refusal("unknown-attribute", `There is no attribute ${attribute} on this case.`),
   /**
-   * "Purchase request uses Amount in Legal review. The form Purchase request sets Amount. Remove it
-   * there to archive Amount."
+   * "Purchase request uses Amount in Legal review and the rule table Vendor risk. The form Purchase
+   * request sets Amount. Remove it there to archive Amount.", each process's parts as
+   * `attributeUses` names them.
    */
   attributeInUse: (
     attribute: string,
-    processes: { process: string; requirements: string[] }[],
+    processes: { process: string; parts: string[] }[],
     forms: string[],
   ) =>
     refusal(
       "attribute-in-use",
       [
-        ...processes.map((p) => `${p.process} uses ${attribute} in ${joinNames(p.requirements)}.`),
+        ...processes.map((p) => `${p.process} uses ${attribute} in ${joinNames(p.parts)}.`),
         ...forms.map((form) => `The form ${form} sets ${attribute}.`),
         `Remove it there to archive ${attribute}.`,
       ].join(" "),

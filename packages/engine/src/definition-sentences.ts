@@ -4,7 +4,6 @@ import type {
   Requirement,
   RuleTable,
 } from "@ofrecord/schemas";
-import { leaves, reading } from "./definition.ts";
 import { formResponseLabel } from "./evaluate/evidence.ts";
 import type { References } from "./state.ts";
 import {
@@ -131,12 +130,6 @@ function partNames(definitions: ProcessDefinition[]) {
   };
   return { milestone, part: (id: string) => names.get(id) ?? milestone(id) };
 }
-
-/** The names of the requirements whose applicability reads the attribute, through a table too, in the definition's order. */
-export const attributeUses = (d: ProcessDefinition, slug: string): string[] =>
-  d.requirements
-    .filter((r) => reading(leaves(r.appliesWhen), d.tables).reads.includes(slug))
-    .map((r) => r.name);
 
 const hitWords = {
   unique: "the one rule that matches",

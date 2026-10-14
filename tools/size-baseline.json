@@ -24,8 +24,8 @@
       "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
     },
     "@ofrecord/engine": {
-      "lines": 7831,
-      "reason": "a part never takes an id an earlier version gave another; the finding names it once and points at its card"
+      "lines": 7883,
+      "reason": "attributeReferences lists every place a definition names an attribute, an opening day's fact and a condition's escalation included, for verification and archive-attribute"
     },
     "@ofrecord/ports": {
       "lines": 588,

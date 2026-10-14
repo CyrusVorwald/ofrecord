@@ -1,4 +1,4 @@
-import type { Check, ProcessDefinition } from "@ofrecord/schemas";
+import type { Check, CheckInput, ProcessDefinition } from "@ofrecord/schemas";
 import { canonical, joinNames } from "./text.ts";
 
 /** Where a Check is attached: a Form or a document type by slug, or a Requirement by id. */
@@ -23,6 +23,12 @@ export function checksOf(d: ProcessDefinition): { check: Check; on: Attachment }
     ),
   ];
 }
+
+/** What a Check reads, then, for a `value` answer, what it compares the value with. */
+export const checkInputs = (check: Check): CheckInput[] => [
+  ...check.reads,
+  ...(check.answer.type === "value" ? [check.answer.compare.with] : []),
+];
 
 /**
  * What a migration does to the Checks, a sentence each: "This adds the check Vendor named.", "This
