@@ -1,7 +1,5 @@
 # ADR 0008: Row visibility is enforced in Postgres row-level security; no external authorization service
 
-**Status:** Accepted 2026-10-09. Restructured 2026-10-13: the session settings, functions, and Share tables moved to [tenancy and authorization](../tenancy-and-authorization.md) and the [data model](../data-model.md); the service now checks permission rules beside grants, and the oracle runs on every pull request.
-
 ## Context
 
 Row visibility depends on an Organization tree with two edge kinds, Projects, Roles granted Organization-wide or per Project, and per-Case Shares scoped to Requirements and Attributes. Every surface must answer "which rows" identically, and auditors must be told where enforcement happens. A boundary install runs the product's own images on the services its profile allows ([ADR 0006](0006-ports-and-adapters-deployment-profiles.md)) and calls nothing that profile does not list ([ADR 0005](0005-agency-boundary-delivery.md)). Evidence: [authorization research](../research/authorization.md).

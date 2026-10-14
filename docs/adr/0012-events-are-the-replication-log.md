@@ -1,12 +1,10 @@
 # ADR 0012: The change feed: the events table is the replication log
 
-**Status:** Accepted 2026-10-10. Restructured 2026-10-13: absorbs ADR 0003's sync parity invariant, ADR 0018's rule that a Webhook delivers only what its owner can read, and ADR 0019's Webhook body and the API version of the delta's rows; the inbox's reader rule stays in [ADR 0016](0016-inbox-personal-notification-state.md).
-
 ## Context
 
 The web app keeps a client store that holds rows and keeps them current, the way Linear's client does ([client architecture](../client-architecture.md), The client store). A store like that needs three things from the server: one ordered feed of changes, a cursor into it that every response can name, and a way to read the rows a change touched.
 
-ADR 0003 first placed the read path on two cursors, one over `case_history` and one over the attribute-value history, and required any sync path to enforce the same scopes as row-level security, with parity tested. Neither cursor covers Comments, Views, Documents, Records being created, Assignments, or a Case retitled by its Record, and two feeds have no common order. The `events` table already had everything the read path needs. It is written in the transaction of each change. Its `sequence` rises in commit order within an Organization. Row-level security scopes it by Project. Every command and most soft writes already emitted to it.
+Cursors over `case_history` and the attribute-value history would cover neither Comments, Views, Documents, Records being created, Assignments, nor a Case retitled by its Record, and two feeds have no common order. The `events` table has what the read path needs: it is written in the transaction of each change, its `sequence` rises in commit order within an Organization, row-level security scopes it by Project, and every command and most soft writes emit to it.
 
 The leaders build on one ordered log:
 

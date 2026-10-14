@@ -1,7 +1,5 @@
 # ADR 0007: Dependency doctrine
 
-**Status:** Accepted 2026-10-09. Restructured 2026-10-13: its list of planned in-house builds moved to the records that decide each, and the license list to [DECISIONS.md](../../DECISIONS.md); "Runs log prompts verbatim" gave way to [ADR 0017](0017-people-and-agents-decide.md), section 14.
-
 ## Context
 
 Every release ships an SBOM into customer security reviews ([deployment profiles](../deployment-profiles.md), Deployment kit (boundary shapes)). Every transitive dependency is scan noise, supply-chain surface, and a potential unpatched liability. For example, SheetJS's npm distribution froze in 2022 with unpatched HIGH vulnerabilities. Yet hand-rolling the wrong things, parsers for hostile input, is worse than importing them.
@@ -27,7 +25,7 @@ Each such build is decided with its subject. Examples are the job queue and the 
 
 Every import passes these gates:
 
-- **Permissive licenses only**, checked in CI over the installed production tree. An exception is recorded and pinned to a package and its license string. The allow-list and the exceptions are values in [DECISIONS.md](../../DECISIONS.md), the entry on values the ADRs stated until they were consolidated. The check also reads the whole installed tree, with the development exceptions pinned per package (DECISIONS.md, the entry on development imports for the code quality gates).
+- **Permissive licenses only**, checked in CI over the installed production tree. An exception is recorded and pinned to a package and its license string. The allow-list and the exceptions are values in [DECISIONS.md](../../DECISIONS.md), the entry on Values the ADRs rely on. The check also reads the whole installed tree, with the development exceptions pinned per package (DECISIONS.md, the entry on development imports for the code quality gates).
 - **The whole transitive tree is weighed**, not the top-level package.
 - **The tree's size is baselined**, so growth is a recorded decision.
 - **Versions are pinned.**

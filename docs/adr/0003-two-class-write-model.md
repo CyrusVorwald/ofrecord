@@ -1,12 +1,10 @@
 # ADR 0003: Writes: soft data, commands, and undo
 
-**Status:** Accepted 2026-10-09. Restructured 2026-10-13: absorbs ADR 0013 (accepted 2026-10-10), undo as a second write the server judges and a held delete; the sync invariants moved to [ADR 0012](0012-events-are-the-replication-log.md), and the toast, with ADR 0014's timing and place, to [client architecture](../client-architecture.md) and [DECISIONS.md](../../DECISIONS.md).
-
 ## Context
 
 The product aims for the responsiveness of the best collaboration tools, but its commands are legal events: a Decision is immutable, checked against authority and rules, and lands in an append-only log. An approval that client-side conflict resolution could reorder or roll back is not evidence.
 
-This record first promised soft data "ordinary undo" without saying what it is. Linear, Gmail, and Superhuman, the products OfRecord measures its responsiveness against, do one thing: the change is made at once, a toast says so, and Undo in it reverses it for a few seconds. Gmail holds a sent message for that time and sends it only once the toast closes, so its Undo sends nothing. OfRecord makes and says a reversible change the same way ([product principle 11](../product-principles.md)); what its Undo does is decided here.
+Linear, Gmail, and Superhuman, the products OfRecord measures its responsiveness against, do one thing: the change is made at once, a toast says so, and Undo in it reverses it for a few seconds. Gmail holds a sent message for that time and sends it only once the toast closes, so its Undo sends nothing. OfRecord makes and says a reversible change the same way ([product principle 11](../product-principles.md)).
 
 ## Decision
 
@@ -26,7 +24,7 @@ The UI renders a command's result only from confirmed server state, so a command
 
 ### 4. Offline, a decision write never replays silently
 
-Offline decision writes never silently replay: either decision actions are disabled offline, or a pending intent requires live re-confirmation. The client took the first. It disables decision actions offline with a visible reason and never queues a command ([product principles](../product-principles.md), Surfaces; client architecture, Write paths), so a pending intent and its live re-confirmation are not built.
+Offline decision writes never silently replay: either decision actions are disabled offline, or a pending intent requires live re-confirmation. The client disables decision actions offline with a visible reason and never queues a command ([product principles](../product-principles.md), Surfaces; client architecture, Write paths).
 
 ### 5. Undo is a second write the server judges
 
@@ -34,7 +32,7 @@ Undo sends the write that reverts a soft write; it is not a local rollback. The 
 
 Because Undo is a write, the server judges it and can refuse it, as when someone else changed the View in between. A refused undo says why where the reader sees it, since the control that made the change may be gone (client architecture, Toasts and undo).
 
-Undo exists only while its toast is open, the window in which the change is still the reader's own. Its length is a value, `UNDO_MS`, in [DECISIONS.md](../../DECISIONS.md), the entry on Values the ADRs stated until they were consolidated.
+Undo exists only while its toast is open, the window in which the change is still the reader's own. Its length is a value, `UNDO_MS`, in [DECISIONS.md](../../DECISIONS.md), the entry on Values the ADRs rely on.
 
 ### 6. Only a delete is held
 

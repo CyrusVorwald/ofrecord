@@ -1,18 +1,16 @@
 # ADR 0021: The workspace: references pinned to versions, replayable questions, working text
 
-**Status:** Accepted 2026-10-13 as section 10 of ADR 0020. Restructured 2026-10-13: a record of its own when ADR 0020 joined [ADR 0017](0017-people-and-agents-decide.md), which keeps the rule that a citation is an id.
-
 ## Context
 
-On 2026-10-13 the owner set the direction [ADR 0017](0017-people-and-agents-decide.md) records: people and Agents can both do anything the product allows, under rules the record proves. The owner also held that the flows Obsidian is best at, writing, linking, finding, and structuring, are not dismissed because Obsidian is not built for agents. The question is what they become when people and Agents share them.
+Obsidian is best at writing, linking, finding, and structuring. The question is what those flows become when people and Agents share them under the rules of [ADR 0017](0017-people-and-agents-decide.md).
 
-ADR 0017 names three layers that make the product: the record, the rules, and the workspace, where people and Agents think, write, find, and link. The workspace was barely present: a Comment, a Policy version pasted whole ([client architecture](../client-architecture.md), Policies), and files edited in other tools ([Documents](../documents.md), the opening paragraph). Yet writing is where decisions get made, and references are what make writing provable.
+ADR 0017 names three layers that make the product: the record, the rules, and the workspace, where people and Agents think, write, find, and link. The workspace has little today: a Comment, a Policy version pasted whole ([client architecture](../client-architecture.md), Policies), and files edited in other tools ([Documents](../documents.md), the opening paragraph). Yet writing is where decisions get made, and references are what make writing provable.
 
 Obsidian alone fails: it has no identity, permissions, or record, and its links resolve to the current file and cannot pin a version (`~/dev/research/obsidian/areas/08-documents-editor.md`, "Limit").
 
-Evidence, kept outside the repository with the atlas: the Obsidian teardown (`~/dev/research/obsidian/`, desktop 1.14.4, mapped 2026-10-11), its takeaways for OfRecord re-judged against the code on 2026-10-12, and the strategy reading of 2026-10-13 (`ofrecord-decision-workspace.md`), which maps Obsidian's flows against the owner's direction.
+Evidence, outside the repository: the Obsidian teardown (`~/dev/research/obsidian/`, desktop 1.14.4, mapped 2026-10-11).
 
-Nothing in this record is built. Its tables are in the [data model](../data-model.md), Working text, references, and questions; its pages in [client architecture](../client-architecture.md), The workspace; and a frozen page's source in [Documents](../documents.md), Sources.
+Its tables are in the [data model](../data-model.md), Working text, references, and questions; its pages in [client architecture](../client-architecture.md), The workspace; and a frozen page's source in [Documents](../documents.md), Sources.
 
 ## Decision
 
@@ -32,7 +30,7 @@ Cases can be filtered by Attribute value. Every question asked toward a Decision
 
 ### 4. Working text
 
-Memoranda, determinations, analyses, and minutes are authored pages, kept as Documents with every revision, not as Forms with rich-text fields; Forms keep intake answers (owner, 2026-10-13).
+Memoranda, determinations, analyses, and minutes are authored pages, kept as Documents with every revision, not as Forms with rich-text fields; Forms keep intake answers.
 
 A page is written on the server, revision by revision. Each revision is kept with its author spans, a person's or an Agent's, stored and never worked out from the text, as a Draft's provenance is ([ADR 0017](0017-people-and-agents-decide.md), section 6).
 
@@ -48,7 +46,7 @@ Later, a Case's material may be exposed to an outside agent as resources, and la
 
 ## Alternatives considered
 
-- **Memoranda as Forms with rich-text fields, rejected by the owner (2026-10-13)** in favour of Documents with kept revisions, which reuse Versions, hashing, staleness, and the Audit package.
+- **Memoranda as Forms with rich-text fields, rejected** in favour of Documents with kept revisions, which reuse Versions, hashing, staleness, and the Audit package.
 
 ## Consequences
 

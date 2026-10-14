@@ -1,14 +1,10 @@
 # ADR 0016: Inbox, personal notification state
 
-**Status:** Accepted 2026-10-11. Restructured 2026-10-13: what the Inbox lists, who is told, the operations, and the values moved to the [glossary](../glossary.md), the [API and MCP surface](../api-surface.md), the [data model](../data-model.md), and [DECISIONS.md](../../DECISIONS.md).
-
 ## Context
 
-OfRecord told people of work only by email. My work had grown inbox traits: unread comment counts, a Comments group, and a snooze on assignments. Linear keeps two things apart (the Linear inbox teardown, 2026-10-11): My issues answers "what is mine to do", and the Inbox answers "what happened that involves me". An Inbox row is a stack of notifications about one issue, with state that belongs to the reader alone: read, deleted (archived), snoozed. Linear's settings say "all notifications will still appear in your inbox"; channels only add delivery.
+Linear keeps two things apart (the Linear inbox teardown, 2026-10-11): My issues answers "what is mine to do", and the Inbox answers "what happened that involves me". An Inbox row is a stack of notifications about one issue, with state that belongs to the reader alone: read, deleted (archived), snoozed. Linear's settings say "all notifications will still appear in your inbox"; channels only add delivery.
 
-The owner decided on 2026-10-11 that OfRecord keeps the two apart as Linear does. What the Inbox lists, and what Done, snooze, and following mean, are the [glossary](../glossary.md)'s and the [API and MCP surface](../api-surface.md)'s, Notices and Inbox. This record decides where a Member's own state over their notices lives, and who reads a notice and its events.
-
-Until this record, whoever read a Case read its notices, and an event's writer read every event it wrote ([ADR 0012](0012-events-are-the-replication-log.md) as first accepted).
+OfRecord keeps the two apart as Linear does. What the Inbox lists, and what Done, snooze, and following mean, are the [glossary](../glossary.md)'s and the [API and MCP surface](../api-surface.md)'s, Notices and Inbox.
 
 ## Decision
 
@@ -40,4 +36,4 @@ The event of a new notice and the event of a change to inbox state go into `even
 
 ## Consequences
 
-- A reader of a Case no longer reads other people's notices on it. A test or a report that did reads as the System Actor.
+- A reader of a Case does not read other people's notices on it. A test or a report that needs them reads as the System Actor.

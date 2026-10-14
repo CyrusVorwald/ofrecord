@@ -1,10 +1,8 @@
 # ADR 0004: A modular monolith on Postgres, in TypeScript, with one registry
 
-**Status:** Accepted 2026-10-09. Restructured 2026-10-13: absorbs ADR 0007's in-house job queue and registry, and the one-registry rule ADRs 0011, 0017, and 0018 each stated; it now says what runs where; the engine's purity moved to [ADR 0002](0002-pure-engine-verification-on-save.md).
-
 ## Context
 
-The product ships into government boundaries where every infrastructure service is a line item in a security review ([ADR 0005](0005-agency-boundary-delivery.md)). The services each shape may use are listed, and adding one is a recorded decision ([ADR 0006](0006-ports-and-adapters-deployment-profiles.md); [deployment profiles](../deployment-profiles.md), Allowed services). At the scale expected per deployment, no component needs to scale apart from the others; the figure and its reason are a value in [DECISIONS.md](../../DECISIONS.md), the entry on values the ADRs stated until they were consolidated. Three surfaces describe the same operations: the REST API's OpenAPI document, the MCP tools, and the web app's types.
+The product ships into government boundaries where every infrastructure service is a line item in a security review ([ADR 0005](0005-agency-boundary-delivery.md)). The services each shape may use are listed, and adding one is a recorded decision ([ADR 0006](0006-ports-and-adapters-deployment-profiles.md); [deployment profiles](../deployment-profiles.md), Allowed services). At the scale expected per deployment, no component needs to scale apart from the others; the figure and its reason are a value in [DECISIONS.md](../../DECISIONS.md), the entry on Values the ADRs rely on. Three surfaces describe the same operations: the REST API's OpenAPI document, the MCP tools, and the web app's types.
 
 ## Decision
 

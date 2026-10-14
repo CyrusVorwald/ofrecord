@@ -1,10 +1,8 @@
 # ADR 0018: Integrations and the extension platform
 
-**Status:** Accepted 2026-10-11. Restructured 2026-10-13: the person's press on a card and ID-JAG moved to [ADR 0017](0017-people-and-agents-decide.md), and the Webhook body and reader rule to [ADR 0012](0012-events-are-the-replication-log.md); its summary of API versioning, which [ADR 0019](0019-api-versioning.md) settled, was dropped.
-
 ## Context
 
-The owner decided (2026-10-11) that OfRecord meets approvers where they are: Microsoft Teams first, then Slack. Other systems should be able to send requests in, hear decisions back, and supply Evidence, and partners should one day be able to extend the product.
+OfRecord meets approvers where they are: Microsoft Teams first, then Slack. Other systems should be able to send requests in, hear decisions back, and supply Evidence, and partners should one day be able to extend the product.
 
 Four things are not in question. One registry serves every surface, and no route exists outside it ([ADR 0004](0004-modular-monolith-on-postgres.md), section 6). A decision is a command under the Case row lock ([ADR 0002](0002-pure-engine-verification-on-save.md), section 9) and is never optimistic ([ADR 0003](0003-two-class-write-model.md), section 3; [principle 4](../product-principles.md)). No integration decides a review or approval for itself: section 1 says so of Apps, and [ADR 0017](0017-people-and-agents-decide.md), section 2, says an outside client only drafts one and a press on a card is the person's own act. A boundary install, OfRecord inside an agency's own authorized cloud, makes no outbound call its profile does not list and accepts no inbound path the agency has not authorized ([ADR 0005](0005-agency-boundary-delivery.md), section 4).
 
@@ -28,7 +26,7 @@ In this repository: [API and MCP surface](../api-surface.md), [Deployment profil
 
 ## Decision
 
-The values and sentences these sections rely on are in [DECISIONS.md](../../DECISIONS.md), in the entry on Values the ADRs stated until they were consolidated, under ADR 0018. The operations, their fields, and what a card shows are in two sections of [API and MCP surface](../api-surface.md): Apps and chat surfaces; and Apps, webhooks, and chat. Which part is built when is the [Roadmap](../roadmap.md)'s, Integrations in build order.
+Values and sentences are in [DECISIONS.md](../../DECISIONS.md), the entry on Values the ADRs rely on; operations, fields, and what a card shows in [API and MCP surface](../api-surface.md), Apps and chat surfaces, and Apps, webhooks, and chat.
 
 ### 1. App authority: Apps, App Actors, and Installations
 

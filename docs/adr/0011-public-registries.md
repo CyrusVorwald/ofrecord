@@ -1,7 +1,5 @@
 # ADR 0011: Public registries and the System's own changes
 
-**Status:** Accepted 2026-10-10. Restructured 2026-10-13: absorbs ADR 0015 (accepted 2026-10-11), the System's yearly start on its own channel; "the System never decides" is scoped to the registry job.
-
 ## Context
 
 The subrecipient monitoring templates ([subrecipient monitoring](../subrecipient-monitoring.md)) rest on facts that live in public registries: the Federal Audit Clearinghouse (FAC) holds when a subrecipient's single audit was accepted, what it expended, and whether it carries findings; SAM.gov holds exclusions. [ADR 0006](0006-ports-and-adapters-deployment-profiles.md) already gives a new dependency a port and adapters the profile selects, and gives the API an allowed-service list for the hosts it may call. What that leaves open is how a registry's answer reaches a Case, what the System may do with it, and whether the System may start a Case at all. The single audit watch is the first use ([API and MCP surface](../api-surface.md), Organization).

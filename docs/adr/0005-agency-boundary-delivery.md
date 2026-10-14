@@ -1,7 +1,5 @@
 # ADR 0005: Agency-boundary delivery, built to FedRAMP High
 
-**Status:** Accepted 2026-10-09. Restructured 2026-10-13: absorbs the inbound half of ADR 0018's boundary rule and ADR 0020's section on boundary installs; its model line now says what [ADR 0009](0009-model-gateway.md) decided.
-
 ## Context
 
 FedRAMP authorizes vendor-operated cloud services holding federal data inside the vendor's boundary. Software an agency deploys inside its own boundary is reviewed under the agency's existing authorization process instead: a security impact analysis, scans, and inclusion in an existing authorization. That is weeks to months, against the one to two years and the compliance organization a vendor authorization at High requires. The target federal customers hold High-impact data, and the DoD IL5 shape needs the High baseline plus component controls regardless.

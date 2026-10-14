@@ -1,7 +1,5 @@
 # ADR 0001: Data history and case history
 
-**Status:** Accepted 2026-10-09. Restructured 2026-10-13: the grants and the `as_of` predicate moved to the [data model](../data-model.md), and how a mistaken Decision is reversed to [ADR 0003](0003-two-class-write-model.md); "no replay" now covers Attribute values only, since an `as_of` read of a Case reads its history through today's engine.
-
 ## Context
 
 An auditor asks two distinct questions: what data was true at time T, and what process actions occurred, by whom, in what order. Both are asked as of an instant. The answers are evidence only if the same instant always gives the same answer, and only if the application that wrote the history cannot have altered it since.

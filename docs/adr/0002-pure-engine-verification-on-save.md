@@ -1,12 +1,10 @@
 # ADR 0002: The case engine: obligations, commands with a preview, verification on save
 
-**Status:** Accepted 2026-10-09. Restructured 2026-10-13: absorbs the fixed rule (owner approved 2026-10-11) and both exceptions to the impact policy, a fixed rule's Decision and an Agent's own; for process, "state is truth" gives way to [ADR 0001](0001-dual-sources-of-truth.md); the list of blocking findings moved to the [process definition](../process-definition.md).
-
 ## Context
 
 A Case is a matter that evolves: documents change after approval, an office joins midway, a reviewer concurs with conditions, a Requirement is waived under authority. The engine must answer what obligations remain and who may discharge them, explain every state, and let the same evaluation drive worklists, authorization, progress, and completion. Definitions must be checked for defects before they run. Engine vocabulary must never reach users ([glossary](../glossary.md), Words that never appear on a user-facing surface).
 
-Ramp and Brex approve a purchase within policy by a rule: "Amount under 500 USD and Vendor on the approved list". The owner decided (2026-10-11) that a deterministic rule may likewise satisfy a Requirement by itself where the Process definition says so, and chose this record to specify it (2026-10-13), since it changes what this record owns: how a Requirement is satisfied, the impact policy, and separation of duties. An Agent OfRecord runs may also decide by itself, within what [ADR 0017](0017-people-and-agents-decide.md) allows. Neither a rule's Decision nor an Agent's own Decision holds a person's judgement.
+Ramp and Brex approve a purchase within policy by a rule: "Amount under 500 USD and Vendor on the approved list". A deterministic rule may likewise satisfy a Requirement by itself where the Process definition says so, and an Agent OfRecord runs may decide by itself within what [ADR 0017](0017-people-and-agents-decide.md) allows. Neither a rule's Decision nor an Agent's own Decision holds a person's judgement.
 
 ## Decision
 

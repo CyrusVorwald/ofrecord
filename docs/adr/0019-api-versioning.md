@@ -1,10 +1,6 @@
 # ADR 0019: API versioning
 
-**Status:** Accepted 2026-10-11. Restructured 2026-10-13: the Webhook body and the API version of the delta's rows moved to [ADR 0012](0012-events-are-the-replication-log.md), and the header, the breaking-change list, and the MCP details to the [API and MCP surface](../api-surface.md).
-
 ## Context
-
-Phase 2 publishes the REST API, Webhooks, and the first MCP release. Nothing outside the product depends on the API yet, so this is the cheapest moment to choose how it changes. Until this record the rule was a path major alone: `/api/v1`, and `/api/v2` beside it for a breaking change. It had no version header, no way to ask a deployment what it serves, and no record of when a field or value was added.
 
 OfRecord has two compatibility problems, not one:
 
@@ -13,7 +9,7 @@ OfRecord has two compatibility problems, not one:
 
 A request has three layers: its **shape** (field names, nesting, types, status codes), its **meaning** (what a value asserts: `approved` means the reviewer approved; `on_behalf_of` means a delegate acted for someone else), and the **rules** (the engine's satisfaction rules, authorization, safety tiers, Drafts). For an audit product only the shape may vary by API version. Two meanings of "approve" alive at once, chosen by a header, would make the legal record depend on which client wrote it.
 
-The research behind this record also found a defect. The service parses every input with its contract's zod schema in zod's default object mode, which silently drops fields it does not know. A client that sends `on_behalf_of` to a deployment built before delegation would have its Decision recorded as the caller's own act, with no error. The request means one thing and is recorded as another, which is the worst failure an audit product can have.
+The service parses every input with its contract's zod schema in zod's default object mode, which silently drops fields it does not know. A client that sends `on_behalf_of` to a deployment built before delegation would have its Decision recorded as the caller's own act, with no error. The request means one thing and is recorded as another, which is the worst failure an audit product can have.
 
 Some terms used here, in plain words:
 
@@ -32,7 +28,7 @@ Evidence (`~/dev/research/platforms/api-versioning.md` and its notes in `~/dev/r
 
 ## Decision
 
-The values and sentences these sections rely on are in [DECISIONS.md](../../DECISIONS.md), in the entry on Values the ADRs stated until they were consolidated, under ADR 0019. The header, the fields, and the lists of what may change are in [API and MCP surface](../api-surface.md), API versions and MCP. Which part is built when is the [Roadmap](../roadmap.md)'s. What this leaves open is in [OPEN_QUESTIONS.md](../../OPEN_QUESTIONS.md), questions 30 to 33.
+Values and sentences are in [DECISIONS.md](../../DECISIONS.md), the entry on Values the ADRs rely on; the header, the fields, and the lists of what may change in [API and MCP surface](../api-surface.md), API versions and MCP; open questions in [OPEN_QUESTIONS.md](../../OPEN_QUESTIONS.md), questions 30 to 33.
 
 ### 1. A path major for a redesign, a dated API version for everything else
 
@@ -65,7 +61,7 @@ Engine rules ([ADR 0002](0002-pure-engine-verification-on-save.md)), authorizati
 
 ### 6. Inputs are strict
 
-Every contract input refuses a field it does not know, its issue at that field, so a field a newer client sends to an older deployment is never silently dropped. This ends by itself the defect the Context describes, in which a Decision made for someone else is recorded as the caller's own act, whatever else of this record is built. The refusal's code and sentence are in [DECISIONS.md](../../DECISIONS.md) and [API and MCP surface](../api-surface.md), API versions, Strict inputs; that it is fixed first is the [Roadmap](../roadmap.md)'s, Phase 2.
+Every contract input refuses a field it does not know, its issue at that field, so a field a newer client sends to an older deployment is never silently dropped. This ends the defect the Context describes, in which a Decision made for someone else is recorded as the caller's own act, whatever else of this record is built. The refusal's code and sentence are in [DECISIONS.md](../../DECISIONS.md) and [API and MCP surface](../api-surface.md), API versions, Strict inputs; that it is fixed first is the [Roadmap](../roadmap.md)'s, Phase 2.
 
 ### 7. Enums are open, and an older pin sees a reserved value
 

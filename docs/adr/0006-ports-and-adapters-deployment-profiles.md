@@ -1,14 +1,12 @@
 # ADR 0006: Ports, adapters, and the deployment profile
 
-**Status:** Accepted 2026-10-09. Restructured 2026-10-13: absorbs ADR 0009's allowed-service list and egress rule, and ADR 0011's widening of the list to every adapter; the identity example moved to [deployment profiles](../deployment-profiles.md).
-
 ## Context
 
 One codebase serves commercial SaaS, state and local, federal civilian boundary, and IL5 deployments ([ADR 0005](0005-agency-boundary-delivery.md)), and the right provider for identity, email, storage, keys, and inference differs per segment and boundary. Retrofitting swappability later is a rewrite.
 
 A boundary makes no call outside its profile and allows no vendor-controlled endpoint (ADR 0005), and each release ships into it with an SBOM. So each shape needs more than its own providers: it needs an image without the adapters it does not select, and a fixed set of hosts the API may reach.
 
-Where the API may call was first settled for models: [ADR 0009](0009-model-gateway.md), as first accepted, made the profile's allowed-service list the one allow-list for a model's host, model, and region. [ADR 0011](0011-public-registries.md) then gave each public registry a port and put its hosts on the same list, so the list now covers adapters other than models, and [ADR 0018](0018-integrations-and-the-extension-platform.md) adds each chat cloud's hosts and a boundary's Webhook destinations. The profile selects the adapters and fixes the hosts they may call.
+The hosts the API may reach include model providers ([ADR 0009](0009-model-gateway.md)), public registries ([ADR 0011](0011-public-registries.md)), and each chat cloud and a boundary's Webhook destinations ([ADR 0018](0018-integrations-and-the-extension-platform.md)). The profile selects the adapters and fixes the hosts they may call.
 
 ## Decision
 
@@ -57,7 +55,7 @@ Each shipped profile's adapter set is exercised in CI, adapter by adapter. Where
 - **Per-segment forks or build flavors**, rejected: N codebases to maintain.
 - **A dependency-injection framework**, rejected: framework weight for a small, compile-time-known set of adapters wired from config.
 - **In-process SAML**, rejected on the vulnerability history.
-- **A list per layer**, as an earlier draft of ADR 0009 kept: the profile shape's allowed adapters, a gateway's providers, models, and regions, and the model pinned in each adapter. Rejected: a model change touched all three, and nothing checked that they agreed.
+- **A list per layer**: the profile shape's allowed adapters, a gateway's providers, models, and regions, and the model pinned in each adapter. Rejected: a model change touched all three, and nothing checked that they agreed.
 
 ## Consequences
 
