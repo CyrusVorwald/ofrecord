@@ -105,7 +105,7 @@ export const Empty: Story = {
   beforeEach: serve(0),
   play: async ({ canvasElement }) => {
     await userEvent.click(payee(canvasElement));
-    await expect(await popup().findByText("No records yet.")).toBeVisible();
+    await waitFor(async () => expect(await popup().findByText("No records yet.")).toBeVisible());
     await expect(popup().queryAllByRole("option")).toEqual([]);
     await expect(carried(canvasElement)).toBe("");
   },
@@ -117,7 +117,7 @@ export const NoObject: Story = {
   args: { unsaved: true },
   play: async ({ canvasElement }) => {
     await userEvent.click(payee(canvasElement));
-    await expect(await popup().findByText("No records yet.")).toBeVisible();
+    await waitFor(async () => expect(await popup().findByText("No records yet.")).toBeVisible());
     await expect(searched).toEqual([]);
   },
 };
@@ -180,7 +180,7 @@ export const NoMatch: Story = {
   beforeEach: serve(205),
   play: async ({ canvasElement }) => {
     await userEvent.type(payee(canvasElement), "zzz");
-    await expect(await popup().findByText("No record matches.")).toBeVisible();
+    await waitFor(async () => expect(await popup().findByText("No record matches.")).toBeVisible());
     await expect(popup().queryAllByRole("option")).toEqual([]);
     await expect(carried(canvasElement)).toBe("");
   },
@@ -208,8 +208,8 @@ export const Past200: Story = {
 };
 
 /**
- * A value held beyond the first page shows by its name, read by its id; typing over it searches
- * and keeps it until a choice; None, chosen from the keys, empties the field.
+ * A value held beyond the first page shows by its name, read by its id, and leads the list while
+ * nothing is typed; typing over it searches and keeps it until a choice; None empties the field.
  */
 export const Held: Story = {
   args: { required: false, held: vendorId(201) },
@@ -228,15 +228,76 @@ export const Held: Story = {
     await closed();
     await expect(input).toHaveValue("Sentinel vendor 201");
     await expect(heard).toEqual([]);
+    // With nothing typed the record held comes first after None, ticked, though past page 1.
     await userEvent.click(input);
-    await waitFor(() => expect(names()[0]).toBe("None"));
-    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() =>
+      expect(names().slice(0, 3)).toEqual(["None", "Sentinel vendor 201", "Sentinel vendor 1"]),
+    );
+    await expect(popup().getByRole("option", { name: "Sentinel vendor 201" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(names().filter((n) => n === "Sentinel vendor 201")).toHaveLength(1);
+    await userEvent.click(popup().getByRole("option", { name: "None" }));
     await closed();
     await expect(input).toHaveValue("");
     await expect(carried(canvasElement)).toBe("");
     await expect(heard).toEqual(["payee"]);
   },
 };
+
+/**
+ * While the next search is read, the last one's records stay in place, not choosable, with
+ * "Searching" under them, so the list does not collapse on each pause.
+ */
+export const KeepsResults: Story = {
+  name: "Keeps results while searching",
+  beforeEach: () => {
+    for (const list of [searched, heard, pressed]) list.length = 0;
+    const all = vendors(3);
+    const [route, answer] = listing(all);
+    let release = () => {};
+    searchHeld = false;
+    mockApi([
+      [
+        route,
+        async (request, body) => {
+          // A search waits until the story lets it answer; the first read does not.
+          if (new URL(request.url).searchParams.has("q"))
+            await new Promise<void>((resolve) => {
+              release = resolve;
+              searchHeld = true;
+            });
+          return answer(request, body);
+        },
+      ],
+      byIds(all),
+    ]);
+    releaseSearch = () => release();
+  },
+  play: async ({ canvasElement }) => {
+    const input = payee(canvasElement);
+    await userEvent.click(input);
+    await popup().findByRole("option", { name: "Sentinel vendor 3" });
+    await userEvent.type(input, "2");
+    await waitFor(() => expect(popup().getByRole("status")).toHaveTextContent("Searching"));
+    await expect(names()).toEqual(["Sentinel vendor 1", "Sentinel vendor 2", "Sentinel vendor 3"]);
+    await expect(popup().getByRole("option", { name: "Sentinel vendor 1" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await waitFor(() => expect(searchHeld).toBe(true));
+    releaseSearch();
+    await waitFor(() => expect(names()).toEqual(["Sentinel vendor 2"]));
+    await expect(popup().getByRole("option", { name: "Sentinel vendor 2" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  },
+};
+let releaseSearch = () => {};
+/** Whether the search is waiting on the story. */
+let searchHeld = false;
 
 /** Escape closes the list and goes no further; with the list closed, the form hears it. */
 export const Escape: Story = {

@@ -2,7 +2,7 @@ import { byCodeUnit, caseLabel } from "@ofrecord/engine";
 import { type SQL, sql } from "drizzle-orm";
 import type { OutboundEvent } from "../events.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { containing, uuidArray } from "../sql.ts";
+import { uuidArray } from "../sql.ts";
 
 /**
  * A Record's display name (DECISIONS.md, a Record's display name is its first text value): the
@@ -128,18 +128,18 @@ const textOf = (v: SQL) =>
   sql`CASE WHEN jsonb_typeof(${v}.value) = 'string' THEN ${v}.value #>> '{}' END`;
 
 /**
- * Whether the display name of Record `record`, now or at `asOf`, contains `q`, whatever its case
- * (docs/api-surface.md, `list-records` `q`): `recordText`'s rule in SQL, so a search pages with
- * its list. The first title value on one line, else, for a reference, the first title value of the
+ * The display name of Record `record`, now or at `asOf`, one line and trimmed, else null
+ * (docs/api-surface.md, `list-records` `q`): `recordText`'s rule in SQL, so a search pages with its
+ * list. The first title value on one line, else, for a reference, the first title value of the
  * Record it names when that is text; read under the caller's row security, as `recordDisplayNames`
- * reads, so a Record they cannot see names nothing. A Record with no display name matches no `q`.
- * records.test.ts holds the search to the titles `list-records` answers.
+ * reads, so a Record they cannot see names nothing. records.test.ts holds the search to the titles
+ * `list-records` answers.
  */
-export function displayNameContains(record: SQL, q: string, asOf: Date | null): SQL {
+export function displayNameOf(record: SQL, asOf: Date | null): SQL {
   const [v, a, w, b] = [sql`v`, sql`a`, sql`w`, sql`b`];
   const named = sql`(SELECT ${textOf(w)} ${firstTitleValue(sql`(${v}.value ->> 'record_id')::uuid`, w, b, asOf)})`;
   return sql`(SELECT btrim(regexp_replace(COALESCE(${textOf(v)}, ${named}), '\\s+', ' ', 'g'))
-                ${firstTitleValue(record, v, a, asOf)}) ILIKE ${containing(q)}`;
+                ${firstTitleValue(record, v, a, asOf)})`;
 }
 
 /**

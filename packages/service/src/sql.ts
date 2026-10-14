@@ -16,7 +16,13 @@ export const jsonb = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`;
  * An ILIKE pattern that finds `text` anywhere, a `%`, `_`, or backslash typed kept literal: the
  * search `list-cases` and `list-records` take as `q`.
  */
-export const containing = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+export const containing = (text: string) => `%${literal(text)}%`;
+
+/** An ILIKE pattern that finds `text` at the start, as `containing` keeps it literal. */
+export const startingWith = (text: string) => `${literal(text)}%`;
+
+/** `text` with each `%`, `_`, and backslash escaped for ILIKE. */
+const literal = (text: string) => text.replace(/[\\%_]/g, "\\$&");
 
 /**
  * A definition list's rows: the Organization's, and those of the Projects the caller may read,

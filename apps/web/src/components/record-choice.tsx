@@ -6,7 +6,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@ofrecord/ui/components/combobox";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type AriaAttributes, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
 import { useRested } from "@/hooks/use-rested";
@@ -30,6 +30,8 @@ type Control = Pick<
 interface Choice {
   id: string;
   label: string;
+  /** Found by the search before the one being read, so shown but not choosable. */
+  stale?: boolean;
 }
 const none: Choice = { id: "", label: "" };
 const noRecords = { items: [], next_cursor: null };
@@ -73,20 +75,28 @@ function useHeld(heldId: string): Choice {
 }
 
 /**
- * What the list offers for `typed`, read once the keys rest, and what it says of them. Nothing found
- * for an earlier search can be chosen while the next is read; a form's field that saves nowhere yet
- * has no object, and no records.
+ * What the list offers for `typed`, read once the keys rest, and what it says of them. While the
+ * next search is read the last one's records stay, not choosable, so the list does not collapse
+ * and regrow on each pause, as Linear's and Attio's pickers keep theirs. With nothing typed the
+ * record held comes first, after None, as Linear's picker puts the current value first. A form's
+ * field that saves nowhere yet has no object, and no records.
  */
-function useFound(field: ValueField, typed: string, open: boolean) {
+function useFound(field: ValueField, typed: string, open: boolean, held: Choice) {
   const q = useRested(typed.trim(), SEARCH_MS);
   const object = field.objectId;
   const found = useInfiniteQuery({
     ...recordChoices(object ?? "", q),
     enabled: open && object !== undefined,
+    placeholderData: keepPreviousData,
   });
-  const waiting = object !== undefined && (found.isPending || typed.trim() !== q);
-  const page = object === undefined ? noRecords : waiting ? undefined : found.data?.pages[0];
-  const shown = (page?.items ?? []).filter((r) => r.id !== field.self).map(choiceOf);
+  const waiting =
+    object !== undefined && (found.isPending || found.isPlaceholderData || typed.trim() !== q);
+  const page = object === undefined ? noRecords : found.data?.pages[0];
+  const read = (page?.items ?? []).filter((r) => r.id !== field.self).map(choiceOf);
+  const pinned = typed.trim() === "" && held.id !== "" && held.label !== "" ? [held] : [];
+  const shown = [...pinned, ...read.filter((c) => !pinned.some((p) => p.id === c.id))].map((c) =>
+    waiting ? { ...c, stale: true } : c,
+  );
   const items = page ? [...(!field.required && q === "" ? [none] : []), ...shown] : [];
   const saying = said({
     waiting,
@@ -102,7 +112,8 @@ function useFound(field: ValueField, typed: string, open: boolean) {
 
 /**
  * A record of the field's object, found by its name as it is typed (`list-records` with `q`, read a
- * moment after the last key): the first records that match, in the order they were made, and a line
+ * moment after the last key): the first records that match, the name itself first, then names that
+ * start with it, then the rest, each in the order they were made, and a line
  * saying so when more match than are shown; for a field that may be empty, None first while nothing
  * is typed. The arrows move through the records and Enter chooses one; Escape closes the list, and
  * with the list closed it is the form's. The value travels in a hidden select of the field's name,
@@ -115,7 +126,7 @@ export function RecordChoice({ field, control }: { field: ValueField; control: C
   const chosen = picked ?? held;
   const [typed, setTyped] = useState("");
   const [open, setOpen] = useState(false);
-  const { items, saying, error } = useFound(field, typed, open);
+  const { items, saying, error } = useFound(field, typed, open, held);
   const carrier = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (picked) carrier.current?.dispatchEvent(new Event("change", { bubbles: true }));
@@ -152,7 +163,7 @@ export function RecordChoice({ field, control }: { field: ValueField; control: C
           <ComboboxEmpty>{items.length === 0 && saying}</ComboboxEmpty>
           <ComboboxList aria-label={field.label}>
             {(c: Choice) => (
-              <ComboboxItem key={c.id} value={c} className="max-md:min-h-11">
+              <ComboboxItem key={c.id} value={c} disabled={c.stale} className="max-md:min-h-11">
                 {c.id ? c.label : "None"}
               </ComboboxItem>
             )}

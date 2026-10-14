@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { Page as ListPage } from "../src/lib/collections.ts";
 import { api } from "./support/api.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
-import { axe, chooseRecord, phone } from "./support/page.ts";
+import { axe, chooseRecord, phone, startFromIntake } from "./support/page.ts";
 import { cleanUp, projectWithTemplate } from "./support/projects.ts";
 import { startPurchase } from "./support/purchase.ts";
 
@@ -65,10 +65,7 @@ test("a case names its party at intake, the party's page lists it, and the case 
     await page.getByRole("textbox", { name: "Reason for the purchase" }).fill(`E2E ${run}`);
     await chooseRecord(page.getByRole("combobox", { name: "Supplier (optional)" }), `Party ${run}`);
     expect(await axe(page)).toEqual([]);
-    await page.getByRole("button", { name: "Start case" }).click();
-    await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/[0-9a-f-]{36}$`));
-    const caseId = page.url().split("/").pop() as string;
-    const casePath = `/api/v1/projects/${projectId}/cases/${caseId}`;
+    const { caseId, casePath } = await startFromIntake(page, slug, projectId);
     started.push(casePath);
     const naming = { caseId, caseNumber: (await calls.get<CaseDetail>(casePath)).case.number };
     const other = await startPurchase({

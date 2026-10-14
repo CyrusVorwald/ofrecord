@@ -195,7 +195,9 @@ export const SendsWhatChanged: Story = {
     await waitFor(() => expect(parent).toHaveValue("Another record"));
     await userEvent.click(parent);
     const list = within(document.body);
-    await expect(await list.findByRole("option", { name: "Sentinel vendor 2" })).toBeVisible();
+    const option = await list.findByRole("option", { name: "Sentinel vendor 2" });
+    // The popup fades in, so the option is visible once its animation ends.
+    await waitFor(() => expect(option).toBeVisible());
     await expect(list.queryByRole("option", { name: "Sentinel vendor 1" })).toBeNull();
     // Escape closes the list, and the form stays open.
     await userEvent.keyboard("{Escape}");

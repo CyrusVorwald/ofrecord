@@ -106,7 +106,9 @@ export const EachType: Story = {
     await expect(parent).toHaveAttribute("placeholder", "None");
     await userEvent.click(parent);
     const list = within(document.body);
-    await expect(await list.findByRole("option", { name: "Sentinel vendor 1" })).toBeVisible();
+    const option = await list.findByRole("option", { name: "Sentinel vendor 1" });
+    // The popup fades in, so the option is visible once its animation ends.
+    await waitFor(() => expect(option).toBeVisible());
     // A record with no title is named by its first fact.
     await expect(list.getByRole("option", { name: "Sentinel vendor 2" })).toBeVisible();
     await userEvent.keyboard("{Escape}");

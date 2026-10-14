@@ -1368,11 +1368,60 @@ describe.skipIf(!hasDatabase())("data operations", () => {
         const every = await search(object_id, undefined, as_of);
         for (const q of queries) {
           const titled = every.filter((r) => r.title?.toLowerCase().includes(q.toLowerCase()));
+          // Ranked: the name itself, then names that start with it, then the rest, each made order.
+          const rank = (title: string) =>
+            title.toLowerCase() === q.toLowerCase()
+              ? 0
+              : title.toLowerCase().startsWith(q.toLowerCase())
+                ? 1
+                : 2;
+          const ranked = titled.toSorted((a, b) => rank(a.title ?? "") - rank(b.title ?? ""));
           expect(await ids(object_id, q, as_of), JSON.stringify([q, as_of])).toEqual(
-            titled.map((r) => r.id),
+            ranked.map((r) => r.id),
           );
         }
       }
+  });
+
+  it("ranks the name itself first, then names that start with it, and pages across the ranks", async () => {
+    const { objectId: shop } = await objectWith("shop", [
+      { name: "Name", slug: "name", type: "text" },
+    ]);
+    const made: Record<string, string> = {};
+    for (const name of ["Northern Tools", "Tools of Acme", "TOOLS", "Toolshed", "Paint"])
+      made[name] = (
+        await h.run<{ id: string }>("create-record", "requester", {
+          object_id: shop,
+          values: { name },
+        })
+      ).id;
+    const order = ["TOOLS", "Tools of Acme", "Toolshed", "Northern Tools"].map((n) => made[n]);
+    expect((await search(shop, "tools")).map((r) => r.id)).toEqual(order);
+    // One record a page, the cursor carries the rank, so no record repeats or goes missing.
+    const paged: string[] = [];
+    let cursor: string | null | undefined;
+    do {
+      const page: { items: Titled[]; next_cursor: string | null } = await h.run(
+        "list-records",
+        "requester",
+        { object_id: shop, q: "tools", limit: 1, ...(cursor ? { cursor } : {}) },
+      );
+      paged.push(...page.items.map((r) => r.id));
+      cursor = page.next_cursor;
+    } while (cursor);
+    expect(paged).toEqual(order);
+    // A cursor of the unsearched list is no cursor of the search.
+    const unsearched = await h.run<{ next_cursor: string | null }>("list-records", "requester", {
+      object_id: shop,
+      limit: 1,
+    });
+    await expect(
+      h.run("list-records", "requester", {
+        object_id: shop,
+        q: "tools",
+        cursor: unsearched.next_cursor,
+      }),
+    ).rejects.toThrow();
   });
 
   it("finds the 201st of 205 records by its name past the first page, and a reference takes it", async () => {

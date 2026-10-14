@@ -94,6 +94,17 @@ export async function chooseRecord(field: Locator, name: string) {
   await expect(field).toHaveValue(name);
 }
 
+/**
+ * Starts the case the new case page's intake holds, in the Project `slug` names, and waits for its
+ * page: the case's id, and its path in the API under `projectId`.
+ */
+export async function startFromIntake(page: Page, slug: string, projectId: string) {
+  await page.getByRole("button", { name: "Start case" }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${slug}/cases/[0-9a-f-]{36}$`));
+  const caseId = page.url().split("/").pop() as string;
+  return { caseId, casePath: `/api/v1/projects/${projectId}/cases/${caseId}` };
+}
+
 /** Records what the page's Content Security Policy refuses, from before any of its scripts run. */
 export function watchPolicy(page: Page) {
   return page.addInitScript(() => {

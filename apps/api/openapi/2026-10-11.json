@@ -11034,44 +11034,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "merge of main: opening days (opensFrom), a condition's deadline and escalation, a party person's disabling, and the view columns main retired",
-      "date": "2026-10-14",
-      "allowed_breaking": {
-        "reason": "2026-10-11 is not released: main, which never held a snapshot, retired a view's columns (now optional, any string) and added history change variants for opening days; both land before the public API ships",
-        "changes": [
-          "response-property-one-of-added",
-          "response-property-became-optional",
-          "response-property-min-items-unset",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "response-property-became-optional",
-          "response-property-min-items-unset",
-          "response-property-became-optional",
-          "response-property-min-items-unset",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "request-property-enum-value-removed",
-          "response-property-became-optional",
-          "response-property-min-items-unset",
-          "response-property-became-optional",
-          "response-property-min-items-unset"
-        ]
-      }
+      "reason": "list-records takes q, a ranked search of the display name, before the public API ships",
+      "date": "2026-10-14"
     }
   },
   "openapi": "3.1.0",
@@ -36862,7 +36826,7 @@
     },
     "/api/v1/records": {
       "get": {
-        "description": "The records of an object with their current values, or their values as of a time.",
+        "description": "The records of an object with their current values, or their values as of a time; with q, those whose display name contains it, the name itself first, then names that start with it.",
         "operationId": "list-records",
         "parameters": [
           {
@@ -36884,6 +36848,17 @@
                 "string",
                 "null"
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string",
+              "x-ofrecord-since": "2026-10-11"
             }
           },
           {
