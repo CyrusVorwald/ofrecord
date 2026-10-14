@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Difference } from "./difference.ts";
-import { finalStates } from "./lists.ts";
+import { chatIdentityBases, chatPlatforms, finalStates, holidaySets } from "./lists.ts";
 import { ConditionSpec, Requirement } from "./process-definition.ts";
 
 /**
@@ -76,6 +76,21 @@ export const HistoryChange = z
   .meta({ id: "HistoryChange" });
 export type HistoryChange = z.infer<typeof HistoryChange>;
 
+/**
+ * A working calendar as a Case keeps it (docs/process-definition.md, Deadlines): its zone, its
+ * working days of the week (0 Sunday), its holidays, and its own closed days.
+ */
+export const CaseCalendar = z
+  .object({
+    timeZone: z.string(),
+    workingDays: z.array(z.int().min(0).max(6)),
+    holidays: z.enum(holidaySets),
+    /** The Organization's own closed days, dates; absent when none. */
+    closedDays: z.array(z.string()).optional(),
+  })
+  .meta({ id: "CaseCalendar" });
+export type CaseCalendar = z.infer<typeof CaseCalendar>;
+
 const deadline = { due_at: z.string().nullable(), due_on: z.string().optional() };
 
 export const HistoryDetail = z
@@ -107,8 +122,34 @@ export const HistoryDetail = z
         }),
       )
       .optional(),
+    /**
+     * On a `reevaluate` that moved the Case onto the Organization's working calendar
+     * (`recompute-deadlines`): the calendar it counted in before and after; null is UTC, every day.
+     * A read as of an instant counts in the calendar the last such entry by then names.
+     */
+    calendar: z.object({ from: CaseCalendar.nullable(), to: CaseCalendar.nullable() }).optional(),
+    /**
+     * On a waiver, removal, or veto override by an Organization owner whom separation of duties
+     * bars from deciding the Requirement: the Requirement they decided, or null for having
+     * submitted the case. The audit log records the same bypass (`separation.bypassed`).
+     */
+    separation_bypassed: z.object({ requirement_id: z.string().nullable() }).optional(),
     /** On a Check's Decision, the Checks it rested on, which its sentence names (A). */
     checks: z.array(z.object({ name: z.string(), confidence: z.number() })).optional(),
+    /**
+     * On a Decision from a button on an approval card (ADR 0018, Channel and record): the
+     * platform's ids for where it was pressed, and how the person's chat identity was established.
+     */
+    chat: z
+      .object({
+        platform: z.enum(chatPlatforms),
+        tenant_id: z.string(),
+        conversation_id: z.string(),
+        activity_id: z.string().nullable(),
+        interaction_id: z.string(),
+        identity: z.enum(chatIdentityBases),
+      })
+      .optional(),
   })
   .meta({ id: "HistoryDetail" });
 export type HistoryDetail = z.infer<typeof HistoryDetail>;

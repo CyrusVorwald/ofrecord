@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor } from "storybook/test";
+import { unsentList } from "@/lib/unsent";
 import { commandResult, failure, json } from "@/testing/fixtures";
 import {
   asked,
@@ -19,6 +20,7 @@ import {
   requirement,
   requirementOf,
   storyCase,
+  unsentSaved,
   vendorNamed,
 } from "@/testing/stories";
 import { DecisionPanel } from "./decision-panel";
@@ -618,5 +620,53 @@ export const HeldThenStale: Story = {
     await userEvent.click(submit);
     await waitFor(() => expect(posted).toHaveLength(4));
     await expect(posted[3]).not.toHaveProperty("check_overrides");
+  },
+};
+
+/** A reason begun on another device, kept unsent on the server: the field opens with it. */
+export const ReasonKept: Story = {
+  name: "Reason kept",
+  parameters: {
+    queries: [
+      ...caseQueries(),
+      [
+        unsentList({ case_id: detail.case.id }).queryKey,
+        {
+          items: [
+            {
+              case_id: detail.case.id,
+              record_id: null,
+              place: "reason:budget",
+              body: "The quote is from last year.",
+              updated_at: "2026-10-11T12:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    ],
+  },
+  play: async ({ canvas }) => {
+    await waitFor(() =>
+      expect(canvas.getByRole("textbox", { name: "Reason" })).toHaveValue(
+        "The quote is from last year.",
+      ),
+    );
+  },
+};
+
+/** A reason is kept a second after typing stops, for the reader alone, at its requirement. */
+export const ReasonKeptAsTyped: Story = {
+  name: "Reason kept as typed",
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByRole("textbox", { name: "Reason" }), "Over budget");
+    await waitFor(
+      () =>
+        expect(unsentSaved.at(-1)).toMatchObject({
+          case_id: detail.case.id,
+          place: "reason:budget",
+          body: "Over budget",
+        }),
+      { timeout: 3000 },
+    );
   },
 };

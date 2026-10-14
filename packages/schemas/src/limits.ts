@@ -9,6 +9,8 @@ export const CHECK_REASON_MAX = 2000;
 /** The longest ask a reviewer words on a Return, as long as a Check's advice, and the most asks one Return carries. */
 export const ASK_TEXT_MAX = 300;
 export const ASKS_MAX = 50;
+/** An unsent comment, reason, or list of asks kept for its writer; room for the longest of them. */
+export const UNSENT_TEXT_MAX = 20_000;
 
 /**
  * Request bodies, per surface (docs/api-surface.md, REST conventions): `/api`, where files never

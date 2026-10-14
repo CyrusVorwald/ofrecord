@@ -1,4 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isPortError } from "@ofrecord/ports";
@@ -17,6 +19,96 @@ async function tempDir(prefix: string) {
 }
 
 describe("profile loader", () => {
+  it("builds SES in its region from its secret, reading only signed reports, and refuses without them", async () => {
+    const dir = await tempDir("ofrecord-profiles-");
+    const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
+    dev.adapters.email_out = "ses";
+    await writeFile(join(dir, "dev.json"), JSON.stringify(dev));
+    const dataDir = await tempDir("ofrecord-profile-");
+    const ses = {
+      SES_REGION: "us-gov-west-1",
+      SES_TOPIC_ARN: "arn:aws-us-gov:sns:us-gov-west-1:123456789012:ofrecord-email",
+      OFRECORD_SECRET_SES_CREDENTIALS: "AKIDEXAMPLE:secret\n",
+    };
+    const profile = await loadProfile({
+      name: "dev",
+      env: { OFRECORD_DATA_DIR: dataDir, ...ses },
+      profilesDir: dir,
+    });
+    const unsigned = new Request("https://app.test/hooks/email", {
+      method: "POST",
+      body: JSON.stringify({
+        Type: "Notification",
+        MessageId: "m",
+        TopicArn: ses.SES_TOPIC_ARN,
+        Message: "{}",
+        Timestamp: "2026-10-11T00:00:00Z",
+        SignatureVersion: "2",
+        Signature: "AAAA",
+        SigningCertURL: "https://evil.test/cert.pem",
+      }),
+    });
+    await expect(profile.ports.email.deliveryReports?.read(unsigned)).rejects.toSatisfy((e) =>
+      isPortError(e, "unauthorized"),
+    );
+    await expect(
+      loadProfile({ name: "dev", env: { OFRECORD_DATA_DIR: dataDir }, profilesDir: dir }),
+    ).rejects.toThrow("The ses adapter needs SES_REGION and SES_TOPIC_ARN.");
+    const { OFRECORD_SECRET_SES_CREDENTIALS: _key, ...keyless } = ses;
+    await expect(
+      loadProfile({
+        name: "dev",
+        env: {
+          OFRECORD_DATA_DIR: dataDir,
+          ...keyless,
+          AWS_CONTAINER_CREDENTIALS_FULL_URI: "http://127.0.0.1:9/credentials",
+        },
+        profilesDir: dir,
+      }),
+    ).rejects.toThrow(
+      "The ses adapter has no ses-credentials secret and could not read the container's or instance's role.",
+    );
+    // Without the secret, the role is read from the container endpoint, and read again before it ends.
+    const endpoint = createServer((_req, res) => {
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          AccessKeyId: "ASIAROLE",
+          SecretAccessKey: "s",
+          Token: "t",
+          Expiration: new Date(Date.now() + 3_600_000).toISOString(),
+        }),
+      );
+    });
+    await new Promise<void>((done) => endpoint.listen(0, "127.0.0.1", done));
+    onTestFinished(() => {
+      endpoint.close();
+    });
+    const { port } = endpoint.address() as AddressInfo;
+    const roled = await loadProfile({
+      name: "dev",
+      env: {
+        OFRECORD_DATA_DIR: dataDir,
+        ...keyless,
+        AWS_CONTAINER_CREDENTIALS_FULL_URI: `http://127.0.0.1:${port}/credentials`,
+      },
+      profilesDir: dir,
+    });
+    expect(roled.ports.email.deliveryReports).toBeDefined();
+    // Temporary credentials in the secret would end and never be read again.
+    await expect(
+      loadProfile({
+        name: "dev",
+        env: {
+          OFRECORD_DATA_DIR: dataDir,
+          ...keyless,
+          OFRECORD_SECRET_SES_CREDENTIALS: "ASIATEMP:secret:session",
+        },
+        profilesDir: dir,
+      }),
+    ).rejects.toThrow("The secret ses-credentials holds temporary credentials");
+  });
+
   it("loads the dev profile and builds every port", async () => {
     const dataDir = await tempDir("ofrecord-profile-");
     const documentsDir = await tempDir("ofrecord-documents-");
@@ -38,6 +130,7 @@ describe("profile loader", () => {
     expect(profile.ports.model.describe?.().adapter).toBe("fixture");
     expect(Object.keys(profile.ports).sort()).toEqual([
       "auditFilings",
+      "chat",
       "clock",
       "documentProcessing",
       "documentSources",
@@ -50,7 +143,9 @@ describe("profile loader", () => {
     ]);
     expect(Object.keys(profile.ports.documentSources)).toEqual(["local"]);
     expect(profile.ports.documentSources.local?.provider).toBe("local");
-    expect(profile.http.map((s) => s.path)).toEqual(["/storage"]);
+    // The local fake Teams the dev profile's chat adapter talks to (ADR 0018).
+    expect(profile.http.map((s) => s.path)).toEqual(["/storage", "/fake-teams"]);
+    expect(profile.ports.chat?.platform).toBe("teams");
     expect(profile.publicUrl).toBe("http://localhost:3000");
     expect(await profile.ports.kms.getSecret("oidc-client-secret")).toBe(
       "ofrecord-dev-client-secret",
@@ -95,17 +190,19 @@ describe("profile loader", () => {
       await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
     );
     const { identity_external: _, ...unset } = dev.adapters;
+    const { chat: _chat, ...devFile } = dev;
     const links = (shape: string, identity_external?: string) =>
       participantLinks(
         parseProfileFile(
           JSON.stringify({
-            ...dev,
+            ...devFile,
             profile: shape,
             shape,
             adapters: {
               ...unset,
               model_decisions: "none",
               audit_filings: "none",
+              chat: "none",
               ...(identity_external ? { identity_external } : {}),
             },
           }),
@@ -121,6 +218,45 @@ describe("profile loader", () => {
     ]);
     expect(links("federal-civilian", "magic-link")).toBe(true);
     expect(links("saas", "none")).toBe(false);
+  });
+
+  it("draws Teams cards in the cloud the profile names, the local fake in dev alone, and in a boundary only where the agency authorized the inbound path (ADR 0018)", async () => {
+    const dev = JSON.parse(
+      await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
+    );
+    const teams =
+      (shape: string, chat?: object, adapter = "teams") =>
+      () =>
+        parseProfileFile(
+          JSON.stringify({
+            ...dev,
+            profile: shape,
+            shape,
+            adapters: {
+              ...dev.adapters,
+              model_decisions: "none",
+              audit_filings: "none",
+              chat: adapter,
+            },
+            chat,
+          }),
+          `${shape}.json`,
+        );
+    expect(teams("saas", { cloud: "gcc" })().chat).toEqual({
+      cloud: "gcc",
+      inbound_authorized: false,
+    });
+    expect(teams("saas", { cloud: "local" })).toThrow(
+      "uses the local fake Teams, which only the dev profile may",
+    );
+    expect(teams("saas")).toThrow("selects teams but names no cloud");
+    expect(teams("saas", { cloud: "commercial" }, "none")).toThrow(
+      "names a Teams cloud but selects no chat adapter",
+    );
+    for (const shape of ["state-local", "federal-civilian", "il5"]) {
+      expect(teams(shape, { cloud: "gcc-high" })).toThrow("needs inbound_authorized");
+      expect(teams(shape, { cloud: "dod", inbound_authorized: true })().chat?.cloud).toBe("dod");
+    }
   });
 
   it("refuses an unknown profile name", async () => {
@@ -257,7 +393,8 @@ describe("profile loader", () => {
         ...dev,
         profile: "staging",
         shape: "saas",
-        adapters: { ...dev.adapters, model_decisions: "none" },
+        adapters: { ...dev.adapters, model_decisions: "none", chat: "none" },
+        chat: undefined,
       }),
     );
     const dataDir = await tempDir("ofrecord-profile-");
@@ -365,12 +502,12 @@ describe("typed decisions per shape (A)", () => {
    * no audit filings.
    */
   const file = async (profile: string, shape: string, model: string, defaults = {}) => {
-    const dev = await devFile();
+    const { chat: _, ...dev } = await devFile();
     return {
       ...dev,
       profile,
       shape,
-      adapters: { ...dev.adapters, model_decisions: model, audit_filings: "none" },
+      adapters: { ...dev.adapters, model_decisions: model, audit_filings: "none", chat: "none" },
       defaults: { ...dev.defaults, ...defaults },
       allowed_services: { model_decisions: model in entries ? [entries[model as "jev"]] : [] },
     };

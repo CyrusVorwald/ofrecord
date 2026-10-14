@@ -55,6 +55,8 @@ export const errorCodes = [
   "request_failed",
   "unavailable",
   "internal",
+  "unsupported_api_version",
+  "api_version_retired",
 ] as const;
 export type ErrorCode = (typeof errorCodes)[number];
 
@@ -70,8 +72,19 @@ export const ErrorBody = z
 export type ErrorBody = z.infer<typeof ErrorBody>;
 
 /** One problem with a request's input: where, and what is wrong, in plain language. */
+/**
+ * What kind of problem an issue is, for a program to act on beside the sentence, as Stripe's
+ * `parameter_unknown`, `parameter_missing`, and `parameter_invalid_*` do: a field the request may
+ * not send, one it must send and did not, or a value that is not right.
+ */
+const issueCodes = ["unknown_field", "missing_field", "invalid_value"] as const;
 export const Issue = z
-  .object({ path: z.array(z.union([z.string(), z.number()])), message: z.string() })
+  .object({
+    path: z.array(z.union([z.string(), z.number()])),
+    message: z.string(),
+    /** Set where the contract's parse found the problem; absent on a rule the service checks. */
+    code: z.enum(issueCodes).optional(),
+  })
   .meta({ id: "Issue" });
 export type Issue = z.infer<typeof Issue>;
 

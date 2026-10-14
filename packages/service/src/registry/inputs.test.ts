@@ -486,7 +486,7 @@ describe.skipIf(!hasDatabase())("text inputs at the registry", () => {
       const listed = h.run("list-comments", "requester", input);
       await expect(listed).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
       await expect(listed).rejects.toHaveProperty("details.issues", [
-        { path: [], message: "Name a case or a record." },
+        { path: [], message: "Name a case or a record.", code: "invalid_value" },
       ]);
     }
   });

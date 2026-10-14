@@ -299,6 +299,38 @@ ${fieldProblem(`${field}-error`, problem)}
 }
 
 /**
+ * What must be true before the decision completes the Requirement, at the top of the form, as the
+ * web app lists it above its decision (GitHub's merge box): the engine's lines, each after a mark
+ * that says whether it holds, the met ones muted. Static, so it needs no script.
+ */
+function conditionsList(view: LandingView) {
+  // A submission's form lists its Checks' runs under it, the same sentence with its reasons, so
+  // the Checks' line is not said twice.
+  const lines = view.requirement.checklist.filter((l) => !(view.checks && l.kind === "checks"));
+  if (!lines.length) return "";
+  const summary = view.requirement.checklistSummary;
+  return html`${summary ? html`<p id="conditions-summary" class="font-medium text-pretty">${summary}</p>` : ""}<ul aria-label="Before you decide"${summary ? html` aria-describedby="conditions-summary"` : ""} class="flex flex-col gap-2">${lines.map(
+    (l) => {
+      const { icon, said } = markOf(l);
+      return html`<li class="flex gap-3">${raw(icon)}<p class="${l.met ? "text-pretty text-muted-foreground" : "text-pretty"}"><span class="sr-only">${said}: </span>${l.sentence}</p></li>`;
+    },
+  )}</ul>`;
+}
+
+/**
+ * A line's mark and the word a screen reader hears before it, as the web app marks them: met; a
+ * deadline passed and a check's concern, each a warning in the warning colour; a check still
+ * running; anything else not yet met.
+ */
+function markOf(l: LandingView["requirement"]["checklist"][number]) {
+  if (l.met) return { icon: ui.iconChecked, said: "Met" };
+  if (l.kind === "deadline") return { icon: ui.iconOverdueMark, said: "Overdue" };
+  if (l.running) return { icon: ui.iconRunning, said: "Running" };
+  if (l.kind === "checks") return { icon: ui.iconConcern, said: "Concern" };
+  return { icon: ui.iconPending, said: "Not yet" };
+}
+
+/**
  * What a Return asks the requester to fix, named by hand (A; docs/assisted-submission.md, Return
  * asks): a checkbox per candidate, labelled by its sentence, each posting what it is about and the
  * Outcomes it belongs to; the server keeps a tick for one of those and drops it for any other. No
@@ -354,30 +386,55 @@ function notRecorded(typed: Typed, saidAtField: (code: string) => boolean, more?
 
 /**
  * The decision (DECISIONS.md, the emailed decision page): one form whose buttons each post their
- * Outcome's name, so the choice arrives with the reason and needs no script. The satisfying
- * Outcome's button comes first, alone; then the reason and the other Outcomes, so a person who
- * types a reason has Return, Reject, and a veto under their thumb, not Approve, the last two in the
- * destructive colour. The field is not `required`, since an approval needs none; the server refuses
- * a missing one in the engine's words, shown between the field's label and the field, and the page
- * opens at the form with the text kept.
+ * Outcome's name, so the choice arrives with the reason and needs no script. The buttons sit in a
+ * bar held at the foot of the screen (`decisionBar`), as DocuSign keeps Finish in view, and post
+ * the form by its id; the form holds the conditions, the reason, and the asks. The field is not
+ * `required`, since an approval needs none; the server refuses a missing one in the engine's words,
+ * shown between the field's label and the field, and the page opens at the form with the text kept.
  */
 function decisionForm(secret: string, view: LandingView, typed: Typed) {
-  const first = view.outcomes.filter((o) => o.effect === "satisfies");
-  const rest = view.outcomes.filter((o) => o.effect !== "satisfies");
   // The field posts with every button, so it says the hint of each Outcome that sets a condition (2).
   const hints = [...new Set(view.outcomes.flatMap((o) => o.conditionHint ?? []))];
   const reason = html`${reasonField("Reason", view.reasonHelp, typed)}${hints.length ? conditionField(hints.join(" "), typed) : ""}`;
   return decisionShell(
     secret,
     view.evidence,
-    html`${checksList(view, typed)}
-${
-  rest.length
-    ? html`${first.map(outcomeButton)}<div class="mt-5 flex flex-col gap-3 border-t pt-6">${reason}${asksFieldset(view, typed)}<div class="mt-2 flex flex-col gap-3">${rest.map(outcomeButton)}</div></div>`
-    : html`${reason}<div class="mt-2 flex flex-col gap-3">${first.map(outcomeButton)}</div>`
-}`,
+    html`${conditionsList(view)}
+${checksList(view, typed)}
+${reason}${asksFieldset(view, typed)}`,
   );
 }
+
+/**
+ * The Outcomes' buttons, held at the foot of the screen however far the page is read, as DocuSign
+ * keeps Finish in its bar: CSS alone (`position: sticky`), so it needs no script, at the end of the
+ * page so it rests above the footer once the page is read to its end. Each posts the decision form
+ * by its id; the satisfying Outcome leads, then the others, a rejection or veto in the destructive
+ * colour. A group named for what it does, so a screen reader finds it as one place.
+ */
+function decisionBar(view: LandingView) {
+  const ordered = [
+    ...view.outcomes.filter((o) => o.effect === "satisfies"),
+    ...view.outcomes.filter((o) => o.effect !== "satisfies"),
+  ];
+  const classes = (o: LandingView["outcomes"][number]) =>
+    o.effect === "satisfies"
+      ? ui.button
+      : o.effect === "rejects" || o.effect === "vetoes"
+        ? ui.buttonDestructive
+        : ui.buttonOutline;
+  return html`<div role="group" aria-label="Decide" class="sticky bottom-0 z-10 -mx-5 flex flex-wrap gap-3 border-t bg-background px-5 py-3">${ordered.map(
+    (o) =>
+      html`<button type="submit" form="decision" name="outcome" value="${o.name}" class="${classes(o)} flex-auto">${o.name}</button>`,
+  )}</div>`;
+}
+
+/** Whether the page shows the decision form, and so its bar. */
+const decides = (view: LandingView, signedInAs?: string) =>
+  !signedInAs &&
+  !(view.signIn.required && !view.signIn.satisfied) &&
+  !view.cannotDecide &&
+  view.outcomes.length > 0;
 
 /** Whether a refusal is about the Condition's text, which is said at its field (2). */
 const atCondition = (code?: string) =>
@@ -519,6 +576,7 @@ ${facts(view.case.facts)}
 ${evidence(secret, view)}
 ${comments(view)}
 ${actions(secret, view, typed, other)}
+${decides(view, other) ? decisionBar(view) : ""}
 ${footer([view.link.life, `Not ${view.recipient.name}? Close this page.`])}`,
     other ? { csp: signOutPolicy } : {},
   );

@@ -557,7 +557,7 @@ const getRecordsByIds = implement(contracts.getRecordsByIds, {
     // A Party's Record lists the people invited for it now, so not on a read as of an instant (2).
     if (input.as_of) return { items };
     const people = await peopleOf(
-      ctx.tx,
+      ctx,
       items.map((r) => r.id),
     );
     return { items: items.map((r) => (people.has(r.id) ? { ...r, people: people.get(r.id) } : r)) };

@@ -15,9 +15,10 @@ import { repairProjections } from "./projections.ts";
  * job of its own as the System, under the Case's row lock, and titles it by its Record first, ended
  * or not. `changed` holds the changed Attributes, in the order the change named them, with their
  * values before it, as literals; the state carries them and the command brings the values the Case
- * reads now. An ended Case, or one that reads none of them, is left alone; a re-evaluation
- * that changes nothing writes nothing, and one the engine refuses fails the job, which is recorded
- * and raised. A change of the Attribute a `partyAttribute` policy reads asks the new Party's people
+ * reads now; with none, it re-evaluates as the clock stands, which records the opening of a
+ * Requirement whose opening day has come (2). An ended Case, or one that reads none of the changed
+ * Attributes, is left alone; a re-evaluation that changes nothing writes nothing, and one the
+ * engine refuses fails the job, which is recorded and raised. A change of the Attribute a `partyAttribute` policy reads asks the new Party's people
  * even so, by the repair, which closes the earlier Party's Assignments (2).
  */
 export async function reevaluateCase(
@@ -31,7 +32,7 @@ export async function reevaluateCase(
   if (loaded.row.final_state !== null) return;
   const previous = Object.fromEntries(changed);
   const relevant = changed.map(([s]) => s).filter((s) => s in loaded.state.facts);
-  if (relevant.length === 0) return;
+  if (changed.length > 0 && relevant.length === 0) return;
   const now = await entryInstant(ctx.tx, caseId, ctx.clock.now());
   const before = {
     ...loaded.state,

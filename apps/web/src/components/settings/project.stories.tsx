@@ -38,6 +38,7 @@ const grant = template({
   slug: "grant",
   name: "Grant application",
   description: "Sentinel a grant reviewed by the board.",
+  who_reviews: "Sentinel name a second reviewer before the first case.",
   enabled_process_id: PROCESS_ID,
 });
 const processes = page([
@@ -181,6 +182,11 @@ export const Open: Story = {
       `/projects/purchasing/cases?process_id=${PROCESS_ID}`,
     );
     await expect(enabledRow.queryByRole("button", { name: "Enable" })).toBeNull();
+    // A template whose reviews keep out the person who starts a case asks who reviews, first.
+    await expect(enabledRow.getByText("Who reviews?")).toBeVisible();
+    await expect(
+      enabledRow.getByText("Sentinel name a second reviewer before the first case."),
+    ).toBeVisible();
     const purchase = row(canvasElement, "Purchase request");
     await expect(
       purchase.getByText("Sentinel a purchase reviewed by finance and legal, then approved."),

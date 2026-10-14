@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { DECISION, focusDecision } from "@/components/case/decision-panel";
 import { NotHere } from "@/components/empty-states";
+import { HiddenByFilters } from "@/components/hidden-by-filters";
 import { selectionRun } from "@/components/list-rows";
 import { copyLinkAction } from "@/components/row-menu";
 import { selectAction } from "@/components/selection/row-checkbox";
@@ -102,10 +103,13 @@ export function InboxView({
   rows,
   search,
   more,
+  hiddenByFilters = 0,
 }: {
   rows: InboxRow[];
   search: InboxSearch;
   more: Pages;
+  /** How many rows the filters leave out. */
+  hiddenByFilters?: number;
 }) {
   const wide = useWide();
   const navigate = useNavigate();
@@ -368,6 +372,12 @@ export function InboxView({
                 onExtend={(id) => picked.toggle(id, true)}
                 actionsOf={actionsOf}
                 onMore={nav.focusFirstLoaded}
+              />
+              <HiddenByFilters
+                count={hiddenByFilters}
+                shown={shown.length}
+                noun={["notice", "notices"]}
+                onClear={() => go({ kind: undefined, from: undefined, process: undefined })}
               />
             </div>
           </>

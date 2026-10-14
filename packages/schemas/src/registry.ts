@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { type ApiVersion, FIRST_API_VERSION } from "./api-versions.ts";
 import type { PermissionName } from "./lists.ts";
 import type { RefusalCode } from "./refusal.ts";
 
@@ -31,6 +32,12 @@ export interface OperationDefinition<
    */
   overridesChecks?: true;
   method: "GET" | "POST" | "PATCH" | "DELETE";
+  /**
+   * Answered without sign-in too, with what the deployment says of itself to anyone
+   * (docs/security.md, What is answered without sign-in), and then with no `meta`: `get-meta`, so a
+   * client can choose an API version before it holds a credential, as GitHub's `GET /versions` lets it.
+   */
+  anonymous?: true;
   /** HTTP status of a success; 200 when absent. */
   status?: 200 | 201 | 202;
   /**
@@ -57,6 +64,13 @@ export interface OperationDefinition<
   archived?: "allowed";
   /** Reaches a port that can be away, such as a document source: answers 503 while it is. */
   unavailable?: true;
+  /**
+   * The API version the operation arrived in (ADR 0019); the first API version when absent. An
+   * operation added after a snapshot carries a later one, or `pnpm api:compat` refuses it.
+   */
+  since?: ApiVersion;
+  /** Set once the operation is deprecated: from when, its sunset, and what replaces it. */
+  deprecation?: { since: ApiVersion; sunset: string | null; replacement: string | null };
   /** Ends or removes something: MCP `destructiveHint`. */
   destructive?: true;
   description: string;
@@ -91,3 +105,7 @@ export const pathFields = (path: string): string[] =>
  * the name, path, and schemas keep their literal types for clients.
  */
 export const contract = <const D extends OperationDefinition>(definition: D): D => definition;
+
+/** The API version an operation arrived in: its own `since`, else the first API version. */
+export const sinceOf = (op: Pick<OperationDefinition, "name" | "since">): ApiVersion =>
+  op.since ?? FIRST_API_VERSION;

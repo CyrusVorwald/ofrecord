@@ -1,0 +1,39 @@
+{
+  "text": "hello",
+  "textFormat": "plain",
+  "type": "message",
+  "timestamp": "2026-10-11T15:01:12.4000000Z",
+  "localTimestamp": "2026-10-11T11:01:12.4000000-04:00",
+  "id": "1791780072400",
+  "channelId": "msteams",
+  "serviceUrl": "https://smba.trafficmanager.net/amer/",
+  "from": {
+    "id": "29:1uY5cg6nEVDbXyHfGa2gb-0mpeFjKx3XNYvoDRpyQ3Nf6XwoD2ty2B5rRwQrONu5BvTOlpqmfnpVv4TMxeSZiAw",
+    "name": "Rowan Reviewer",
+    "aadObjectId": "9a3f1b2c-4d5e-4f60-8a7b-1c2d3e4f5a6b"
+  },
+  "conversation": {
+    "conversationType": "personal",
+    "tenantId": "72f988bf-86f1-41af-91ab-2d7cd011db47",
+    "id": "a:1qQ1yDcE1yr7OIWmVZTTFJ9WQ7xVbcItXwTcFYP5MnI4j3x3w8Tf7ptg0G9F3sXQMPN58yrSNgLnhKO8zm3_ZB2SOa3mcU7lbrv4jcE2pk4H0ZphTYlW3ah8dEXJuRAnx"
+  },
+  "recipient": {
+    "id": "28:00000000-0000-0000-0000-000000000001",
+    "name": "OfRecord"
+  },
+  "entities": [
+    {
+      "locale": "en-US",
+      "country": "US",
+      "platform": "Web",
+      "timezone": "America/New_York",
+      "type": "clientInfo"
+    }
+  ],
+  "channelData": {
+    "tenant": {
+      "id": "72f988bf-86f1-41af-91ab-2d7cd011db47"
+    }
+  },
+  "locale": "en-US"
+}

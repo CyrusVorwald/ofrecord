@@ -11,6 +11,11 @@ export interface Session {
   idpIssuer?: string;
   idpSubject?: string;
   magicLinkHash?: string;
+  /**
+   * Shows a request with no Actor the ready Audit packages with this package hash, and the case
+   * numbers they name, for the public check of a package (docs/security.md, Verifying a package).
+   */
+  auditPackageHash?: string;
   /** Shows a request its own session row before an Actor is bound. */
   sessionTokenHash?: string;
 }
@@ -26,6 +31,7 @@ export const settingNames: Record<keyof Session, string> = {
   idpIssuer: "app.idp_issuer",
   idpSubject: "app.idp_subject",
   magicLinkHash: "app.magic_link_hash",
+  auditPackageHash: "app.audit_package_hash",
   sessionTokenHash: "app.session_token_hash",
 };
 

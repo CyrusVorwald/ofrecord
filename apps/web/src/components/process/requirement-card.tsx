@@ -18,6 +18,8 @@ import { kindLabels, kinds } from "@/lib/format";
 import { marked } from "@/lib/process-check";
 import {
   decisionsOf,
+  isJudgement,
+  kindPatch,
   moveRequirement,
   removeRequirement,
   satisfactionOf,
@@ -26,6 +28,7 @@ import {
   stageOf,
   updateRequirement,
 } from "@/lib/process-draft";
+import { useSession } from "@/lib/session";
 import { attributeList, documentTypeList, formList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
 import { CheckStack } from "./check-stack";
@@ -134,7 +137,7 @@ function OpenRequirement({
         problem={problems.kind}
         label="Kind"
         value={r.kind}
-        onChange={(kind) => update({ kind: kind as Requirement["kind"] })}
+        onChange={(kind) => update(kindPatch(kind as Requirement["kind"]))}
       >
         {selectOptions(kinds.map((kind) => [kind, kindLabels[kind]]))}
       </Select>
@@ -230,8 +233,15 @@ function OpenRequirement({
         value: r.cites ?? [],
         onChange: (cites) => update({ cites }),
       })}
+      <Opens id={id} requirement={r} editing={editing} problems={problems} update={update} />
       <Deadline id={id} requirement={r} editing={editing} problems={problems} update={update} />
       <div className="flex flex-col gap-3 md:justify-end">
+        <Separation
+          id={id}
+          requirement={r}
+          saved={editing.saved?.requirements.find((p) => p.id === r.id)}
+          update={update}
+        />
         <Check
           label="Mandatory"
           id={fieldId(id, "mandatory")}
@@ -307,52 +317,189 @@ function MayBeAddedBy({
   );
 }
 
+/**
+ * Whether the person who submitted the case is kept from deciding a review or approval, on unless an Organization
+ * owner turns it off (docs/process-definition.md, Separation of duties): anyone else is told so
+ * once it is off, before the save is refused, but only where the save would be refused, as the
+ * server judges it (`separationTurnedOff`): the box was on in the version the draft is edited
+ * from, or the requirement is new there or was no review or approval. A requirement already off
+ * there may be saved by anyone, so it says nothing.
+ */
+function Separation({
+  id,
+  requirement: r,
+  saved,
+  update,
+}: Pick<FieldsProps, "id" | "requirement" | "update"> & { saved: Requirement | undefined }) {
+  const owner = useSession().permissions.organization.includes("org.manage");
+  if (!isJudgement(r.kind)) return null;
+  const on = r.distinctFromSubmitter === true;
+  const turnsOff =
+    !on && (!saved || !isJudgement(saved.kind) || saved.distinctFromSubmitter === true);
+  return (
+    <div className="flex flex-col gap-1">
+      <Check
+        label="Not decided by the person who submitted the case"
+        id={fieldId(id, "distinctFromSubmitter")}
+        checked={on}
+        onChange={(checked) => update({ distinctFromSubmitter: checked })}
+      />
+      {turnsOff && !owner && (
+        <p className="text-muted-foreground">Only an organization owner can turn this off.</p>
+      )}
+    </div>
+  );
+}
+
+/** Which kind of deadline a requirement has, as the Due select names it. */
+const dueKindOf = (r: Requirement): string => {
+  if (r.deadlineFrom) return "fact";
+  if (r.deadlineBusinessDays !== undefined) return "business";
+  return r.deadlineHours !== undefined ? "hours" : "";
+};
+
 /** A number field's value as the definition holds it: none when empty. */
 const numberOf = (value: string) => (value === "" ? undefined : Number(value));
 
 type Escalation = NonNullable<Requirement["escalation"]>;
+
+type FromFact = NonNullable<Requirement["deadlineFrom"]>;
+
+/** The date attributes a day may count from, the archived left out. */
+const useDates = (editing: Editing) =>
+  useSuspenseQuery(
+    attributeList({ object_id: editing.objectId, process_id: editing.processId }),
+  ).data.items.filter((a) => !a.archived_at && a.type === "date");
+
+/** A day counted from a date attribute: the attribute, then months and days after it. */
+function FactDay({
+  id,
+  field,
+  label,
+  from,
+  dates,
+  problem,
+  onChange,
+  counts = ["Months after", "Days after"],
+}: {
+  id: string;
+  field: "deadlineFrom" | "opensFrom";
+  label: string;
+  /** The months' and days' labels. */
+  counts?: [string, string];
+  from: FromFact;
+  dates: { slug: string; name: string }[];
+  problem: string | undefined;
+  onChange: (from: FromFact) => void;
+}) {
+  const count = (part: "months" | "days", partLabel: string) => (
+    <TextField
+      id={fieldId(id, `${field}-${part}`)}
+      label={partLabel}
+      type="number"
+      min={0}
+      inputMode="numeric"
+      value={from[part] ?? ""}
+      onChange={(event) => onChange({ ...from, [part]: numberOf(event.target.value) })}
+      problem={undefined}
+    />
+  );
+  return (
+    <>
+      <Select
+        id={fieldId(id, field)}
+        label={label}
+        value={from.fact}
+        onChange={(fact) => onChange({ ...from, fact })}
+        problem={problem}
+      >
+        {!from.fact && <NativeSelectOption value="">Choose a date attribute</NativeSelectOption>}
+        {selectOptions([
+          ...dates.map((a): [string, string] => [a.slug, a.name]),
+          // A fact no date attribute has any more is kept as saved, by its slug.
+          ...(from.fact && !dates.some((a) => a.slug === from.fact)
+            ? [[from.fact, from.fact] as [string, string]]
+            : []),
+        ])}
+      </Select>
+      {count("months", counts[0])}
+      {count("days", counts[1])}
+    </>
+  );
+}
+
+/** When a requirement opens (2): when it is asked, or on a day counted from a date attribute. */
+function Opens({ id, requirement: r, editing, problems, update }: FieldsProps) {
+  const dates = useDates(editing);
+  const from = r.opensFrom;
+  if (!from && dates.length === 0) return null;
+  return (
+    <>
+      <Select
+        id={fieldId(id, "opens")}
+        label="Opens"
+        value={from ? "fact" : ""}
+        onChange={(kind) => update({ opensFrom: kind ? { fact: "" } : undefined })}
+        problem={undefined}
+      >
+        <NativeSelectOption value="">When it is asked</NativeSelectOption>
+        <NativeSelectOption value="fact">After a date</NativeSelectOption>
+      </Select>
+      {from && (
+        <FactDay
+          id={id}
+          field="opensFrom"
+          label="Opens after"
+          counts={["Opens months after", "Opens days after"]}
+          from={from}
+          dates={dates}
+          problem={problems.opensFrom}
+          onChange={(opensFrom) => update({ opensFrom })}
+        />
+      )}
+    </>
+  );
+}
 
 /**
  * When a requirement falls due, and whom it then escalates to (docs/client-architecture.md, The
  * process editor). The kind is held here, so an hours field emptied to retype stays.
  */
 function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps) {
-  const dates = useSuspenseQuery(
-    attributeList({ object_id: editing.objectId, process_id: editing.processId }),
-  ).data.items.filter((a) => !a.archived_at && a.type === "date");
+  const dates = useDates(editing);
   const from = r.deadlineFrom;
-  const [due, setDue] = useState(from ? "fact" : r.deadlineHours !== undefined ? "hours" : "");
+  const [due, setDue] = useState(dueKindOf(r));
   const choose = (kind: string) => {
     setDue(kind);
     update({
       deadlineHours: undefined,
+      deadlineBusinessDays: undefined,
       deadlineFrom: kind === "fact" ? { fact: "" } : undefined,
       ...(kind ? {} : { escalation: undefined }),
     });
   };
-  const count = (field: "months" | "days", label: string) => (
-    <TextField
-      id={fieldId(id, `deadline-${field}`)}
-      label={label}
-      type="number"
-      min={0}
-      inputMode="numeric"
-      value={from?.[field] ?? ""}
-      onChange={(event) =>
-        from && update({ deadlineFrom: { ...from, [field]: numberOf(event.target.value) } })
-      }
-      problem={undefined}
-    />
-  );
   return (
     <>
       <Select id={fieldId(id, "due")} label="Due" value={due} onChange={choose} problem={undefined}>
         <NativeSelectOption value="">No deadline</NativeSelectOption>
+        <NativeSelectOption value="business">Business days after it opens</NativeSelectOption>
         <NativeSelectOption value="hours">Hours after it opens</NativeSelectOption>
         {(due === "fact" || dates.length > 0) && (
           <NativeSelectOption value="fact">After a date</NativeSelectOption>
         )}
       </Select>
+      {due === "business" && (
+        <TextField
+          id={fieldId(id, "deadlineBusinessDays")}
+          label="Due within business days"
+          type="number"
+          min={1}
+          inputMode="numeric"
+          value={r.deadlineBusinessDays ?? ""}
+          onChange={(event) => update({ deadlineBusinessDays: numberOf(event.target.value) })}
+          problem={problems.deadlineBusinessDays}
+        />
+      )}
       {due === "hours" && (
         <TextField
           id={fieldId(id, "deadlineHours")}
@@ -367,26 +514,23 @@ function Deadline({ id, requirement: r, editing, problems, update }: FieldsProps
       )}
       {from && (
         <>
-          <Select
-            id={fieldId(id, "deadlineFrom")}
+          <FactDay
+            id={id}
+            field="deadlineFrom"
             label="Due after"
-            value={from.fact}
-            onChange={(fact) => update({ deadlineFrom: { ...from, fact } })}
+            from={from}
+            dates={dates}
             problem={problems.deadlineFrom}
-          >
-            {!from.fact && (
-              <NativeSelectOption value="">Choose a date attribute</NativeSelectOption>
-            )}
-            {selectOptions([
-              ...dates.map((a): [string, string] => [a.slug, a.name]),
-              // A fact no date attribute has any more is kept as saved, by its slug.
-              ...(from.fact && !dates.some((a) => a.slug === from.fact)
-                ? [[from.fact, from.fact] as [string, string]]
-                : []),
-            ])}
-          </Select>
-          {count("months", "Months after")}
-          {count("days", "Days after")}
+            onChange={(deadlineFrom) => update({ deadlineFrom })}
+          />
+          <Check
+            label="Or the next business day"
+            id={fieldId(id, "nextBusinessDay")}
+            checked={from.nextBusinessDay === true}
+            onChange={(on) =>
+              update({ deadlineFrom: { ...from, nextBusinessDay: on || undefined } })
+            }
+          />
         </>
       )}
       {due && (

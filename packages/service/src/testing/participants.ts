@@ -23,7 +23,10 @@ export interface PartyFixture {
     email: string,
     displayName: string,
   ): Promise<z.output<typeof ParticipantRow>>;
-  /** Starts a subaward of the Party as the reviewer. */
+  /**
+   * Starts a subaward of the Party as the Admin, so the grants manager who reviews it did not
+   * submit it (docs/process-definition.md, Separation of duties).
+   */
   start(party: string): Promise<{ id: string; number: number; record_id: string }>;
   /** The messages sent to an address, oldest first. */
   mailTo(address: string): OutboundEmail[];
@@ -107,6 +110,9 @@ export async function partyFixture(
                 documents: [{ type: "financial-report" }, { type: "performance-report" }],
               },
               outcomes: [{ name: "Submit", effect: "satisfies" }],
+              // A submission by the Party: its own deadline, if any, comes from the patches.
+              deadlineBusinessDays: undefined,
+              distinctFromSubmitter: undefined,
             }
           : r.id === REVIEW
             ? {
@@ -146,7 +152,7 @@ export async function partyFixture(
       (
         await h.run<{ case: { id: string; number: number; record_id: string } }>(
           "start-case",
-          "reviewer",
+          "admin",
           {
             project_id: projectId,
             process_id: processId,

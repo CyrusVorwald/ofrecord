@@ -78,10 +78,62 @@ export const assignmentStatuses = ["open", "completed", "no_longer_needed", "can
 
 /**
  * Where a change came from: the web app, an emailed link, the API, the System, an import, a
- * Check's Decision (A), or the FAC, for a Fact the single audit watch set (2); a call through MCP
- * records `mcp:<client>` beside these (history.ts, `Channel`).
+ * Check's Decision (A), the FAC, for a Fact the single audit watch set (2), or a button on an
+ * approval card in Teams (ADR 0018); a call through MCP records `mcp:<client>` beside these
+ * (history.ts, `Channel`).
  */
-export const channels = ["web", "email", "api", "system", "import", "check", "fac"] as const;
+export const channels = [
+  "web",
+  "email",
+  "api",
+  "system",
+  "import",
+  "check",
+  "fac",
+  "teams",
+] as const;
+
+/**
+ * Where a person first opened an Assignment or an Evidence Version (docs/audit-package.md,
+ * Certificate): the web app, the emailed page (an External Participant's included), or the web app
+ * opened from an approval card's link in Teams.
+ */
+export const openChannels = ["web", "email", "teams"] as const;
+export type OpenChannel = (typeof openChannels)[number];
+
+/** How an Assignment's notice went out: by email, or as an approval card in Teams (ADR 0018). */
+export const noticeChannels = ["email", "teams"] as const;
+
+/**
+ * How the person who recorded a Decision was identified (docs/security.md, Identification at
+ * decision): signed in to the web app through the Organization's identity provider; an emailed
+ * single-use link; an emailed link that also needed their own sign-in; an External Participant's
+ * link; a Teams account connected through OfRecord's sign-in; a Teams account of the Entra tenant
+ * the Organization signs in with; an API token; a Check (A); or the System.
+ */
+export const identificationMethods = [
+  "signed_in",
+  "email_link",
+  "email_link_signed_in",
+  "participant_link",
+  "chat_connected",
+  "chat_same_tenant",
+  "api_token",
+  "check",
+  "system",
+] as const;
+export type IdentificationMethod = (typeof identificationMethods)[number];
+
+/** The chat platforms an approval card is drawn on (ADR 0018); Slack follows Teams. */
+export const chatPlatforms = ["teams"] as const;
+
+/**
+ * How a chat identity was established (ADR 0018, Who is signed in): connected once through
+ * OfRecord's sign-in, which counts as an emailed link does, or the same Entra tenant and object the
+ * person signed in to OfRecord with, which counts as signed in.
+ */
+export const chatIdentityBases = ["connected", "entra_same_tenant"] as const;
+export type ChatIdentityBasis = (typeof chatIdentityBases)[number];
 
 /**
  * The permissions a Role grants (docs/tenancy-and-authorization.md, Permissions and
@@ -138,6 +190,8 @@ export const atOnceNoticeKinds = [
   "reassigned",
   "returned",
   "overdue",
+  "reminder",
+  "due_soon",
   "resent",
   "invited",
   "job_failed",
@@ -154,6 +208,8 @@ export const inboxNoticeKinds = [
   "reassigned",
   "returned",
   "overdue",
+  "reminder",
+  "due_soon",
   "mentioned",
   "replied",
   "commented",
@@ -180,6 +236,10 @@ export type AssignmentDueGroup = (typeof assignmentDueGroups)[number];
  */
 export const checksCeilings = ["off", "advise", "require", "decide"] as const;
 export type ChecksCeiling = (typeof checksCeilings)[number];
+
+/** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
+export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
+export type HolidaySet = (typeof holidaySets)[number];
 
 /** How a Check run came out (docs/assisted-submission.md, The run record). */
 export const checkRunResults = ["clear", "concern", "unsure", "unavailable"] as const;

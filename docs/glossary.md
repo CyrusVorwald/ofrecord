@@ -57,6 +57,9 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Assignment** | A Requirement waiting on an Actor, with a deadline. The user's to-do item. |
 | **Snooze** | A Member's own choice to hide a row of their Inbox until a time. It comes back to the top then, or sooner when a newer notice arrives. Nobody else sees it, and it changes nothing about the Case. My work has no snooze: what waits on a person stays in view. |
 | **Escalation** | An additional Assignment made when a Requirement stays overdue; never a state change. |
+| **Working calendar** | An Organization's time zone, working days of the week, holiday set (US federal, US federal with Inauguration Day for the DC area, or none), and its own closed days, which deadlines in business days and from a fact count in. Until an owner confirms one, deadlines count in UTC, every day. |
+| **Reminder** | A notice that an open Assignment is still waiting, sent on a schedule of three numbers (first after, then every, a warning before the deadline) and a cap. Recorded as a case event. Never decides. |
+| **Business day** | A day the working calendar works. "Due within 3 business days" falls due at the midnight that ends the third. |
 | **Decision** | An immutable, attributable judgement: this Actor, exercising this authority, chose this Outcome about this Evidence under these Policy versions, with this rationale, at this time. The product says "reason" to people; the API field is `rationale`. |
 | **Authority** | Why an Actor may act. Each kind is in [Case model](case-model.md), Authority. |
 | **Delegation** | Authority to decide on behalf of another Actor for a scope and period. |
@@ -76,7 +79,10 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Preview** | The consequences of a command before it runs: what it introduces, invalidates, or leaves valid. |
 | **Migration** | Applying a newer Process version's differences to an in-flight Case, by explicit command. |
 | **Verification report** | Plain-language findings produced when a Process version is checked or saved. |
-| **Audit package** | A generated bundle for one or more Cases: every Decision, Evidence item, Attribute change, Actor, and Policy version, as PDF and JSON/CSV. |
+| **Audit package** | A generated bundle for one or more Cases: every Decision, Evidence item, Attribute change, Actor, and Policy version, as PDF and JSON/CSV, with a certificate of who was asked, opened, and decided. |
+| **Certificate** | The Audit package's section that lists, per person asked or deciding, their name, email, role, how they were identified, the channel, and when they were asked, first opened what was asked, and decided, as DocuSign's certificate of completion does. |
+| **Identification method** | How the person who recorded a Decision was identified: signed in through the Organization's identity provider, an emailed single-use link (with or without their own sign-in), an External Participant's link, Teams with a connected or same-tenant account, an API token, a Check, or the System. Recorded on every Decision. |
+| **Opened** | The first time a person acted on what an Assignment asks (opened it in the app, or posted from its emailed page), or opened an Evidence Version, recorded once per person and object. Showing an emailed page is not an open, since a mail scanner fetches it too. |
 
 ## Tenancy
 
@@ -119,7 +125,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 |---|---|
 | **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, the assistant (3), a Check (A), the System's own (2), the FAC, for a Fact the System set from it (2), an App (`app:<slug>`), Teams, or Slack (2). Recorded on every Decision, and on every write that records its Actor. A sent Draft is recorded on the channel it was sent from, with the channel that drafted it. The product says "through the assistant" or the client's name. |
 | **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
-| **Magic link** | A URL bound to one Actor and one Assignment that records one decision or submission and expires; opening it records nothing. The product says 'link'. |
+| **Magic link** | A URL bound to one Actor and one Assignment that records one decision or submission and expires; opening it records nothing; only a post from it records an open or a decision. The product says 'link'. |
 | **Notification** | A record of one message to one person about one Assignment, comment, decision, or failed job. Every one is listed in their Inbox; email is chosen per kind. The product says "notice". |
 | **Inbox** | A Member's feed of notices: what happened that involves them, one row per Case, as Linear's Inbox is beside My issues, and the first page after sign-in. Its state, read or unread, Done, or snoozed, is theirs alone and changes nothing about the Case. My work holds what waits on them; the Inbox, what they were told. The product counts "unread notices" and says "No notices" when there are none. |
 | **Done** | Removing a row from the Inbox. A newer notice brings it back. Done changes nothing about the Case: an Assignment stays in My work. |
@@ -137,8 +143,8 @@ Terms of [ADR 0018](adr/0018-integrations-and-the-extension-platform.md), Phase 
 | **Installation** | One App installed in one Organization: the Projects chosen, the Scopes granted and who approved them, and its credential. Uninstalling ends its access and cancels what waits on it, visibly. |
 | **App Actor** | The one Actor per Installation through which an App acts as itself, named as the App is, on channel `app:<slug>`. Never decides a review or approval; decides a submission or acknowledgement only where a Process names it; otherwise adds Evidence. |
 | **Scope** | One registry permission granted to an Installation, optionally narrowed to Projects, Processes, and fields, with the purpose the App gives for it. A new version that asks for more waits for an administrator. |
-| **Approval card** | The message in Teams or Slack that shows what an Assignment asks, with the emailed page's content and the Outcomes a person may choose there. A copy of the Case, never state of its own: every copy is rewritten once the outcome is recorded. |
-| **Chat identity** | A person's Teams or Slack account, connected once to their Actor through OfRecord's sign-in, or matched by the same Entra tenant the Organization signs in with. The product says "connect". |
+| **Approval card** | The message in Teams or Slack that shows what an Assignment asks, with the emailed page's content and the Outcomes a person may choose there. A copy of the Case, never state of its own: every copy is rewritten once the outcome is recorded. Between a press and the server's answer it reads "Recording your decision…" with no button. Each Outcome it may decide shows its confirmation sentence; Return, Reject, and anything that needs a reason open OfRecord. |
+| **Chat identity** | A person's Teams or Slack account, connected once to their Actor through OfRecord's sign-in, or matched by the same Entra tenant the Organization signs in with. The product says "connect" and "disconnect", and names the account as Teams names it ("the Teams account Ada Approver"). A connected account decides as an emailed link does; a same-tenant one counts as signed in. |
 | **External reference** | The system and id an outside system gave a request it started as a Case (`external_ref`). A second start with the same reference answers the same Case. |
 
 ## Checks

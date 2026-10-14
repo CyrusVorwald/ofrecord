@@ -1,0 +1,196 @@
+import { randomUUID } from "node:crypto";
+import type { HttpSurface } from "@ofrecord/ports";
+import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
+import { type FakeUser, installation, universalAction } from "./activities.ts";
+import type { TeamsCloud } from "./cloud.ts";
+
+/**
+ * A local Microsoft Teams for development and the browser tests (ADR 0018; docs/deployment-
+ * profiles.md, Teams): Microsoft's side of the wire, served at `/fake-teams` by the dev profile
+ * only. It publishes OpenID metadata and a signing key, as the Bot Connector does; answers the
+ * bot's token request; records the conversations it opens and every card it posts and rewrites;
+ * and delivers activities to the bot's endpoint, each signed with a JWT the real adapter verifies
+ * as it verifies Microsoft's. So the full loop runs without a tenant: an install, a card, a press,
+ * "Recording your decision…", and the rewritten card.
+ */
+export const FAKE_TEAMS_PATH = "/fake-teams";
+
+interface Message {
+  id: string;
+  /** Each version of the card, oldest first: the post, then every rewrite. */
+  cards: unknown[];
+}
+
+interface Conversation {
+  id: string;
+  tenantId: string;
+  members: unknown[];
+  messages: Message[];
+}
+
+export interface FakeTeams {
+  surface: HttpSurface;
+  /** The cloud the Teams adapter is pointed at to talk to this fake. */
+  cloud: TeamsCloud;
+}
+
+type Json = Record<string, unknown>;
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const notFound = () => json({ error: { code: "NotFound" } }, 404);
+
+export function fakeTeams(options: {
+  /** The origin the process is reached at, which the fake's addresses are built on. */
+  publicUrl: string;
+  appId: string;
+  /** Where the bot's messaging endpoint is, on the same process. */
+  botEndpoint: string;
+}): FakeTeams {
+  const base = `${new URL(options.publicUrl).origin}${FAKE_TEAMS_PATH}`;
+  const cloud: TeamsCloud = {
+    loginEndpoint: `${base}/login`,
+    botScope: "https://api.botframework.com/.default",
+    openIdMetadataUrl: `${base}/openid`,
+    tokenIssuer: base,
+    proactiveServiceUrl: `${base}/service/`,
+  };
+  const keys = (async () => {
+    const pair = await generateKeyPair("RS256", { extractable: true });
+    const kid = randomUUID();
+    // Endorsed for Teams, as Microsoft endorses each key for the channels it signs for.
+    const jwk: JWK & { endorsements: string[] } = {
+      ...(await exportJWK(pair.publicKey)),
+      kid,
+      alg: "RS256",
+      use: "sig",
+      endorsements: ["msteams"],
+    };
+    return { ...pair, kid, jwk };
+  })();
+  const issued = new Set<string>();
+  const conversations = new Map<string, Conversation>();
+
+  /** Signs an activity as the Bot Connector would, and posts it to the bot. */
+  async function deliver(activity: Json) {
+    const { privateKey, kid } = await keys;
+    const token = await new SignJWT({ serviceurl: activity.serviceUrl })
+      .setProtectedHeader({ alg: "RS256", kid, typ: "JWT" })
+      .setIssuer(cloud.tokenIssuer)
+      .setAudience(options.appId)
+      .setIssuedAt()
+      .setNotBefore("0s")
+      .setExpirationTime("5m")
+      .sign(privateKey);
+    const answered = await fetch(options.botEndpoint, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(activity),
+    });
+    const text = await answered.text();
+    return { status: answered.status, body: text ? JSON.parse(text) : null, activity };
+  }
+
+  /** Where an activity for `asked` comes from: its person and their conversation with the app. */
+  const whereFor = (asked: Json) => ({
+    serviceUrl: cloud.proactiveServiceUrl,
+    appId: options.appId,
+    user: asked.user as FakeUser,
+    conversationId:
+      typeof asked.conversationId === "string" ? asked.conversationId : `a:${randomUUID()}`,
+  });
+
+  /** The app added for a person, opening their conversation here. */
+  function installFor(asked: Json): Json {
+    const where = whereFor(asked);
+    if (!conversations.has(where.conversationId))
+      conversations.set(where.conversationId, {
+        id: where.conversationId,
+        tenantId: where.user.tenantId,
+        members: [where.user],
+        messages: [],
+      });
+    return installation(where);
+  }
+
+  /** A press of a verb with its data on a message, or a refresh. */
+  const actionFor = (asked: Json): Json =>
+    universalAction({
+      ...whereFor(asked),
+      verb: String(asked.verb),
+      data: (asked.data as Json) ?? {},
+      ...(typeof asked.replyToId === "string" ? { replyToId: asked.replyToId } : {}),
+      ...(typeof asked.id === "string" ? { id: asked.id } : {}),
+    });
+
+  const builders: Record<string, (asked: Json) => Json> = {
+    install: installFor,
+    action: actionFor,
+  };
+
+  const bearer = (request: Request) =>
+    issued.has((request.headers.get("authorization") ?? "").replace(/^Bearer /, ""));
+
+  /** The card a message carries. */
+  const cardIn = (body: Json) =>
+    (body.attachments as { content: unknown }[] | undefined)?.[0]?.content;
+
+  /** The Bot Connector: open a conversation, post a message, rewrite one; by the path's length. */
+  const connector: Record<string, (body: Json, at: string[]) => Response> = {
+    "POST 2": (body) => {
+      const id = `a:${randomUUID()}`;
+      const members = body.members as unknown[];
+      conversations.set(id, { id, tenantId: String(body.tenantId), members, messages: [] });
+      return json({ id }, 201);
+    },
+    "POST 4": (body, at) => {
+      const conversation = conversations.get(decodeURIComponent(at[2] ?? ""));
+      if (!conversation) return notFound();
+      const id = String(Date.now() + conversation.messages.length);
+      conversation.messages.push({ id, cards: [cardIn(body)] });
+      return json({ id }, 201);
+    },
+    "PUT 5": (body, at) => {
+      const conversation = conversations.get(decodeURIComponent(at[2] ?? ""));
+      const message = conversation?.messages.find((m) => m.id === decodeURIComponent(at[4] ?? ""));
+      if (!message) return notFound();
+      message.cards.push(cardIn(body));
+      return json({ id: message.id });
+    },
+  };
+
+  async function service(request: Request, parts: string[]): Promise<Response> {
+    if (!bearer(request)) return json({ error: { code: "Unauthorized" } }, 401);
+    const route = connector[`${request.method} ${parts.length}`];
+    return route ? route((await request.json()) as Json, parts) : notFound();
+  }
+
+  /** Microsoft's side by the path's first part, and the test's own: the conversations and delivery. */
+  const routes: Record<string, (request: Request, parts: string[]) => Promise<Response>> = {
+    "GET openid": async () => json({ issuer: cloud.tokenIssuer, jwks_uri: `${base}/keys` }),
+    "GET keys": async () => json({ keys: [(await keys).jwk] }),
+    "POST login": async () => {
+      const access = `fake-${randomUUID()}`;
+      issued.add(access);
+      return json({ token_type: "Bearer", access_token: access, expires_in: 3600 });
+    },
+    "POST service": (request, parts) => service(request, parts.slice(1)),
+    "PUT service": (request, parts) => service(request, parts.slice(1)),
+    "GET conversations": async () => json([...conversations.values()]),
+    "POST deliver": async (request) => {
+      const asked = (await request.json()) as Json;
+      const build = builders[String(asked.kind)];
+      return build
+        ? json(await deliver(build(asked)))
+        : json({ error: { code: "BadRequest" } }, 400);
+    },
+  };
+
+  async function handle(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname.slice(FAKE_TEAMS_PATH.length);
+    const parts = path.split("/").filter(Boolean);
+    const route = routes[`${request.method} ${parts[0]}`];
+    return route ? route(request, parts) : notFound();
+  }
+
+  return { surface: { path: FAKE_TEAMS_PATH, fetch: handle }, cloud };
+}

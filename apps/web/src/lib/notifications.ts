@@ -20,6 +20,12 @@ export const notificationPreferencesOptions = queryOptions({
   queryFn: ({ signal }) => apiFetch("get-notification-preferences", {}, { signal }),
 });
 
+/** The reader's Teams accounts approval cards reach, and whether the deployment uses Teams (ADR 0018). */
+export const chatIdentitiesOptions = queryOptions({
+  queryKey: keys.chatIdentities(),
+  queryFn: ({ signal }) => apiFetch("list-chat-identities", {}, { signal }),
+});
+
 /** Each kind the reader may change, by what it tells them of. */
 export const heldKindLabels: Record<HeldNoticeKind, { label: string; description: string }> = {
   mentioned: { label: "Mentions", description: "Someone mentions you in a comment." },
@@ -60,6 +66,8 @@ export const atOnceLabels: Record<AtOnceNoticeKind, string> = {
   reassigned: "Something is reassigned to you",
   returned: "A case is returned to you",
   overdue: "Something waiting on you is overdue",
+  reminder: "A reminder of something still waiting on you",
+  due_soon: "Something waiting on you is due soon",
   resent: "A new link you asked for",
   invited: "An invitation to join",
   job_failed: "Something OfRecord could not do for you",

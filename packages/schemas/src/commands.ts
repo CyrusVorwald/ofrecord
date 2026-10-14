@@ -20,7 +20,7 @@ const giveReasons = "Give a reason for each check held.";
  * run it names, the kind, and the text, needed with `other`.
  */
 const CheckOverride = z
-  .object(
+  .strictObject(
     {
       check_run_id: rowId,
       reason_kind: z.enum(checkOverrideReasonKinds, { error: "Choose a reason." }),
@@ -35,7 +35,7 @@ const CheckOverride = z
 const checkOverrides = z.array(CheckOverride, { error: giveReasons }).min(1).max(100).optional();
 /** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
 export const StartCase = z
-  .object({
+  .strictObject({
     process_id: rowId,
     record_id: rowId.optional(),
     values: z
@@ -56,7 +56,7 @@ export const StartCase = z
     message: "Give an intake form response or intake values.",
   });
 
-export const Decide = z.object({
+export const Decide = z.strictObject({
   requirement_id: requirementId,
   outcome: z.string({ error: "Choose an outcome." }),
   rationale: rationale.optional(),
@@ -74,7 +74,7 @@ export const Decide = z.object({
     .optional(),
 });
 
-const Reconfirm = z.object({ decision_id: rowId, on_behalf_of: rowId.optional() });
+const Reconfirm = z.strictObject({ decision_id: rowId, on_behalf_of: rowId.optional() });
 
 /**
  * A ready Version, a form response, or an uploaded file (`file_id` from `create-upload`), which
@@ -82,7 +82,7 @@ const Reconfirm = z.object({ decision_id: rowId, on_behalf_of: rowId.optional() 
  * field.
  */
 export const AddEvidence = z
-  .object({
+  .strictObject({
     kind: z.enum(evidenceKinds, { error: "Choose a document or a form response." }),
     document_version_id: rowId.optional(),
     form_response_id: rowId.optional(),
@@ -112,13 +112,13 @@ export const AddEvidence = z
     if (b.role) at("role", "An uploaded file takes no role.");
   });
 
-export const SetFact = z.object({
+export const SetFact = z.strictObject({
   attribute: z.string({ error: "Choose an attribute." }),
   value: z.unknown().nonoptional("Give a value, or null to clear it."),
 });
 
 export const AddRequirement = z
-  .object({
+  .strictObject({
     requirement_id: requirementId.optional(),
     requirement: NewRequirement.optional(),
     reason,
@@ -129,19 +129,19 @@ export const AddRequirement = z
   );
 
 /** Removing, waiving, reopening, or overriding the veto on a Requirement: which one, and why. */
-const requirementWithReason = z.object({ requirement_id: requirementId, reason });
-const Reassign = z.object({
+const requirementWithReason = z.strictObject({ requirement_id: requirementId, reason });
+const Reassign = z.strictObject({
   requirement_id: requirementId,
   assignee_actor_ids: z.array(rowId, { error: "Choose the people to ask, or null." }).nullable(),
 });
 /** Taking an open pool Assignment, or with `release` giving back one's own claim (2). */
-const ClaimAssignment = z.object({
+const ClaimAssignment = z.strictObject({
   requirement_id: requirementId,
   release: z.boolean({ error: "Choose whether to release it." }).optional(),
 });
 /** Closing or reopening a Case: why. */
-const CaseWithReason = z.object({ reason });
-export const MigrateCase = z.object({ process_version_id: rowId });
+const CaseWithReason = z.strictObject({ reason });
+export const MigrateCase = z.strictObject({ process_version_id: rowId });
 
 export const commandBodies = {
   "start-case": StartCase,

@@ -18,7 +18,7 @@ One codebase; installations differ only by configuration. A profile selects an a
 |---|---|---|---|---|---|
 | Identity (Members) | OIDC (Keycloak) | WorkOS (SAML termination, SCIM) | Entra ID or Okta via OIDC broker | agency IdP via OIDC (PIV/CAC behind it) | component IdP (CAC) |
 | Identity (External Participants) | magic links | magic links | magic links | agency-approved magic links or agency IdP | rarely enabled |
-| Email out | Mailpit | Postmark or SES | customer M365 via Graph, or system domain | agency M365 via Graph | agency relay |
+| Email out | Mailpit | Amazon SES | customer M365 via Graph, or system domain | agency M365 via Graph | agency relay |
 | Email in | Mailpit | system mailboxes | Graph-subscribed mailboxes | agency mailboxes | agency mail |
 | Storage | local | GCS | GCS, CMEK | in-boundary GCS, CMEK | IL5 storage |
 | KMS | local key | Cloud KMS | Cloud KMS, customer-managed | agency KMS | component KMS |
@@ -28,6 +28,7 @@ One codebase; installations differ only by configuration. A profile selects an a
 | Model: text (3) | none | Vertex, US multi-region, zero retention | Vertex or none | agency-authorized endpoint or none | component endpoint or none |
 | Model: typed decisions (A) | fixture, an endpoint, `jev` or `claude` with a key | `claude` (Claude Haiku 5.5, Anthropic, `us`) once zero retention is arranged through sales, `jev` once its terms are in writing, or none | customer-authorized endpoint or none | agency-authorized endpoint or none | component endpoint or none |
 | Audit filings (Phase 2) | file | FAC `api.fac.gov`, or file | file | file | file |
+| Chat (Teams, ADR 0018) | `teams` on the local fake Teams | `teams`, commercial or GCC | `teams` only with `inbound_authorized`, else none | `teams` in GCC High only with `inbound_authorized`, else none | `teams` in DoD only with `inbound_authorized`, else none |
 | Logs | stdout | Cloud Logging via OTel | customer sink | agency SIEM via OTel | component SIEM |
 
 Every AI feature reports "unavailable in this deployment" when no model adapter is selected. The model port is one port with two methods, each served by the adapter the profile selects for it: text completion (Phase 3) and typed decisions (A), which answer the Checks of [Assisted submission](assisted-submission.md). With no typed-decision adapter, Checks are unavailable and the product works on its deterministic rules. The application consumes OIDC only: one relying-party adapter (`packages/adapters/oidc`, on `oauth4webapi`) serves every profile, and Keycloak is the provider behind it in development. The remaining development adapters (`packages/adapters/local`) are Mailpit over its HTTP API, files on the local disk, one AES-256-GCM key on the local disk with secrets from the environment, a folder on the local disk as the document source, a JSON file of audit filings in the port's own shape keyed by UEI, and text extraction on the local machine (text formats as they are, PDF through pdfjs-dist in a worker thread with memory, time, byte, and page limits). The PDF renderer (`packages/adapters/chromium`, on `playwright-core`) prints the Audit package's HTML in Chromium's headless shell, in the worker, for every profile: the browser starts on the first render, runs one render at a time in a fresh context with JavaScript off, offline, and every request aborted, and is started with flags that turn off background traffic, extensions, and updates. The worker image carries the headless shell (`playwright-core install --with-deps chromium-headless-shell`) and sets `CHROMIUM_PATH`; a deployment without it still starts, and its packages with a PDF fail with a plain reason while JSON and CSV packages generate.
@@ -46,7 +47,7 @@ Ports are written to the core's needs, not to a provider: identity begins and co
 | Model | Anthropic `api.anthropic.com`, `claude-haiku-5-5`, `us`; TypeSafe `api.typesafe.ai`, `jev-1.13.0`, `us`; Vertex for text (3) | Vertex in boundary, if authorized; an authorized endpoint in boundary for typed decisions (A) | same |
 | Public registries (Phase 2) | FAC `api.fac.gov` | none | none |
 | Identity | WorkOS | none external | none external |
-| Email | Postmark or SES | agency M365 | agency mail |
+| Email | Amazon SES, `email.<region>.amazonaws.com`, SNS's certificates and subscriptions, `sns.<region>.amazonaws.com`, and the role's credentials from the link-local container or instance endpoint (`169.254.170.2`, `169.254.169.254`) | agency M365 | agency mail |
 | Observability | Cloud Logging, Cloud Trace | OTel to agency sink | OTel to component sink |
 
 Adding a service to any column is a recorded decision.
@@ -74,7 +75,8 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
     "pdf_renderer": "chromium",
     "model_text": "none",
     "model_decisions": "endpoint",
-    "logs": "otel"
+    "logs": "otel",
+    "chat": "none"
   },
   "allowed_services": { "model_decisions": [] },
   "defaults": {
@@ -84,7 +86,7 @@ A profile is a committed JSON file, since a YAML parser would be a dependency fo
 }
 ```
 
-Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-link`, `none`; email_out `mailpit`, `postmark`, `ses`, `graph`, `smtp`; email_in `mailpit`, `graph`, `none`; storage `local`, `gcs`; kms `local`, `cloud-kms`; document_sources `local`, `graph`, `drive`, `box`; document_processing `local`, `extend`; pdf_renderer `chromium`; model_text `none`, `vertex`, `endpoint`; logs `stdout`, `otel`. The assisted submission slice (A) adds `adapters.model_decisions`, required, with the names `none`, `fixture`, `jev`, `claude`, and `endpoint`, and three optional defaults: `checks_ceiling` (`off`, `advise`, `require`, or `decide`; the shape's when left out, and allowed above it), `checks_timeout_ms` (100 to 30000; 2000 when left out), and `checks_sample_rate` (0 to 1; 0.1 when left out). The public records plan (Phase 2) adds `adapters.audit_filings`, `none` when left out, with the names `none`, `file`, and `fac`, and `allowed_services.audit_filings`, each entry `{ adapter, host }` matched on host, with the key `fac-key` through the KMS port. A name the file may use but the build does not include refuses to start. `allowed_services.model_decisions` lists where `jev` and `claude` may call, each entry `{ adapter, host, model, region }`: the adapter, its provider's host name with no scheme, port, or path, the pinned model, and the region (`us` for now); a `claude` entry also requires `credentials`, `federation` or `key`. A profile that selects `jev` or `claude` without an entry for it refuses to start, and so does one that lists an adapter it does not select or its shape does not allow. Phase 1 ships the loader and the `dev` profile; other profiles arrive with their adapters (roadmap; Phase 4 for the boundary shapes). Unselected adapters are excluded from the image at build time (Phase 4).
+Adapter names, per port: identity `oidc`, `workos`; identity_external `magic-link`, `none`; email_out `mailpit`, `ses`, `graph`, `smtp`; email_in `mailpit`, `graph`, `none`; storage `local`, `gcs`; kms `local`, `cloud-kms`; document_sources `local`, `graph`, `drive`, `box`; document_processing `local`, `extend`; pdf_renderer `chromium`; model_text `none`, `vertex`, `endpoint`; logs `stdout`, `otel`. The assisted submission slice (A) adds `adapters.model_decisions`, required, with the names `none`, `fixture`, `jev`, `claude`, and `endpoint`, and three optional defaults: `checks_ceiling` (`off`, `advise`, `require`, or `decide`; the shape's when left out, and allowed above it), `checks_timeout_ms` (100 to 30000; 2000 when left out), and `checks_sample_rate` (0 to 1; 0.1 when left out). The public records plan (Phase 2) adds `adapters.audit_filings`, `none` when left out, with the names `none`, `file`, and `fac`, and `allowed_services.audit_filings`, each entry `{ adapter, host }` matched on host, with the key `fac-key` through the KMS port. Approving from Teams (ADR 0018) adds `adapters.chat`, `none` when left out, with the names `none` and `teams`, and `chat`, `{ cloud, inbound_authorized }`, required with `teams` and refused without it (Teams, below). A name the file may use but the build does not include refuses to start. `allowed_services.model_decisions` lists where `jev` and `claude` may call, each entry `{ adapter, host, model, region }`: the adapter, its provider's host name with no scheme, port, or path, the pinned model, and the region (`us` for now); a `claude` entry also requires `credentials`, `federation` or `key`. A profile that selects `jev` or `claude` without an entry for it refuses to start, and so does one that lists an adapter it does not select or its shape does not allow. Phase 1 ships the loader and the `dev` profile; other profiles arrive with their adapters (roadmap; Phase 4 for the boundary shapes). Unselected adapters are excluded from the image at build time (Phase 4).
 
 ### Defaults per shape
 
@@ -105,15 +107,62 @@ Defaults apply to the `dev` profile only. Every other profile must set each vari
 | `OFRECORD_AUDIT_FILINGS_FILE` | `dev/audit-filings.json`, the sample's UEIs with no filings; `pnpm dev:demo` writes `.data/audit-filings.json`, which a server started for the demo names here; required when `audit_filings` is `file`, and refused at startup when no file is there | the `file` adapter for audit filings, read on each lookup |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID` | the dev Keycloak realm, `ofrecord-web` | the OIDC adapter |
 | `OFRECORD_SECRET_<NAME>` | dev defaults for `oidc-client-secret` and `storage-signing` | secrets through the KMS port |
-| `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter |
+| `MAILPIT_URL`, `EMAIL_FROM` | `http://localhost:8025`, `OfRecord <no-reply@ofrecord.local>` | the Mailpit adapter; `EMAIL_FROM` is the SES adapter's sender too |
+| `SES_REGION`, `SES_TOPIC_ARN`, `SES_CONFIGURATION_SET`, `OFRECORD_SECRET_SES_CREDENTIALS` (wave 4) | unset; the region and topic are required when `email_out` is `ses`, and the credentials: the container's or instance's role when the secret `ses-credentials` is unset (the ECS task role or EKS Pod Identity through `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI`, else the instance profile through IMDSv2), read at startup and again five minutes before each set ends, as AWS advises; otherwise the secret's long-lived key, `accessKeyId:secretAccessKey`. Temporary credentials in the secret are refused at startup, since they end within hours and nothing could read them again | the `ses` adapter: where it sends, the SNS topic its bounce, complaint, and reject events arrive by (no other is taken), and the configuration set that publishes them |
+| `SES_URL` (wave 4) | unset: SES's own API in the region | the `ses` adapter's API, for a test; https outside `dev` |
 | `MODEL_DECISIONS_URL` (A) | unset; required when `model_decisions` is `endpoint`, and https outside `dev` | the `endpoint` adapter, with the secret `model-decisions-key` |
 | `OFRECORD_SECRET_JEV_KEY` (A) | unset | the `jev` adapter, as the secret `jev-key` |
 | `OFRECORD_SECRET_ANTHROPIC_KEY` (A) | unset | the `claude` adapter, as the secret `anthropic-key`, when its entry names `key` |
 | `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_WORKSPACE_ID`, `ANTHROPIC_IDENTITY_AUDIENCE` (A) | unset; required when the `claude` entry names `federation`; `ANTHROPIC_WORKSPACE_ID` alone is read with `key` too, for a key scoped to a person | the `claude` adapter's token exchange, and the workspace a key names |
+| `TEAMS_APP_ID`, `TEAMS_TENANT_ID` | unset; the local fake Teams needs neither | the `teams` adapter: the bot's Entra application id, the audience of every inbound token, and the tenant it is registered in; its secret is `OFRECORD_SECRET_TEAMS_APP_SECRET` (`teams-app-secret`) |
 | `PORT` | `API_PORT`, the checkout's slot in `.env`, else 3001 | the HTTP listener, as a host or CI sets it |
 | `NODE_ENV` | unset; `production` serves the built web app in the same process | the server's start |
 | `WEB_DIST` | unset: `apps/web/dist` | where `NODE_ENV=production` serves the built web app from |
 | `CHROMIUM_PATH` | unset: the headless shell `playwright-core install` placed in its cache (playwright-core never downloads a browser itself) | the Chromium PDF renderer; points at the image's headless shell |
+
+### Teams (ADR 0018)
+
+`adapters.chat` is `none` (the default) or `teams`; with `teams`, `chat` names the cloud: `commercial`, `gcc`, `gcc-high`, `dod`, or `local`, the dev profile's alone. Each cloud is Microsoft's hosts, taken from the Teams SDK's own presets:
+
+| Cloud | Bot token from | Inbound tokens (keys, issuer) | Conversations opened at |
+|---|---|---|---|
+| `commercial` | `login.microsoftonline.com` | `login.botframework.com`, `https://api.botframework.com` | `smba.trafficmanager.net` |
+| `gcc` | `login.microsoftonline.com` | as commercial | `smba.infra.gcc.teams.microsoft.com` |
+| `gcc-high` | `login.microsoftonline.us` | `login.botframework.azure.us`, `https://api.botframework.us` | `smba.infra.gov.teams.microsoft.us` |
+| `dod` | `login.microsoftonline.us` | as GCC High | `smba.infra.dod.teams.microsoft.us` |
+
+Replies go to the `serviceUrl` a verified activity named, which is a host of the same cloud. Each of these hosts joins the egress rule when a profile selects that cloud, a recorded decision.
+
+**Teams posts every press to the bot over the public internet, and Microsoft offers no private path.** So a deployment the customer runs (`state-local`, `federal-civilian`, `il5`) may select `teams` only with `"inbound_authorized": true`, the agency's recorded decision to open that one path (`/chat/teams/messages`, verified by token, ideally limited to Microsoft's `AzureBotService` address ranges) with the bot registered in its own Azure Government subscription for GCC High and DoD. Without it, the profile refuses `teams`, and **a boundary has no Approve button in Teams**. ADR 0018's no-inbound alternative, a Teams app with no bot (a personal tab loading OfRecord's own web app inside the agency's network, and Graph activity feed notifications sent outbound to `graph.microsoft.us` or `dod-graph.microsoft.us` that open the Assignment there), is not built yet: it is the next step for boundary installs, with the settings sentence "Teams cannot reach this deployment, so approvals open in OfRecord inside Teams." Until then such an Organization approves by email and in OfRecord.
+
+`local` is a fake Teams the dev profile serves at `/fake-teams` (`packages/adapters/teams/src/fake.ts`): Microsoft's OpenID metadata and a signing key, the bot's token endpoint, and the Bot Connector's conversations and messages, which it records (`GET /fake-teams/conversations`); `POST /fake-teams/deliver` signs an install or a press as Microsoft would and posts it to the bot. The real adapter verifies it as it verifies Microsoft, so `pnpm dev` and the browser tests run the whole loop with no tenant.
+
+**A live test in a tenant (owner steps).**
+1. Get a Microsoft 365 developer tenant (Microsoft 365 Developer Program, or a Teams-enabled test tenant) where you can upload custom apps.
+2. In the Azure portal (`portal.azure.com`; `portal.azure.us` for GCC High or DoD), create a single-tenant Entra app registration and a client secret, then an Azure Bot resource using that app id, with the Microsoft Teams channel enabled and the messaging endpoint `https://<public host>/chat/teams/messages` (a tunnel such as `devtunnel` or `ngrok` to the slot's API works for a trial).
+3. Run the API with a profile selecting `teams` on `commercial` (or `gcc`), `TEAMS_APP_ID`, `TEAMS_TENANT_ID`, `OFRECORD_SECRET_TEAMS_APP_SECRET`, and `OFRECORD_PUBLIC_URL` the public host.
+4. Make a Teams app package: a manifest (schema 1.17 or later) with a bot whose id is the app id, scope `personal`, `validDomains` naming the public host, and two icons; zip it and upload it as a custom app (Teams, Apps, Manage your apps, Upload an app), or through the Teams admin center.
+5. Add the app for yourself: its welcome card offers Connect; connect as an OfRecord Member, or sign in to OfRecord through the same Entra tenant so the account is matched without connecting.
+6. Start a case whose Approval waits on that Member; approve from the card, and check: "Recording your decision…" with no button, then "You chose Approve on …"; the history reads "… in Teams."; a second person's copy of a pool's card is rewritten; a refresh after a change on the web.
+7. Verify what the fixtures could not: proactive messages to an Entra object id, `refresh` in each client (desktop, web, phone), markdown escaping in names, and, in a GCC High tenant, the same steps in Azure Government.
+
+### Email delivery reports (wave 4)
+
+An email adapter may read its provider's delivery reports ([API and MCP surface](api-surface.md), Notices, Delivery failures). The `ses` adapter (owner, 2026-10-11: SES reports arrive signed, and SES runs in AWS GovCloud with FedRAMP High) sends through the SES v2 API (`POST /v2/email/outbound-emails`), signed with AWS Signature Version 4 on `node:crypto`, with the notice's reference as the message tag `ofrecord` and the configuration set when one is named. SES publishes Bounce, Complaint, and Reject events to an SNS topic subscribed over https to `https://<public URL>/hooks/email`. The adapter takes a message only after verifying its SNS signature: SignatureVersion 2 (SHA256withRSA) alone, the certificate fetched over https from `sns.<region>.amazonaws.com` alone, ending `.pem`, and in force, and the topic the deployment's `SES_TOPIC_ARN`; anything else answers 401. SNS discards a message answered with any 4xx but 429 and retries a 5xx, so a report OfRecord cannot judge yet answers 503, never a 4xx: the certificate could not be fetched or SNS answered an error for it (a failed fetch is not remembered), the pinned topic still signs with version 1, or the subscription could not be confirmed. A body up to 1 MB is read, since the envelope's escaping can take a 256 KB message past 256 KB. A signed `SubscriptionConfirmation` is confirmed by fetching its `SubscribeURL`, only on that same host. Bounces are read as AWS describes them ([SES notification contents](https://docs.aws.amazon.com/ses/latest/dg/notification-contents.html), Bounce types). A permanent bounce is `bounced`, or `blocked` when SES never tried because the address is on a suppression list or failed validation (`Suppressed`, `OnAccountSuppressionList`, `OnTenantSuppressionList`, `UnsubscribedRecipient`, `EmailValidationSuppressed`). SES reports a soft bounce only once it has stopped retrying, so a transient bounce is a message not delivered: `bounced` for a full mailbox, `blocked` when the receiving server refused its content, an attachment, or its size (`ContentRejected`, `AttachmentRejected`, `MessageTooLarge`). An undetermined bounce is `bounced`. A transient `General` bounce is none, since it is as often an out-of-office reply as a failure. A complaint is `complained`, but a `not-spam` report (the mailbox provider saying the mail is not spam) is none, and a complaint SES files for an address on its suppression list (`complaintSubType`) was never sent, so `blocked`. A reject is `blocked`; a delivery and every other event are none. SES's `MessageRejected` at send is `blocked`. The `mailpit` adapter reads no reports; it refuses mail to any address at three reserved domains with their failure, never reaching Mailpit, so a person, a test, or the demo can watch a failure raised:
+
+| Domain | Failure |
+|---|---|
+| `bounce.ofrecord.test` | bounced |
+| `blocked.ofrecord.test` | blocked |
+| `complaint.ofrecord.test` | complained |
+
+Setting up the SNS topic for the `ses` adapter. An SNS topic signs with version 1 until told otherwise, and the adapter takes version 2 alone, so set these on the topic before subscribing the endpoint:
+
+1. The topic attribute `SignatureVersion` to `2` (`aws sns set-topic-attributes --topic-arn <arn> --attribute-name SignatureVersion --attribute-value 2`). Until it is set, every report answers 503 and the process log says why.
+2. An HTTP delivery policy that retries for longer than SNS's default of 3 tries 20 seconds apart, so a restart or a database failover loses nothing, for example `{"http":{"defaultHealthyRetryPolicy":{"numRetries":50,"numNoDelayRetries":0,"minDelayTarget":1,"maxDelayTarget":60,"numMinDelayRetries":2,"numMaxDelayRetries":35,"backoffFunction":"exponential"},"disableSubscriptionOverrides":false,"defaultRequestPolicy":{"headerContentType":"application/json"}}}` as the topic's `DeliveryPolicy`.
+3. A dead-letter queue: an SQS queue named in the subscription's `RedrivePolicy`, so a report SNS gives up on is kept for an operator to replay rather than lost.
+
+Then subscribe `https://<public URL>/hooks/email` with protocol `https`; the adapter confirms the subscription itself.
 
 ### Signed URLs in the local adapter
 

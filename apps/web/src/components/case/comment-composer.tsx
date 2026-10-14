@@ -2,7 +2,6 @@ import { textareaClasses } from "@ofrecord/ui/classes/textarea";
 import { Button } from "@ofrecord/ui/components/button";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { lazy, type Ref, Suspense, useId, useRef, useState } from "react";
-import { OfflineNote } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { FieldProblem } from "@/components/field-problem";
 import { ApiError, type Input } from "@/lib/api";
@@ -12,6 +11,7 @@ import { useOnline } from "@/lib/online";
 import { SEND_KEYS, SendKeyHint } from "@/lib/send-keys";
 import { useSession } from "@/lib/session";
 import { type Comment, type CommentSubject, commentList } from "@/lib/tables";
+import { useUnsentText } from "@/lib/unsent";
 import { useWrite } from "@/lib/writes";
 import type { CommentEditorHandle } from "./comment-editor";
 
@@ -26,6 +26,12 @@ const commentWords = { label: "Comment", placeholder: "Leave a comment", posted:
 const replyWords = { label: "Reply", placeholder: "Reply", posted: "Reply posted" };
 const editWords = { ...commentWords, label: "Edit comment", send: "Save" };
 
+/**
+ * Offline a comment is refused, not queued, as Slack refuses a message: the text stays and the
+ * field says why once something is typed, and nothing sends itself on reconnecting.
+ */
+const OFFLINE = "You are offline. Comments need a connection.";
+
 /** Changing a comment of the reader's in place: its body, how it is saved, and a failed save. */
 export interface CommentEdit {
   comment: Comment;
@@ -34,9 +40,6 @@ export interface CommentEdit {
   error: unknown;
   onSave: (body: string) => void;
 }
-
-/** What each field holds unsent, by subject and thread, in this tab's memory alone. */
-const drafts = new Map<string, string>();
 
 /** Where a comment is: its subject, a case or a record, and the project holding it. */
 export interface CommentPlace {
@@ -63,12 +66,21 @@ export function CommentComposer({
   onEditLast?: () => boolean;
   onClose?: () => void;
 }) {
-  const draft = `${Object.values(place.subject)[0]}:${parentId ?? ""}`;
   const words = parentId ? replyWords : commentWords;
-  const [text, setText] = useState(() => drafts.get(draft) ?? "");
+  const editor = useRef<CommentEditorHandle>(null);
+  const online = useOnline();
+  // Unsent words are kept on the server for the writer alone, so a reload or another device has them.
+  const unsent = useUnsentText(
+    place.subject,
+    parentId ? `reply:${parentId}` : "comment",
+    (body) => {
+      typed.current = body;
+      editor.current?.setMarkdown(body);
+    },
+  );
+  const text = unsent.text;
   const typed = useRef(text);
   const [posted, setPosted] = useState("");
-  const editor = useRef<CommentEditorHandle>(null);
   const { actor } = useSession();
   const { queryKey } = commentList(place.subject);
   const write = useWrite("create-comment", {
@@ -80,14 +92,13 @@ export function CommentComposer({
   });
   const keep = (value: string) => {
     typed.current = value;
-    setText(value);
-    if (value) drafts.set(draft, value);
-    else drafts.delete(draft);
+    unsent.keep(value);
   };
   const send = () => {
     const body = typed.current.trim();
-    if (!body) return;
-    keep("");
+    if (!body || !online) return;
+    typed.current = "";
+    unsent.clear();
     editor.current?.setMarkdown("");
     setPosted("");
     write.mutate(
@@ -115,6 +126,7 @@ export function CommentComposer({
       words={words}
       text={text}
       sendable={text.trim() !== ""}
+      offline={!online}
       error={write.error}
       standing={standing}
       editor={editor}
@@ -146,6 +158,7 @@ export function CommentEditField({
   onClose: () => void;
 }) {
   const [text, setText] = useState(edit.text ?? edit.comment.body ?? "");
+  const online = useOnline();
   const body = text.trim();
   const sendable = body !== "" && body !== edit.comment.body;
   return (
@@ -155,10 +168,11 @@ export function CommentEditField({
       words={editWords}
       text={text}
       sendable={sendable}
+      offline={!online}
       error={edit.error}
       autoFocus={() => true}
       onChange={setText}
-      onSend={() => sendable && edit.onSave(body)}
+      onSend={() => sendable && online && edit.onSave(body)}
       onEscape={onClose}
       onClose={onClose}
     />
@@ -176,6 +190,7 @@ function CommentField({
   words,
   text,
   sendable,
+  offline = false,
   error,
   standing = false,
   editor,
@@ -192,6 +207,8 @@ function CommentField({
   words: typeof commentWords & { send?: string };
   text: string;
   sendable: boolean;
+  /** Offline: the send is refused and, once something is typed, the field says why. */
+  offline?: boolean;
   error: unknown;
   standing?: boolean;
   editor?: Ref<CommentEditorHandle>;
@@ -209,11 +226,12 @@ function CommentField({
   const mentionable = useMentionable(place.subject, place.projectId);
   const problem = bodyProblem(error);
   const { label, placeholder } = words;
-  // Offline, a comment is refused at the field and its text kept, as Slack refuses one.
-  const online = useOnline();
-  const send = () => online && onSend();
+  // Said once something is typed, above the field as Slack says it, so it is in view with the
+  // field however long the page; the shell's pill says the rest.
+  const refused = offline && sendable;
   return (
     <div className={cn("@container flex flex-col gap-2", standing && "group")}>
+      <OfflineLine id={`${id}-offline`} shown={refused} />
       <Suspense
         fallback={
           <div
@@ -233,7 +251,7 @@ function CommentField({
           id={fieldId}
           label={label}
           placeholder={placeholder}
-          describedBy={`${id}-hint${problem ? ` ${id}-error` : ""}${online ? "" : ` ${id}-offline`}`}
+          describedBy={describedBy(id, problem !== undefined, refused)}
           invalid={problem !== undefined}
           initial={text}
           compact={standing}
@@ -242,7 +260,7 @@ function CommentField({
           onFocus={mentionable.want}
           {...(onEditLast ? { onEmptyArrowUp: onEditLast } : {})}
           onChange={onChange}
-          onSubmit={send}
+          onSubmit={onSend}
           onEscape={onEscape ?? (() => sendButton.current?.focus())}
         />
       </Suspense>
@@ -256,9 +274,9 @@ function CommentField({
           ref={sendButton}
           size="sm"
           touch
-          disabled={!sendable || !online}
+          disabled={!sendable || offline}
           focusableWhenDisabled
-          onClick={send}
+          onClick={onSend}
           aria-keyshortcuts={SEND_KEYS}
           className="max-md:w-full md:pointer-events-auto"
         >
@@ -287,7 +305,6 @@ function CommentField({
           </span>
         </p>
       </div>
-      <OfflineNote id={`${id}-offline`}>You are offline. Comments need a connection.</OfflineNote>
       {/* An edit's field opens again with its problem; the composer's stays where it was. */}
       <FieldProblem id={id} problem={problem} alert={!editor} />
       {error && !problem ? <ErrorMessage error={error} /> : null}
@@ -296,6 +313,19 @@ function CommentField({
       </div>
     </div>
   );
+}
+
+/** What describes the field: the key's line, the server's problem, and why it cannot send now. */
+const describedBy = (id: string, problem: boolean, refused: boolean) =>
+  [`${id}-hint`, problem && `${id}-error`, refused && `${id}-offline`].filter(Boolean).join(" ");
+
+/** Offline, above a field with something typed, why it cannot be sent. */
+function OfflineLine({ id, shown }: { id: string; shown: boolean }) {
+  return shown ? (
+    <p id={id} className="text-sm text-muted-foreground">
+      {OFFLINE}
+    </p>
+  ) : null;
 }
 
 /** The comment as posted, shown at once, marked as not yet confirmed. */

@@ -6,7 +6,7 @@ import { json } from "../testing/fixtures";
 import { renderHook } from "../testing/render-hook";
 import { keys } from "./keys";
 import { hold, replicaOf } from "./replica";
-import { UNDO_MS, undoLatest } from "./toasts";
+import { say, UNDO_MS, undoLatest } from "./toasts";
 import { useHeldWrite, useUndoableWrite } from "./writes";
 
 // Undo in a toast (docs/client-architecture.md, Toasts and undo): a held write is sent only once
@@ -299,5 +299,24 @@ describe("an undoable write", () => {
     expect(pressUndoKey().defaultPrevented).toBe(false);
     expect(calls()).toHaveLength(1);
     unmount();
+  });
+
+  it("drops an undo whose subject was deleted elsewhere, rather than failing when pressed", async () => {
+    const undo = vi.fn();
+    let gone = () => {};
+    say("View Mine saved", {
+      undo,
+      until: (callback) => {
+        gone = callback;
+        return () => {};
+      },
+    });
+    act(() => gone());
+    await act(async () => {
+      undoLatest();
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(undo).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain("Undone");
   });
 });

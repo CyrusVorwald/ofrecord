@@ -1,5 +1,5 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
-import { buttonVariants } from "@ofrecord/ui/components/button";
+import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -15,13 +15,15 @@ import { Overdue, RequirementStatusBadge } from "@/components/status";
 import { textLink } from "@/components/tab-link";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
-import { type Act, type CaseSearch, submitting } from "@/lib/case";
+import { remindedText } from "@/lib/calendar";
+import { type Act, type CaseSearch, openAct, submitting } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
 import { projectList } from "@/lib/tables";
 import { AddFile } from "./add-file";
 import { OwnershipLine } from "./claim-button";
+import { DecisionConditions } from "./decision-conditions";
 import { DecisionPanel } from "./decision-panel";
 import { EvidenceList } from "./evidence-list";
 import { ReconfirmButton } from "./reconfirm-button";
@@ -184,7 +186,12 @@ export function RequirementDetail({
           close={close}
           closable={!onClose}
         />
-        <Where detail={detail} requirement={requirement} className={hide} />
+        <Where
+          detail={detail}
+          requirement={requirement}
+          className={hide}
+          deadlineBelow={conditionsSayDeadline(requirement, deciding, barredReader)}
+        />
         <Announcement lines={announcement} />
       </div>
 
@@ -243,6 +250,7 @@ export function RequirementDetail({
         requirement={requirement}
         barred={barredReader?.reason}
         deciding={deciding}
+        conditionsClassName={hide}
         fileLeads={fileLeads}
         onBehalfOf={decides[0]?.onBehalfOf}
         onDecided={onDecided ?? announce}
@@ -294,6 +302,8 @@ function Explanation({
   detail: CaseDetail;
   requirement: RequirementEvaluation;
 }) {
+  const failed = detail.delivery_failures[requirement.id];
+  if (failed) return <DeliveryFailed failed={failed} />;
   const text = requirement.explanation;
   const uninvited = requirement.noOneInvited;
   const projectSlug = useQuery(projectList).data?.items.find(
@@ -318,15 +328,40 @@ function Explanation({
   );
 }
 
-/** Where the requirement stands, why the reader may act, and its deadline, under its name. */
+/**
+ * An acknowledgement a delivery failure raised, led by the failure: what happened, with the address
+ * for a reader who may see it, and what this reader can do, then Reassign on the requirement whose
+ * notice failed where the reader may reassign it.
+ */
+function DeliveryFailed({ failed }: { failed: CaseDetail["delivery_failures"][string] }) {
+  const navigate = useNavigate();
+  const on = failed.reassign_requirement_id;
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-pretty">{failed.sentence}</p>
+      {on && (
+        <Button variant="outline" size="sm" onClick={() => void openAct(navigate, "reassign", on)}>
+          Reassign
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Where the requirement stands, why the reader may act, and its deadline, under its name, unless
+ * `deadlineBelow`, where the conditions above the decision say it.
+ */
 function Where({
   detail,
   requirement,
   className,
+  deadlineBelow,
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   className: string | undefined;
+  deadlineBelow: boolean;
 }) {
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -340,32 +375,65 @@ function Where({
       {requirement.whyRequired && (
         <p className="text-sm text-pretty text-muted-foreground">{requirement.whyRequired}</p>
       )}
-      {requirement.dueSentence && (
+      {requirement.dueSentence && !deadlineBelow && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
           {requirement.dueSentence}
           {requirement.overdue && <Overdue />}
         </p>
       )}
+      <Reminded detail={detail} requirementId={requirement.id} />
     </div>
   );
 }
 
-/** The decision the reader may make, or the engine's reason they may not in its place. */
+/** How often the requirement's open assignments were reminded, of the most they may be. */
+function Reminded({ detail, requirementId }: { detail: CaseDetail; requirementId: string }) {
+  const text = remindedText(
+    detail.assignments.filter((a) => a.requirement_id === requirementId && a.status === "open"),
+  );
+  return text ? <p className="text-sm text-muted-foreground">{text}</p> : null;
+}
+
+/** Whether the conditions above the decision show and say the deadline, so the head need not. */
+const conditionsSayDeadline = (
+  requirement: RequirementEvaluation,
+  deciding: boolean,
+  barred: unknown,
+) => deciding && !barred && requirement.checklist.some((l) => l.kind === "deadline");
+
+/**
+ * The decision the reader may make, with its conditions directly above it, or the engine's reason
+ * they may not in its place.
+ */
 function Decision({
   barred,
   deciding,
+  conditionsClassName,
   ...panel
 }: {
   detail: CaseDetail;
   requirement: RequirementEvaluation;
   barred: string | undefined;
   deciding: boolean;
+  /** Hides the conditions beside an open document, where the decision stands alone. */
+  conditionsClassName: string | undefined;
   fileLeads: boolean;
   onBehalfOf: string | undefined;
   onDecided: (result: CaseDetail) => void;
 }) {
   if (barred) return <p className="text-pretty">{barred}</p>;
-  return deciding ? <DecisionPanel {...panel} /> : null;
+  if (!deciding) return null;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className={cn("empty:hidden", conditionsClassName)}>
+        <DecisionConditions
+          lines={panel.requirement.checklist}
+          summary={panel.requirement.checklistSummary}
+        />
+      </div>
+      <DecisionPanel {...panel} />
+    </div>
+  );
 }
 
 /** A keydown handler that hears Escape pressed outside a field: by `onClose` if given, else `close`. */

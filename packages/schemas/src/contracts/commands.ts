@@ -223,6 +223,7 @@ export const removeRequirement = commandContract({
     "mandatory",
     "vetoed",
     "blocked",
+    "separation-of-duties",
     "reason-required",
     "case-ended",
   ],
@@ -233,7 +234,8 @@ export const waiveRequirement = commandContract({
   tier: 4,
   permissions: ["project.waive"],
   confirmation: "Waiving {requirement} {difference} Reason: {reason}.",
-  description: "Excuses a requirement by authority, with a reason.",
+  description:
+    "Excuses a requirement by authority, with a reason; someone separation of duties keeps from deciding it cannot, unless an organization owner, which is audited.",
   errors: [
     "not-permitted",
     "unknown-requirement",
@@ -242,6 +244,7 @@ export const waiveRequirement = commandContract({
     "not-open",
     "mandatory",
     "vetoed",
+    "separation-of-duties",
     "reason-required",
     "case-ended",
   ],
@@ -260,6 +263,7 @@ export const overrideVeto = commandContract({
     "unknown-requirement",
     "requirement-removed",
     "not-vetoed",
+    "separation-of-duties",
     "reason-required",
     "case-ended",
   ],

@@ -182,11 +182,23 @@ export const satisfyingDecisions = (a: DecisionAnalysis): Decision[] =>
   a.counted.filter((d) => isSatisfying(d.effect) && !a.affected.has(d.id));
 
 /**
- * Deciders of the Decisions in force on the named Requirements, for separation of duties: the
- * Actor acted for and, on a Decision made on behalf (2), the delegate who made it.
+ * What `barred` maps the case's submitter to, in place of a Requirement id: no saved definition
+ * holds the null character, which PostgreSQL's jsonb refuses.
  */
-export function decidersOf(state: CaseState, requirementIds: string[]): Map<string, string> {
+export const SUBMITTED = "\u0000submitter";
+
+/**
+ * Deciders of the Decisions in force on the named Requirements, for separation of duties: the
+ * Actor acted for and, on a Decision made on behalf (2), the delegate who made it; with
+ * `submitter`, the person who submitted the case, mapped to `SUBMITTED`.
+ */
+export function decidersOf(
+  state: CaseState,
+  requirementIds: string[],
+  submitter = false,
+): Map<string, string> {
   const out = new Map<string, string>();
+  if (submitter && state.submitterId) out.set(state.submitterId, SUBMITTED);
   for (const id of requirementIds) {
     for (const d of inForce(state, id)) {
       out.set(d.deciderId, id);

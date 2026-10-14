@@ -35,6 +35,7 @@ import { decideNotes } from "../checks/views.ts";
 import { unreadCount } from "../comments/unread.ts";
 import { notFound } from "../errors.ts";
 import { actorNames, participantParties } from "../members.ts";
+import { calendarOf } from "../organization/calendar.ts";
 import {
   idKey,
   idPage,
@@ -140,6 +141,13 @@ const asksAnyone = sql`(a.assignee_actor_id IS NOT NULL OR EXISTS (
         SELECT 1 FROM members m JOIN actors ac ON ac.id = m.actor_id
          WHERE ac.disabled_at IS NULL AND NOT (m.actor_id = ANY(a.barred_actor_ids))
            AND ${poolAsks(sql`m.actor_id`, sql`a.assignee_role`, sql`a.project_id`, sql`c.created_by_actor_id`)}))`;
+
+/**
+ * Whether Case `c` has a delivery failure not yet sorted out (docs/api-surface.md, Notices): it has
+ * not ended, and the acknowledgement raised for a failure is still open, or for one with none
+ * raised, the Assignment whose notice failed is.
+ */
+const caseDeliveryFailed = sql`(c.final_state IS NULL AND EXISTS (SELECT 1 FROM delivery_failures df WHERE df.case_id = c.id AND CASE WHEN df.raised_requirement_id IS NULL THEN EXISTS (SELECT 1 FROM assignments a WHERE a.id = df.assignment_id AND a.status = 'open') ELSE EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND r.requirement_id = df.raised_requirement_id AND r.status = 'open') END))`;
 
 /**
  * Whether Case `c` is overdue: it has not ended and a Requirement still to be worked is past its
@@ -285,6 +293,10 @@ export const caseListRows = (ctx: OperationContext, keys: SQL, joins: SQL = sql`
             ) q
         ) o ON true`;
 
+/** Whether a Requirement's deadline is a day: counted from a fact or in business days. */
+const endsDay = (spec: Pick<Requirement, "deadlineFrom" | "deadlineBusinessDays"> | undefined) =>
+  spec?.deadlineFrom !== undefined || spec?.deadlineBusinessDays !== undefined;
+
 export type ListedRow = z.input<typeof CaseRow> & ListedCase;
 
 /** A page of case-list rows as the list answers them, each summary named for the caller. */
@@ -297,6 +309,9 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
   const named = [...new Set(found.flatMap((c) => c.open_requirements.flatMap((q) => q.actor_ids)))];
   const actors = await actorNames(ctx.tx, named);
   const parties = await participantParties(ctx.tx, named);
+  // A deadline that is a day is named in the Organization's zone (docs/process-definition.md).
+  const zone =
+    (await calendarOf(ctx.tx, { organizationId: ctx.session.organizationId }))?.timeZone ?? "UTC";
   // A participant by their name alone where the row's title already names their Party (2).
   const namesFor = (title: string | null) => {
     const shown = [...parties].filter(([, p]) => p.name !== null && p.name === title);
@@ -320,7 +335,7 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
         id: q.id,
         name: catalog.name(q.id) ?? q.id,
         due_at: dueAt ? dueAt.toISOString() : null,
-        due_text: dueAt ? dueText(dueAt, catalog.spec(q.id)?.deadlineFrom !== undefined) : null,
+        due_text: dueAt ? dueText(dueAt, endsDay(catalog.spec(q.id)), zone) : null,
         overdue: dueAt !== null && dueAt.getTime() < ctx.now.getTime(),
         waiting_on_actor_ids: actorIds,
         waiting_on_role: q.role,
@@ -370,6 +385,7 @@ export function caseListWhere(ctx: OperationContext, projectId: string, input: C
              AND ${given(input.requirement_id, () => sql`EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id}::text AND cr.status = 'open') AND c.final_state IS NULL`)}
              AND ${given(assignee, () => sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND ${waitingOn(uuid(assignee as string))})`)}
              AND ${given(input.overdue, () => sql`${input.overdue}::boolean = ${caseOverdue(ctx.now)}`)}
+             AND ${given(input.delivery_failed, () => sql`${input.delivery_failed}::boolean = ${caseDeliveryFailed}`)}
              AND ${caseSearch(input.q)}
              AND ${given(input.milestone_id, () => sql`${input.milestone_id}::text = ANY(COALESCE(last.milestones_after, '{}'))`)}
              AND ${given(input.stage_id, () => sql`EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.active_stages, '[]'::jsonb)) AS a(stage) WHERE a.stage->>'id' = ${input.stage_id}::text)`)}`;

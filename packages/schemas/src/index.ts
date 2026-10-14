@@ -1,4 +1,5 @@
 export * from "./actors.ts";
+export * from "./api-versions.ts";
 export * from "./audit-package.ts";
 export * from "./commands.ts";
 export * from "./contracts/index.ts";

@@ -166,8 +166,8 @@ export async function recordFile(
     return existing.id;
   }
   await ctx.tx.execute(
-    sql`INSERT INTO files (id, organization_id, storage_key, sha256, size_bytes, content_type, original_name, channel, created_by_actor_id)
-        VALUES (${input.fileId}, ${ctx.session.organizationId}, ${input.key}, ${input.sha256}, ${input.size}, ${input.contentType}, ${fileName(input.originalName)}, ${ctx.channel}, ${ctx.actor.id})`,
+    sql`INSERT INTO files (id, organization_id, storage_key, sha256, size_bytes, content_type, original_name, channel, created_at, created_by_actor_id)
+        VALUES (${input.fileId}, ${ctx.session.organizationId}, ${input.key}, ${input.sha256}, ${input.size}, ${input.contentType}, ${fileName(input.originalName)}, ${ctx.channel}, ${ctx.now}, ${ctx.actor.id})`,
   );
   return input.fileId;
 }

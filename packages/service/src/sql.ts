@@ -36,6 +36,17 @@ export const lockTx = (tx: Tx, kind: string, id: string) =>
  * database clock, as the policies that show the worker an expired row do, so the purge never asks
  * for a row the policy hides.
  */
+/**
+ * Removes a person's unsent words 30 days after they last changed (docs/security.md, Data handling),
+ * by the database clock, as the policy that shows the worker such a row reads it.
+ */
+export async function purgeUnsent(tx: Tx): Promise<number> {
+  const deleted = await tx.execute(
+    sql`DELETE FROM unsent_texts WHERE updated_at < now() - interval '30 days'`,
+  );
+  return deleted.rowCount ?? 0;
+}
+
 export async function purgeExpired(tx: Tx, table: "magic_links" | "sessions"): Promise<number> {
   const deleted = await tx.execute(
     sql`DELETE FROM ${sql.identifier(table)} WHERE expires_at < now() - interval '1 day'`,

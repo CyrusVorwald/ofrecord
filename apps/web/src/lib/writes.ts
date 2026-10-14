@@ -6,7 +6,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { apiFetch, type Input, type Output, retryTransient } from "./api";
 import { uuidv7 } from "./ids";
 import { replicaOf } from "./replica";
@@ -158,6 +158,7 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
   const { invalidates, scope, store, unechoed, onSuccess } = options;
   // The writes, by key, whose own change reached the store before they settled.
   const echoes = useRef(new Set<string>());
+  const shown = useShown();
   const mutation = useMutation({
     ...(scope ? { scope: { id: scope } } : {}),
     mutationFn: async ({ input, key }: { input: Input<N>; key: string }): Promise<Output<N>> => {
@@ -174,6 +175,12 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
     onSuccess: (output, { input }, context) => {
       if (context) onSuccess?.(output, input, context);
     },
+    // Never rolled back in silence (Linear dropped a refused change with no word): once the control
+    // that sent it has gone, as after a write sent from the paused queue on reconnecting, the
+    // server's sentence is said in a toast, since there is nowhere else to say it.
+    onError: (error) => {
+      if (!shown.current) say(refusedSentence(error));
+    },
     onSettled: async (_output, error, { key }, applied) => {
       const echoed = echoes.current.delete(key);
       await invalidate(queryClient, echoed ? invalidates : [...invalidates, ...(unechoed ?? [])]);
@@ -188,6 +195,22 @@ export function useWrite<N extends OperationName>(operation: N, options: WriteOp
     mutateAsync: (input: Input<N>) => mutation.mutateAsync({ input, key: uuidv7() }),
   };
 }
+
+/** Whether the component that sent a write is still shown, read when the write settles. */
+function useShown() {
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  return shown;
+}
+
+/** What a refused write says once its control has gone: the server's sentence, else a plain one. */
+const refusedSentence = (error: unknown): string =>
+  error instanceof Error && error.message ? error.message : "A change could not be saved.";
 
 const invalidate = (queryClient: QueryClient, keys: QueryKey[]) =>
   Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
@@ -240,7 +263,19 @@ type Send = <M extends OperationName>(operation: M, input: Input<M>) => Promise<
 export interface Undo {
   title: string;
   revert?: ((send: Send) => unknown) | undefined;
+  /** The row the change was made to, whose toast closes, Undo and all, once it is deleted elsewhere. */
+  subject?: { model: SoftModel; id: string } | undefined;
 }
+
+/** Calls `gone` once the store no longer holds `subject`'s row, or holds it emptied by the delta. */
+const watchSubject =
+  (queryClient: QueryClient, subject: NonNullable<Undo["subject"]>) => (gone: () => void) => {
+    const { store } = replicaOf(queryClient);
+    const subscription = store.collections[subject.model].subscribeChanges(() => {
+      if (!store.get(subject.model, subject.id)?.data) gone();
+    });
+    return () => subscription.unsubscribe();
+  };
 
 /**
  * Sends `revert` as an undo: a refusal is said where the Undo was pressed, the toast, as Linear
@@ -276,8 +311,12 @@ export function useUndoableWrite<N extends OperationName>(
     ...rest,
     onSuccess: (output, input, context) => {
       const toast = undo(input, output, context);
-      const revert = toast?.revert;
-      if (toast) say(toast.title, revert ? { undo: runUndo(() => revert(send)) } : {});
+      if (!toast) return;
+      const { revert, subject } = toast;
+      say(toast.title, {
+        ...(revert ? { undo: runUndo(() => revert(send)) } : {}),
+        ...(subject ? { until: watchSubject(queryClient, subject) } : {}),
+      });
     },
   });
 }
@@ -300,6 +339,9 @@ function setHeld(key: string, state: Held | undefined) {
   held = next;
   for (const listener of heldListeners) listener();
 }
+
+/** Whether a write is still held under its toast, which the page unloading would send. */
+export const anyHeld = (): boolean => unloading.size > 0;
 
 const subscribeHeld = (listener: () => void) => {
   heldListeners.add(listener);

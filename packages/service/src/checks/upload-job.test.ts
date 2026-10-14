@@ -347,5 +347,33 @@ describe.skipIf(!hasDatabase())("the checks of a file added to a case", () => {
     expect(detail.evidence.flatMap((e) => e.checks.map((c) => c.check_name))).not.toContain(
       "Reason given",
     );
+    // Among the conditions of its decision, after its evidence (GitHub's merge box).
+    const documents = detail.evaluation.requirements.find((r) => r.id === "documents");
+    expect(documents?.checklist.map((l) => l.kind)).toEqual(["evidence", "checks"]);
+    expect(documents?.checklist[1]).toEqual({
+      kind: "checks",
+      met: true,
+      sentence: "The checks found no concern.",
+    });
+  });
+
+  it("says a check is still running until its job finishes, never that none found a concern", async () => {
+    model();
+    const caseId = await started("Running");
+    await bindQuote(h, caseId, "A quote still being read.");
+    const line = async () =>
+      (
+        await h.run<CaseDetail>("get-case", "reviewer", { project_id: projectId, case_id: caseId })
+      ).evaluation.requirements
+        .find((r) => r.id === "documents")
+        ?.checklist.find((l) => l.kind === "checks");
+    expect(await line()).toEqual({
+      kind: "checks",
+      met: false,
+      sentence: "2 checks are still running.",
+      running: true,
+    });
+    await h.drain();
+    expect(await line()).toMatchObject({ met: true, sentence: "The checks found no concern." });
   });
 });

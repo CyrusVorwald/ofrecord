@@ -237,12 +237,8 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     expect(other.replayed).toBe(false);
   });
 
-  it("puts a record of an organization-level object in no project, whatever project a caller names", async () => {
-    const input = {
-      object_id: h.organization.partyObjectId,
-      project_id: h.organization.projectId,
-      values: { name: "Northwind" },
-    };
+  it("puts a record of an organization-level object in no project, and refuses a project named", async () => {
+    const input = { object_id: h.organization.partyObjectId, values: { name: "Northwind" } };
     const record = await h.run<{ id: string; project_id: string | null }>(
       "create-record",
       "admin",
@@ -250,6 +246,14 @@ describe.skipIf(!hasDatabase())("data operations", () => {
     );
     expect(record.project_id).toBeNull();
     await expect(h.run("create-record", "requester", input)).rejects.toSatisfy(isNotPermitted);
+    // The record's project is its object's: a project named is a field the operation does not take.
+    await expect(
+      h.run("create-record", "admin", { ...input, project_id: h.organization.projectId }),
+    ).rejects.toSatisfy(
+      (e) =>
+        isServiceError(e, "invalid") &&
+        e.message === "This request has a field OfRecord does not accept: project_id.",
+    );
   });
 
   it("refuses values of the wrong type, a missing required value, and a duplicate unique value", async () => {

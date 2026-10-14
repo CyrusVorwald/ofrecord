@@ -4,6 +4,7 @@ import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
 import { type AuditKind, audit } from "../audit/log.ts";
+import { revokeIdentitiesOf } from "../chat/identities.ts";
 import { invalidFields, notFound, notPermitted, refused, ServiceError } from "../errors.ts";
 import { createNotice, noticeKey } from "../notifications/index.ts";
 import { idPage } from "../pagination.ts";
@@ -259,7 +260,11 @@ const removeMember = implement(contracts.removeMember, {
     );
     if (!before) throw notFound("That member was not found.");
     if (before.status === "removed") return memberRow(ctx.tx, input.member_id);
-    await ctx.tx.execute(sql`UPDATE members SET status = 'removed' WHERE id = ${input.member_id}`);
+    const removedActor = await exactlyOne<{ actor_id: string }>(
+      ctx.tx,
+      sql`UPDATE members SET status = 'removed' WHERE id = ${input.member_id} RETURNING actor_id`,
+      "member",
+    );
     const revoked = await rows<{ id: string }>(
       ctx.tx,
       sql`UPDATE role_grants SET revoked_at = ${ctx.now}
@@ -269,12 +274,15 @@ const removeMember = implement(contracts.removeMember, {
       sql`UPDATE sessions SET revoked_at = ${ctx.now}
            WHERE actor_id = (SELECT actor_id FROM members WHERE id = ${input.member_id}) AND revoked_at IS NULL`,
     );
+    // Their chat accounts stop deciding as them too (ADR 0018).
+    const chat = await revokeIdentitiesOf(ctx.tx, removedActor.actor_id, ctx.now);
     if (before.status === "active") await requireAnAdministrator(ctx.tx);
     // A Member change reaches every Project: a `members` policy may name them anywhere.
     if (before.status === "active")
       await reprojectForGrants(ctx.tx, scopeOf(ctx), [{ projectId: null }]);
     await record(ctx, "member.removed", "member", input.member_id, {
       revoked_grant_ids: revoked.map((g) => g.id),
+      ...(chat ? { revoked_chat_identities: chat } : {}),
     });
     return memberRow(ctx.tx, input.member_id);
   },

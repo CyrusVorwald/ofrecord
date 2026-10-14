@@ -1,4 +1,5 @@
 import { type AuditBundle, type AuditCase, checkOverrideReasonLabels } from "@ofrecord/schemas";
+import { identificationText } from "@ofrecord/schemas/identification";
 import type { BundleIndex } from "./lookup.ts";
 
 /**
@@ -169,6 +170,40 @@ function checkRunsFile(cases: readonly AuditCase[], index: BundleIndex): Record<
 }
 
 /**
+ * `opens.csv`: each first open by `as_of` (docs/audit-package.md, Certificate), an Assignment's
+ * with its Requirement, a Version's with its Document, version number, and SHA-256.
+ */
+function opensFile(cases: readonly AuditCase[], index: BundleIndex): string {
+  type Row = OnCase<AuditCase["opens"][number]>;
+  const assignmentOf = ({ c, item: o }: Row) => c.assignments.find((a) => a.id === o.assignment_id);
+  const documentOf = ({ c, item: o }: Row) =>
+    c.evidence.find((x) => x.document?.version.id === o.document_version_id)?.document ?? null;
+  const requirementOf = (r: Row) => assignmentOf(r)?.requirement_id ?? null;
+  return csvFile<Row>(
+    [
+      caseNumber(),
+      col("id", ({ item: o }) => o.id),
+      col("opened_at", ({ item: o }) => o.opened_at),
+      col("actor_id", ({ item: o }) => o.actor_id),
+      col("actor_name", ({ item: o }) => index.actorName(o.actor_id)),
+      col("channel", ({ item: o }) => o.channel),
+      col("assignment_id", ({ item: o }) => o.assignment_id),
+      col("requirement_id", requirementOf),
+      col("requirement_name", (r) => {
+        const id = requirementOf(r);
+        return id ? index.requirementName(r.c, id) : null;
+      }),
+      col("document_id", (r) => documentOf(r)?.id ?? null),
+      col("document_name", (r) => documentOf(r)?.name ?? null),
+      col("document_version_id", ({ item: o }) => o.document_version_id),
+      col("version_number", (r) => documentOf(r)?.version.version_number ?? null),
+      col("file_sha256", (r) => documentOf(r)?.file.sha256 ?? null),
+    ],
+    cases.flatMap((c) => c.opens.map((item) => ({ c, item }))),
+  );
+}
+
+/**
  * The Audit package's CSV files by path, one per array of the bundle (docs/audit-package.md, CSV).
  * Every id that names a person, a Requirement, a Process version, or anything else outside the
  * file has a name column beside it, so a spreadsheet reads without a lookup.
@@ -261,7 +296,10 @@ export function bundleCsvFiles(
         ...own<Decision["item"]>()("actor_display_name_snapshot authority on_behalf_of_actor_id"),
         col("on_behalf_of_name", ({ item: d }) => index.actorName(d.on_behalf_of_actor_id)),
         ...own<Decision["item"]>()(
-          "channel rationale evidence_ids policy_version_ids due_at_snapshot deadline_met superseded_by_sequence reconfirms_decision_id",
+          "channel rationale evidence_ids policy_version_ids due_at_snapshot deadline_met superseded_by_sequence reconfirms_decision_id identification_method identity_provider",
+        ),
+        col("identified_by", ({ item: d }) =>
+          identificationText(d.identification_method, d.identity_provider),
         ),
         ...checks.decisions,
       ],
@@ -323,7 +361,7 @@ export function bundleCsvFiles(
       [
         ...fields<Actor>()("id display_name display_name_snapshots kind"),
         col("organization", (a) => a.organization.name),
-        ...fields<Actor>()("roles_as_of"),
+        ...fields<Actor>()("roles_as_of email"),
         // An External Participant's Party (2), when some Actor is one, so a package keeps its bytes.
         ...(bundle.actors.some((a) => a.party)
           ? [col<Actor>("party", (a) => a.party?.name ?? null)]
@@ -360,6 +398,25 @@ export function bundleCsvFiles(
           ),
         }
       : {}),
+    opens: opensFile(cases, index),
+    notices: csvFile<OnCase<AuditCase["notices"][number]>>(
+      [
+        caseNumber(),
+        col("assignment_id", ({ item: n }) => n.assignment_id),
+        col(
+          "requirement_id",
+          ({ c, item: n }) =>
+            c.assignments.find((a) => a.id === n.assignment_id)?.requirement_id ?? null,
+        ),
+        col("requirement_name", ({ c, item: n }) => {
+          const id = c.assignments.find((a) => a.id === n.assignment_id)?.requirement_id;
+          return id ? index.requirementName(c, id) : null;
+        }),
+        col("channel", ({ item: n }) => n.channel),
+        col("sent_at", ({ item: n }) => n.sent_at),
+      ],
+      onCases((c) => c.notices),
+    ),
     ...checkRunsFile(cases, index),
     shares: csvFile(
       ["case_number", "id", "scope", "created_at", "revoked_at"].map((name) =>

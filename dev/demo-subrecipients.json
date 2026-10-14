@@ -48,17 +48,17 @@
       "uei": "DEMO0000BC01",
       "participant": { "name": "Marisol Tan", "email": "marisol.tan@brindlecreek.example" },
       "dates": {
-        "federal_award_date": { "month": -6 },
-        "period_of_performance_start": { "month": -4 },
-        "period_of_performance_end": { "monthEnd": 7 },
-        "budget_period_start": { "month": -4 },
-        "budget_period_end": { "monthEnd": 7 },
+        "federal_award_date": { "month": -8 },
+        "period_of_performance_start": { "days": -10, "months": -6 },
+        "period_of_performance_end": { "days": -11, "months": 6 },
+        "budget_period_start": { "days": -10, "months": -6 },
+        "budget_period_end": { "days": -11, "months": 6 },
         "fiscal_year_end": { "monthEnd": -4 }
       },
       "cases": [
         {
           "process": "subaward-monitoring",
-          "at": { "month": -5, "days": 4 },
+          "at": { "month": -7, "days": 4 },
           "values": {
             "amount_obligated": { "amount": "96000.00", "currency": "USD" },
             "total_obligated": { "amount": "96000.00", "currency": "USD" },
@@ -67,13 +67,13 @@
           },
           "steps": [
             {
-              "at": { "month": -5, "days": 4 },
+              "at": { "month": -7, "days": 4 },
               "as": "reviewer",
               "decide": "determination",
               "outcome": "Subaward"
             },
             {
-              "at": { "month": -5, "days": 5 },
+              "at": { "month": -7, "days": 5 },
               "as": "reviewer",
               "upload": "sam-exclusion-extract.txt",
               "type": "sam-exclusion-record",
@@ -81,13 +81,13 @@
               "to": "exclusion"
             },
             {
-              "at": { "month": -5, "days": 5 },
+              "at": { "month": -7, "days": 5 },
               "as": "reviewer",
               "decide": "exclusion",
               "outcome": "Not excluded"
             },
             {
-              "at": { "month": -5, "days": 8 },
+              "at": { "month": -7, "days": 8 },
               "as": "reviewer",
               "upload": "text:risk-memo",
               "type": "risk-assessment-memo",
@@ -95,13 +95,13 @@
               "to": "risk"
             },
             {
-              "at": { "month": -5, "days": 8 },
+              "at": { "month": -7, "days": 8 },
               "as": "reviewer",
               "decide": "risk",
               "outcome": "Accept"
             },
             {
-              "at": { "month": -5, "days": 14 },
+              "at": { "month": -7, "days": 14 },
               "as": "reviewer",
               "upload": "subaward-agreement-brindle-creek.txt",
               "type": "subaward-agreement",
@@ -109,19 +109,19 @@
               "to": "agreement"
             },
             {
-              "at": { "month": -5, "days": 14 },
+              "at": { "month": -7, "days": 14 },
               "as": "reviewer",
               "decide": "agreement",
               "outcome": "Submit"
             },
             {
-              "at": { "month": -5, "days": 17 },
+              "at": { "month": -7, "days": 17 },
               "as": "approver",
               "decide": "agreement-approval",
               "outcome": "Approve"
             },
             {
-              "at": { "month": -1, "days": 18 },
+              "at": { "days": -85 },
               "as": "participant",
               "upload": "text:financial-report",
               "vars": { "quarter": "1" },
@@ -130,7 +130,7 @@
               "to": "q1-reports"
             },
             {
-              "at": { "month": -1, "days": 18 },
+              "at": { "days": -85 },
               "as": "participant",
               "upload": "text:performance-report",
               "vars": { "quarter": "1" },
@@ -139,13 +139,13 @@
               "to": "q1-reports"
             },
             {
-              "at": { "month": -1, "days": 18 },
+              "at": { "days": -85 },
               "as": "participant",
               "decide": "q1-reports",
               "outcome": "Submit"
             },
             {
-              "at": { "month": -1, "days": 22 },
+              "at": { "days": -81 },
               "as": "reviewer",
               "decide": "q1-review",
               "outcome": "Accept"
@@ -281,8 +281,8 @@
         "federal_award_date": { "latest": "12-31", "monthsBefore": 21, "days": 1 },
         "period_of_performance_start": { "latest": "12-31", "monthsBefore": 21, "days": 1 },
         "period_of_performance_end": { "monthEnd": 5 },
-        "budget_period_start": { "month": -6, "days": 2 },
-        "budget_period_end": { "month": 6, "days": 1 },
+        "budget_period_start": { "days": -10, "months": -6 },
+        "budget_period_end": { "days": -11, "months": 6 },
         "fiscal_year_end": { "latest": "12-31", "monthsBefore": 9 },
         "fac_accepted": { "latest": "12-31", "monthsBefore": 9, "days": 131 },
         "corrective_action_due": { "monthEnd": 2 }
@@ -368,7 +368,7 @@
               "outcome": "Approve"
             },
             {
-              "at": { "month": -3, "days": 20 },
+              "at": { "days": -85 },
               "as": "participant",
               "upload": "text:financial-report",
               "vars": { "quarter": "1" },
@@ -377,7 +377,7 @@
               "to": "q1-reports"
             },
             {
-              "at": { "month": -3, "days": 20 },
+              "at": { "days": -85 },
               "as": "participant",
               "upload": "text:performance-report",
               "vars": { "quarter": "1" },
@@ -386,13 +386,13 @@
               "to": "q1-reports"
             },
             {
-              "at": { "month": -3, "days": 20 },
+              "at": { "days": -85 },
               "as": "participant",
               "decide": "q1-reports",
               "outcome": "Submit"
             },
             {
-              "at": { "month": -3, "days": 24 },
+              "at": { "days": -81 },
               "as": "reviewer",
               "decide": "q1-review",
               "outcome": "Accept"
@@ -412,13 +412,13 @@
               "outcome": "Accept"
             },
             {
-              "at": { "month": -2, "days": 12 },
+              "at": { "days": -12 },
               "as": "reviewer",
               "add": "specific-conditions",
               "reason": "The single audit repeats finding {{audit_year}}-002 with a material weakness."
             },
             {
-              "at": { "month": -2, "days": 13 },
+              "at": { "days": -11 },
               "as": "reviewer",
               "upload": "notice-of-specific-conditions-ferncliff.txt",
               "type": "notice-of-specific-conditions",
@@ -426,7 +426,7 @@
               "to": "specific-conditions"
             },
             {
-              "at": { "month": -2, "days": 13 },
+              "at": { "days": -11 },
               "as": "reviewer",
               "upload": "text:notice-to-federal-agency",
               "type": "notice-to-federal-agency",
@@ -434,7 +434,7 @@
               "to": "specific-conditions"
             },
             {
-              "at": { "month": -2, "days": 14 },
+              "at": { "days": -10 },
               "as": "reviewer",
               "decide": "specific-conditions",
               "outcome": "Impose",
@@ -665,13 +665,13 @@
               "set": { "latest_audit": { "option_id": "overdue" } }
             },
             {
-              "at": { "month": -1, "days": 4 },
+              "at": { "days": -21 },
               "as": "approver",
               "add": "enforcement",
               "reason": "The single audit is more than a month overdue."
             },
             {
-              "at": { "month": -1, "days": 5 },
+              "at": { "days": -20 },
               "as": "approver",
               "decide": "enforcement",
               "outcome": "Withhold payments",

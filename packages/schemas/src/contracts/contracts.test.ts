@@ -133,11 +133,9 @@ describe("an attribute", () => {
 });
 
 describe("a record", () => {
-  it("takes its project from its object alone", () => {
-    expect(createRecord.input.parse({ object_id: id, project_id: id })).toEqual({
-      object_id: id,
-      values: {},
-    });
+  it("takes its project from its object alone, and refuses one named", () => {
+    expect(createRecord.input.parse({ object_id: id })).toEqual({ object_id: id, values: {} });
+    expect(createRecord.input.safeParse({ object_id: id, project_id: id }).success).toBe(false);
   });
 });
 

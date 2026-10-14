@@ -123,6 +123,41 @@ describe.skipIf(!hasDatabase())("the event stream", () => {
     await stream.close();
   });
 
+  it("tells a Member's own streams alone that their unsent words changed, with no words and no id", async () => {
+    const caseId = (await t.harness.submittedPurchase()).id;
+    const open = async (person: "reviewer" | "requester") =>
+      frames(
+        await t.app.request("/api/v1/events/stream", {
+          headers: { cookie: await t.cookieFor(person) },
+        }),
+      );
+    const mine = await open("reviewer");
+    const theirs = await open("requester");
+    await mine.until((e) => e.type === "heartbeat");
+    await theirs.until((e) => e.type === "heartbeat");
+    await t.harness.run("save-unsent-text", "reviewer", {
+      case_id: caseId,
+      place: "comment",
+      body: "Sentinel typed elsewhere",
+    });
+    const told = (await mine.until((e) => e.type === "unsent_text.changed")).at(-1);
+    expect(told).toMatchObject({ case_id: caseId, record_id: null, place: "comment" });
+    expect(told?.sse_id).toBeUndefined();
+    expect(JSON.stringify(told)).not.toContain("Sentinel");
+    // The requester's stream hears their own change, and never heard the reviewer's before it.
+    await t.harness.run("save-unsent-text", "requester", {
+      case_id: caseId,
+      place: "reason:budget",
+      body: "Mine",
+    });
+    const heard = await theirs.until((e) => e.type === "unsent_text.changed");
+    expect(heard.filter((e) => e.type === "unsent_text.changed")).toEqual([
+      expect.objectContaining({ place: "reason:budget" }),
+    ]);
+    await mine.close();
+    await theirs.close();
+  });
+
   /**
    * A second Project, Facilities, where the reviewer holds no Role and the requester may start
    * Cases, and a way to start a purchase in either Project. Made once for the tests that need it.

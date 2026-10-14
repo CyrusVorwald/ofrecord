@@ -81,16 +81,18 @@ test("a member chooses how they hear of each kind, and the choice holds", async 
 test("a mention held for the summary sends nothing at once, and the summary at 08:00 tells of it", async ({
   person,
 }, testInfo) => {
-  test.setTimeout(120_000);
+  // Near the end of an hour the zone at 08:00 would change under the run: wait for the next, a
+  // wait the test's own time does not pay for.
+  const minute = new Date().getUTCMinutes();
+  const wait = minute >= 58 ? (61 - minute) * 60_000 : 0;
+  test.setTimeout(120_000 + wait);
   const inbox = requireService("MAILPIT_URL");
   const databaseUrl = requireService("DATABASE_URL");
   test.skip(
     !inbox || !databaseUrl,
     "MAILPIT_URL and DATABASE_URL are needed to read the mail and run the hourly job now.",
   );
-  // Near the end of an hour the zone at 08:00 would change under the run: wait for the next.
-  const minute = new Date().getUTCMinutes();
-  if (minute >= 58) await new Promise((r) => setTimeout(r, (61 - minute) * 60_000));
+  if (wait) await new Promise((r) => setTimeout(r, wait));
   const who = readerOf(testInfo.project.name);
   const reader = await person(who);
   const admin = await person("admin");

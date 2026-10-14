@@ -3,6 +3,7 @@ import {
   byCodeUnit,
   definitionChanges,
   definitionSentences,
+  separationTurnedOff,
   unavailableSentence,
   verify,
 } from "@ofrecord/engine";
@@ -86,6 +87,7 @@ async function check(
     checks: checks.environment,
   };
   return {
+    before,
     settingChanges: checks.changes,
     figures: checks.figures,
     report: verify(definition, references),
@@ -96,6 +98,20 @@ async function check(
         ? []
         : definitionChanges(before as ProcessDefinition | null, definition, references),
   };
+}
+
+/**
+ * Separation of duties is on unless an Organization owner turns it off (docs/process-definition.md,
+ * Separation of duties): a version that lets the person who submitted a case decide a review or
+ * approval it did not before is refused to anyone else.
+ */
+function refuseUnlessOwner(ctx: OperationContext, turnedOff: { name: string }[]): void {
+  const first = turnedOff[0];
+  if (!first || ctx.permissions.organization.has("org.manage")) return;
+  throw refused({
+    code: "separation-owner-only",
+    message: `Only an organization owner can let the person who submitted a case decide ${first.name}.`,
+  });
 }
 
 /**
@@ -122,7 +138,7 @@ async function saveVersion(
     changed,
   );
   // What it changes from the version it replaces: the base, or the current one read under the lock.
-  const { sentences, report, changes, settingChanges, figures } = await check(
+  const { before, sentences, report, changes, settingChanges, figures } = await check(
     ctx,
     { projectId: process.project_id, objectId: process.object_id, processId: process.id },
     definition,
@@ -137,6 +153,8 @@ async function saveVersion(
       { report },
     );
   }
+  const turnedOff = separationTurnedOff(before, definition);
+  refuseUnlessOwner(ctx, turnedOff);
   const id = uuidv7();
   await ctx.tx.execute(
     sql`INSERT INTO process_versions (id, organization_id, project_id, process_id, version_number, definition, definition_schema_version, verification_report, sentences, changes, source, created_by_actor_id)
@@ -157,6 +175,15 @@ async function saveVersion(
     detail: { process_id: process.id, version_number: versionNumber },
   });
   await auditSettingChanges(ctx, { id, process, versionNumber }, settingChanges, figures);
+  for (const r of turnedOff)
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "separation.turned_off",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "process_version",
+      subjectId: id,
+      detail: { process_id: process.id, version_number: versionNumber, requirement_id: r.id },
+    });
   definitionChanged(ctx, "process", process.id, process.project_id, versionNumber);
   return loadProcessVersion(ctx.tx, id);
 }
@@ -358,6 +385,7 @@ const listTemplates = implement(contracts.listTemplates, {
           slug: t.name,
           name: t.title,
           description: t.description,
+          who_reviews: t.whoReviews ?? null,
           installs: {
             process: t.process.definition.name,
             object: t.object.name,

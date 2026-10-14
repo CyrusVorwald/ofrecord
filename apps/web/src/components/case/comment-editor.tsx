@@ -322,6 +322,14 @@ export function CommentEditor({
     onUpdate: ({ editor: e }) => onChange(e.isEmpty ? "" : toMarkdown(e.state.doc)),
     onFocus: () => onFocus?.(),
   });
+  // Words set before the editor exists (a read of unsent words that lands while it is being made)
+  // are kept, and put in once it does, before focus goes to their end.
+  const early = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!editor || early.current === undefined) return;
+    editor.commands.setContent(fromMarkdown(early.current, editor.schema));
+    early.current = undefined;
+  }, [editor]);
   // Asked once the field is on the page, which EditorContent's own effect has done by now.
   const asked = useRef(false);
   useEffect(() => {
@@ -332,7 +340,10 @@ export function CommentEditor({
   useImperativeHandle(
     ref,
     () => ({
-      setMarkdown: (text) => editor?.commands.setContent(fromMarkdown(text, editor.schema)),
+      setMarkdown: (text) => {
+        if (editor) editor.commands.setContent(fromMarkdown(text, editor.schema));
+        else early.current = text;
+      },
     }),
     [editor],
   );

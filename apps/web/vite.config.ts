@@ -22,6 +22,17 @@ export default defineConfig({
   server: {
     port: Number(process.env.WEB_PORT ?? 3000),
     strictPort: true,
-    proxy: { "/api": api, "/auth": api, "/email": api, "/storage": api, "/healthz": api },
+    proxy: {
+      "/api": api,
+      "/auth": api,
+      "/email": api,
+      "/storage": api,
+      "/chat": api,
+      "/fake-teams": api,
+      // The public check of an audit package's hash (apps/api/src/verify.ts).
+      "/verify": api,
+      // The connectivity probe asks the API's own health (src/lib/online.ts).
+      "/healthz": api,
+    },
   },
 });

@@ -2,8 +2,17 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
 import { commentList, readerList } from "@/lib/tables";
+import { unsentList } from "@/lib/unsent";
 import { failure, json } from "@/testing/fixtures";
-import { CASE_ID, caseQueries, commenter, mockApi, PROJECT_ID, people } from "@/testing/stories";
+import {
+  CASE_ID,
+  caseQueries,
+  commenter,
+  mockApi,
+  PROJECT_ID,
+  people,
+  unsentSaved,
+} from "@/testing/stories";
 import { CommentComposer } from "./comment-composer";
 
 const listKey = commentList({ case_id: CASE_ID }).queryKey;
@@ -266,5 +275,67 @@ export const MentionChosen: Story = {
     await waitFor(() =>
       expect(posted[0]?.body).toBe(`Thanks @[Rowan Reviewer](actor:${people.rowan.id})`),
     );
+  },
+};
+
+/** A case whose comment the reader began elsewhere: the server kept it, and the field opens with it. */
+const keptOn = (n: number, body: string) => {
+  const own = ownCase(n);
+  const id = own.args.place.subject.case_id;
+  return {
+    ...own,
+    parameters: {
+      queries: [
+        ...own.parameters.queries,
+        [
+          unsentList({ case_id: id }).queryKey,
+          {
+            items: [
+              {
+                case_id: id,
+                record_id: null,
+                place: "comment",
+                body,
+                updated_at: "2026-10-11T12:00:00.000Z",
+              },
+            ],
+          },
+        ],
+      ],
+    },
+  };
+};
+
+/** Unsent, kept on the server: what the reader typed on another device opens in the field, sendable. */
+export const KeptUnsent: Story = {
+  name: "Kept unsent",
+  ...keptOn(5, "Started on my phone: is the quote current?"),
+  play: async ({ canvas, canvasElement }) => {
+    const textbox = await field(canvasElement);
+    await waitFor(() =>
+      expect(textbox).toHaveTextContent("Started on my phone: is the quote current?"),
+    );
+    await expect(canvas.getByRole("button", { name: "Comment" })).toBeEnabled();
+  },
+};
+
+/** Typing is kept a second after it stops, and sending clears what was kept. */
+export const KeepsWhatIsTyped: Story = {
+  name: "Keeps what is typed",
+  ...ownCase(6),
+  beforeEach: () =>
+    mockApi([
+      [/POST .*\/comments$/, (_request, body) => json(201, { ...body, edited_at: null })],
+      [/GET .*\/comments\?/, () => json(200, { items: [], next_cursor: null, read_through: null })],
+    ]),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const textbox = await field(canvasElement);
+    await userEvent.type(textbox, "Half a thought");
+    await waitFor(() => expect(unsentSaved.at(-1)).toMatchObject({ body: "Half a thought" }), {
+      timeout: 3000,
+    });
+    await expect(unsentSaved.at(-1)).toMatchObject({ place: "comment" });
+    await userEvent.click(canvas.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(unsentSaved.at(-1)).toMatchObject({ body: "" }));
   },
 };

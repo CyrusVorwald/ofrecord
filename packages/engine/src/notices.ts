@@ -1,4 +1,4 @@
-import { formatDate, formatInstant, stop } from "./text.ts";
+import { count, formatDate, formatInstant, joinNames, stop } from "./text.ts";
 
 /** A Case by its number, "Case 12": how one whose Record has no title is named. */
 export const caseLabel = (n: number): string => `Case ${n}`;
@@ -68,11 +68,19 @@ const addedBy = (inviter: string | null, organization: string): string =>
   inviter ? `${inviter} at ${organization}` : organization;
 
 /** The kinds of notice that ask the reader to work an open Assignment. */
-export type AssignmentNoticeKind = "assigned" | "reassigned" | "returned" | "overdue" | "resent";
+export type AssignmentNoticeKind =
+  | "assigned"
+  | "reassigned"
+  | "returned"
+  | "overdue"
+  | "resent"
+  | "reminder"
+  | "due_soon";
 
 /**
  * What a notice of an open Assignment says first, by its kind (docs/api-surface.md, Notices):
- * "Approval is waiting on you.", "Approval is overdue.", and for a Return, who returned the Case
+ * "Approval is waiting on you.", "Approval is overdue.", a reminder's "Approval is still waiting on
+ * you." and the warning before its deadline, "Approval is due soon.", and for a Return, who returned the Case
  * and from where, with the reason they gave, then that the Requirement is open again. An
  * Assignment an escalation opened says so: "Approval is overdue and was escalated to you."
  */
@@ -108,6 +116,8 @@ export function noticeLead(
     ],
     overdue: [`${name} is overdue.`],
     resent: [newLink(name)],
+    reminder: [`${name} is still waiting on you.`],
+    due_soon: [`${name} is due soon.`],
   };
   return leads[kind];
 }
@@ -140,6 +150,8 @@ export const participantNotice = {
       returned: `${organization} sent ${what} back and asks for more.`,
       overdue: `${input.condition ? "The condition" : what} for ${organization} is overdue.`,
       resent: newLink(what),
+      reminder: `${organization} still asks ${input.party ?? "you"} for ${what}.`,
+      due_soon: `${input.condition ? "The condition" : what} for ${organization} is due soon.`,
     };
     return leads[kind];
   },
@@ -188,12 +200,41 @@ export const participantPage = {
   noteHelp: (organization: string): string => `Anything ${organization} should know.`,
 };
 
+/**
+ * What an approval card in Teams says beside the emailed page's content (ADR 0018, section 5): the
+ * line while a press is recorded, never an outcome before the server confirms it; why the card
+ * sends the person to OfRecord instead of deciding; and the card that offers to connect an account.
+ */
+export const approvalCard = {
+  recording: "Recording your decision…",
+  failed: "OfRecord could not record your decision. Open in OfRecord.",
+  /** The Outcomes a card leaves to OfRecord, such as those that need a reason. */
+  elsewhere: (outcomes: string[]): string =>
+    `To choose ${joinNames(outcomes, "or")}, open it in OfRecord.`,
+  signIn: "This decision needs you to sign in. Open it in OfRecord to decide.",
+  needsFile: "This still needs a file. Open it in OfRecord to add it.",
+  held: "A check holds this decision. Open it in OfRecord to decide.",
+  openToDecide: "Open it in OfRecord to decide.",
+  /** The decision's conditions a card leaves out for length. */
+  moreConditions: (n: number): string =>
+    `${count(n, "more condition")} ${n === 1 ? "is" : "are"} in OfRecord.`,
+  changed: "The case changed since this card was sent. Look again before you decide.",
+  noLongerNeeded: "This no longer needs you.",
+  connect:
+    "Approvals that need you come here once your OfRecord account is connected. Connect it once, and sign in to OfRecord to confirm.",
+  connectLink: "The Connect button works once, for 10 minutes.",
+  notConnected: "This Teams account is not connected to the person this card was sent to.",
+  connected: (name: string): string => `This Teams account is connected to OfRecord as ${name}.`,
+};
+
 /** The kinds of notice the inbox lists, as `inboxReason` words them. */
 export type InboxReasonKind =
   | "assigned"
   | "reassigned"
   | "returned"
   | "overdue"
+  | "reminder"
+  | "due_soon"
   | "mentioned"
   | "replied"
   | "commented"
@@ -229,6 +270,8 @@ export function inboxReason(
     reassigned: () => `${by} reassigned ${input.requirement ?? "a requirement"} to you`,
     returned: () => returnedToYou(by, "it", input.fromName, input.excerpt),
     overdue: () => `${requirement} is overdue`,
+    reminder: () => `${requirement} is still waiting on you`,
+    due_soon: () => `${requirement} is due soon`,
     mentioned: () => quoting(`${by} mentioned you`),
     replied: () => quoting(`${by} replied to your comment`),
     commented: () => quoting(`${by} commented`),
@@ -257,3 +300,44 @@ export function yearNotStarted(named: string | null, fiscalYearEnd: Date, cause?
 /** What the watch says of an Object it reads that lacks a fixed slug (2); an Object not there is the Subaward. */
 export const slugLacked = (object: string | undefined, slug: string): string =>
   `${object ?? "Subaward"} needs an attribute with the slug ${slug}.`;
+
+/** How a notice failed to reach its person (docs/api-surface.md, Notices, Delivery failures). */
+export type DeliveryFailureKind = "bounced" | "blocked" | "complained" | "unopened";
+
+/**
+ * A delivery failure as DocuSign names it. The acknowledgement it raises is named by `title`; its
+ * reason and history entry record `sentence`, what happened: "Rowan Reviewer's notice bounced.",
+ * with the address the notice went to for a reader who may see it. What to do is `next`, worded for
+ * the reader, since only those who manage the Project's Assignments may reassign: "Check the
+ * address with them, or reassign Approval." to them, and to the requester "Check the address with
+ * them, or ask an admin to reassign Approval.". A complaint is the person's own act, so it asks the
+ * reader to reach them another way rather than check an address.
+ */
+export const deliveryFailure = {
+  /** The acknowledgement's description, after the sentence its reason gives. */
+  acknowledge: "Acknowledge this once it is sorted out.",
+  title: (failure: DeliveryFailureKind, requirement: string): string =>
+    `${failure === "unopened" ? "Notice not opened" : "Delivery failed"}: ${requirement}`,
+  sentence(failure: DeliveryFailureKind, person: string, address?: string): string {
+    const to = address ? ` to ${address}` : "";
+    const said: Record<DeliveryFailureKind, string> = {
+      bounced: `${person}'s notice${to} bounced.`,
+      blocked: `${person}'s notice${to} was blocked.`,
+      complained: `${person} marked their notice${to} as spam.`,
+      unopened: `${person} has not opened their notice${to}, and its link expired.`,
+    };
+    return said[failure];
+  },
+  next(failure: DeliveryFailureKind, requirement: string, mayReassign: boolean): string {
+    const first: Record<DeliveryFailureKind, string> = {
+      bounced: "Check the address with them",
+      blocked: "Check the address with them",
+      complained: "Ask them another way",
+      unopened: "Remind them another way",
+    };
+    const reassign = mayReassign
+      ? `reassign ${requirement}`
+      : `ask an admin to reassign ${requirement}`;
+    return `${first[failure]}, or ${reassign}.`;
+  },
+};

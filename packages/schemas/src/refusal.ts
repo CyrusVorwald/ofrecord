@@ -63,6 +63,7 @@ export const refusalCodes = [
   "requirement-removed",
   "requirement-unnamed",
   "separation-of-duties",
+  "separation-owner-only",
   "source-changed",
   "source-missing",
   "type-not-needed",

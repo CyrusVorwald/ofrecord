@@ -32,6 +32,7 @@ export function useReturnAsks({
   intended,
   reason,
   enabled,
+  kept,
 }: {
   projectId: string;
   caseId: string;
@@ -43,6 +44,8 @@ export function useReturnAsks({
   reason: string;
   /** Whether the process names asks on a return. */
   enabled: boolean;
+  /** Where the reviewer's own asks are kept, when not in the hook's own state. */
+  kept?: { own: string[]; setOwn: (own: string[]) => void } | undefined;
 }) {
   const outcome = returning.find((o) => o === intended);
   const online = useOnline();
@@ -54,7 +57,11 @@ export function useReturnAsks({
   const [shown, setShown] = useState<Record<string, string>>({});
   const [added, setAdded] = useState<string[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
-  const [own, setOwn] = useState<string[]>([]);
+  // The reviewer's own asks, where the caller keeps them (unsent on the server), else here.
+  const [ownHere, setOwnHere] = useState<string[]>([]);
+  const own = kept?.own ?? ownHere;
+  const setOwn = (next: (was: string[]) => string[]) =>
+    kept ? kept.setOwn(next(kept.own)) : setOwnHere(next);
   const live = enabled && outcome !== undefined;
   const pending = usePendingIndicator(out > 0 && answer === null);
 

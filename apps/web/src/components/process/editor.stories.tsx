@@ -112,6 +112,49 @@ export const ChangedAndClean: Story = {
   },
 };
 
+/** The definitions each check of the reminders story was sent, in order. */
+const remindersChecked: ProcessDefinition[] = [];
+
+/**
+ * Reminders: the organization's default unless the process sets its own three numbers and cap,
+ * which start at the deployment's and are sent as typed, or none.
+ */
+export const Reminders: Story = {
+  beforeEach: api([
+    [
+      checking,
+      (_request, body) => {
+        remindersChecked.push(body.definition as ProcessDefinition);
+        return json(200, answer());
+      },
+    ],
+  ]),
+  play: async ({ canvas }) => {
+    remindersChecked.length = 0;
+    const reminders = canvas.getByRole("combobox", { name: "Reminders" });
+    await expect(reminders).toHaveValue("default");
+    await userEvent.selectOptions(reminders, "own");
+    const first = canvas.getByRole("spinbutton", { name: "First after business days" });
+    await expect(first).toHaveValue(1);
+    await userEvent.clear(first);
+    await userEvent.type(first, "3");
+    await waitFor(() =>
+      expect(remindersChecked.at(-1)?.reminders).toEqual({
+        firstAfterDays: 3,
+        everyDays: 2,
+        warnBeforeDays: 1,
+        max: 5,
+      }),
+    );
+    await userEvent.selectOptions(reminders, "none");
+    await waitFor(() => expect(remindersChecked.at(-1)?.reminders?.max).toBe(0));
+    // Back to the default, the draft is the version again, so nothing is left to check or save.
+    await userEvent.selectOptions(reminders, "default");
+    await expect(canvas.queryByRole("spinbutton", { name: "At most" })).toBeNull();
+    await waitFor(() => expect(save(canvas)).toHaveAttribute("aria-disabled", "true"));
+  },
+};
+
 const bypass = {
   code: "mandatory-bypass",
   level: "blocking",

@@ -116,7 +116,7 @@ export const listDocumentTypes = contract({
   tier: 1,
   method: "GET",
   path: "/document-types",
-  input: z.object(pageInput),
+  input: z.strictObject(pageInput),
   output: page(DocumentTypeRow),
   permissions: [],
   description: "The document types of the organization.",
@@ -129,7 +129,7 @@ export const createDocumentType = contract({
   tier: 2,
   method: "POST",
   path: "/document-types",
-  input: z.object({ slug, name: named() }),
+  input: z.strictObject({ slug, name: named() }),
   output: DocumentTypeRow,
   status: 201,
   permissions: ["org.definitions.manage"],
@@ -146,7 +146,7 @@ export const listDocuments = contract({
   tier: 1,
   method: "GET",
   path: "/documents",
-  input: z.object({
+  input: z.strictObject({
     project_id: nullableProject,
     document_type_slug: z.string().optional(),
     include_archived: queryBoolean,
@@ -164,7 +164,7 @@ export const getDocument = contract({
   tier: 1,
   method: "GET",
   path: "/documents/{document_id}",
-  input: z.object({ document_id: rowId }),
+  input: z.strictObject({ document_id: rowId }),
   output: z.object({ document: DocumentRow, current_version: DocumentVersionRow.nullable() }),
   permissions: ["project.read"],
   description: "One document with its current version.",
@@ -177,7 +177,7 @@ export const createDocument = contract({
   tier: 2,
   method: "POST",
   path: "/documents",
-  input: z.object({
+  input: z.strictObject({
     project_id: nullableProject,
     document_type_slug: z.string(),
     name: documentName,
@@ -197,7 +197,7 @@ export const updateDocument = contract({
   tier: 2,
   method: "PATCH",
   path: "/documents/{document_id}",
-  input: z.object({ document_id: rowId, name: documentName }),
+  input: z.strictObject({ document_id: rowId, name: documentName }),
   output: DocumentRow,
   permissions: ["project.write"],
   confirmation: "Rename the document to {name}.",
@@ -212,7 +212,7 @@ export const archiveDocument = contract({
   tier: 2,
   method: "POST",
   path: "/documents/{document_id}/archive",
-  input: z.object({ document_id: rowId }),
+  input: z.strictObject({ document_id: rowId }),
   output: DocumentRow,
   permissions: ["project.write"],
   confirmation:
@@ -230,7 +230,7 @@ export const listDocumentVersions = contract({
   tier: 1,
   method: "GET",
   path: "/documents/{document_id}/versions",
-  input: z.object({ document_id: rowId, ...pageInput }),
+  input: z.strictObject({ document_id: rowId, ...pageInput }),
   output: page(DocumentVersionRow),
   permissions: ["project.read"],
   description: "Every version of a document.",
@@ -243,7 +243,7 @@ export const getDocumentVersion = contract({
   tier: 1,
   method: "GET",
   path: "/document-versions/{document_version_id}",
-  input: z.object({ document_version_id: rowId }),
+  input: z.strictObject({ document_version_id: rowId }),
   output: z.object({
     version: DocumentVersionRow,
     file: FileInfo,
@@ -262,7 +262,7 @@ export const createDocumentVersion = contract({
   tier: 2,
   method: "POST",
   path: "/documents/{document_id}/versions",
-  input: z.object({
+  input: z.strictObject({
     document_id: rowId,
     content_type: z.string().min(1),
     size_bytes: z.int(),
@@ -283,7 +283,7 @@ export const createUpload = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/uploads",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     /** The file's type as the browser gives it; empty when it gives none. */
     content_type: z.string(),
@@ -305,7 +305,7 @@ export const confirmDocumentVersion = contract({
   tier: 2,
   method: "POST",
   path: "/documents/{document_id}/versions/confirm",
-  input: z.object({
+  input: z.strictObject({
     document_id: rowId,
     file_id: rowId,
     original_name: z.string().min(1),
@@ -327,7 +327,7 @@ export const listSourceItems = contract({
   tier: 1,
   method: "GET",
   path: "/document-sources/{provider}/items",
-  input: z.object({ provider: z.string(), parent_id: z.string().optional(), ...pageInput }),
+  input: z.strictObject({ provider: z.string(), parent_id: z.string().optional(), ...pageInput }),
   output: page(
     z.object({
       id: z.string(),
@@ -352,7 +352,7 @@ export const importSourceItem = contract({
   tier: 2,
   method: "POST",
   path: "/documents/{document_id}/versions/import",
-  input: z.object({
+  input: z.strictObject({
     document_id: rowId,
     provider: z.string(),
     item_id: z.string(),
@@ -375,7 +375,7 @@ export const getRendition = contract({
   tier: 1,
   method: "GET",
   path: "/document-versions/{document_version_id}/renditions/{kind}",
-  input: z.object({ document_version_id: rowId, kind: z.enum(renditionKinds) }),
+  input: z.strictObject({ document_version_id: rowId, kind: z.enum(renditionKinds) }),
   output: z.object({
     rendition: RenditionInfo,
     /** The text itself, for a text Rendition. */

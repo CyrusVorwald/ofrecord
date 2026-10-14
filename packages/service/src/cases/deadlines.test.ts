@@ -1,4 +1,4 @@
-import { formatDate, parseDay } from "@ofrecord/engine";
+import { addCalendar, formatDate, parseDay } from "@ofrecord/engine";
 import type {
   AssignmentListItem,
   CaseDetail,
@@ -109,23 +109,24 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
       process_id: processId,
       definition: {
         ...definition,
-        requirements: definition.requirements.map(({ deadlineHours: _, ...r }) =>
-          r.id === "budget"
-            ? {
-                ...r,
-                deadlineFrom: { fact: "accepted", months: 6 },
-                escalation: { afterHours: 48, to: { role: "Approver" } },
-              }
-            : r.id === "legal"
-              ? { ...r, deadlineHours: 1 }
-              : r.id === "approval"
-                ? {
-                    ...r,
-                    outcomes: r.outcomes?.map((o) =>
-                      o.name === "Return" ? { ...o, returns: ["documents", "legal"] } : o,
-                    ),
-                  }
-                : r,
+        requirements: definition.requirements.map(
+          ({ deadlineHours: _, deadlineBusinessDays: __, ...r }) =>
+            r.id === "budget"
+              ? {
+                  ...r,
+                  deadlineFrom: { fact: "accepted", months: 6 },
+                  escalation: { afterHours: 48, to: { role: "Approver" } },
+                }
+              : r.id === "legal"
+                ? { ...r, deadlineHours: 1 }
+                : r.id === "approval"
+                  ? {
+                      ...r,
+                      outcomes: r.outcomes?.map((o) =>
+                        o.name === "Return" ? { ...o, returns: ["documents", "legal"] } : o,
+                      ),
+                    }
+                  : r,
         ),
       },
     });
@@ -377,5 +378,60 @@ describe.skipIf(!hasDatabase())("deadlines and escalation", () => {
     h.clock.advance(2 * HOUR);
     await h.drain();
     expect(await overdueEvents(c.id, "legal")).toHaveLength(1);
+  });
+
+  it("the opens job records the opening once, opening the assignment and sending its notice, under two timers", async () => {
+    const { current_version } = await h.run<{ current_version: { definition: ProcessDefinition } }>(
+      "get-process",
+      "admin",
+      { project_id: projectId, process_id: processId },
+    );
+    await h.run("save-process-version", "admin", {
+      project_id: projectId,
+      process_id: processId,
+      definition: {
+        ...current_version.definition,
+        requirements: current_version.definition.requirements.map((r) =>
+          r.id === "budget" ? { ...r, opensFrom: { fact: "accepted", months: 5 } } : r,
+        ),
+      },
+    });
+    // A case started before its fact is set opens Budget review at start, and the fact holds it no more.
+    const first = await h.submittedPurchase({ vendor: "Opens later" });
+    await accept(first.record_id, acceptedFor(40));
+    expect((await budgetOf(first.id))?.status).toBe("open");
+    // On the same record, a case started now waits for the day, due in 40 days, a month after.
+    const { case: c } = await h.startPurchase<{ case: { id: string } }>({
+      amount: "30000",
+      vendor: "Opens later",
+      recordId: first.record_id,
+    });
+    await h.bindQuoteAndJustification(c.id);
+    await h.decide("requester", c.id, "documents", "Submit");
+    const opensAt = addCalendar(parseDay(acceptedFor(40)) as Date, 5, 0);
+    expect((await budgetOf(c.id))?.explanation).toBe(
+      `Budget review waits for ${formatDate(opensAt)}.`,
+    );
+    expect(await openRows(c.id, "budget")).toEqual([]);
+    // Moved a day earlier, the day has two timers; both fire, and it opens once.
+    await accept(first.record_id, acceptedFor(39));
+    const entries = (await history(c.id)).length;
+    const budgetLeads = async () =>
+      (await leads("reviewer", "Opens later")).filter((l) => l?.startsWith("Budget"));
+    const told = (await budgetLeads()).length;
+    h.clock.set(new Date(opensAt.getTime() + 60_000));
+    await h.drain();
+    await h.drain();
+    expect(
+      await admin(sql`SELECT completed_at FROM jobs WHERE key LIKE ${`opens:${c.id}:%`}`),
+    ).toEqual([{ completed_at: expect.any(Date) }, { completed_at: expect.any(Date) }]);
+    expect((await openRows(c.id, "budget")).map((r) => r.assignee_role)).toEqual(["Finance"]);
+    // The first case's Budget review, open since its start, is reminded as the clock moves on.
+    const fresh = (await budgetLeads()).slice(told).filter((l) => !l?.includes("still waiting"));
+    expect(fresh).toEqual(["Budget review is waiting on you."]);
+    expect((await budgetOf(c.id))?.status).toBe("open");
+    const after = await history(c.id);
+    expect(after.length).toBe(entries + 1);
+    expect(after.map((e) => e.sentence)).toContain("Budget review opened.");
   });
 });

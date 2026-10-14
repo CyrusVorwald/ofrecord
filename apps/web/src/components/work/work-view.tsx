@@ -10,6 +10,7 @@ import {
   workRowId,
 } from "@/components/assignment-list";
 import { NotHere } from "@/components/empty-states";
+import { HiddenByFilters } from "@/components/hidden-by-filters";
 import type { Pages } from "@/components/show-more";
 import { clearChoice, SplitView, useChoice, usePrefetch } from "@/components/split-view";
 import { useWide } from "@/hooks/use-wide";
@@ -41,11 +42,14 @@ export function WorkView({
   rows,
   total,
   more,
+  hiddenByFilters = 0,
 }: {
   rows: AssignmentListItem[];
   /** How many wait on the reader, as the empty pane says. */
   total: number;
   more?: Pages;
+  /** How many wait on the reader that the filters leave out. */
+  hiddenByFilters?: number;
 }) {
   const wide = useWide();
   const navigate = useNavigate();
@@ -107,14 +111,13 @@ export function WorkView({
   };
   useActions(wide && search.case ? [clearChoice(selected, choose, workRowId)] : []);
   const split = rows.length > 0 || search.case !== undefined;
-  const slugOf = (row: AssignmentListItem) =>
-    projects.find((p) => p.id === row.project_id)?.slug ?? "";
-
-  const clear = () =>
+  const clearFilters = () =>
     void navigate({
       to: ".",
       search: ({ due: _d, ask: _a, project: _p, process: _pr, ...rest }: WorkSearch) => rest,
     });
+  const slugOf = (row: AssignmentListItem) =>
+    projects.find((p) => p.id === row.project_id)?.slug ?? "";
 
   return (
     <SplitView
@@ -129,7 +132,7 @@ export function WorkView({
                 <NotHere
                   title="No work matches these filters."
                   action={
-                    <Button variant="outline" size="sm" touch onClick={clear}>
+                    <Button variant="outline" size="sm" touch onClick={clearFilters}>
                       Clear filters
                     </Button>
                   }
@@ -149,6 +152,12 @@ export function WorkView({
             more={more}
             grouped={!order}
             selection={wide ? selection : undefined}
+          />
+          <HiddenByFilters
+            count={hiddenByFilters}
+            shown={rows.length}
+            noun={["assignment", "assignments"]}
+            onClear={clearFilters}
           />
         </div>
       }

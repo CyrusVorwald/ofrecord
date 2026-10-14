@@ -26,6 +26,8 @@ const devDefaults = {
 export const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   OFRECORD_PUBLIC_URL: z.url(),
+  /** The build, answered in `OfRecord-Release` and by `get-meta`; the image sets it, and unset is `development`. */
+  OFRECORD_RELEASE: z.string().min(1).default("development"),
   /** The Organization sign-in uses when the request names none: the one tree of a single-tree install. */
   OFRECORD_ORGANIZATION: z.string().min(1).optional(),
   OFRECORD_DATA_DIR: dir,
@@ -40,6 +42,16 @@ export const envSchema = z.object({
    * placed in its cache; playwright-core never downloads a browser itself.
    */
   CHROMIUM_PATH: z.string().min(1).optional(),
+  /** The `ses` adapter's AWS region (`us-gov-west-1` in GovCloud) and the SNS topic SES reports to. */
+  SES_REGION: z
+    .string()
+    .regex(/^[a-z]{2}(-gov)?-[a-z]+-\d$/, "must be an AWS region")
+    .optional(),
+  SES_TOPIC_ARN: z.string().startsWith("arn:aws").optional(),
+  /** The SES configuration set that publishes bounce, complaint, and reject events, if one does. */
+  SES_CONFIGURATION_SET: z.string().min(1).optional(),
+  /** SES's API, when not its own address (a test's). */
+  SES_URL: z.url().optional(),
   /** The `endpoint` adapter's address for typed decisions (A); read only when it is selected. */
   MODEL_DECISIONS_URL: z.url().optional(),
   /** The `claude` adapter's workload identity federation; read only when its entry names it. */
@@ -49,6 +61,12 @@ export const envSchema = z.object({
   ANTHROPIC_WORKSPACE_ID: z.string().min(1).optional(),
   /** The audience the metadata server's identity token is minted for, as the federation rule pins it. */
   ANTHROPIC_IDENTITY_AUDIENCE: z.string().min(1).optional(),
+  /**
+   * The Teams bot's Entra application id, and the tenant it is registered in (ADR 0018); read only
+   * when the profile selects `teams`. Its secret is `teams-app-secret`, through the KMS port.
+   */
+  TEAMS_APP_ID: z.string().min(1).optional(),
+  TEAMS_TENANT_ID: z.string().min(1).optional(),
   EMAIL_FROM: z
     .string()
     .transform(parseEmailAddress)
