@@ -210,7 +210,7 @@ export interface OpenedAssignment {
   id: string;
   requirementId: string;
   assigneeActorId: string | null;
-  via: "created" | "reassigned" | "escalated";
+  via: "created" | "reassigned" | "escalated" | "fallback";
 }
 
 /** The Return a command recorded, when it named the Requirements now open again. */
@@ -226,6 +226,22 @@ const recipientsOf = (
   assigneeActorId: string | null,
   requirement: Evaluation["requirements"][number] | undefined,
 ): string[] => (assigneeActorId ? [assigneeActorId] : (requirement?.waitingOn ?? []));
+
+/** What a notice of an opened Assignment keeps: who returned it, or how it came to the recipient. */
+function openedDetail(
+  kind: NoticeKind,
+  via: OpenedAssignment["via"],
+  returning: Returning | undefined,
+): Record<string, unknown> | undefined {
+  if (kind === "returned" && returning)
+    return {
+      by_actor_id: returning.byActorId,
+      rationale: returning.rationale ?? null,
+      from_requirement_id: returning.fromRequirementId,
+    };
+  if (via === "escalated") return { escalated: true };
+  return via === "fallback" ? { fallback: true } : undefined;
+}
 
 /**
  * One notice per recipient for each Assignment a command opened: `reassigned` when a reassignment
@@ -264,21 +280,14 @@ export async function noticeOpenedAssignments(
     const kind: NoticeKind = reassigned ? "reassigned" : returned ? "returned" : "assigned";
     const asked = input.before?.requirements.find((r) => r.id === o.requirementId)?.waitingOn;
     const sendAfter = input.sendAfterOf?.(o.requirementId);
-    const detail =
-      kind === "returned" && input.returning
-        ? {
-            by_actor_id: input.returning.byActorId,
-            rationale: input.returning.rationale ?? null,
-            from_requirement_id: input.returning.fromRequirementId,
-          }
-        : o.via === "escalated"
-          ? { escalated: true }
-          : undefined;
+    const detail = openedDetail(kind, o.via, input.returning);
     const own = input.state.eligibility[o.requirementId] ?? [];
+    // An escalation's or a fallback's Assignment tells those it added; the policy's those it asks.
+    const added = o.via === "escalated" || o.via === "fallback";
     return recipientsOf(o.assigneeActorId, requirement)
       .filter(
         (actorId) =>
-          (o.via === "escalated") !== own.includes(actorId) &&
+          added !== own.includes(actorId) &&
           actorId !== input.skipActorId &&
           !input.skipRecipient?.(o.id, actorId) &&
           !(o.via === "reassigned" && asked?.includes(actorId)),
@@ -1029,6 +1038,7 @@ export const sendNotification = defineJobKind({
         link: { url: issued.url, expiresAt: issued.expiresAt },
         ...(returned ? { returned } : {}),
         ...(notice.detail.escalated === true ? { escalated: true } : {}),
+        ...(notice.detail.fallback === true ? { fallback: true } : {}),
       };
     } else {
       content = {

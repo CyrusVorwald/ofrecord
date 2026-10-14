@@ -127,6 +127,11 @@ export const findings = {
     (r, a) =>
       `${r} escalates to the people invited for ${a}, but an escalation asks someone in the organization.`,
   ),
+  partyAttributeFallback: onParty(
+    "party-attribute-fallback",
+    (r, a) =>
+      `${r} falls back to the people invited for ${a}, but a fallback asks someone in the organization.`,
+  ),
   duplicateDocumentRole: (requirement: string, type: string, id: string) =>
     blocking(
       "duplicate-document-role",
@@ -275,6 +280,20 @@ export const findings = {
     ),
   escalationToSame: (requirement: string, id: string) =>
     warning("escalation-to-same", `${requirement} escalates to the people it already asks.`, id),
+  fallbackUnderAll: (requirement: string, id: string) =>
+    blocking(
+      "fallback-under-all",
+      `${requirement} names a fallback, but asks everyone it names, so no one the fallback adds can decide it.`,
+      id,
+    ),
+  fallbackToSame: (requirement: string, id: string) =>
+    warning("fallback-to-same", `${requirement} falls back to the people it already asks.`, id),
+  fallbackWithoutSeparation: (requirement: string, id: string) =>
+    warning(
+      "fallback-without-separation",
+      `${requirement} names a fallback, but no rule of separation of duties can leave it without someone to decide it, so the fallback is never asked.`,
+      id,
+    ),
   mandatoryHolds: (requirement: string, id: string) =>
     ok("mandatory-holds", `Every approved case passes ${requirement}.`, id),
   applicabilityExplained: (requirement: string, sentence: string, policies: string[], id: string) =>

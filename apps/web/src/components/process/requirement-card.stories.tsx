@@ -203,6 +203,25 @@ export const SeparationFromSubmitter: Story = {
 };
 
 /**
+ * A review kept apart from another's decider offers whom to ask when no one else may decide (a
+ * fallback, as Ramp names one); chosen, the check is sent it, and "Wait for someone" removes it.
+ */
+export const FallbackWhenNoOneElse: Story = {
+  name: "Fallback, when no one else may decide",
+  beforeEach: checking,
+  play: async ({ canvas }) => {
+    const fields = await openBudget(canvas);
+    const fallback = await fields.findByLabelText("If no one else may decide");
+    await expect(fallback).toHaveValue("");
+    await userEvent.selectOptions(fallback, "Legal");
+    const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
+    await waitFor(() => expect(budget()?.fallback).toEqual({ role: "Legal" }));
+    await userEvent.selectOptions(fallback, "");
+    await waitFor(() => expect(budget()?.fallback).toBeUndefined());
+  },
+};
+
+/**
  * A review the save would let the person who submitted the case decide, as a new one is, says to a
  * reader who is not an organization owner that only an owner can leave it so; checked, it goes.
  */

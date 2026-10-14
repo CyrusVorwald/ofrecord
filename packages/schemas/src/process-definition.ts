@@ -318,6 +318,12 @@ export const Requirement = z
       /** Blocked until this day (2). */
       opensFrom: FromFact.optional(),
       escalation: Escalation.optional(),
+      /**
+       * Who else is asked when separation of duties leaves fewer people able to decide it than it
+       * needs, as when the submitter was the only one (docs/process-definition.md, Separation of
+       * duties). Never under `all`.
+       */
+      fallback: AssignmentPolicy.optional(),
       requireSignIn: z.boolean().optional(),
       checks: z.array(Check).optional(),
     },

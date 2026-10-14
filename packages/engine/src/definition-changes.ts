@@ -6,6 +6,7 @@ import {
   deadlineWords,
   decisionsNeeded,
   escalationWords,
+  fallbackWords,
   remindersWords,
   requirementClauses,
   sentenceNames,
@@ -148,6 +149,12 @@ export function definitionChanges(
           q.escalation
             ? `${r} is now ${escalationWords(q, attributes)}.`
             : `${r} no longer escalates.`,
+        );
+      if (!same(p.fallback, q.fallback))
+        out.push(
+          q.fallback
+            ? `${r} is now ${fallbackWords(q, attributes)}.`
+            : `${r} no longer names a fallback.`,
         );
       const [bound, binds] = [p.enforcement ?? "standard", q.enforcement ?? "standard"];
       if (bound !== binds)

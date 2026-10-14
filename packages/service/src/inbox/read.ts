@@ -167,6 +167,7 @@ function noticeOf(n: NoticeRow, group: GroupRow, page: Page): InboxNotice {
       outcome: outcome ?? undefined,
       fromName: from ? (page.requirements.names.get(`${n.case_id}:${from}`) ?? from) : undefined,
       escalated: n.detail.escalated === true,
+      fallback: n.detail.fallback === true,
       what: text(n.detail.what),
       ceiling: text(n.detail.to),
     }),

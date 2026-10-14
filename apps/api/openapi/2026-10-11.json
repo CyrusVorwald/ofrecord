@@ -8615,6 +8615,52 @@
             ],
             "type": "object"
           },
+          "fallback": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "role"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "members": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "members"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "partyAttribute": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "partyAttribute"
+                ],
+                "type": "object"
+              }
+            ]
+          },
           "id": {
             "minLength": 1,
             "type": "string"
@@ -11242,8 +11288,14 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5 slice D: decisions record the sign-in's amr, acr, auth_time, and multi or single factor",
-      "date": "2026-10-14"
+      "reason": "wave 5 slice D: a requirement may name a fallback approver",
+      "date": "2026-10-14",
+      "allowed_breaking": {
+        "reason": "a new optional property, fallback, on the inline Requirement history entries carry; the checker reads its anyOf as added oneOf subschemas, but no existing field changes and older clients ignore it",
+        "changes": [
+          "response-property-one-of-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -26918,6 +26970,52 @@
                         ],
                         "type": "object"
                       },
+                      "fallback": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "role": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "role"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "members": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "members"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "partyAttribute": {
+                                "minLength": 1,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "partyAttribute"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
                       "id": {
                         "minLength": 1,
                         "type": "string"
@@ -33811,6 +33909,52 @@
                               ],
                               "type": "object"
                             },
+                            "fallback": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "role": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "role"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "members": {
+                                      "items": {
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "required": [
+                                    "members"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "partyAttribute": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "partyAttribute"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
+                            },
                             "id": {
                               "minLength": 1,
                               "type": "string"
@@ -36218,6 +36362,52 @@
                                 "to"
                               ],
                               "type": "object"
+                            },
+                            "fallback": {
+                              "anyOf": [
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "role": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "role"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "members": {
+                                      "items": {
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "required": [
+                                    "members"
+                                  ],
+                                  "type": "object"
+                                },
+                                {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "partyAttribute": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "partyAttribute"
+                                  ],
+                                  "type": "object"
+                                }
+                              ]
                             },
                             "id": {
                               "minLength": 1,

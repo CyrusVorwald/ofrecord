@@ -188,6 +188,7 @@ const notices: Record<string, NoticeContent> = {
     requirement: overdue,
     escalated: true,
   }),
+  "assigned-fallback": assignment("assigned", { fallback: true }),
   resent: assignment("resent"),
   reminder: assignment("reminder"),
   due_soon: assignment("due_soon"),

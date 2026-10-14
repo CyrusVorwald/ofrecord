@@ -22,8 +22,11 @@ export interface Assignment {
    */
   barredActorIds?: string[];
   dueAt?: Date;
-  /** Opened by the Requirement's escalation (docs/process-definition.md, Deadlines). */
-  via?: "escalated";
+  /**
+   * Opened by the Requirement's escalation (docs/process-definition.md, Deadlines), or by its
+   * fallback when separation of duties left too few to decide (Separation of duties).
+   */
+  via?: "escalated" | "fallback";
 }
 
 /** An Assignment is keyed by its Requirement, assignee, and Role, so pools on two Roles are both asked. */
@@ -41,7 +44,7 @@ function asking(
   policy: RequirementAnalysis["spec"]["assignment"] | undefined,
   actorIds: string[],
   barred: Set<string>,
-  via?: "escalated",
+  via?: Assignment["via"],
 ): Assignment[] {
   const rest = { ...(a.dueAt ? { dueAt: a.dueAt } : {}), ...(via ? { via } : {}) };
   if (!policy || !("role" in policy))
@@ -56,19 +59,26 @@ function asking(
 
 /**
  * The Assignments of each pending Requirement: those its policy or a reassignment naming Actors
- * asks, then those its escalation in force adds, whose pool leaves out whom the rest ask.
+ * asks, then those its escalation in force adds, then those its fallback adds, each pool leaving out
+ * whom the rest ask.
  */
 export function assignments(analysis: CaseAnalysis): Assignment[] {
   return analysis.order.flatMap((id) => {
     const a = analysis.requirements.get(id) as RequirementAnalysis;
     if (!isActive(a) || !isPending(a.status)) return [];
     const added = a.escalated?.actorIds ?? [];
-    const own = a.asked.filter((x) => !added.includes(x));
+    const fallback = a.fallback?.actorIds ?? [];
+    const own = a.asked.filter((x) => !added.includes(x) && !fallback.includes(x));
     const barred = new Set([...a.barred.keys(), ...a.decisions.placed]);
     const asked = asking(a, a.reassignment?.actorIds ? undefined : a.spec.assignment, own, barred);
-    if (!added.length) return asked;
     const others = new Set([...barred, ...own]);
-    return [...asked, ...asking(a, a.spec.escalation?.to, added, others, "escalated")];
+    return [
+      ...asked,
+      ...(added.length ? asking(a, a.spec.escalation?.to, added, others, "escalated") : []),
+      ...(fallback.length
+        ? asking(a, a.spec.fallback, fallback, new Set([...others, ...added]), "fallback")
+        : []),
+    ];
   });
 }
 

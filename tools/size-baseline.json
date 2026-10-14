@@ -17,35 +17,35 @@
     },
     "@ofrecord/api": {
       "lines": 5291,
-      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
+      "reason": "wave 5 slice D: a fallback approver when separation of duties leaves no one to decide"
     },
     "@ofrecord/db": {
       "lines": 3194,
       "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/engine": {
-      "lines": 7885,
-      "reason": "a separation-of-duties bypass is a person's alone (ADR 0017, section 5)"
+      "lines": 7985,
+      "reason": "wave 5 slice D: a fallback approver when separation of duties leaves no one to decide"
     },
     "@ofrecord/ports": {
       "lines": 814,
       "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/schemas": {
-      "lines": 7496,
-      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
+      "lines": 7497,
+      "reason": "wave 5 slice D: a fallback approver when separation of duties leaves no one to decide"
     },
     "@ofrecord/service": {
-      "lines": 27463,
-      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
+      "lines": 27488,
+      "reason": "wave 5 slice D: a fallback approver when separation of duties leaves no one to decide"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29638,
-      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
+      "lines": 29659,
+      "reason": "wave 5 slice D: a fallback approver when separation of duties leaves no one to decide"
     },
     "tools": {
       "lines": 2112,

@@ -66,6 +66,8 @@ export interface RequirementAnalysis {
   overdue: boolean;
   /** Once `now` reaches `escalatesAt` while it is still to be worked: whom the escalation asks, and since when. */
   escalated?: { at: Date; actorIds: string[] };
+  /** Those the fallback asks, because separation of duties left too few able to decide it. */
+  fallback?: { actorIds: string[] };
 }
 
 export interface CaseAnalysis {
@@ -173,6 +175,7 @@ type Unblocked = Omit<
   | "pendingReturns"
   | "overdue"
   | "escalated"
+  | "fallback"
   | "reassignment"
   | "eligible"
   | "asked"
@@ -357,6 +360,17 @@ function whoMayDecide(id: string, state: CaseState, escalated: Date | undefined)
   const escalation = escalated ? (state.escalationEligibility[id] ?? []) : [];
   const policy = state.eligibility[id] ?? [];
   const eligible = [...new Set([...policy, ...escalation])];
+  return { eligible, ...asking(id, state, policy, escalation, eligible) };
+}
+
+/** Whom the reassignment in force, else the policy, asks, and whom the escalation adds. */
+function asking(
+  id: string,
+  state: CaseState,
+  policy: string[],
+  escalation: string[],
+  eligible: string[],
+) {
   const reset = state.changes.findLast(
     (c) => (c.kind === "reopened" || c.kind === "removed") && c.requirementId === id,
   );
@@ -367,7 +381,33 @@ function whoMayDecide(id: string, state: CaseState, escalated: Date | undefined)
   const reassignment = kept?.length === 0 ? undefined : r && { ...r, actorIds: kept ?? null };
   const own = reassignment?.actorIds ?? policy;
   const added = escalation.filter((x) => !own.includes(x));
-  return { eligible, reassignment, asked: [...own, ...added], added };
+  return { reassignment, asked: [...own, ...added], added };
+}
+
+/** How many decisions a Requirement needs before it is satisfied; `all` asks for its own count. */
+const needed = (r: NormalizedRequirement): number =>
+  "atLeast" in r.satisfiedBy ? r.satisfiedBy.atLeast : 1;
+
+/**
+ * Whom the fallback adds (docs/process-definition.md, Separation of duties): when separation of
+ * duties bars someone asked and leaves fewer able to decide than the Requirement needs, everyone the
+ * fallback names who is not barred and not already asked, as Ramp routes a step whose submitter was
+ * its only approver. Never under `all`, which verification refuses. Undefined when it adds no one.
+ */
+function fallbackOf(
+  a: Unblocked,
+  state: CaseState,
+  asked: readonly string[],
+): string[] | undefined {
+  const r = a.spec;
+  if (!r.fallback || "all" in r.satisfiedBy) return undefined;
+  if (!asked.some((x) => a.barred.has(x))) return undefined;
+  const able = asked.filter((x) => !a.barred.has(x));
+  if (able.length >= needed(r)) return undefined;
+  const added = (state.fallbackEligibility?.[a.id] ?? []).filter(
+    (x) => !a.barred.has(x) && !asked.includes(x),
+  );
+  return added.length > 0 ? added : undefined;
 }
 
 /** What holds a pending Requirement besides its opening day: dependencies, Stage entry, pending Returns. */
@@ -414,10 +454,18 @@ function analyzeBlocking(
     state,
     due ? a.escalatesAt : undefined,
   );
+  const fallback = fallbackOf(a, state, who.asked);
   return {
     ...a,
     ...(reassignment ? { reassignment } : {}),
     ...who,
+    ...(fallback
+      ? {
+          eligible: [...who.eligible, ...fallback],
+          asked: [...who.asked, ...fallback],
+          fallback: { actorIds: fallback },
+        }
+      : {}),
     status,
     ...holds,
     overdue: a.dueAt !== undefined && now.getTime() > a.dueAt.getTime() && workable,
