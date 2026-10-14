@@ -101,9 +101,13 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["get-case", "decide"]));
     expect(tools.find((tool) => tool.name === "get-case")?.annotations?.readOnlyHint).toBe(true);
-    expect(tools.find((tool) => tool.name === "close-case")?.annotations?.destructiveHint).toBe(
-      true,
-    );
+    // Every hint is stated, and only tools the approver could use are listed.
+    for (const tool of tools)
+      for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"])
+        expect(typeof tool.annotations?.[hint as "readOnlyHint"], `${tool.name} ${hint}`).toBe(
+          "boolean",
+        );
+    expect(tools.map((tool) => tool.name)).not.toContain("invite-member");
     expect(tools.find((tool) => tool.name === "decide")?.annotations?.destructiveHint).toBe(false);
 
     const read = await client.callTool({
