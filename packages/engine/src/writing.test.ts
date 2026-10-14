@@ -1612,20 +1612,21 @@ describe("how the engine writes", () => {
     expect(deliveryFailure.sentence("bounced", name.actor, "ada@example.com")).toBe(
       `${name.actor}'s notice to ada@example.com bounced.`,
     );
-    // What to do is worded for the reader: only those who may reassign are told to.
+    // What to do is worded for the reader: only those who may reassign are told to, and to send
+    // it again; a complaint is never sent to again.
     const managers = failures.map((f) => deliveryFailure.next(f, name.requirement, true));
     expect(managers).toEqual([
-      `Check the address with them, or reassign ${name.requirement}.`,
-      `Check the address with them, or reassign ${name.requirement}.`,
+      `Check the address with them and send it again, or reassign ${name.requirement}.`,
+      `Check the address with them and send it again, or reassign ${name.requirement}.`,
       `Ask them another way, or reassign ${name.requirement}.`,
-      `Remind them another way, or reassign ${name.requirement}.`,
+      `Remind them another way, send it again, or reassign ${name.requirement}.`,
     ]);
     const requesters = failures.map((f) => deliveryFailure.next(f, name.requirement, false));
     expect(requesters).toEqual([
-      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
-      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
+      `Check the address with them, or ask an admin to send it again or reassign ${name.requirement}.`,
+      `Check the address with them, or ask an admin to send it again or reassign ${name.requirement}.`,
       `Ask them another way, or ask an admin to reassign ${name.requirement}.`,
-      `Remind them another way, or ask an admin to reassign ${name.requirement}.`,
+      `Remind them another way, or ask an admin to send it again or reassign ${name.requirement}.`,
     ]);
     const titles = failures.map((f) => deliveryFailure.title(f, name.requirement));
     expect(titles).toEqual([

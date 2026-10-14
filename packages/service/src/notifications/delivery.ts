@@ -16,6 +16,7 @@ import { inSavepoint } from "../registry/context.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, withSession } from "../session/index.ts";
+import { markAddress } from "./addresses.ts";
 import {
   CHECK_NOTICE_OPENED_JOB,
   DELIVERY_REQUIREMENT_PREFIX,
@@ -199,6 +200,13 @@ export const recordDeliveryFailure = defineJobKind({
       sql`SELECT assignment_id, actor_id FROM notifications WHERE id = ${p.notification_id}`,
     );
     if (!notice) return;
+    // The address carries the failure, whatever the notice was about (addresses.ts).
+    await markAddress(ctx, {
+      actorId: notice.actor_id,
+      state: p.failure,
+      notificationId: p.notification_id,
+      at: new Date(p.at),
+    });
     // A notice about no Assignment asks nothing of its person: its failure is audited alone.
     if (!notice.assignment_id) {
       await audit(ctx.tx, scopeOf(ctx), {

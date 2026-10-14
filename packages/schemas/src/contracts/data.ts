@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
 import { named, nullableProject, optionalInstant, rowId, searchQuery, slug } from "../inputs.ts";
-import { attributeOwnerKinds, attributeTypeNames } from "../lists.ts";
+import { attributeOwnerKinds, attributeTypeNames, emailAddressStates } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { CaseListItem, Fact } from "./cases.ts";
@@ -77,6 +77,8 @@ export const ParticipantRow = z
     last_acted_at: z.string().nullable(),
     disabled_at: z.string().nullable(),
     disabled_by_actor_id: z.string().nullable(),
+    /** Whether mail to their address is failing (wave 5), as a Member's `email_state` says. */
+    email_state: z.enum(emailAddressStates).nullable(),
   })
   .meta({ id: "ParticipantRow" });
 

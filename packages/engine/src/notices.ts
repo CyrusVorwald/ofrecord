@@ -334,16 +334,28 @@ export const deliveryFailure = {
     };
     return said[failure];
   },
+  /**
+   * What to do: check the address and send it again (wave 5, as DocuSign corrects and resends),
+   * remind them another way, or ask another way after a complaint, then reassign; one who may not
+   * reassign asks an admin, who may do both.
+   */
   next(failure: DeliveryFailureKind, requirement: string, mayReassign: boolean): string {
-    const first: Record<DeliveryFailureKind, string> = {
-      bounced: "Check the address with them",
-      blocked: "Check the address with them",
+    if (!mayReassign) {
+      const ask: Record<DeliveryFailureKind, string> = {
+        bounced: "Check the address with them",
+        blocked: "Check the address with them",
+        complained: "Ask them another way",
+        unopened: "Remind them another way",
+      };
+      const again = failure === "complained" ? "" : "send it again or ";
+      return `${ask[failure]}, or ask an admin to ${again}reassign ${requirement}.`;
+    }
+    const act: Record<DeliveryFailureKind, string> = {
+      bounced: "Check the address with them and send it again",
+      blocked: "Check the address with them and send it again",
       complained: "Ask them another way",
-      unopened: "Remind them another way",
+      unopened: "Remind them another way, send it again",
     };
-    const reassign = mayReassign
-      ? `reassign ${requirement}`
-      : `ask an admin to reassign ${requirement}`;
-    return `${first[failure]}, or ${reassign}.`;
+    return `${act[failure]}, or reassign ${requirement}.`;
   },
 };

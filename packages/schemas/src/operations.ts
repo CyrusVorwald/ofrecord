@@ -479,6 +479,13 @@ export const operations = {
     permissions: ["project.read"],
     confirmation: "Revoke this delegation.",
   },
+  "send-notice-again": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/delivery-failures/{delivery_failure_id}/send-again",
+    pathFields: ["project_id", "case_id", "delivery_failure_id"],
+    permissions: ["project.assignments.manage"],
+    confirmation: "Send the notice again, with a new link.",
+  },
   "list-forms": {
     method: "GET",
     path: "/forms",

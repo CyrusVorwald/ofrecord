@@ -2,7 +2,7 @@ import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
 import { emailAddress, idOf, isoDate, named, queryBoolean, rowId, slug } from "../inputs.ts";
-import { checksCeilings, holidaySets } from "../lists.ts";
+import { checksCeilings, emailAddressStates, holidaySets } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ParticipantRow } from "./data.ts";
@@ -19,6 +19,11 @@ export const MemberRow = z
     display_name: z.string(),
     status: z.enum(memberStatuses),
     created_at: z.string(),
+    /**
+     * Whether mail to their address is failing (wave 5): `bounced`, `blocked`, or `complained`, the
+     * last failure the provider reported, until a notice is sent to it again; null when none stands.
+     */
+    email_state: z.enum(emailAddressStates).nullable(),
   })
   .meta({ id: "MemberRow" });
 

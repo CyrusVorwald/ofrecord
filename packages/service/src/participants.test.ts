@@ -339,3 +339,60 @@ describe.skipIf(!hasDatabase())("external participants where links are off", () 
     expect(open).toEqual([{ assignee_actor_id: null, assignee_role: "Grants manager" }]);
   });
 });
+
+/** Correcting a participant's address after a failed notice, and sending it again (wave 5). */
+describe.skipIf(!hasDatabase())("sending a participant's notice again", () => {
+  let h: Harness;
+  let f: PartyFixture;
+  beforeAll(async () => {
+    h = await createHarness();
+    f = await partyFixture(h);
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("corrects a participant's address after their notice bounced and sends it again there (wave 5)", async () => {
+    const c = await f.start(f.marrow);
+    const pat = await f.invite(f.marrow, "pat@bounce.ofrecord.test", "Pat Okafor");
+    await h.drain();
+    const [failed] = await h.sql("system", (tx) =>
+      rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM delivery_failures WHERE case_id = ${c.id} AND actor_id = ${pat.actor_id}`,
+      ),
+    );
+    if (!failed) throw new Error("The bounce was not recorded.");
+    const at = { project_id: f.projectId, case_id: c.id, delivery_failure_id: failed.id };
+    const note = (
+      await h.run<CaseDetail>("get-case", "admin", { project_id: f.projectId, case_id: c.id })
+    ).delivery_failures;
+    expect(Object.values(note)).toContainEqual(
+      expect.objectContaining({ delivery_failure_id: failed.id, address_correctable: true }),
+    );
+    // An address another person holds is refused.
+    await expect(
+      h.run("send-notice-again", "admin", { ...at, email: h.people.reviewer.email }),
+    ).rejects.toThrow("That address belongs to someone else in the organization.");
+    const sent = await h.run<{ address: string; address_changed: boolean }>(
+      "send-notice-again",
+      "admin",
+      { ...at, email: "Pat@Marrow.example" },
+    );
+    expect(sent).toEqual(
+      expect.objectContaining({ address: "pat@marrow.example", address_changed: true }),
+    );
+    await h.drain();
+    expect(f.mailTo("pat@marrow.example")).toHaveLength(1);
+    const [stored] = await h.sql("system", (tx) =>
+      rows<{ email: string }>(
+        tx,
+        sql`SELECT email FROM external_participants WHERE actor_id = ${pat.actor_id}`,
+      ),
+    );
+    expect(stored?.email).toBe("pat@marrow.example");
+    expect(await h.auditDetails("external_participant.address_corrected", pat.actor_id)).toEqual([
+      expect.objectContaining({ from: "pat@bounce.ofrecord.test", to: "pat@marrow.example" }),
+    ]);
+  });
+});

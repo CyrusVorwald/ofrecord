@@ -31,10 +31,11 @@ const member = (n: number, name: string, email: string, status: Member["status"]
   display_name: name,
   status,
   created_at: at,
+  email_state: null as Member["email_state"],
 });
 const ada = { ...member(1, people.ada.name, "approver@example.com"), actor_id: people.ada.id };
 const everyone = [
-  member(2, "Rowan Reviewer", "reviewer@example.com"),
+  { ...member(2, "Rowan Reviewer", "reviewer@example.com"), email_state: "bounced" as const },
   ada,
   member(3, "Quinn Former", "quinn@example.com", "removed"),
   member(4, "Pat Planner", "pat@example.com", "invited"),

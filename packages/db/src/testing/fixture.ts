@@ -1608,6 +1608,14 @@ async function seedProject(
     refresh_expires_at: new Date(Date.now() + 86_400_000),
     ...orgBase,
   });
+  // An address whose mail bounced, read by the Organization's Members (wave 5).
+  await s.insert("email_addresses", {
+    id: uuidv7(),
+    address: `bounced-${projectId}@example.test`,
+    state: "bounced",
+    failed_at: new Date(),
+    ...orgBase,
+  });
   // The Admin's first open of the Assignment and of the cited Version (docs/audit-package.md).
   await s.insert("case_opens", {
     id: uuidv7(),

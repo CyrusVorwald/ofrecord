@@ -269,6 +269,14 @@ export const CaseDetail = z
         sentence: z.string(),
         address: z.string().nullable(),
         reassign_requirement_id: z.string().nullable(),
+        /** The failure, which `send-notice-again` names (wave 5). */
+        delivery_failure_id: z.string(),
+        /**
+         * Whether the reader may send the notice again: they may reassign it and the person did not
+         * mark it as spam; and whether its address may be corrected there, an External Participant's.
+         */
+        may_send_again: z.boolean(),
+        address_correctable: z.boolean(),
       }),
     ),
     /**

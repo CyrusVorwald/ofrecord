@@ -203,6 +203,47 @@ describe.skipIf(!hasDatabase())("notifications", () => {
     }
   });
 
+  it("drops a reminder to an address whose mail bounced, and sends one again once it is cleared", async () => {
+    const c = await h.submittedPurchase();
+    await h.drain();
+    const address = h.people.reviewer.email.toLowerCase();
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`INSERT INTO email_addresses (id, organization_id, address, state, failed_at, created_by_actor_id)
+            VALUES (gen_random_uuid(), ${h.organization.organizationId}, ${address}, 'bounced', now(), ${h.people.admin.id})
+            ON CONFLICT (organization_id, address) DO UPDATE SET state = 'bounced', cleared_at = NULL, cleared_by_actor_id = NULL`,
+      ),
+    );
+    const budget = (await notices(c.id)).find(
+      (n) => n.actor_id === h.people.reviewer.id && n.requirement_id === "budget",
+    );
+    const remind = () =>
+      h.sql("admin", (tx) =>
+        createNotice(tx, adminScope(), {
+          kind: "reminder",
+          key: `reminder:${randomBytes(8).toString("hex")}`,
+          actorId: h.people.reviewer.id,
+          projectId: projectId(),
+          caseId: c.id,
+          assignmentId: budget?.assignment_id ?? null,
+        }),
+      );
+    const id = await remind();
+    await h.drain();
+    expectDropped(
+      (await notices(c.id)).find((n) => n.id === id) as NoticeRow,
+      "address_suppressed",
+    );
+    await h.sql("admin", (tx) =>
+      tx.execute(
+        sql`UPDATE email_addresses SET cleared_at = now(), cleared_by_actor_id = ${h.people.admin.id} WHERE address = ${address}`,
+      ),
+    );
+    const again = await remind();
+    await h.drain();
+    expect((await notices(c.id)).find((n) => n.id === again)?.sent_at).not.toBeNull();
+  });
+
   it("drops a notice as no email when its recipient is no longer an active Member", async () => {
     const c = await h.submittedPurchase();
     await h.drain();

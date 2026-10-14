@@ -52,6 +52,8 @@ const emitsNothing: Record<string, string> = {
     "It runs `decide` through the registry, which emits as any decision does; the card's copy is no row a client holds.",
   "job:chat-post-card": "A card goes to Teams; it changes no row a client holds.",
   "job:chat-cards-sync": "It rewrites cards in Teams; it changes no row a client holds.",
+  "operation:send-notice-again":
+    "A notice goes by email again; the case does not change, and the answer carries what was sent.",
 };
 
 /**

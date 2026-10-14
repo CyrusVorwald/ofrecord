@@ -1119,6 +1119,15 @@
                     "null"
                   ]
                 },
+                "address_correctable": {
+                  "type": "boolean"
+                },
+                "delivery_failure_id": {
+                  "type": "string"
+                },
+                "may_send_again": {
+                  "type": "boolean"
+                },
                 "reassign_requirement_id": {
                   "type": [
                     "string",
@@ -1132,7 +1141,10 @@
               "required": [
                 "sentence",
                 "address",
-                "reassign_requirement_id"
+                "reassign_requirement_id",
+                "delivery_failure_id",
+                "may_send_again",
+                "address_correctable"
               ],
               "type": "object"
             },
@@ -2828,6 +2840,15 @@
                     "null"
                   ]
                 },
+                "address_correctable": {
+                  "type": "boolean"
+                },
+                "delivery_failure_id": {
+                  "type": "string"
+                },
+                "may_send_again": {
+                  "type": "boolean"
+                },
                 "reassign_requirement_id": {
                   "type": [
                     "string",
@@ -2841,7 +2862,10 @@
               "required": [
                 "sentence",
                 "address",
-                "reassign_requirement_id"
+                "reassign_requirement_id",
+                "delivery_failure_id",
+                "may_send_again",
+                "address_correctable"
               ],
               "type": "object"
             },
@@ -6471,6 +6495,19 @@
           "email": {
             "type": "string"
           },
+          "email_state": {
+            "enum": [
+              "bounced",
+              "blocked",
+              "complained",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -6490,7 +6527,8 @@
           "email",
           "display_name",
           "status",
-          "created_at"
+          "created_at",
+          "email_state"
         ],
         "type": "object"
       },
@@ -7336,6 +7374,19 @@
           "email": {
             "type": "string"
           },
+          "email_state": {
+            "enum": [
+              "bounced",
+              "blocked",
+              "complained",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "invited_at": {
             "type": "string"
           },
@@ -7361,7 +7412,8 @@
           "invited_at",
           "last_acted_at",
           "disabled_at",
-          "disabled_by_actor_id"
+          "disabled_by_actor_id",
+          "email_state"
         ],
         "type": "object"
       },
@@ -7410,6 +7462,19 @@
           "email": {
             "type": "string"
           },
+          "email_state": {
+            "enum": [
+              "bounced",
+              "blocked",
+              "complained",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "invited_at": {
             "type": "string"
           },
@@ -7436,6 +7501,7 @@
           "last_acted_at",
           "disabled_at",
           "disabled_by_actor_id",
+          "email_state",
           "disabling"
         ],
         "type": "object"
@@ -9844,6 +9910,25 @@
         ],
         "type": "object"
       },
+      "SentAgain": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "address_changed": {
+            "type": "boolean"
+          },
+          "notification_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "notification_id",
+          "address",
+          "address_changed"
+        ],
+        "type": "object"
+      },
       "Stage": {
         "additionalProperties": false,
         "properties": {
@@ -11288,14 +11373,8 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5 slice D: a requirement may name a fallback approver",
-      "date": "2026-10-14",
-      "allowed_breaking": {
-        "reason": "a new optional property, fallback, on the inline Requirement history entries carry; the checker reads its anyOf as added oneOf subschemas, but no existing field changes and older clients ignore it",
-        "changes": [
-          "response-property-one-of-added"
-        ]
-      }
+      "reason": "wave 5 slice D: send-notice-again, email_state on members and participants, delivery failure ids on the case",
+      "date": "2026-10-14"
     }
   },
   "openapi": "3.1.0",
@@ -28448,6 +28527,221 @@
         "x-ofrecord-tier": 4,
         "x-ofrecord-tier-by-requirement-kind": true,
         "x-ofrecord-tier-with-check-overrides": 4
+      }
+    },
+    "/api/v1/projects/{project_id}/cases/{case_id}/delivery-failures/{delivery_failure_id}/send-again": {
+      "post": {
+        "description": "Sends the notice of an assignment whose delivery failed again, with a new link, to the person's address, or to a corrected address for a person invited for a party, which replaces theirs. Clears the address's delivery failure. Refused for a person who marked the notice as spam, and for an assignment no longer open.",
+        "operationId": "send-notice-again",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "delivery_failure_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "email": {
+                    "format": "email",
+                    "maxLength": 320,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SentAgain"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "assignments"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Send the notice again, with a new link.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
       }
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/evidence": {

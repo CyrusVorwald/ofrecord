@@ -16,6 +16,8 @@ export const auditKinds = [
   "magic_link.used",
   "magic_link.rejected",
   "notice.undelivered",
+  /** A notice sent again after its delivery failed (wave 5). */
+  "notice.sent_again",
   "command_refused",
   "process_version.saved",
   "job_failed",
@@ -26,6 +28,8 @@ export const auditKinds = [
   "member.removed",
   "external_participant.invited",
   "external_participant.disabled",
+  /** An External Participant's address corrected after a delivery failure (wave 5). */
+  "external_participant.address_corrected",
   "role.granted",
   "role.revoked",
   "delegation.created",

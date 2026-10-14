@@ -30,6 +30,7 @@ import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
 import { deadlineRecipientsOf } from "./addressees.ts";
+import { addressSuppresses } from "./addresses.ts";
 import { deliveryNext } from "./delivery-notes.ts";
 import {
   DELIVERY_REQUIREMENT_PREFIX,
@@ -1002,6 +1003,9 @@ export const sendNotification = defineJobKind({
       true,
     );
     if (!recipient) return drop("no_email");
+    if (await addressSuppresses(ctx.tx, recipient.email, notice.kind)) {
+      return drop("address_suppressed");
+    }
     if (recipient.kind === "external_participant") {
       const dropped = await sendToParticipant(ctx, notice, recipient, checked, job.attempts);
       return dropped ? drop(dropped) : undefined;

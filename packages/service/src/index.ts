@@ -57,6 +57,7 @@ import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
 import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
+import { sendAgainOperations } from "./notifications/send-again.ts";
 import { describeClient, register } from "./oauth/clients.ts";
 import {
   allowedClient,
@@ -114,6 +115,7 @@ export const operations = [
   ...commandOperations,
   ...caseReadOperations,
   ...delegationOperations,
+  ...sendAgainOperations,
   ...formOperations,
   ...policyOperations,
   ...documentOperations,

@@ -15,7 +15,7 @@ import { driveToApproval } from "./support/purchase.ts";
 const databaseUrl = requireService("DATABASE_URL");
 // The requester may not reassign, so is told whom to ask, with the address the notice went to.
 const SENTENCE =
-  /^Ada Approver's notice to \S+@\S+ bounced\. Check the address with them, or ask an admin to reassign Approval\./;
+  /^Ada Approver's notice to \S+@\S+ bounced\. Check the address with them, or ask an admin to send it again or reassign Approval\./;
 
 test("a bounced notice asks the requester, and Delivery failed lists the case until they acknowledge it", async ({
   page,
