@@ -32,7 +32,7 @@ import { useSession } from "@/lib/session";
 import { attributeList, documentTypeList, formList, policyList, roleList } from "@/lib/tables";
 import { Applicability } from "./applicability";
 import { CheckStack } from "./check-stack";
-import { type Editing, Marks, partNotes, unnamed } from "./part-card";
+import { type Editing, Marks, partNotes, renewOf, unnamed } from "./part-card";
 import { type Option, ReferencePicker } from "./reference-picker";
 
 export function RequirementCard({ id, editing }: { id: string; editing: Editing }) {
@@ -128,6 +128,7 @@ function OpenRequirement({
             {preserved && <p>Some settings of this requirement are edited through the API.</p>}
           </>
         ),
+        renewOf(editing, "requirements", id),
       )}
       actions={partActions(id, moves, move, remove)}
       className="md:basis-full"

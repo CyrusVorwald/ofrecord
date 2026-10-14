@@ -236,6 +236,7 @@ describe("how the engine writes", () => {
       findings.stageMembership(r.name, "r"),
       findings.duplicateId("requirements", "r"),
       findings.reservedId(r.name, "r-condition-1-provide"),
+      findings.retiredId({ id: "r", name: r.name }, "requirement", "Insurance review"),
       findings.conditionMissing(name.outcome, r.name, "r"),
       findings.conditionUnused(name.outcome, r.name, "r"),
       findings.testTypeMismatch(r.name, name.attribute, "text", "r"),
@@ -286,9 +287,9 @@ describe("how the engine writes", () => {
       findings.checkReads(onR, `${name.field}, quote, and the reviewer's reason`),
     ];
     // unknown-reference has a second form, for a stage's Completes at, check-expects-unknown one
-    // for too few choices, and duplicate-id one for a reserved id; one factory writes rule-overlap
-    // and rule-conflict, and one the fact type of a deadline and of an opening day.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 1);
+    // for too few choices, and duplicate-id two, for a reserved id and a retired one; one factory
+    // writes rule-overlap and rule-conflict, and one the fact type of a deadline and of an opening day.
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 2);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
       rendered.map((f) => [
@@ -328,6 +329,7 @@ describe("how the engine writes", () => {
       ["stage-membership", "blocking", ["r"], [], []],
       ["duplicate-id", "blocking", [], [], []],
       ["duplicate-id", "blocking", [], [], []],
+      ["duplicate-id", "blocking", ["r"], [], []],
       ["condition-missing", "blocking", ["r"], [], []],
       ["condition-unused", "warning", ["r"], [], []],
       ["test-type-mismatch", "blocking", ["r"], [], []],

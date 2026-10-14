@@ -188,6 +188,18 @@ export const findings = {
   /** A Requirement that takes an id a Condition's Requirements are given (2). */
   reservedId: (requirement: string, id: string) =>
     blocking("duplicate-id", `${requirement} takes the id ${id}, which conditions use.`),
+  /**
+   * A part that takes an id an earlier version gave another part of its kind, named `earlier`,
+   * said once when the two share a name; it points at a requirement or milestone, as a stage's
+   * finding points at none.
+   */
+  retiredId: (part: Named, kind: "requirement" | "stage" | "milestone", earlier: string) =>
+    blocking(
+      "duplicate-id",
+      `${part.name} takes the id ${part.id}, which an earlier version gave ${earlier === part.name ? `a different ${kind}` : earlier}.`,
+      kind === "requirement" ? part.id : undefined,
+      kind === "milestone" ? part.id : undefined,
+    ),
   conditionMissing: (outcome: string, requirement: string, id: string) =>
     blocking(
       "condition-missing",

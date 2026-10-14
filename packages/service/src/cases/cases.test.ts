@@ -1,4 +1,5 @@
-import type { PreviewResult } from "@ofrecord/schemas";
+import { purchaseRequest } from "@ofrecord/engine/fixtures";
+import type { PreviewResult, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -1039,5 +1040,77 @@ describe.skipIf(!hasDatabase())("cases", () => {
     expect(read.decisions.find((d) => d.requirement_id === "delivery")?.policy_version_ids).toEqual(
       [local],
     );
+  });
+
+  it("never carries a decision to a part that takes an id an earlier version gave another part", async () => {
+    const { objectId } = await h.installPurchaseRequest();
+    const process = await h.run<{ id: string }>("create-process", "admin", {
+      project_id: projectId,
+      object_id: objectId,
+      name: "Office purchase",
+      slug: "office-purchase",
+    });
+    const save = (...added: Requirement[]) =>
+      h.run<{ id: string }>("save-process-version", "admin", {
+        project_id: projectId,
+        process_id: process.id,
+        definition: {
+          ...purchaseRequest,
+          requirements: [...purchaseRequest.requirements, ...added],
+        },
+      });
+    const review = (id: string, name: string, role: string): Requirement => ({
+      id,
+      name,
+      kind: "review",
+      dependsOn: ["documents"],
+      satisfiedBy: { any: true },
+      assignment: { role },
+    });
+    // The editor gives a new part the lowest id its draft leaves free.
+    await save(review("requirement-2", "Insurance review", "Finance"));
+    const started = await h.startPurchase({ amount: "1000", processId: process.id });
+    await h.bindQuoteAndJustification(started.case.id);
+    await h.decide("requester", started.case.id, "documents", "Submit");
+    const decided = await h.decide<CommandResult>(
+      "reviewer",
+      started.case.id,
+      "requirement-2",
+      "Approve",
+    );
+    expect(status(decided.evaluation, "requirement-2")).toBe("satisfied");
+    await save();
+    // A later version gives the id back to Insurance review alone, exactly as version 1 had it.
+    const check = (requirement: Requirement) =>
+      h.run<{ findings: { code: string; message: string }[] }>("check-process", "admin", {
+        project_id: projectId,
+        object_id: objectId,
+        process_id: process.id,
+        definition: {
+          ...purchaseRequest,
+          requirements: [...purchaseRequest.requirements, requirement],
+        },
+      });
+    const duplicates = async (requirement: Requirement) =>
+      (await check(requirement)).findings.filter((f) => f.code === "duplicate-id");
+    expect(await duplicates(review("requirement-2", "Insurance review", "Finance"))).toEqual([]);
+    const reused = review("requirement-2", "Site visit", "Legal");
+    expect(await duplicates(reused)).toEqual([
+      expect.objectContaining({
+        message:
+          "Site visit takes the id requirement-2, which an earlier version gave Insurance review.",
+      }),
+    ]);
+    await expect(save(reused)).rejects.toSatisfy(refusedWith("blocking-findings"));
+    // Under an id no version held, the Insurance review decision says nothing about the site visit.
+    const v3 = await save(review("requirement-3", "Site visit", "Legal"));
+    const migrated = await h.run<CommandResult>("migrate-case", "admin", {
+      project_id: projectId,
+      case_id: started.case.id,
+      process_version_id: v3.id,
+    });
+    expect(migrated.history_id).not.toBeNull();
+    expect(status(migrated.evaluation, "requirement-2")).toBe("withdrawn");
+    expect(status(migrated.evaluation, "requirement-3")).toBe("open");
   });
 });
