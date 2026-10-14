@@ -4,7 +4,7 @@ import { api } from "./support/api.ts";
 import { requireService } from "./support/env.ts";
 import { expect, marker as runMarker, test } from "./support/fixtures.ts";
 import { decidedBy, emailedLink } from "./support/mailpit.ts";
-import { scanStatic } from "./support/page.ts";
+import { decideBar, scanStatic } from "./support/page.ts";
 import { cleanUp, grantRole, projectWithTemplate, saveDefinition } from "./support/projects.ts";
 import { conditional, startPurchase, submitDocuments } from "./support/purchase.ts";
 
@@ -52,9 +52,10 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
     const { link, secretPath } = await test.step("find the reviewer's email in Mailpit", () =>
       emailedLink(inbox, reviewerAddress, run, "reviewer"));
     const form = page.locator(`form[action="${secretPath}/decide#decision"]`);
-    const conditioned = page
-      .getByRole("group", { name: "Decide" })
-      .getByRole("button", { name: "Approve until closed", exact: true });
+    const conditioned = decideBar(page).getByRole("button", {
+      name: "Approve until closed",
+      exact: true,
+    });
     const decided = decidedBy(page, secretPath, conditioned);
     const text = `Provide the insurance certificate ${run}`;
 
@@ -65,11 +66,11 @@ test("a reviewer approves with a condition from the emailed page with JavaScript
       await expect(form.getByLabel("Condition")).toHaveAccessibleDescription(
         "Name what the vendor must send before the order goes out. Name what must come before the case closes.",
       );
-      await expect(
-        page
-          .getByRole("group", { name: "Decide" })
-          .locator('button[type="submit"][name="outcome"]'),
-      ).toHaveText(["Approve", "Approve with conditions", "Approve until closed"]);
+      await expect(decideBar(page).locator('button[type="submit"][name="outcome"]')).toHaveText([
+        "Approve",
+        "Approve with conditions",
+        "Approve until closed",
+      ]);
       const size = await conditioned.boundingBox();
       expect(size?.height, "the button's height").toBeGreaterThanOrEqual(44);
       await scanStatic(browser, await page.content());

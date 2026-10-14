@@ -13,7 +13,7 @@ import {
   message,
   search,
 } from "./support/mailpit.ts";
-import { scanStatic } from "./support/page.ts";
+import { decideBar, scanStatic } from "./support/page.ts";
 import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
 import { signIn } from "./support/session.ts";
@@ -188,9 +188,7 @@ test("an approver approves from the emailed link at phone width with JavaScript 
       await expect(why).toHaveCount(1);
       await expect(why).not.toHaveAttribute("required");
       await expect(form.getByText("Needed for Return and Reject.")).toBeVisible();
-      const buttons = page
-        .getByRole("group", { name: "Decide" })
-        .locator('button[type="submit"][name="outcome"]');
+      const buttons = decideBar(page).locator('button[type="submit"][name="outcome"]');
       await expect(buttons).toHaveText([...outcomes]);
       for (const [i, outcome] of outcomes.entries()) {
         await expect(buttons.nth(i)).toHaveAttribute("value", outcome);
