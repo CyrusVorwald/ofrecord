@@ -8,60 +8,58 @@ What the shipped plans left, in one ranked list, so a plan's Left section points
 |---|---|---|---|---|
 | 1 | The live FAC adapter (`adapters/audit-filings`, P4); a profile selecting `fac` refuses to start today | [Public records](public-records-plan.md) | SaaS selecting it with the first customer's Project | about 250 |
 | 2 | The single audit watch's setting in the web app (P5); the demo seed enables it through the service | [Public records](public-records-plan.md) | the first customer's Project, after P4 | about 150 |
-| 3 | API versioning's first cut: unknown input fields refused, the version header and its echo, `since`, open enums, `get-meta`, the breaking-change check (ADR 0019) | [Roadmap](roadmap.md), Phase 2 | the public API, before it ships | about 400 |
-| 4 | A Case citing another Case's Decisions, with `reference` and fact Evidence: a Condition reaching another Case, a Subaward reading its subrecipient's latest Audit year, and the FAC report as `reference` Evidence wait on it | [Core depth](core-depth-plan.md), [Subrecipient monitoring](subrecipient-monitoring-plan.md), [Public records](public-records-plan.md) | the owner deciding what a later supersession of the cited Decision does to the citing Case (recommended: marks it stale only, OPEN_QUESTIONS 25), and the first customer's binder asking | about 900 |
-| 5 | A due day the decider chooses for a Condition on `decide`; until then each template's Condition is due the days its author gave (`deadlineDays`) | [Core depth](core-depth-plan.md), [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a customer asking for each finding's corrective action timetable to be told overdue | about 150 |
-| 6 | The portal: a session by emailed one-time code, a list of open asks, and reviews by participants behind its sign-in | [External Participants](external-participants-plan.md) | primes pushing a portal onto subrecipients | about 1,500 |
-| 7 | `request-evidence` | [Core depth](core-depth-plan.md), [External Participants](external-participants-plan.md) | a reviewer asking a participant for one document outside a Return | about 300 |
-| 8 | Offices and office authority, `eachOffice`, and the `offices` and `table` assignment policies | [Core depth](core-depth-plan.md) | a template needing concurrence by office, and the owner settling how a definition names a Party (recommended: `external_id`, with a blocking `ambiguous-reference`) | about 1,000 |
-| 9 | Shares and the Organization tree: Shares to participants and Organizations, backfilled from Assignments; ownership and monitoring edges | [External Participants](external-participants-plan.md), [Roadmap](roadmap.md), Phase 2 | a monitoring parent or an outside Organization needing a Case's view | about 2,000 |
-| 10 | The rule-table editor; until then a customer changes a row through `save-process-version` by API | [Core depth](core-depth-plan.md), [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the first customer that changes a row of a shipped table | about 500 |
-| 11 | A Requirement that recurs per period | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a template needing monthly reports or a multi-year subaward | about 400 |
-| 12 | Bounces: the email port reads a provider's bounce events, drops the notice, and tells the people the ask belongs to (`DECISIONS.md`, "No bounce path yet") | [External Participants](external-participants-plan.md), [Roadmap](roadmap.md), Phase 2 | the first participant whose address no longer works | M |
-| 13 | SSO: the OIDC adapter against a real identity provider, provisioning from claims (package 13, held) | [Phase 1](phase-1-plan.md) | the first customer with its own identity provider | M |
-| 14 | SAM.gov exclusions as an `exclusions` port setting a raw fact the Exclusion check reads, with the company's own SAM registration | [Public records](public-records-plan.md) | v1.5's screening at onboarding | M |
-| 15 | The agreement, risk memo, SAM record, and notice Checks | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the template's evaluation set, before any Check is raised past `advise` | M |
-| 16 | A template's newer version offered to a Project that enabled an earlier one; until then a release note tells an Organization that enabled Subaward monitoring before EP3 that its Process keeps the liaison's reports until it saves a new version | [External Participants](external-participants-plan.md) | the next template release | M |
-| 17 | An Organization contact address for Reply-To, in place of the inviting Member's | [External Participants](external-participants-plan.md) | an inviting Member leaving | S |
-| 18 | A Party with two people named once ("Dana Reyes and Theo Marsh of Ferncliff Housing Alliance") | [External Participants](external-participants-plan.md) | a Party inviting two people | S |
-| 19 | An escalation to a Party | [External Participants](external-participants-plan.md) | a template escalating to the subrecipient | S |
-| 20 | A consultant serving two Parties | [External Participants](external-participants-plan.md) | a customer's consultant | M |
-| 21 | A tribe sending its single audit package directly, as a second submission | [External Participants](external-participants-plan.md) | a tribal subrecipient | S |
-| 22 | `org.participants.manage`, apart from `org.members.manage` | [External Participants](external-participants-plan.md) | an Organization separating the two | S |
-| 23 | A Requirement-scoped comment thread a participant reads | [External Participants](external-participants-plan.md) | a participant needing to ask a question | M |
-| 24 | Themed participant pages, per Organization | [External Participants](external-participants-plan.md) | the portal | M |
-| 25 | A reply to a notice reaching the Case | [External Participants](external-participants-plan.md) | Case mailboxes ([Roadmap](roadmap.md), Phase 2) | L |
-| 26 | A subaward amendment that re-runs the agreement and its approval | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the first customer's modification | M |
-| 27 | "Whichever is earlier" deadlines and the next business day (200.512(a)(1)), with a Federal holiday calendar | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a customer's auditor testing the day | M |
-| 28 | A dated pre-2024 Policy version | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a customer auditing older Federal awards | S |
-| 29 | Views in a template, and an Attribute filter on `list-cases` | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the fiscal-year package asked for by filter | M |
-| 30 | File inclusion (`include_file_content`) in one-Case and multi-Case packages, with a size limit for the zip | [Core depth](core-depth-plan.md) | a reader holding the bytes without access to the document source | M |
-| 31 | Packages across Projects | [Core depth](core-depth-plan.md) | a reader with read-all in several Projects asking for one | M |
-| 32 | A second level of escalation | [Core depth](core-depth-plan.md) | a template naming two | S |
-| 33 | A time zone per Organization for fact deadlines; `timestamp` facts | [Core depth](core-depth-plan.md) | deadlines that must fall at local midnight, or count from an instant | M |
-| 34 | Conditions on the emailed page beyond the text field | [Core depth](core-depth-plan.md) | an owner providing a Condition by email | S |
-| 35 | Telling the owner when their Condition is withdrawn; today its Assignment is cancelled with no notice | [Core depth](core-depth-plan.md) | an owner asking | S |
-| 36 | The web adding a form response toward a Requirement; the API adds it today | [Core depth](core-depth-plan.md) | a template asking for one | S |
-| 37 | `casesNaming` as a union of its three parts, so `cases` is read by index | [Core depth](core-depth-plan.md) | a Party's Cases reading slowly | S |
-| 38 | The Party filter's list paging | [Core depth](core-depth-plan.md) | an Organization holding hundreds of Parties | S |
-| 39 | A tool turning the FAC's bulk download into the `file` adapter's JSON | [Public records](public-records-plan.md) | a boundary customer | S |
-| 40 | One bulk FAC read per deployment | [Public records](public-records-plan.md) | per-Party calls nearing the key's limit | S |
-| 41 | Matching our own subawards by `passthrough_id` | [Public records](public-records-plan.md) | the Subaward recording its number | S |
-| 42 | `additional_ueis` and several UEIs per Party | [Public records](public-records-plan.md) | a subrecipient filing under two | S |
-| 43 | A "last read" line in Settings for the watch | [Public records](public-records-plan.md) | a customer asking whether the watch ran | S |
-| 44 | Other registries (USAspending, state registries) as ports | [Public records](public-records-plan.md) | a template needing one | M |
-| 45 | `jev` selected in SaaS | [Assisted submission](assisted-submission-plan.md) | its hosting region and retention in writing | S |
-| 46 | A guard so two API processes with different profiles record one ceiling | [Assisted submission](assisted-submission-plan.md) | a second API process | S |
-| 47 | An as-of control on the process page | [Assisted submission](assisted-submission-plan.md) | a reader asking for history | S |
-| 48 | Per-version process health on the page | [Assisted submission](assisted-submission-plan.md) | two versions running at once | S |
-| 49 | A cache for a Check's track record | [Assisted submission](assisted-submission-plan.md) | a Process with more scored runs than one scan reads cheaply | S |
-| 50 | `list-unread-cases` driven from the comments newer than the reader's markers | [Phase 1](phase-1-plan.md) | a reader following thousands of cases | M |
-| 51 | Re-projection in batches | [Phase 1](phase-1-plan.md) | a grant change touching thousands of open cases | M |
-| 52 | Module boundaries inside `packages/service` | [Phase 1](phase-1-plan.md) | a second team or an extracted worker | L |
-| 53 | A preview of what a record change does to each open case about it (`afterRecordChange` dry-run per case); the record's page lists those cases beside Save today | [Phase 1](phase-1-plan.md), package 11 | a reader of the engine across cases | M |
-| 54 | A read-only diagram of a version and of a case's path (xyflow with elkjs) | [Phase 1](phase-1-plan.md), package 10 | a reader the sentences do not serve; it adds two runtime imports | M |
-| 55 | A sample case run through a draft (`simulate-process`) | [Phase 1](phase-1-plan.md), package 10 | an author needing more than the report; it needs a form for the sample's values | M |
-| 56 | Package 11's web gaps: an attribute's default, archiving and renaming objects, records, forms, and policies, restoring an archived attribute, reordering attributes, comparing versions | [Phase 1](phase-1-plan.md), package 11 | a customer asking for each | M |
+| 3 | A Case citing another Case's Decisions, with `reference` and fact Evidence: a Condition reaching another Case, a Subaward reading its subrecipient's latest Audit year, and the FAC report as `reference` Evidence wait on it | [Core depth](core-depth-plan.md), [Subrecipient monitoring](subrecipient-monitoring-plan.md), [Public records](public-records-plan.md) | the owner deciding what a later supersession of the cited Decision does to the citing Case (recommended: marks it stale only, OPEN_QUESTIONS 25), and the first customer's binder asking | about 900 |
+| 4 | A due day the decider chooses for a Condition on `decide`; until then each template's Condition is due the days its author gave (`deadlineDays`) | [Core depth](core-depth-plan.md), [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a customer asking for each finding's corrective action timetable to be told overdue | about 150 |
+| 5 | The portal: a session by emailed one-time code, a list of open asks, and reviews by participants behind its sign-in | [External Participants](external-participants-plan.md) | primes pushing a portal onto subrecipients | about 1,500 |
+| 6 | `request-evidence` | [Core depth](core-depth-plan.md), [External Participants](external-participants-plan.md) | a reviewer asking a participant for one document outside a Return | about 300 |
+| 7 | Offices and office authority, `eachOffice`, and the `offices` and `table` assignment policies | [Core depth](core-depth-plan.md) | a template needing concurrence by office, and the owner settling how a definition names a Party (recommended: `external_id`, with a blocking `ambiguous-reference`) | about 1,000 |
+| 8 | Shares and the Organization tree: Shares to participants and Organizations, backfilled from Assignments; ownership and monitoring edges | [External Participants](external-participants-plan.md), [Roadmap](roadmap.md), Phase 2 | a monitoring parent or an outside Organization needing a Case's view | about 2,000 |
+| 9 | The rule-table editor; until then a customer changes a row through `save-process-version` by API | [Core depth](core-depth-plan.md), [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the first customer that changes a row of a shipped table | about 500 |
+| 10 | A Requirement that recurs per period | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a template needing monthly reports or a multi-year subaward | about 400 |
+| 11 | SSO: the OIDC adapter against a real identity provider, provisioning from claims (package 13, held) | [Phase 1](phase-1-plan.md) | the first customer with its own identity provider | M |
+| 12 | SAM.gov exclusions as an `exclusions` port setting a raw fact the Exclusion check reads, with the company's own SAM registration | [Public records](public-records-plan.md) | v1.5's screening at onboarding | M |
+| 13 | The agreement, risk memo, SAM record, and notice Checks | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the template's evaluation set, before any Check is raised past `advise` | M |
+| 14 | A template's newer version offered to a Project that enabled an earlier one; until then a release note tells an Organization that enabled Subaward monitoring before EP3 that its Process keeps the liaison's reports until it saves a new version | [External Participants](external-participants-plan.md) | the next template release | M |
+| 15 | An Organization contact address for Reply-To, in place of the inviting Member's | [External Participants](external-participants-plan.md) | an inviting Member leaving | S |
+| 16 | A Party with two people named once ("Dana Reyes and Theo Marsh of Ferncliff Housing Alliance") | [External Participants](external-participants-plan.md) | a Party inviting two people | S |
+| 17 | An escalation to a Party | [External Participants](external-participants-plan.md) | a template escalating to the subrecipient | S |
+| 18 | A consultant serving two Parties | [External Participants](external-participants-plan.md) | a customer's consultant | M |
+| 19 | A tribe sending its single audit package directly, as a second submission | [External Participants](external-participants-plan.md) | a tribal subrecipient | S |
+| 20 | `org.participants.manage`, apart from `org.members.manage` | [External Participants](external-participants-plan.md) | an Organization separating the two | S |
+| 21 | A Requirement-scoped comment thread a participant reads | [External Participants](external-participants-plan.md) | a participant needing to ask a question | M |
+| 22 | Themed participant pages, per Organization | [External Participants](external-participants-plan.md) | the portal | M |
+| 23 | A reply to a notice reaching the Case | [External Participants](external-participants-plan.md) | Case mailboxes ([Roadmap](roadmap.md), Phase 2) | L |
+| 24 | A subaward amendment that re-runs the agreement and its approval | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the first customer's modification | M |
+| 25 | "Whichever is earlier" deadlines; the next business day and the US federal holiday calendar shipped in wave 4 (`nextBusinessDay`, the working calendar) | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a customer's auditor testing the day | M |
+| 26 | A dated pre-2024 Policy version | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a customer auditing older Federal awards | S |
+| 27 | Views in a template, and an Attribute filter on `list-cases` | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the fiscal-year package asked for by filter | M |
+| 28 | File inclusion (`include_file_content`) in one-Case and multi-Case packages, with a size limit for the zip | [Core depth](core-depth-plan.md) | a reader holding the bytes without access to the document source | M |
+| 29 | Packages across Projects | [Core depth](core-depth-plan.md) | a reader with read-all in several Projects asking for one | M |
+| 30 | A second level of escalation | [Core depth](core-depth-plan.md) | a template naming two | S |
+| 31 | `timestamp` facts; the Organization's time zone for fact deadlines shipped in wave 4 (the working calendar) | [Core depth](core-depth-plan.md) | deadlines that must fall at local midnight, or count from an instant | M |
+| 32 | Conditions on the emailed page beyond the text field | [Core depth](core-depth-plan.md) | an owner providing a Condition by email | S |
+| 33 | Telling the owner when their Condition is withdrawn; today its Assignment is cancelled with no notice | [Core depth](core-depth-plan.md) | an owner asking | S |
+| 34 | The web adding a form response toward a Requirement; the API adds it today | [Core depth](core-depth-plan.md) | a template asking for one | S |
+| 35 | `casesNaming` as a union of its three parts, so `cases` is read by index | [Core depth](core-depth-plan.md) | a Party's Cases reading slowly | S |
+| 36 | The Party filter's list paging | [Core depth](core-depth-plan.md) | an Organization holding hundreds of Parties | S |
+| 37 | A tool turning the FAC's bulk download into the `file` adapter's JSON | [Public records](public-records-plan.md) | a boundary customer | S |
+| 38 | One bulk FAC read per deployment | [Public records](public-records-plan.md) | per-Party calls nearing the key's limit | S |
+| 39 | Matching our own subawards by `passthrough_id` | [Public records](public-records-plan.md) | the Subaward recording its number | S |
+| 40 | `additional_ueis` and several UEIs per Party | [Public records](public-records-plan.md) | a subrecipient filing under two | S |
+| 41 | A "last read" line in Settings for the watch | [Public records](public-records-plan.md) | a customer asking whether the watch ran | S |
+| 42 | Other registries (USAspending, state registries) as ports | [Public records](public-records-plan.md) | a template needing one | M |
+| 43 | `jev` selected in SaaS | [Assisted submission](assisted-submission-plan.md) | its hosting region and retention in writing | S |
+| 44 | A guard so two API processes with different profiles record one ceiling | [Assisted submission](assisted-submission-plan.md) | a second API process | S |
+| 45 | An as-of control on the process page | [Assisted submission](assisted-submission-plan.md) | a reader asking for history | S |
+| 46 | Per-version process health on the page | [Assisted submission](assisted-submission-plan.md) | two versions running at once | S |
+| 47 | A cache for a Check's track record | [Assisted submission](assisted-submission-plan.md) | a Process with more scored runs than one scan reads cheaply | S |
+| 48 | `list-unread-cases` driven from the comments newer than the reader's markers | [Phase 1](phase-1-plan.md) | a reader following thousands of cases | M |
+| 49 | Re-projection in batches | [Phase 1](phase-1-plan.md) | a grant change touching thousands of open cases | M |
+| 50 | Module boundaries inside `packages/service` | [Phase 1](phase-1-plan.md) | a second team or an extracted worker | L |
+| 51 | A preview of what a record change does to each open case about it (`afterRecordChange` dry-run per case); the record's page lists those cases beside Save today | [Phase 1](phase-1-plan.md), package 11 | a reader of the engine across cases | M |
+| 52 | A read-only diagram of a version and of a case's path (xyflow with elkjs) | [Phase 1](phase-1-plan.md), package 10 | a reader the sentences do not serve; it adds two runtime imports | M |
+| 53 | A sample case run through a draft (`simulate-process`) | [Phase 1](phase-1-plan.md), package 10 | an author needing more than the report; it needs a form for the sample's values | M |
+| 54 | Package 11's web gaps: an attribute's default, archiving and renaming objects, records, forms, and policies, restoring an archived attribute, reordering attributes, comparing versions | [Phase 1](phase-1-plan.md), package 11 | a customer asking for each | M |
 
 Relationships between Parties stay in Phase 3 ([Roadmap](roadmap.md)); the public records setting becomes the first Automation when Automations come.
 
