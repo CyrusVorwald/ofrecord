@@ -39,6 +39,7 @@ import { commentOperations } from "./comments/index.ts";
 import { unreadOperations } from "./comments/unread.ts";
 import { delegationOperations } from "./delegations.ts";
 import { documentOperations } from "./documents/operations.ts";
+import { draftOperations } from "./drafts/operations.ts";
 import { type EmailEvidenceInput, emailAddEvidence } from "./email/add-evidence.ts";
 import { emailComment } from "./email/comment.ts";
 import {
@@ -67,9 +68,11 @@ import {
   revokeToken,
 } from "./oauth/grants.ts";
 import { oauthOperations } from "./oauth/operations.ts";
+import { organizationsOf } from "./oauth/organizations.ts";
 import { organizationOperations } from "./organization/index.ts";
 import { deploymentMeta } from "./organization/meta.ts";
 import type { MemberInput } from "./organization/writes.ts";
+import { deniedOperations, permissionOperations } from "./permissions/operations.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
 import { dataOperations } from "./records/index.ts";
@@ -130,6 +133,8 @@ export const operations = [
   ...syncOperations,
   ...chatIdentityOperations,
   ...oauthOperations,
+  ...draftOperations,
+  ...permissionOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
@@ -150,6 +155,11 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
     execute: (name: string, caller: CallerContext, input: unknown) =>
       execute(executor, name, caller, input),
+    /** What an outside client may never call for this person, whatever the input (ADR 0013, section 9). */
+    permissions: {
+      denied: (caller: CallerContext) =>
+        withSession(db, caller.session, (tx) => deniedOperations(tx, caller.channel)),
+    },
     /** A worker over the Phase 1 job kinds plus any the caller adds; extra kinds join the built-in ones. */
     worker: (extra: Partial<Omit<WorkerOptions, keyof ServiceDeps>> = {}) =>
       createWorker({
@@ -264,6 +274,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
         refreshTokens(db, { ...input, now: clock.now() }),
       resolve: (token: string) => resolveAccessToken(db, token, clock.now()),
       revoke: (token: string) => revokeToken(db, token, clock.now()),
+      /** The Organizations the signed-in person is an active Member of, for the consent page's chooser. */
+      organizations: (session: BoundSession) => organizationsOf(db, session),
       /** Audits a sign-in a client could not complete in the Member's Organization: not allowed, or asked too much. */
       recordRefusal: (session: BoundSession, detail: { client_id: string; reason: string }) =>
         withSession(db, session, (tx) =>

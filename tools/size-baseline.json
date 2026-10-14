@@ -16,12 +16,12 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 5237,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary; tools listed by what the caller may use"
+      "lines": 5360,
+      "reason": "wave 5, slice A: stored Drafts and their history, permission rules in layers and modes, the gateway for outside agents, connections, and the consent page's organization chooser (ADR 0013)"
     },
     "@ofrecord/db": {
-      "lines": 3183,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 3389,
+      "reason": "wave 5, slice A: stored Drafts and their history, permission rules in layers and modes, the gateway for outside agents, connections, and the consent page's organization chooser (ADR 0013)"
     },
     "@ofrecord/engine": {
       "lines": 7885,
@@ -32,12 +32,12 @@
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7404,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 7966,
+      "reason": "wave 5, slice A: stored Drafts and their history, permission rules in layers and modes, the gateway for outside agents, connections, and the consent page's organization chooser (ADR 0013)"
     },
     "@ofrecord/service": {
-      "lines": 26748,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 28401,
+      "reason": "wave 5, slice A: stored Drafts and their history, permission rules in layers and modes, the gateway for outside agents, connections, and the consent page's organization chooser (ADR 0013)"
     },
     "@ofrecord/ui": {
       "lines": 3951,

@@ -20,6 +20,11 @@ export interface Session {
   sessionTokenHash?: string;
   /** Shows a request the OAuth connection whose code or token has this hash, before an Actor is bound. */
   oauthSecretHash?: string;
+  /**
+   * Shows an Organization administrator the one Draft named here, set by the audit read only after
+   * it has recorded the opening and checked `org.audit.read` (ADR 0013, section 6).
+   */
+  draftAuditId?: string;
 }
 
 /** A bound session: an enabled Actor of the Organization. */
@@ -36,6 +41,7 @@ export const settingNames: Record<keyof Session, string> = {
   auditPackageHash: "app.audit_package_hash",
   sessionTokenHash: "app.session_token_hash",
   oauthSecretHash: "app.oauth_secret_hash",
+  draftAuditId: "app.draft_audit_id",
 };
 
 /**

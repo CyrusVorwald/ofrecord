@@ -942,6 +942,89 @@ export const operations = {
     confirmation:
       "Revoke this client. Every member connected through it is signed out of it at once.",
   },
+  "list-connections": {
+    method: "GET",
+    path: "/connections",
+    pathFields: [],
+    permissions: [],
+  },
+  "disconnect-connection": {
+    method: "POST",
+    path: "/connections/{oauth_client_id}/disconnect",
+    pathFields: ["oauth_client_id"],
+    permissions: [],
+    confirmation: "Disconnect this client. It stops acting as you at once.",
+  },
+  "list-drafts": {
+    method: "GET",
+    path: "/drafts",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-draft": {
+    method: "GET",
+    path: "/drafts/{draft_id}",
+    pathFields: ["draft_id"],
+    permissions: [],
+  },
+  "update-draft": {
+    method: "PATCH",
+    path: "/drafts/{draft_id}",
+    pathFields: ["draft_id"],
+    permissions: [],
+  },
+  "send-draft": {
+    method: "POST",
+    path: "/drafts/{draft_id}/send",
+    pathFields: ["draft_id"],
+    permissions: [],
+    confirmation: "Send this draft.",
+  },
+  "discard-draft": {
+    method: "POST",
+    path: "/drafts/{draft_id}/discard",
+    pathFields: ["draft_id"],
+    permissions: [],
+  },
+  "audit-draft": {
+    method: "POST",
+    path: "/drafts/{draft_id}/audit",
+    pathFields: ["draft_id"],
+    permissions: ["org.audit.read"],
+  },
+  "list-permission-rules": {
+    method: "GET",
+    path: "/permission-rules",
+    pathFields: [],
+    permissions: [],
+  },
+  "save-permission-rule": {
+    method: "POST",
+    path: "/permission-rules",
+    pathFields: [],
+    permissions: [],
+    confirmation: "Save the rule {name}.",
+  },
+  "remove-permission-rule": {
+    method: "POST",
+    path: "/permission-rules/{rule_id}/remove",
+    pathFields: ["rule_id"],
+    permissions: [],
+    confirmation: "Remove this rule.",
+  },
+  "set-permission-mode": {
+    method: "POST",
+    path: "/permission-modes",
+    pathFields: [],
+    permissions: [],
+    confirmation: "Change how the assistant and outside clients may act.",
+  },
+  "explain-permission": {
+    method: "GET",
+    path: "/permission-rules/explain",
+    pathFields: [],
+    permissions: [],
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

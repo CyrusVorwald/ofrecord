@@ -2,7 +2,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { OpenChannel } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { type SQL, sql } from "drizzle-orm";
-import { isOutsideClient } from "../drafts/holder.ts";
+import { isOutsideClient } from "../drafts/tiers.ts";
 import { notFound, notPermitted } from "../errors.ts";
 import { implement } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";

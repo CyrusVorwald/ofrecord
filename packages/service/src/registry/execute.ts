@@ -1,17 +1,12 @@
 import { isPerson } from "@ofrecord/engine";
-import { type Drafted, personOnly, personOnlyMessage } from "@ofrecord/schemas";
+import { personOnly, personOnlyMessage } from "@ofrecord/schemas";
+import { audit } from "../audit/log.ts";
 import { consumeMagicLink } from "../auth/magic-links.ts";
-import {
-  confirmationOf,
-  type DraftHolder,
-  type DraftRequest,
-  draftId,
-  draftUrl,
-  gate,
-  isOutsideClient,
-  judgementKinds,
-  requirementKindOf,
-} from "../drafts/holder.ts";
+import { supersededHere } from "../drafts/findings.ts";
+import { type GatewayDeps, gateway } from "../drafts/gateway.ts";
+import { effectRecord } from "../drafts/rules.ts";
+import { sendDraft } from "../drafts/send.ts";
+import { markSent } from "../drafts/store.ts";
 import {
   inFlight,
   invalid,
@@ -25,6 +20,7 @@ import {
 } from "../errors.ts";
 import { newestEventSequence, newestSequenceIn } from "../events.ts";
 import { readProject, refuseIfArchived } from "../projects.ts";
+import { scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { withSession } from "../session/index.ts";
 import { runInContext } from "./context.ts";
@@ -46,8 +42,6 @@ interface Executed {
 
 interface Executor extends ServiceDeps {
   registry: Registry;
-  /** Holds what the draft gate holds; the preview holder below until Drafts are stored (slice A). */
-  drafts?: DraftHolder;
 }
 
 /**
@@ -59,7 +53,7 @@ interface Executor extends ServiceDeps {
 export async function execute(
   executor: Executor,
   name: string,
-  caller: CallerContext,
+  asked: CallerContext,
   rawInput: unknown,
 ): Promise<Executed> {
   const op = executor.registry.get(name);
@@ -69,16 +63,25 @@ export async function execute(
   const parsed = op.input.safeParse(rawInput ?? {}, plainParse);
   if (!parsed.success) throw invalidRequest(parsed.error, op.input);
   const input = parsed.data as Record<string, unknown>;
-  if (caller.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
-  if (personOnly(op, input) && !isPerson(caller.actor.kind))
+  if (asked.dryRun && op.kind !== "command") throw invalid("Only a command can be previewed.");
+  if (personOnly(op, input) && !isPerson(asked.actor.kind))
     throw notPermitted(personOnlyMessage(op));
   // An emailed link authorizes deciding its one Assignment through the registry and nothing else.
   // Adding a file from the emailed page is a service method of its own (email/add-evidence.ts).
-  if (caller.magicLink && (op.name !== "decide" || caller.dryRun)) {
+  if (asked.magicLink && (op.name !== "decide" || asked.dryRun)) {
     throw notPermitted("An emailed link can only record a decision.");
   }
-  const drafted = await heldAsDraft(executor, op, caller, input);
-  if (drafted) return drafted;
+  // A Draft is sent by running its act as the person, through this function (drafts/send.ts).
+  if (op.name === "send-draft")
+    return sendDraft(gatewayDeps(executor), asked, input, (n, c, i) => execute(executor, n, c, i));
+  // The gateway every outside agent passes: act under a rule, a Draft, or a refusal (ADR 0013).
+  const gated = await gateway(gatewayDeps(executor), op, asked, input);
+  if ("drafted" in gated) {
+    const syncId = await newestEventSequence(executor.db, asked.session);
+    return { status: 202, body: gated.drafted, replayed: false, syncId };
+  }
+  const caller: CallerContext =
+    "permission" in gated ? { ...asked, permission: gated.permission } : asked;
   const now = executor.clock.now();
   const key = op.kind !== "read" && !caller.dryRun ? caller.idempotencyKey : undefined;
   if (key !== undefined && key.length > 255) {
@@ -130,6 +133,7 @@ export async function execute(
       // sync id: both commit, or neither does. A request that outlived its claim gives way to the
       // retry that took the claim over, and its events roll back with it.
       async (ctx, body, lastSequence) => {
+        await recordAct(ctx, op.name, body);
         syncId = lastSequence ?? (await newestSequenceIn(ctx.tx, ctx.session.organizationId));
         if (claim !== undefined && !(await completeKey(ctx.tx, claim, { status, body, syncId }))) {
           throw inFlight();
@@ -232,82 +236,63 @@ function fromStored(body: unknown): ServiceError {
 }
 
 /**
- * The draft gate at the boundary (drafts/holder.ts): an outside client's write that the tiers or
- * its channel's mode hold answers 202 with a Draft, and records nothing on the record.
+ * What the record keeps of an act the gateway let through or a sent Draft ran, in the act's own
+ * transaction (ADR 0013, sections 6 and 9; ADR 0017, section 7): the rule that decided it and
+ * every rule that matched, on the act's channel; or the Draft marked sent, naming it.
  */
-async function heldAsDraft(
-  executor: Executor,
-  op: Operation,
-  caller: CallerContext,
-  input: Record<string, unknown>,
-): Promise<Executed | null> {
-  if (caller.dryRun || op.kind === "read" || !isOutsideClient(caller.channel)) return null;
-  const why = gate(op);
-  if (why.length === 0) return null;
-  const draft = await (executor.drafts ?? previewHolder(executor)).hold({ op, input, caller, why });
-  const syncId = await newestEventSequence(executor.db, caller.session);
-  const body: Drafted = { draft };
-  return { status: 202, body, replayed: false, syncId };
+async function recordAct(ctx: OperationContext, operation: string, body: unknown): Promise<void> {
+  if (ctx.permission)
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: effectRecord.act,
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "operation",
+      detail: { operation, ...ctx.permission },
+    });
+  if (ctx.draft) await markSent(ctx, ctx.draft, operation, body);
 }
 
 /** Rolls a rehearsal back once the handler has answered. */
 class Rehearsed extends Error {
   readonly body: unknown;
-  constructor(body: unknown) {
+  readonly superseded: boolean;
+  constructor(body: unknown, superseded: boolean) {
     super("rehearsed");
     this.body = body;
+    this.superseded = superseded;
   }
 }
 
 /**
  * Runs the operation as the caller and rolls everything back, so a Draft the person could not send
- * is refused now with the operation's own refusal (ADR 0013, section 4); answers its output.
+ * is refused now with the operation's own refusal (ADR 0013, section 4); answers its output, and
+ * whether it superseded a Decision, which no undo brings back.
  */
-async function rehearse(executor: Executor, request: DraftRequest): Promise<unknown> {
-  const { op, caller, input } = request;
+async function rehearse(
+  executor: Executor,
+  op: Operation,
+  caller: CallerContext,
+  input: Record<string, unknown>,
+): Promise<{ body: unknown; superseded: boolean }> {
   const prepared = await op.prepare?.(executor, caller, input);
   try {
     await runAs(executor, caller, op.name, async (ctx) => {
       await checkScope(ctx, op, input);
-      throw new Rehearsed(op.output.parse(serialize(await op.handler(ctx, input, prepared))));
+      const body = op.output.parse(serialize(await op.handler(ctx, input, prepared)));
+      throw new Rehearsed(body, await supersededHere(ctx.tx));
     });
   } catch (error) {
-    if (error instanceof Rehearsed) return error.body;
+    if (error instanceof Rehearsed) return { body: error.body, superseded: error.superseded };
     throw error;
   }
-  return undefined;
+  return { body: undefined, superseded: false };
 }
 
-/**
- * The holder until Drafts are stored (slice A replaces it): it checks the act as sending it would,
- * and answers the Draft's confirmation, what it would change, why it was held, an id a retry
- * answers again, and the page where the person acts in OfRecord. Nothing is kept.
- */
-const previewHolder = (executor: Executor): DraftHolder => ({
-  async hold(request) {
-    const { op, caller, input } = request;
-    const answer = (
-      op.kind === "command" && !input.file_id
-        ? (await execute(executor, op.name, { ...caller, dryRun: true }, input)).body
-        : await rehearse(executor, request)
-    ) as { confirmation?: string; difference?: { sentences: string[] } } | undefined;
-    const url = await runAs(executor, caller, op.name, async (ctx) => {
-      if (op.tierByRequirementKind && !executor.defaults.mcp_tier4_enabled) {
-        const kind = await requirementKindOf(ctx.tx, op, input);
-        if (kind && judgementKinds.has(kind))
-          throw notPermitted(
-            "This deployment does not let an MCP client draft a review or approval.",
-          );
-      }
-      return draftUrl(ctx, input);
-    });
-    return {
-      id: draftId(request),
-      operation: op.name,
-      confirmation: answer?.confirmation ?? confirmationOf(op, input),
-      changes: answer?.difference?.sentences ?? [],
-      why: request.why,
-      url,
-    };
-  },
+/** The executor as the gateway uses it: a rehearsal, and a command's preview through the registry. */
+const gatewayDeps = (executor: Executor): GatewayDeps => ({
+  ...executor,
+  rehearse: (op, caller, input) => rehearse(executor, op, caller, input),
+  preview: async (op, caller, input) =>
+    (await execute(executor, op.name, { ...caller, dryRun: true }, input)).body,
+  operation: (name) => executor.registry.get(name),
 });

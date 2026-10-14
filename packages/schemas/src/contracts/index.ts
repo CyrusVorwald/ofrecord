@@ -7,12 +7,14 @@ import { collaborationContracts } from "./collaboration.ts";
 import { commandContracts } from "./commands.ts";
 import { dataContracts } from "./data.ts";
 import { documentContracts } from "./documents.ts";
+import { draftContracts } from "./drafts.ts";
 import { evidenceContracts } from "./evidence.ts";
 import { formContracts } from "./forms.ts";
 import { inboxContracts } from "./inbox.ts";
 import { metaContracts } from "./meta.ts";
 import { oauthContracts } from "./oauth.ts";
 import { organizationContracts } from "./organization.ts";
+import { permissionContracts } from "./permissions.ts";
 import { policyContracts } from "./policies.ts";
 import { processContracts } from "./processes.ts";
 import { syncContracts } from "./sync.ts";
@@ -27,12 +29,14 @@ export * from "./collaboration.ts";
 export * from "./commands.ts";
 export * from "./data.ts";
 export * from "./documents.ts";
+export * from "./drafts.ts";
 export * from "./evidence.ts";
 export * from "./forms.ts";
 export * from "./inbox.ts";
 export * from "./meta.ts";
 export * from "./oauth.ts";
 export * from "./organization.ts";
+export * from "./permissions.ts";
 export * from "./policies.ts";
 export * from "./processes.ts";
 export * from "./sync.ts";
@@ -62,4 +66,6 @@ export const contracts = [
   ...syncContracts,
   ...chatContracts,
   ...oauthContracts,
+  ...draftContracts,
+  ...permissionContracts,
 ] as const;

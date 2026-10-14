@@ -63,6 +63,8 @@ describe("OpenAPI snapshot", () => {
         changes: ["Ferncliff Housing Alliance can read Case 35."],
         why: ["outside", "judge_escalated"],
         url: "https://reviews.example/drafts/0192f0a0-0000-7000-8000-000000000001",
+        status: "open",
+        reason: null,
       },
     };
     expect(Drafted.parse(body)).toEqual(body);

@@ -91,6 +91,13 @@ export interface CallerContext {
    * platform's ids and how their chat identity was established, kept in the history entry's detail.
    */
   chat?: NonNullable<HistoryDetail["chat"]>;
+  /**
+   * Set by the gateway on an outside client's act it let through (ADR 0013, section 9): the rule
+   * that decided it and every rule that matched, kept in the history entry's detail and the audit log.
+   */
+  permission?: NonNullable<HistoryDetail["permission"]>;
+  /** Set when the act is a sent Draft (ADR 0013, section 6): the Draft it names in the record. */
+  draft?: NonNullable<HistoryDetail["draft"]>;
 }
 
 /** What a handler receives: the caller's context inside an open transaction. */

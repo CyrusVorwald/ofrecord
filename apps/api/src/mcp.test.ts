@@ -210,7 +210,7 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(decided.isError).toBeFalsy();
     const { draft } = Drafted.parse(decided.structuredContent);
     expect(draft).toMatchObject({ operation: "decide", why: ["judgement"] });
-    expect(draft.url).toMatch(new RegExp(`^${origin}/projects/[^/]+/cases/${submitted.id}$`));
+    expect(draft.url).toBe(`${origin}/drafts/${draft.id}`);
     expect(draft.confirmation).toContain("Approve");
     expect(decided.content).toEqual([
       {
@@ -235,6 +235,66 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
       },
     });
     expect(Drafted.parse(again.structuredContent).draft.id).toBe(draft.id);
+  });
+
+  it("opens a new Draft for the person where the client opens addresses, and answers what they did", async () => {
+    const opened: string[] = [];
+    const c = await connect({
+      person: "reviewer",
+      modern: true,
+      beforeConsent: allow(),
+      opensUrl: async (url) => {
+        opened.push(url);
+        // The person reviews and sends it in OfRecord before the client asks again.
+        const id = url.split("/").pop() as string;
+        const draft = (await t.harness.run("get-draft", "reviewer", { draft_id: id })) as {
+          input: Record<string, unknown>;
+          base_version: number | null;
+        };
+        await t.harness.run(
+          "send-draft",
+          "reviewer",
+          { draft_id: id, input: draft.input, base_version: draft.base_version },
+          { channel: "web" },
+        );
+      },
+    });
+    const submitted = await t.harness.submittedPurchase();
+    const decided = await c.client.callTool({
+      name: "decide",
+      arguments: {
+        project_id: t.harness.organization.projectId,
+        case_id: submitted.id,
+        requirement_id: "budget",
+        outcome: "Approve",
+      },
+    });
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatch(new RegExp(`^${origin}/drafts/[0-9a-f-]{36}$`));
+    expect(decided.content).toEqual([
+      { type: "text", text: expect.stringMatching(/^Sent by the person: /) },
+    ]);
+    const after = (await t.harness.run("get-case", "reviewer", {
+      project_id: t.harness.organization.projectId,
+      case_id: submitted.id,
+    })) as { evaluation: { requirements: { id: string; status: string }[] } };
+    expect(after.evaluation.requirements.find((r) => r.id === "budget")?.status).not.toBe("open");
+  });
+
+  it("leaves out of the list what a rule refuses the person's client whatever the input", async () => {
+    const rule = (await t.harness.run("save-permission-rule", "approver", {
+      layer: "person",
+      effect: "deny",
+      name: "No comments from clients",
+      operations: ["create-comment"],
+      channels: ["mcp"],
+      examples: [{ operation: "create-comment", channel: "mcp", expect: "deny" }],
+    })) as { rule_id: string };
+    const c = await connect({ person: "approver", beforeConsent: allow() });
+    const names = (await c.client.listTools()).tools.map((tool) => tool.name);
+    expect(names).not.toContain("create-comment");
+    expect(names).toContain("list-comments");
+    await t.harness.run("remove-permission-rule", "approver", { rule_id: rule.rule_id });
   });
 
   it("refuses a client the organization has not allowed, before any code", async () => {
@@ -276,10 +336,10 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(asked?.searchParams.get("scope")).toBe("read write");
     await c.reauthorize();
     const answered = await c.client.callTool(write);
-    // Until the findings that let a structured write act are built, an outside client drafts it.
+    // A project's name is text the client's model may have written, so it is drafted.
     expect(Drafted.parse(answered.structuredContent).draft).toMatchObject({
       operation: "create-project",
-      why: ["permission"],
+      why: ["text"],
     });
   });
 
@@ -357,6 +417,65 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
         arguments: { project_id: t.harness.organization.projectId, case_id: ours.id },
       });
       expect(read.isError).toBe(true);
+    } finally {
+      await other.close();
+    }
+  });
+
+  it("offers a person in two organizations a chooser on the consent page, starting at the last one used", async () => {
+    const { createHarness } = await import("@ofrecord/service/testing");
+    const other = await createHarness({ publicUrl: t.profile.publicUrl });
+    try {
+      const registered = await t.app.request("/oauth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ client_name: "Chooser test", redirect_uris: [LOOPBACK_REDIRECT] }),
+      });
+      const { client_id } = (await registered.json()) as { client_id: string };
+      await allow()(client_id);
+      const fields: [string, string][] = [
+        ["response_type", "code"],
+        ["client_id", client_id],
+        ["redirect_uri", LOOPBACK_REDIRECT],
+        ["code_challenge", "c".repeat(43)],
+        ["code_challenge_method", "S256"],
+        ["state", "s"],
+      ];
+      const cookie = await t.cookieFor("admin");
+      const ours = (await t.harness.run("whoami", "admin", {})) as {
+        organization: { slug: string; name: string };
+      };
+      const page = (headers: Record<string, string>) =>
+        t.app.request(`/oauth/authorize?${new URLSearchParams(fields)}`, { headers });
+      const first = await (await page({ cookie })).text();
+      expect(first).toContain('<select id="organization" name="organization"');
+      expect(first).toContain(`<option value="${ours.organization.slug}" selected>`);
+      expect(first).toContain(`<option value="${other.slug}">`);
+      // Choosing the other organization signs the person in to it first, then comes back here.
+      const switched = await t.postForm(
+        "/oauth/authorize",
+        [...fields, ["organization", other.slug], ["decision", "allow"]],
+        { cookie },
+      );
+      expect(switched.status).toBe(302);
+      const to = new URL(switched.headers.get("location") as string, "http://x");
+      expect(to.pathname).toBe("/auth/sign-in");
+      expect(to.searchParams.get("organization")).toBe(other.slug);
+      expect(to.searchParams.get("return_to")).toContain(`organization=${other.slug}`);
+      // Connecting here remembers the organization, which the chooser starts at next time.
+      const connected = await t.postForm(
+        "/oauth/authorize",
+        [...fields, ["organization", ours.organization.slug], ["decision", "allow"]],
+        { cookie },
+      );
+      expect(connected.status).toBe(302);
+      expect(connected.headers.get("set-cookie")).toContain(
+        `ofrecord_oauth_organization=${ours.organization.slug}`,
+      );
+      const again = await (
+        await page({ cookie: `${cookie}; ofrecord_oauth_organization=${other.slug}` })
+      ).text();
+      expect(again).toContain(`<option value="${other.slug}" selected>`);
     } finally {
       await other.close();
     }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { gate, tierReasons } from "../drafts/holder.ts";
+import { tierReasons } from "../drafts/tiers.ts";
 import type { Operation } from "../registry/definition.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, type Harness, hasDatabase } from "../testing/harness.ts";
@@ -107,15 +107,6 @@ describe("the draft gate", () => {
     );
     expect(tierReasons(op({ name: "invite-member", assistant: "draft" }))).toEqual(["access"]);
     expect(tierReasons(op({ name: "create-record" }))).toEqual([]);
-  });
-
-  it("drafts every write above tier 1 for an outside client until the findings run, and refuses all in read-only", () => {
-    expect(gate(op({ name: "create-record" }))).toEqual(["permission"]);
-    expect(gate(op({ name: "create-record" }), "default")).toEqual([]);
-    expect(gate(op({ name: "mark-inbox-read", tier: 1 }))).toEqual([]);
-    expect(() => gate(op({ name: "create-record" }), "read_only")).toThrow(
-      "This client may only read.",
-    );
   });
 });
 
@@ -228,6 +219,34 @@ describe.skipIf(!hasDatabase())("a member's connection", () => {
       rows<{ kind: string }>(tx, sql`SELECT kind FROM audit_events WHERE kind LIKE 'oauth%'`),
     );
     expect(kinds.map((r) => r.kind)).toContain("oauth.replayed");
+  });
+
+  it("lists a person's own connections, one per client, and disconnects one at once", async () => {
+    const answered = await exchange(await code());
+    if (!answered.ok) throw new Error(answered.description);
+    const mine = await h.run<{
+      items: { oauth_client_id: string; name: string; channel: string }[];
+    }>("list-connections", "approver", {});
+    expect(mine.items).toHaveLength(1);
+    expect(mine.items[0]).toMatchObject({ name: "Claude Code", channel: "mcp:claude-code" });
+    expect((await h.run<{ items: unknown[] }>("list-connections", "reviewer", {})).items).toEqual(
+      [],
+    );
+    const id = mine.items[0]?.oauth_client_id;
+    // Another member disconnecting it changes nothing of the approver's.
+    expect(await h.run("disconnect-connection", "reviewer", { oauth_client_id: id })).toEqual({
+      ended: 0,
+    });
+    expect(await h.service.oauth.resolve(answered.tokens.access_token)).not.toBeNull();
+    const ended = await h.run<{ ended: number }>("disconnect-connection", "approver", {
+      oauth_client_id: id,
+    });
+    expect(ended.ended).toBeGreaterThan(0);
+    expect(await h.service.oauth.resolve(answered.tokens.access_token)).toBeNull();
+    expect((await h.run<{ items: unknown[] }>("list-connections", "approver", {})).items).toEqual(
+      [],
+    );
+    expect(await h.auditDetails("oauth.disconnected", id as string)).toHaveLength(1);
   });
 
   it("ends a member's tokens when they are removed, and every token of a revoked client", async () => {

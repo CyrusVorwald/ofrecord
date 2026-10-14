@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { html } from "hono/html";
+import { html, raw } from "hono/html";
 import { header, lead, notice, page, pagePolicy } from "./pages.ts";
 import * as ui from "./styles/classes.gen.ts";
 
@@ -25,7 +25,23 @@ export interface ConsentView {
   organization: string;
   member: string;
   scope: "read" | "read write";
+  /** The person's Organizations when they are in more than one, and the one the chooser starts at. */
+  organizations: { items: { slug: string; name: string }[]; chosen: string } | null;
 }
+
+/**
+ * The Organization chooser, for a person in more than one: the client connects to the one chosen,
+ * and choosing another signs them in to it first.
+ */
+const chooser = (view: ConsentView) =>
+  view.organizations
+    ? html`<div class="flex flex-col gap-1 text-sm"><label for="organization" class="${ui.label}">Organization</label>
+<div class="${ui.selectWrapper}" data-size="touch"><select id="organization" name="organization" data-size="touch" class="${ui.select}">${view.organizations.items.map(
+        (o) =>
+          html`<option value="${o.slug}"${o.slug === view.organizations?.chosen ? html` selected` : ""}>${o.name}</option>`,
+      )}</select>${raw(ui.selectIcon)}</div>
+<p class="text-muted-foreground text-pretty">Choosing another organization signs you in to it first.</p></div>`
+    : "";
 
 /**
  * The form may post only here, and the answer then sends the browser on to the client's own
@@ -61,6 +77,7 @@ ${whoItIs(view.client)}
 <p class="text-sm text-pretty text-muted-foreground">Only connect a client you started connecting yourself. An administrator can revoke it for everyone at any time.</p>
 <form method="post" action="${view.path}" class="flex flex-col gap-4">
 ${hidden}
+${chooser(view)}
 <button type="submit" name="decision" value="allow" class="${ui.button}">Connect</button>
 <button type="submit" name="decision" value="deny" class="${ui.buttonOutline}">Cancel</button>
 </form>`,

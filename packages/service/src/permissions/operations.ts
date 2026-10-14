@@ -1,0 +1,411 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import {
+  assistantOf,
+  type ChannelKind,
+  type ChannelMode,
+  channelModes,
+  type DraftReason,
+  type OperationDefinition,
+  type PermissionDecision,
+  type RuleLayer,
+  recordedLayers,
+} from "@ofrecord/schemas";
+import { contracts as all } from "@ofrecord/schemas/contracts/index";
+import * as contracts from "@ofrecord/schemas/contracts/permissions";
+import { sql } from "drizzle-orm";
+import { audit } from "../audit/log.ts";
+import { modeRows, newestRules, type RuleRow, storedMode, storedRule } from "../drafts/policy.ts";
+import {
+  type Act,
+  channelKindOf,
+  decide,
+  decisionSentence,
+  looseningRefusal,
+  modeInForce,
+  type StoredRule,
+} from "../drafts/rules.ts";
+import { tierReasons } from "../drafts/tiers.ts";
+import { invalid, notFound } from "../errors.ts";
+import { implement, type Operation, type OperationContext } from "../registry/definition.ts";
+import { scopeOf } from "../scope.ts";
+import { one, type Tx } from "../session/index.ts";
+import { jsonb, textArray } from "../sql.ts";
+
+/**
+ * Permission rules and modes (ADR 0013, section 9): saved as versions at their layer, checked
+ * against their own examples and against loosening when saved, and explained by the same code the
+ * write path decides with (drafts/rules.ts).
+ */
+
+const contractOf = new Map<string, OperationDefinition>(all.map((c) => [c.name, c]));
+const groups = new Set<string>(all.map((c) => c.group));
+
+/**
+ * An act as the rules read it from the registry alone, for an example, the "explain" read, and the
+ * MCP tool list: a judgement read at tier 4, and no finding about an input, which only a real call
+ * has.
+ */
+export function actFromRegistry(
+  op: Pick<
+    OperationDefinition,
+    "name" | "group" | "tier" | "assistant" | "tierByRequirementKind" | "destructive"
+  >,
+  at: {
+    channel: string;
+    projectId?: string | null;
+    process?: string | null;
+    fields?: readonly string[];
+  },
+): Act {
+  const tier = op.tierByRequirementKind ? 4 : op.tier;
+  return {
+    operation: op.name,
+    group: op.group,
+    tier,
+    assistant: tier === 4 ? "person" : assistantOf(op),
+    channel: at.channel,
+    projectId: at.projectId ?? null,
+    process: at.process ?? null,
+    fields: at.fields ?? [],
+    tierReasons: tier === 4 ? ["judgement"] : (tierReasons(op as Operation) as DraftReason[]),
+    findings: [],
+  };
+}
+
+/** A channel's kind, or the kinds a rule naming none reaches. */
+const kindOf = (channel: string): ChannelKind => channelKindOf(channel);
+
+/** Checks the caller may write at the layer, and answers where the row goes. */
+function placeFor(
+  ctx: OperationContext,
+  input: { layer: RuleLayer; project_id?: string | undefined },
+): { projectId: string | null; ownerActorId: string | null } {
+  if (input.layer === "project") {
+    if (!input.project_id)
+      throw invalid("Name the project.", [{ path: ["project_id"], message: "Name the project." }]);
+    ctx.require("project.manage", input.project_id);
+    return { projectId: input.project_id, ownerActorId: null };
+  }
+  if (input.project_id)
+    throw invalid("Only a project's rule names a project.", [
+      { path: ["project_id"], message: "Only a project's rule names a project." },
+    ]);
+  if (input.layer === "organization") ctx.require("org.manage", null);
+  return { projectId: null, ownerActorId: input.layer === "person" ? ctx.actor.id : null };
+}
+
+const asRule = (r: RuleRow) => ({
+  rule_id: r.rule_id,
+  version: r.version,
+  layer: r.layer as RuleLayer,
+  project_id: r.project_id,
+  owner_actor_id: r.owner_actor_id,
+  effect: r.effect as "act" | "draft" | "deny",
+  name: r.name,
+  operations: r.operations ?? [],
+  channels: r.channels ?? [],
+  processes: r.processes ?? [],
+  fields: r.fields ?? [],
+  judge_required: r.judge_required,
+  examples: (Array.isArray(r.examples) ? r.examples : []) as never[],
+  removed: r.removed,
+  created_at: r.created_at.toISOString(),
+  created_by_actor_id: r.created_by_actor_id,
+});
+
+const listPermissionRules = implement(contracts.listPermissionRules, {
+  scope: "handler",
+  async handler(ctx) {
+    const rules = (await newestRules(ctx.tx)).filter((r) => !r.removed).map(asRule);
+    const modes = (await modeRows(ctx.tx)).map((m) => ({
+      layer: m.layer,
+      project_id: m.project_id,
+      owner_actor_id: m.owner_actor_id,
+      channel_kind: m.channel_kind,
+      modes: m.modes,
+    }));
+    return { rules, modes };
+  },
+});
+
+/** The decision the rules give an act, with one rule's new version in place of its old. */
+async function decideWith(
+  tx: Tx,
+  act: Act,
+  replacing: StoredRule | null,
+): Promise<PermissionDecision> {
+  const stored = (await newestRules(tx))
+    .filter((r) => !r.removed && r.rule_id !== replacing?.ruleId)
+    .map(storedRule);
+  const modes = (await modeRows(tx, kindOf(act.channel))).map(storedMode);
+  return decide(act, replacing ? [...stored, replacing] : stored, modes);
+}
+
+const effectWords = { act: "act", draft: "a draft", deny: "a refusal" } as const;
+
+const savePermissionRule = implement(contracts.savePermissionRule, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const place = placeFor(ctx, input);
+    const unknown = input.operations.find(
+      (o) => o !== "*" && !(o.startsWith("group:") ? groups.has(o.slice(6)) : contractOf.has(o)),
+    );
+    if (unknown)
+      throw invalid(`${unknown} is not an operation.`, [
+        { path: ["operations"], message: `${unknown} is not an operation.` },
+      ]);
+    const previous = input.rule_id ? await newestOf(ctx.tx, input.rule_id) : null;
+    if (input.rule_id && !previous) throw notFound("That rule was not found.");
+    if (previous && (previous.layer !== input.layer || previous.project_id !== place.projectId))
+      throw invalid("A rule stays at its layer. Save a new one instead.");
+    const named = input.operations
+      .map((o) => contractOf.get(o))
+      .filter((c): c is OperationDefinition => c !== undefined)
+      .map((c) => actFromRegistry(c, { channel: input.channels?.[0] ?? "mcp" }));
+    const loosens = looseningRefusal({ layer: input.layer, effect: input.effect }, named);
+    if (loosens) throw invalid(loosens, [{ path: ["effect"], message: loosens }]);
+    const rule: StoredRule = {
+      ruleId: input.rule_id ?? uuidv7(),
+      version: (previous?.version ?? 0) + 1,
+      layer: input.layer,
+      projectId: place.projectId,
+      effect: input.effect,
+      operations: input.operations,
+      channels: input.channels ?? [],
+      processes: input.processes ?? [],
+      fields: input.fields ?? [],
+    };
+    await checkExamples(ctx, input.examples, rule);
+    const id = uuidv7();
+    await ctx.tx.execute(
+      sql`INSERT INTO permission_rules (id, organization_id, rule_id, version, layer, project_id, owner_actor_id, effect, name,
+            operations, channels, processes, fields, judge_required, examples, created_by_actor_id)
+          VALUES (${id}, ${ctx.session.organizationId}, ${rule.ruleId}, ${rule.version}, ${rule.layer}, ${place.projectId},
+            ${place.ownerActorId}, ${rule.effect}, ${input.name}, ${textArray(rule.operations)}, ${textArray(rule.channels)},
+            ${textArray(rule.processes)}, ${textArray(rule.fields)}, ${input.judge_required ?? false}, ${jsonb(input.examples)}, ${ctx.actor.id})`,
+    );
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "permission_rule.saved",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "permission_rule",
+      subjectId: rule.ruleId,
+      detail: { version: rule.version, layer: rule.layer, effect: rule.effect },
+    });
+    return asRule(await mustNewest(ctx.tx, rule.ruleId));
+  },
+});
+
+/**
+ * Each example must get the effect its author expects from the whole layered set with this rule's
+ * new version in it, as Codex checks a rule's `match` and `not_match` examples when it loads.
+ */
+async function checkExamples(
+  ctx: OperationContext,
+  examples: readonly {
+    operation: string;
+    channel: string;
+    project_id?: string | undefined;
+    process?: string | undefined;
+    fields?: string[] | undefined;
+    expect: "act" | "draft" | "deny";
+  }[],
+  rule: StoredRule,
+): Promise<void> {
+  for (const [i, example] of examples.entries()) {
+    const op = contractOf.get(example.operation);
+    if (!op) {
+      const message = `${example.operation} is not an operation.`;
+      throw invalid(message, [{ path: ["examples", i, "operation"], message }]);
+    }
+    const act = actFromRegistry(op, {
+      channel: example.channel,
+      projectId: example.project_id ?? null,
+      process: example.process ?? null,
+      fields: example.fields ?? [],
+    });
+    const decision = await decideWith(ctx.tx, act, rule);
+    if (decision.effect !== example.expect) {
+      const message = `Example ${i + 1} gets ${effectWords[decision.effect]}, not ${effectWords[example.expect]}: ${decisionSentence(decision, op.name)}`;
+      throw invalid(message, [{ path: ["examples", i, "expect"], message }]);
+    }
+  }
+}
+
+const newestOf = (tx: Tx, ruleId: string) =>
+  one<RuleRow>(
+    tx,
+    sql`SELECT rule_id, version, layer, project_id, owner_actor_id, effect, name, operations, channels, processes, fields,
+               judge_required, examples, removed, created_at, created_by_actor_id
+          FROM permission_rules WHERE rule_id = ${ruleId} ORDER BY version DESC LIMIT 1`,
+  );
+
+async function mustNewest(tx: Tx, ruleId: string): Promise<RuleRow> {
+  const found = await newestOf(tx, ruleId);
+  if (!found) throw notFound("That rule was not found.");
+  return found;
+}
+
+const removePermissionRule = implement(contracts.removePermissionRule, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const previous = await mustNewest(ctx.tx, input.rule_id);
+    if (previous.removed) return asRule(previous);
+    placeFor(ctx, {
+      layer: previous.layer as RuleLayer,
+      project_id: previous.project_id ?? undefined,
+    });
+    await ctx.tx.execute(
+      sql`INSERT INTO permission_rules (id, organization_id, rule_id, version, layer, project_id, owner_actor_id, effect, name,
+            operations, channels, processes, fields, judge_required, examples, removed, created_by_actor_id)
+          SELECT ${uuidv7()}, organization_id, rule_id, version + 1, layer, project_id, owner_actor_id, effect, name,
+            operations, channels, processes, fields, judge_required, examples, true, ${ctx.actor.id}
+            FROM permission_rules WHERE rule_id = ${input.rule_id} AND version = ${previous.version}`,
+    );
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "permission_rule.removed",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "permission_rule",
+      subjectId: input.rule_id,
+      detail: { version: previous.version + 1 },
+    });
+    return asRule(await mustNewest(ctx.tx, input.rule_id));
+  },
+});
+
+/** A mode as a sentence names it. */
+const modeWords: Record<ChannelMode, string> = {
+  read_only: "read only",
+  draft_all: "draft every write",
+  default: "the default",
+};
+
+const setPermissionMode = implement(contracts.setPermissionMode, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const place = placeFor(ctx, input);
+    const modes = [...new Set(input.modes)];
+    if (input.layer !== "organization" && modes.length > 1)
+      throw invalid("Choose one mode.", [{ path: ["modes"], message: "Choose one mode." }]);
+    if (input.layer !== "organization" && modes[0]) {
+      const offered = (await modeRows(ctx.tx, input.channel_kind)).find(
+        (m) => m.layer === "organization",
+      );
+      const allowed = offered?.modes.length ? offered.modes : channelModes;
+      if (!allowed.includes(modes[0])) {
+        const message = `The organization does not offer ${modeWords[modes[0]]}. Choose ${allowed.map((m) => modeWords[m]).join(" or ")}.`;
+        throw invalid(message, [{ path: ["modes"], message }]);
+      }
+    }
+    const where = sql`layer = ${input.layer} AND project_id IS NOT DISTINCT FROM ${place.projectId}::uuid
+                      AND owner_actor_id IS NOT DISTINCT FROM ${place.ownerActorId}::uuid AND channel_kind = ${input.channel_kind}`;
+    if (modes.length === 0) await ctx.tx.execute(sql`DELETE FROM permission_modes WHERE ${where}`);
+    else
+      await ctx.tx.execute(
+        sql`INSERT INTO permission_modes (id, organization_id, layer, project_id, owner_actor_id, channel_kind, modes, created_by_actor_id)
+            VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.layer}, ${place.projectId}, ${place.ownerActorId},
+              ${input.channel_kind}, ${textArray(modes)}, ${ctx.actor.id})
+            ON CONFLICT ON CONSTRAINT permission_modes_place_unique DO UPDATE SET modes = EXCLUDED.modes`,
+      );
+    await audit(ctx.tx, scopeOf(ctx), {
+      kind: "permission_mode.changed",
+      actorId: ctx.actor.id,
+      channel: ctx.channel,
+      subjectKind: "permission_mode",
+      detail: {
+        layer: input.layer,
+        project_id: place.projectId,
+        channel_kind: input.channel_kind,
+        modes,
+      },
+    });
+    const rows = await modeRows(ctx.tx);
+    return {
+      modes: rows.map((m) => ({
+        layer: m.layer,
+        project_id: m.project_id,
+        owner_actor_id: m.owner_actor_id,
+        channel_kind: m.channel_kind,
+        modes: m.modes,
+      })),
+    };
+  },
+});
+
+const explainPermission = implement(contracts.explainPermission, {
+  scope: "handler",
+  async handler(ctx, input) {
+    const op = contractOf.get(input.operation);
+    if (!op) throw notFound("That operation does not exist.");
+    const fields = (input.fields ?? "").split(",").filter((f) => f !== "");
+    const act = actFromRegistry(op, {
+      channel: input.channel,
+      projectId: input.project_id ?? null,
+      process: input.process ?? null,
+      fields,
+    });
+    const decision =
+      op.kind === "read"
+        ? {
+            effect: "act" as const,
+            why: [],
+            rule: {
+              kind: "builtin" as const,
+              layer: "builtin" as const,
+              id: "read",
+              version: 1,
+              effect: "act" as const,
+            },
+            matched: [],
+          }
+        : await decideWith(ctx.tx, act, null);
+    const modes = (await modeRows(ctx.tx, kindOf(input.channel))).map(storedMode);
+    const chain = recordedLayers.map((layer) => ({
+      layer,
+      mode:
+        layer === "builtin"
+          ? null
+          : layer === "organization"
+            ? modeInForce(
+                modes.filter((m) => m.layer === "organization"),
+                act.projectId,
+              ).mode
+            : (modes.find(
+                (m) => m.layer === layer && (layer === "person" || m.projectId === act.projectId),
+              )?.modes[0] ?? null),
+      rules: decision.matched.filter((r) => r.layer === layer),
+    }));
+    return { ...decision, chain, sentence: decisionSentence(decision, op.name) };
+  },
+});
+
+export const permissionOperations = [
+  listPermissionRules,
+  savePermissionRule,
+  removePermissionRule,
+  setPermissionMode,
+  explainPermission,
+];
+
+/**
+ * The writes this caller's outside client could never make on its channel, which the MCP tool list
+ * leaves out (ADR 0013, section 9; the research's slice A, item 5): every write in `read_only`, and
+ * any a rule denies whatever the input, read as the rules read the registry.
+ */
+export async function deniedOperations(tx: Tx, channel: string): Promise<Set<string>> {
+  const rules = (await newestRules(tx)).filter((r) => !r.removed).map(storedRule);
+  const modes = (await modeRows(tx, kindOf(channel))).map(storedMode);
+  const denied = new Set<string>();
+  for (const op of all) {
+    if (op.kind === "read") continue;
+    // Rules scoped to a Project, a Process, or a field may not reach every call: only a rule that
+    // reaches every call leaves a tool out.
+    const unscoped = rules.filter(
+      (r) => r.layer !== "project" && r.processes.length === 0 && r.fields.length === 0,
+    );
+    if (decide(actFromRegistry(op, { channel }), unscoped, modes).effect === "deny")
+      denied.add(op.name);
+  }
+  return denied;
+}

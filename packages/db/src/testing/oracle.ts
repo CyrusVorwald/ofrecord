@@ -65,6 +65,16 @@ export function expectedVisible(
     return seen;
   }
 
+  /**
+   * A Draft is its owner's alone, and what happened to it is read with it; a rule or a mode of the
+   * Organization or a Project is every Member's, a person's theirs (ADR 0013).
+   */
+  function draftsAndRules(r: SeededRow): boolean {
+    if (r.table === "drafts") return value(r, "owner_actor_id") === me;
+    if (r.table === "draft_events") return named("drafts", "id", value(r, "draft_id"));
+    return value(r, "layer") !== "person" || value(r, "owner_actor_id") === me;
+  }
+
   function rule(r: SeededRow): boolean {
     switch (r.table) {
       case "cases":
@@ -79,6 +89,11 @@ export function expectedVisible(
       // A person's unsent words: theirs alone, the System Actor's jobs included (wave 4).
       case "unsent_texts":
         return home(r) && value(r, "actor_id") === me;
+      case "drafts":
+      case "draft_events":
+      case "permission_rules":
+      case "permission_modes":
+        return home(r) && draftsAndRules(r);
       case "records":
         return ownedNullable(r, () => created(r) || named("cases", "record_id", r.id));
       case "attribute_values":

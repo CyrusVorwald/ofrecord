@@ -2,6 +2,8 @@ import {
   type AuthInfo,
   type CallToolResult,
   createMcpHandler,
+  type InputRequiredResult,
+  inputRequired,
   ProtocolError,
   ProtocolErrorCode,
   Server,
@@ -60,9 +62,27 @@ export const usable = (
   (judgements || op.tier !== 4 || op.tierByRequirementKind === true) &&
   op.permissions.every((p) => held.has(p));
 
-/** The sentence a held write answers with, the link to send it last (docs/api-surface.md, MCP). */
-const draftedText = ({ draft }: Drafted): string =>
-  `Drafted: ${draft.confirmation} Review and send it in OfRecord: ${draft.url}`;
+/**
+ * The sentence a held write answers with, the link to send it last, and on a retry what became of
+ * it (DECISIONS.md, the drafted MCP answer): sent, discarded with the person's reason, or still
+ * waiting, stale when its case moved on.
+ */
+function draftedText({ draft }: Drafted): string {
+  switch (draft.status) {
+    case "sent":
+      return `Sent by the person: ${draft.confirmation}`;
+    case "discarded":
+      return draft.reason
+        ? `The person discarded the draft: ${draft.reason}`
+        : "The person discarded the draft.";
+    case "superseded":
+      return "The person decided on the case themselves, so the draft was set aside.";
+    case "stale":
+      return `Drafted, and the case changed since: ${draft.confirmation} Review and send it in OfRecord: ${draft.url}`;
+    default:
+      return `Drafted: ${draft.confirmation} Review and send it in OfRecord: ${draft.url}`;
+  }
+}
 
 const needsWriteScope: CallToolResult = {
   isError: true,
@@ -88,6 +108,29 @@ function answered(
     result.status === 202 && "draft" in body ? draftedText(body as Drafted) : JSON.stringify(body);
   return { content: [{ type: "text", text }, ...warning], structuredContent: body, _meta: meta };
 }
+
+/**
+ * A new Draft, to a client that declared URL-mode elicitation on a 2026-07-28 request: the client
+ * opens the Draft's page for the person and calls again once they are done, carrying the Draft's id
+ * back as the request state. The id is read back as the caller under row-level security, so a
+ * forged one finds nothing the caller could not read anyway (the specification's rule on request
+ * state is for state that grants something).
+ */
+function elicited({ draft }: Drafted): InputRequiredResult {
+  return inputRequired({
+    inputRequests: {
+      review: inputRequired.elicitUrl({
+        message: `Review and send this in OfRecord: ${draft.confirmation}`,
+        url: draft.url,
+      }),
+    },
+    requestState: draft.id,
+  });
+}
+
+/** Whether the client said it opens a URL for the person (`elicitation.url`). */
+const opensUrls = (server: Server) =>
+  (server.getClientCapabilities()?.elicitation as { url?: unknown } | undefined)?.url !== undefined;
 
 /**
  * A refusal or an invalid input is the tool's own answer (SEP-1303), so the model reads it and
@@ -125,14 +168,19 @@ export function createMcpEndpoint(deps: {
    * profile lets a client draft. The Organization's permission rules join here (slice A).
    */
   async function usableFor(scope: McpRequestScope) {
-    const who = (await service.execute("whoami", callerOf(scope.token), {})).body as {
+    const caller = callerOf(scope.token);
+    const who = (await service.execute("whoami", caller, {})).body as {
       permissions: { organization: string[]; projects: Record<string, string[]> };
     };
     const held = new Set([
       ...who.permissions.organization,
       ...Object.values(who.permissions.projects).flat(),
     ]);
-    return (op: OperationDefinition) => inView(op, scope.view) && usable(op, held, deps.judgements);
+    // What a rule or the mode refuses this person's client whatever the input is not listed, so
+    // the client's model does not plan around it (ADR 0013, section 9).
+    const denied = await service.permissions.denied(caller);
+    return (op: OperationDefinition) =>
+      inView(op, scope.view) && usable(op, held, deps.judgements) && !denied.has(op.name);
   }
 
   const listed = async (scope: McpRequestScope): Promise<Tool[]> => {
@@ -143,11 +191,29 @@ export function createMcpEndpoint(deps: {
     });
   };
 
+  /** A retry carrying a Draft's id back: what became of it, never the act run again. */
+  async function fate(scope: McpRequestScope, draftId: string): Promise<CallToolResult> {
+    const caller = callerOf(scope.token);
+    try {
+      const { body } = await service.execute("get-draft", caller, { draft_id: draftId });
+      const d = body as Drafted["draft"] & { discard_reason: string | null; result: unknown };
+      const drafted: Drafted = { draft: { ...d, reason: d.discard_reason } };
+      return {
+        content: [{ type: "text", text: draftedText(drafted) }],
+        structuredContent: drafted as unknown as Record<string, unknown>,
+        _meta: { "ofrecord/request_id": scope.requestId, "ofrecord/channel": caller.channel },
+      };
+    } catch (error) {
+      return failed(error, [], scope.requestId);
+    }
+  }
+
   async function call(
     scope: McpRequestScope,
     name: string,
     args: Record<string, unknown> | undefined,
-  ): Promise<CallToolResult> {
+    elicit: boolean,
+  ): Promise<CallToolResult | InputRequiredResult> {
     const found = resolve(name);
     // An unknown tool is a protocol error (the specification's), whatever its name: tools are found
     // in a Map, so `__proto__` and `constructor` are unknown names like any other. A tool this
@@ -161,6 +227,8 @@ export function createMcpEndpoint(deps: {
     const warning = renamedWarning(found);
     try {
       const result = await service.execute(found.op.name, caller, args ?? {});
+      if (elicit && result.status === 202 && (result.body as Drafted).draft?.status === "open")
+        return elicited(result.body as Drafted);
       return answered(result, warning, {
         "ofrecord/request_id": scope.requestId,
         "ofrecord/channel": caller.channel,
@@ -182,9 +250,11 @@ export function createMcpEndpoint(deps: {
       server.setRequestHandler("tools/list", async () => ({
         tools: scope ? await listed(scope) : [],
       }));
-      server.setRequestHandler("tools/call", async (request) => {
+      server.setRequestHandler("tools/call", async (request, context) => {
         if (!scope) throw new ProtocolError(ProtocolErrorCode.InvalidRequest, "Sign in first.");
-        return call(scope, request.params.name, request.params.arguments);
+        const back = context.mcpReq.requestState<string>();
+        if (typeof back === "string" && back !== "") return fate(scope, back);
+        return call(scope, request.params.name, request.params.arguments, opensUrls(server));
       });
       return server;
     },

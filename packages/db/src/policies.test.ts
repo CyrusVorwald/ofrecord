@@ -193,6 +193,8 @@ const reviewedWidenings: Record<string, string> = {
     "The organization class updates nothing; an Organization updates its own settings, as the home class does.",
   "role_grants.select":
     "A session reads its own Member's grants, which its visible Projects come from.",
+  "permission_modes.delete":
+    "The home class deletes nothing; a layer clears its mode for a channel by deleting its row, under the same condition it reads it by.",
   "unsent_texts.delete":
     "The home class deletes nothing; a person deletes their own unsent words, as sending or clearing them does (wave 4).",
   "idempotency_keys.delete":

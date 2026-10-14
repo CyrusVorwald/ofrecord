@@ -1,5 +1,6 @@
 import { grantedScope, isServiceError, redirectAllowed, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
+import { getCookie, setCookie } from "hono/cookie";
 import { callerFrom } from "./caller.ts";
 import { badRequestPage, consentPage, notAllowedPage } from "./oauth-pages.ts";
 
@@ -78,6 +79,12 @@ function backTo(redirectUri: string, params: Record<string, string | undefined>)
   return url.toString();
 }
 
+/**
+ * The Organization a person last connected a client in, which the consent page's chooser starts
+ * at, as Slack's and Attio's workspace pickers start at the last one used.
+ */
+const LAST_ORGANIZATION_COOKIE = "ofrecord_oauth_organization";
+
 /** The fields of an authorization request that the consent form carries back. */
 const AUTHORIZE_FIELDS = [
   "response_type",
@@ -90,7 +97,7 @@ const AUTHORIZE_FIELDS = [
   "resource",
 ] as const;
 
-type AuthorizeRequest = Partial<Record<(typeof AUTHORIZE_FIELDS)[number], string>>;
+type AuthorizeRequest = Partial<Record<(typeof AUTHORIZE_FIELDS)[number] | "organization", string>>;
 
 export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
   const { service, publicUrl } = deps;
@@ -205,17 +212,32 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     };
   }
 
+  /**
+   * The person consenting, signed in, in the Organization they chose: a person in more than one
+   * chooses which the client connects to, and choosing another signs them in to it first, the
+   * consent page coming back there.
+   */
+  async function person(c: Context, asked: AuthorizeRequest) {
+    const session = await signedIn(c);
+    if ("redirect" in session) return session;
+    const { caller } = session;
+    const who = (await service.execute("whoami", caller, {})).body as {
+      organization: { name: string; slug: string };
+    };
+    const organizations = await service.oauth.organizations(caller.session);
+    const place = placeOf(c, asked, who.organization.slug, organizations);
+    if ("redirect" in place) return place;
+    return { caller, who, chooser: place.chooser };
+  }
+
   async function authorize(c: Context, asked: AuthorizeRequest, decision: string | undefined) {
     const check = await checked(c, asked);
     if ("page" in check) return check.page;
     if ("redirect" in check) return c.redirect(check.redirect, 302);
     const { client } = check;
-    const session = await signedIn(c);
+    const session = await person(c, asked);
     if ("redirect" in session) return c.redirect(session.redirect, 302);
-    const { caller } = session;
-    const who = (await service.execute("whoami", caller, {})).body as {
-      organization: { name: string };
-    };
+    const { caller, who, chooser } = session;
     const allowed = await service.oauth.allowed(caller.session, client.clientId);
     const back = (error: string, description: string) =>
       backTo(asked.redirect_uri as string, {
@@ -241,6 +263,7 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     if (decision === "deny")
       return c.redirect(back("access_denied", "The person did not connect the client."), 302);
     if (decision === "allow") {
+      remember(c, who.organization.slug, publicUrl);
       const code = await service.oauth.issueCode(caller.session, {
         client: allowed,
         scope,
@@ -253,17 +276,15 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
         302,
       );
     }
-    const fields = Object.fromEntries(
-      AUTHORIZE_FIELDS.flatMap((k) => (asked[k] === undefined ? [] : [[k, asked[k] as string]])),
-    );
     return consentPage(c, {
       path: "/oauth/authorize",
-      fields,
+      fields: carried(asked),
       client: { name: client.name, kind: client.kind, clientId: client.clientId },
       redirectHost: new URL(asked.redirect_uri as string).host,
       organization: who.organization.name,
       member: caller.actor.displayName,
       scope,
+      organizations: chooser,
     });
   }
 
@@ -297,6 +318,75 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     c.header("Cache-Control", "no-store");
     return c.body(null, 200);
   });
+}
+
+/**
+ * The sign-in into another of the person's Organizations that the chooser named, which comes back
+ * to this request there; null when the request stays in the one they are signed in to.
+ */
+function switchTo(
+  asked: AuthorizeRequest,
+  current: string,
+  organizations: readonly { slug: string }[],
+): string | null {
+  const chosen = asked.organization;
+  if (!chosen || chosen === current || !organizations.some((o) => o.slug === chosen)) return null;
+  const back = new URLSearchParams();
+  for (const k of AUTHORIZE_FIELDS) if (asked[k] !== undefined) back.set(k, asked[k]);
+  back.set("organization", chosen);
+  return `/auth/sign-in?organization=${encodeURIComponent(chosen)}&return_to=${encodeURIComponent(`/oauth/authorize?${back}`)}`;
+}
+
+/** Remembers the Organization a person connected a client in, for the chooser's next start. */
+const remember = (c: Context, slug: string, publicUrl: string) =>
+  setCookie(c, LAST_ORGANIZATION_COOKIE, slug, {
+    httpOnly: true,
+    sameSite: "Lax",
+    secure: new URL(publicUrl).protocol === "https:",
+    path: "/oauth",
+    maxAge: 365 * 24 * 60 * 60,
+  });
+const lastOf = (c: Context) => getCookie(c, LAST_ORGANIZATION_COOKIE);
+
+/** The fields of the request the consent form carries back, as they were asked. */
+const carried = (asked: AuthorizeRequest): Record<string, string> =>
+  Object.fromEntries(
+    AUTHORIZE_FIELDS.flatMap((k) => (asked[k] === undefined ? [] : [[k, asked[k] as string]])),
+  );
+
+/**
+ * Where a consent goes: a sign-in into the Organization the chooser named, or the consent page
+ * here with the chooser, for a person in more than one, starting at the one named or last used.
+ */
+function placeOf(
+  c: Context,
+  asked: AuthorizeRequest,
+  current: string,
+  organizations: { slug: string; name: string }[],
+):
+  | { redirect: string }
+  | { chooser: { items: { slug: string; name: string }[]; chosen: string } | null } {
+  const elsewhere = switchTo(asked, current, organizations);
+  if (elsewhere) return { redirect: elsewhere };
+  const last = asked.organization ?? lastOf(c);
+  return {
+    chooser:
+      organizations.length > 1
+        ? { items: organizations, chosen: startingOrganization(organizations, current, last) }
+        : null,
+  };
+}
+
+/**
+ * Where the chooser starts: the Organization the request or the last connection named, when the
+ * person is a Member of it, else the one they are signed in to.
+ */
+function startingOrganization(
+  organizations: readonly { slug: string }[],
+  current: string,
+  last: string | undefined,
+): string {
+  return last && organizations.some((o) => o.slug === last) ? last : current;
 }
 
 /** What is wrong with an authorization request from a trusted client, as OAuth names it, or null. */

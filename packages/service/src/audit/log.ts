@@ -47,6 +47,16 @@ export const auditKinds = [
   "oauth.connected",
   "oauth.refused",
   "oauth.replayed",
+  "oauth.disconnected",
+  "client.acted",
+  "client.refused",
+  "draft.made",
+  "draft.sent",
+  "draft.discarded",
+  "draft.audit_opened",
+  "permission_rule.saved",
+  "permission_rule.removed",
+  "permission_mode.changed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];
