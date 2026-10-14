@@ -156,7 +156,7 @@ Terms of [ADR 0014](adr/0014-integrations-and-the-extension-platform.md); Phase 
 | **MCP client** | A program outside OfRecord that calls its tools over the Model Context Protocol, such as Claude Code, Codex, or Gemini CLI, acting as the person who connected it, on channel `mcp:<client>`. It drafts what is sensitive and never decides a judgement (ADR 0013). Wave 5. |
 | **Allowed client** | An MCP or OAuth client an Organization's administrator allowed, by its client id, to read only or to read and write. No other client can sign anyone in, and revoking one ends every token it holds. The product says "allow" and "revoke". Wave 5. |
 | **Connection** | One person's sign-in of one allowed client: the tokens it acts as them with, for one Organization. The product says "connect". Wave 5. |
-| **Connected apps** | The settings page that lists a person's own Connections, each with Disconnect, as GitHub lists a person's authorized OAuth apps. Only the page's name; the rows are Connections, and an App is still an integration. Wave 5. |
+| **Connected clients** | The settings page that lists a person's own Connections, each with Disconnect, as GitHub lists a person's authorized OAuth apps. Only the page's name; the rows are Connections. Named clients, not apps, since an App is an integration (owner, 2026-10-14). Wave 5. |
 | **Toolset** | The MCP tools of one registry group, served at an address of its own (`/mcp/x/<toolset>`), as GitHub's MCP server serves its toolsets. `/mcp/readonly` serves the reads alone. Wave 5. |
 | **External reference** | The system and id an outside system gave a request it started as a Case (`external_ref`). A second start with the same reference answers the same Case. |
 

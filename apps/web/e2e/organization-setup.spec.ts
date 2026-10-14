@@ -239,7 +239,12 @@ test("a member who administers nothing has only their own account's settings", a
   await main.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings\/notifications$/);
   const sections = page.getByRole("navigation", { name: "Settings" }).getByRole("link");
-  await expect(sections).toHaveText(["Notifications", "Delegations", "Webhooks", "Connected apps"]);
+  await expect(sections).toHaveText([
+    "Notifications",
+    "Delegations",
+    "Webhooks",
+    "Connected clients",
+  ]);
   await page.goto("/settings/members");
   await expect(page.getByText("Settings are for administrators")).toBeVisible();
   // A phone taps the way back at touch size.
@@ -249,7 +254,7 @@ test("a member who administers nothing has only their own account's settings", a
   await expect(page).toHaveURL("/work");
 });
 
-test("a viewer, who may neither administer nor delegate, has their notifications and connected apps alone", async ({
+test("a viewer, who may neither administer nor delegate, has their notifications and connected clients alone", async ({
   page,
   signedIn,
 }) => {
@@ -275,7 +280,7 @@ test("a viewer, who may neither administer nor delegate, has their notifications
   await expect(page.getByRole("navigation", { name: "Settings" }).getByRole("link")).toHaveText([
     "Notifications",
     "Webhooks",
-    "Connected apps",
+    "Connected clients",
   ]);
   await page.goto("/settings/delegations");
   await expect(page.getByText("Settings are for administrators")).toBeVisible();

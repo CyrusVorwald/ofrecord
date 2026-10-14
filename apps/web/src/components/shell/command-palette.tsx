@@ -407,7 +407,7 @@ function builtInGroups({
 const noDrafts: DraftSummary[] = [];
 
 /**
- * Needs attention, after the current row's own actions and before everything else, as Claude lists a
+ * Needs attention, first, above the current row's own actions and everything else, as Claude lists a
  * pending approval at the top of its palette: each of the reader's open Drafts, by what sending it
  * does, with who drafted it in words.
  */
@@ -459,10 +459,11 @@ function PaletteList({
   const [fixed] = useState(() => ({ registered: registeredGroups(), saved, place, builtIn }));
   const go = (to: NavigateOptions) => () => navigate(to);
   const drafts = useQuery(openDrafts).data?.items ?? noDrafts;
-  // The current row's own actions lead, as they do everywhere; then what needs the reader.
+  // What needs the reader leads, as Claude puts a pending approval first; then the current row's
+  // own actions.
   const offered = [
-    ...fixed.registered,
     ...attentionGroup(drafts, go),
+    ...fixed.registered,
     ...builtInGroups({
       project,
       projects,

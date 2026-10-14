@@ -143,7 +143,7 @@ const revokeOauthClient = implement(contracts.revokeOauthClient, {
 });
 
 /**
- * A person's own connections (the "Connected apps" page, as GitHub lists a person's authorized
+ * A person's own connections (the "Connected clients" page, as GitHub lists a person's authorized
  * OAuth apps): each client they signed in to and have not disconnected, one row per client however
  * many sign-ins it took, most recently used first. A grant renews its tokens at least hourly while
  * in use, so its `updated_at` says when it was last used.

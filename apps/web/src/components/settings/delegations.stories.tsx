@@ -131,7 +131,7 @@ export const List: Story = {
       "Notifications",
       "Delegations",
       "Webhooks",
-      "Connected apps",
+      "Connected clients",
     ]);
     await expect(nav.getByText("Your account")).toBeVisible();
   },

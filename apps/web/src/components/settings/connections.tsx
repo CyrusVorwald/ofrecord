@@ -18,7 +18,7 @@ export const connectionList = queryOptions({
 });
 
 /**
- * Connected apps (ADR 0013, section 9, Clients): the clients the reader connected in this
+ * Connected clients (ADR 0013, section 9, Clients): the clients the reader connected in this
  * organization, as GitHub lists a person's authorized OAuth apps, each with when it was connected
  * and last used, and Disconnect, confirmed in place, which ends its tokens at once. An
  * administrator's list of allowed clients is the organization's, apart from this.
@@ -26,20 +26,20 @@ export const connectionList = queryOptions({
 export function ConnectionsPage() {
   const connections = useSuspenseQuery(connectionList).data.items;
   return (
-    <SettingsLayout section="Connected apps">
+    <SettingsLayout section="Connected clients">
       {connections.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No connected apps. When you connect an MCP client such as Claude Code, it shows here.
+          No connected clients. When you connect an MCP client such as Claude Code, it shows here.
         </p>
       ) : (
-        <ListGroup name="Connected apps" layout="plain">
+        <ListGroup name="Connected clients" layout="plain">
           {connections.map((c) => (
             <ConnectionRow key={c.oauth_client_id} connection={c} />
           ))}
         </ListGroup>
       )}
       <p className="text-sm text-pretty text-muted-foreground">
-        A connected app acts as you. Anything sensitive it does waits as a draft for you to send.
+        A connected client acts as you. Anything sensitive it does waits as a draft for you to send.
       </p>
     </SettingsLayout>
   );

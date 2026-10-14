@@ -24,7 +24,7 @@ const queries = (items: Connection[]) => [
 let disconnected: string[] = [];
 
 const meta = {
-  title: "Settings/Connected apps",
+  title: "Settings/Connected clients",
   component: ConnectionsPage,
   parameters: {
     layout: "fullscreen",
@@ -53,11 +53,11 @@ type Story = StoryObj<typeof meta>;
 
 /**
  * Each client the reader connected, with what it may do and when it was connected and last used,
- * and Disconnect, named for it; Connected apps is under "Your account".
+ * and Disconnect, named for it; Connected clients is under "Your account".
  */
 export const List: Story = {
   play: async ({ canvas }) => {
-    const list = within(canvas.getByRole("list", { name: "Connected apps" }));
+    const list = within(canvas.getByRole("list", { name: "Connected clients" }));
     await expect(list.getByText("Claude Code")).toBeVisible();
     await expect(list.getByText(/Reads and drafts · Connected/)).toBeVisible();
     await expect(list.getByText(/Reads only · Connected/)).toBeVisible();
@@ -84,7 +84,7 @@ export const Empty: Story = {
   play: async ({ canvas }) => {
     await expect(
       canvas.getByText(
-        "No connected apps. When you connect an MCP client such as Claude Code, it shows here.",
+        "No connected clients. When you connect an MCP client such as Claude Code, it shows here.",
       ),
     ).toBeVisible();
   },

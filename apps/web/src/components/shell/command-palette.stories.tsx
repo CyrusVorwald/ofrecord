@@ -5,6 +5,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { OFFLINE_REASON } from "@/components/command-button";
+import { type DraftSummary, openDrafts } from "@/lib/act-drafts";
 import { type Action, inGroup, useActions } from "@/lib/actions";
 import { keys } from "@/lib/keys";
 import { apple } from "@/lib/send-keys";
@@ -502,6 +503,50 @@ export const NewCase: Story = {
     await userEvent.keyboard("new");
     await waitFor(() => expect(options()).toContain("Order: Started, newest first"));
     await expect(options()).not.toContain("New casePurchasing");
+  },
+};
+
+const openDraft = (n: number): DraftSummary => ({
+  id: `0190a000-0000-7000-8000-0000000000d${n}`,
+  operation: "create-comment",
+  status: "open",
+  confirmation: `Sentinel draft ${n}.`,
+  why: ["text"],
+  drafted_via: "mcp:claude-code",
+  drafted_by: "Claude Code",
+  edited: false,
+  project_id: PROJECT_ID,
+  case_id: null,
+  url: "",
+  created_at: "2026-10-14T09:00:00.000Z",
+});
+
+/**
+ * Needs attention leads the palette, above the current row's own actions, as Claude puts a pending
+ * approval first: each open Draft by what sending it does, and Enter on the first opens it.
+ */
+export const NeedsAttention: Story = {
+  name: "Needs attention first",
+  parameters: {
+    queries: [...listQueries(), [openDrafts.queryKey, { items: [openDraft(1), openDraft(2)] }]],
+  },
+  play: async ({ userEvent }) => {
+    await opened(userEvent);
+    const attention = palette().getByRole("group", { name: "Needs attention" });
+    const row = palette().getByRole("group", { name: "Case 12" });
+    await expect(palette().getAllByRole("group")[0]).toBe(attention);
+    await expect(attention.compareDocumentPosition(row)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    await waitFor(() => expect(highlighted()).toContain("Sentinel draft 1."));
+    await expect(
+      options()
+        .slice(0, 3)
+        .map((o) => o?.split(".")[0]),
+    ).toEqual(["Sentinel draft 1", "Sentinel draft 2", "Open Budget review"]);
+    await userEvent.keyboard("{Enter}");
+    await closed();
+    await expect(screen.getByRole("status", { name: "Address" })).toHaveTextContent(
+      "/drafts/0190a000-0000-7000-8000-0000000000d1",
+    );
   },
 };
 

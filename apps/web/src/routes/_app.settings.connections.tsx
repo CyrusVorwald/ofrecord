@@ -11,10 +11,10 @@ export const Route = createFileRoute("/_app/settings/connections")({
     await queryClient.ensureQueryData(connectionList);
   },
   errorComponent: ({ error }) => (
-    <SettingsLayout section="Connected apps">
-      <LoadError what="Your connected apps" error={error} className="p-0 md:p-0" />
+    <SettingsLayout section="Connected clients">
+      <LoadError what="Your connected clients" error={error} className="p-0 md:p-0" />
     </SettingsLayout>
   ),
-  pendingComponent: () => <SettingsLoading section="Connected apps" />,
+  pendingComponent: () => <SettingsLoading section="Connected clients" />,
   component: ConnectionsPage,
 });

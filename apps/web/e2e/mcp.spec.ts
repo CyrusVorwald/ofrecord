@@ -17,7 +17,7 @@ import { openPalette } from "./support/page.ts";
  * browser; the client lists the registry's tools, reads a case, and asks to approve it, which
  * answers with a Draft and its link, recording nothing. The approver finds the Draft in My work and
  * the palette, decides from its page, and the client's retry learns it was sent; then the approver
- * disconnects the client from their connected apps.
+ * disconnects the client from their connected clients.
  */
 const REDIRECT = "http://127.0.0.1:43123/callback";
 
@@ -176,11 +176,11 @@ test("an approver connects an MCP client, reads a case, and gets a Draft for an 
       { type: "text", text: expect.stringMatching(/^Sent by the person: /) },
     ]);
 
-    // The approver's connected apps list the client, and Disconnect ends its tokens at once.
+    // The approver's connected clients list the client, and Disconnect ends its tokens at once.
     await page.goto("/settings/connections");
-    const apps = page.getByRole("list", { name: "Connected apps" });
+    const apps = page.getByRole("list", { name: "Connected clients" });
     await expect(apps).toContainText(NAME);
-    await page.screenshot({ path: test.info().outputPath("connected-apps.png") });
+    await page.screenshot({ path: test.info().outputPath("connected-clients.png") });
     await apps.getByRole("button", { name: `Disconnect ${NAME}` }).click();
     await apps.getByRole("button", { name: "Disconnect", exact: true }).click();
     await expect(page.getByText(NAME, { exact: true })).toHaveCount(0);

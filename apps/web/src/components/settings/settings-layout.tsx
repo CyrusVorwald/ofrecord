@@ -40,7 +40,7 @@ const sections = {
   Delegations: { path: "/settings/delegations", sees: mayDelegate, account: true },
   // A Member's own; an administrator reads every one there too (ADR 0014).
   Webhooks: { path: "/settings/webhooks", sees: isMember, account: true },
-  "Connected apps": { path: "/settings/connections", sees: isMember, account: true },
+  "Connected clients": { path: "/settings/connections", sees: isMember, account: true },
 } as const;
 type Section = keyof typeof sections;
 
