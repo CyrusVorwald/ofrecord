@@ -15,15 +15,18 @@ const partySlugs = (policy: Requirement["assignment"] | undefined): string[] =>
   policy && "partyAttribute" in policy ? [policy.partyAttribute] : [];
 
 /**
- * The Attributes a Requirement names: in its applicability's tests, as its deadline's fact, and as
- * the Party whom it, its escalation, or a Condition's owner or verifier asks.
+ * The Attributes a Requirement names: in its applicability's tests, as its deadline's and its
+ * opening day's fact, and as the Party whom it, its escalation, or a Condition's owner, verifier, or
+ * escalation asks.
  */
 const requirementSlugs = (r: Requirement): string[] => [
   ...leaves(r.appliesWhen).flatMap((x) => ("attribute" in x ? [x.attribute] : [])),
-  ...(r.deadlineFrom ? [r.deadlineFrom.fact] : []),
+  ...[r.deadlineFrom, r.opensFrom].flatMap((from) => (from ? [from.fact] : [])),
   ...[r.assignment, r.escalation?.to].flatMap(partySlugs),
   ...(r.outcomes ?? []).flatMap((o) =>
-    o.condition ? [o.condition.owner, o.condition.verifier].flatMap(partySlugs) : [],
+    o.condition
+      ? [o.condition.owner, o.condition.verifier, o.condition.escalation?.to].flatMap(partySlugs)
+      : [],
   ),
 ];
 

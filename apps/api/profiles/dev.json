@@ -15,7 +15,11 @@
     "model_text": "none",
     "model_decisions": "fixture",
     "audit_filings": "file",
-    "logs": "stdout"
+    "logs": "stdout",
+    "chat": "teams"
+  },
+  "chat": {
+    "cloud": "local"
   },
   "defaults": {
     "require_sign_in_for_decisions": false,

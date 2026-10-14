@@ -308,6 +308,7 @@ describe.skipIf(!databaseUrl())("triggers and check constraints", () => {
               actor_display_name_snapshot: "Lee Limited",
               authority: "eligibility",
               channel: "web",
+              identification_method: "signed_in",
             },
           ],
         ] as const) {

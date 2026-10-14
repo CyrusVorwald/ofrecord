@@ -67,7 +67,18 @@ const listInbox = implement(contracts.listInbox, {
         sql`SELECT g.*${p.keys} FROM ${inboxGroups(ctx.actor.id, ctx.now)} g LEFT JOIN cases c ON c.id = g.case_id
              WHERE ${listWhere(input)} AND ${p.after} ${p.tail}`,
     );
-    return { items: await inboxRows(ctx, found.items), next_cursor: found.next_cursor };
+    const total =
+      input.cursor === undefined
+        ? (
+            await exactlyOne<{ total: number }>(
+              ctx.tx,
+              sql`SELECT count(*)::int AS total FROM ${inboxGroups(ctx.actor.id, ctx.now)} g LEFT JOIN cases c ON c.id = g.case_id
+                   WHERE ${listWhere(input)}`,
+              "inbox total",
+            )
+          ).total
+        : null;
+    return { items: await inboxRows(ctx, found.items), next_cursor: found.next_cursor, total };
   },
 });
 

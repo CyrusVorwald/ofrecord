@@ -42,6 +42,7 @@ const termText: Partial<
   },
   final_state: async (_, state) => stateNames[state as keyof typeof stateNames],
   overdue: async (_, overdue) => (overdue ? "Yes" : "No"),
+  delivery_failed: async (_, failed) => (failed ? "Yes" : "No"),
   started_from: async (_, at) => formatInstant(at as Date),
   started_until: async (_, at) => formatInstant(at as Date),
 };

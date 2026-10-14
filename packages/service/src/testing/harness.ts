@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
-import type { ModelPort, OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
+import type { ChatPort, ModelPort, OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
 import { type FakeClock, fakeClock } from "@ofrecord/ports/testing";
 import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
@@ -158,8 +158,10 @@ export interface Harness {
     recordId?: string | undefined;
   }): Promise<T>;
   /** Seeds a quote and a justification and binds each toward the documents Requirement. */
+  /** Adds them as `by`, the requester unless named. */
   bindQuoteAndJustification(
     caseId: string,
+    by?: Person,
   ): Promise<{ quote: SeededDocument; justification: SeededDocument }>;
   /**
    * Starts a purchase request of 30000 (so Legal review applies), binds its documents, submits
@@ -301,6 +303,8 @@ export const untilWaiting = (h: Harness, where: SQL, n = 1) =>
 export interface HarnessOptions {
   defaults?: Partial<ServiceDefaults>;
   publicUrl?: string;
+  /** A chat adapter, so approval cards are sent (ADR 0018); none by default. */
+  chat?: ChatPort;
   /** A real PDF renderer in place of the static fake; the caller closes it. */
   pdfRenderer?: PdfRendererPort;
 }
@@ -320,7 +324,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
   const deps: ServiceDeps = {
     db,
-    ports: ports.ports,
+    ports: { ...ports.ports, ...(options.chat ? { chat: options.chat } : {}) },
     clock,
     defaults: {
       require_sign_in_for_decisions: false,
@@ -500,7 +504,12 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     await drain();
     return { documentId, versionIds };
   };
-  const worker = service.worker({ id: `test-${slug}`, concurrency: 8 });
+  // Its own Organization's jobs alone: the database is shared with the other test files.
+  const worker = service.worker({
+    id: `test-${slug}`,
+    concurrency: 8,
+    organizations: [organization.organizationId],
+  });
   let purchase: PurchaseRequest | undefined;
   const enable: Harness["enable"] = async (template, projectId = organization.projectId) =>
     (await runFull("enable-template", "admin", { project_id: projectId, template })).body as never;
@@ -538,7 +547,10 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
     });
     return started.body as never;
   };
-  const bindQuoteAndJustification: Harness["bindQuoteAndJustification"] = async (caseId) => {
+  const bindQuoteAndJustification: Harness["bindQuoteAndJustification"] = async (
+    caseId,
+    by = "requester",
+  ) => {
     const projectId = organization.projectId;
     const quote = await seedDocument({ name: "Quote", typeSlug: "quote", projectId });
     const justification = await seedDocument({
@@ -547,7 +559,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       projectId,
     });
     for (const v of [quote.versionIds[0], justification.versionIds[0]]) {
-      await runFull("add-evidence", "requester", {
+      await runFull("add-evidence", by, {
         project_id: projectId,
         case_id: caseId,
         kind: "document",

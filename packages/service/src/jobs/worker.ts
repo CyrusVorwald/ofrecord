@@ -7,9 +7,14 @@ import type { FailedJobSubject } from "../notifications/raise.ts";
 import { noticeCeilingChanges } from "../organization/ceiling-seen.ts";
 import { systemActorOf, systemPermissions } from "../permissions.ts";
 import { runInContext } from "../registry/context.ts";
-import type { ActingActor, OperationContext, ServiceDeps } from "../registry/definition.ts";
+import type {
+  ActingActor,
+  CallerContext,
+  OperationContext,
+  ServiceDeps,
+} from "../registry/definition.ts";
 import { one, withSession } from "../session/index.ts";
-import { purgeExpired } from "../sql.ts";
+import { purgeExpired, purgeUnsent } from "../sql.ts";
 import { type ClaimedJob, claim, complete, fail, reclaim, retention } from "./queue.ts";
 import {
   failedJobOf,
@@ -76,12 +81,32 @@ export interface WorkerView {
    * channel of its kind, with the permissions its own grants give it: the Check Actor's decision (A).
    */
   actingAs<T>(actor: ActingActor, fn: (ctx: OperationContext) => Promise<T>): Promise<T>;
+  /**
+   * Runs a registry operation as `caller`, as a request does: a press on an approval card decides
+   * through the registry as the person (ADR 0018). Absent from a worker built without the registry.
+   */
+  execute?: RegistryExecute;
+  /** What the service runs on, for a kind that reads as a person outside the worker's transactions. */
+  deps: ServiceDeps;
 }
+
+/** Runs one registry operation as a caller, as `service.execute` does. */
+export type RegistryExecute = (
+  name: string,
+  caller: CallerContext,
+  input: unknown,
+) => Promise<{ status: number; body: unknown; replayed: boolean }>;
 
 export interface WorkerOptions extends ServiceDeps {
   kinds: Record<string, JobKind>;
   /** Kinds it leaves waiting for another worker, as the demo seed holds its notices until the end. */
   hold?: readonly string[];
+  /**
+   * Only these Organizations' jobs, as a test's worker keeps to its own in a database other tests'
+   * share, where a clock moved days ahead would otherwise claim theirs too. A deployment's worker
+   * claims every Organization's.
+   */
+  organizations?: readonly string[];
   id?: string;
   pollMs?: number;
   concurrency?: number;
@@ -90,6 +115,8 @@ export interface WorkerOptions extends ServiceDeps {
   retentionDays?: number;
   /** Told of a claim, a settle, or a maintenance run that failed; each is tried again later. */
   onError?: (where: string, error: unknown) => void;
+  /** The registry, for a kind that runs an operation as a person (`WorkerView.execute`). */
+  execute?: RegistryExecute;
 }
 
 export interface Worker {
@@ -98,7 +125,7 @@ export interface Worker {
   runOnce(): Promise<number>;
   /**
    * Reclaims expired leases per kind, deletes old succeeded jobs, expired idempotency keys,
-   * sessions, and emailed links, removes expired uploads with the bytes of those never confirmed,
+   * sessions, emailed links, and unsent words untouched for 30 days, removes expired uploads with the bytes of those never confirmed,
    * tells each Organization of a changed profile ceiling (A), and starts the hourly daily-summary
    * run in each Organization with none waiting. One instance at a time.
    */
@@ -108,6 +135,8 @@ export interface Worker {
     keys: number;
     sessions: number;
     magicLinks: number;
+    /** A person's unsent words untouched for 30 days (wave 4). */
+    unsent: number;
     uploads: number;
     ceilings: number;
     digests: number;
@@ -171,6 +200,8 @@ export function createWorker(options: WorkerOptions): Worker {
     kinds: known,
     transaction: (fn, channel) => inTransaction(job, system, now, fn, undefined, channel),
     actingAs: (actor, fn) => inTransaction(job, system, now, fn, actor),
+    ...(options.execute ? { execute: options.execute } : {}),
+    deps: options,
   });
 
   async function runJob(job: ClaimedJob): Promise<void> {
@@ -315,7 +346,13 @@ export function createWorker(options: WorkerOptions): Worker {
   const runOnce = async (): Promise<number> => {
     const batch = (async () => {
       const jobs = await withSession(options.db, { worker: true }, (tx) =>
-        claim(tx, { workerId: id, now: options.clock.now(), limit: concurrency, kinds }),
+        claim(tx, {
+          workerId: id,
+          now: options.clock.now(),
+          limit: concurrency,
+          kinds,
+          ...(options.organizations ? { organizations: options.organizations } : {}),
+        }),
       );
       await Promise.all(jobs.map(runJob));
       return jobs.length;
@@ -342,8 +379,17 @@ export function createWorker(options: WorkerOptions): Worker {
       const keys = await tx.execute(sql`DELETE FROM idempotency_keys WHERE expires_at < now()`);
       const sessions = await purgeExpired(tx, "sessions");
       const magicLinks = await purgeExpired(tx, "magic_links");
+      const unsent = await purgeUnsent(tx);
       const uploads = await purgeAbandonedUploads(tx, options.ports.storage);
-      return { reclaimed, deleted, keys: keys.rowCount ?? 0, sessions, magicLinks, uploads };
+      return {
+        reclaimed,
+        deleted,
+        keys: keys.rowCount ?? 0,
+        sessions,
+        magicLinks,
+        unsent,
+        uploads,
+      };
     });
     const told = (error: unknown) => options.onError?.("worker: ceiling", error);
     const started = (error: unknown) => options.onError?.("worker: digests", error);

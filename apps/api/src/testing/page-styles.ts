@@ -70,13 +70,17 @@ async function icon(name: string, classes?: string): Promise<string> {
   return `<svg${attributes(own)} aria-hidden="true">${children.join("")}</svg>`;
 }
 
-/** A checklist line's mark, ticked or not. */
+/** A checklist line's mark, ticked or not, or a warning: a check's concern or a deadline passed. */
 const checkClasses = {
   checked: "mt-0.5 size-5 shrink-0 text-success",
   unchecked: "mt-0.5 size-5 shrink-0 text-muted-foreground",
+  warning: "mt-0.5 size-5 shrink-0 text-warning",
 };
 
-/** The icons the pages draw: an alert's, by its variant, a checklist's two, a passed deadline's clock, and the native select's arrow. */
+/**
+ * The icons the pages draw: an alert's, by its variant, a checklist's marks as the web app draws
+ * them above a decision, a passed deadline's clock, and the native select's arrow.
+ */
 async function icons(): Promise<Record<string, string>> {
   return {
     iconAlert: await icon("circle-alert"),
@@ -84,6 +88,10 @@ async function icons(): Promise<Record<string, string>> {
     iconInfo: await icon("info"),
     iconChecked: await icon("circle-check", checkClasses.checked),
     iconUnchecked: await icon("circle", checkClasses.unchecked),
+    iconPending: await icon("circle-dashed", checkClasses.unchecked),
+    iconRunning: await icon("clock-fading", checkClasses.unchecked),
+    iconConcern: await icon("triangle-alert", checkClasses.warning),
+    iconOverdueMark: await icon("clock-alert", checkClasses.warning),
     iconOverdue: await icon("clock", "size-4 shrink-0"),
     selectIcon: await icon("chevron-down", nativeSelectIconClasses),
   };

@@ -96,6 +96,38 @@ describe.skipIf(!hasDatabase())("archiving an attribute a current version uses",
     expect(archived.archived_at).not.toBeNull();
   });
 
+  it("as a requirement's opening day fact, which verification then refuses as missing", async () => {
+    const starts = await processAttribute({
+      name: "Budget starts",
+      slug: "budget_starts",
+      type: "date",
+    });
+    await saveProcess(
+      patching("budget", (r) => ({ ...r, opensFrom: { fact: "budget_starts", days: 3 } })),
+    );
+    expect(await refusal(starts.id)).toEqual(
+      inUse(
+        "Purchase request uses Budget starts in Budget review. Remove it there to archive Budget starts.",
+      ),
+    );
+    // Missing, it blocks the version, as a deadline's fact does.
+    const checked = await h.run<{ blocking: boolean; findings: { message: string }[] }>(
+      "check-process",
+      "admin",
+      {
+        ...processIds(),
+        object_id: purchase.objectId,
+        definition: patching("budget", (r) => ({ ...r, opensFrom: { fact: "ghost", days: 3 } }))(
+          template,
+        ),
+      },
+    );
+    expect(checked.blocking).toBe(true);
+    expect(checked.findings.map((f) => f.message)).toContain(
+      "Budget review refers to ghost, which does not exist.",
+    );
+  });
+
   it("as the party whom a requirement asks", async () => {
     const supplier = await processAttribute({
       name: "Supplier",

@@ -33,6 +33,7 @@ import { DocumentChecks, FormChecks, problemAction, reachTarget } from "./check-
 import { DefinitionView } from "./definition-view";
 import { type Editing, milestoneFields, PartCard, stageFields, unnamed } from "./part-card";
 import { useProcess } from "./process-page";
+import { RemindersField } from "./reminders-field";
 import { Changes, Findings, FindingsByLevel, ProcessReport } from "./report";
 import { AddRequirementButton, RequirementCard } from "./requirement-card";
 
@@ -224,6 +225,7 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
             value={definition.description ?? ""}
             onChange={(event) => change((def) => setDescription(def, event.target.value))}
           />
+          <RemindersField definition={definition} change={change} problems={own} />
         </>
       }
       stack={

@@ -11,6 +11,7 @@
       "!**/routeTree.gen.ts",
       "!docs/research",
       "!apps/api/openapi.json",
+      "!apps/api/openapi",
       "!apps/api/src/styles/*.gen.*",
       "!packages/service/src/notifications/__notices__"
     ]

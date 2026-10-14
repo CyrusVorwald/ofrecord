@@ -9,6 +9,7 @@ import type {
   Stage,
   StageEvaluation,
 } from "@ofrecord/schemas";
+import { localDay } from "../calendar.ts";
 import { DAY_MS, dayOf, isDateLiteral, lastDay, parseDay } from "../dates.ts";
 import { needsRationale, reading } from "../definition.ts";
 import { deadlineWords } from "../definition-sentences.ts";
@@ -32,6 +33,7 @@ import {
   theStage,
   underPolicies,
 } from "../text.ts";
+import { barredRefusal } from "./actions.ts";
 import { factOf, literalsOf, settling, tableResult } from "./applicability.ts";
 import { type ConditionLink, isMet, provideOf, verifyOf } from "./conditions.ts";
 import { satisfyingDecisions, supersededAt, type Trigger } from "./decisions.ts";
@@ -525,7 +527,7 @@ export const statusExplanation = (
 
 /**
  * The deadline of a Requirement still to be worked, as its own sentence: "It is due on 3 May
- * 2026."; once passed, "It was due today." or "It was due 2 days ago." One counted from a fact
+ * 2026.", one in business days naming the day it ends on; once passed, "It was due today." or "It was due 2 days ago." One counted from a fact
  * names its day and the fact, "It is due on 30 September 2026, 6 months after Audit accepted.", or
  * says it waits for the fact: "It has no deadline until Audit accepted is set." Null otherwise.
  */
@@ -548,11 +550,12 @@ export function dueSentenceOf(a: RequirementAnalysis, state: CaseState, now: Dat
 }
 
 /**
- * A deadline as a list row prints it after a requirement's name: "Due 3 May 2026". One counted from
- * a fact falls due at the midnight after its day, which is the day it names.
+ * A deadline as a list row prints it after a requirement's name: "Due 3 May 2026". One that is a
+ * day, from a fact or in business days, falls due at the midnight that ends it in the calendar's
+ * zone, and names that day.
  */
-export const dueText = (dueAt: Date, fromFact = false): string =>
-  `Due ${formatDate(fromFact ? lastDay(dueAt) : dueAt)}`;
+export const dueText = (dueAt: Date, endsDay = false, timeZone = "UTC"): string =>
+  `Due ${formatDate(endsDay ? localDay(lastDay(dueAt), timeZone) : dueAt)}`;
 
 /**
  * What a Requirement asks of the reader, by its kind and state and the actions open to them:
@@ -602,12 +605,13 @@ export function barredSentences(
 ): { actorId: string; reason: string }[] {
   return [...a.barred]
     .sort(([x], [y]) => byCodeUnit(x, y))
-    .map(([actorId, otherId]) => ({
+    .map(([actorId]) => ({
       actorId,
-      reason: refusals.separationOfDuties(
+      reason: barredRefusal(
+        analysis,
+        a,
+        actorId,
         capitalize(actorName(state.names.actors, actorId, reader)),
-        requirementName(analysis, otherId),
-        a.spec.name,
         actorId === reader ? "you" : "they",
       ).message,
     }));

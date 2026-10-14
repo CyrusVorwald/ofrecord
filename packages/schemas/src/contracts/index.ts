@@ -1,6 +1,7 @@
 import { assignmentContracts } from "./assignments.ts";
 import { auditContracts } from "./audit.ts";
 import { caseContracts } from "./cases.ts";
+import { chatContracts } from "./chat.ts";
 import { checkContracts } from "./checks.ts";
 import { collaborationContracts } from "./collaboration.ts";
 import { commandContracts } from "./commands.ts";
@@ -9,14 +10,17 @@ import { documentContracts } from "./documents.ts";
 import { evidenceContracts } from "./evidence.ts";
 import { formContracts } from "./forms.ts";
 import { inboxContracts } from "./inbox.ts";
+import { metaContracts } from "./meta.ts";
 import { organizationContracts } from "./organization.ts";
 import { policyContracts } from "./policies.ts";
 import { processContracts } from "./processes.ts";
 import { syncContracts } from "./sync.ts";
+import { unsentContracts } from "./unsent.ts";
 
 export * from "./assignments.ts";
 export * from "./audit.ts";
 export * from "./cases.ts";
+export * from "./chat.ts";
 export * from "./checks.ts";
 export * from "./collaboration.ts";
 export * from "./commands.ts";
@@ -25,10 +29,12 @@ export * from "./documents.ts";
 export * from "./evidence.ts";
 export * from "./forms.ts";
 export * from "./inbox.ts";
+export * from "./meta.ts";
 export * from "./organization.ts";
 export * from "./policies.ts";
 export * from "./processes.ts";
 export * from "./sync.ts";
+export * from "./unsent.ts";
 
 /**
  * Every Phase 1 operation's public contract, in registry order: the single source the service
@@ -36,6 +42,7 @@ export * from "./sync.ts";
  */
 export const contracts = [
   ...organizationContracts,
+  ...metaContracts,
   ...dataContracts,
   ...processContracts,
   ...commandContracts,
@@ -47,7 +54,9 @@ export const contracts = [
   ...documentContracts,
   ...collaborationContracts,
   ...inboxContracts,
+  ...unsentContracts,
   ...auditContracts,
   ...checkContracts,
   ...syncContracts,
+  ...chatContracts,
 ] as const;

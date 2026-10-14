@@ -33,6 +33,7 @@ describe("registry binding", async () => {
     >;
     security?: unknown[];
     "x-ofrecord-tier"?: number;
+    "x-ofrecord-since"?: string;
     "x-ofrecord-tier-by-requirement-kind"?: boolean;
     "x-ofrecord-confirmation"?: string;
   };
@@ -94,8 +95,14 @@ describe("registry binding", async () => {
       }
       const success = entry.responses[String(op.status ?? 200)];
       expect(success, `${op.name} answers ${op.status ?? 200}`).toBeTruthy();
-      expect(Object.keys(success?.headers ?? {})).toEqual(["X-Request-Id", "Idempotent-Replayed"]);
-      for (const status of ["400", "401", "404"]) {
+      expect(Object.keys(success?.headers ?? {})).toEqual([
+        "X-Request-Id",
+        "OfRecord-Api-Version",
+        "OfRecord-Release",
+        "Idempotent-Replayed",
+      ]);
+      // Every operation can be asked for an API version this deployment no longer serves.
+      for (const status of ["400", "401", "404", "410"]) {
         expect(entry.responses[status], `${op.name} ${status}`).toBeTruthy();
       }
       // A read answers no conflict and refuses only what it declares; every write can meet both.
@@ -106,8 +113,10 @@ describe("registry binding", async () => {
       expect(Boolean(entry.responses["503"]), `${op.name} 503`).toBe(op.unavailable === true);
       expect(Boolean(entry.responses["415"]), `${op.name} 415`).toBe(op.method !== "GET");
       expect(entry["x-ofrecord-confirmation"], op.name).toBe(op.confirmation);
-      expect(entry.security).toEqual([{ session: [] }]);
+      // get-meta answers before sign-in too (docs/security.md).
+      expect(entry.security).toEqual(op.anonymous ? [{}, { session: [] }] : [{ session: [] }]);
       expect(entry["x-ofrecord-tier"]).toBe(op.tier);
+      expect(entry["x-ofrecord-since"]).toBe(op.since ?? "2026-10-11");
       expect(entry["x-ofrecord-tier-by-requirement-kind"]).toBe(
         op.tierByRequirementKind ? true : undefined,
       );
@@ -120,7 +129,7 @@ describe("registry binding", async () => {
 
   it("promises a read only the errors a read can answer", () => {
     const view = documented.find((d) => d.id === "get-view")?.op as Documented;
-    expect(Object.keys(view.responses).sort()).toEqual(["200", "400", "401", "403", "404"]);
+    expect(Object.keys(view.responses).sort()).toEqual(["200", "400", "401", "403", "404", "410"]);
     const whoami = documented.find((d) => d.id === "whoami")?.op as Documented;
     expect(whoami.responses["403"]).toBeUndefined();
   });
@@ -265,11 +274,20 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
     expect(read.status).toBe(200);
     expect(((await read.json()) as { definition: unknown }).definition).toEqual(definition);
 
-    // The path names the View; a different id in the body is not the one changed.
-    const changed = await t.app.request(`${views}/${view.id}`, {
+    // The path names the View; a different id in the body is refused, never silently overruled.
+    const clashing = await t.app.request(`${views}/${view.id}`, {
       method: "PATCH",
       headers: await t.headersFor("requester"),
       body: JSON.stringify({ view_id: uuidv7(), name: "Shared", is_shared: true }),
+    });
+    expect(clashing.status).toBe(400);
+    expect(((await clashing.json()) as { issues: { path: string[] }[] }).issues).toMatchObject([
+      { path: ["view_id"], code: "invalid_value" },
+    ]);
+    const changed = await t.app.request(`${views}/${view.id}`, {
+      method: "PATCH",
+      headers: await t.headersFor("requester"),
+      body: JSON.stringify({ view_id: view.id, name: "Shared", is_shared: true }),
     });
     expect(changed.status).toBe(200);
     expect(await changed.json()).toMatchObject({ id: view.id, name: "Shared", is_shared: true });

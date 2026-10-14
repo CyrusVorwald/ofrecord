@@ -19,9 +19,68 @@ export interface OutboundEmail {
   fromName?: string;
   /** Where a reply goes, when not to the sender: a participant's to the Member who invited them (2). */
   replyTo?: EmailAddress;
+  /**
+   * Opaque to the provider and returned with each report about the message, so a report names what
+   * it is about without a lookup by the provider's own id.
+   */
+  reference?: string;
+}
+
+/**
+ * How a message failed to reach its person, as DocuSign names its failures: the address does not
+ * take mail (`bounced`), the receiving server or the provider refused it (`blocked`), or the
+ * person marked it as spam (`complained`). A temporary failure the provider retries is none.
+ */
+export const deliveryFailures = ["bounced", "blocked", "complained"] as const;
+export type DeliveryFailure = (typeof deliveryFailures)[number];
+
+/** What `send` answers: the provider took the message, or refused it at once, which is a report. */
+export type SendResult =
+  | { providerMessageId: string }
+  | {
+      refused: DeliveryFailure;
+      /** The provider's own words, for the audit log; never shown to a person. */
+      said: string;
+    };
+
+/** One failure a provider reported after taking a message. */
+export interface DeliveryReport {
+  /** The message's `reference`; absent when the provider lost it. */
+  reference?: string;
+  providerMessageId: string;
+  failure: DeliveryFailure;
+  /** The provider's own words, for the audit log; never shown to a person. */
+  said: string;
+  at: Date;
 }
 
 export interface EmailPort {
   /** Refuses with `provider_error`. */
-  send(message: OutboundEmail): Promise<{ providerMessageId: string }>;
+  send(message: OutboundEmail): Promise<SendResult>;
+  /**
+   * The provider's delivery reports, for a provider that posts them to the API: reads one request,
+   * after proving it came from the provider, and answers the failures it names, none for a report
+   * that is not a failure (a soft bounce, an auto-reply). Refuses `unauthorized` when the request
+   * is not the provider's and `invalid_input` when its body does not parse. Absent where the
+   * provider reports nothing, or reports at `send` alone.
+   */
+  deliveryReports?: { read(request: Request): Promise<DeliveryReport[]> };
+}
+
+/**
+ * The local and test adapters' simulated failures: mail to any address at these domains (RFC 2606's
+ * reserved `.test`) is refused with that failure and never sent, so a person, a test, or the demo
+ * can watch a failure raised (docs/deployment-profiles.md, Email).
+ */
+export const simulatedFailureDomains: Record<string, DeliveryFailure> = {
+  "bounce.ofrecord.test": "bounced",
+  "blocked.ofrecord.test": "blocked",
+  "complaint.ofrecord.test": "complained",
+};
+
+/** The failure a simulated domain answers for `message`'s first recipient, if any. */
+export function simulatedFailure(message: OutboundEmail): SendResult | undefined {
+  const domain = message.to[0]?.address.split("@").pop()?.toLowerCase() ?? "";
+  const failure = simulatedFailureDomains[domain];
+  return failure ? { refused: failure, said: `Simulated: ${domain} is ${failure}.` } : undefined;
 }

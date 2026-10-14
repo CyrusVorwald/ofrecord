@@ -29,6 +29,7 @@ import { textLink } from "@/components/tab-link";
 import { caseOptions } from "@/lib/case";
 import { canOpen } from "@/lib/files";
 import { focusShown } from "@/lib/focus";
+import { useRecordOpen } from "@/lib/opens";
 import type { ProjectKey } from "@/lib/project-key";
 
 // Loaded when a document first opens in the pane, as on the case page.
@@ -238,6 +239,7 @@ function PaneBody({
   const found = detail?.evidence.find((item) => item.id === fileId);
   const file = found && canOpen(found) ? found : undefined;
   const closeFile = () => void navigate({ to: ".", search: ({ file: _file, ...prev }) => prev });
+  useRecordOpen(row.project_id, row.case_id, file?.id, undefined, shown);
   useFocusTurn(focusTurn, shown, onFocused);
   const section = useRef<HTMLElement>(null);
   useDecisionInView(shown, section);

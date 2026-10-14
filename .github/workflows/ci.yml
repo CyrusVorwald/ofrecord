@@ -53,6 +53,7 @@ jobs:
       # Enforcement first, so a boundary or vocabulary violation is never hidden behind a test failure.
       - run: pnpm check
       - run: pnpm typecheck:tools
+      - run: pnpm test:tools
       - run: pnpm boundaries
       - run: pnpm test-support-imports
       - run: pnpm adapter-contracts
@@ -76,6 +77,8 @@ jobs:
       - run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
       # Outside turbo, so a restored cache can never hide an OpenAPI document that is out of date.
       - run: pnpm --filter @ofrecord/api openapi:write && git diff --exit-code -- apps/api/openapi.json
+      # No served API version breaks, and every addition names the API version it arrives in (ADR 0019).
+      - run: pnpm api:compat
       - run: pnpm tree:report
       - if: failure()
         run: docker compose logs keycloak mailpit

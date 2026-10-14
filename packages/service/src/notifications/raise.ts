@@ -51,11 +51,14 @@ interface FailedJob {
  * them, the assignees an Assignment can reach, since the send job drops a notice to anyone without
  * `project.assignments.complete` in the Project. One read of the grants answers both.
  */
-async function caseRecipients(
+export async function caseRecipients(
   ctx: OperationContext,
   c: { created_by_actor_id: string; project_id: string },
+  /** Someone never asked, such as the person whose mail failed, so it falls to the managers. */
+  skip?: string,
 ): Promise<{ recipients: Recipient[]; assignees: Recipient[] }> {
-  const starter = await activeMembers(ctx.tx, [c.created_by_actor_id]);
+  const starter =
+    c.created_by_actor_id === skip ? [] : await activeMembers(ctx.tx, [c.created_by_actor_id]);
   const grants = await rows<{ actor_id: string; manages: boolean; completes: boolean }>(
     ctx.tx,
     sql`SELECT g.actor_id,
@@ -70,7 +73,7 @@ async function caseRecipients(
     ? starter
     : await activeMembers(
         ctx.tx,
-        grants.filter((g) => g.manages).map((g) => g.actor_id),
+        grants.filter((g) => g.manages && g.actor_id !== skip).map((g) => g.actor_id),
       );
   const completes = new Set(grants.filter((g) => g.completes).map((g) => g.actor_id));
   return { recipients, assignees: recipients.filter((r) => completes.has(r.actor_id)) };

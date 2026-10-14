@@ -14,6 +14,8 @@ import { keys } from "@/lib/keys";
 import { mayRun, useSession } from "@/lib/session";
 import { organizationSettingsOptions } from "@/lib/tables";
 import { useWrite } from "@/lib/writes";
+import { CalendarSection } from "./calendar";
+import { RemindersSection } from "./reminders";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
 
 type Settings = Output<"get-organization-settings">;
@@ -21,7 +23,8 @@ const NOT_SET = "Not set";
 const CONFIRMATION = "ceiling-confirmation";
 
 /**
- * The Organization's settings (docs/client-architecture.md, Settings): the check ceiling, what it
+ * The Organization's settings (docs/client-architecture.md, Settings): the working calendar, then
+ * the check ceiling, what it
  * means when not set, the most this deployment allows, and what is in force; the ceiling set by a
  * reader who may run `update-organization-settings`, and read as text by anyone else.
  */
@@ -31,6 +34,8 @@ export function OrganizationPage() {
   const stored = settings.checks_ceiling;
   return (
     <SettingsLayout section="Organization">
+      <CalendarSection calendar={settings.calendar} manages={manages} />
+      <RemindersSection settings={settings} manages={manages} />
       <Section title="Checks">
         <Facts
           facts={[

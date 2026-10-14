@@ -1,0 +1,31 @@
+import {
+  API_VERSION_HEADER,
+  newestApiVersion,
+  RELEASE_HEADER,
+  resolveApiVersion,
+} from "@ofrecord/schemas";
+import type { MiddlewareHandler } from "hono";
+import { errorResponse } from "./caller.ts";
+
+/**
+ * The API version a request under `/api` is served at, and its echo (ADR 0019, section 4;
+ * docs/api-surface.md, API versions). The `OfRecord-Api-Version` header names it; without one, the
+ * credential's pin would, and a session cookie carries none, so the web app's session is served at
+ * the newest, as the ADR has the web app ask. API tokens, OAuth clients, and Installations record
+ * their pin when made; once one exists, its pin is resolved here as `pinned`. An API version this
+ * deployment does not serve is refused before anything else runs, never moved to another. Every
+ * response, errors included, carries the API version served and the build; a refused one names the
+ * newest, the shape its error is in.
+ */
+export const apiVersion =
+  (release: string): MiddlewareHandler =>
+  async (c, next) => {
+    const resolved = resolveApiVersion({ requested: c.req.header(API_VERSION_HEADER) });
+    c.header(RELEASE_HEADER, release);
+    c.header(API_VERSION_HEADER, resolved.ok ? resolved.version : newestApiVersion);
+    if (!resolved.ok) return errorResponse(c, resolved);
+    await next();
+    // A failure handled by `app.onError` replaces the response, so the echo is set again on it.
+    c.header(RELEASE_HEADER, release);
+    c.header(API_VERSION_HEADER, resolved.version);
+  };

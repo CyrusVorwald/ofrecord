@@ -106,9 +106,13 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     expect(text(files.get("csv/cases.csv")).trim().split("\r\n")).toHaveLength(3);
 
     const html = h.ports.staticPdf.lastHtml ?? "";
-    expect(uuidsIn(html)).toEqual([]);
+    // Only each Case's id and its Decisions' ids, each beside what it names, reach the document.
+    const printed = new Set(bundle.cases.flatMap((c) => [c.id, ...c.decisions.map((d) => d.id)]));
+    const others = (t: string) => uuidsIn(t).filter((id) => !printed.has(id));
+    expect(others(html)).toEqual([]);
     const pdf = (await pdfTextOf(files.get("package.pdf") as Uint8Array)).join(" ");
-    expect(uuidsIn(pdf)).toEqual([]);
+    expect(others(pdf)).toEqual([]);
+    for (const c of bundle.cases) expect(html).toContain(`Case id ${c.id}`);
     const [first, second] = mine;
     expect(html).toContain(`<title>Audit package, ${bundle.project.name}, 2 cases</title>`);
     expect(html).toContain("<dt>Chosen</dt><dd>By case number</dd>");
@@ -123,7 +127,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     expect(headings.indexOf(`Case ${second?.number} · 2. Summary`)).toBeGreaterThan(
       headings.indexOf(`Case ${first?.number} · 10. Shares and comments`),
     );
-    expect(headings.at(-1)).toBe("11. Integrity");
+    expect(headings.at(-1)).toBe("12. Integrity");
     expect(headings.filter((t) => t?.endsWith("Integrity"))).toHaveLength(1);
   });
 
@@ -144,7 +148,7 @@ describe.skipIf(!hasDatabase())("audit packages of several cases", () => {
     );
     for (const wrong of [{ case_ids: [theirs], filter: { final_state: "active" } }, {}])
       expect((await failure(ask(wrong, "admin"))).details.issues).toEqual([
-        { path: [], message: "Name the cases or a filter, not both." },
+        { path: [], code: "invalid_value", message: "Name the cases or a filter, not both." },
       ]);
   });
 

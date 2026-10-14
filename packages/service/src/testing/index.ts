@@ -1,5 +1,6 @@
 // For tests outside the service that read rows as the harness's people and match its pages.
 export { sql } from "drizzle-orm";
+export { sealConnect } from "../chat/identities.ts";
 export { withSession } from "../session/index.ts";
 export { escapeHtml } from "../text.ts";
 export {

@@ -130,6 +130,30 @@ const AssignmentPolicy = z.union(
   { error: "Choose a role." },
 );
 
+const waits = "An escalation waits a number of hours above 0.";
+/** An additional Assignment once a deadline has passed by `afterHours` (2); never a state change. */
+const Escalation = z.strictObject({
+  afterHours: z.number({ error: waits }).positive(waits),
+  to: AssignmentPolicy,
+});
+
+/** A day counted from a date Attribute (2): months, clamped to the month's end, then days. */
+const FromFact = z.strictObject({
+  fact: z.string().min(1, "Choose a date attribute."),
+  months: z
+    .int()
+    .min(0, "Enter 0 or more months.")
+    .max(1200, "Enter 1,200 or fewer months.")
+    .optional(),
+  days: z
+    .int()
+    .min(0, "Enter 0 or more days.")
+    .max(36600, "Enter 36,600 or fewer days.")
+    .optional(),
+  /** A fact on its month's last day counts its months to the last day of the month reached. */
+  monthEnd: z.boolean().optional(),
+});
+
 /**
  * What a `satisfies_with_condition` Decision creates (docs/process-definition.md, Conditions): the
  * author sets who provides and who verifies, and what it blocks; `text` is the hint shown before
@@ -147,6 +171,13 @@ export const ConditionSpec = z
       z.strictObject({ milestone: z.string().min(1, "Choose a milestone.") }),
       z.strictObject({ closure: z.literal(true) }),
     ]),
+    /** The owner's deadline, in days from the Decision that set it. */
+    deadlineDays: z
+      .int()
+      .min(1, "Enter 1 or more days.")
+      .max(36600, "Enter 36,600 or fewer days.")
+      .optional(),
+    escalation: Escalation.optional(),
   })
   .meta({ id: "ConditionSpec" });
 export type ConditionSpec = z.infer<typeof ConditionSpec>;
@@ -241,8 +272,6 @@ const DocumentRequirement = z.strictObject({
   role: z.string().min(1).optional(),
 });
 
-const waits = "An escalation waits a number of hours above 0.";
-
 export const Requirement = z
   .strictObject(
     {
@@ -263,35 +292,32 @@ export const Requirement = z
         .optional(),
       cites: z.array(z.string().min(1)).optional(),
       distinctFrom: z.array(z.string().min(1)).optional(),
+      /** The person who submitted the case may not decide it (docs/process-definition.md, Separation of duties). */
+      distinctFromSubmitter: z.boolean().optional(),
       enforcement: z.enum(enforcements).optional(),
       discretionary: z.boolean().optional(),
       plannableBy: z.array(z.string().min(1, "Choose a role.")).optional(),
       outcomes: z.array(Outcome).min(1).optional(),
       reassignableByAssignee: z.boolean().optional(),
+      /**
+       * A nudge, not a gate (wave 4): an added Requirement the case's final Milestones do not wait
+       * for. It asks someone to act and holds nothing, as a delivery failure's acknowledgement does.
+       */
+      nudge: z.boolean().optional(),
       deadlineHours: z.number().positive("A deadline is a number of hours above 0.").optional(),
-      deadlineFrom: z
-        .strictObject({
-          fact: z.string().min(1, "Choose a date attribute."),
-          months: z
-            .int()
-            .min(0, "Enter 0 or more months.")
-            .max(1200, "Enter 1,200 or fewer months.")
-            .optional(),
-          days: z
-            .int()
-            .min(0, "Enter 0 or more days.")
-            .max(36600, "Enter 36,600 or fewer days.")
-            .optional(),
-          /** A fact on its month's last day counts its months to the last day of the month reached. */
-          monthEnd: z.boolean().optional(),
-        })
+      /** Working days after the day it opens, in the Organization's calendar (docs/process-definition.md, Deadlines). */
+      deadlineBusinessDays: z
+        .int("Enter a whole number of business days.")
+        .min(1, "A deadline is a number of business days above 0.")
+        .max(3660, "Enter 3,660 or fewer business days.")
         .optional(),
-      escalation: z
-        .strictObject({
-          afterHours: z.number({ error: waits }).positive(waits),
-          to: AssignmentPolicy,
-        })
-        .optional(),
+      deadlineFrom: FromFact.extend({
+        /** A due day that is not a working day moves to the next one (2 CFR 200.512(a)(1)). */
+        nextBusinessDay: z.boolean().optional(),
+      }).optional(),
+      /** Blocked until this day (2). */
+      opensFrom: FromFact.optional(),
+      escalation: Escalation.optional(),
       requireSignIn: z.boolean().optional(),
       checks: z.array(Check).optional(),
     },
@@ -335,6 +361,31 @@ export const ImpactPolicy = z
   .meta({ id: "ImpactPolicy" });
 export type ImpactPolicy = z.infer<typeof ImpactPolicy>;
 
+/** A count of working days a reminder waits, from `min`. */
+const reminderDays = (min: number, what: string) =>
+  z
+    .int(`Enter a whole number of business days.`)
+    .min(min, `${what} is ${min} or more business days.`)
+    .max(365, `${what} is 365 or fewer business days.`);
+
+/**
+ * Reminders as three numbers and a cap (docs/process-definition.md, Reminders), as DocuSign sets
+ * them: the first after N working days, then every M, and a warning K before the deadline, at
+ * most `max` to one Assignment; `max` 0 sends none.
+ */
+const Reminders = z
+  .strictObject({
+    firstAfterDays: reminderDays(1, "The first reminder"),
+    everyDays: reminderDays(1, "The time between reminders"),
+    warnBeforeDays: reminderDays(0, "The warning"),
+    max: z
+      .int("Enter a whole number of reminders.")
+      .min(0, "Enter 0 or more reminders.")
+      .max(20, "Enter 20 or fewer reminders.")
+      .optional(),
+  })
+  .meta({ id: "Reminders" });
+
 const FormChecks = z.strictObject({ form: z.string().min(1), checks: z.array(Check) });
 const DocumentTypeChecks = z.strictObject({ type: z.string().min(1), checks: z.array(Check) });
 
@@ -352,6 +403,8 @@ export const ProcessDefinition = z
     forms: z.array(FormChecks).optional(),
     documentTypes: z.array(DocumentTypeChecks).optional(),
     returnAsks: z.strictObject({ setting: z.enum(["advise", "require"]) }).optional(),
+    /** Absent: the Organization's default reminders. */
+    reminders: Reminders.optional(),
   })
   .meta({ id: "ProcessDefinition" });
 export type ProcessDefinition = z.infer<typeof ProcessDefinition>;

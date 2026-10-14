@@ -9,7 +9,13 @@ import {
   StageEvaluation,
 } from "./evaluation.ts";
 import { HistoryEntryPublic } from "./history.ts";
-import { attributeOwnerKinds, attributeTypeNames, finalStates } from "./lists.ts";
+import {
+  attributeOwnerKinds,
+  attributeTypeNames,
+  finalStates,
+  noticeChannels,
+  openChannels,
+} from "./lists.ts";
 import { outcomeEffects, ProcessDefinition } from "./process-definition.ts";
 import { ReturnedAsks, StoredReturnAsk } from "./return-asks.ts";
 import { VerificationReport } from "./verification.ts";
@@ -193,6 +199,31 @@ const AuditReopening = z.strictObject({
   final_state: z.enum(finalStates),
 });
 
+/**
+ * A person's first open of an Assignment or of a cited Version by `as_of` (docs/audit-package.md,
+ * Certificate): exactly one of `assignment_id` and `document_version_id` is set.
+ */
+const AuditOpen = z.strictObject({
+  id: z.string(),
+  actor_id: z.string(),
+  assignment_id: z.string().nullable(),
+  document_version_id: z.string().nullable(),
+  channel: z.enum(openChannels),
+  opened_at: z.string(),
+});
+export type AuditOpen = z.infer<typeof AuditOpen>;
+
+/**
+ * When an Assignment's notice went out by `as_of`, and how (docs/audit-package.md, Certificate):
+ * the narrow read of a notice, never its recipient or content.
+ */
+const AuditNotice = z.strictObject({
+  assignment_id: z.string(),
+  channel: z.enum(noticeChannels),
+  sent_at: z.string(),
+});
+export type AuditNotice = z.infer<typeof AuditNotice>;
+
 const AuditIntegrity = z.strictObject({
   first_sequence: z.int().nullable(),
   last_sequence: z.int().nullable(),
@@ -226,6 +257,10 @@ export const AuditCase = z.strictObject({
   /** Shares arrive in Phase 2; a Phase 1 package holds none. */
   shares: z.array(z.never()),
   migrations: z.array(AuditMigration),
+  /** First opens by `as_of`, by `opened_at`, then id: what the certificate prints as Opened. */
+  opens: z.array(AuditOpen),
+  /** Each Assignment's notices sent by `as_of`, by `sent_at`, then Assignment and channel. */
+  notices: z.array(AuditNotice),
   integrity: AuditIntegrity,
   /** Each reopening by `as_of` (2), oldest first; absent when it has none, so such a package keeps its bytes. */
   reopenings: z.array(AuditReopening).optional(),
@@ -245,6 +280,8 @@ const AuditActor = z.strictObject({
   organization: IdName,
   /** Role names held at `as_of`, sorted. */
   roles_as_of: z.array(z.string()),
+  /** A Member's or an External Participant's address now, as the certificate prints it; null for any other kind. */
+  email: z.string().nullable(),
   /** An External Participant's Party, its Record and display name now (2). */
   party: IdName.optional(),
 });

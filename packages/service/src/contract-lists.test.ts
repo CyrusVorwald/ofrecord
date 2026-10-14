@@ -37,12 +37,18 @@ const bindings: Record<string, () => void> = {
   },
   auditPackageFormats: same(schemas.auditPackageFormats, stored.auditPackageFormats),
   auditPackageStatuses: same(schemas.auditPackageStatuses, stored.auditPackageStatuses),
+  chatIdentityBases: same(schemas.chatIdentityBases, stored.chatIdentityBases),
+  identificationMethods: same(schemas.identificationMethods, stored.identificationMethods),
+  openChannels: same(schemas.openChannels, stored.openChannels),
+  noticeChannels: same(schemas.noticeChannels, stored.noticeChannels),
+  chatPlatforms: same(schemas.chatPlatforms, stored.chatPlatforms),
   checkRunAttachments: same(schemas.checkRunAttachments, stored.checkRunAttachments),
   checkRunMoments: same(schemas.checkRunMoments, stored.checkRunMoments),
   checkRunResults: same(schemas.checkRunResults, stored.checkRunResults),
   checkSettings: same(schemas.checkSettings, stored.checkSettings),
   checkUnavailableReasons: same(schemas.checkUnavailableReasons, stored.checkUnavailableReasons),
   checksCeilings: same(schemas.checksCeilings, stored.checksCeilings),
+  holidaySets: same(schemas.holidaySets, stored.holidaySets),
   // The columns are free text; every channel the service and the API write is one of the list.
   channels: () => {
     const written = [
@@ -97,6 +103,8 @@ const schemasOwned: Record<string, string> = {
   addressParts:
     "An address's parts in the order it is written, which the service and the web read; a value stores them as JSON.",
   assignmentSorts: "The orders list-assignments offers; nothing stores them.",
+  apiVersions:
+    "The API versions this deployment serves (ADR 0019); the API resolves a request's against it, and nothing stores them yet.",
   assignmentDueGroups:
     "The deadline groups list-assignments filters by, derived from a deadline on read; nothing stores them.",
   inboxNoticeKinds:

@@ -432,7 +432,11 @@ describe("verify", () => {
     ).toEqual(["Approval cannot require a different decider from itself."]);
     // A rule naming only itself or an unknown id has no partner to order or verify.
     for (const distinctFrom of [["approval"], ["ghost"]]) {
-      const lone = withRequirement("approval", { distinctFrom });
+      const named = withRequirement("approval", { distinctFrom });
+      const lone = {
+        ...named,
+        requirements: named.requirements.map((r) => ({ ...r, distinctFromSubmitter: undefined })),
+      };
       expect(messages(lone, "sod-unordered")).toEqual([]);
       expect(messages(lone, "sod-unverified")).toEqual([]);
     }
@@ -597,7 +601,7 @@ describe("verify", () => {
     const twice = withRequirement("budget", { dependsOn: ["documents", "documents"] });
     expect(verify(twice, references).blocking).toBe(false);
     expect(definitionSentences(twice, references).requirements.budget).toBe(
-      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
+      "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
     );
   });
 
@@ -709,6 +713,8 @@ describe("verify", () => {
     expect(report.blocking).toBe(true);
     expect(report.findings.map((f) => f.message)).toEqual([
       "Security review refers to Nobody, which does not exist.",
+      "Security review has no deadline, so it can wait forever.",
+      "Security review could be decided by the person who submitted the case.",
     ]);
     const finance = verifyRequirement(
       {
@@ -717,6 +723,8 @@ describe("verify", () => {
         kind: "review",
         satisfiedBy: { any: true },
         assignment: { role: "Finance" },
+        distinctFromSubmitter: true,
+        deadlineBusinessDays: 3,
       },
       purchaseRequest,
       { ...references, roles: references.roles.filter((x) => x !== "Legal") },
@@ -768,7 +776,9 @@ describe("attributeUses", () => {
       party("contact", "Contact"),
       party("signer", "Signer"),
       party("backup", "Backup"),
+      party("deputy", "Deputy"),
       { slug: "opened", name: "Opened", type: "date" as const },
+      { slug: "starts", name: "Starts", type: "date" as const },
       { slug: "region", name: "Region", type: "text" as const },
       { slug: "cap", name: "Cap", type: "currency" as const },
       { slug: "ceiling", name: "Ceiling", type: "currency" as const },
@@ -782,6 +792,7 @@ describe("attributeUses", () => {
       owner: { partyAttribute: owner },
       verifier: { partyAttribute: verifier },
       blocks: { closure: true as const },
+      escalation: { afterHours: 24, to: { partyAttribute: "deputy" } },
     },
   });
   const quoted = check("quoted", "Quoted total", {
@@ -800,6 +811,7 @@ describe("attributeUses", () => {
         assignment: { role: "Legal" },
         appliesWhen: { all: [{ table: "tier", is: ["high"] }, when("urgent", [true])] },
         deadlineFrom: { fact: "opened", days: 30 },
+        opensFrom: { fact: "starts", days: 3 },
         escalation: { afterHours: 24, to: { partyAttribute: "backup" } },
         outcomes: [{ name: "Done", effect: "satisfies" }, condition("contact", "signer")],
         checks: [check("cap", "Within cap", { reads: [{ fact: "cap" }] })],
@@ -830,7 +842,9 @@ describe("attributeUses", () => {
       contact: ["Terms"],
       signer: ["Terms"],
       backup: ["Terms"],
+      deputy: ["Terms"],
       opened: ["Terms"],
+      starts: ["Terms"],
       region: ["the rule table Spend tier"],
       cap: ["the check Within cap"],
       ceiling: ["the check Quoted total"],
@@ -851,6 +865,31 @@ describe("attributeUses", () => {
     expect(blocking("region").map((f) => f.message)).toEqual([
       "Spend tier refers to region, which does not exist.",
     ]);
+    // An opening day's fact is held as a deadline's is, and archiving it is refused.
+    expect(blocking("starts").map((f) => f.message)).toEqual([
+      "Terms refers to starts, which does not exist.",
+    ]);
+  });
+
+  it("holds a condition's parties on an outcome that never sets it, which verification refuses", () => {
+    // Stricter than a warning alone: an outcome that cannot create its condition still names it.
+    const unused = withRequirement("budget", {
+      outcomes: [
+        {
+          name: "Approve",
+          effect: "satisfies",
+          condition: condition("contact", "signer").condition,
+        },
+      ],
+    });
+    expect(attributeUses(unused, "contact")).toEqual(["Budget review"]);
+    const refs = { ...named, attributes: named.attributes.filter((a) => a.slug !== "contact") };
+    const report = verify(unused, refs);
+    expect(messages(unused, "condition-unused").length).toBeGreaterThan(0);
+    expect(report.blocking).toBe(true);
+    expect(
+      report.findings.filter((f) => f.code === "unknown-reference").map((f) => f.message),
+    ).toEqual(["Budget review refers to contact, which does not exist."]);
   });
 
   it("names each part once, requirements, then rule tables, then checks", () => {

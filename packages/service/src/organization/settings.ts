@@ -1,52 +1,176 @@
 import { uuidv7 } from "@ofrecord/db/ids";
+import { DEFAULT_REMINDERS } from "@ofrecord/engine";
+import type { ChecksCeiling } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/organization";
 import { sql } from "drizzle-orm";
+import { recountOnCalendar } from "../cases/deadline-sync.ts";
 import { above, type CeilingInForce, checksCeilingInForce } from "../checks/ceiling.ts";
 import { refused } from "../errors.ts";
-import { implement } from "../registry/definition.ts";
+import { asSystem } from "../permissions.ts";
+import { implement, type OperationContext } from "../registry/definition.ts";
+import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
 import { record } from "./admin.ts";
+import { type CalendarShown, calendarJson, calendarOf, calendarShown } from "./calendar.ts";
+import { type RemindersShown, reminderDefaultOf, remindersShown } from "./reminders.ts";
 
-/** The Organization's settings (docs/api-surface.md, Organization): the check ceiling. */
-const shown = (c: CeilingInForce) => ({
-  checks_ceiling: c.organizationSetting,
-  checks_ceiling_default: c.organizationDefault,
-  checks_ceiling_profile: c.profile,
-  checks_ceiling_in_force: c.ceiling,
-});
+/**
+ * The Organization's settings (docs/api-surface.md, Organization): the check ceiling and the
+ * working calendar.
+ */
+async function shown(ctx: OperationContext) {
+  const organizationId = ctx.session.organizationId;
+  const c: CeilingInForce = await checksCeilingInForce(ctx.tx, ctx, organizationId);
+  return {
+    checks_ceiling: c.organizationSetting,
+    checks_ceiling_default: c.organizationDefault,
+    checks_ceiling_profile: c.profile,
+    checks_ceiling_in_force: c.ceiling,
+    calendar: calendarShown(await calendarOf(ctx.tx, { organizationId })),
+    reminders: storedReminders(await reminderDefaultOf(ctx.tx, { organizationId })),
+    reminders_default: remindersShown(DEFAULT_REMINDERS),
+  };
+}
+
+const storedReminders = (r: Awaited<ReturnType<typeof reminderDefaultOf>>) =>
+  r ? remindersShown(r) : null;
 
 const getOrganizationSettings = implement(contracts.getOrganizationSettings, {
   scope: "organization",
-  handler: async (ctx) =>
-    shown(await checksCeilingInForce(ctx.tx, ctx, ctx.session.organizationId)),
+  handler: (ctx) => shown(ctx),
 });
+
+/** The one row of settings, made the first time one is set; its columns null until each is. */
+const ensureRow = (ctx: OperationContext) =>
+  ctx.tx.execute(
+    sql`INSERT INTO organization_settings (id, organization_id, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${ctx.actor.id})
+        ON CONFLICT (organization_id) DO NOTHING`,
+  );
+
+/** Sets the check ceiling, never above the profile's, audited when it changes. */
+async function setCeiling(ctx: OperationContext, to: ChecksCeiling | null): Promise<void> {
+  const profile = ctx.defaults.checks_ceiling;
+  if (to !== null && above(to, profile)) {
+    throw refused({
+      code: "checks-ceiling-above-profile",
+      message: `This deployment allows check settings up to ${profile}.`,
+    });
+  }
+  const organizationId = ctx.session.organizationId;
+  const from = (await checksCeilingInForce(ctx.tx, ctx, organizationId)).organizationSetting;
+  if (from === to) return;
+  await ensureRow(ctx);
+  await ctx.tx.execute(
+    sql`UPDATE organization_settings SET checks_ceiling = ${to} WHERE organization_id = ${organizationId}`,
+  );
+  await record(ctx, "settings.changed", "organization", organizationId, {
+    setting: "checks_ceiling",
+    from,
+    to,
+  });
+}
+
+/**
+ * Sets the working calendar, audited when it changes (docs/process-definition.md, Deadlines). It
+ * reaches the cases started from then on; open cases keep theirs until `recompute-deadlines`.
+ */
+async function setCalendar(ctx: OperationContext, to: CalendarShown): Promise<void> {
+  const organizationId = ctx.session.organizationId;
+  const days = [...new Set(to.working_days)].sort((a, b) => a - b);
+  const closed = [...new Set(to.closed_days)].sort();
+  const next: CalendarShown = { ...to, working_days: days, closed_days: closed };
+  const from = calendarShown(await calendarOf(ctx.tx, { organizationId }));
+  if (JSON.stringify(from) === JSON.stringify(next)) return;
+  await ensureRow(ctx);
+  await ctx.tx.execute(
+    sql`UPDATE organization_settings
+           SET calendar_time_zone = ${next.time_zone},
+               calendar_working_days = ${`{${days.join(",")}}`}::smallint[],
+               calendar_holidays = ${next.holidays},
+               calendar_closed_days = ${`{${closed.join(",")}}`}::date[]
+         WHERE organization_id = ${organizationId}`,
+  );
+  await record(ctx, "settings.changed", "organization", organizationId, {
+    setting: "calendar",
+    from,
+    to: next,
+  });
+}
+
+/**
+ * Sets the Organization's default reminders, or with null unsets them, audited when they change
+ * (docs/process-definition.md, Reminders). Each Assignment keeps the cap in force when it opened.
+ */
+async function setReminders(ctx: OperationContext, to: RemindersShown | null): Promise<void> {
+  const organizationId = ctx.session.organizationId;
+  const from = storedReminders(await reminderDefaultOf(ctx.tx, { organizationId }));
+  if (JSON.stringify(from) === JSON.stringify(to)) return;
+  await ensureRow(ctx);
+  await ctx.tx.execute(
+    sql`UPDATE organization_settings
+           SET reminder_first_after_days = ${to?.first_after_days ?? null},
+               reminder_every_days = ${to?.every_days ?? null},
+               reminder_warn_before_days = ${to?.warn_before_days ?? null},
+               reminder_max = ${to?.max ?? null}
+         WHERE organization_id = ${organizationId}`,
+  );
+  await record(ctx, "settings.changed", "organization", organizationId, {
+    setting: "reminders",
+    from,
+    to,
+  });
+}
 
 const updateOrganizationSettings = implement(contracts.updateOrganizationSettings, {
   scope: "organization",
   async handler(ctx, input) {
-    const to = input.checks_ceiling;
-    const profile = ctx.defaults.checks_ceiling;
-    if (to !== null && above(to, profile)) {
-      throw refused({
-        code: "checks-ceiling-above-profile",
-        message: `This deployment allows check settings up to ${profile}.`,
-      });
-    }
-    const organizationId = ctx.session.organizationId;
     // Serializes changes, so each audit entry names the value it replaced.
-    await lockTx(ctx.tx, "organization_settings", organizationId);
-    const from = (await checksCeilingInForce(ctx.tx, ctx, organizationId)).organizationSetting;
-    if (from !== to) {
-      await ctx.tx.execute(
-        sql`INSERT INTO organization_settings (id, organization_id, checks_ceiling, created_by_actor_id)
-            VALUES (${uuidv7()}, ${organizationId}, ${to}, ${ctx.actor.id})
-            ON CONFLICT (organization_id) DO UPDATE SET checks_ceiling = EXCLUDED.checks_ceiling`,
-      );
-      const detail = { setting: "checks_ceiling", from, to };
-      await record(ctx, "settings.changed", "organization", organizationId, detail);
-    }
-    return shown(await checksCeilingInForce(ctx.tx, ctx, organizationId));
+    await lockTx(ctx.tx, "organization_settings", ctx.session.organizationId);
+    if (input.checks_ceiling !== undefined) await setCeiling(ctx, input.checks_ceiling);
+    if (input.calendar) await setCalendar(ctx, input.calendar);
+    if (input.reminders !== undefined) await setReminders(ctx, input.reminders);
+    return shown(ctx);
   },
 });
 
-export const settingsOperations = [getOrganizationSettings, updateOrganizationSettings];
+/**
+ * Moves every open case onto the Organization's working calendar and counts its open deadlines
+ * again (docs/process-definition.md, Deadlines), as the System, which reads every case: each case
+ * moved gains a history entry with the calendar before and after and the deadlines that moved, and
+ * the audit log records who asked, with how many cases and deadlines moved. A calendar change
+ * alone reaches only cases started after it, so no deadline moves unless an administrator asks.
+ */
+const recomputeDeadlines = implement(contracts.recomputeDeadlines, {
+  scope: "organization",
+  async handler(ctx) {
+    const organizationId = ctx.session.organizationId;
+    const { cases, moved } = await asSystem(ctx.tx, ctx.session, async (tx, system) => {
+      const calendar = (await calendarOf(tx, { organizationId })) ?? null;
+      const open = await rows<{ id: string }>(
+        tx,
+        sql`SELECT id FROM cases
+             WHERE organization_id = ${organizationId} AND final_state IS NULL
+               AND calendar IS DISTINCT FROM ${calendarJson(organizationId)}
+             ORDER BY id`,
+      );
+      const as: OperationContext = {
+        ...ctx,
+        tx,
+        actor: { id: system.id, kind: "system", displayName: system.displayName },
+        channel: "system",
+      };
+      let count = 0;
+      for (const c of open) count += await recountOnCalendar(as, c.id, calendar);
+      return { cases: open.length, moved: count };
+    });
+    await record(ctx, "deadlines.recomputed", "organization", organizationId, { cases, moved });
+    return { cases, moved };
+  },
+});
+
+export const settingsOperations = [
+  getOrganizationSettings,
+  updateOrganizationSettings,
+  recomputeDeadlines,
+];

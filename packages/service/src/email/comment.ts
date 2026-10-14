@@ -23,7 +23,7 @@ export async function emailComment(
       { case_id: link.caseId, body: input.body },
       plainParse,
     );
-    if (!parsed.success) throw invalidRequest(parsed.error);
+    if (!parsed.success) throw invalidRequest(parsed.error, contracts.createComment.input);
     return createComment.handler(ctx, parsed.data);
   });
 }

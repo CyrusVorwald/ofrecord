@@ -1,5 +1,5 @@
 import type { CaseState } from "../state.ts";
-import { theMilestone } from "../text.ts";
+import { formatDate, theMilestone } from "../text.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
 /**
@@ -20,23 +20,34 @@ export const requirementName = (analysis: CaseAnalysis, id: string): string =>
 export const milestoneName = (analysis: CaseAnalysis, id: string): string =>
   analysis.normalized.milestones.get(id)?.name ?? id;
 
-/** The Requirements and Milestones a blocked Requirement waits for, as names. */
-export function dependencyNames(analysis: CaseAnalysis, a: RequirementAnalysis): string[] {
-  return [
-    ...a.blockedByRequirements.map((id) => requirementName(analysis, id)),
-    ...a.blockedByMilestones.map((id) => theMilestone(milestoneName(analysis, id))),
-  ];
-}
+const dependencies = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
+  ...a.blockedByRequirements.map((id) => requirementName(analysis, id)),
+  ...a.blockedByMilestones.map((id) => theMilestone(milestoneName(analysis, id))),
+];
 
-/** Everything a blocked Requirement waits for: dependencies, then Returns awaiting resubmission. */
-export function waitsFor(analysis: CaseAnalysis, a: RequirementAnalysis): string[] {
-  return [
-    ...dependencyNames(analysis, a),
-    ...a.pendingReturns.map(
-      (r) => `${requirementName(analysis, r.requirementId)} to be resubmitted`,
-    ),
-  ];
-}
+const returns = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] =>
+  a.pendingReturns.map((r) => `${requirementName(analysis, r.requirementId)} to be resubmitted`);
+
+/** The Requirements and Milestones a blocked Requirement waits for, as names, then its opening day (2). */
+export const dependencyNames = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
+  ...dependencies(analysis, a),
+  ...(a.blockedUntil ? [formatDate(a.blockedUntil)] : []),
+];
+
+/** Everything a blocked Requirement waits for: dependencies and its opening day, then Returns awaiting resubmission. */
+export const waitsFor = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
+  ...dependencyNames(analysis, a),
+  ...returns(analysis, a),
+];
+
+/**
+ * What holds a blocked Requirement besides its opening day. A waiver or removal passes none of
+ * these; a day alone holds neither back, since it waits on no Requirement (2).
+ */
+export const heldBy = (analysis: CaseAnalysis, a: RequirementAnalysis): string[] => [
+  ...dependencies(analysis, a),
+  ...returns(analysis, a),
+];
 
 /**
  * How an External Participant is named on a Member's surface (2; docs/case-model.md, Evaluation):
@@ -80,3 +91,21 @@ export const noOneInvitedSentence = (party: string): string => `No one at ${part
 
 /** A Member's file on a participant's page, by the Organization and never the Member (2). */
 export const addedByOrganization = (organization: string): string => `Added by ${organization}.`;
+
+/**
+ * Disable's confirmation (2), from what disabling the person would close, counted as the repair
+ * closes it: the open Cases that ask them, and how many of those would then wait on no one.
+ * "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them wait on no one
+ * until someone else is invited."
+ */
+export function disableConfirmation(name: string, cases: number, unasked: number): string {
+  const these =
+    cases === 1 ? "the open case that asks them" : `the ${cases} open cases that ask them`;
+  const what =
+    cases === 0
+      ? "no open case asks them"
+      : unasked === 0
+        ? `${these} still ${cases === 1 ? "asks" : "ask"} someone else`
+        : `${unasked === cases ? these : `${unasked} of ${these}`} ${unasked === 1 ? "waits" : "wait"} on no one until someone else is invited`;
+  return `Disable ${name}. Their links stop working, and ${what}.`;
+}

@@ -15,6 +15,7 @@ export const auditKinds = [
   "magic_link.issued",
   "magic_link.used",
   "magic_link.rejected",
+  "notice.undelivered",
   "command_refused",
   "process_version.saved",
   "job_failed",
@@ -35,6 +36,12 @@ export const auditKinds = [
   "check.overridden",
   "check.decided",
   "check.setting_changed",
+  "chat_identity.connected",
+  "chat_identity.revoked",
+  "chat.card_undelivered",
+  "separation.turned_off",
+  "separation.bypassed",
+  "deadlines.recomputed",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

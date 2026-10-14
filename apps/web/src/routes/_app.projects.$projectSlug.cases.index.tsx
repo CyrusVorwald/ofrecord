@@ -14,6 +14,7 @@ import { NewCaseLink } from "@/components/cases/new-case-link";
 import { ViewsBar } from "@/components/cases/views-bar";
 import { EnableTemplateLink, NotHere } from "@/components/empty-states";
 import { LoadError } from "@/components/error-message";
+import { HiddenByFilters } from "@/components/hidden-by-filters";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import {
@@ -22,10 +23,12 @@ import {
   listInput,
   openView,
   packageFilter,
+  sameList,
   validateCasesSearch,
   viewFrom,
   withoutFilters,
 } from "@/lib/case-list";
+import { useHiddenByFilters } from "@/lib/hidden";
 import { startableProcesses } from "@/lib/intake";
 import { useStoredRows } from "@/lib/replica";
 import { mayRun, mayStartCase, useSession } from "@/lib/session";
@@ -90,12 +93,19 @@ function CasesPage() {
     useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]),
     query.isPlaceholderData ? {} : { params: input },
   );
+  const hidesRows = useHiddenByFilters(
+    "list-cases",
+    viewInput(project.id, search, view.search),
+    isPlaceholderData ? undefined : counted(data?.pages[0]?.total, stored.hidden),
+  );
   if (!data) {
     return <Page>{error ? <LoadError what="The cases" error={error} /> : <PageLoading />}</Page>;
   }
   const { rows, hidden } = stored;
   const first = data.pages[0];
   const filter = packageFilter(search);
+  // Back to the View's own list, or to every case for All.
+  const unfiltered = view.id === "all" ? withoutFilters(search) : openView(view.id, view.search);
   const empty = () => {
     const why = emptyTitle(search, view, project.name);
     if (why.kind === "none") {
@@ -114,10 +124,7 @@ function CasesPage() {
     const { q: _q, ...unsearched } = search;
     const clear = {
       search: { words: "Clear search", to: unsearched },
-      filters: {
-        words: "Clear filters",
-        to: view.id === "all" ? withoutFilters(search) : openView(view.id, view.search),
-      },
+      filters: { words: "Clear filters", to: unfiltered },
       view: undefined,
     }[why.kind];
     return (
@@ -165,15 +172,25 @@ function CasesPage() {
           </div>
         )}
         {rows.length > 0 ? (
-          <CaseList
-            rows={rows}
-            list={JSON.stringify(input)}
-            pending={isPlaceholderData}
-            projectSlug={project.slug}
-            group={input.group ?? "none"}
-            groupTotals={first?.group_totals ?? null}
-            more={isPlaceholderData ? undefined : query}
-          />
+          <>
+            <CaseList
+              rows={rows}
+              list={JSON.stringify(input)}
+              pending={isPlaceholderData}
+              projectSlug={project.slug}
+              group={input.group ?? "none"}
+              groupTotals={first?.group_totals ?? null}
+              more={isPlaceholderData ? undefined : query}
+            />
+            <HiddenByFilters
+              count={hidesRows}
+              noun={["case", "cases"]}
+              onClear={() => {
+                go(unfiltered);
+                focusFilter();
+              }}
+            />
+          </>
         ) : (
           <div className="flex flex-1 p-6">{empty()}</div>
         )}
@@ -204,6 +221,19 @@ function Page({ total, children }: { total?: number | undefined; children: React
     </>
   );
 }
+
+/**
+ * The View's own list, with the search, while the filters differ from the View's, whose count less
+ * the list's is what the filters hide (Linear); undefined while they are the View's.
+ */
+const viewInput = (projectId: string, search: CasesSearch, viewSearch: CasesSearch) =>
+  sameList(search, viewSearch)
+    ? undefined
+    : listInput(projectId, { ...viewSearch, ...(search.q ? { q: search.q } : {}) });
+
+/** A first page's count less the rows that have left the list since it was read. */
+const counted = (total: number | null | undefined, left: number) =>
+  typeof total === "number" ? total - left : undefined;
 
 /** Whether the reader may start a case, which needs a process, or else enable a template. */
 function useStart() {

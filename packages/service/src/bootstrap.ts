@@ -3,6 +3,7 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import type { IdentityClaims } from "@ofrecord/ports";
 import type { ChecksCeiling } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
+import { recordEntraIdentity } from "./chat/identities.ts";
 import { invalid, notFound } from "./errors.ts";
 import { createNotice, noticeKey } from "./notifications/index.ts";
 import {
@@ -258,6 +259,14 @@ export async function signIn(
   if (!member || member.status === "removed")
     throw notFound("No member of that organization matches this sign-in.");
   if (member.status === "invited") throw invalid("This invitation has not been accepted yet.");
+  const entra = input.claims.entra;
+  // Signed in through an Entra tenant, the person's Teams account of that tenant is theirs (ADR 0018).
+  if (entra) {
+    const bound = { organizationId: organization.id, actorId: member.actor_id };
+    await withSession(db, bound, (tx) =>
+      recordEntraIdentity(tx, { ...bound, now: input.now }, entra),
+    );
+  }
   return {
     session: { organizationId: organization.id, actorId: member.actor_id },
     actor: { id: member.actor_id, kind: "member", displayName: member.display_name },

@@ -13,7 +13,7 @@ import type { ZipEntry } from "./zip.ts";
  * `package.json` (the package hash), and every other file with its hash. Entries go in a fixed
  * order, so the same files always give the same archive.
  */
-export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/8";
+export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/9";
 
 /**
  * `case-12-audit-2026-05-03-140507.zip`, or for several Cases `project-purchasing-audit-…`: the
@@ -24,12 +24,17 @@ export const packageFileName = (stem: string, asOf: Date): string =>
 
 const MANIFEST_PATH = "manifest.json";
 const PACKAGE_JSON_PATH = "package.json";
+const PACKAGE_HTML_PATH = "package.html";
 const PACKAGE_PDF_PATH = "package.pdf";
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** The package's files other than the manifest: `package.json`, the PDF when asked, then `csv/*` sorted. */
+/**
+ * The package's files other than the manifest: `package.json`, the HTML the PDF is rendered from and
+ * the PDF when asked, then `csv/*` sorted.
+ */
 export function packageFiles(input: {
   packageJson: string;
+  html?: string | null;
   pdf: Uint8Array | null;
   csv: Record<string, string>;
 }): ZipEntry[] {
@@ -38,6 +43,7 @@ export function packageFiles(input: {
     .map(([path, text]) => ({ path, data: utf8(text) }));
   return [
     { path: PACKAGE_JSON_PATH, data: utf8(input.packageJson) },
+    ...(input.html ? [{ path: PACKAGE_HTML_PATH, data: utf8(input.html) }] : []),
     ...(input.pdf ? [{ path: PACKAGE_PDF_PATH, data: input.pdf }] : []),
     ...csv,
   ];

@@ -10,16 +10,18 @@ import { versionChecks } from "../checks/upload-job.ts";
 import type { OutboundEvent } from "../events.ts";
 import { readCaseGroup } from "../inbox/state.ts";
 import { deadline } from "../jobs/kinds/deadline.ts";
+import { continueReminders, scheduleReminders } from "../jobs/kinds/reminder.ts";
 import { enqueueAll } from "../jobs/queue.ts";
 import { noticeDecided } from "../notifications/follow.ts";
 import { noticeOpenedAssignments, type Returning } from "../notifications/index.ts";
-import type { ActingActor, OperationContext } from "../registry/definition.ts";
+import type { CallerContext, OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { serialize } from "../serialize.ts";
 import { exactlyOne, rows, type Tx } from "../session/index.ts";
 import { jsonb, textArray, uuidArray } from "../sql.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import { withHistorySentences } from "./history-names.ts";
+import { identificationOf, restsOnSignIn } from "./identification.ts";
 import type { LoadedCase } from "./load-state.ts";
 import {
   assignmentEvents,
@@ -102,7 +104,7 @@ export async function persistResult(input: PersistInput): Promise<string> {
     requirementRowIds,
   );
   if (result.decision)
-    await insertDecision(w, result, ctx.actor, {
+    await insertDecision(w, result, ctx, {
       checkRunIds: result.decision.authority === "check" ? (input.checks?.runIds ?? []) : [],
       asks: input.asks ?? [],
     });
@@ -135,8 +137,26 @@ export async function persistResult(input: PersistInput): Promise<string> {
     skipActorId: w.scope.actorId,
     sendAfterOf: heldWhile(result.after, deciding, input.now),
   });
+  await scheduleReminders(w, w.scope, {
+    caseId: w.caseId,
+    projectId: w.projectId,
+    state: result.state,
+    evaluation: result.after,
+    opened: done.opened,
+  });
+  await continueReminders(w, w.scope, {
+    caseId: w.caseId,
+    projectId: w.projectId,
+    state: result.state,
+    before: result.before,
+    after: result.after,
+    opened: done.opened,
+  });
   if (result.decision) await noticeDecision(w, result, input.ctx.actor.kind);
-  await enqueueAll(w.tx, w.scope, decideAfter(w, result, deciding));
+  await enqueueAll(w.tx, w.scope, [
+    ...decideAfter(w, result, deciding),
+    ...openings(w, result.timers),
+  ]);
   await deadline.enqueueAll(w.tx, w.scope, deadlinePayloads(w, result.timers), {
     runAt: (p) => new Date(p.due_at),
   });
@@ -190,9 +210,10 @@ function returningOf(
 }
 
 /**
- * `check.overridden` for each reason a submit carried past a held Check, and `check.decided` for a
- * Check's Decision with its runs (docs/security.md), here since this is the one writer of every
- * command's history entry.
+ * `check.overridden` for each reason a submit carried past a held Check, `separation.bypassed` for
+ * an Organization owner's act past separation of duties, and `check.decided` for a Check's Decision
+ * with its runs (docs/security.md), here since this is the one writer of every command's history
+ * entry.
  */
 async function auditChecks(
   w: Writer,
@@ -206,6 +227,21 @@ async function auditChecks(
       ...about,
       subjectId: w.caseId,
       detail: { command: input.command, history_id: w.historyId, ...o },
+    });
+  // An Organization owner's waiver, removal, or override past separation of duties, as GitHub
+  // logs a bypass of a branch rule (docs/case-model.md, Authority).
+  const bypassed = input.result.entry.detail.separation_bypassed;
+  if (bypassed)
+    await audit(w.tx, w.scope, {
+      kind: "separation.bypassed",
+      ...about,
+      subjectId: w.caseId,
+      detail: {
+        command: input.command,
+        history_id: w.historyId,
+        requirement_id: input.result.entry.requirementId,
+        decided_requirement_id: bypassed.requirement_id,
+      },
     });
   // A Check's Decision names the runs it rests on (A).
   if (decision?.authority === "check")
@@ -268,12 +304,30 @@ function decideAfter(w: Writer, result: Result, deciding: ReadonlySet<string>) {
 
 /** The `deadline` job for each wake-up call the engine's result asks for (docs/case-model.md, Execution core). */
 const deadlinePayloads = (w: Writer, timers: Result["timers"]) =>
-  timers.flatMap((t) => {
-    const row = w.rowIdOf(t.requirementId);
-    return row
-      ? [{ case_id: w.caseId, case_requirement_id: row, kind: t.kind, due_at: t.at.toISOString() }]
+  timers.flatMap(({ kind, requirementId, at }) => {
+    const row = w.rowIdOf(requirementId);
+    return row && kind !== "opens"
+      ? [{ case_id: w.caseId, case_requirement_id: row, kind, due_at: at.toISOString() }]
       : [];
   });
+
+/**
+ * An opening day's wake-up call (2): a re-evaluation as the clock stands, which records the
+ * opening, enqueued by name as `decide-checks` is, since that kind writes through this module.
+ */
+const openings = (w: Writer, timers: Result["timers"]) =>
+  timers.flatMap((t) =>
+    t.kind === "opens"
+      ? [
+          {
+            kind: "reevaluate-case",
+            payload: { case_id: w.caseId, changed: [] },
+            runAt: t.at,
+            key: `opens:${w.caseId}:${t.requirementId}:${t.at.toISOString()}`,
+          },
+        ]
+      : [],
+  );
 
 async function insertHistory(
   w: Writer,
@@ -292,7 +346,7 @@ async function insertHistory(
           ${w.scope.actorId}, ${entry.authority}, ${entry.onBehalfOf ?? null}, ${w.channel}, ${entry.reason ?? null}, ${entry.enforcement ?? null},
           ${jsonb(entry.requirementStatusesBefore)}, ${jsonb(entry.requirementStatusesAfter)},
           ${textArray(entry.milestonesBefore)}, ${textArray(entry.milestonesAfter)}, ${uuidArray(entry.evidenceIds)}, ${uuidArray(entry.policyVersionIds)},
-          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(entry.detail)},
+          ${w.scope.now}, ${input.idempotencyKey ?? null}, ${jsonb(input.ctx.chat ? { ...entry.detail, chat: input.ctx.chat } : entry.detail)},
           ${uuidArray(input.checks?.counted ?? [])}, ${jsonb(input.checks?.overrides ?? [])}, ${input.ctx.session.actorId}, ${w.scope.actorId})
         RETURNING xid`,
     "history entry",
@@ -354,20 +408,26 @@ async function upsertCaseRequirements(
 async function insertDecision(
   w: Writer,
   out: Result,
-  actor: Pick<ActingActor, "kind" | "displayName">,
+  caller: Pick<CallerContext, "actor" | "channel" | "magicLink" | "chat">,
   { checkRunIds, asks }: { checkRunIds: string[]; asks: StoredReturnAsk[] },
 ): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
+  const actor = caller.actor;
   const requirement = decidedRequirement(out, d.requirementId);
+  // How the person was identified, and the issuer of the sign-in it rests on (docs/security.md).
+  const method = identificationOf(caller);
+  const provider = restsOnSignIn(method)
+    ? sql`(SELECT m.idp_issuer FROM members m WHERE m.actor_id = ${actor.id})`
+    : sql`NULL`;
   // An External Participant's snapshot is their name alone; the Audit package shows their Party (2).
   await w.tx.execute(
     sql`INSERT INTO decisions (id, organization_id, project_id, case_id, case_requirement_id, history_id, requirement_name_snapshot, outcome, effect,
           actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, channel, rationale, evidence_ids, policy_version_ids, due_at_snapshot,
-          reconfirms_decision_id, check_run_ids, asks, occurred_at, created_by_actor_id)
+          reconfirms_decision_id, check_run_ids, asks, identification_method, identity_provider, occurred_at, created_by_actor_id)
         VALUES (${d.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(d.requirementId)}, ${w.historyId}, ${requirement?.name ?? d.requirementId}, ${d.outcome}, ${d.effect},
           ${d.actorId}, ${(actor.kind !== "external_participant" && out.state.names.actors[d.actorId]) || actor.displayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
           ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null},
-          ${uuidArray(checkRunIds)}, ${jsonb(asks)}, ${w.scope.now}, ${w.scope.actorId})`,
+          ${uuidArray(checkRunIds)}, ${jsonb(asks)}, ${method}, ${provider}, ${w.scope.now}, ${w.scope.actorId})`,
   );
 }
 
@@ -378,10 +438,10 @@ async function insertEvidence(
   deciding: ReadonlySet<string>,
 ): Promise<void> {
   await w.tx.execute(
-    sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_by_actor_id)
+    sql`INSERT INTO evidence (id, organization_id, project_id, case_id, case_requirement_id, kind, document_version_id, document_id, form_response_id, role, supersedes_evidence_id, channel, history_id, created_at, created_by_actor_id)
         VALUES (${item.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(item.requirementId)}, ${item.kind}, ${item.documentVersionId ?? null},
                 (SELECT document_id FROM document_versions WHERE id = ${item.documentVersionId ?? null}::uuid), ${item.formResponseId ?? null},
-                ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${w.channel}, ${w.historyId}, ${w.scope.actorId})`,
+                ${item.role ?? null}, ${supersedesEvidenceId ?? null}, ${w.channel}, ${w.historyId}, ${w.scope.now}, ${w.scope.actorId})`,
   );
   // A file of a type with Checks is checked by a job, but on the emailed page, which checks it
   // itself, and toward a Requirement a Check may decide, whose job checks the types it asks for.
@@ -418,6 +478,12 @@ async function updateCaseRow(
       sql`UPDATE cases SET final_state = NULL, ended_at = NULL WHERE id = ${w.caseId}`,
     );
   }
+  // The calendar the Case counts in now; its history keeps each one before (load-state.ts).
+  const recount = entry.detail.calendar;
+  if (recount)
+    await w.tx.execute(
+      sql`UPDATE cases SET calendar = ${recount.to ? jsonb(recount.to) : null} WHERE id = ${w.caseId}`,
+    );
 }
 
 /** The entry's events, each at the entry's instant, its own first, named as `get-case-history` reads it. */

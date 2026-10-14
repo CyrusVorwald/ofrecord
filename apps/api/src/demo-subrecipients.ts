@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { formatDate } from "@ofrecord/engine";
+import { addCalendar, formatDate } from "@ofrecord/engine";
 import {
   asParticipant,
   DAY,
@@ -24,7 +24,8 @@ import {
 /**
  * A day counted from now: the first or last of a month from now's, or now; or the latest day of the
  * year at `latest` ("06-30") on or before the first of the month `monthsBefore` months before now's,
- * so a fiscal year end moves once a year, on the first of a month, not each month; then moved by days.
+ * so a fiscal year end moves once a year, on the first of a month, not each month; then moved by
+ * days; then, with `months`, moved by calendar months, clamped to the month's last day.
  */
 interface When {
   month?: number;
@@ -32,6 +33,7 @@ interface When {
   latest?: string;
   monthsBefore?: number;
   days?: number;
+  months?: number;
 }
 
 /** A step's act, by a person, or by the subrecipient's participant from their emailed page. */
@@ -83,7 +85,7 @@ function dayOf(now: Date, w: When): Date {
         : w.latest !== undefined
           ? latestOn(Date.UTC(year, month - (w.monthsBefore ?? 0), 1), w.latest)
           : Date.UTC(year, month, now.getUTCDate());
-  return new Date(base + (w.days ?? 0) * DAY);
+  return addCalendar(new Date(base + (w.days ?? 0) * DAY), w.months ?? 0, 0);
 }
 
 /** The `n`th act on a day: mid-afternoon UTC, ten minutes apart, so a case's history keeps its order. */
@@ -214,7 +216,8 @@ async function act(
 }
 
 /**
- * One case of a subrecipient, started by the grants manager naming its Party Record, then each act
+ * One case of a subrecipient, started by the Admin naming its Party Record, so the grants manager
+ * who reviews it did not submit it (docs/process-definition.md, Separation of duties), then each act
  * at its time, after the deadlines due by then have fired; `participant` is the Actor invited for it.
  */
 async function seedCase(
@@ -224,7 +227,7 @@ async function seedCase(
   t: Tokens,
 ) {
   d.clock.set(instant(d.now, c.at, 0));
-  const started = await run(d, "reviewer", "start-case", {
+  const started = await run(d, "admin", "start-case", {
     project_id: d.projectId,
     process_id: d.processes[c.process],
     intake_values: {

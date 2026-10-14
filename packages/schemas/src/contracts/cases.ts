@@ -11,6 +11,7 @@ import {
   caseStates,
   checkRunResults,
   finalStates,
+  identificationMethods,
   sortDirections,
 } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
@@ -65,6 +66,9 @@ export const AssignmentRow = z
     completed_by_history_id: z.string().nullable(),
     created_at: z.string(),
     updated_at: z.string(),
+    /** Reminders sent while it waited, and the most it may be sent (docs/process-definition.md, Reminders). */
+    reminders_sent: z.int(),
+    reminders_max: z.int(),
   })
   .meta({ id: "AssignmentRow" });
 export type AssignmentRow = z.infer<typeof AssignmentRow>;
@@ -110,6 +114,14 @@ export const DecisionRow = z
     superseded_by_history_id: z.string().nullable(),
     reconfirms_decision_id: z.string().nullable(),
     occurred_at: z.string(),
+    /** How the person who recorded it was identified (docs/security.md, Identification at decision). */
+    identification_method: z.enum(identificationMethods),
+    /** The sign-in issuer the method rests on, for `signed_in`, `email_link_signed_in`, and `chat_same_tenant`; else null. */
+    identity_provider: z.string().nullable(),
+    /** Reserved for the high-assurance mode (designed, not built): when the person signed in again to decide. Null today. */
+    reauthenticated_at: z.string().nullable(),
+    /** Reserved for the high-assurance mode: the meaning the signature carries, as printed. Null today. */
+    signature_meaning: z.string().nullable(),
   })
   .meta({ id: "DecisionRow" });
 
@@ -235,6 +247,20 @@ export const CaseDetail = z
     /** By reopened Requirement id, the asks of the Return that reopened it, with their standing (A). */
     returned_asks: z.record(z.string(), ReturnedAsks),
     /**
+     * By the id of an acknowledgement a delivery failure raised, what the reader is told on it: the
+     * engine's sentence of what happened and what they can do, the address the notice went to when
+     * the reader is a Member, and the requirement whose notice failed when the reader may reassign
+     * it; none as of an instant.
+     */
+    delivery_failures: z.record(
+      z.string(),
+      z.object({
+        sentence: z.string(),
+        address: z.string().nullable(),
+        reassign_requirement_id: z.string().nullable(),
+      }),
+    ),
+    /**
      * Whether the caller follows the case (ADR 0016): by an explicit Follow, or by taking part in
      * it unless they unfollowed it. A followed case's decisions and comments reach their inbox.
      */
@@ -289,6 +315,11 @@ export const caseFilters = {
   final_state: z.enum(caseStates).optional(),
   assignee_actor_id: actorOrMe.optional(),
   overdue: queryBoolean,
+  /**
+   * Active cases where a notice did not reach its person (bounced, blocked, marked as spam, or not
+   * opened before it expired) and the acknowledgement raised for it, or else the assignment, is still open.
+   */
+  delivery_failed: queryBoolean,
   stage_id: definitionId.optional(),
   requirement_id: definitionId.optional(),
   milestone_id: definitionId.optional(),
@@ -311,7 +342,7 @@ export const listCases = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     ...caseFilters,
     /** The Cases running under one Process version; not a View's filter. */
@@ -330,7 +361,7 @@ export const listCases = contract({
   }),
   permissions: ["project.read"],
   description:
-    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
+    "The cases of a project, each with its title, its active stages, the requirements someone is asked to act on and who is asked, whether anything is overdue, and how many of its comments the caller has not read when they follow it. Delivery failed keeps the active cases where a notice did not reach its person and that is not yet sorted out. The first page says how many cases match, and how many each group holds when grouped. Sorted by creation or by last change, and grouped by process or state when asked, each group whole before the next. Waiting on someone means their own assignments and those waiting on a role they hold that they may act on. A party's cases are those about it or holding it in a current value. A search matches a case's number, or text in its title.",
 });
 
 export const getCase = contract({
@@ -340,7 +371,7 @@ export const getCase = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}",
-  input: z.object({ project_id: rowId, case_id: rowId, as_of: optionalInstant }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId, as_of: optionalInstant }),
   output: CaseDetail,
   permissions: ["project.read"],
   description:
@@ -354,7 +385,7 @@ export const explainCase = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}/explain",
-  input: z.object({ project_id: rowId, case_id: rowId }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId }),
   output: z.object({
     blockers: z.array(z.string()),
     requirements: z.array(
@@ -384,7 +415,12 @@ export const getCaseHistory = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}/history",
-  input: z.object({ project_id: rowId, case_id: rowId, as_of: optionalInstant, ...pageInput }),
+  input: z.strictObject({
+    project_id: rowId,
+    case_id: rowId,
+    as_of: optionalInstant,
+    ...pageInput,
+  }),
   output: page(HistoryEntryPublic),
   permissions: ["project.read"],
   description: "Every command applied to the case, in order.",
@@ -397,7 +433,7 @@ export const listCaseReaders = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}/cases/{case_id}/readers",
-  input: z.object({ project_id: rowId, case_id: rowId, ...pageInput }),
+  input: z.strictObject({ project_id: rowId, case_id: rowId, ...pageInput }),
   output: page(z.object({ actor_id: z.string(), display_name: z.string() })),
   permissions: ["project.read"],
   description:

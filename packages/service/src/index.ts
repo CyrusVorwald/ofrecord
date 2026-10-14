@@ -1,8 +1,11 @@
+import type { ChatInbound, DeliveryReport } from "@ofrecord/ports";
 import { auditOperations } from "./audit/index.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
+import { verifyAuditPackage } from "./audit-package/verify.ts";
 import {
   type LinkRejection,
   linkForOpenAssignment,
+  markLinkOpened,
   type Resolved,
   type ResolvedLink,
   recordLinkRejection,
@@ -24,8 +27,11 @@ import {
   signIn,
 } from "./bootstrap.ts";
 import { commandOperations } from "./cases/command.ts";
+import { openOperations } from "./cases/opens.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
+import { chatIdentityOperations, unsealConnect } from "./chat/identities.ts";
+import { receiveChat } from "./chat/receive.ts";
 import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
 import { commentOperations } from "./comments/index.ts";
@@ -37,6 +43,7 @@ import { emailComment } from "./email/comment.ts";
 import {
   emailEvidenceUrl,
   emailLanding,
+  emailOpened,
   emailRejectedLink,
   emailUsedLink,
   participantView,
@@ -46,9 +53,11 @@ import { formOperations } from "./forms/index.ts";
 import { inboxOperations } from "./inbox/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
+import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
 import { organizationOperations } from "./organization/index.ts";
+import { deploymentMeta } from "./organization/meta.ts";
 import type { MemberInput } from "./organization/writes.ts";
 import { policyOperations } from "./policies/index.ts";
 import { processOperations } from "./processes/index.ts";
@@ -58,6 +67,7 @@ import { execute } from "./registry/execute.ts";
 import { Registry } from "./registry/index.ts";
 import type { BoundSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
+import { unsentOperations } from "./unsent/index.ts";
 import { viewOperations } from "./views/index.ts";
 
 export {
@@ -77,8 +87,8 @@ export type {
   RejectedLinkView,
   UsedLinkView,
 } from "./email/landing.ts";
-export { isServiceError, ServiceError } from "./errors.ts";
-export { EVENTS_CHANNEL, EventNotification } from "./events.ts";
+export { isServiceError, ServiceError, UNKNOWN_FIELD, unknownSummary } from "./errors.ts";
+export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
 export type { CallerContext, ServiceDefaults } from "./registry/definition.ts";
 
@@ -99,10 +109,13 @@ export const operations = [
   ...preferenceOperations,
   ...viewOperations,
   ...inboxOperations,
+  ...unsentOperations,
   ...auditOperations,
   ...auditPackageOperations,
+  ...openOperations,
   ...checkOperations,
   ...syncOperations,
+  ...chatIdentityOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
@@ -111,14 +124,26 @@ const defaultRegistry = new Registry(operations);
 export function createService(given: Omit<ServiceDeps, "clock">) {
   const options: ServiceDeps = { ...given, clock: given.ports.clock };
   const executor = { ...options, registry: defaultRegistry };
+  const chatDeps = {
+    ...options,
+    execute: (name: string, caller: CallerContext, input: unknown) =>
+      execute(executor, name, caller, input),
+  };
   const { db, clock } = options;
   return {
     registry: defaultRegistry,
+    /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
+    deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
     execute: (name: string, caller: CallerContext, input: unknown) =>
       execute(executor, name, caller, input),
     /** A worker over the Phase 1 job kinds plus any the caller adds; extra kinds join the built-in ones. */
     worker: (extra: Partial<Omit<WorkerOptions, keyof ServiceDeps>> = {}) =>
-      createWorker({ ...options, ...extra, kinds: { ...jobKinds, ...(extra.kinds ?? {}) } }),
+      createWorker({
+        ...options,
+        execute: (name, caller, input) => execute(executor, name, caller, input),
+        ...extra,
+        kinds: { ...jobKinds, ...(extra.kinds ?? {}) },
+      }),
     /** Creates an Organization with its System Actor, built-in Roles, Party Object, first Project, and Admin. */
     createOrganization: (input: Omit<CreateOrganizationInput, "now" | "ceilingSeen">) =>
       createOrganization(db, { ...input, now: clock.now(), ceilingSeen: offeredCeiling(options) }),
@@ -175,6 +200,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     /** What the page of a link that did not open shows beside its heading (`RejectedLinkView`). */
     emailRejectedLink: (rejected: Extract<Resolved, { ok: false }>) =>
       emailRejectedLink(options, rejected),
+    /** Records the first open of the link's Assignment by its recipient (docs/audit-package.md, Certificate). */
+    emailOpened: (link: ResolvedLink) => emailOpened(options, link),
     /** A fresh signed download address for one Document Evidence item on the link's Case, or null. */
     emailEvidenceUrl: (link: ResolvedLink, evidenceId: string) =>
       emailEvidenceUrl(options, link, evidenceId),
@@ -189,6 +216,28 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       emailComment(executor, link, input),
     /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
     resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
+    /** Approval cards in Teams (ADR 0018); absent where the profile selects no chat adapter. */
+    chat: {
+      /** What a verified request asks, answered with the card it shows from now on, if any. */
+      receive: (inbound: ChatInbound) => receiveChat(chatDeps, inbound),
+      /** What a Connect button's token names, for the page that confirms it, or why it does not work. */
+      connecting: async (token: string) => {
+        const opened = await unsealConnect(options.ports.kms, token, clock.now());
+        return opened.ok
+          ? { ok: true as const, name: opened.token.name ?? null, tenantId: opened.token.tenant_id }
+          : opened;
+      },
+    },
+    /** The first open of a link's page, which says its notice arrived (delivery.ts). */
+    markLinkOpened: (link: ResolvedLink) => markLinkOpened(db, link, clock.now()),
+    /**
+     * Whether OfRecord generated an Audit package with this package hash, to anyone, signed in or
+     * not: the match, the case numbers, and when (docs/security.md, Verifying a package).
+     */
+    verifyAuditPackage: (hash: string) => verifyAuditPackage(db, hash),
+    /** The mail provider's delivery reports, as the email adapter read them; answers how many it took. */
+    recordDeliveryReports: (reports: readonly DeliveryReport[]) =>
+      recordDeliveryReports(db, clock.now(), reports),
   };
 }
 

@@ -20,12 +20,13 @@ import { refusals } from "./refusals.ts";
 import type { Actor, CaseState } from "./state.ts";
 
 export { attributeUses } from "./attribute-references.ts";
+export type { WorkingCalendar } from "./calendar.ts";
 export * from "./check-sentences.ts";
 export type { CommandInput, HistoryEntry, Result } from "./commands/run.ts";
 export { historyCommand, preview, run, startCase } from "./commands/run.ts";
 export { addCalendar, DAY_MS, dayOf, parseDay } from "./dates.ts";
 export { isSatisfying, normalize } from "./definition.ts";
-export { definitionChanges } from "./definition-changes.ts";
+export { definitionChanges, separationTurnedOff } from "./definition-changes.ts";
 export { definitionSentences } from "./definition-sentences.ts";
 export { consequence, difference } from "./difference.ts";
 export { checkOutcome, commandAuthority, isPerson } from "./evaluate/actions.ts";
@@ -41,15 +42,20 @@ export {
   explanationWithDue,
   waitingOnPhrase,
 } from "./evaluate/explain.ts";
-export { asks, evaluate } from "./evaluate/index.ts";
+export { asks, evaluate, withSummary } from "./evaluate/index.ts";
 /** How an External Participant is named, and how their page credits a Member's file (2). */
-export { addedByOrganization, participantLabel } from "./evaluate/names.ts";
-export { endOf } from "./evaluate/requirements.ts";
+export {
+  addedByOrganization,
+  disableConfirmation,
+  participantLabel,
+} from "./evaluate/names.ts";
+export { dueAtOf, endOf } from "./evaluate/requirements.ts";
 export * from "./history-sentence.ts";
 export * from "./notices.ts";
 export type { Assignment, ClosedReason } from "./projections.ts";
 export { closedReason, storedStatus } from "./projections.ts";
 export { caseChanged, intakeDiffers, refusals } from "./refusals.ts";
+export { DEFAULT_REMINDERS, type Reminder, type Reminders, reminderTimes } from "./reminders.ts";
 export * from "./return-ask-sentences.ts";
 export type * from "./state.ts";
 export { isPending, isWorkable } from "./status.ts";

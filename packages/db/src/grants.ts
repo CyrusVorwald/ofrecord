@@ -28,7 +28,18 @@ export const tableGrants = {
   /** Read in every visible Organization, written in the home one only (policies.ts). */
   organization_settings: {
     policy: "organization",
-    update: ["checks_ceiling", "profile_ceiling_seen"],
+    update: [
+      "checks_ceiling",
+      "profile_ceiling_seen",
+      "calendar_time_zone",
+      "calendar_working_days",
+      "calendar_holidays",
+      "calendar_closed_days",
+      "reminder_first_after_days",
+      "reminder_every_days",
+      "reminder_warn_before_days",
+      "reminder_max",
+    ],
     delete: false,
   },
   projects: {
@@ -74,7 +85,8 @@ export const tableGrants = {
     policy: "project",
     // `version` is written only by the case_history numbering trigger, which runs as the owner;
     // `title` is the Record's display name, kept by `insertCase` and `afterRecordChange`.
-    update: ["process_version_id", "final_state", "ended_at", "title"],
+    // `calendar` is moved to the Organization's only by recomputing open deadlines (wave 4).
+    update: ["process_version_id", "final_state", "ended_at", "title", "calendar"],
     delete: false,
   },
   case_participants: { policy: "home", update: [], delete: false },
@@ -95,7 +107,17 @@ export const tableGrants = {
   },
   assignments: {
     policy: "case",
-    update: ["assignee_role", "barred_actor_ids", "status", "completed_by_history_id", "closed_at"],
+    update: [
+      "assignee_role",
+      "barred_actor_ids",
+      "status",
+      "completed_by_history_id",
+      "closed_at",
+      "due_at",
+      "reminders_sent",
+      "reminders_max",
+      "reminded_at",
+    ],
     delete: false,
   },
   document_types: { policy: "organization", update: [], delete: false },
@@ -125,6 +147,10 @@ export const tableGrants = {
   policies: { policy: "nullable_project", update: ["current_version_id"], delete: false },
   policy_versions: { policy: "nullable_project", update: [], delete: false },
   case_history: { policy: "case", update: [], delete: false },
+  /** A person's own unsent words; written, read, and deleted by them alone, purged by the worker. */
+  unsent_texts: { policy: "home", update: ["body", "client_at"], delete: true },
+  /** Append-only: a notice that did not reach its person, read as its Case. */
+  delivery_failures: { policy: "case", update: [], delete: false },
   decisions: { policy: "case", update: ["superseded_by_history_id"], delete: false, freeze: [] },
   /** `case_id` once, from null, by trigger: a run joins its Case and changes nothing else (A). */
   check_runs: { policy: "project", update: ["case_id"], delete: false, freeze: [] },
@@ -138,6 +164,7 @@ export const tableGrants = {
       "manifest_hash",
       "generator_version",
       "generated_at",
+      "case_numbers",
     ],
     delete: false,
     freeze: [],
@@ -186,7 +213,12 @@ export const tableGrants = {
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],
     delete: true,
   },
-  magic_links: { policy: "project", update: ["used_at", "revoked_at"], delete: true, freeze: [] },
+  magic_links: {
+    policy: "project",
+    update: ["used_at", "revoked_at", "opened_at"],
+    delete: true,
+    freeze: [],
+  },
   notifications: {
     policy: "nullable_project",
     update: ["sent_at", "dropped_at", "drop_reason", "provider_message_id"],
@@ -202,6 +234,45 @@ export const tableGrants = {
     delete: true,
     freeze: [],
   },
+  /**
+   * A chat identity (ADR 0018): its conversation and names as the platform last said them, its
+   * basis when a connected account is later matched by an Entra sign-in, and `revoked_at` when the
+   * person disconnects it or is removed.
+   */
+  chat_identities: {
+    policy: "home",
+    update: [
+      "app_user_id",
+      "display_name",
+      "basis",
+      "service_url",
+      "conversation_id",
+      "revoked_at",
+    ],
+    delete: false,
+  },
+  /** A card's copy: written by the System Actor as a press, a decision, and each rewrite move it. */
+  chat_cards: {
+    policy: "case",
+    update: [
+      "state",
+      "line",
+      "shown_version",
+      "evidence_ids",
+      "service_url",
+      "conversation_id",
+      "message_id",
+      "revision",
+      "rendered_revision",
+    ],
+    delete: false,
+  },
+  /** Each press of a decision button, once; append-only. */
+  chat_interactions: { policy: "case", update: [], delete: false },
+  /** The first open of an Assignment or a cited Version, once per person; append-only. */
+  case_opens: { policy: "case", update: [], delete: false },
+  /** When an Assignment's notice went out, written by triggers as the System Actor; append-only. */
+  assignment_notices: { policy: "case", update: [], delete: false },
   idempotency_keys: {
     policy: "home",
     update: ["state", "status", "response", "sync_id"],

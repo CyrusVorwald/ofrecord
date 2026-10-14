@@ -110,9 +110,9 @@ export async function insertVersion(
   );
   const id = uuidv7();
   await ctx.tx.execute(
-    sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, source, source_item_id, source_version, source_account, channel, note, created_by_actor_id)
+    sql`INSERT INTO document_versions (id, organization_id, project_id, document_id, version_number, file_id, status, source, source_item_id, source_version, source_account, channel, note, created_at, created_by_actor_id)
         VALUES (${id}, ${ctx.session.organizationId}, ${document.project_id}, ${document.id}, ${versionNumber}, ${input.fileId}, 'processed', ${input.source},
-                ${input.sourceItemId ?? null}, ${input.sourceVersion ?? null}, ${input.sourceAccount ?? null}, ${ctx.channel}, ${input.note ?? null}, ${ctx.actor.id})`,
+                ${input.sourceItemId ?? null}, ${input.sourceVersion ?? null}, ${input.sourceAccount ?? null}, ${ctx.channel}, ${input.note ?? null}, ${ctx.now}, ${ctx.actor.id})`,
   );
   if (input.extracted) await processDocumentVersion(ctx, id, input.extracted);
   else await documentProcessing.enqueue(ctx.tx, scopeOf(ctx), { document_version_id: id });
@@ -141,8 +141,8 @@ export async function insertDocument(
   if (!type) throw invalid("There is no document type by that slug.");
   const document = await exactlyOne<z.input<typeof DocumentRow>>(
     ctx.tx,
-    sql`INSERT INTO documents (id, organization_id, project_id, document_type_slug, name, created_by_actor_id)
-        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.projectId}, ${input.documentTypeSlug}, ${input.name}, ${ctx.actor.id})
+    sql`INSERT INTO documents (id, organization_id, project_id, document_type_slug, name, created_at, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${input.projectId}, ${input.documentTypeSlug}, ${input.name}, ${ctx.now}, ${ctx.actor.id})
         RETURNING ${documentColumns}`,
     "document",
   );

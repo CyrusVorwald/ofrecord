@@ -695,6 +695,41 @@ describe("evaluate", () => {
     expect(e.milestones.find((m) => m.id === "reviewed")?.reached).toBe(true);
   });
 
+  it("adds a nudge that asks someone to act and holds no Milestone (wave 4)", () => {
+    const s = caseWith({
+      decisions: [
+        decision(2, "documents", "ana"),
+        decision(3, "budget", "sam"),
+        decision(4, "legal", "lee"),
+        decision(5, "approval", "kim"),
+      ],
+      changes: [
+        change(6, {
+          kind: "added",
+          requirementId: "delivery-failed-1",
+          reason: "Ada Approver's notice bounced.",
+          spec: {
+            id: "delivery-failed-1",
+            name: "Delivery failed: Approval",
+            kind: "acknowledgement",
+            satisfiedBy: { any: true },
+            assignment: { role: "Finance" },
+            nudge: true,
+          },
+          by: "kim",
+        }),
+      ],
+      eligibility: { ...caseWith().eligibility, "delivery-failed-1": ["sam"] },
+      openedAt: { ...caseWith().openedAt, "delivery-failed-1": at(6) },
+    });
+    const e = evaluate(s, now);
+    expect(e.requirements.at(-1)).toMatchObject({ status: "open", waitingOn: ["sam"] });
+    expect(e.milestones.find((m) => m.id === "approved")).toMatchObject({
+      reached: true,
+      blockedBy: [],
+    });
+  });
+
   it("reports deadlines and overdue work", () => {
     const s = caseWith({ decisions: [decision(2, "documents", "ana")] });
     const r = req(s, "budget");

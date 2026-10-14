@@ -8,7 +8,7 @@ import { z } from "zod";
 const adapterNames = {
   identity: ["oidc", "workos"],
   identity_external: ["magic-link", "none"],
-  email_out: ["mailpit", "postmark", "ses", "graph", "smtp"],
+  email_out: ["mailpit", "ses", "graph", "smtp"],
   email_in: ["mailpit", "graph", "none"],
   storage: ["local", "gcs"],
   kms: ["local", "cloud-kms"],
@@ -19,7 +19,14 @@ const adapterNames = {
   model_decisions: ["none", "fixture", "jev", "claude", "endpoint"],
   audit_filings: ["none", "file", "fac"],
   logs: ["stdout", "otel"],
+  chat: ["none", "teams"],
 } as const;
+
+/**
+ * Where Teams is (ADR 0018; docs/deployment-profiles.md, Teams): Microsoft's commercial cloud, GCC,
+ * GCC High, or DoD, or `local`, the fake Teams the dev profile serves itself.
+ */
+const chatClouds = ["commercial", "gcc", "gcc-high", "dod", "local"] as const;
 
 type ModelDecisions = (typeof adapterNames.model_decisions)[number];
 type IdentityExternal = (typeof adapterNames.identity_external)[number];
@@ -135,7 +142,19 @@ const profileFileSchema = z
       model_decisions: z.enum(adapterNames.model_decisions),
       audit_filings: z.enum(adapterNames.audit_filings).default("none"),
       logs: z.enum(adapterNames.logs),
+      chat: z.enum(adapterNames.chat).default("none"),
     }),
+    /**
+     * Teams' cloud, and for a deployment the customer runs, that the agency authorized the one
+     * inbound path Teams posts presses to (ADR 0018, Boundary installs); without it, no Approve
+     * button.
+     */
+    chat: z
+      .strictObject({
+        cloud: z.enum(chatClouds),
+        inbound_authorized: z.boolean().default(false),
+      })
+      .optional(),
     defaults: z.strictObject({
       require_sign_in_for_decisions: z.boolean(),
       mcp_tier4_enabled: z.boolean(),
@@ -153,6 +172,7 @@ const profileFileSchema = z
   .superRefine((file, ctx) => {
     const refuse = (path: (string | number)[], message: string) =>
       ctx.addIssue({ code: "custom", path, message: `Profile ${file.profile} ${message}` });
+    for (const [path, problem] of chatProblems(file)) refuse(path, problem);
     const allowances = {
       model_decisions: shapes[file.shape].model_decisions,
       audit_filings: auditFilingsShapes[file.shape],
@@ -181,6 +201,34 @@ const profileFileSchema = z
   });
 
 export type ProfileFile = z.infer<typeof profileFileSchema>;
+
+/** Shapes a customer runs, where Teams can reach a bot only by a path the agency authorized. */
+const boundaryShapes: readonly Shape[] = ["state-local", "federal-civilian", "il5"];
+
+/**
+ * What is wrong with a file's Teams selection: `teams` needs its cloud; the local fake is the dev
+ * profile's alone; and a boundary may draw Approve buttons only where the agency authorized the
+ * inbound path, since Teams posts every press over the public internet (ADR 0018).
+ */
+function chatProblems(file: {
+  shape: Shape;
+  adapters: { chat: string };
+  chat?: { cloud: string; inbound_authorized: boolean } | undefined;
+}): [(string | number)[], string][] {
+  if (file.adapters.chat === "none")
+    return file.chat ? [[["chat"], "names a Teams cloud but selects no chat adapter."]] : [];
+  if (!file.chat) return [[["chat"], "selects teams but names no cloud."]];
+  if (file.chat.cloud === "local" && file.shape !== "dev")
+    return [[["chat", "cloud"], "uses the local fake Teams, which only the dev profile may."]];
+  if (boundaryShapes.includes(file.shape) && !file.chat.inbound_authorized)
+    return [
+      [
+        ["chat", "inbound_authorized"],
+        `is a ${file.shape} profile: Teams reaches its bot over the public internet, so it needs inbound_authorized, the agency's decision to allow that one path.`,
+      ],
+    ];
+  return [];
+}
 
 /**
  * Refuses a provider call the profile does not list: one entry must name the adapter, host, model,

@@ -28,6 +28,7 @@ const purchaseRequest: ProcessDefinition = {
       name: "Budget review",
       dependsOn: ["documents"],
       assignment: { role: "Finance" },
+      distinctFromSubmitter: true,
       cites: ["procurement-policy"],
       deadlineHours: 72,
     }),
@@ -38,7 +39,9 @@ const purchaseRequest: ProcessDefinition = {
       appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">=", value: 25000 }] }] },
       dependsOn: ["documents"],
       assignment: { role: "Legal" },
+      distinctFromSubmitter: true,
       cites: ["procurement-policy"],
+      deadlineBusinessDays: 5,
     }),
     work({
       id: "approval",
@@ -47,7 +50,9 @@ const purchaseRequest: ProcessDefinition = {
       dependsOn: ["reviewed"],
       assignment: { role: "Approver" },
       distinctFrom: ["documents"],
+      distinctFromSubmitter: true,
       cites: ["delegation-of-authority"],
+      deadlineBusinessDays: 10,
       outcomes: [
         { name: "Approve", effect: "satisfies" },
         { name: "Return", effect: "returns", returns: ["documents"] },

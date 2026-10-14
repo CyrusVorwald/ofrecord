@@ -53,11 +53,22 @@ export const definitionChanged = (
 
 export const EVENTS_CHANNEL = "ofrecord_events";
 
-/** What `pg_notify` carries on commit; the stream wakes the Organization it names. */
-export const EventNotification = z.object({
-  organization_id: z.string(),
-  last_sequence: z.int(),
+/**
+ * What `pg_notify` carries on commit: the stream wakes the Organization it names, or, for a
+ * change to someone's unsent words, tells that person's own streams which place changed, with no
+ * words and nothing stored (wave 4).
+ */
+export const UnsentNotice = z.object({
+  actor_id: z.string(),
+  case_id: z.string().nullable(),
+  record_id: z.string().nullable(),
+  place: z.string(),
 });
+export type UnsentNotice = z.infer<typeof UnsentNotice>;
+export const EventNotification = z.union([
+  z.object({ organization_id: z.string(), last_sequence: z.int() }),
+  z.object({ organization_id: z.string(), unsent: UnsentNotice }),
+]);
 export type EventNotification = z.infer<typeof EventNotification>;
 
 /**
@@ -66,7 +77,7 @@ export type EventNotification = z.infer<typeof EventNotification>;
  */
 export interface StoredEvent {
   sequence: number;
-  message: Exclude<EventMessage, { type: "heartbeat" | "reset" }>;
+  message: Extract<EventMessage, { sync_id: string }>;
 }
 
 /** The newest event of an Organization: one read of its `(organization_id, sequence)` index. */

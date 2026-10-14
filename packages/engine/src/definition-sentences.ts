@@ -44,7 +44,7 @@ export const askedWords = (r: Requirement, attributes: Record<string, string>): 
 /**
  * A requirement's deadline after "due": "within 72 hours", or from a fact "6 months after Audit
  * accepted", with "from month end to month end" under `monthEnd` unless `onDay`, where a sentence
- * names the day it reaches; undefined for none, and for one that adds no time, which verification refuses.
+ * names the day it reaches; undefined for none.
  */
 export function deadlineWords(
   r: Requirement,
@@ -52,16 +52,51 @@ export function deadlineWords(
   onDay = false,
 ): string | undefined {
   const from = r.deadlineFrom;
-  if (!from)
+  if (!from) {
+    if (r.deadlineBusinessDays !== undefined)
+      return onDay ? undefined : `within ${count(r.deadlineBusinessDays, "business day")}`;
     return r.deadlineHours === undefined ? undefined : `within ${count(r.deadlineHours, "hour")}`;
+  }
+  return dayWords(from, attributes, onDay);
+}
+
+/**
+ * A day counted from a fact: "3 months after Budget period start", "on Period of performance end",
+ * with ", or the next business day" under `nextBusinessDay`; undefined for none.
+ */
+export function dayWords(
+  from: Requirement["deadlineFrom"] | Requirement["opensFrom"],
+  attributes: Record<string, string>,
+  onDay = false,
+): string | undefined {
+  if (!from) return undefined;
   const parts = [
     from.months ? count(from.months, "month") : "",
     from.days ? count(from.days, "day") : "",
   ].filter(Boolean);
   const ends = from.monthEnd && from.months && !onDay ? ", from month end to month end" : "";
-  return parts.length
-    ? `${joinNames(parts)} after ${attributes[from.fact] ?? from.fact}${ends}`
-    : undefined;
+  const rolls =
+    "nextBusinessDay" in from && from.nextBusinessDay ? ", or the next business day" : "";
+  const fact = attributes[from.fact] ?? from.fact;
+  return parts.length ? `${joinNames(parts)} after ${fact}${ends}${rolls}` : `on ${fact}${rolls}`;
+}
+
+/**
+ * A Process's reminders, after "Reminders come": "first after 1 business day, then every 2
+ * business days, with a warning 1 business day before the deadline, at most 5 to each
+ * assignment"; with a cap of 0, "never".
+ */
+export function remindersWords(r: NonNullable<ProcessDefinition["reminders"]>): string {
+  if (r.max === 0) return "never";
+  return [
+    `first after ${count(r.firstAfterDays, "business day")}`,
+    `then every ${count(r.everyDays, "business day")}`,
+    r.warnBeforeDays > 0 &&
+      `with a warning ${count(r.warnBeforeDays, "business day")} before the deadline`,
+    r.max !== undefined && `at most ${r.max} to each assignment`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /**
@@ -129,6 +164,20 @@ type SentenceNames = ReturnType<typeof sentenceNames>;
 const parts = (names: SentenceNames, ids: string[], conjunction?: string) =>
   joinNames([...new Set(ids)].map(names.part), conjunction);
 
+/**
+ * Who may not decide it: "by someone other than whoever submitted the case or decided Quote and
+ * justification"; false when no rule says.
+ */
+function separationWords(r: Requirement, names: SentenceNames): string | false {
+  const did = [
+    ...(r.distinctFromSubmitter ? ["submitted the case"] : []),
+    ...(r.distinctFrom?.length ? [`decided ${parts(names, r.distinctFrom, "or")}`] : []),
+  ];
+  return did.length > 0 && `by someone other than whoever ${did.join(" or ")}`;
+}
+/** `words` after `word`, or nothing when there are none. */
+const after = (word: string, words: string | undefined) => words && `${word} ${words}`;
+
 /** What a requirement is, after its name: "an approval by anyone with the Approver role, after Budget review". */
 export function requirementClauses(r: Requirement, names: SentenceNames): string {
   const who = askedWords(r, names.attributes);
@@ -151,9 +200,9 @@ export function requirementClauses(r: Requirement, names: SentenceNames): string
     r.appliesWhen && `when ${describeApplicability(r.appliesWhen, names)}`,
     asked.length > 0 && `asking for ${joinNames(asked)}`,
     r.cites?.length && `under ${joinNames(r.cites.map((p) => names.policies[p] ?? p))}`,
-    r.distinctFrom?.length &&
-      `by someone other than whoever decided ${parts(names, r.distinctFrom, "or")}`,
-    deadlineWords(r, names.attributes) && `due ${deadlineWords(r, names.attributes)}`,
+    separationWords(r, names),
+    after("opening", dayWords(r.opensFrom, names.attributes)),
+    after("due", deadlineWords(r, names.attributes)),
     escalationWords(r, names.attributes),
     r.enforcement !== "standard" && r.enforcement,
     r.discretionary && discretionaryClause(r.plannableBy),

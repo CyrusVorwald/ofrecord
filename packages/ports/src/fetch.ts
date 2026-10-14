@@ -10,6 +10,12 @@ interface FetchLimits {
   timeoutMs: number;
   /** The deadline the request is aborted at; one of `timeoutMs` from now when left out. */
   signal?: AbortSignal;
+  /**
+   * The error a status other than 2xx is, read from the status, the headers, and the body (capped
+   * as a 2xx body is), when the adapter tells the provider's refusals apart, such as a conversation
+   * gone from one to try again; `provider_error` naming the status when it answers none.
+   */
+  refusal?: (answered: { status: number; headers: Headers; body: string }) => PortError | undefined;
 }
 
 /** The body as text, refused past `MAX_BODY_BYTES`; the request's signal still applies. */
@@ -33,14 +39,16 @@ async function cappedText(response: Response, who: string): Promise<string> {
 export async function boundedFetch(
   url: string,
   init: RequestInit,
-  { who, timeoutMs, signal = AbortSignal.timeout(timeoutMs) }: FetchLimits,
+  { who, timeoutMs, signal = AbortSignal.timeout(timeoutMs), refusal }: FetchLimits,
 ): Promise<string> {
   const failed = (what: string) => new PortError("provider_error", `The ${who} ${what}.`);
   try {
     const response = await fetch(url, { ...init, redirect: "error", signal });
     if (!response.ok) {
-      await response.body?.cancel();
-      throw failed(`answered ${response.status}`);
+      const { status, headers } = response;
+      const said = refusal?.({ status, headers, body: await cappedText(response, who) });
+      if (!refusal) await response.body?.cancel();
+      throw said ?? failed(`answered ${status}`);
     }
     return await cappedText(response, who);
   } catch (error) {

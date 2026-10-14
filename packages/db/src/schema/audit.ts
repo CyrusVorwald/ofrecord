@@ -35,6 +35,11 @@ export const auditPackages = pgTable(
     manifestHash: text("manifest_hash"),
     generatorVersion: text("generator_version"),
     generatedAt: timestamptz("generated_at"),
+    /**
+     * The numbers of the Cases it holds, lowest first, written as it becomes ready: what the public
+     * check of its hash answers, so that check reads this row alone (docs/security.md).
+     */
+    caseNumbers: integer("case_numbers").array(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -63,6 +68,8 @@ export const auditPackages = pgTable(
       ),
       c.index(t.caseId),
       c.index(t.fileId),
+      // The public check of a package finds it by its hash (docs/security.md, Verifying a package).
+      c.index(t.packageHash),
     ];
   },
 );

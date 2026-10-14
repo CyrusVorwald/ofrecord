@@ -83,17 +83,18 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
 
   /**
    * What a browser posts when a button of the page's decision form is pressed: the form's hidden
-   * fields, the reason as typed, and the pressed button's own name and value.
+   * fields, the reason as typed, and the pressed button's own name and value. The buttons sit in
+   * the bar at the foot of the page and name the form by its id.
    */
   const press = (page: string, outcome: string, rationale = "") => {
     const form =
-      /<form method="post" action="([^"#]+\/decide)(?:#decision)?"[^>]*>([\s\S]*?)<\/form>/.exec(
+      /<form method="post" action="([^"#]+\/decide)(?:#decision)?" id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(
         page,
       );
     const body = form?.[2] ?? "";
-    const button = [...body.matchAll(/<button type="submit" name="(\w+)" value="([^"]+)"/g)].find(
-      (m) => m[2] === outcome,
-    );
+    const button = [
+      ...page.matchAll(/<button type="submit" form="decision" name="(\w+)" value="([^"]+)"/g),
+    ].find((m) => m[2] === outcome);
     if (!form || !button) throw new Error(`The page has no ${outcome} button.`);
     const fields: [string, string][] = [
       ...[...body.matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g)].map(
@@ -195,6 +196,13 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     );
     const elsewhere = await t.app.request(`/email/${secret}/evidence/${decision_evidence_ids[0]}`);
     expect(elsewhere.status).toBe(404);
+    // Showing the page records no open, since a mail scanner fetches it too; opening a file does,
+    // once, on channel email (Certificate).
+    const opened = await query<{ assignment_id: string | null; channel: string }>(
+      t,
+      sql`SELECT assignment_id, channel FROM case_opens WHERE actor_id = ${link.actor.id} AND case_id = ${link.caseId} ORDER BY opened_at, id`,
+    );
+    expect(opened).toEqual([{ assignment_id: null, channel: "email" }]);
   });
 
   it("refuses a form post from another site with a page and records nothing", async () => {
@@ -312,6 +320,12 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
       sql`SELECT command, channel FROM case_history WHERE case_id = ${caseId} ORDER BY sequence DESC LIMIT 1`,
     );
     expect(history).toEqual([{ command: "decide", channel: "email" }]);
+    // The post is the first thing the person did on the page: its open is recorded before the decision.
+    const opens = await query<{ channel: string }>(
+      t,
+      sql`SELECT channel FROM case_opens WHERE assignment_id = ${link.assignmentId}`,
+    );
+    expect(opens).toEqual([{ channel: "email" }]);
     const usedAt = await query<{ used_at: Date | null }>(
       t,
       sql`SELECT used_at FROM magic_links WHERE id = ${linkId}`,
@@ -510,6 +524,13 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
     expect(asked).toContain("Sign in to decide");
     expect(asked).not.toContain('name="outcome"');
     expect(await rejections(id, "sign_in_required")).toBe("1");
+    // The sign-in wall is not an open of the Assignment.
+    expect(
+      await query(
+        t,
+        sql`SELECT id FROM case_opens WHERE assignment_id = ${resolved.link.assignmentId}`,
+      ),
+    ).toEqual([]);
 
     const acknowledge: [string, string][] = [["outcome", "Acknowledge"]];
     const noCookie = await t.postForm(`/email/${signOff}/decide`, acknowledge);

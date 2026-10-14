@@ -1,5 +1,5 @@
 import { buttonVariants } from "@ofrecord/ui/components/button";
-import { onlineManager, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, Outlet, useParams } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { NotHere } from "@/components/empty-states";
@@ -8,8 +8,9 @@ import { PageLoading } from "@/components/page-loading";
 import { AppShell } from "@/components/shell/app-shell";
 import { PageHeader } from "@/components/shell/page-header";
 import { type StreamStatus, subscribeToEvents } from "@/lib/events";
+import { useLeaveGuard } from "@/lib/leave-guard";
 import { useReportTimeZone } from "@/lib/notifications";
-import { probeConnection, useOnline } from "@/lib/online";
+import { doubtConnection, useOnline, useWaitingWrites, watchConnectivity } from "@/lib/online";
 import { isSignedOut, sessionOptions, useSession, useSessionEnded } from "@/lib/session";
 import { actorDirectory, inboxCount, projectList } from "@/lib/tables";
 
@@ -65,12 +66,19 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
   const [stream, setStream] = useState<StreamStatus>("open");
   const online = useOnline();
   const sessionEnded = useSessionEnded();
-  useEffect(() => subscribeToEvents(queryClient, setStream), [queryClient]);
-  // While the stream is down the server is probed; once it is open, the server answered.
-  useEffect(() => {
-    if (stream === "down") return probeConnection();
-    onlineManager.setOnline(true);
-  }, [stream]);
+  useEffect(watchConnectivity, []);
+  useEffect(
+    () =>
+      subscribeToEvents(queryClient, (status) => {
+        setStream(status);
+        // A stream that dropped may mean the connection did: the app asks its server.
+        if (status === "down") doubtConnection();
+      }),
+    [queryClient],
+  );
+  const waiting = useWaitingWrites(queryClient);
+  // The waiting changes are in this tab alone: leaving asks first.
+  useLeaveGuard(queryClient, waiting > 0 || !online);
   useReportTimeZone(queryClient, session);
 
   return (
@@ -79,11 +87,14 @@ function AppLayout({ children = <Outlet /> }: { children?: ReactNode }) {
       projects={open}
       project={projects.find((p) => p.slug === projectSlug) ?? open[0]}
       unread={unread}
+      waiting={waiting}
       connection={
         sessionEnded
           ? "signed-out"
           : !online
-            ? "offline"
+            ? navigator.onLine
+              ? "unreachable"
+              : "offline"
             : stream === "down"
               ? "reconnecting"
               : "live"

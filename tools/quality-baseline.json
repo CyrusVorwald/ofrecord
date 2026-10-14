@@ -1,6 +1,6 @@
 {
-  "date": "2026-10-12",
-  "reason": "jscpd now reads the stories and the browser tests (tools/quality.ts, consolidation pass W), which it ignored; after the pass deleted the duplicate keyboard and empty-pane stories, the copied Mailpit step and decide predicate, and the Phase 1 exit walk, the 87 clones left in them are baselined here to fall from; and consolidation fix pass S: eight service suppressions go by extraction (compareKey, checkEntries, planAssignments closes in one branch, landingEvidence, checkField, isCurrencyOf, and Registry.add finding the first bad field and key), and the bundle's actorIdsNamed builds one list with flatMap; and consolidation fix pass E: seven engine suppressions go by extraction (migrationPlan through fateOf, run and startCase through settle and historyEntry, actionsFor through requirementActions, triggersFor through changeTriggers, statusExplanation through statusSentences, requirementFindings through assignmentFindings, outcomeFindings, and duplicateRoleFindings, structureFindings through milestoneFindings and endingFindings).",
+  "date": "2026-10-14",
+  "reason": "the email specs' existing import and setup clones, rehashed where they now take the decide bar from support",
   "complexitySuppressions": [
     "apps/api/src/events.test.ts: void (async () => {",
     "apps/api/src/events.ts: return streamSSE(c, async (stream) => {",
@@ -31,7 +31,7 @@
     "packages/service/src/audit-package/acceptance.test.ts: it(\"criterion 2: every entry, Evidence item, and Policy version is in the PDF\", () => {",
     "packages/service/src/audit-package/acceptance.test.ts: it(\"puts a name beside every id in the CSVs, or names a row the package lists\", () => {",
     "packages/service/src/cases/start-case.ts: async function resolveRecord(",
-    "packages/service/src/email/landing.ts: return readAs(deps, link, \"email-landing\", async (ctx) => {",
+    "packages/service/src/email/landing.ts: const read = async (ctx: OperationContext) => {",
     "packages/service/src/notifications/index.ts: async handler(ctx, job) {",
     "packages/service/src/registry/execute.ts: export async function execute(",
     "packages/service/src/testing/audit-scenario.ts: const visit = (value: unknown): void => {",

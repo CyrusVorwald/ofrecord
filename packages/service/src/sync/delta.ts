@@ -18,7 +18,7 @@ import { viewsByIds } from "../views/index.ts";
  * row the caller cannot read, or that is gone, answers a tombstone and never its content.
  */
 
-type Event = Exclude<EventMessage, { type: "heartbeat" | "reset" }>;
+type Event = Extract<EventMessage, { sync_id: string }>;
 type Named = [SyncModel, string];
 
 const ids = (value: unknown): string[] =>

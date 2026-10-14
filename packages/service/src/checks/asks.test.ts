@@ -385,7 +385,11 @@ describe.skipIf(!hasDatabase())("return asks", () => {
       }),
     );
     expect(typed.details.issues).toEqual([
-      { path: ["asks", 0, "text"], message: "Only an ask in your own words takes text." },
+      {
+        path: ["asks", 0, "text"],
+        message: "Only an ask in your own words takes text.",
+        code: "invalid_value",
+      },
     ]);
     // Words of the reviewer's own may repeat; nothing was recorded by the refusals.
     expect(await storedAsks(c.id)).toEqual([]);

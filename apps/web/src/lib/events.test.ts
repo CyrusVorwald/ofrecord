@@ -52,9 +52,13 @@ const previews = keys.casePreviews(caseId);
 const projectCases = keys.lists("cases", { project_id: projectId });
 const everyAssignmentList = keys.lists("assignments");
 const projectProcesses = keys.lists("processes", { project_id: projectId });
-// The case lists, a record's cases, My work's rows, the comments now, and the Views are the store's,
-// which the delta keeps current (src/lib/replica.ts), so no event reads them again.
-const caseChanged = [theCase, previews, projectProcesses];
+// The case lists, My work's rows, the comments now, and the Views are the store's, which the delta
+// keeps current (src/lib/replica.ts), so no event reads them again.
+const projectFailing = keys.lists("delivery-failing", { project_id: projectId });
+// How many rows each list's filters hide is counted again on any case's change.
+const unfilteredCounts = keys.everyUnfilteredCount();
+const caseChanged = [theCase, previews, projectProcesses, unfilteredCounts];
+const noticeFailed = [...caseChanged, projectFailing];
 const packages = packageList(projectId, caseId).queryKey;
 // A comment also changes the cases followed with comments unread, and its earlier bodies.
 const commentChanged = [keys.underCase(caseId, "comment-versions")];
@@ -82,6 +86,11 @@ const expected: Record<
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,
   "assignment.overdue": caseChanged,
+  "assignment.reminded": caseChanged,
+  "notice.bounced": noticeFailed,
+  "notice.blocked": noticeFailed,
+  "notice.complained": noticeFailed,
+  "notice.unopened": noticeFailed,
   "document_version.ready": [],
   "document_version.failed": [],
   "document_version.stale": [theCase, previews],
@@ -107,8 +116,8 @@ const expected: Record<
   "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
   "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
-  "notification.created": [keys.inboxCount()],
-  "inbox_state.changed": [keys.inboxCount()],
+  "notification.created": [keys.inboxCount(), unfilteredCounts],
+  "inbox_state.changed": [keys.inboxCount(), unfilteredCounts],
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],
 };
 
@@ -271,6 +280,22 @@ describe("invalidationsFor", () => {
     expect(invalidationsFor(unknown)).toEqual([]);
   });
 
+  it("reads again the place of the reader's own unsent words another device changed", () => {
+    const changed = (subject: { case_id: string | null; record_id: string | null }) =>
+      invalidationsFor({
+        type: "unsent_text.changed",
+        ...subject,
+        place: "comment",
+        occurred_at: "2026-10-12T10:00:00.000Z",
+      });
+    expect(changed({ case_id: "c1", record_id: null })).toEqual([
+      keys.lists("unsent", { case_id: "c1" }),
+    ]);
+    expect(changed({ case_id: null, record_id: "r1" })).toEqual([
+      keys.lists("unsent", { record_id: "r1" }),
+    ]);
+  });
+
   it("marks nothing for a heartbeat or a reset, which the stream handles itself", () => {
     expect(
       invalidationsFor({ type: "heartbeat", occurred_at: "2026-09-27T10:00:00.000Z" }),
@@ -348,6 +373,7 @@ describe("subscribeToEvents", () => {
       [{ queryKey: theCase }, { cancelRefetch: false }],
       [{ queryKey: previews }, { cancelRefetch: false }],
       [{ queryKey: projectProcesses }, { cancelRefetch: false }],
+      [{ queryKey: unfilteredCounts }, { cancelRefetch: false }],
     ]);
 
     // A refused stream is not reopened by the browser, so the client does it.
