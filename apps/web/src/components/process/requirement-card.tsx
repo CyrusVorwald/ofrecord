@@ -235,7 +235,12 @@ function OpenRequirement({
       })}
       <Deadline id={id} requirement={r} editing={editing} problems={problems} update={update} />
       <div className="flex flex-col gap-3 md:justify-end">
-        <Separation id={id} requirement={r} update={update} />
+        <Separation
+          id={id}
+          requirement={r}
+          saved={editing.saved?.requirements.find((p) => p.id === r.id)}
+          update={update}
+        />
         <Check
           label="Mandatory"
           id={fieldId(id, "mandatory")}
@@ -314,16 +319,22 @@ function MayBeAddedBy({
 /**
  * Whether the person who submitted the case is kept from deciding a review or approval, on unless an Organization
  * owner turns it off (docs/process-definition.md, Separation of duties): anyone else is told so
- * once it is off, before the save is refused.
+ * once it is off, before the save is refused, but only where the save would be refused, as the
+ * server judges it (`separationTurnedOff`): the box was on in the version the draft is edited
+ * from, or the requirement is new there or was no review or approval. A requirement already off
+ * there may be saved by anyone, so it says nothing.
  */
 function Separation({
   id,
   requirement: r,
+  saved,
   update,
-}: Pick<FieldsProps, "id" | "requirement" | "update">) {
+}: Pick<FieldsProps, "id" | "requirement" | "update"> & { saved: Requirement | undefined }) {
   const owner = useSession().permissions.organization.includes("org.manage");
   if (!isJudgement(r.kind)) return null;
   const on = r.distinctFromSubmitter === true;
+  const turnsOff =
+    !on && (!saved || !isJudgement(saved.kind) || saved.distinctFromSubmitter === true);
   return (
     <div className="flex flex-col gap-1">
       <Check
@@ -332,7 +343,7 @@ function Separation({
         checked={on}
         onChange={(checked) => update({ distinctFromSubmitter: checked })}
       />
-      {!on && !owner && (
+      {turnsOff && !owner && (
         <p className="text-muted-foreground">Only an organization owner can turn this off.</p>
       )}
     </div>

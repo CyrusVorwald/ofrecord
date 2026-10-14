@@ -175,9 +175,8 @@ const recordingChecks = api(
 );
 
 /**
- * A review the person who submitted the case may decide says, to a reader who is not an
- * organization owner, that only an owner can leave it so; checked, the hint goes and the check is
- * sent the rule.
+ * A review already left so in the version the draft is edited from says nothing: anyone may save
+ * it so. Checked, the check is sent the rule.
  */
 export const SeparationFromSubmitter: Story = {
   beforeEach: recordingChecks,
@@ -190,11 +189,29 @@ export const SeparationFromSubmitter: Story = {
       name: "Not decided by the person who submitted the case",
     });
     await expect(rule).not.toBeChecked();
-    await expect(fields.getByText("Only an organization owner can turn this off.")).toBeVisible();
-    await userEvent.click(rule);
     await expect(fields.queryByText("Only an organization owner can turn this off.")).toBeNull();
+    await userEvent.click(rule);
     const budget = () => checked.at(-1)?.requirements.find((r) => r.id === "budget");
     await waitFor(() => expect(budget()?.distinctFromSubmitter).toBe(true));
+  },
+};
+
+/**
+ * A review the save would let the person who submitted the case decide, as a new one is, says to a
+ * reader who is not an organization owner that only an owner can leave it so; checked, it goes.
+ */
+export const SeparationOwnerOnly: Story = {
+  name: "Separation, owner only",
+  beforeEach: api([], { draft: parallel, base: null }),
+  play: async ({ canvas }) => {
+    await waitFor(() => expect(card(canvas, "budget")).toBeVisible());
+    await userEvent.click(card(canvas, "budget"));
+    const fields = opened(canvas, "Sentinel budget review");
+    await expect(fields.getByText("Only an organization owner can turn this off.")).toBeVisible();
+    await userEvent.click(
+      fields.getByRole("checkbox", { name: "Not decided by the person who submitted the case" }),
+    );
+    await expect(fields.queryByText("Only an organization owner can turn this off.")).toBeNull();
   },
 };
 
