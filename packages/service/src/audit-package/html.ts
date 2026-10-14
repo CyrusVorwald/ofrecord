@@ -32,6 +32,7 @@ import { citedVersionText } from "../policies/cited.ts";
 import { escapeHtml } from "../text.ts";
 import { namesRecorded } from "./bundle.ts";
 import { type CertificateLine, type CertificatePerson, certificateOf } from "./certificate.ts";
+import { PACKAGE_FILE_LIMIT_TEXT } from "./files.ts";
 import { type BundleIndex, bundleIndex } from "./lookup.ts";
 
 /**
@@ -53,6 +54,8 @@ interface PackageMeta {
   sentences: Sentences;
   /** This deployment's public check of a package hash; null names it only by its path. */
   checkAt: string | null;
+  /** Cited files left out at the package's limit of file bytes. */
+  filesLeftOut?: readonly { sha256: string; size_bytes: number }[];
 }
 
 type Sentences = ReadonlyMap<string, { sentence: string; state: string }>;
@@ -66,6 +69,16 @@ const day = (iso: string | null): string =>
 const capital = (s: string): string => (s ? s[0]?.toUpperCase() + s.slice(1) : s);
 /** A stored word as the document prints it: "no_longer_needed" as "No longer needed". */
 const words = (s: string): string => capital(s.replaceAll("_", " "));
+
+/** Whether the package holds a cited Version's bytes, and where, or why not. */
+function fileIncluded(d: NonNullable<AuditEvidence["document"]>): string {
+  if (d.bytes_path) return `Yes, ${code(d.bytes_path)}`;
+  return e(
+    d.bytes_left_out === "over_limit"
+      ? `No. The package reached its limit of ${PACKAGE_FILE_LIMIT_TEXT} of files before this one.`
+      : "No. The package was asked for without files.",
+  );
+}
 
 /** Every channel's name, a channel the list adds failing the typecheck until it is named. */
 const channelNames: Record<(typeof channels)[number], string> = {
@@ -533,7 +546,7 @@ function evidenceBlock({ c, actorName, evidenceOf, entryAt }: CaseView, x: Audit
       ["Content type", e(d.file.content_type)],
       ["Size", e(`${d.file.size_bytes} bytes`)],
       ["SHA-256", `<span class="hash">${e(d.file.sha256)}</span>`],
-      ["File included", "No"],
+      ["File included", fileIncluded(d)],
     ])}</div>`;
   }
   const response = c.form_responses.find((r) => r.id === x.form_response_id);
@@ -728,7 +741,8 @@ ${table(
     row([e(f.path), `<span class="hash">${e(f.sha256)}</span>`, String(f.size_bytes)]),
   ),
 )}
-<p class="muted">The package hash is the SHA-256 of package.json. package.html and package.pdf are this document; their hashes are in manifest.json.</p>
+<p class="muted">The package hash is the SHA-256 of package.json. package.html and package.pdf are this document; their hashes are in manifest.json. Each file under files/ is the bytes of a version cited as evidence, named by its SHA-256.</p>
+${leftOutHtml(meta)}
 ${cases
   .map(
     ({ integrity, display_name: name }) =>
@@ -741,6 +755,15 @@ ${cases
   .join("\n")}
 ${howToCheck(meta.checkAt)}
 </section>`;
+}
+
+/** The cited files the package's limit left out, when it left any out. */
+function leftOutHtml(meta: PackageMeta): string {
+  const left = meta.filesLeftOut ?? [];
+  if (left.length === 0) return "";
+  return `<p>${e(
+    `${left.length === 1 ? "One cited file is" : `${left.length} cited files are`} not in this package: it reached its limit of ${PACKAGE_FILE_LIMIT_TEXT} of files. Each is listed in manifest.json and in the evidence section by its SHA-256; read it in OfRecord, or ask for a package of fewer cases.`,
+  )}</p>`;
 }
 
 /**
@@ -756,7 +779,7 @@ const howToCheck = (checkAt: string | null) => `<h3>How to check this package</h
 <li>Compute the SHA-256 of package.json: ${code("shasum -a 256 package.json")} on macOS or Linux, or ${code("Get-FileHash package.json")} in Windows PowerShell. It must equal the package hash at the foot of every page and in manifest.json.</li>
 <li>Compute each other file's SHA-256 the same way and compare it with manifest.json and the table above. A file whose hash differs from what the manifest lists is not the file the package was made with. package.html and package.pdf are listed in manifest.json only.</li>
 <li>Confirm OfRecord issued this package hash: open ${checkAt ? code(checkAt) : `${code("/verify")} on the OfRecord that made it`} and enter the package hash. It answers whether OfRecord generated a package with that hash, for which case numbers, and when. No sign-in is needed.</li>
-<li>To show a document is the one decided on, compute the SHA-256 of a copy of its bytes and compare it with the SHA-256 the decisions and evidence sections print beside it.</li>
+<li>To show a document is the one decided on, compute the SHA-256 of its file under files/, or of a copy of its bytes, and compare it with the SHA-256 the decisions and evidence sections print beside it.</li>
 <li>Each case id names its case in OfRecord and is ${code("cases[].id")} in package.json. A decision id names one decision: ${code("decisions[].id")} in package.json and ${code("id")} in csv/decisions.csv. Neither ever changes. History sequence numbers count the commands applied to a case from 1, with no gaps, as the lines above confirm.</li>
 <li>Opened means the person first acted on the page or file: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it. An emailed link shows control of the mailbox it was sent to, not who held it.</li>
 </ol>`;

@@ -322,7 +322,8 @@ export function bundleCsvFiles(
         col("file_size_bytes", ({ item: x }) => x.document?.file.size_bytes ?? null),
         col("content_type", ({ item: x }) => x.document?.file.content_type ?? null),
         col("original_name", ({ item: x }) => x.document?.file.original_name ?? null),
-        col("bytes_included", ({ item: x }) => (x.document ? false : null)),
+        col("bytes_included", ({ item: x }) => x.document?.bytes_included ?? null),
+        col("bytes_path", ({ item: x }) => x.document?.bytes_path ?? null),
         ...own<Evidence["item"]>()("form_response_id"),
         col(
           "form_name",

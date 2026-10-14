@@ -132,7 +132,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(ready).toMatchObject({
       status: "ready",
       failure_reason: null,
-      generator_version: "ofrecord-audit-package/10",
+      generator_version: "ofrecord-audit-package/11",
       file: {
         content_type: "application/zip",
         original_name: `case-${s.caseNumber}-audit-${s.at.approved.toISOString().slice(0, 19).replace("T", "-").replaceAll(":", "")}.zip`,
@@ -149,6 +149,8 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     // The row's package hash is package.json's, as the manifest prints it; the ZIP's is the File's.
     expect(ready.file?.sha256).toBe(sha256Hex(zip));
     const files = zipText(zip);
+    const cited = Object.keys(files).filter((p) => p.startsWith("files/"));
+    expect(cited.length).toBeGreaterThan(0);
     expect(ready.package_hash).toBe(sha256Hex(files["package.json"] as string));
     expect(ready.manifest_hash).toBe(sha256Hex(files["manifest.json"] as string));
     expect(Object.keys(files)).toEqual([
@@ -169,6 +171,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       "csv/policy_versions.csv",
       "csv/requirements.csv",
       "csv/shares.csv",
+      ...cited,
     ]);
     // The HTML the PDF was rendered from is in the package, the same bytes, readable without OfRecord.
     expect(files["package.html"]).toBe(h.ports.staticPdf.lastHtml);
@@ -181,6 +184,18 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(manifest.files.map((f) => f.path)).toEqual(Object.keys(files).slice(1));
     const bundle = AuditBundle.parse(JSON.parse(files["package.json"] as string));
     expect(bundle.cases[0]?.id).toBe(s.caseId);
+    // Each cited Version's bytes are in the package once, under files/, named by their SHA-256
+    // (ADR 0017, Evidence bytes first), and each Document says where.
+    expect(manifest.inputs.include_file_content).toBe(true);
+    expect(manifest.files_left_out).toEqual([]);
+    const documents = bundle.cases.flatMap((c) => c.evidence.flatMap((x) => x.document ?? []));
+    expect(documents.length).toBeGreaterThan(0);
+    for (const d of documents) {
+      expect(d).toMatchObject({ bytes_included: true, bytes_left_out: null });
+      expect(d.bytes_path).toBe(`files/${d.file.sha256}-${d.file.original_name}`);
+      expect(sha256Hex(files[d.bytes_path as string] as string)).toBe(d.file.sha256);
+    }
+    expect(cited).toEqual([...new Set(documents.map((d) => d.bytes_path as string))].sort());
 
     // The requester and any Member who reads the Project may download it.
     const other = await get(row.id, "reviewer");
@@ -225,8 +240,10 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
   it("always includes json, in the order json, pdf, csv", async () => {
     const pdfOnly = (await generate({ formats: ["pdf"] })).body;
     expect(pdfOnly.formats).toEqual(["json", "pdf"]);
-    const csvJson = (await generate({ formats: ["csv", "json"] })).body;
+    const csvJson = (await generate({ formats: ["csv", "json"], include_file_content: false }))
+      .body;
     expect(csvJson.formats).toEqual(["json", "csv"]);
+    expect(csvJson.include_file_content).toBe(false);
     await expect(generate({ formats: [] })).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     await expect(generate({ formats: ["docx"] })).rejects.toSatisfy((e) =>
       isServiceError(e, "invalid"),
@@ -237,6 +254,20 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       "manifest.json",
       "package.json",
     ]);
+    // Asked for without files, each Document says so, and the manifest records the choice.
+    const unfiled = AuditBundle.parse(JSON.parse(csv["package.json"] as string));
+    const documents = unfiled.cases.flatMap((c) => c.evidence.flatMap((x) => x.document ?? []));
+    expect(documents.length).toBeGreaterThan(0);
+    for (const d of documents) {
+      expect(d).toMatchObject({
+        bytes_included: false,
+        bytes_path: null,
+        bytes_left_out: "not_asked",
+      });
+    }
+    expect(
+      AuditManifest.parse(JSON.parse(csv["manifest.json"] as string)).inputs.include_file_content,
+    ).toBe(false);
   });
 
   it("refuses an as-of time in the future or before the case started", async () => {

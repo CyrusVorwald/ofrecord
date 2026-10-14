@@ -55,8 +55,8 @@ export function AuditPackages({ detail }: { detail: CaseDetail }) {
         Audit package
       </h3>
       <p className="text-sm text-pretty">
-        A PDF of the case for an auditor, with JSON and CSV files. Each package shows the case as of
-        when it was generated.
+        A PDF of the case for an auditor, with JSON and CSV files and the files cited as evidence.
+        Each package shows the case as of when it was generated.
       </p>
       {may && (
         <div className="flex flex-col gap-2">

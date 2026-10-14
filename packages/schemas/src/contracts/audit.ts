@@ -34,6 +34,8 @@ export const AuditPackageRow = z
     case_id: z.string().nullable(),
     as_of: z.string(),
     formats: z.array(z.enum(auditPackageFormats)),
+    /** Whether the cited Evidence Versions' bytes were asked for. */
+    include_file_content: z.boolean(),
     status: z.enum(auditPackageStatuses),
     failure_reason: z.string().nullable(),
     file_id: z.string().nullable(),
@@ -83,6 +85,11 @@ export const generateAuditPackage = contract({
     case_id: rowId,
     as_of: optionalInstant,
     formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+    /**
+     * Whether the bytes of every Document Version cited as Evidence go in the package (default
+     * true), up to its limit of file bytes (docs/audit-package.md, Files).
+     */
+    include_file_content: z.boolean().optional(),
   }),
   output: AuditPackageRow,
   status: 202,
@@ -90,7 +97,7 @@ export const generateAuditPackage = contract({
   // An archived project's cases are read, and a package is a read of one.
   archived: "allowed",
   description:
-    "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, and CSV files. It is generated in the background; read it with get-audit-package.",
+    "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, the CSV files, and the files cited as evidence. It is generated in the background; read it with get-audit-package.",
 });
 
 /** The most Cases one package covers. */
@@ -115,6 +122,11 @@ export const generateCasesAuditPackage = contract({
       filter: caseListFilter.optional(),
       as_of: optionalInstant,
       formats: z.array(z.enum(auditPackageFormats)).min(1).optional(),
+      /**
+       * Whether the bytes of every Document Version cited as Evidence go in the package (default
+       * true), up to its limit of file bytes (docs/audit-package.md, Files).
+       */
+      include_file_content: z.boolean().optional(),
     })
     .refine(
       (v) => (v.case_ids === undefined) !== (v.filter === undefined),

@@ -984,6 +984,9 @@
           "id": {
             "type": "string"
           },
+          "include_file_content": {
+            "type": "boolean"
+          },
           "manifest_hash": {
             "type": [
               "string",
@@ -1018,6 +1021,7 @@
           "case_id",
           "as_of",
           "formats",
+          "include_file_content",
           "status",
           "failure_reason",
           "file_id",
@@ -24859,6 +24863,9 @@
                     },
                     "minItems": 1,
                     "type": "array"
+                  },
+                  "include_file_content": {
+                    "type": "boolean"
                   }
                 },
                 "type": "object"
@@ -25203,6 +25210,9 @@
                         "id": {
                           "type": "string"
                         },
+                        "include_file_content": {
+                          "type": "boolean"
+                        },
                         "manifest_hash": {
                           "type": [
                             "string",
@@ -25237,6 +25247,7 @@
                         "case_id",
                         "as_of",
                         "formats",
+                        "include_file_content",
                         "status",
                         "failure_reason",
                         "file_id",
@@ -27229,7 +27240,7 @@
     },
     "/api/v1/projects/{project_id}/cases/{case_id}/audit-packages": {
       "post": {
-        "description": "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, and CSV files. It is generated in the background; read it with get-audit-package.",
+        "description": "Asks for an audit package of one case as of a time (default now): a ZIP with package.json, the PDF, the CSV files, and the files cited as evidence. It is generated in the background; read it with get-audit-package.",
         "operationId": "generate-audit-package",
         "parameters": [
           {
@@ -27290,6 +27301,9 @@
                     },
                     "minItems": 1,
                     "type": "array"
+                  },
+                  "include_file_content": {
+                    "type": "boolean"
                   }
                 },
                 "type": "object"

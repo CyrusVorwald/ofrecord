@@ -20,8 +20,8 @@
       "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary; tools listed by what the caller may use"
     },
     "@ofrecord/db": {
-      "lines": 3183,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 3184,
+      "reason": "wave 5 slice D: evidence bytes in the audit package"
     },
     "@ofrecord/engine": {
       "lines": 7885,
@@ -32,12 +32,12 @@
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7404,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 7410,
+      "reason": "wave 5 slice D: evidence bytes in the audit package"
     },
     "@ofrecord/service": {
-      "lines": 26748,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 26898,
+      "reason": "wave 5 slice D: evidence bytes in the audit package"
     },
     "@ofrecord/ui": {
       "lines": 3951,

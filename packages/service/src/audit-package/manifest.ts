@@ -13,7 +13,7 @@ import type { ZipEntry } from "./zip.ts";
  * `package.json` (the package hash), and every other file with its hash. Entries go in a fixed
  * order, so the same files always give the same archive.
  */
-export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/10";
+export const AUDIT_PACKAGE_GENERATOR_VERSION = "ofrecord-audit-package/11";
 
 /**
  * `case-12-audit-2026-05-03-140507.zip`, or for several Cases `project-purchasing-audit-…`: the
@@ -30,13 +30,14 @@ const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 /**
  * The package's files other than the manifest: `package.json`, the HTML the PDF is rendered from and
- * the PDF when asked, then `csv/*` sorted.
+ * the PDF when asked, then `csv/*` sorted, then the cited files under `files/`, sorted.
  */
 export function packageFiles(input: {
   packageJson: string;
   html?: string | null;
   pdf: Uint8Array | null;
   csv: Record<string, string>;
+  evidence?: readonly ZipEntry[];
 }): ZipEntry[] {
   const csv = Object.entries(input.csv)
     .sort(([a], [b]) => byCodeUnit(a, b))
@@ -46,6 +47,7 @@ export function packageFiles(input: {
     ...(input.html ? [{ path: PACKAGE_HTML_PATH, data: utf8(input.html) }] : []),
     ...(input.pdf ? [{ path: PACKAGE_PDF_PATH, data: input.pdf }] : []),
     ...csv,
+    ...(input.evidence ?? []),
   ];
 }
 
@@ -57,6 +59,8 @@ export function buildManifest(input: {
   generatedBy: { actor_id: string; display_name: string };
   packageHash: string;
   files: ZipEntry[];
+  includeFileContent: boolean;
+  filesLeftOut: AuditManifest["files_left_out"];
 }): AuditManifest {
   return {
     schema_version: AUDIT_BUNDLE_SCHEMA_VERSION,
@@ -65,13 +69,14 @@ export function buildManifest(input: {
       case_ids: input.caseIds,
       as_of: input.asOf,
       formats: input.formats,
-      include_file_content: false,
+      include_file_content: input.includeFileContent,
     },
     as_of: input.asOf,
     generated_at: input.generatedAt,
     generated_by: input.generatedBy,
     package_hash: input.packageHash,
     files: listedFiles(input.files),
+    files_left_out: input.filesLeftOut,
   };
 }
 

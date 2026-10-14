@@ -18,8 +18,10 @@ import { holds } from "../permissions.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
+import { uuidArray } from "../sql.ts";
 import { buildBundle, packageBundle } from "./bundle.ts";
 import { bundleCsvFiles } from "./csv.ts";
+import { planPackageFiles, readPackageFiles } from "./files.ts";
 import {
   packageFooterHtml,
   packageHeaderHtml,
@@ -35,7 +37,7 @@ import {
   packageFiles,
   zipEntries,
 } from "./manifest.ts";
-import { writeZip } from "./zip.ts";
+import { writeZip, type ZipEntry } from "./zip.ts";
 
 /**
  * Generating an Audit package is a job in the worker (docs/audit-package.md; ADR 0004): it reads the
@@ -81,6 +83,11 @@ export async function assemblePackage(input: {
   pdfRenderer: PdfRendererPort;
   /** The address of this deployment's public check of a package hash, which its steps name. */
   checkAt?: string | undefined;
+  /**
+   * The cited files, read and planned with `planPackageFiles` (whose bundle this is); none when
+   * absent, as a package asked for without file content.
+   */
+  evidence?: { entries: ZipEntry[]; leftOut: AuditManifest["files_left_out"]; include: boolean };
 }): Promise<AssembledPackage> {
   const { bundle } = input;
   const packageJson = `${canonical(bundle, 2)}\n`;
@@ -88,7 +95,8 @@ export async function assemblePackage(input: {
   const index = bundleIndex(bundle);
   const sentences = timelineSentences(bundle, index);
   const csv = input.formats.includes("csv") ? bundleCsvFiles(bundle, sentences, index) : {};
-  const before = packageFiles({ packageJson, pdf: null, csv });
+  const evidence = input.evidence?.entries ?? [];
+  const before = packageFiles({ packageJson, pdf: null, csv, evidence });
   let html: string | null = null;
   let pdf: Uint8Array | null = null;
   if (input.formats.includes("pdf")) {
@@ -100,6 +108,7 @@ export async function assemblePackage(input: {
       index,
       sentences,
       checkAt: input.checkAt ?? null,
+      filesLeftOut: input.evidence?.leftOut ?? [],
     });
     pdf = await input.pdfRenderer.render(html, {
       format: PDF_FORMAT,
@@ -107,7 +116,7 @@ export async function assemblePackage(input: {
       footerHtml: packageFooterHtml(packageHash),
     });
   }
-  const files = packageFiles({ packageJson, html, pdf, csv });
+  const files = packageFiles({ packageJson, html, pdf, csv, evidence });
   const manifest = buildManifest({
     caseIds: bundle.filter.case_ids,
     asOf: bundle.as_of,
@@ -116,6 +125,8 @@ export async function assemblePackage(input: {
     generatedBy: input.generatedBy,
     packageHash,
     files,
+    includeFileContent: input.evidence?.include ?? false,
+    filesLeftOut: input.evidence?.leftOut ?? [],
   });
   const manifestJson = `${canonical(manifest, 2)}\n`;
   const zip = writeZip(zipEntries(manifestJson, files), { modifiedAt: input.generatedAt });
@@ -130,6 +141,7 @@ interface PackageRow {
   case_filter: AuditFilterTerm[] | null;
   as_of: Date;
   formats: AuditPackageFormat[];
+  include_file_content: boolean;
   status: string;
   generated_by_actor_id: string;
 }
@@ -137,7 +149,7 @@ interface PackageRow {
 const loadForUpdate = (ctx: OperationContext, id: string) =>
   one<PackageRow>(
     ctx.tx,
-    sql`SELECT id, project_id, case_id, case_filter, as_of, formats, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
+    sql`SELECT id, project_id, case_id, case_filter, as_of, formats, include_file_content, status, created_by_actor_id AS generated_by_actor_id FROM audit_packages WHERE id = ${id} FOR UPDATE`,
   );
 
 /** The Cases a package names, in its order: its one Case, or the rows of a package of several. */
@@ -148,6 +160,16 @@ async function casesOf(ctx: OperationContext, row: PackageRow): Promise<string[]
     sql`SELECT case_id FROM audit_package_cases WHERE audit_package_id = ${row.id} ORDER BY position`,
   );
   return named.map((n) => n.case_id);
+}
+
+/** Where each File's bytes are stored. */
+async function storageKeys(ctx: OperationContext, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const found = await rows<{ id: string; storage_key: string }>(
+    ctx.tx,
+    sql`SELECT id, storage_key FROM files WHERE id = ANY(${uuidArray(ids)})`,
+  );
+  return new Map(found.map((f) => [f.id, f.storage_key]));
 }
 
 /** Fails a package still queued and announces it, as the ready package is announced. */
@@ -208,6 +230,7 @@ async function generateAuditPackageJob(
       projectSlug: named.slug,
       now: ctx.now,
       pdfRenderer: ctx.ports.pdfRenderer,
+      storage: ctx.ports.storage,
       checkAt: checkAddress(ctx.publicUrl),
     };
   });
@@ -227,9 +250,25 @@ async function generateAuditPackageJob(
       ),
     );
   }
-  const bundle = packageBundle(bundles, row.case_filter);
+  const plan = planPackageFiles(packageBundle(bundles, row.case_filter), {
+    include: row.include_file_content,
+  });
+  const bundle = plan.bundle;
+  const keys = await worker.transaction((ctx) =>
+    storageKeys(
+      ctx,
+      plan.files.map((f) => f.fileId),
+    ),
+  );
+  // Read after every Case's locks are released, outside any transaction.
+  const entries = await readPackageFiles(read.storage, plan.files, (fileId) => {
+    const key = keys.get(fileId);
+    if (!key) throw new Error(`File ${fileId} is not recorded.`);
+    return key;
+  });
   const assembled = await assemblePackage({
     bundle,
+    evidence: { entries, leftOut: plan.leftOut, include: row.include_file_content },
     formats: row.formats,
     generatedAt: read.now,
     generatedBy: { actor_id: row.generated_by_actor_id, display_name: read.requesterName },

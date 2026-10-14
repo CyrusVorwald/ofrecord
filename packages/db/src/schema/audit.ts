@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { cases } from "./cases.ts";
 import { createdAt, id, nonEmptySubsetOf, timestamptz, updatedAt } from "./columns.ts";
 import { files } from "./documents.ts";
@@ -25,6 +25,8 @@ export const auditPackages = pgTable(
     caseFilter: jsonb("case_filter").$type<unknown[]>(),
     asOf: timestamptz("as_of").notNull(),
     formats: text("formats").array().notNull(),
+    /** Whether the bytes of the Document Versions cited as Evidence go in the package. */
+    includeFileContent: boolean("include_file_content").notNull().default(true),
     status: text("status", { enum: auditPackageStatuses }).notNull().default("queued"),
     failureReason: text("failure_reason"),
     /** The ZIP, once ready. */
