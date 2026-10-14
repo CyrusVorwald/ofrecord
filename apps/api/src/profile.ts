@@ -16,7 +16,7 @@ import {
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
 import { roleCredentials, sesEmail } from "@ofrecord/adapter-ses";
 import { fakeSlack, slackChat, slackHost } from "@ofrecord/adapter-slack";
-import { clouds, fakeTeams, teamsChat } from "@ofrecord/adapter-teams";
+import { clouds, fakeTeams, teamsChat, teamsTab } from "@ofrecord/adapter-teams";
 import type { Db } from "@ofrecord/db";
 import {
   type ChatPort,
@@ -38,6 +38,7 @@ import {
   parseProfileFile,
   participantLinks,
   shapes,
+  teamsSurface,
 } from "./profile-file.ts";
 
 /**
@@ -59,6 +60,17 @@ export interface Profile {
   ports: Ports;
   /** Surfaces adapters serve themselves, mounted by the API. */
   http: HttpSurface[];
+  /** The Teams app this deployment's package describes, where the profile selects Teams (ADR 0014). */
+  teamsApp?: TeamsApp;
+}
+
+/** What the Teams app package and the tab's page need to know of the profile's Teams. */
+export interface TeamsApp {
+  appId: string;
+  /** `bot` draws approval cards; `tab` only opens OfRecord in Teams, with Graph notices. */
+  surface: "bot" | "tab";
+  /** The Teams clients that may frame the tab. */
+  frameAncestors: string[];
 }
 
 interface LoadProfileOptions {
@@ -79,6 +91,8 @@ const devSecrets: Record<string, string> = {
 
 /** The bot's application id the local fake Teams signs for, when the dev profile names none. */
 const DEV_TEAMS_APP_ID = "00000000-0000-4000-8000-0000000000aa";
+/** The tenant the local fake Teams signs its tab's sign-ins for, when the dev profile names none. */
+const DEV_TEAMS_TENANT = "00000000-0000-4000-8000-0000000000bb";
 
 /** The Slack app the local fake Slack knows, when the dev profile names none. */
 const DEV_SLACK = { appId: "A0DEVAPP001", clientId: "1000000000.2000000000" };
@@ -278,7 +292,7 @@ const buildAuditFilings = (l: Loading) =>
     },
   });
 
-type Built = { port: ChatPort; surfaces: HttpSurface[] };
+type Built = { port: ChatPort; surfaces: HttpSurface[]; teamsApp?: TeamsApp };
 
 /**
  * Approval cards in Teams (ADR 0014): the Teams adapter in the profile's cloud. The local cloud is
@@ -292,34 +306,29 @@ async function buildTeams(
   place: NonNullable<ProfileFile["chat"]["teams"]>,
 ): Promise<Built> {
   const appSecret = await kms.getSecret("teams-app-secret");
-  if (place.cloud === "local") {
-    const appId = l.settings.TEAMS_APP_ID ?? DEV_TEAMS_APP_ID;
-    const origin = new URL(l.settings.OFRECORD_PUBLIC_URL).origin;
-    const fake = fakeTeams({
-      publicUrl: origin,
-      appId,
-      botEndpoint: `${origin}${TEAMS_MESSAGES_PATH}`,
-    });
-    const port = teamsChat({
-      cloud: fake.cloud,
-      appId,
-      tenantId: "local",
-      appSecret,
-      clock: l.clock,
-    });
-    return { port, surfaces: [fake.surface] };
-  }
-  const { TEAMS_APP_ID: appId, TEAMS_TENANT_ID: tenantId } = l.settings;
+  const publicUrl = l.settings.OFRECORD_PUBLIC_URL;
+  const tab = teamsSurface(l.spec.shape, place) === "tab";
+  const local = place.cloud === "local";
+  const fake = local
+    ? fakeTeams({
+        publicUrl: new URL(publicUrl).origin,
+        appId: l.settings.TEAMS_APP_ID ?? DEV_TEAMS_APP_ID,
+        botEndpoint: `${new URL(publicUrl).origin}${TEAMS_MESSAGES_PATH}`,
+      })
+    : undefined;
+  const appId = l.settings.TEAMS_APP_ID ?? (local ? DEV_TEAMS_APP_ID : undefined);
+  const tenantId = l.settings.TEAMS_TENANT_ID ?? (local ? DEV_TEAMS_TENANT : undefined);
   if (!(appId && tenantId))
     throw new Error("The teams adapter needs TEAMS_APP_ID and TEAMS_TENANT_ID.");
-  const port = teamsChat({
-    cloud: clouds[place.cloud],
+  const cloud = fake?.cloud ?? clouds[place.cloud as Exclude<typeof place.cloud, "local">];
+  const options = { cloud, appId, tenantId, appSecret, clock: l.clock, publicUrl };
+  const port = tab ? teamsTab(options) : teamsChat(options);
+  const teamsApp: TeamsApp = {
     appId,
-    tenantId,
-    appSecret,
-    clock: l.clock,
-  });
-  return { port, surfaces: [] };
+    surface: tab ? "tab" : "bot",
+    frameAncestors: cloud.frameAncestors,
+  };
+  return { port, surfaces: fake ? [fake.surface] : [], teamsApp };
 }
 
 /**
@@ -375,9 +384,10 @@ async function buildSlack(
 async function buildChat(
   l: Loading,
   kms: KmsPort,
-): Promise<{ ports?: ChatPorts; surfaces: HttpSurface[] }> {
+): Promise<{ ports?: ChatPorts; surfaces: HttpSurface[]; teamsApp?: TeamsApp }> {
   const ports: ChatPorts = {};
   const surfaces: HttpSurface[] = [];
+  let teamsApp: TeamsApp | undefined;
   const { teams, slack } = l.spec.chat;
   for (const platform of l.spec.adapters.chat) {
     const built =
@@ -389,8 +399,13 @@ async function buildChat(
     if (!built) continue;
     ports[platform] = built.port;
     surfaces.push(...built.surfaces);
+    teamsApp ??= built.teamsApp;
   }
-  return { ...(Object.keys(ports).length ? { ports } : {}), surfaces };
+  return {
+    ...(Object.keys(ports).length ? { ports } : {}),
+    surfaces,
+    ...(teamsApp ? { teamsApp } : {}),
+  };
 }
 
 /** Extend is the planned hosted choice (docs/documents.md); no build includes it yet. */
@@ -504,6 +519,7 @@ export async function loadProfile({
     defaultOrganizationSlug: l.settings.OFRECORD_ORGANIZATION,
     ports,
     http: [storage.http, ...chat.surfaces].filter((s): s is HttpSurface => s !== undefined),
+    ...(chat.teamsApp ? { teamsApp: chat.teamsApp } : {}),
   };
 }
 

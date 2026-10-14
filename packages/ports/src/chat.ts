@@ -174,8 +174,19 @@ export interface ChatOAuth {
   revoke(access: ChatAccess): Promise<void>;
 }
 
+/**
+ * OfRecord's own tab inside the platform (Teams): the platform's single sign-on token for it,
+ * verified, names the person, whom OfRecord matches by the claims stored at sign-in.
+ */
+export interface ChatTab {
+  /** Refuses with `invalid_token` a token that is not the platform's for this app and tenant. */
+  signIn(token: string): Promise<ChatUser>;
+}
+
 export interface ChatPort {
   readonly platform: ChatPlatform;
+  /** The platform's tab for OfRecord, where it has one (Teams). */
+  readonly tab?: ChatTab;
   /** The platform's OAuth, where it has one (Slack); Teams' app is registered by its administrator. */
   readonly oauth?: ChatOAuth;
   /**

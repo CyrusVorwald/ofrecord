@@ -16,8 +16,8 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 5451,
-      "reason": "wave 5 slice C, part 2: out-of-band replies, then the copy drawn again"
+      "lines": 5659,
+      "reason": "wave 5 slice C, part 3: the Teams tab for a boundary: the Teams app package, the tab sign-in, and frame-ancestors for /teams"
     },
     "@ofrecord/db": {
       "lines": 3220,
@@ -28,28 +28,28 @@
       "reason": "wave 5 slice C: approving from Slack on the chat core: card copy said for its platform, history in Slack"
     },
     "@ofrecord/ports": {
-      "lines": 638,
-      "reason": "wave 5 slice C: approving from Slack on the chat core: the chat port takes both platforms, OAuth, access, and replies out of band; shared JSON helpers"
+      "lines": 643,
+      "reason": "wave 5 slice C, part 3: the Teams tab for a boundary: the chat port names its tab sign-in"
     },
     "@ofrecord/schemas": {
       "lines": 7514,
       "reason": "wave 5 slice C: approving from Slack on the chat core: chat workspace contracts and the slack channel"
     },
     "@ofrecord/service": {
-      "lines": 27290,
-      "reason": "wave 5 slice C, part 2: a reply that lands after its decision settled is drawn over; workspaces added again keep their row"
+      "lines": 27327,
+      "reason": "wave 5 slice C, part 3: the Teams tab for a boundary: sign-in to the tab by the stored tenant and object id"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29770,
-      "reason": "wave 5 slice C, part 2: the Slack sections in Notifications and Organization settings, one chat accounts section for both platforms"
+      "lines": 29892,
+      "reason": "wave 5 slice C, part 3: the Teams tab for a boundary: the /teams page and its sign-in through Teams"
     },
     "tools": {
-      "lines": 2114,
-      "reason": "wave 5 slice C: approving from Slack on the chat core: the recording chat port named among the fakes"
+      "lines": 2118,
+      "reason": "wave 5 slice C, part 3: the Teams tab for a boundary: the Teams SDK origins named in the client check"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
@@ -64,8 +64,8 @@
       "reason": "The a2 and a3 system text, 256 lines (+2)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 730,
-      "reason": "wave 5 slice C: approving from Slack on the chat core: Teams reads the shared JSON helpers and the port its request headers"
+      "lines": 954,
+      "reason": "wave 5 slice C, part 3: the Teams tab for a boundary: a notify-only adapter by Graph activity feed, Teams single sign-on for the tab, and the fake Graph and Entra"
     },
     "@ofrecord/adapter-ses": {
       "lines": 491,

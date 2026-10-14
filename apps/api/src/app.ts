@@ -151,6 +151,8 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     service,
     chat: profile.ports.chat,
     defaultOrganizationSlug: profile.defaultOrganizationSlug,
+    teamsApp: profile.teamsApp,
+    publicUrl: profile.publicUrl,
   });
   bindDeliveryReports(app, { service, email: profile.ports.email });
   bindVerify(app, { service });

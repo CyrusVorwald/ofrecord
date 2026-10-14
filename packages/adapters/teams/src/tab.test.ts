@@ -1,0 +1,180 @@
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { type ChatCard, isPortError } from "@ofrecord/ports";
+import { type ChatFixture, chatContract } from "@ofrecord/ports/testing";
+import { generateKeyPair, SignJWT } from "jose";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { FAKE_TEAMS_PATH, fakeTeams } from "./fake.ts";
+import { applicationIdUri, teamsTab } from "./tab.ts";
+
+/**
+ * Teams for a boundary it cannot reach (ADR 0014, Boundary installs): the tab adapter against the
+ * fake Teams' Graph and Entra. It takes nothing inbound, sends each card as an activity feed entry
+ * that opens the tab at the card's page, and signs a person in to the tab by a Teams single
+ * sign-on token of the app's tenant alone.
+ */
+const APP_ID = "00000000-0000-0000-0000-0000000000ab";
+const TENANT = "11111111-2222-3333-4444-555555555555";
+const PUBLIC = "https://ofrecord.agency.test";
+
+let server: Server;
+let origin = "";
+let fake: ReturnType<typeof fakeTeams>;
+/** Graph's answers for the refusal test, in order; the fake's otherwise. */
+let script: Response[] = [];
+
+beforeAll(async () => {
+  let surface: ((r: Request) => Promise<Response>) | undefined;
+  server = createServer(async (req: IncomingMessage, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const body = chunks.length ? Buffer.concat(chunks) : undefined;
+    const request = new Request(`http://127.0.0.1${req.url}`, {
+      method: req.method ?? "GET",
+      headers: req.headers as Record<string, string>,
+      ...(body && req.method !== "GET" ? { body } : {}),
+    });
+    const scripted = req.url?.includes("/graph/") ? script.shift() : undefined;
+    const answered =
+      scripted ?? (surface ? await surface(request) : new Response(null, { status: 404 }));
+    res.writeHead(answered.status, Object.fromEntries(answered.headers));
+    res.end(Buffer.from(await answered.arrayBuffer()));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("no port");
+  origin = `http://127.0.0.1:${address.port}`;
+  fake = fakeTeams({ publicUrl: origin, appId: APP_ID, botEndpoint: `${origin}/bot` });
+  surface = fake.surface.fetch;
+});
+
+afterAll(() => {
+  server.close();
+});
+
+const clock = { now: () => new Date() };
+const port = () =>
+  teamsTab({
+    cloud: fake.cloud,
+    appId: APP_ID,
+    tenantId: TENANT,
+    appSecret: "secret",
+    publicUrl: PUBLIC,
+    clock,
+  });
+
+type Json = Record<string, unknown>;
+const notifications = async () =>
+  (
+    (await (await fetch(`${origin}${FAKE_TEAMS_PATH}/notifications`)).json()) as { body: Json }[]
+  ).map((n) => n.body);
+
+/** What Graph would refuse in an activity feed entry: no topic, a link off Teams, no preview. */
+function problems(payload: unknown): string[] {
+  const p = payload as Json;
+  const topic = p.topic as Json | undefined;
+  return [
+    ...(topic?.source === "text" && typeof topic.value === "string" ? [] : ["no text topic"]),
+    ...(String(topic?.webUrl).startsWith(fake.cloud.teamsWeb) ? [] : ["a link off Teams"]),
+    ...(p.activityType === "systemDefault" ? [] : ["no activity type"]),
+    ...(typeof (p.previewText as Json | undefined)?.content === "string" ? [] : ["no preview"]),
+  ];
+}
+
+chatContract(
+  "teams tab",
+  (): ChatFixture => ({
+    port: port(),
+    sign: async (body) => ({ headers: { authorization: "Bearer anything" }, body }),
+    forgeries: [],
+    requests: { press: "{}", other: "{}", elsewhere: "{}" },
+    pressData: {},
+    problems,
+    // An activity feed entry carries no button at all.
+    decisionButtons: () => [],
+    sent: notifications,
+  }),
+  { inbound: false },
+);
+
+const card: ChatCard = {
+  summary: "Approval is waiting on you. Laptop for Rowan.",
+  title: "Laptop for Rowan",
+  blocks: [],
+  actions: [
+    {
+      kind: "decide",
+      label: "Approve",
+      confirmation: "Approve ends Case 12 as approved.",
+      data: { o: "o" },
+    },
+    {
+      kind: "open",
+      label: "Open in OfRecord",
+      url: `${PUBLIC}/projects/p/cases/c?requirement=approval&via=teams`,
+    },
+  ],
+};
+
+describe("the Teams tab", () => {
+  it("sends a card as an activity feed entry that opens the tab at the card's page", async () => {
+    const sent = await port().post({ user: { tenantId: TENANT, userId: "oid-ada" } }, card);
+    expect(sent).toMatchObject({
+      conversationId: "oid-ada",
+      messageId: expect.stringMatching(/^activity:/),
+    });
+    const entry = (await notifications()).at(-1) as Json;
+    expect(problems(entry)).toEqual([]);
+    expect(entry.previewText).toEqual({ content: card.summary });
+    const link = new URL(String((entry.topic as Json).webUrl));
+    expect(link.pathname).toBe(`${new URL(fake.cloud.teamsWeb).pathname}/l/entity/${APP_ID}/work`);
+    expect(JSON.parse(link.searchParams.get("context") ?? "{}")).toEqual({
+      subEntityId: "/projects/p/cases/c?requirement=approval&via=teams",
+    });
+    expect(JSON.stringify(entry)).not.toContain("Approve ends");
+  });
+
+  it("says the app is gone for a person Graph will not notify", async () => {
+    script = [new Response(JSON.stringify({ error: { code: "Forbidden" } }), { status: 403 })];
+    await expect(
+      port().post({ user: { tenantId: TENANT, userId: "oid-gone" } }, card),
+    ).rejects.toSatisfy((e) => isPortError(e, "gone"));
+  });
+
+  it("signs a person in to the tab by a single sign-on token of the app's tenant, for the app, alone", async () => {
+    const sso = async (asked: Json) =>
+      (
+        (await (
+          await fetch(`${origin}${FAKE_TEAMS_PATH}/sso`, {
+            method: "POST",
+            body: JSON.stringify(asked),
+          })
+        ).json()) as { token: string }
+      ).token;
+    const tab = port().tab;
+    if (!tab) throw new Error("no tab");
+    const audience = applicationIdUri(PUBLIC, APP_ID);
+    expect(audience).toBe(`api://ofrecord.agency.test/${APP_ID}`);
+    expect(
+      await tab.signIn(
+        await sso({ tenantId: TENANT, userId: "oid-ada", name: "Ada Approver", audience }),
+      ),
+    ).toEqual({ tenantId: TENANT, userId: "oid-ada", name: "Ada Approver" });
+    const refused = (token: string) =>
+      expect(tab.signIn(token)).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
+    // Another tenant's sign-in, another app's audience, an unsigned token, one signed elsewhere.
+    await refused(await sso({ tenantId: "another-tenant", userId: "oid-ada", audience }));
+    await refused(
+      await sso({ tenantId: TENANT, userId: "oid-ada", audience: "api://elsewhere/x" }),
+    );
+    await refused("not-a-token");
+    const { privateKey } = await generateKeyPair("RS256");
+    await refused(
+      await new SignJWT({ tid: TENANT, oid: "oid-ada" })
+        .setProtectedHeader({ alg: "RS256", kid: "forged" })
+        .setIssuer(`${fake.cloud.loginEndpoint}/${TENANT}/v2.0`)
+        .setAudience(audience)
+        .setExpirationTime("1h")
+        .sign(privateKey),
+    );
+  });
+});

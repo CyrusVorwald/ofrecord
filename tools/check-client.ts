@@ -31,6 +31,10 @@ const named: Record<string, string> = {
   "https://prosemirror.net":
     "a link in ProseMirror's schema error message, which the comment editor's fixed schema never raises",
   "http://localhost": "the router's placeholder origin for a page with none",
+  "https://teams.microsoft.com":
+    "the Teams SDK's deep links, in the Teams tab's own chunk, which the tab never builds",
+  "https://res.cdn.office.net":
+    "the Teams SDK's list of Teams' origins, which connect-src refuses; it falls back to the list it ships, which names the government clouds",
 };
 
 const dir = process.argv[2];

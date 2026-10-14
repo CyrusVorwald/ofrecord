@@ -5,6 +5,7 @@ import type { Context, Env, Hono } from "hono";
 import { reservedPaths } from "./app.ts";
 import { safeReturnTo } from "./auth.ts";
 import { type CallerDeps, callerFrom } from "./caller.ts";
+import { TEAMS_TAB_PATH } from "./teams-app.ts";
 
 /** The Start server entry: `dist/server/server.js`'s default export, or a fake in a test. */
 export interface StartEntry {
@@ -19,6 +20,11 @@ interface WebAppOptions {
   publicUrl: string;
   /** Paths the process serves itself beside the reserved ones, such as adapter surfaces. */
   serverPaths?: readonly string[];
+  /**
+   * The Teams clients that may frame OfRecord's tab page (`/teams`), where the profile selects
+   * Teams (ADR 0014, Boundary installs); every other page is framed by no one.
+   */
+  teamsFrames?: readonly string[];
 }
 
 /**
@@ -27,7 +33,7 @@ interface WebAppOptions {
  * files or blobs. No form-action, since sign-out posts to /auth/sign-out and ends at the identity
  * provider. Without a nonce it is the policy for a static file, which a worker takes as its own.
  */
-export function webAppPolicy(nonce?: string): string {
+export function webAppPolicy(nonce?: string, frameAncestors?: readonly string[]): string {
   const script = ["'self'", ...(nonce ? [`'nonce-${nonce}'`] : []), "'wasm-unsafe-eval'"];
   return [
     "default-src 'self'",
@@ -40,7 +46,7 @@ export function webAppPolicy(nonce?: string): string {
     "object-src 'none'",
     "base-uri 'none'",
     "frame-src 'none'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${frameAncestors?.length ? frameAncestors.join(" ") : "'none'"}`,
   ].join("; ");
 }
 
@@ -89,7 +95,9 @@ export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
   });
 
   app.all("/*", async (c) => {
-    if (isPageRequest(c, serverPaths) && !(await callerFrom(c, options))) {
+    // The tab signs in through Teams itself, inside Teams' frame, so it never goes to sign-in.
+    const tab = c.req.path === TEAMS_TAB_PATH;
+    if (!tab && isPageRequest(c, serverPaths) && !(await callerFrom(c, options))) {
       const redirect = c.redirect(signInFor(c, options.publicUrl), 302);
       webHeaders(redirect.headers, staticPolicy);
       return redirect;
@@ -100,7 +108,7 @@ export function mountWebApp(app: Hono<Env>, options: WebAppOptions): void {
     headers.set(NONCE_HEADER, nonce);
     const rendered = await options.start.fetch(new Request(c.req.raw, { headers }));
     const response = new Response(rendered.body, rendered);
-    webHeaders(response.headers, webAppPolicy(nonce));
+    webHeaders(response.headers, webAppPolicy(nonce, tab ? options.teamsFrames : undefined));
     if (/^text\/html\b/i.test(response.headers.get("content-type") ?? "")) {
       response.headers.set("Cache-Control", "no-store");
     }

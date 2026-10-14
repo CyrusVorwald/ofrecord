@@ -29,6 +29,7 @@
     "@embedpdf/plugin-tiling": "catalog:",
     "@embedpdf/plugin-viewport": "catalog:",
     "@embedpdf/plugin-zoom": "catalog:",
+    "@microsoft/teams-js": "catalog:",
     "@ofrecord/schemas": "workspace:*",
     "@ofrecord/ui": "workspace:*",
     "@tanstack/react-db": "catalog:",

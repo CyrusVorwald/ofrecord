@@ -420,6 +420,27 @@ describeDb("approval cards in Teams", () => {
     ]);
   });
 
+  it("signs the same person in to OfRecord's tab in Teams by the tenant and object id stored at sign-in, and no one else", async () => {
+    const signedIn = await h.service.signInFromTeamsTab({
+      organizationSlug: h.slug,
+      tenantId: tenant,
+      objectId: "aad-reviewer",
+    });
+    expect(signedIn.actor.id).toBe(h.people.reviewer.id);
+    // A connected account is not the tenant's sign-in, and an unknown person is no one.
+    for (const objectId of ["aad-approver", "aad-nobody"])
+      await expect(
+        h.service.signInFromTeamsTab({ organizationSlug: h.slug, tenantId: tenant, objectId }),
+      ).rejects.toMatchObject({ code: "not_found" });
+    await expect(
+      h.service.signInFromTeamsTab({
+        organizationSlug: h.slug,
+        tenantId: "another-tenant",
+        objectId: "aad-reviewer",
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
   it("says OfRecord could not record a decision whose job ran out of attempts", async () => {
     const pending = await h.purchaseToApproval({ vendor: "Out of attempts" });
     await h.drain();

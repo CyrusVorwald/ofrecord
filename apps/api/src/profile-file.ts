@@ -173,6 +173,12 @@ const profileFileSchema = z
           .strictObject({
             cloud: z.enum(chatClouds),
             inbound_authorized: z.boolean().default(false),
+            /**
+             * `bot`: approval cards with buttons, which Teams posts presses of to OfRecord.
+             * `tab`: OfRecord's own page as a tab in Teams and activity feed notifications through
+             * Graph, nothing inbound. A boundary without `inbound_authorized` is `tab`.
+             */
+            surface: z.enum(["bot", "tab"]).optional(),
           })
           .optional(),
         slack: z
@@ -235,7 +241,20 @@ export type ProfileFile = z.infer<typeof profileFileSchema>;
 /** Shapes a customer runs, where a chat platform reaches OfRecord only by a path the agency authorized. */
 const boundaryShapes: readonly Shape[] = ["state-local", "federal-civilian", "il5"];
 
-type ChatPlace = { inbound_authorized: boolean; cloud?: string; host?: string };
+type ChatPlace = {
+  inbound_authorized: boolean;
+  cloud?: string;
+  host?: string;
+  surface?: "bot" | "tab" | undefined;
+};
+
+/**
+ * What Teams is in a profile (ADR 0014, Boundary installs): the bot with its Approve buttons, or
+ * OfRecord as a tab with notifications through Graph, which a boundary that has not authorized
+ * Teams' inbound path gets, since Teams then cannot reach it.
+ */
+export const teamsSurface = (shape: Shape, place: ChatPlace): "bot" | "tab" =>
+  place.surface ?? (boundaryShapes.includes(shape) && !place.inbound_authorized ? "tab" : "bot");
 type Problem = [(string | number)[], string];
 
 /** The place a platform's block names, as its fake reads it: `cloud` for Teams, `host` for Slack. */
@@ -275,6 +294,8 @@ function platformProblems(
     return [[["chat", platform], `uses the local fake ${name}, which only the dev profile may.`]];
   const host = platform === "slack" ? slackHostProblem(shape, place.host) : undefined;
   if (host) return [host];
+  // A tab takes nothing inbound, so it needs no authorization.
+  if (platform === "teams" && teamsSurface(shape, place) === "tab") return [];
   if (boundaryShapes.includes(shape) && !place.inbound_authorized)
     return [
       [

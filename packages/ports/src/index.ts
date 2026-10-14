@@ -26,6 +26,7 @@ export type {
   ChatPort,
   ChatPorts,
   ChatRequest,
+  ChatTab,
   ChatUser,
   ChatWorkspaceGrant,
 } from "./chat.ts";

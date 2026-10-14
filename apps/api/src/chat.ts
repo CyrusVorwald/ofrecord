@@ -7,10 +7,11 @@ import {
   isPortError,
 } from "@ofrecord/ports";
 import { connectChatIdentity } from "@ofrecord/schemas/contracts/chat";
-import { isServiceError, type Service } from "@ofrecord/service";
+import { isServiceError, SESSION_TTL_SECONDS, type Service } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { callerFrom } from "./caller.ts";
+import { setCookie } from "hono/cookie";
+import { callerFrom, SESSION_COOKIE, WEB_CHANNEL } from "./caller.ts";
 import {
   connectConfirmPage,
   connectedPage,
@@ -18,7 +19,8 @@ import {
   connectSignInPage,
   slackRefusedPage,
 } from "./chat-pages.ts";
-import { SLACK_ACTIONS_PATH, TEAMS_MESSAGES_PATH } from "./profile.ts";
+import { SLACK_ACTIONS_PATH, TEAMS_MESSAGES_PATH, type TeamsApp } from "./profile.ts";
+import { TEAMS_APP_PATH, teamsAppPackage } from "./teams-app.ts";
 
 /**
  * Approval cards in Teams and Slack (ADR 0014, section 4; docs/api-surface.md, Approval cards).
@@ -36,6 +38,9 @@ export interface ChatDeps {
   chat: ChatPorts | undefined;
   /** The Organization a sign-in falls back to, so the Connect page asks for one only without it. */
   defaultOrganizationSlug: string | undefined;
+  /** The Teams app the deployment's package describes, where the profile selects Teams. */
+  teamsApp?: TeamsApp | undefined;
+  publicUrl: string;
 }
 
 const CONNECT = "/chat/connect/:token";
@@ -169,6 +174,73 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
   });
 
   bindSlackSignIns(app, deps);
+  bindTeamsTab(app, deps);
+}
+
+/**
+ * OfRecord in Teams (ADR 0014, Boundary installs): the app package an administrator uploads, and
+ * the tab's sign-in. The tab's page posts the token Teams single sign-on gave it to
+ * `POST /auth/teams`; the adapter verifies it for the app and its tenant, the service finds the
+ * Member whose sign-in through that tenant recorded the same tenant and object id, and the answer
+ * sets the session cookie the tab's frame keeps: `SameSite=None` and `Partitioned`, so a browser
+ * holds it for Teams' frame alone, apart from the session OfRecord's own tab keeps.
+ */
+function bindTeamsTab(app: Hono<Env>, deps: ChatDeps): void {
+  app.get(TEAMS_APP_PATH, (c) => {
+    if (!deps.teamsApp) return c.json({ error: { code: "not_found" } }, 404);
+    return c.body(new Uint8Array(teamsAppPackage(deps.teamsApp, deps.publicUrl)), 200, {
+      "content-type": "application/zip",
+      "content-disposition": 'attachment; filename="ofrecord-teams.zip"',
+    });
+  });
+
+  app.post("/auth/teams", async (c) => {
+    const tab = deps.chat?.teams?.tab;
+    if (!tab) return c.json({ error: { code: "not_found" } }, 404);
+    const asked = await tabRequest(c, deps.defaultOrganizationSlug);
+    if (!asked) return c.json({ error: { code: "bad_request" } }, 400);
+    const person = await tab.signIn(asked.token).catch((error: unknown) => {
+      if (!isPortError(error, "invalid_token")) throw error;
+      logLine(c, "teams.tab_refused", error.message);
+      return undefined;
+    });
+    if (!person) return c.json({ error: { code: "unauthorized" } }, 401);
+    try {
+      const signedIn = await deps.service.signInFromTeamsTab({
+        organizationSlug: asked.organizationSlug,
+        tenantId: person.tenantId,
+        objectId: person.userId,
+      });
+      const created = await deps.service.sessions.create({ signedIn, channel: WEB_CHANNEL });
+      setCookie(c, SESSION_COOKIE, created.token, TAB_COOKIE);
+      return c.body(null, 204);
+    } catch (error) {
+      if (!isServiceError(error) || error.status >= 500) throw error;
+      return c.json({ error: { code: "not_found", message: error.message } }, 404);
+    }
+  });
+}
+
+/** The tab's cookie: Teams' frame alone keeps it, as a third-party cookie partitioned by Teams. */
+const TAB_COOKIE = {
+  httpOnly: true,
+  sameSite: "None",
+  secure: true,
+  partitioned: true,
+  path: "/",
+  maxAge: SESSION_TTL_SECONDS,
+} as const;
+
+/** The token the tab posted, and the Organization: the one it names, or the deployment's. */
+async function tabRequest(c: Context, fallback: string | undefined) {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    token?: unknown;
+    organization?: unknown;
+  };
+  const organizationSlug = typeof body.organization === "string" ? body.organization : fallback;
+  return typeof body.token === "string" && organizationSlug
+    ? { token: body.token, organizationSlug }
+    : undefined;
 }
 
 /**

@@ -198,3 +198,54 @@ describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
     );
   });
 });
+
+/**
+ * OfRecord in Teams (ADR 0014, Boundary installs): the app package an administrator uploads, and
+ * the tab's sign-in, which takes only a Teams single sign-on token the adapter verifies. The token
+ * checks themselves run in the adapter's tests against the fake Teams' Entra keys.
+ */
+describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it("serves the Teams app package: the tabs, single sign-on for the app on this host, and the bot the profile draws cards with", async () => {
+    const answered = await t.app.request("/chat/teams/app.zip");
+    expect(answered.status).toBe(200);
+    expect(answered.headers.get("content-type")).toBe("application/zip");
+    const bytes = Buffer.from(await answered.arrayBuffer());
+    expect(bytes.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+    const text = bytes.toString("latin1");
+    for (const name of ["manifest.json", "color.png", "outline.png"]) expect(text).toContain(name);
+    const start = text.indexOf("{");
+    const manifest = JSON.parse(text.slice(start, text.indexOf("\n}", start) + 2)) as {
+      staticTabs: { entityId: string; contentUrl: string }[];
+      webApplicationInfo: { resource: string };
+      bots?: unknown[];
+      validDomains: string[];
+    };
+    const host = new URL(t.profile.publicUrl).host;
+    expect(manifest.staticTabs.map((s) => s.entityId)).toEqual(["work", "inbox"]);
+    expect(manifest.staticTabs[0]?.contentUrl).toMatch(/\/teams\?view=work$/);
+    expect(manifest.webApplicationInfo.resource).toMatch(new RegExp(`^api://${host}/`));
+    expect(manifest.validDomains).toEqual([host]);
+    expect(manifest.bots).toHaveLength(1);
+  });
+
+  it("refuses a tab sign-in with no token, or one that is not a signed token", async () => {
+    const post = (body: unknown) =>
+      t.app.request("/auth/teams", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await post({})).status).toBe(400);
+    const forged = await post({ token: "not-a-token" });
+    expect(forged.status).toBe(401);
+    expect(forged.headers.get("set-cookie")).toBeNull();
+  });
+});

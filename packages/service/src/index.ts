@@ -34,6 +34,7 @@ import { startCase } from "./cases/start-case.ts";
 import { chatIdentityOperations, tokenProblems, unsealConnect } from "./chat/identities.ts";
 import { afterReply, receiveChat } from "./chat/receive.ts";
 import { slackAuthorizeUrl, slackSignedIn } from "./chat/sign-in.ts";
+import { signInFromTeamsTab } from "./chat/tab.ts";
 import { chatWorkspaceOperations } from "./chat/workspaces.ts";
 import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
@@ -172,6 +173,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     /** Resolves sign-in claims to a Member; a first sign-in's repair reads the clock port. */
     signIn: (input: Omit<Parameters<typeof signIn>[1], "now">) =>
       signIn(db, { ...input, now: clock.now() }),
+    /** A Teams single sign-on to OfRecord's tab, verified by the adapter, to its Member. */
+    signInFromTeamsTab: (input: Parameters<typeof signInFromTeamsTab>[1]) =>
+      signInFromTeamsTab(db, input),
     /** Browser sessions (auth/sessions.ts), each at the clock's time. */
     sessions: {
       create: (input: { signedIn: SignedIn; idToken?: string | undefined; channel: string }) =>
