@@ -590,6 +590,8 @@ export const pack = (
   package_hash: HASH,
   manifest_hash: HASH,
   signing_key_id: HASH,
+  timestamped_at: null,
+  timestamp_authority: null,
   generator_version: "1",
   generated_at: `2026-09-2${n}T14:05:30.000Z`,
   generated_by_actor_id: people.ada.id,

@@ -45,6 +45,8 @@ describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => 
       case_numbers: [number],
       generated_at: [expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/)],
       signing_key_ids: [expect.stringMatching(/^[0-9a-f]{64}$/)],
+      // The harness's authority stamped it (wave 5, PAdES B-T).
+      timestamps: [{ at: expect.stringMatching(/^\d{4}-/), authority: "timestamp.test" }],
     });
     // The same hash in capitals is the same hash.
     expect((await json(`?package_hash=${hash.toUpperCase()}`)).status).toBe(200);

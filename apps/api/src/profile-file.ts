@@ -20,6 +20,7 @@ const adapterNames = {
   audit_filings: ["none", "file", "fac"],
   logs: ["stdout", "otel"],
   chat: ["none", "teams"],
+  timestamps: ["none", "rfc3161"],
 } as const;
 
 /**
@@ -124,6 +125,16 @@ const provider = {
   region: z.enum(["us"]),
 };
 const registryService = z.strictObject({ adapter: z.literal("fac"), host: provider.host });
+/**
+ * A timestamp authority (RFC 3161; wave 5): the one address the `rfc3161` adapter posts to. Most
+ * authorities serve plain HTTP, which a signed token makes safe; the address carries its path.
+ */
+const timestampService = z.strictObject({
+  adapter: z.literal("rfc3161"),
+  url: z
+    .url({ protocol: /^https?$/, error: "Name the authority's http or https address." })
+    .max(2048),
+});
 const allowedService = z.discriminatedUnion("adapter", [
   z.strictObject({ adapter: z.literal("jev"), ...provider }),
   z.strictObject({
@@ -154,6 +165,8 @@ const profileFileSchema = z
       audit_filings: z.enum(adapterNames.audit_filings).default("none"),
       logs: z.enum(adapterNames.logs),
       chat: z.enum(adapterNames.chat).default("none"),
+      /** A trusted timestamp authority for the Audit package's seal (wave 5); every shape may name one, or none. */
+      timestamps: z.enum(adapterNames.timestamps).default("none"),
     }),
     /**
      * Teams' cloud, and for a deployment the customer runs, that the agency authorized the one
@@ -179,13 +192,22 @@ const profileFileSchema = z
       .strictObject({
         model_decisions: z.array(allowedService).default([]),
         audit_filings: z.array(registryService).default([]),
+        timestamps: z.array(timestampService).max(1).default([]),
       })
-      .default({ model_decisions: [], audit_filings: [] }),
+      .default({ model_decisions: [], audit_filings: [], timestamps: [] }),
   })
   .superRefine((file, ctx) => {
     const refuse = (path: (string | number)[], message: string) =>
       ctx.addIssue({ code: "custom", path, message: `Profile ${file.profile} ${message}` });
     for (const [path, problem] of chatProblems(file)) refuse(path, problem);
+    const authorities = file.allowed_services.timestamps;
+    if (file.adapters.timestamps === "rfc3161" && authorities.length === 0)
+      refuse(
+        ["allowed_services", "timestamps"],
+        "selects rfc3161 but does not list its authority.",
+      );
+    if (file.adapters.timestamps === "none" && authorities.length > 0)
+      refuse(["allowed_services", "timestamps"], "lists a timestamp authority it does not select.");
     const allowances = {
       model_decisions: shapes[file.shape].model_decisions,
       audit_filings: auditFilingsShapes[file.shape],
@@ -257,6 +279,10 @@ export function allowedModelService(spec: ProfileFile, used: Omit<AllowedService
     `Profile ${spec.profile} does not list ${adapter} at ${host} with model ${model} in region ${region}.`,
   );
 }
+
+/** The timestamp authority the profile lists, which the `rfc3161` adapter alone may call. */
+export const timestampAuthority = (spec: ProfileFile): string | undefined =>
+  spec.allowed_services.timestamps[0]?.url;
 
 /** Refuses a registry call the profile does not list, matched on host. */
 export function allowedRegistryService(spec: ProfileFile, used: z.infer<typeof registryService>) {

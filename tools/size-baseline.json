@@ -16,28 +16,28 @@
       "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/api": {
-      "lines": 5291,
-      "reason": "wave 5 slice D: send again after a delivery failure, and delivery state per address"
+      "lines": 5332,
+      "reason": "wave 5 slice D: trusted timestamps (PAdES B-T) through an RFC 3161 authority the profile names"
     },
     "@ofrecord/db": {
-      "lines": 3230,
-      "reason": "wave 5 slice D: send again after a delivery failure, and delivery state per address"
+      "lines": 3235,
+      "reason": "wave 5 slice D: trusted timestamps (PAdES B-T) through an RFC 3161 authority the profile names"
     },
     "@ofrecord/engine": {
       "lines": 7999,
       "reason": "wave 5 slice D: no silent fallback default, setup asks for one"
     },
     "@ofrecord/ports": {
-      "lines": 814,
-      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
+      "lines": 906,
+      "reason": "wave 5 slice D: trusted timestamps (PAdES B-T)"
     },
     "@ofrecord/schemas": {
-      "lines": 7549,
-      "reason": "wave 5 slice D: no silent fallback default, setup asks for one"
+      "lines": 7558,
+      "reason": "wave 5 slice D: trusted timestamps (PAdES B-T) through an RFC 3161 authority the profile names"
     },
     "@ofrecord/service": {
-      "lines": 27692,
-      "reason": "wave 5 slice D: no silent fallback default, setup asks for one"
+      "lines": 27779,
+      "reason": "wave 5 slice D: trusted timestamps (PAdES B-T) through an RFC 3161 authority the profile names"
     },
     "@ofrecord/ui": {
       "lines": 3951,
@@ -48,8 +48,8 @@
       "reason": "wave 5 slice D: no silent fallback default, setup asks for one"
     },
     "tools": {
-      "lines": 2112,
-      "reason": "the ADR renumber and citation check, with their shared reader and its tests (ADR consolidation, 2026-10-14)"
+      "lines": 2113,
+      "reason": "wave 5 slice D: trusted timestamps (PAdES B-T) through an RFC 3161 authority the profile names"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,
@@ -70,6 +70,10 @@
     "@ofrecord/adapter-ses": {
       "lines": 491,
       "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
+    },
+    "@ofrecord/adapter-tsa": {
+      "lines": 58,
+      "reason": "wave 5 slice D: trusted timestamps (PAdES B-T) through an RFC 3161 authority the profile names"
     }
   }
 }

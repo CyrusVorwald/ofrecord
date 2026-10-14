@@ -224,6 +224,7 @@ app.get("/verify/match", (c) =>
     case_numbers: [19],
     generated_at: ["2026-10-12T14:05:09.000Z", "2026-10-13T09:00:00.000Z"],
     signing_key_ids: ["b".repeat(64), "b".repeat(64)],
+    timestamps: [{ at: "2026-10-12T14:05:10.000Z", authority: "timestamp.example" }, null],
   }),
 );
 app.get("/verify/keys", (c) =>

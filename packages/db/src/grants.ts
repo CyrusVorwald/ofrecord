@@ -169,6 +169,8 @@ export const tableGrants = {
       "generated_at",
       "case_numbers",
       "signing_key_id",
+      "timestamped_at",
+      "timestamp_authority",
     ],
     delete: false,
     freeze: [],

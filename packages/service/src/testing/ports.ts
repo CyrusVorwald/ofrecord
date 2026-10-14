@@ -10,6 +10,7 @@ import type {
   PdfRendererPort,
   Ports,
   StoragePort,
+  TimestampPort,
 } from "@ofrecord/ports";
 import {
   cleanText,
@@ -24,6 +25,7 @@ import {
 import {
   collect,
   layoutTextPdf,
+  memoryTimestamps,
   minimalPdfLines,
   scriptedModel,
   streamOf,
@@ -176,6 +178,18 @@ export function memoryKms(): KmsPort & { rotate(at: Date): Promise<void> } {
       const current = (await held())[0];
       if (current) current.retiredAt = at;
       keys.unshift(await memorySigningKey(at));
+    },
+  };
+}
+
+/** The fake RFC 3161 authority, made on first use, stamping at the harness clock's time. */
+export function lazyTimestamps(clock: Clock): TimestampPort {
+  let port: Promise<TimestampPort> | undefined;
+  return {
+    authority: "timestamp.test",
+    async timestamp(digest) {
+      port ??= memoryTimestamps(() => clock.now());
+      return (await port).timestamp(digest);
     },
   };
 }
@@ -333,6 +347,7 @@ export function fakePorts(clock: Clock, options: { pdfRenderer?: PdfRendererPort
     documentProcessing,
     pdfRenderer,
     model: scriptedModel(),
+    timestamps: lazyTimestamps(clock),
   };
   /** `staticPdf` is the fake; `ports.pdfRenderer` is it unless the caller passed a real one. */
   return { ports, storage, email, source, documentProcessing, staticPdf };

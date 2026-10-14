@@ -1,4 +1,4 @@
-import { certificateParts, der, OID } from "@ofrecord/ports";
+import { certificateParts, der, OID, TSA_OID } from "@ofrecord/ports";
 import { sha256Bytes } from "../hash.ts";
 
 /**
@@ -27,6 +27,11 @@ export async function cmsSignature(input: {
   digest: Uint8Array;
   certificates: readonly Uint8Array[];
   sign: (signedAttributes: Uint8Array) => Promise<Uint8Array>;
+  /**
+   * A trusted timestamp of the signature value (PAdES baseline B-T): its token goes in the unsigned
+   * attribute signature-time-stamp-token (RFC 3161, appendix A). None makes B-B.
+   */
+  timestamp?: ((digest: Uint8Array) => Promise<Uint8Array>) | undefined;
 }): Promise<Uint8Array> {
   const [own] = input.certificates;
   if (!own) throw new Error("A CMS signature needs the signer's certificate.");
@@ -42,6 +47,10 @@ export async function cmsSignature(input: {
     ),
   );
   const signature = await input.sign(signedAttributes);
+  const token = input.timestamp ? await input.timestamp(sha256Bytes(signature)) : null;
+  const unsigned = token
+    ? [der.implicit(1, der.set(attribute(TSA_OID.signatureTimeStampToken, token)))]
+    : [];
   const signerInfo = der.sequence(
     der.integer(1),
     der.sequence(issuer, serial),
@@ -49,6 +58,7 @@ export async function cmsSignature(input: {
     der.implicit(0, signedAttributes),
     der.sequence(der.oid(OID.ecdsaWithSha256)),
     der.octets(signature),
+    ...unsigned,
   );
   const signedData = der.sequence(
     der.integer(1),

@@ -1,6 +1,6 @@
 import { createPublicKey, verify, X509Certificate } from "node:crypto";
-import { derChildren, readDer } from "@ofrecord/ports";
-import { minimalPdf, minimalPdfLines, pdfTextOf } from "@ofrecord/ports/testing";
+import { der, derChildren, readDer, TSA_OID } from "@ofrecord/ports";
+import { memoryTimestamps, minimalPdf, minimalPdfLines, pdfTextOf } from "@ofrecord/ports/testing";
 import { describe, expect, it } from "vitest";
 import { sha256Bytes, sha256Hex } from "../hash.ts";
 import { memoryKms } from "../testing/ports.ts";
@@ -150,5 +150,21 @@ describe("the package seal", () => {
     expect(icc.toString("ascii", 12, 24)).toBe("mntrRGB XYZ ");
     expect(icc.toString("ascii", 36, 40)).toBe("acsp");
     expect(icc.byteLength % 4).toBe(0);
+  });
+
+  it("carries a trusted timestamp of its signature when the profile names an authority (B-T)", async () => {
+    const sealer = await packageSealer(memoryKms(), null, await memoryTimestamps());
+    expect(sealer.timestampAuthority).toBe("timestamp.test");
+    const sealed = await sealer.sealPdf(minimalPdf([["One page"]]), "T", at);
+    const cms = sealOf(sealed).cms;
+    // The unsigned attribute signature-time-stamp-token, by its object identifier, and its token.
+    const oid = Buffer.from(der.oid(TSA_OID.signatureTimeStampToken));
+    expect(Buffer.from(cms).includes(oid)).toBe(true);
+    expect(Buffer.from(cms).includes(Buffer.from(der.oid(TSA_OID.tstInfo)))).toBe(true);
+    const stamp = await sealer.stampPackage(sha256Bytes("package.json"));
+    expect(stamp?.at).toBeInstanceOf(Date);
+    // With no authority there is none, and nothing pretends otherwise.
+    const bare = await packageSealer(memoryKms(), null);
+    expect(await bare.stampPackage(sha256Bytes("x"))).toBeNull();
   });
 });

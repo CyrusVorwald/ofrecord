@@ -30,6 +30,7 @@ One codebase; installations differ only by configuration. A profile selects an a
 | Audit filings (Phase 2) | file | FAC `api.fac.gov`, or file | file | file | file |
 | Chat (Teams, ADR 0014) | `teams` on the local fake Teams | `teams`, commercial or GCC | `teams` only with `inbound_authorized`, else none | `teams` in GCC High only with `inbound_authorized`, else none | `teams` in DoD only with `inbound_authorized`, else none |
 | Logs | stdout | Cloud Logging via OTel | customer sink | agency SIEM via OTel | component SIEM |
+| Timestamps (wave 5) | none | `rfc3161` at an AATL-listed authority (DigiCert `http://timestamp.digicert.com`) | `rfc3161` at the customer's choice, or none | `rfc3161` at the agency's authority, or none | `rfc3161` at the component's authority, or none |
 
 Every AI feature reports "unavailable in this deployment" when no model adapter is selected. The model port is one port with two methods, each served by the adapter the profile selects for it: text completion (Phase 3) and typed decisions (A), which answer the Checks of [Assisted submission](assisted-submission.md). With no typed-decision adapter, Checks are unavailable and the product works on its deterministic rules. The application consumes OIDC only: one relying-party adapter (`packages/adapters/oidc`, on `oauth4webapi`) serves every profile, and Keycloak is the provider behind it in development. The remaining development adapters (`packages/adapters/local`) are Mailpit over its HTTP API, files on the local disk, one AES-256-GCM key on the local disk with secrets from the environment, a folder on the local disk as the document source, a JSON file of audit filings in the port's own shape keyed by UEI, and text extraction on the local machine (text formats as they are, PDF through pdfjs-dist in a worker thread with memory, time, byte, and page limits). The PDF renderer (`packages/adapters/chromium`, on `playwright-core`) prints the Audit package's HTML in Chromium's headless shell, in the worker, for every profile: the browser starts on the first render, runs one render at a time in a fresh context with JavaScript off, offline, and every request aborted, and is started with flags that turn off background traffic, extensions, and updates. The worker image carries the headless shell (`playwright-core install --with-deps chromium-headless-shell`) and sets `CHROMIUM_PATH`; a deployment without it still starts, and its packages with a PDF fail with a plain reason while JSON and CSV packages generate.
 
@@ -49,6 +50,7 @@ Ports are written to the core's needs, not to a provider: identity begins and co
 | Identity | WorkOS | none external | none external |
 | Email | Amazon SES, `email.<region>.amazonaws.com`, SNS's certificates and subscriptions, `sns.<region>.amazonaws.com`, and the role's credentials from the link-local container or instance endpoint (`169.254.170.2`, `169.254.169.254`) | agency M365 | agency mail |
 | Observability | Cloud Logging, Cloud Trace | OTel to agency sink | OTel to component sink |
+| Timestamp authority (wave 5) | the one RFC 3161 address the profile lists, DigiCert's at launch | the agency's authority, if it names one | the component's, if it names one |
 | MCP client metadata documents (wave 5) | the https address a client names as its id, read once when an administrator allows it | none | none |
 
 Adding a service to any column is a recorded decision.
@@ -213,6 +215,10 @@ A boundary shape starts with MCP off because an MCP client is an outside model t
 
 A ceiling alone lets no Agent act by itself. An Agent still needs the Envelope of the Case's Process version and a permission rule, both allowing the act, and a judgement also needs `auto`, the judge's approval, two people holding `org.manage`, and the customer's auditors who accepted Agent judgements on that Process (ADR 0017, sections 2, 5, and 6). A hosted Agent and its judge call text completion through the adapter the profile selects and the allowed-service list holds ([ADR 0009](adr/0009-model-gateway.md), section 2), so a profile with `model_text` `none` runs no Agent whatever its ceiling.
 
+### Timestamp authority (wave 5; owner decision 2026-10-14)
+
+The Audit package's seal is PAdES baseline B-T where the profile names an RFC 3161 authority: `adapters.timestamps: "rfc3161"` with exactly one entry in `allowed_services.timestamps`, `{ "adapter": "rfc3161", "url": "http://timestamp.digicert.com" }`, the only address the adapter (`packages/adapters/tsa`) posts to. The loader refuses a profile that selects `rfc3161` without listing its authority, or lists one it does not select. Every shape may name one or none: SaaS names an authority on Adobe's trust list, a boundary its agency's own, inside or outside, or none, and then each package says plainly that it carries no trusted timestamp ([Audit package](audit-package.md), The seal). Most authorities answer over plain HTTP, which their signed tokens make safe. The dev profile names none, so local packages say so; the tests stamp with a fake authority (`@ofrecord/ports/testing`).
+
 ### Signing certificates (wave 5; owner decision 2026-10-14)
 
 Each deployment seals its Audit packages with its own signing key through the KMS port ([Security](security.md), Signing keys). What a PDF reader trusts is the certificate for that key, chosen per shape:
@@ -230,7 +236,7 @@ The certificate chain is configuration of the KMS adapter, read with the key (`s
 
 1. Procure the certificate: the AATL document-signing certificate for SaaS; the agency's FPKI certificate for a boundary, requested by the agency for the KMS key's public key.
 2. Load the chain into the KMS adapter's configuration and check `GET /verify/keys` lists it with the key.
-3. Seal one package, open `package.pdf` in Adobe Acrobat Reader, and confirm the signature panel shows the signer as trusted; check `manifest.sig` with OpenSSL as "How to check" says.
+3. Name the timestamp authority in the profile (or record that the boundary names none), seal one package, open `package.pdf` in Adobe Acrobat Reader, and confirm the signature panel shows the signer as trusted and the signature timestamped; check `manifest.sig` and `package.tsr` with OpenSSL as "How to check" says.
 4. Record the key's fingerprint and the certificate's serial in the deployment's change record.
 
 Until step 1 is done a deployment seals with a self-signed certificate, which proves the package unchanged but leaves the signer unknown to a reader: acceptable in dev and a pilot, never at launch.

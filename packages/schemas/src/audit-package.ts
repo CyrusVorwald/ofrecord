@@ -384,6 +384,18 @@ export const AuditManifest = z.strictObject({
       public_key: z.literal("signing-key.pem"),
       signature: z.literal("manifest.sig"),
       keys_at: z.string().nullable(),
+      /**
+       * The trusted timestamp of the package hash (RFC 3161), from the authority the profile
+       * names: its host, the time it states, and `package.tsr`, its whole response; null where the
+       * profile names none.
+       */
+      timestamp: z
+        .strictObject({
+          authority: z.string(),
+          at: z.string(),
+          response: z.literal("package.tsr"),
+        })
+        .nullable(),
     })
     .nullable(),
 });

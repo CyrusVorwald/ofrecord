@@ -299,23 +299,37 @@ export async function storedPackage(h: Harness, fileId: string | null): Promise<
 
 /**
  * A sealed package's entries as text with its two signatures taken out (docs/audit-package.md,
- * Determinism): ECDSA signs anew each time, so `manifest.sig`, the PDF's signature, and the PDF's
- * hash and size in the manifest are the only parts two generations at one instant may differ in.
+ * Determinism): ECDSA signs anew each time, so `manifest.sig`, the PDF's signature, the authority's
+ * `package.tsr`, and their hashes in the manifest are the only parts two generations at one instant
+ * may differ in.
  */
 export function unsealed(zip: Uint8Array): Record<string, string> {
   const out: Record<string, string> = {};
   for (const e of readZip(zip)) {
-    if (e.path === "manifest.sig") continue;
+    // The signature, and the authority's timestamp, which is signed anew each time too.
+    if (e.path === "manifest.sig" || e.path === "package.tsr") continue;
     const text = Buffer.from(e.data).toString("latin1");
-    if (e.path === "package.pdf")
-      out[e.path] = text.replace(/\/Contents <[0-9A-F]+>/, "/Contents <>");
-    else if (e.path === "manifest.json") {
-      const manifest = JSON.parse(text) as { files: { path: string; sha256: string }[] };
-      for (const f of manifest.files) if (f.path === "package.pdf") f.sha256 = "sealed";
-      out[e.path] = JSON.stringify(manifest);
-    } else out[e.path] = text;
+    out[e.path] =
+      e.path === "package.pdf"
+        ? text.replace(/\/Contents <[0-9A-F]+>/, "/Contents <>")
+        : e.path === "manifest.json"
+          ? unsealedManifest(text)
+          : text;
   }
   return out;
+}
+
+/** The manifest with the PDF's and the timestamp's hashes, and the timestamp's size, taken out. */
+function unsealedManifest(text: string): string {
+  const manifest = JSON.parse(text) as {
+    files: { path: string; sha256: string; size_bytes: number }[];
+  };
+  for (const f of manifest.files) {
+    if (f.path === "package.pdf") f.sha256 = "sealed";
+    // A signature's DER length varies by a byte or two, so the timestamp's size does too.
+    if (f.path === "package.tsr") Object.assign(f, { sha256: "sealed", size_bytes: 0 });
+  }
+  return JSON.stringify(manifest);
 }
 
 /** The entries of a ZIP by path, as text. */

@@ -19,7 +19,7 @@ import { textArray } from "../sql.ts";
 import { generateAuditPackage } from "./job.ts";
 import { type PackageCase, packageCases } from "./selection.ts";
 
-const columns = sql`id, project_id, case_id, as_of, formats, include_file_content, status, failure_reason, file_id, package_hash, manifest_hash, signing_key_id, generator_version, generated_at, created_by_actor_id AS generated_by_actor_id, created_at, updated_at`;
+const columns = sql`id, project_id, case_id, as_of, formats, include_file_content, status, failure_reason, file_id, package_hash, manifest_hash, signing_key_id, timestamped_at, timestamp_authority, generator_version, generated_at, created_by_actor_id AS generated_by_actor_id, created_at, updated_at`;
 
 /** `json` always, since the other formats are rendered from it, in the order json, pdf, csv. */
 function normalizeFormats(

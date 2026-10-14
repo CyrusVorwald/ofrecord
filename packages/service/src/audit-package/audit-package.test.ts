@@ -2,6 +2,7 @@ import { createPublicKey, verify } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { uuidv7 } from "@ofrecord/db/ids";
 import { formatInstant } from "@ofrecord/engine";
+import { readDer, tokenInfo } from "@ofrecord/ports";
 import {
   AuditBundle,
   AuditManifest,
@@ -160,6 +161,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       "manifest.sig",
       "signing-key.pem",
       "package.json",
+      "package.tsr",
       "package.html",
       "package.pdf",
       "csv/actors.csv",
@@ -201,6 +203,21 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
     expect(manifest.signing?.key_id).toBe(sha256Hex(key.export({ type: "spki", format: "der" })));
     expect(ready.signing_key_id).toBe(manifest.signing?.key_id);
     expect(manifest.signing?.keys_at).toMatch(/\/verify\/keys$/);
+    // Timestamped (PAdES B-T): the authority's response stamps the package hash, and the row and
+    // the manifest say when and by whom.
+    expect(manifest.signing?.timestamp).toEqual({
+      authority: "timestamp.test",
+      at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      response: "package.tsr",
+    });
+    expect(ready.timestamped_at).toBe(manifest.signing?.timestamp?.at);
+    expect(ready.timestamp_authority).toBe("timestamp.test");
+    const tsr = zipped.get("package.tsr") as Uint8Array;
+    expect(
+      Buffer.from(
+        tokenInfo(readDer(tsr) && tsr.subarray(readDer(tsr, readDer(tsr).contentStart).end)).digest,
+      ).toString("hex"),
+    ).toBe(ready.package_hash);
     expect(Buffer.from(zipped.get("package.pdf") as Uint8Array).toString("latin1")).toMatch(
       /\/SubFilter \/ETSI\.CAdES\.detached[\s\S]*<pdfaid:part>|<pdfaid:part>[\s\S]*\/SubFilter \/ETSI\.CAdES\.detached/,
     );
@@ -277,6 +294,7 @@ describe.skipIf(!hasDatabase())("audit packages", () => {
       "manifest.sig",
       "signing-key.pem",
       "package.json",
+      "package.tsr",
     ]);
     // Asked for without files, each Document says so, and the manifest records the choice.
     const unfiled = AuditBundle.parse(JSON.parse(csv["package.json"] as string));

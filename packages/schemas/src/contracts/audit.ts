@@ -51,6 +51,12 @@ export const AuditPackageRow = z
      * name it; null until ready.
      */
     signing_key_id: z.string().nullable(),
+    /**
+     * When the timestamp authority the profile names says the package existed, and its host; both
+     * null until ready, and where the profile names none.
+     */
+    timestamped_at: z.string().nullable(),
+    timestamp_authority: z.string().nullable(),
     generator_version: z.string().nullable(),
     generated_at: z.string().nullable(),
     /** Who asked for it; the job generates only while they may. */

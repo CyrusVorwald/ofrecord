@@ -74,6 +74,7 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
         "manifest.sig",
         "signing-key.pem",
         "package.json",
+        "package.tsr",
         "package.html",
         "package.pdf",
       ]);

@@ -55,7 +55,12 @@ interface PackageMeta {
   /** This deployment's public check of a package hash; null names it only by its path. */
   checkAt: string | null;
   /** The key that sealed the package, and where the deployment publishes its keys; null unsealed. */
-  seal?: { keyId: string; keysAt: string | null } | null;
+  seal?: {
+    keyId: string;
+    keysAt: string | null;
+    /** The authority's timestamp of the package hash; null where the profile names none. */
+    timestamp?: { authority: string; at: string } | null;
+  } | null;
   /** Cited files left out at the package's limit of file bytes. */
   filesLeftOut?: readonly { sha256: string; size_bytes: number }[];
 }
@@ -745,6 +750,9 @@ ${pairs([
   ...(meta.seal
     ? [["Signing key", `<span class="hash">${e(meta.seal.keyId)}</span>`] as [string, string]]
     : []),
+  ...(meta.seal
+    ? [["Timestamp", e(timestampSentence(meta.seal.timestamp ?? null))] as [string, string]]
+    : []),
 ])}
 ${table(
   ["File", "SHA-256", "Size in bytes"],
@@ -795,6 +803,11 @@ function howToCheck(checkAt: string | null, seal: PackageMeta["seal"] | null): s
     ...(seal
       ? [
           `Check the seal on manifest.json: ${code("openssl dgst -sha256 -verify signing-key.pem -signature manifest.sig manifest.json")} must print ${code("Verified OK")}. Then compute the key's fingerprint, ${code("openssl pkey -pubin -in signing-key.pem -outform DER | shasum -a 256")}, which must equal the signing key above and one OfRecord lists at ${keysAt}. A key listed there as retired still checks what it sealed before.`,
+          ...(seal.timestamp
+            ? [
+                `Check the trusted timestamp: ${code("openssl ts -verify -data package.json -in package.tsr -CAfile <the authority's root>")} must print ${code("Verification: OK")}, and ${code("openssl ts -reply -in package.tsr -text")} shows the time it states. The PDF's signature carries a timestamp of its own, which a PDF reader shows.`,
+              ]
+            : []),
           "Open package.pdf in a PDF reader and look at its signature panel: the seal says whether the document changed after OfRecord sealed it. A reader that does not trust this deployment's certificate says the signer is unknown; the fingerprint above checks the key instead. A printed copy carries no seal, but its package hash still matches.",
         ]
       : []),
@@ -804,7 +817,7 @@ function howToCheck(checkAt: string | null, seal: PackageMeta["seal"] | null): s
     "Opened means the person first acted on the page or file: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it. An emailed link shows control of the mailbox it was sent to, not who held it.",
   ];
   const intro = seal
-    ? "With the package alone, 1 to 4 below show that its files agree with one another and with the package hash, and that the key printed above sealed them: nothing in them changed after OfRecord sealed the package. Comparing the key with the list OfRecord publishes, and 5, which asks OfRecord, show OfRecord made it."
+    ? "With the package alone, every check before the one that asks OfRecord shows that its files agree with one another and with the package hash, that the key printed above sealed them, and, with a timestamp, when: nothing in them changed after OfRecord sealed the package. Comparing the key with the list OfRecord publishes, and asking OfRecord, show OfRecord made it."
     : "With the package alone, 1 and 2 below show that its files agree with one another and with the package hash: that nothing in them changed after the hashes were written. They cannot show who wrote them. Only 3, which asks OfRecord, shows OfRecord made this package.";
   return `<h3>How to check this package</h3>
 <p>${e(intro)}</p>
@@ -901,8 +914,19 @@ function certificateSection(view: CaseView): string {
   return `<section>
 <h2>${view.c.check_runs ? 12 : 11}. Certificate</h2>
 <p>${e("Each person asked or deciding on this case: how they were identified, and when they were asked, first opened what was asked, and decided. Opened means they first acted on it: opened it in OfRecord, posted from its emailed page, or opened the file. It does not prove they read it.")}</p>
+${view.meta.seal ? `<p>${e(timestampSentence(view.meta.seal.timestamp ?? null))}</p>` : ""}
 ${people.length ? people.map((p) => certificatePerson(view, p)).join("\n") : `<p>${e(`No one was asked or decided by ${view.asOf}.`)}</p>`}
 </section>`;
+}
+
+/**
+ * What the trusted timestamp says, or that there is none (wave 5; docs/audit-package.md, The
+ * seal): "Timestamped by timestamp.digicert.com: this package existed by 3 May 2026, 14:05:07 UTC."
+ */
+function timestampSentence(t: { authority: string; at: string } | null): string {
+  return t
+    ? `Timestamped by ${t.authority}: this package existed by ${formatInstant(new Date(t.at))}, as package.tsr attests.`
+    : "No trusted timestamp: this deployment names no timestamp authority, so when the package was made rests on OfRecord's own record, at /verify and in its audit log.";
 }
 
 const pct = (n: number | null) => (n === null ? "None" : `${Math.round(n * 100)}%`);

@@ -47,6 +47,12 @@ export const auditPackages = pgTable(
      * The seal); what the public check answers beside the match.
      */
     signingKeyId: text("signing_key_id"),
+    /**
+     * The trusted timestamp of its package hash (wave 5): the time the authority stated and the
+     * authority's host; both null where the profile names none.
+     */
+    timestampedAt: timestamptz("timestamped_at"),
+    timestampAuthority: text("timestamp_authority"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -65,6 +71,7 @@ export const auditPackages = pgTable(
       ),
       c.check("failure_reason", sql`(${t.status} = 'failed') = (${t.failureReason} is not null)`),
       c.check("file", sql`(${t.status} = 'ready') = (${t.fileId} is not null)`),
+      c.check("timestamp", sql`(${t.timestampedAt} is null) = (${t.timestampAuthority} is null)`),
       c.check(
         "hash",
         sql`(${t.packageHash} is null or ${t.packageHash} ~ '^[0-9a-f]{64}$') and (${t.manifestHash} is null or ${t.manifestHash} ~ '^[0-9a-f]{64}$') and (${t.signingKeyId} is null or ${t.signingKeyId} ~ '^[0-9a-f]{64}$')`,

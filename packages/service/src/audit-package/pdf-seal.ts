@@ -25,6 +25,8 @@ export interface SealInput {
   certificates: readonly Uint8Array[];
   /** Answers the CMS signature for the SHA-256 of the signed byte ranges. */
   signDigest: (digest: Uint8Array) => Promise<Uint8Array>;
+  /** Room for a timestamp token in the signature, when one is added (B-T). */
+  timestamped?: boolean;
 }
 
 const latin1 = (bytes: Uint8Array) =>
@@ -307,7 +309,9 @@ async function signInPlace(
 export async function sealPdf(input: SealInput): Promise<Uint8Array> {
   const text = latin1(input.pdf);
   const read = readForSeal(text);
-  const capacity = input.certificates.reduce((n, c) => n + c.byteLength, 0) + 4096;
+  // A timestamp token carries the authority's certificates, a few kilobytes.
+  const capacity =
+    input.certificates.reduce((n, c) => n + c.byteLength, 0) + (input.timestamped ? 24_576 : 4096);
   const update = updateObjects(input, read, capacity);
   const id = Buffer.from(sha256Bytes(input.pdf).subarray(0, 16)).toString("hex").toUpperCase();
 

@@ -1017,6 +1017,18 @@
             ],
             "type": "string"
           },
+          "timestamp_authority": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timestamped_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "updated_at": {
             "type": "string"
           }
@@ -1034,6 +1046,8 @@
           "package_hash",
           "manifest_hash",
           "signing_key_id",
+          "timestamped_at",
+          "timestamp_authority",
           "generator_version",
           "generated_at",
           "generated_by_actor_id",
@@ -11377,7 +11391,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5 slice D: enable-template takes fallback_role; list-templates says asks_fallback",
+      "reason": "wave 5 slice D: audit packages answer their trusted timestamp",
       "date": "2026-10-14"
     }
   },
@@ -25426,6 +25440,18 @@
                           ],
                           "type": "string"
                         },
+                        "timestamp_authority": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "timestamped_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "updated_at": {
                           "type": "string"
                         }
@@ -25443,6 +25469,8 @@
                         "package_hash",
                         "manifest_hash",
                         "signing_key_id",
+                        "timestamped_at",
+                        "timestamp_authority",
                         "generator_version",
                         "generated_at",
                         "generated_by_actor_id",

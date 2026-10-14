@@ -25,6 +25,7 @@ export const packageFileName = (stem: string, asOf: Date): string =>
 const MANIFEST_PATH = "manifest.json";
 const SIGNATURE_PATH = "manifest.sig";
 const SIGNING_KEY_PATH = "signing-key.pem";
+const TIMESTAMP_PATH = "package.tsr";
 const PACKAGE_JSON_PATH = "package.json";
 const PACKAGE_HTML_PATH = "package.html";
 const PACKAGE_PDF_PATH = "package.pdf";
@@ -42,6 +43,8 @@ export function packageFiles(input: {
   evidence?: readonly ZipEntry[];
   /** The sealing key's public half, first, when the package is sealed. */
   signingKeyPem?: string | null;
+  /** The authority's timestamp of the package hash, after `package.json`, when one was made. */
+  tsr?: Uint8Array | null;
 }): ZipEntry[] {
   const csv = Object.entries(input.csv)
     .sort(([a], [b]) => byCodeUnit(a, b))
@@ -49,6 +52,7 @@ export function packageFiles(input: {
   return [
     ...(input.signingKeyPem ? [{ path: SIGNING_KEY_PATH, data: utf8(input.signingKeyPem) }] : []),
     { path: PACKAGE_JSON_PATH, data: utf8(input.packageJson) },
+    ...(input.tsr ? [{ path: TIMESTAMP_PATH, data: input.tsr }] : []),
     ...(input.html ? [{ path: PACKAGE_HTML_PATH, data: utf8(input.html) }] : []),
     ...(input.pdf ? [{ path: PACKAGE_PDF_PATH, data: input.pdf }] : []),
     ...csv,
@@ -66,7 +70,11 @@ export function buildManifest(input: {
   files: ZipEntry[];
   includeFileContent: boolean;
   filesLeftOut: AuditManifest["files_left_out"];
-  signing: { keyId: string; keysAt: string | null } | null;
+  signing: {
+    keyId: string;
+    keysAt: string | null;
+    timestamp: { authority: string; at: string } | null;
+  } | null;
 }): AuditManifest {
   return {
     schema_version: AUDIT_BUNDLE_SCHEMA_VERSION,
@@ -90,6 +98,9 @@ export function buildManifest(input: {
           public_key: SIGNING_KEY_PATH,
           signature: SIGNATURE_PATH,
           keys_at: input.signing.keysAt,
+          timestamp: input.signing.timestamp
+            ? { ...input.signing.timestamp, response: TIMESTAMP_PATH }
+            : null,
         }
       : null,
   };

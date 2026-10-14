@@ -14,6 +14,11 @@ export type PackageVerification =
       generated_at: string[];
       /** The key that sealed each of those, in the same order; null for one not sealed. */
       signing_key_ids: (string | null)[];
+      /**
+       * The trusted timestamp of each, in the same order: when the authority says it existed, and
+       * the authority; null for one the deployment's profile gave no authority for.
+       */
+      timestamps: ({ at: string; authority: string } | null)[];
     };
 
 const HASH = /^[0-9a-f]{64}$/;
@@ -30,9 +35,15 @@ export async function verifyAuditPackage(db: Db, hash: string): Promise<PackageV
   const wanted = hash.trim().toLowerCase();
   if (!HASH.test(wanted)) return { matches: false };
   const found = await withSession(db, { auditPackageHash: wanted }, (tx) =>
-    rows<{ generated_at: Date; case_numbers: number[] | null; signing_key_id: string | null }>(
+    rows<{
+      generated_at: Date;
+      case_numbers: number[] | null;
+      signing_key_id: string | null;
+      timestamped_at: Date | null;
+      timestamp_authority: string | null;
+    }>(
       tx,
-      sql`SELECT generated_at, case_numbers, signing_key_id FROM audit_packages
+      sql`SELECT generated_at, case_numbers, signing_key_id, timestamped_at, timestamp_authority FROM audit_packages
            WHERE package_hash = ${wanted} AND status = 'ready'
            ORDER BY generated_at, id`,
     ),
@@ -44,6 +55,11 @@ export async function verifyAuditPackage(db: Db, hash: string): Promise<PackageV
     case_numbers: first.case_numbers ?? [],
     generated_at: found.map((f) => f.generated_at.toISOString()),
     signing_key_ids: found.map((f) => f.signing_key_id),
+    timestamps: found.map((f) =>
+      f.timestamped_at && f.timestamp_authority
+        ? { at: f.timestamped_at.toISOString(), authority: f.timestamp_authority }
+        : null,
+    ),
   };
 }
 

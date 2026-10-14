@@ -69,11 +69,24 @@ const sealed = (ids: (string | null)[]) => {
       ];
 };
 
+/** When a trusted authority says the package existed, or that none was asked. */
+const timestamped = (stamps: ({ at: string; authority: string } | null)[]) => {
+  const [first] = stamps.filter((t) => t !== null);
+  return first
+    ? html`<p class="text-pretty">${first.authority} timestamped it: it existed by ${formatInstant(new Date(first.at))}. Your copy's package.tsr states the same.</p>`
+    : html`<p class="text-pretty">It carries no trusted timestamp: this deployment names no timestamp authority, so the times above are OfRecord's own record.</p>`;
+};
+
 /** The hash matches: which cases, when, and what that shows of the reader's copy. */
 export const verifiedPage = (
   c: Context,
   hash: string,
-  found: { case_numbers: number[]; generated_at: string[]; signing_key_ids?: (string | null)[] },
+  found: {
+    case_numbers: number[];
+    generated_at: string[];
+    signing_key_ids?: (string | null)[];
+    timestamps?: ({ at: string; authority: string } | null)[];
+  },
 ) =>
   page(
     c,
@@ -82,6 +95,7 @@ export const verifiedPage = (
     lead("OfRecord generated this package", [
       html`<p class="text-pretty">OfRecord generated an audit package of ${casesText(found.case_numbers)} with this hash on ${whenText(found.generated_at)}.</p>`,
       ...sealed(found.signing_key_ids ?? []),
+      timestamped(found.timestamps ?? []),
       html`<p class="text-pretty">If package.json in your copy has this SHA-256, and every file has the hash its manifest lists, your copy is the one OfRecord made, unchanged.</p>`,
       html`<p class="font-mono text-sm wrap-anywhere text-muted-foreground">${hash}</p>`,
     ]),
