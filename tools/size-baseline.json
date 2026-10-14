@@ -20,8 +20,8 @@
       "reason": "merge of main into wave 4: reminders count from the entry that opened an assignment, and the demo holds reminders for today"
     },
     "@ofrecord/db": {
-      "lines": 3068,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 3072,
+      "reason": "records are indexed by object and id, the order list-records pages in"
     },
     "@ofrecord/engine": {
       "lines": 7883,
@@ -32,20 +32,20 @@
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7211,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 7214,
+      "reason": "list-records takes q, marked with its API version"
     },
     "@ofrecord/service": {
-      "lines": 25824,
-      "reason": "check reads the parts earlier versions retired, for verification"
+      "lines": 25870,
+      "reason": "list-records searches the display name, ranked by match, with JIT off"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29506,
-      "reason": "new ids never retired ones; Give it a new id renews a refused one everywhere the draft names it"
+      "lines": 29638,
+      "reason": "the record choice: a searchable combobox that keeps results while searching and pins the record held"
     },
     "tools": {
       "lines": 1738,
