@@ -47,7 +47,8 @@ describe("the case page's search", () => {
   it("falls back to each field's absence on a value it cannot read", () => {
     expect(validateCaseSearch({ tab: "requirements", requirement: "", file: "" })).toEqual({});
     expect(validateCaseSearch({ tab: 3, requirement: ["budget"], file: 7 })).toEqual({});
-    expect(validateCaseSearch({ via: "slack" })).toEqual({});
+    expect(validateCaseSearch({ via: "email" })).toEqual({});
+    expect(validateCaseSearch({ via: "slack" })).toEqual({ via: "slack" });
     expect(validateCaseSearch({ via: "teams" })).toEqual({ via: "teams" });
     expect(validateCaseSearch({ tab: "nothing", requirement: "legal" })).toEqual({
       requirement: "legal",
