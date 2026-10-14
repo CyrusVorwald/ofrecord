@@ -12,6 +12,7 @@ import {
   parseProfileFile,
   participantLinks,
   shapes,
+  teamsSurface,
   timestampAuthority,
   webhookDestinations,
 } from "./profile-file.ts";
@@ -26,6 +27,26 @@ async function tempDir(prefix: string) {
 }
 
 describe("profile loader", () => {
+  it("builds Teams as a tab when the profile says so: nothing inbound, single sign-on, and a package with no bot (ADR 0014)", async () => {
+    const dir = await tempDir("ofrecord-profiles-");
+    const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
+    dev.chat.teams = { cloud: "local", surface: "tab" };
+    await writeFile(join(dir, "dev.json"), JSON.stringify(dev));
+    const dataDir = await tempDir("ofrecord-profile-");
+    const profile = await loadProfile({
+      name: "dev",
+      env: { OFRECORD_DATA_DIR: dataDir },
+      profilesDir: dir,
+    });
+    const teams = profile.ports.chat?.teams;
+    expect(teams?.inbound).toBe(false);
+    expect(teams?.tab).toBeDefined();
+    expect(profile.teamsApp).toMatchObject({ surface: "tab" });
+    await expect(teams?.receive({ headers: {}, body: "{}" })).rejects.toSatisfy((e) =>
+      isPortError(e, "invalid_token"),
+    );
+  });
+
   it("builds SES in its region from its secret, reading only signed reports, and refuses without them", async () => {
     const dir = await tempDir("ofrecord-profiles-");
     const dev = JSON.parse(await readFile(join(repoRoot, "apps/api/profiles/dev.json"), "utf8"));
@@ -153,9 +174,10 @@ describe("profile loader", () => {
     ]);
     expect(Object.keys(profile.ports.documentSources)).toEqual(["local"]);
     expect(profile.ports.documentSources.local?.provider).toBe("local");
-    // The local fake Teams the dev profile's chat adapter talks to (ADR 0014).
-    expect(profile.http.map((s) => s.path)).toEqual(["/storage", "/fake-teams"]);
-    expect(profile.ports.chat?.platform).toBe("teams");
+    // The local fakes of Teams and Slack the dev profile's chat adapters talk to (ADR 0014).
+    expect(profile.http.map((s) => s.path)).toEqual(["/storage", "/fake-teams", "/fake-slack"]);
+    expect(profile.ports.chat?.teams?.platform).toBe("teams");
+    expect(profile.ports.chat?.slack?.platform).toBe("slack");
     expect(profile.publicUrl).toBe("http://localhost:3000");
     expect(await profile.ports.kms.getSecret("oidc-client-secret")).toBe(
       "ofrecord-dev-client-secret",
@@ -212,7 +234,7 @@ describe("profile loader", () => {
               ...unset,
               model_decisions: "none",
               audit_filings: "none",
-              chat: "none",
+              chat: [],
               ...(identity_external ? { identity_external } : {}),
             },
           }),
@@ -230,12 +252,12 @@ describe("profile loader", () => {
     expect(links("saas", "none")).toBe(false);
   });
 
-  it("draws Teams cards in the cloud the profile names, the local fake in dev alone, and in a boundary only where the agency authorized the inbound path (ADR 0014)", async () => {
+  it("draws Teams and Slack cards where the profile names, the local fakes in dev alone, and in a boundary only where the agency authorized the inbound path (ADR 0014)", async () => {
     const dev = JSON.parse(
       await readFile(join(import.meta.dirname, "../profiles/dev.json"), "utf8"),
     );
-    const teams =
-      (shape: string, chat?: object, adapter = "teams") =>
+    const chat =
+      (shape: string, places: object, adapters: string[] = Object.keys(places)) =>
       () =>
         parseProfileFile(
           JSON.stringify({
@@ -246,27 +268,50 @@ describe("profile loader", () => {
               ...dev.adapters,
               model_decisions: "none",
               audit_filings: "none",
-              chat: adapter,
+              chat: adapters,
             },
-            chat,
+            chat: places,
           }),
           `${shape}.json`,
         );
-    expect(teams("saas", { cloud: "gcc" })().chat).toEqual({
-      cloud: "gcc",
-      inbound_authorized: false,
+    expect(chat("saas", { teams: { cloud: "gcc" }, slack: { host: "slack.com" } })().chat).toEqual({
+      teams: { cloud: "gcc", inbound_authorized: false },
+      slack: { host: "slack.com", inbound_authorized: false },
     });
-    expect(teams("saas", { cloud: "local" })).toThrow(
+    expect(chat("saas", { teams: { cloud: "local" } })).toThrow(
       "uses the local fake Teams, which only the dev profile may",
     );
-    expect(teams("saas")).toThrow("selects teams but names no cloud");
-    expect(teams("saas", { cloud: "commercial" }, "none")).toThrow(
-      "names a Teams cloud but selects no chat adapter",
+    expect(chat("saas", { slack: { host: "local" } })).toThrow(
+      "uses the local fake Slack, which only the dev profile may",
     );
-    for (const shape of ["state-local", "federal-civilian", "il5"]) {
-      expect(teams(shape, { cloud: "gcc-high" })).toThrow("needs inbound_authorized");
-      expect(teams(shape, { cloud: "dod", inbound_authorized: true })().chat?.cloud).toBe("dod");
+    expect(chat("saas", {}, ["teams"])).toThrow("selects teams but names where Teams is");
+    expect(chat("saas", { teams: { cloud: "commercial" } }, [])).toThrow(
+      "says where teams is but does not select it",
+    );
+    expect(chat("saas", { slack: { host: "slack.com" } }, ["slack", "slack"])).toThrow(
+      "names a chat platform twice",
+    );
+    // A boundary Teams cannot reach gets OfRecord as a tab, never a bot it did not authorize.
+    for (const shape of ["state-local", "federal-civilian", "il5"] as const) {
+      const tab = chat(shape, { teams: { cloud: "gcc-high" } })();
+      expect(teamsSurface(shape, tab.chat.teams ?? { inbound_authorized: false })).toBe("tab");
+      expect(chat(shape, { teams: { cloud: "gcc-high", surface: "bot" } })).toThrow(
+        "needs inbound_authorized",
+      );
+      const bot = chat(shape, { teams: { cloud: "dod", inbound_authorized: true } })();
+      expect(teamsSurface(shape, bot.chat.teams ?? { inbound_authorized: false })).toBe("bot");
     }
+    expect(teamsSurface("saas", { inbound_authorized: false })).toBe("bot");
+    // GovSlack is FedRAMP High and Impact Level 4: a federal boundary uses it, an IL5 one has no Slack.
+    const govSlack = { slack: { host: "slack-gov.com", inbound_authorized: true } };
+    expect(chat("federal-civilian", govSlack)().chat.slack?.host).toBe("slack-gov.com");
+    expect(
+      chat("federal-civilian", { slack: { host: "slack.com", inbound_authorized: true } }),
+    ).toThrow("which uses GovSlack, slack-gov.com");
+    expect(chat("il5", govSlack)).toThrow("GovSlack is authorized to Impact Level 4");
+    expect(chat("state-local", { slack: { host: "slack.com" } })).toThrow(
+      "Slack reaches OfRecord over the public internet, so it needs inbound_authorized",
+    );
   });
 
   it("refuses an unknown profile name", async () => {
@@ -403,8 +448,8 @@ describe("profile loader", () => {
         ...dev,
         profile: "staging",
         shape: "saas",
-        adapters: { ...dev.adapters, model_decisions: "none", chat: "none" },
-        chat: undefined,
+        adapters: { ...dev.adapters, model_decisions: "none", chat: [] },
+        chat: {},
       }),
     );
     const dataDir = await tempDir("ofrecord-profile-");
@@ -517,7 +562,7 @@ describe("typed decisions per shape (A)", () => {
       ...dev,
       profile,
       shape,
-      adapters: { ...dev.adapters, model_decisions: model, audit_filings: "none", chat: "none" },
+      adapters: { ...dev.adapters, model_decisions: model, audit_filings: "none", chat: [] },
       defaults: { ...dev.defaults, ...defaults },
       allowed_services: { model_decisions: model in entries ? [entries[model as "jev"]] : [] },
     };

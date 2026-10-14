@@ -48,7 +48,13 @@ function webApp() {
     },
   };
   const app = new Hono();
-  mountWebApp(app, { root, start, service, publicUrl });
+  mountWebApp(app, {
+    root,
+    start,
+    service,
+    publicUrl,
+    teamsFrames: ["https://gov.teams.microsoft.us", "https://*.gov.teams.microsoft.us"],
+  });
   return { app, root, received };
 }
 
@@ -73,6 +79,19 @@ describe("the web app's responses", () => {
     expect(first.headers.get("content-security-policy")).toBe(webAppPolicy(one));
     expect(first.headers.get("cache-control")).toBe("no-store");
     expect(first.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+  });
+
+  it("lets Teams frame the tab's page alone, which signs in through Teams and so never goes to sign-in (ADR 0014)", async () => {
+    const tab = await app.request("/teams?view=work", { headers: { accept: "text/html" } });
+    expect(tab.status).toBe(200);
+    const policy = tab.headers.get("content-security-policy") ?? "";
+    expect(policy).toContain(
+      "frame-ancestors https://gov.teams.microsoft.us https://*.gov.teams.microsoft.us",
+    );
+    const page = await app.request("/work", { headers: signedIn });
+    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    const signedOut = await app.request("/work", { headers: { accept: "text/html" } });
+    expect(signedOut.status).toBe(302);
   });
 
   it("replaces a nonce header the client sent with its own", async () => {

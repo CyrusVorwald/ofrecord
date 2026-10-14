@@ -66,8 +66,8 @@ export const identificationMethods = [
 
 /** What a sign-in's methods and class make of it (docs/security.md, Identification at decision). */
 export const signInFactors = ["multi", "single"] as const;
-export const openChannels = ["web", "email", "teams"] as const;
-export const noticeChannels = ["email", "teams"] as const;
+export const openChannels = ["web", "email", "teams", "slack"] as const;
+export const noticeChannels = ["email", "teams", "slack"] as const;
 
 export const caseRequirements = pgTable(
   "case_requirements",

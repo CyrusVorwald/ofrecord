@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as TeamsRouteImport } from './routes/teams'
 import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
@@ -44,6 +45,11 @@ import { Route as AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRouteI
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeamsRoute = TeamsRouteImport.update({
+  id: '/teams',
+  path: '/teams',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -224,6 +230,7 @@ const AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/teams': typeof TeamsRoute
   '/inbox': typeof AppInboxRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/work': typeof AppWorkRoute
@@ -256,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/projects/$projectSlug/processes/$processSlug/versions/$number': typeof AppProjectsProjectSlugProcessesProcessSlugVersionsNumberRoute
 }
 export interface FileRoutesByTo {
+  '/teams': typeof TeamsRoute
   '/inbox': typeof AppInboxRoute
   '/work': typeof AppWorkRoute
   '/': typeof AppIndexRoute
@@ -290,6 +298,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/teams': typeof TeamsRoute
   '/_app/inbox': typeof AppInboxRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/work': typeof AppWorkRoute
@@ -326,6 +335,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/teams'
     | '/inbox'
     | '/settings'
     | '/work'
@@ -358,6 +368,7 @@ export interface FileRouteTypes {
     | '/projects/$projectSlug/processes/$processSlug/versions/$number'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/teams'
     | '/inbox'
     | '/work'
     | '/'
@@ -391,6 +402,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/_app'
+    | '/teams'
     | '/_app/inbox'
     | '/_app/settings'
     | '/_app/work'
@@ -426,6 +438,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  TeamsRoute: typeof TeamsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -435,6 +448,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/teams': {
+      id: '/teams'
+      path: '/teams'
+      fullPath: '/teams'
+      preLoaderRoute: typeof TeamsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/': {
@@ -765,6 +785,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  TeamsRoute: TeamsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

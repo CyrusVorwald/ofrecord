@@ -20,10 +20,16 @@ export const notificationPreferencesOptions = queryOptions({
   queryFn: ({ signal }) => apiFetch("get-notification-preferences", {}, { signal }),
 });
 
-/** The reader's Teams accounts approval cards reach, and whether the deployment uses Teams (ADR 0014). */
+/** The reader's Teams and Slack accounts approval cards reach, and where the deployment draws them (ADR 0014). */
 export const chatIdentitiesOptions = queryOptions({
   queryKey: keys.chatIdentities(),
   queryFn: ({ signal }) => apiFetch("list-chat-identities", {}, { signal }),
+});
+
+/** The organization's Slack workspaces, and whether the deployment draws cards in Slack (ADR 0014). */
+export const chatWorkspacesOptions = queryOptions({
+  queryKey: keys.chatWorkspaces(),
+  queryFn: ({ signal }) => apiFetch("list-chat-workspaces", {}, { signal }),
 });
 
 /** Each kind the reader may change, by what it tells them of. */

@@ -42,7 +42,8 @@ export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
     webhooks: true,
     mcp: defaults.mcp_enabled,
     mcp_tier4_enabled: defaults.mcp_tier4_enabled,
-    chat_teams: ports.chat?.platform === "teams",
+    chat_teams: ports.chat?.teams?.inbound === true,
+    chat_slack: ports.chat?.slack !== undefined,
   },
   toolsets: toolsets(everyContract as readonly OperationDefinition[]),
 });

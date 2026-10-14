@@ -11,6 +11,8 @@ import {
 import { activityOf, fromTeams, inboundOf, serviceUrlOf } from "./activity.ts";
 import { adaptiveCard, CARD_TYPE, messageOf } from "./cards.ts";
 import type { TeamsCloud } from "./cloud.ts";
+import { tabSignIn } from "./tab.ts";
+import { appToken } from "./token.ts";
 import { sameServiceUrl, verifier } from "./verify.ts";
 
 /**
@@ -32,12 +34,12 @@ export interface TeamsOptions {
   clock: Clock;
   /** Where a held key set kept in use is said; the process log by default. */
   log?: (message: string) => void;
+  /** The deployment's public origin, when its tab takes Teams single sign-on too. */
+  publicUrl?: string;
 }
 
 /** Teams answers within 5 seconds of a press; an outbound call gets as long. */
 const TIMEOUT_MS = 5000;
-/** A token is used until five minutes before it ends. */
-const TOKEN_MARGIN_MS = 5 * 60 * 1000;
 
 /** The longest wait Teams may name for a call tried again in place; a longer one is the job's to wait. */
 const MAX_WAIT_MS = 5000;
@@ -108,30 +110,8 @@ const join = (serviceUrl: string, path: string) =>
 export function teamsChat(options: TeamsOptions): ChatPort {
   const { cloud, appId, clock } = options;
   const checker = verifier({ cloud, appId, clock, log: options.log ?? console.error });
-  let token: { value: string; until: number } | undefined;
-
-  async function botToken(): Promise<string> {
-    const now = clock.now().getTime();
-    if (token && now < token.until) return token.value;
-    const body = new URLSearchParams({
-      grant_type: "client_credentials",
-      client_id: appId,
-      client_secret: options.appSecret,
-      scope: cloud.botScope,
-    });
-    const answered = JSON.parse(
-      await boundedFetch(
-        `${cloud.loginEndpoint}/${encodeURIComponent(options.tenantId)}/oauth2/v2.0/token`,
-        { method: "POST", body, headers: { "content-type": "application/x-www-form-urlencoded" } },
-        { who: "Microsoft sign-in service", timeoutMs: TIMEOUT_MS },
-      ),
-    ) as { access_token?: unknown; expires_in?: unknown };
-    if (typeof answered.access_token !== "string")
-      throw new PortError("provider_error", "The Microsoft sign-in service answered no token.");
-    const life = typeof answered.expires_in === "number" ? answered.expires_in * 1000 : 3_600_000;
-    token = { value: answered.access_token, until: now + life - TOKEN_MARGIN_MS };
-    return token.value;
-  }
+  const token = appToken({ ...options, scope: cloud.botScope });
+  const botToken = token.get;
 
   /** One try at the Bot Connector with the bot's token, its refusals told apart by `refusalOf`. */
   async function call(method: "POST" | "PUT", url: string, body: unknown) {
@@ -160,7 +140,7 @@ export function teamsChat(options: TeamsOptions): ChatPort {
       return await call(method, url, body);
     } catch (error) {
       if (!(error instanceof ConnectorRefusal)) throw error;
-      if (error.status === 401) token = undefined;
+      if (error.status === 401) token.drop();
       else if (error.retryAfterMs === undefined) throw error;
       else await new Promise((done) => setTimeout(done, error.retryAfterMs));
     }
@@ -187,11 +167,13 @@ export function teamsChat(options: TeamsOptions): ChatPort {
 
   return {
     platform: "teams",
+    inbound: true,
+    ...(options.publicUrl ? { tab: tabSignIn({ ...options, publicUrl: options.publicUrl }) } : {}),
 
-    async receive({ authorization, body }) {
+    async receive({ headers, body }) {
       // The token first: the body is read only once it holds, must come from Teams, and must name
       // the token's endpoint.
-      const named = await checker.verify(authorization);
+      const named = await checker.verify(headers.authorization);
       const activity = activityOf(body);
       fromTeams(activity);
       sameServiceUrl(named, serviceUrlOf(activity));

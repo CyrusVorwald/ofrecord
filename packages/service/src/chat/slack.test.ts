@@ -1,0 +1,332 @@
+import type { ChatCard, ChatOAuth, ChatUser } from "@ofrecord/ports";
+import { PortError } from "@ofrecord/ports";
+import { identificationText } from "@ofrecord/schemas/identification";
+import { sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { rows } from "../session/index.ts";
+import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
+import { recordingChat } from "../testing/recording-chat.ts";
+
+/**
+ * Approving from Slack through the same chat core as Teams (ADR 0014, section 4): an administrator
+ * adds the app to a workspace by OAuth, whose bot token is sealed and sent with each call; a person
+ * connects their own Slack account by signing in with Slack, never by an email address; the card
+ * goes to them with the workspace's token; a press is recorded once by Slack's trigger id and
+ * decided by a job as the person on channel `slack`; a token Slack ended is found and recorded;
+ * and removing the workspace ends its token at Slack and disconnects its members.
+ */
+const TEAM = "T0KETTLE01";
+const BOT_TOKEN = "xoxb-kettle-1";
+
+/** Slack's OAuth as a stand-in: codes name what they grant; each sign-in names its nonce. */
+function slackOAuth() {
+  const signIns: { nonce: string }[] = [];
+  const revoked: string[] = [];
+  const oauth: ChatOAuth = {
+    authorizeUrl: (kind, { state, redirectUri, nonce }) =>
+      `https://slack.example.test/${kind}?state=${encodeURIComponent(state)}&redirect_uri=${encodeURIComponent(redirectUri)}&nonce=${nonce}`,
+    async install({ code }) {
+      if (code === "bad") throw new PortError("provider_error", "Slack answered invalid_code.");
+      return {
+        tenantId: code === "other" ? "T0OTHER001" : TEAM,
+        teamId: code === "other" ? "T0OTHER001" : TEAM,
+        name: code === "other" ? "Another workspace" : "Kettle Basin",
+        scopes: ["chat:write", "im:write"],
+        token: code === "other" ? "xoxb-other" : BOT_TOKEN,
+      };
+    },
+    async signIn({ code, nonce }) {
+      signIns.push({ nonce });
+      const [team, user, name] = code.split(":");
+      return { tenantId: team ?? "", userId: user ?? "", ...(name ? { name } : {}) };
+    },
+    async revoke({ token }) {
+      revoked.push(token);
+    },
+  };
+  return { oauth, signIns, revoked };
+}
+
+const describeDb = describe.skipIf(!hasDatabase());
+
+describeDb("approval cards in Slack", () => {
+  let h: Harness;
+  const stand = slackOAuth();
+  const chat = recordingChat("slack", stand.oauth);
+  const approverUser: ChatUser = { tenantId: TEAM, userId: "U0APPROVER", name: "Ada Approver" };
+
+  const status = (card: ChatCard | undefined) => card?.status?.text;
+  const copyOf = (user: ChatUser) => {
+    const found = chat.sent.findLast((s) => s.to.conversationId === `D${user.userId}`);
+    if (!found) throw new Error(`no card to ${user.userId}`);
+    return { ...found, card: found.cards.at(-1) as ChatCard };
+  };
+
+  /** The state an authorize URL carries, as Slack sends it back. */
+  const stateOf = (url: string) => new URL(url).searchParams.get("state") ?? "";
+  const authorize = async (
+    person: "admin" | "approver" | "reviewer",
+    kind: "install" | "sign-in",
+  ) => stateOf(await h.service.chat.slackAuthorizeUrl(h.caller(person), kind));
+
+  const press = (user: ChatUser, card: ChatCard, interactionId: string, platform = "slack") => {
+    const button = card.actions.find((a) => a.kind === "decide" && a.label === "Approve");
+    if (button?.kind !== "decide") throw new Error("no Approve button");
+    return h.service.chat.receive(platform as "slack", {
+      kind: "action",
+      interactionId,
+      verb: "decide",
+      data: button.data,
+      user,
+      conversation: {
+        serviceUrl: "https://slack.example.test/api/",
+        conversationId: `D${user.userId}`,
+      },
+    });
+  };
+
+  beforeAll(async () => {
+    h = await createHarness({ chat: { slack: chat } });
+    await h.installPurchaseRequest();
+  });
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("adds the workspace for an administrator from the state OfRecord sealed for them, and keeps its token sealed", async () => {
+    expect(await h.run("list-chat-workspaces", "admin", {})).toEqual({ slack: true, items: [] });
+    await fails(h.run("list-chat-workspaces", "approver", {}), "not_permitted");
+    // Nobody can connect a Slack account before a workspace is added.
+    expect((await h.run<{ slack: boolean }>("list-chat-identities", "approver", {})).slack).toBe(
+      false,
+    );
+    // Only an administrator is sent to Slack to add it.
+    await fails(authorize("approver", "install"), "not_permitted");
+    const state = await authorize("admin", "install");
+    // The state names the administrator who started it; another member's return is refused.
+    await fails(
+      h.run("add-chat-workspace", "approver", { platform: "slack", code: "c", state }),
+      "invalid",
+      "This Add to Slack link has expired or is not yours. Choose Add to Slack again in settings.",
+    );
+    const row = await h.run<{ id: string; name: string; tenant_id: string }>(
+      "add-chat-workspace",
+      "admin",
+      { platform: "slack", code: "c", state },
+    );
+    expect(row).toMatchObject({ platform: "slack", name: "Kettle Basin", tenant_id: TEAM });
+    const stored = await h.sql("system", (tx) =>
+      rows<{ token_sealed: string }>(
+        tx,
+        sql`SELECT token_sealed FROM chat_workspaces WHERE id = ${row.id}`,
+      ),
+    );
+    expect(stored[0]?.token_sealed).not.toContain(BOT_TOKEN);
+    expect(await h.auditDetails("chat_workspace.added", row.id)).toEqual([
+      expect.objectContaining({ platform: "slack", tenant_id: TEAM, name: "Kettle Basin" }),
+    ]);
+    // A state is good for ten minutes.
+    const late = await authorize("admin", "install");
+    h.clock.advance(11 * 60_000);
+    await fails(
+      h.run("add-chat-workspace", "admin", { platform: "slack", code: "c", state: late }),
+      "invalid",
+    );
+    expect((await h.run<{ slack: boolean }>("list-chat-identities", "approver", {})).slack).toBe(
+      true,
+    );
+  });
+
+  it("connects a person's own account by Sign in with Slack, with the state's nonce, only in a workspace the organization added", async () => {
+    const state = await authorize("approver", "sign-in");
+    const row = await h.service.chat.slackSignedIn(h.caller("approver"), {
+      code: `${TEAM}:${approverUser.userId}:Ada Approver`,
+      state,
+    });
+    expect(row).toMatchObject({ platform: "slack", tenant_id: TEAM, display_name: "Ada Approver" });
+    expect(stand.signIns.at(-1)?.nonce).toMatch(/^[0-9a-f-]{36}$/);
+    // Another person's state does not connect an account to the approver.
+    await expect(
+      h.service.chat.slackSignedIn(h.caller("reviewer"), {
+        code: `${TEAM}:U0REVIEWER`,
+        state: await authorize("approver", "sign-in"),
+      }),
+    ).rejects.toMatchObject({ code: "invalid" });
+    // A workspace the organization never added connects nobody.
+    await expect(
+      h.service.chat.slackSignedIn(h.caller("reviewer"), {
+        code: "T0STRANGER:U0REVIEWER",
+        state: await authorize("reviewer", "sign-in"),
+      }),
+    ).rejects.toMatchObject({
+      message:
+        "Your organization has not added OfRecord to this Slack workspace. Ask an admin to add it in settings.",
+    });
+    // One account acts for one person.
+    await expect(
+      h.service.chat.slackSignedIn(h.caller("reviewer"), {
+        code: `${TEAM}:${approverUser.userId}`,
+        state: await authorize("reviewer", "sign-in"),
+      }),
+    ).rejects.toMatchObject({
+      message:
+        "This Slack account is connected to another member. They can disconnect it in their settings.",
+    });
+  });
+
+  it("sends the card with the workspace's token, records a press once by Slack's trigger id, and decides as the person on channel slack", async () => {
+    const approval = await h.purchaseToApproval({ vendor: "Slack card" });
+    await h.drain();
+    const { card, access } = copyOf(approverUser);
+    expect(card.title).toBe("Slack card");
+    expect(access[0]).toEqual({ token: BOT_TOKEN });
+    const open = card.actions.find((a) => a.kind === "open");
+    expect(open?.kind === "open" && new URL(open.url).searchParams.get("via")).toBe("slack");
+    // A press reaching the Teams endpoint names no Slack copy.
+    expect((await press(approverUser, card, "teams-press", "teams"))?.title).toBe(
+      "This card no longer works",
+    );
+    const trigger = "1791780031.7464928735.4fd5bba3";
+    expect(status(await press(approverUser, card, trigger))).toBe("Recording your decision…");
+    expect(status(await press(approverUser, card, trigger))).toBe("Recording your decision…");
+    await h.drain();
+    const decisions = await h.sql("system", (tx) =>
+      rows<{ channel: string; identification_method: string }>(
+        tx,
+        sql`SELECT channel, identification_method FROM decisions WHERE case_id = ${approval.case.id} AND outcome = 'Approve' AND channel <> 'api'`,
+      ),
+    );
+    expect(decisions).toEqual([{ channel: "slack", identification_method: "chat_connected" }]);
+    expect(identificationText("chat_connected", null, "slack")).toBe(
+      "Slack, with an account connected by signing in to OfRecord",
+    );
+    const entry = await h.sql("system", (tx) =>
+      rows<{ idempotency_key: string; detail: { chat?: Record<string, unknown> } }>(
+        tx,
+        sql`SELECT idempotency_key, detail FROM case_history WHERE case_id = ${approval.case.id} ORDER BY sequence DESC LIMIT 1`,
+      ),
+    );
+    expect(entry[0]).toMatchObject({
+      idempotency_key: `slack:${trigger}`,
+      detail: {
+        chat: {
+          platform: "slack",
+          tenant_id: TEAM,
+          interaction_id: trigger,
+          identity: "connected",
+        },
+      },
+    });
+    const history = await h.run("get-case-history", "approver", {
+      project_id: h.organization.projectId,
+      case_id: approval.case.id,
+    });
+    expect(JSON.stringify(history)).toMatch(/You chose Approve on Approval in Slack\./);
+    const after = copyOf(approverUser);
+    expect(status(after.card)).toMatch(/^You chose Approve on .+\.$/);
+    expect(after.access.at(-1)).toEqual({ token: BOT_TOKEN });
+    // A response URL's "Recording your decision…" that lands after the decision settled is drawn
+    // over again, so Slack shows the outcome last; one that lands while it records changes nothing.
+    const drawn = after.cards.length;
+    const button = card.actions.find((a) => a.kind === "decide");
+    const pressed = {
+      kind: "action" as const,
+      interactionId: trigger,
+      verb: "decide",
+      data: button?.kind === "decide" ? button.data : {},
+      user: approverUser,
+      conversation: { serviceUrl: "https://slack.example.test/api/", conversationId: "D0APPROVER" },
+    };
+    await h.service.chat.afterReply(pressed);
+    await h.drain();
+    expect(copyOf(approverUser).cards).toHaveLength(drawn + 1);
+    expect(status(copyOf(approverUser).card)).toMatch(/^You chose Approve on .+\.$/);
+  });
+
+  it("offers a stranger's account a connection beside the card, never in its place", async () => {
+    await h.purchaseToApproval({ vendor: "Slack stranger" });
+    await h.drain();
+    const { card } = copyOf(approverUser);
+    const answered = await press(
+      { tenantId: TEAM, userId: "U0STRANGER" },
+      card,
+      "trigger-stranger",
+    );
+    expect(answered).toMatchObject({ aside: true, title: "Connect your Slack account" });
+    expect(answered?.blocks[0]).toEqual({
+      kind: "text",
+      text: "This Slack account is not connected to the person this card was sent to.",
+    });
+  });
+
+  it("records a workspace Slack ended as lost, audits the card it could not send, and sends nothing more with its token", async () => {
+    chat.refusals.push({
+      userId: approverUser.userId,
+      error: new PortError("access_revoked", "Slack answered token_revoked."),
+    });
+    // The stored conversation is forgotten so the post opens one, which the refusal answers.
+    await h.sql("system", (tx) =>
+      tx.execute(
+        sql`UPDATE chat_identities SET service_url = NULL, conversation_id = NULL WHERE platform = 'slack'`,
+      ),
+    );
+    chat.tried.length = 0;
+    await h.purchaseToApproval({ vendor: "Token ended" });
+    await h.drain();
+    h.clock.advance(10 * 60_000);
+    await h.drain();
+    expect(chat.tried.filter((t) => t.userId === approverUser.userId)).toHaveLength(1);
+    const lost = await h.sql("system", (tx) =>
+      rows<{ kind: string }>(
+        tx,
+        sql`SELECT kind FROM audit_events WHERE kind IN ('chat_workspace.lost', 'chat.card_undelivered') ORDER BY occurred_at, id`,
+      ),
+    );
+    expect(lost.map((r) => r.kind)).toEqual(["chat_workspace.lost", "chat.card_undelivered"]);
+    expect((await h.run<{ items: unknown[] }>("list-chat-workspaces", "admin", {})).items).toEqual(
+      [],
+    );
+    // Members stay connected, so adding the workspace again resumes their cards.
+    await h.run("add-chat-workspace", "admin", {
+      platform: "slack",
+      code: "c",
+      state: await authorize("admin", "install"),
+    });
+    await h.purchaseToApproval({ vendor: "Added again" });
+    await h.drain();
+    expect(copyOf(approverUser).card.title).toBe("Added again");
+  });
+
+  it("removes a workspace: its members disconnected at once, its token ended at Slack after the commit", async () => {
+    const [workspace] = (
+      await h.run<{ items: { id: string }[] }>("list-chat-workspaces", "admin", {})
+    ).items;
+    if (!workspace) throw new Error("no workspace");
+    await fails(
+      h.run("remove-chat-workspace", "approver", { chat_workspace_id: workspace.id }),
+      "not_permitted",
+    );
+    expect(
+      await h.run("remove-chat-workspace", "admin", { chat_workspace_id: workspace.id }),
+    ).toEqual({ id: workspace.id, removed: true });
+    const identities = await h.run<{ items: unknown[]; slack: boolean }>(
+      "list-chat-identities",
+      "approver",
+      {},
+    );
+    expect(identities).toMatchObject({ slack: false, items: [] });
+    await h.drain();
+    expect(stand.revoked).toEqual([BOT_TOKEN]);
+    const cleared = await h.sql("system", (tx) =>
+      rows<{ token_sealed: string | null }>(
+        tx,
+        sql`SELECT token_sealed FROM chat_workspaces WHERE id = ${workspace.id}`,
+      ),
+    );
+    expect(cleared).toEqual([{ token_sealed: null }]);
+    await fails(
+      h.run("remove-chat-workspace", "admin", { chat_workspace_id: workspace.id }),
+      "not_found",
+    );
+  });
+});

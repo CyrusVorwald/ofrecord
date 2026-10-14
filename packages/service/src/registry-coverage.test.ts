@@ -45,13 +45,19 @@ const emitsNothing: Record<string, string> = {
     "Notice settings and the time zone are the caller's own, and the answer carries them; no client holds them as a row.",
   "job:send-digests": "A daily summary goes by email; it changes no row a client holds.",
   "operation:connect-chat-identity":
-    "A Teams account is the caller's own, and the answer carries it; no client holds it as a row.",
+    "A Teams or Slack account is the caller's own, and the answer carries it; no client holds it as a row.",
   "operation:disconnect-chat-identity":
-    "A Teams account is the caller's own, and the answer carries it; no client holds it as a row.",
+    "A Teams or Slack account is the caller's own, and the answer carries it; no client holds it as a row.",
+  "operation:add-chat-workspace":
+    "A Slack workspace is the organization's setting, read in settings and audited; the answer carries it, and no client holds it as a row.",
+  "operation:remove-chat-workspace":
+    "A Slack workspace is the organization's setting, read in settings and audited; no client holds it as a row.",
+  "job:chat-revoke-workspace-token":
+    "It ends a removed workspace's token at Slack; it changes no row a client holds.",
   "job:chat-decide":
     "It runs `decide` through the registry, which emits as any decision does; the card's copy is no row a client holds.",
-  "job:chat-post-card": "A card goes to Teams; it changes no row a client holds.",
-  "job:chat-cards-sync": "It rewrites cards in Teams; it changes no row a client holds.",
+  "job:chat-post-card": "A card goes to Teams or Slack; it changes no row a client holds.",
+  "job:chat-cards-sync": "It rewrites cards in Teams and Slack; it changes no row a client holds.",
   "job:webhooks-dispatch":
     "It makes deliveries, which no client holds as a row; their log is read through list-webhook-deliveries (ADR 0014).",
   "operation:redeliver-webhook":

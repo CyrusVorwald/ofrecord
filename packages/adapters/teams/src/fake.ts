@@ -53,6 +53,9 @@ export function fakeTeams(options: {
     openIdMetadataUrl: `${base}/openid`,
     tokenIssuer: base,
     proactiveServiceUrl: `${base}/service/`,
+    graph: `${base}/graph`,
+    teamsWeb: `${base}/web`,
+    frameAncestors: [new URL(options.publicUrl).origin],
   };
   const keys = (async () => {
     const pair = await generateKeyPair("RS256", { extractable: true });
@@ -68,6 +71,22 @@ export function fakeTeams(options: {
     return { ...pair, kid, jwk };
   })();
   const issued = new Set<string>();
+  /** Each activity feed entry Graph was asked to send, in order. */
+  const notifications: { userId: string; body: Json }[] = [];
+
+  /** A Teams single sign-on token for a person, as Entra issues one for the tab (version 2). */
+  async function ssoToken(asked: Json) {
+    const { privateKey, kid } = await keys;
+    const tenantId = String(asked.tenantId);
+    return new SignJWT({ tid: tenantId, oid: asked.userId, name: asked.name, ver: "2.0" })
+      .setProtectedHeader({ alg: "RS256", kid, typ: "JWT" })
+      .setIssuer(`${cloud.loginEndpoint}/${tenantId}/v2.0`)
+      .setAudience(String(asked.audience))
+      .setSubject(`pairwise-${String(asked.userId)}`)
+      .setIssuedAt()
+      .setExpirationTime("1h")
+      .sign(privateKey);
+  }
   const conversations = new Map<string, Conversation>();
 
   /** Signs an activity as the Bot Connector would, and posts it to the bot. */
@@ -176,6 +195,24 @@ export function fakeTeams(options: {
     "POST service": (request, parts) => service(request, parts.slice(1)),
     "PUT service": (request, parts) => service(request, parts.slice(1)),
     "GET conversations": async () => json([...conversations.values()]),
+    // Entra's keys for a tenant's sign-ins, which sign the tab's single sign-on tokens too.
+    "GET login": async () => {
+      const { jwk } = await keys;
+      const { endorsements: _, ...key } = jwk;
+      return json({ keys: [key] });
+    },
+    // Graph's activity feed: recorded, answered 204 as Graph answers it.
+    "POST graph": async (request, parts) => {
+      if (!bearer(request)) return json({ error: { code: "InvalidAuthenticationToken" } }, 401);
+      if (parts.at(-1) !== "sendActivityNotification") return notFound();
+      notifications.push({
+        userId: decodeURIComponent(parts[3] ?? ""),
+        body: (await request.json()) as Json,
+      });
+      return new Response(null, { status: 204 });
+    },
+    "GET notifications": async () => json(notifications),
+    "POST sso": async (request) => json({ token: await ssoToken((await request.json()) as Json) }),
     "POST deliver": async (request) => {
       const asked = (await request.json()) as Json;
       const build = builders[String(asked.kind)];

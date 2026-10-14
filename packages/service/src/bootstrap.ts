@@ -267,9 +267,15 @@ export async function signIn(
       recordEntraIdentity(tx, { ...bound, now: input.now }, entra),
     );
   }
-  return {
-    session: { organizationId: organization.id, actorId: member.actor_id },
-    actor: { id: member.actor_id, kind: "member", displayName: member.display_name },
-    member: { id: member.id, email: member.email },
-  };
+  return signedInAs(organization.id, member);
 }
+
+/** A Member signed in to their Organization, as a session is made for them. */
+export const signedInAs = (
+  organizationId: string,
+  member: { id: string; actor_id: string; email: string; display_name: string },
+): SignedIn => ({
+  session: { organizationId, actorId: member.actor_id },
+  actor: { id: member.actor_id, kind: "member", displayName: member.display_name },
+  member: { id: member.id, email: member.email },
+});

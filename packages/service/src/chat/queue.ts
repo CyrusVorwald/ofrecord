@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 import { enqueue } from "../jobs/queue.ts";
 import type { Scope } from "../scope.ts";
-import { one, type Tx } from "../session/index.ts";
-import { uuidArray } from "../sql.ts";
+import { one, rows, type Tx } from "../session/index.ts";
+import { textArray, uuidArray } from "../sql.ts";
 
 /**
  * The chat jobs' names and their enqueues by name (ADR 0014), for the places that may not import
@@ -11,6 +11,10 @@ import { uuidArray } from "../sql.ts";
 export const CHAT_DECIDE_JOB = "chat-decide";
 export const CHAT_POST_JOB = "chat-post-card";
 export const CHAT_SYNC_JOB = "chat-cards-sync";
+
+/** A card's post, one pending per Assignment, person, and platform. */
+export const postKey = (assignmentId: string, actorId: string, platform: string) =>
+  `chat-post:${assignmentId}:${actorId}:${platform}`;
 
 /** The rewrite job of a Case's cards, one pending per Case. */
 export const syncKey = (caseId: string) => `chat-sync:${caseId}`;
@@ -39,22 +43,25 @@ export async function queueRewritesOnClose(
 }
 
 /**
- * A new Assignment's card for its person, when they have a chat identity and the deployment draws
- * cards: queued as the Assignment's notice is sent, so a notice held or dropped holds or drops it.
+ * A new Assignment's card for its person on each platform the deployment reaches them on where
+ * they have a chat identity: queued as the Assignment's notice is sent, so a notice held or dropped
+ * holds or drops it.
  */
 export async function queueCardPost(
   tx: Tx,
   scope: Scope,
-  input: { assignmentId: string; actorId: string },
+  input: { assignmentId: string; actorId: string; platforms: readonly string[] },
 ): Promise<void> {
-  const connected = await one(
+  const connected = await rows<{ platform: string }>(
     tx,
-    sql`SELECT 1 FROM chat_identities WHERE actor_id = ${input.actorId} AND platform = 'teams' AND revoked_at IS NULL`,
+    sql`SELECT DISTINCT platform FROM chat_identities
+         WHERE actor_id = ${input.actorId} AND platform = ANY(${textArray([...input.platforms])}) AND revoked_at IS NULL
+         ORDER BY platform`,
   );
-  if (!connected) return;
-  await enqueue(tx, scope, {
-    kind: CHAT_POST_JOB,
-    payload: { assignment_id: input.assignmentId, actor_id: input.actorId },
-    key: `chat-post:${input.assignmentId}:${input.actorId}`,
-  });
+  for (const { platform } of connected)
+    await enqueue(tx, scope, {
+      kind: CHAT_POST_JOB,
+      payload: { assignment_id: input.assignmentId, actor_id: input.actorId, platform },
+      key: postKey(input.assignmentId, input.actorId, platform),
+    });
 }

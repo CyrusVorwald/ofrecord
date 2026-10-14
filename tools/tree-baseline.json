@@ -1,6 +1,6 @@
 {
   "date": "2026-10-14",
-  "reason": "wave 5: the hosted MCP server on the official MCP TypeScript SDK's server, @modelcontextprotocol/server and core 2.2.0 (DECISIONS.md)",
+  "reason": "wave 5 slice C: @microsoft/teams-js 2.57.0 (MIT) for the Teams tab's single sign-on, loaded only in the tab's own chunk (ADR 0007 reason 3, an official SDK of a moving platform protocol)",
   "apps": {
     "@ofrecord/api": [
       "@asteasolutions/zod-to-openapi@9.1.0",
@@ -116,6 +116,7 @@
       "@jridgewell/resolve-uri@3.1.2",
       "@jridgewell/sourcemap-codec@1.6.0",
       "@jridgewell/trace-mapping@0.3.31",
+      "@microsoft/teams-js@2.57.0",
       "@oozcitak/dom@2.0.2",
       "@oozcitak/infra@2.0.2",
       "@oozcitak/url@3.0.0",
@@ -196,6 +197,7 @@
       "ansis@4.3.1",
       "argparse@2.0.1",
       "babel-dead-code-elimination@1.0.12",
+      "base64-js@1.5.1",
       "baseline-browser-mapping@2.11.22",
       "browserslist@4.28.9",
       "caniuse-lite@1.0.30001810",

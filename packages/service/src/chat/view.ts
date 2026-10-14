@@ -1,5 +1,5 @@
 import type { ChatCard } from "@ofrecord/ports";
-import type { ChatIdentityBasis, Requirement } from "@ofrecord/schemas";
+import type { ChatIdentityBasis, ChatPlatform, Requirement } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { loadRequirementSpec } from "../cases/catalog.ts";
 import { readCaseHeading } from "../cases/summary.ts";
@@ -24,6 +24,7 @@ export interface CardRow {
   assignment_id: string;
   actor_id: string;
   chat_identity_id: string;
+  platform: ChatPlatform;
   state: "open" | "recording" | "decided" | "refused" | "failed" | "closed";
   line: string | null;
   shown_version: number;
@@ -35,7 +36,7 @@ export interface CardRow {
   rendered_revision: number;
   created_at: Date;
 }
-export const cardColumns = sql`id, organization_id, project_id, case_id, assignment_id, actor_id, chat_identity_id, state, line,
+export const cardColumns = sql`id, organization_id, project_id, case_id, assignment_id, actor_id, chat_identity_id, platform, state, line,
   shown_version::int AS shown_version, evidence_ids::text[] AS evidence_ids, service_url, conversation_id, message_id, revision,
   rendered_revision, created_at`;
 
@@ -48,6 +49,7 @@ export const cardById = (tx: Tx, id: string, lock = false) =>
 /** Whom a card is to and what it is about, read as the System, which reads every Case. */
 interface Addressed {
   target: LandingTarget;
+  platform: ChatPlatform;
   frame: CardFrame;
   version: number;
   /** The Requirement's specification, whose sign-in rule a press meets. */
@@ -58,7 +60,10 @@ interface Addressed {
 export async function addressedCard(
   tx: Tx,
   publicUrl: string,
-  card: Pick<CardRow, "organization_id" | "project_id" | "case_id" | "assignment_id" | "actor_id">,
+  card: Pick<
+    CardRow,
+    "organization_id" | "project_id" | "case_id" | "assignment_id" | "actor_id" | "platform"
+  >,
 ): Promise<Addressed | undefined> {
   const found = await one<{
     display_name: string;
@@ -97,11 +102,12 @@ export async function addressedCard(
   );
   caseUrl.searchParams.set("requirement", found.requirement_id);
   // The case page records its first open as from the card (docs/audit-package.md, Certificate).
-  caseUrl.searchParams.set("via", "teams");
+  caseUrl.searchParams.set("via", card.platform);
   const heading = await readCaseHeading(tx, card.case_id);
   const spec = await loadRequirementSpec(tx, found.case_requirement_id);
   return {
     target,
+    platform: card.platform,
     version: Number(found.version),
     spec,
     frame: {
@@ -125,7 +131,7 @@ export async function addressedAsSystem(
 }
 
 /**
- * The emailed page's view, read as the person on channel `teams`, and the engine's confirmation
+ * The emailed page's view, read as the person on the platform's channel, and the engine's confirmation
  * sentence of each Outcome the card may decide, from a dry run of `decide` as the person at the
  * version the card shows. A dry run the engine refuses leaves that Outcome off the card.
  */
@@ -139,10 +145,10 @@ async function cardContent(
     returnTo: new URL(addressed.frame.caseUrl).pathname,
     // A same-tenant Entra account counts as signed in; a connected one as an emailed link does.
     signedInAs: basis === "entra_same_tenant" ? target.actor.id : undefined,
-    channel: "teams",
+    channel: addressed.platform,
     operation: "chat-card",
   });
-  const caller = { session: target.session, actor: target.actor, channel: "teams" as const };
+  const caller = { session: target.session, actor: target.actor, channel: addressed.platform };
   const confirmations: Record<string, string> = {};
   for (const outcome of view.outcomes.filter((o) => o.effect === "satisfies")) {
     try {

@@ -1,6 +1,6 @@
 /** Ports the core depends on. Adapters implement them; a deployment profile selects adapters. See ADR 0006. */
 import type { AuditFilingsPort } from "./audit-filings.ts";
-import type { ChatPort } from "./chat.ts";
+import type { ChatPorts } from "./chat.ts";
 import type { Clock } from "./clock.ts";
 import type { DocumentProcessingPort } from "./document-processing.ts";
 import type { DocumentSourcePort } from "./document-source.ts";
@@ -14,15 +14,22 @@ import type { TimestampPort } from "./timestamps.ts";
 
 export * from "./audit-filings.ts";
 export type {
+  ChatAccess,
   ChatAction,
+  ChatAnswer,
   ChatBlock,
   ChatCard,
   ChatConversation,
   ChatInbound,
   ChatMessageRef,
+  ChatOAuth,
+  ChatPlatform,
   ChatPort,
+  ChatPorts,
   ChatRequest,
+  ChatTab,
   ChatUser,
+  ChatWorkspaceGrant,
 } from "./chat.ts";
 export type { Clock } from "./clock.ts";
 export {
@@ -64,6 +71,7 @@ export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
 export { boundedFetch } from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";
 export type { IdentityClaims, IdentityPort, SignInStart } from "./identity.ts";
+export { isJsonObject, type JsonObject, jsonAt, textOf } from "./json.ts";
 export type { KmsPort, SigningKey } from "./kms.ts";
 export * from "./model.ts";
 export type { PdfRendererPort, PdfRenderOptions } from "./pdf-renderer.ts";
@@ -96,6 +104,9 @@ export interface Ports {
   auditFilings?: AuditFilingsPort;
   /** Trusted timestamps (RFC 3161, wave 5); absent when the profile names no authority. */
   timestamps?: TimestampPort;
-  /** Approval cards in Teams (ADR 0014); absent when the profile selects `none`. */
-  chat?: ChatPort;
+  /**
+   * Approval cards in Teams and Slack (ADR 0014), by platform; absent when the profile selects
+   * none. A deployment may serve both, each Organization on its own.
+   */
+  chat?: ChatPorts;
 }

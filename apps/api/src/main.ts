@@ -30,6 +30,7 @@ if (process.env.NODE_ENV === "production") {
     service,
     publicUrl: profile.publicUrl,
     serverPaths: profile.http.map((surface) => surface.path),
+    ...(profile.teamsApp ? { teamsFrames: profile.teamsApp.frameAncestors } : {}),
   });
 }
 

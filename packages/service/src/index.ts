@@ -1,4 +1,4 @@
-import type { ChatInbound, DeliveryReport } from "@ofrecord/ports";
+import type { ChatInbound, ChatPlatform, DeliveryReport } from "@ofrecord/ports";
 import { installationOperations } from "./apps/installations.ts";
 import { issueInstallationToken, resolveInstallationToken } from "./apps/tokens.ts";
 import { auditOperations } from "./audit/index.ts";
@@ -33,8 +33,11 @@ import { commandOperations } from "./cases/command.ts";
 import { openOperations } from "./cases/opens.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
-import { chatIdentityOperations, unsealConnect } from "./chat/identities.ts";
-import { receiveChat } from "./chat/receive.ts";
+import { chatIdentityOperations, tokenProblems, unsealConnect } from "./chat/identities.ts";
+import { afterReply, receiveChat } from "./chat/receive.ts";
+import { slackAuthorizeUrl, slackSignedIn } from "./chat/sign-in.ts";
+import { signInFromTeamsTab } from "./chat/tab.ts";
+import { chatWorkspaceOperations } from "./chat/workspaces.ts";
 import { offeredCeiling } from "./checks/ceiling.ts";
 import { checkOperations } from "./checks/operations.ts";
 import { commentOperations } from "./comments/index.ts";
@@ -136,6 +139,7 @@ export const operations = [
   ...checkOperations,
   ...syncOperations,
   ...chatIdentityOperations,
+  ...chatWorkspaceOperations,
   ...oauthOperations,
   ...installationOperations,
   ...webhookOperations,
@@ -179,6 +183,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
     /** Resolves sign-in claims to a Member; a first sign-in's repair reads the clock port. */
     signIn: (input: Omit<Parameters<typeof signIn>[1], "now">) =>
       signIn(db, { ...input, now: clock.now() }),
+    /** A Teams single sign-on to OfRecord's tab, verified by the adapter, to its Member. */
+    signInFromTeamsTab: (input: Parameters<typeof signInFromTeamsTab>[1]) =>
+      signInFromTeamsTab(db, input),
     /** Browser sessions (auth/sessions.ts), each at the clock's time. */
     sessions: {
       create: (input: {
@@ -244,17 +251,41 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       emailComment(executor, link, input),
     /** One new link by email to the link's own recipient; answers the same whatever the link's state. */
     resendMagicLink: (secret: string) => resendMagicLink(db, secret, clock.now()),
-    /** Approval cards in Teams (ADR 0014); absent where the profile selects no chat adapter. */
+    /** Approval cards in Teams and Slack (ADR 0014); absent where the profile selects no chat adapter. */
     chat: {
-      /** What a verified request asks, answered with the card it shows from now on, if any. */
-      receive: (inbound: ChatInbound) => receiveChat(chatDeps, inbound),
-      /** What a Connect button's token names, for the page that confirms it, or why it does not work. */
+      /** What a verified request from a platform asks, answered with the card it shows from now on, if any. */
+      receive: (platform: ChatPlatform, inbound: ChatInbound) =>
+        receiveChat(chatDeps, platform, inbound),
+      /** After an out-of-band reply arrived: a copy that settled meanwhile is drawn again, last. */
+      afterReply: (inbound: Extract<ChatInbound, { kind: "action" }>) =>
+        afterReply(chatDeps, inbound),
+      /**
+       * What a Connect button's token names, for the page that confirms it, or why it does not
+       * work, said for its platform where it names one.
+       */
       connecting: async (token: string) => {
         const opened = await unsealConnect(options.ports.kms, token, clock.now());
         return opened.ok
-          ? { ok: true as const, name: opened.token.name ?? null, tenantId: opened.token.tenant_id }
-          : opened;
+          ? {
+              ok: true as const,
+              platform: opened.token.platform,
+              name: opened.token.name ?? null,
+              tenantId: opened.token.tenant_id,
+            }
+          : {
+              ok: false as const,
+              reason: opened.reason,
+              message: tokenProblems(opened.reason === "expired" ? opened.platform : undefined)[
+                opened.reason
+              ],
+            };
       },
+      /** Where to send a person's browser to add Slack to the Organization, or to sign in with Slack. */
+      slackAuthorizeUrl: (caller: CallerContext, kind: "install" | "sign-in") =>
+        slackAuthorizeUrl(chatDeps, caller, kind),
+      /** A Sign in with Slack's return, which connects the account Slack signed in to the caller. */
+      slackSignedIn: (caller: CallerContext, input: { code: string; state: string }) =>
+        slackSignedIn(chatDeps, caller, input),
     },
     /**
      * OAuth for MCP clients (ADR 0013, section 9; docs/security.md, OAuth): registration, the

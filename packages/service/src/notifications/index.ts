@@ -1024,11 +1024,14 @@ export const sendNotification = defineJobKind({
         link: { url: signInLink(ctx.publicUrl, recipient, commented.page) },
       };
     } else if (checked && notice.assignment_id && notice.kind !== "job_failed") {
-      // The approval card goes to Teams beside the email, where the person connected an account.
-      if (ctx.ports.chat && cardKinds.includes(notice.kind))
+      // The approval card goes to Teams or Slack beside the email, where the person connected an
+      // account; in a boundary's Teams, a notification that opens OfRecord's tab there.
+      const platforms = Object.keys(ctx.ports.chat ?? {});
+      if (platforms.length && cardKinds.includes(notice.kind))
         await queueCardPost(ctx.tx, scopeOf(ctx), {
           assignmentId: notice.assignment_id,
           actorId: notice.actor_id,
+          platforms,
         });
       const issued = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
       link = issued;

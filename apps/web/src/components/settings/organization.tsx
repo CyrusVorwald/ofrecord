@@ -17,14 +17,15 @@ import { useWrite } from "@/lib/writes";
 import { CalendarSection } from "./calendar";
 import { RemindersSection } from "./reminders";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
+import { SlackWorkspacesSection } from "./slack-workspaces";
 
 type Settings = Output<"get-organization-settings">;
 const NOT_SET = "Not set";
 const CONFIRMATION = "ceiling-confirmation";
 
 /**
- * The Organization's settings (docs/client-architecture.md, Settings): the working calendar, then
- * the check ceiling, what it
+ * The Organization's settings (docs/client-architecture.md, Settings): the working calendar, the
+ * reminders, the check ceiling, and Slack; the check ceiling, what it
  * means when not set, the most this deployment allows, and what is in force; the ceiling set by a
  * reader who may run `update-organization-settings`, and read as text by anyone else.
  */
@@ -49,6 +50,7 @@ export function OrganizationPage() {
         />
         {manages && <CeilingForm settings={settings} />}
       </Section>
+      <SlackWorkspacesSection />
     </SettingsLayout>
   );
 }

@@ -104,7 +104,7 @@ const recordCaseOpen = implement(contracts.recordCaseOpen, {
       projectId: input.project_id,
       caseId: found.id,
       actorId: ctx.actor.id,
-      channel: input.from === "teams" ? "teams" : "web",
+      channel: input.from ?? "web",
       at: ctx.now,
     };
     if (input.evidence_id === undefined) return { recorded: await openAssignments(ctx.tx, opener) };

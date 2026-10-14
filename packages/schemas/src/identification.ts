@@ -10,7 +10,7 @@ const methodText: Record<IdentificationMethod, string> = {
   email_link: "Emailed link, single use",
   email_link_signed_in: "Emailed link, then signed in",
   participant_link: "Emailed link to an external participant, single use",
-  chat_connected: "Teams, with an account connected by signing in to OfRecord",
+  chat_connected: "A chat account connected by signing in to OfRecord",
   chat_same_tenant: "Teams, signed in to the organization's Microsoft Entra tenant",
   api_token: "API token",
   check: "A check",
@@ -44,8 +44,22 @@ export function providerName(issuer: string): string {
   return `${url.host}${url.pathname.replace(/\/+$/, "")}`;
 }
 
-/** "Signed in through Microsoft Entra ID", "Emailed link, single use". */
-export function identificationText(method: IdentificationMethod, provider: string | null): string {
+/** The platforms a chat account is connected on, as a person reads them. */
+const chatNames: Record<string, string> = { teams: "Teams", slack: "Slack" };
+
+/**
+ * "Signed in through Microsoft Entra ID", "Emailed link, single use", "Slack, with an account
+ * connected by signing in to OfRecord": a connected chat account names its platform, the Decision's
+ * channel, where the caller passes it.
+ */
+export function identificationText(
+  method: IdentificationMethod,
+  provider: string | null,
+  channel?: string,
+): string {
+  const platform = channel ? chatNames[channel] : undefined;
+  if (method === "chat_connected" && platform)
+    return `${platform}, with an account connected by signing in to OfRecord`;
   const text = methodText[method];
   return provider && (method === "signed_in" || method === "email_link_signed_in")
     ? `${text} through ${providerName(provider)}`
@@ -132,8 +146,9 @@ export function identificationDetail(d: {
   sign_in_factors: SignInFactors | null;
   signed_in_at: string | null;
   occurred_at: string;
+  channel?: string;
 }): string {
-  const text = identificationText(d.identification_method, d.identity_provider);
+  const text = identificationText(d.identification_method, d.identity_provider, d.channel);
   if (
     d.identification_method !== "signed_in" &&
     d.identification_method !== "email_link_signed_in"

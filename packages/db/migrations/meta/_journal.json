@@ -561,6 +561,13 @@
       "when": 1792014670647,
       "tag": "0079_audit_package_timestamp",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1792014670648,
+      "tag": "0080_slack",
+      "breakpoints": true
     }
   ]
 }

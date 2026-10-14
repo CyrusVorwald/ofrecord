@@ -257,6 +257,15 @@ export const tableGrants = {
     ],
     delete: false,
   },
+  /**
+   * A workspace the app was added to (ADR 0014): its name and scopes as a later add says them, its
+   * token cleared once ended at the platform, and its removal.
+   */
+  chat_workspaces: {
+    policy: "home",
+    update: ["name", "scopes", "token_sealed", "revoked_at", "revoked_by_actor_id"],
+    delete: false,
+  },
   /** A card's copy: written by the System Actor as a press, a decision, and each rewrite move it. */
   chat_cards: {
     policy: "case",

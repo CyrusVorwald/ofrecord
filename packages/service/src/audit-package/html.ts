@@ -97,6 +97,7 @@ const channelNames: Record<(typeof channels)[number], string> = {
   check: "Check",
   fac: "FAC",
   teams: "Teams",
+  slack: "Slack",
 };
 const channel = (c: string): string => channelNames[c as keyof typeof channelNames] ?? c;
 
@@ -833,6 +834,7 @@ const openedOn: Record<string, string> = {
   web: "web app",
   email: "emailed page",
   teams: "web app, from Teams",
+  slack: "web app, from Slack",
 };
 const openedText = (o: AuditOpen) => `${instant(o.opened_at)}, ${openedOn[o.channel] ?? o.channel}`;
 
@@ -841,7 +843,7 @@ function askedCell(l: CertificateLine): string {
   const asked = e(l.askedAt ? instant(l.askedAt) : "Not asked");
   const n = l.notified;
   if (!n) return asked;
-  const how = n.channel === "teams" ? "Teams" : "email";
+  const how = n.channel === "email" ? "email" : channel(n.channel);
   return `${asked}<br><span class="muted">${e(`${n.pool ? "Role notified" : "Notified"} ${instant(n.sent_at)}, ${how}`)}</span>`;
 }
 

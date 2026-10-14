@@ -1,5 +1,4 @@
-import type { CaseDetail, HistoryEntryPublic } from "@ofrecord/schemas";
-import { api } from "./support/api.ts";
+import { expectChatDecision } from "./support/chat.ts";
 import { expect, marker, test } from "./support/fixtures.ts";
 import { pollOptions } from "./support/poll.ts";
 import { driveToApproval } from "./support/purchase.ts";
@@ -15,6 +14,7 @@ import { driveToApproval } from "./support/purchase.ts";
 type Json = Record<string, unknown>;
 interface Conversation {
   id: string;
+  members: Json[];
   messages: { id: string; cards: Json[] }[];
 }
 
@@ -50,11 +50,26 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
     ).json()) as Conversation[];
     return all.find((c) => c.id === conversationId);
   };
+  /**
+   * The message carrying a card, in whichever conversation the fake holds it: a run on another
+   * project may connect another Teams account to the same approver later, and a card goes to the
+   * newest, so the press comes from the account the card went to.
+   */
   const latest = async (title: string) => {
-    const found = (await conversation())?.messages.find((m) =>
-      JSON.stringify(m.cards[0]).includes(title),
-    );
-    return found && { id: found.id, card: found.cards.at(-1) as Json };
+    const all = (await (
+      await page.request.get(`${origin}/fake-teams/conversations`)
+    ).json()) as Conversation[];
+    for (const c of all) {
+      const found = c.messages.find((m) => JSON.stringify(m.cards[0]).includes(title));
+      if (found)
+        return {
+          id: found.id,
+          card: found.cards.at(-1) as Json,
+          conversationId: c.id,
+          user: c.members[0],
+        };
+    }
+    return undefined;
   };
 
   const approver = await signedIn("approver");
@@ -79,9 +94,7 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
       ),
     ).toBeVisible();
     await expect(
-      approver.page.getByText(
-        "Connect this Teams account. It can then decide as you on approval cards.",
-      ),
+      approver.page.getByText("Connect this account. It can then decide as you on approval cards."),
     ).toBeVisible();
     await approver.page.screenshot({ path: test.info().outputPath("connect.png") });
     await approver.page.getByRole("button", { name: "Connect" }).click();
@@ -111,15 +124,15 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
       const card = JSON.stringify(found?.card);
       expect(card).toMatch(/Approve ends Case \d+ as approved\./);
       expect(card).toContain("To choose Return or Reject, open it in OfRecord.");
-      return found as { id: string; card: Json };
+      return found as { id: string; card: Json; conversationId: string; user: Json };
     });
 
   await test.step("the press answers Recording your decision… with no button, then the copy shows the outcome", async () => {
     const [button] = actionsOf(sent.card, "Action.Execute");
     const answered = await deliver({
       kind: "action",
-      user,
-      conversationId,
+      user: sent.user,
+      conversationId: sent.conversationId,
       verb: "decide",
       data: button?.data,
       replyToId: sent.id,
@@ -135,19 +148,12 @@ test("an approver connects Teams, approves from the card, and sees the card rewr
   });
 
   await test.step("the Decision is the approver's own, on channel teams", async () => {
-    const detail = await api(approver.ctx).get<CaseDetail>(driven.casePath);
-    const decision = detail.decisions.find((d) => d.requirement_id === "approval");
-    expect(decision).toMatchObject({
-      channel: "teams",
-      actor_id: approver.actorId,
-      outcome: "Approve",
+    await expectChatDecision({
+      ctx: approver.ctx,
+      actorId: approver.actorId,
+      casePath: driven.casePath,
+      platform: "teams",
     });
-    const history = await api(approver.ctx).get<{
-      items: (HistoryEntryPublic & { sentence: string })[];
-    }>(`${driven.casePath}/history`);
-    expect(history.items.map((h) => h.sentence)).toContainEqual(
-      expect.stringMatching(/^You chose Approve on Approval in Teams\./),
-    );
   });
 
   await test.step("settings list the account, and disconnect it", async () => {

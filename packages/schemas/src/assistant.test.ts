@@ -30,6 +30,7 @@ describe("the assistant field", () => {
         .sort(),
     ).toEqual(
       [
+        "add-chat-workspace",
         "allow-oauth-client",
         "archive-attribute",
         "archive-document",
@@ -43,6 +44,7 @@ describe("the assistant field", () => {
         "enable-template",
         "grant-role",
         "invite-external-participant",
+        "remove-chat-workspace",
         "invite-member",
         "recompute-deadlines",
         "remove-member",

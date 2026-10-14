@@ -114,8 +114,8 @@ export interface CaseSearch {
   requirement?: string;
   file?: string;
   act?: Act;
-  /** The Teams card whose link opened the case, which its first open records. */
-  via?: "teams";
+  /** The Teams or Slack card, or Teams tab, whose link opened the case, which its first open records. */
+  via?: "teams" | "slack";
 }
 
 /**
@@ -132,7 +132,7 @@ export function validateCaseSearch(search: Record<string, unknown>): CaseSearch 
     ...(named && !caseAct ? { requirement } : {}),
     ...(typeof file === "string" && file ? { file } : {}),
     ...(isAct(act) && (named || caseAct) ? { act } : {}),
-    ...(via === "teams" ? { via } : {}),
+    ...(via === "teams" || via === "slack" ? { via } : {}),
   };
 }
 

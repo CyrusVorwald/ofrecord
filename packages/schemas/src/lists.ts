@@ -79,8 +79,8 @@ export const assignmentStatuses = ["open", "completed", "no_longer_needed", "can
 /**
  * Where a change came from: the web app, an emailed link, the API, the System, an import, a
  * Check's Decision (A), the FAC, for a Fact the single audit watch set (2), or a button on an
- * approval card in Teams (ADR 0014); a call through MCP records `mcp:<client>` beside these
- * (history.ts, `Channel`).
+ * approval card in Teams or Slack (ADR 0014); a call through MCP records `mcp:<client>` beside
+ * these (history.ts, `Channel`).
  */
 export const channels = [
   "web",
@@ -91,24 +91,28 @@ export const channels = [
   "check",
   "fac",
   "teams",
+  "slack",
 ] as const;
 
 /**
  * Where a person first opened an Assignment or an Evidence Version (docs/audit-package.md,
  * Certificate): the web app, the emailed page (an External Participant's included), or the web app
- * opened from an approval card's link in Teams.
+ * opened from an approval card's link in Teams or Slack, or from OfRecord's tab in Teams.
  */
-export const openChannels = ["web", "email", "teams"] as const;
+export const openChannels = ["web", "email", "teams", "slack"] as const;
 export type OpenChannel = (typeof openChannels)[number];
 
-/** How an Assignment's notice went out: by email, or as an approval card in Teams (ADR 0014). */
-export const noticeChannels = ["email", "teams"] as const;
+/**
+ * How an Assignment's notice went out: by email, or in Teams or Slack (ADR 0014): an approval card,
+ * or in a boundary's Teams, an activity feed notification that opens OfRecord's tab.
+ */
+export const noticeChannels = ["email", "teams", "slack"] as const;
 
 /**
  * How the person who recorded a Decision was identified (docs/security.md, Identification at
  * decision): signed in to the web app through the Organization's identity provider; an emailed
  * single-use link; an emailed link that also needed their own sign-in; an External Participant's
- * link; a Teams account connected through OfRecord's sign-in; a Teams account of the Entra tenant
+ * link; a Teams or Slack account connected through OfRecord's sign-in; a Teams account of the Entra tenant
  * the Organization signs in with; an API token; a Check (A); or the System.
  */
 export const identificationMethods = [
@@ -138,8 +142,9 @@ export const signInFactors = ["multi", "single"] as const;
 export const emailAddressStates = ["bounced", "blocked", "complained"] as const;
 export type SignInFactors = (typeof signInFactors)[number];
 
-/** The chat platforms an approval card is drawn on (ADR 0014); Slack follows Teams. */
-export const chatPlatforms = ["teams"] as const;
+/** The chat platforms an approval card is drawn on (ADR 0014). */
+export const chatPlatforms = ["teams", "slack"] as const;
+export type ChatPlatform = (typeof chatPlatforms)[number];
 
 /**
  * How a chat identity was established (ADR 0014, Who is signed in): connected once through

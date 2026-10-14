@@ -19,7 +19,7 @@ const adapterNames = {
   model_decisions: ["none", "fixture", "jev", "claude", "endpoint"],
   audit_filings: ["none", "file", "fac"],
   logs: ["stdout", "otel"],
-  chat: ["none", "teams"],
+  chat: ["teams", "slack"],
   timestamps: ["none", "rfc3161"],
 } as const;
 
@@ -28,6 +28,12 @@ const adapterNames = {
  * GCC High, or DoD, or `local`, the fake Teams the dev profile serves itself.
  */
 const chatClouds = ["commercial", "gcc", "gcc-high", "dod", "local"] as const;
+
+/**
+ * Where Slack is (ADR 0014; docs/deployment-profiles.md, Slack): commercial Slack, GovSlack, or
+ * `local`, the fake Slack the dev profile serves itself.
+ */
+const slackHosts = ["slack.com", "slack-gov.com", "local"] as const;
 
 type ModelDecisions = (typeof adapterNames.model_decisions)[number];
 type IdentityExternal = (typeof adapterNames.identity_external)[number];
@@ -190,21 +196,38 @@ const profileFileSchema = z
       model_decisions: z.enum(adapterNames.model_decisions),
       audit_filings: z.enum(adapterNames.audit_filings).default("none"),
       logs: z.enum(adapterNames.logs),
-      chat: z.enum(adapterNames.chat).default("none"),
+      /** The chat platforms cards are drawn on; a deployment may serve both. */
+      chat: z.array(z.enum(adapterNames.chat)).default([]),
       /** A trusted timestamp authority for the Audit package's seal (wave 5); every shape may name one, or none. */
       timestamps: z.enum(adapterNames.timestamps).default("none"),
     }),
     /**
-     * Teams' cloud, and for a deployment the customer runs, that the agency authorized the one
-     * inbound path Teams posts presses to (ADR 0014, Boundary installs); without it, no Approve
-     * button.
+     * Each selected platform's place: Teams' cloud, and Slack's host; and for a deployment the
+     * customer runs, whether the agency authorized the one inbound path the platform posts presses
+     * to (ADR 0014, Boundary installs); without it, no Approve button.
      */
     chat: z
       .strictObject({
-        cloud: z.enum(chatClouds),
-        inbound_authorized: z.boolean().default(false),
+        teams: z
+          .strictObject({
+            cloud: z.enum(chatClouds),
+            inbound_authorized: z.boolean().default(false),
+            /**
+             * `bot`: approval cards with buttons, which Teams posts presses of to OfRecord.
+             * `tab`: OfRecord's own page as a tab in Teams and activity feed notifications through
+             * Graph, nothing inbound. A boundary without `inbound_authorized` is `tab`.
+             */
+            surface: z.enum(["bot", "tab"]).optional(),
+          })
+          .optional(),
+        slack: z
+          .strictObject({
+            host: z.enum(slackHosts),
+            inbound_authorized: z.boolean().default(false),
+          })
+          .optional(),
       })
-      .optional(),
+      .default({}),
     defaults: z.strictObject({
       require_sign_in_for_decisions: z.boolean(),
       mcp_tier4_enabled: z.boolean(),
@@ -267,32 +290,90 @@ const profileFileSchema = z
 
 export type ProfileFile = z.infer<typeof profileFileSchema>;
 
-/** Shapes a customer runs, where Teams can reach a bot only by a path the agency authorized. */
+/** Shapes a customer runs, where a chat platform reaches OfRecord only by a path the agency authorized. */
 const boundaryShapes: readonly Shape[] = ["state-local", "federal-civilian", "il5"];
 
+type ChatPlace = {
+  inbound_authorized: boolean;
+  cloud?: string;
+  host?: string;
+  surface?: "bot" | "tab" | undefined;
+};
+
 /**
- * What is wrong with a file's Teams selection: `teams` needs its cloud; the local fake is the dev
- * profile's alone; and a boundary may draw Approve buttons only where the agency authorized the
- * inbound path, since Teams posts every press over the public internet (ADR 0014).
+ * What Teams is in a profile (ADR 0014, Boundary installs): the bot with its Approve buttons, or
+ * OfRecord as a tab with notifications through Graph, which a boundary that has not authorized
+ * Teams' inbound path gets, since Teams then cannot reach it.
  */
-function chatProblems(file: {
-  shape: Shape;
-  adapters: { chat: string };
-  chat?: { cloud: string; inbound_authorized: boolean } | undefined;
-}): [(string | number)[], string][] {
-  if (file.adapters.chat === "none")
-    return file.chat ? [[["chat"], "names a Teams cloud but selects no chat adapter."]] : [];
-  if (!file.chat) return [[["chat"], "selects teams but names no cloud."]];
-  if (file.chat.cloud === "local" && file.shape !== "dev")
-    return [[["chat", "cloud"], "uses the local fake Teams, which only the dev profile may."]];
-  if (boundaryShapes.includes(file.shape) && !file.chat.inbound_authorized)
+export const teamsSurface = (shape: Shape, place: ChatPlace): "bot" | "tab" =>
+  place.surface ?? (boundaryShapes.includes(shape) && !place.inbound_authorized ? "tab" : "bot");
+type Problem = [(string | number)[], string];
+
+/** The place a platform's block names, as its fake reads it: `cloud` for Teams, `host` for Slack. */
+const placeOf = (place: ChatPlace) => place.cloud ?? place.host;
+
+/**
+ * Where Slack may be for a shape: GovSlack is FedRAMP High and Defense Department Impact Level 4,
+ * so a federal boundary uses it, and an IL5 boundary has no Slack at all.
+ */
+function slackHostProblem(shape: Shape, host: string | undefined): Problem | undefined {
+  if (shape === "il5")
+    return [
+      ["adapters", "chat"],
+      "is an il5 profile: GovSlack is authorized to Impact Level 4, so it has no Slack.",
+    ];
+  if (shape === "federal-civilian" && host !== "slack-gov.com")
+    return [
+      ["chat", "slack", "host"],
+      "is a federal-civilian profile, which uses GovSlack, slack-gov.com.",
+    ];
+  return undefined;
+}
+
+/**
+ * What is wrong with one platform's selection: it needs its block; the local fake is the dev
+ * profile's alone; and a boundary may draw Approve buttons only where the agency authorized the
+ * inbound path, since the platform posts every press over the public internet (ADR 0014).
+ */
+function platformProblems(
+  shape: Shape,
+  platform: "teams" | "slack",
+  place: ChatPlace | undefined,
+): Problem[] {
+  const name = platform === "teams" ? "Teams" : "Slack";
+  if (!place) return [[["chat", platform], `selects ${platform} but names where ${name} is.`]];
+  if (placeOf(place) === "local" && shape !== "dev")
+    return [[["chat", platform], `uses the local fake ${name}, which only the dev profile may.`]];
+  const host = platform === "slack" ? slackHostProblem(shape, place.host) : undefined;
+  if (host) return [host];
+  // A tab takes nothing inbound, so it needs no authorization.
+  if (platform === "teams" && teamsSurface(shape, place) === "tab") return [];
+  if (boundaryShapes.includes(shape) && !place.inbound_authorized)
     return [
       [
-        ["chat", "inbound_authorized"],
-        `is a ${file.shape} profile: Teams reaches its bot over the public internet, so it needs inbound_authorized, the agency's decision to allow that one path.`,
+        ["chat", platform, "inbound_authorized"],
+        `is a ${shape} profile: ${name} reaches OfRecord over the public internet, so it needs inbound_authorized, the agency's decision to allow that one path.`,
       ],
     ];
   return [];
+}
+
+/** What is wrong with a file's chat selections, each platform's and each block without one. */
+function chatProblems(file: {
+  shape: Shape;
+  adapters: { chat: readonly ("teams" | "slack")[] };
+  chat: { teams?: ChatPlace | undefined; slack?: ChatPlace | undefined };
+}): Problem[] {
+  const selected = file.adapters.chat;
+  return [
+    ...(new Set(selected).size === selected.length
+      ? []
+      : ([[["adapters", "chat"], "names a chat platform twice."]] as Problem[])),
+    ...selected.flatMap((p) => platformProblems(file.shape, p, file.chat[p])),
+    ...(["teams", "slack"] as const)
+      .filter((p) => file.chat[p] && !selected.includes(p))
+      .map((p): Problem => [["chat", p], `says where ${p} is but does not select it.`]),
+  ];
 }
 
 /**

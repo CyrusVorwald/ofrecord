@@ -1,5 +1,5 @@
 import { approvalCard, noticeLead } from "@ofrecord/engine";
-import type { ChatAction, ChatBlock, ChatCard } from "@ofrecord/ports";
+import type { ChatAction, ChatBlock, ChatCard, ChatPlatform } from "@ofrecord/ports";
 import { type CaseHeading, startedSentence } from "../cases/summary.ts";
 import type { LandingView } from "../email/landing.ts";
 
@@ -209,11 +209,15 @@ export function statusCard(
   };
 }
 
-/** The card for an account no Member has connected: what it is for, and the Connect button. */
-export function connectCard(connectUrl: string, line?: string): ChatCard {
+/**
+ * The card for an account no Member has connected: what it is for, and the Connect button. Shown
+ * beside the card pressed where the platform can, never in its place.
+ */
+export function connectCard(platform: ChatPlatform, connectUrl: string, line?: string): ChatCard {
   return {
     summary: "Connect your OfRecord account.",
-    title: "Connect your Teams account",
+    aside: true,
+    title: approvalCard.connectTitle(platform),
     blocks: [
       ...(line ? [{ kind: "text" as const, text: line }] : []),
       { kind: "text", text: approvalCard.connect },

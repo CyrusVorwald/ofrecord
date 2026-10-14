@@ -46,6 +46,8 @@ const MetaOutput = z
       mcp_tier4_enabled: z.boolean(),
       /** Approval cards reach people in Microsoft Teams (ADR 0014). */
       chat_teams: z.boolean(),
+      /** Approval cards reach people in Slack, in each organization that added a workspace (ADR 0014). */
+      chat_slack: z.boolean(),
     }),
     toolsets: z.array(z.object({ name: z.string(), operations: z.array(z.string()) })),
   })

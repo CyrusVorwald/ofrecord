@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { join } from "node:path";
-import type { ChatPort } from "@ofrecord/ports";
+import type { ChatPort, ChatRequest } from "@ofrecord/ports";
 import { type ChatFixture, chatContract, type Forgery } from "@ofrecord/ports/testing";
 import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -78,7 +78,7 @@ function scriptedConnector(request: Request): Response {
 async function botAnswer(at: ChatPort, request: Request): Promise<Response> {
   const read = await at
     .receive({
-      authorization: request.headers.get("authorization") ?? undefined,
+      headers: { authorization: request.headers.get("authorization") ?? undefined },
       body: await request.text(),
     })
     .catch(() => undefined);
@@ -142,7 +142,12 @@ async function sent(): Promise<unknown[]> {
   return conversations.flatMap((c) => c.messages.flatMap((m) => m.cards));
 }
 
-async function sign(body: string, forgery?: Forgery): Promise<string | undefined> {
+/** The request Teams would send with `body`, its token in `authorization`, or a forged one. */
+async function sign(body: string, forgery?: Forgery): Promise<ChatRequest> {
+  return { headers: { authorization: await token(body, forgery) }, body };
+}
+
+async function token(body: string, forgery?: Forgery): Promise<string | undefined> {
   if (forgery === "unsigned") return undefined;
   const { serviceUrl } = JSON.parse(body) as { serviceUrl: string };
   const jwt = new SignJWT({
@@ -235,6 +240,15 @@ chatContract(
   (): ChatFixture => ({
     port: port(),
     sign,
+    forgeries: [
+      "unsigned",
+      "other-key",
+      "other-audience",
+      "other-issuer",
+      "expired",
+      "other-endpoint",
+      "other-channel-key",
+    ],
     requests: {
       press: fixture("invoke-action.json"),
       refresh: fixture("invoke-refresh.json"),
@@ -256,7 +270,7 @@ chatContract(
 describe("the Teams adapter", () => {
   it("reads the press fixture's person, conversation, message, and interaction as Teams vouched for them", async () => {
     const body = fixture("invoke-action.json");
-    expect(await port().receive({ authorization: await sign(body), body })).toEqual({
+    expect(await port().receive(await sign(body))).toEqual({
       kind: "action",
       interactionId: "f:6743b1e6-cd11-6ed6-bf1d-a2d1b9a3c3f0",
       verb: "decide",
@@ -281,25 +295,20 @@ describe("the Teams adapter", () => {
   });
 
   it("refuses an unsigned body before reading it, even one that is not JSON", async () => {
-    await expect(
-      port().receive({ authorization: undefined, body: "not json" }),
-    ).rejects.toMatchObject({
+    await expect(port().receive({ headers: {}, body: "not json" })).rejects.toMatchObject({
       code: "invalid_token",
     });
   });
 
   it("refuses a Web Chat press that names a Teams person and tenant, even when signed by a key endorsed for Web Chat", async () => {
     const body = fixture("webchat-action.json");
-    const signed = (forgery?: Forgery) => sign(body, forgery);
-    for (const authorization of [await signed(), await signed("other-channel-key")])
-      await expect(port().receive({ authorization, body })).rejects.toMatchObject({
+    for (const signed of [await sign(body), await sign(body, "other-channel-key")])
+      await expect(port().receive(signed)).rejects.toMatchObject({
         code: "invalid_token",
       });
     // The same Teams press, signed by the Web Chat key, is refused for the key alone.
     const press = fixture("invoke-action.json");
-    await expect(
-      port().receive({ authorization: await sign(press, "other-channel-key"), body: press }),
-    ).rejects.toMatchObject({
+    await expect(port().receive(await sign(press, "other-channel-key"))).rejects.toMatchObject({
       code: "invalid_token",
       message: expect.stringContaining("endorsed"),
     });
@@ -329,7 +338,9 @@ describe("the Teams adapter", () => {
         .sign(ours.privateKey)}`;
     keyReads = 0;
     const together = await Promise.all(
-      [1, 2, 3].map(async () => held.receive({ authorization: await signedAt(), body })),
+      [1, 2, 3].map(async () =>
+        held.receive({ headers: { authorization: await signedAt() }, body }),
+      ),
     );
     expect(together.map((r) => r.kind)).toEqual(["action", "action", "action"]);
     expect(keyReads).toBe(1);
@@ -337,13 +348,15 @@ describe("the Teams adapter", () => {
     keysDown = true;
     try {
       at += 25 * 60 * 60 * 1000;
-      expect(await held.receive({ authorization: await signedAt(), body })).toMatchObject({
+      expect(
+        await held.receive({ headers: { authorization: await signedAt() }, body }),
+      ).toMatchObject({
         kind: "action",
       });
       expect(logged).toEqual([expect.stringContaining("the held keys are used")]);
       // It is not asked again on every request while it is away.
       const reads = keyReads;
-      await held.receive({ authorization: await signedAt(), body });
+      await held.receive({ headers: { authorization: await signedAt() }, body });
       expect(keyReads).toBe(reads);
     } finally {
       keysDown = false;
@@ -351,9 +364,9 @@ describe("the Teams adapter", () => {
     // With no keys held, a key service that is away fails the request rather than passing it.
     keysDown = true;
     try {
-      await expect(port().receive({ authorization: await sign(body), body })).rejects.toMatchObject(
-        { code: "provider_error" },
-      );
+      await expect(port().receive(await sign(body))).rejects.toMatchObject({
+        code: "provider_error",
+      });
     } finally {
       keysDown = false;
     }

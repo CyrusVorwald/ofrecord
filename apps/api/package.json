@@ -27,6 +27,7 @@
     "@ofrecord/adapter-local": "workspace:*",
     "@ofrecord/adapter-oidc": "workspace:*",
     "@ofrecord/adapter-ses": "workspace:*",
+    "@ofrecord/adapter-slack": "workspace:*",
     "@ofrecord/adapter-teams": "workspace:*",
     "@ofrecord/adapter-tsa": "workspace:*",
     "@ofrecord/db": "workspace:*",

@@ -1,0 +1,42 @@
+{
+  "type": "block_actions",
+  "user": {
+    "id": "U07QK2B9M4D",
+    "username": "rowan.reviewer",
+    "name": "rowan.reviewer",
+    "team_id": "T07QJ3L5N8A"
+  },
+  "api_app_id": "A07R1D2F3GH",
+  "token": "deprecated-verification-token",
+  "container": {
+    "type": "message",
+    "message_ts": "1791780000.000100",
+    "channel_id": "D07QK2C1P0R",
+    "is_ephemeral": false
+  },
+  "trigger_id": "1791780031.7464928735.4fd5bba3c1e3a2f1d9b8c7e6a5f4d3c2",
+  "team": { "id": "T07QJ3L5N8A", "domain": "kettle-basin" },
+  "enterprise": null,
+  "is_enterprise_install": false,
+  "channel": { "id": "D07QK2C1P0R", "name": "directmessage" },
+  "message": {
+    "type": "message",
+    "subtype": "bot_message",
+    "text": "Approval is waiting on you. Laptop for Rowan.",
+    "ts": "1791780000.000100",
+    "bot_id": "B07R1D2F3GJ"
+  },
+  "state": { "values": {} },
+  "response_url": "https://hooks.slack.com/actions/T07QJ3L5N8A/1791780031000/kq3Vv0P4w9Xn2bLs8RcTyM5e",
+  "actions": [
+    {
+      "action_id": "decide:0",
+      "block_id": "actions",
+      "text": { "type": "plain_text", "text": "Approve", "emoji": false },
+      "value": "{\"o\":\"0199d0a1-0000-7000-8000-00000000000a\",\"c\":\"0199d0a1-0000-7000-8000-00000000000c\",\"v\":\"7\",\"e\":\"\",\"outcome\":\"Approve\"}",
+      "style": "primary",
+      "type": "button",
+      "action_ts": "1791780031.482210"
+    }
+  ]
+}

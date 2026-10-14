@@ -1,13 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { ChatCard, ChatPort } from "../chat.ts";
+import type { ChatCard, ChatPort, ChatRequest } from "../chat.ts";
 import { isPortError } from "../errors.ts";
 
-/** How a test's token goes wrong, each a request the adapter must refuse. */
+/**
+ * How a test's token or signature goes wrong, each a request the adapter must refuse. A fixture
+ * names those its platform can be forged by: a shared signing secret (Slack) has no audience,
+ * issuer, endpoint, or channel key.
+ */
 export type Forgery =
   | "unsigned"
   | "other-key"
   | "other-audience"
   | "other-issuer"
+  /** A token past its life, or a signature over a timestamp outside the platform's window: a replay. */
   | "expired"
   | "other-endpoint"
   /** Signed by a key the platform publishes but endorses only for another channel, such as Web Chat. */
@@ -20,21 +25,24 @@ export type Forgery =
  */
 export interface ChatFixture {
   port: ChatPort;
-  /** The `authorization` header the platform would send with `body`, or a forged one. */
-  sign(body: string, forgery?: Forgery): Promise<string | undefined>;
+  /** The request the platform would send with `body`, its token or signature in its headers, or a forged one. */
+  sign(body: string, forgery?: Forgery): Promise<ChatRequest>;
+  /** The forgeries the platform's scheme can suffer, each of which must be refused. */
+  forgeries: Forgery[];
   /**
-   * Recorded requests: a press of `decide` with `data`, a refresh, an install, a message, and the
-   * press changed to name another endpoint, which the press's token must not carry; and a press as
-   * another channel of the same bot sends it (Web Chat, whose client writes its own person and
-   * tenant), signed as the platform signs it, which the adapter must refuse all the same.
+   * Recorded requests: a press of `decide` with `data`, a refresh where the platform asks for one,
+   * an install where it says so, something else, and the press changed to another body, which the
+   * press's signature must not carry; and, where a platform has them, a press as another channel of
+   * the same bot sends it (Web Chat, whose client writes its own person and tenant), signed as the
+   * platform signs it, which the adapter must refuse all the same.
    */
   requests: {
     press: string;
-    refresh: string;
-    installed: string;
+    refresh?: string;
+    installed?: string;
     other: string;
     elsewhere: string;
-    otherChannel: string;
+    otherChannel?: string;
   };
   /** The data the press's button carried. */
   pressData: Record<string, unknown>;
@@ -73,113 +81,166 @@ const approve = {
   data: { o: "org", c: "card", outcome: "Approve" },
 };
 
+/** Every request the platform sends, read by a port that must refuse it. */
+const refused = (e: unknown) => isPortError(e, "invalid_token");
+
 /**
  * Behaviour every chat adapter must show (ADR 0014, Consequences: signed fixtures in, typed
  * interactions out; a card in, a payload the platform's schema accepts). `make` returns a fresh
- * fixture for each case.
+ * fixture for each case. A notify-only adapter (`inbound: false`, Teams' tab in a boundary) shows
+ * instead that it refuses every request, however signed, and never draws a decision button.
  */
-export function chatContract(name: string, make: () => ChatFixture | Promise<ChatFixture>) {
+export function chatContract(
+  name: string,
+  make: () => ChatFixture | Promise<ChatFixture>,
+  options: { inbound?: boolean } = {},
+) {
   describe(`${name} chat contract`, () => {
-    it("reads a signed press as an action with its verb, its data, the person, and the conversation", async () => {
-      const f = await make();
-      const got = await f.port.receive({
-        authorization: await f.sign(f.requests.press),
-        body: f.requests.press,
-      });
-      if (got.kind !== "action") throw new Error(`read as ${got.kind}`);
-      expect(got.verb).toBe("decide");
-      expect(got.data).toEqual(f.pressData);
-      expect(got.interactionId).not.toBe("");
-      expect(got.user.tenantId).not.toBe("");
-      expect(got.user.userId).not.toBe("");
-      expect(got.conversation.serviceUrl).toMatch(/^https?:\/\//);
-      expect(got.conversation.conversationId).not.toBe("");
-    });
+    if (options.inbound === false) notifyOnly(make);
+    else interactive(make);
+    sends(make, options.inbound !== false);
+  });
+}
 
-    it("reads a refresh, an install, and anything else", async () => {
-      const f = await make();
-      const read = async (body: string) =>
-        f.port.receive({ authorization: await f.sign(body), body });
+function notifyOnly(make: () => ChatFixture | Promise<ChatFixture>) {
+  it("takes nothing inbound: every request is refused, signed or not", async () => {
+    const f = await make();
+    expect(f.port.inbound).toBe(false);
+    for (const body of [f.requests.press, f.requests.other]) {
+      await expect(f.port.receive(await f.sign(body))).rejects.toSatisfy(refused);
+      await expect(f.port.receive({ headers: {}, body })).rejects.toSatisfy(refused);
+    }
+  });
+
+  it("draws no decision button, even for a card that offers one", async () => {
+    const f = await make();
+    const answered = f.port.answer(card([approve, open]));
+    expect(f.decisionButtons(answered.body)).toEqual([]);
+  });
+}
+
+function interactive(make: () => ChatFixture | Promise<ChatFixture>) {
+  it("reads a signed press as an action with its verb, its data, the person, and the conversation", async () => {
+    const f = await make();
+    expect(f.port.inbound).toBe(true);
+    const got = await f.port.receive(await f.sign(f.requests.press));
+    if (got.kind !== "action") throw new Error(`read as ${got.kind}`);
+    expect(got.verb).toBe("decide");
+    expect(got.data).toEqual(f.pressData);
+    expect(got.interactionId).not.toBe("");
+    expect(got.user.tenantId).not.toBe("");
+    expect(got.user.userId).not.toBe("");
+    expect(got.conversation.serviceUrl).toMatch(/^https?:\/\//);
+    expect(got.conversation.conversationId).not.toBe("");
+  });
+
+  it("reads a refresh and an install where the platform sends them, and anything else as ignored", async () => {
+    const f = await make();
+    const read = async (body: string) => f.port.receive(await f.sign(body));
+    if (f.requests.refresh)
       expect(await read(f.requests.refresh)).toMatchObject({ kind: "action", verb: "refresh" });
+    if (f.requests.installed)
       expect(await read(f.requests.installed)).toMatchObject({ kind: "installed" });
-      expect(await read(f.requests.other)).toEqual({ kind: "ignored" });
-    });
+    expect(await read(f.requests.other)).toEqual({ kind: "ignored" });
+  });
 
-    it("refuses with invalid_token every request whose token is missing, forged, expired, for another app, issuer, endpoint, or channel", async () => {
-      const f = await make();
-      const forgeries: Forgery[] = [
-        "unsigned",
-        "other-key",
-        "other-audience",
-        "other-issuer",
-        "expired",
-        "other-endpoint",
-        "other-channel-key",
-      ];
-      for (const forgery of forgeries) {
-        const sent = f.port.receive({
-          authorization: await f.sign(f.requests.press, forgery),
-          body: f.requests.press,
-        });
-        await expect(sent, forgery).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
-      }
-      // A token for one body does not carry another.
-      const moved = f.port.receive({
-        authorization: await f.sign(f.requests.press),
-        body: f.requests.elsewhere,
-      });
-      await expect(moved).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
-      // Another channel's activity, signed by a key endorsed for it, names a person it cannot vouch for.
-      const forged = f.port.receive({
-        authorization: await f.sign(f.requests.otherChannel),
-        body: f.requests.otherChannel,
-      });
-      await expect(forged).rejects.toSatisfy((e) => isPortError(e, "invalid_token"));
-    });
+  it("refuses with invalid_token every request whose token or signature is missing, forged, replayed, or for another app, issuer, endpoint, or channel", async () => {
+    const f = await make();
+    expect(f.forgeries).toContain("unsigned");
+    expect(f.forgeries).toContain("other-key");
+    expect(f.forgeries).toContain("expired");
+    for (const forgery of f.forgeries) {
+      const sent = f.port.receive(await f.sign(f.requests.press, forgery));
+      await expect(sent, forgery).rejects.toSatisfy(refused);
+    }
+    // A signature over one body does not carry another.
+    const signed = await f.sign(f.requests.press);
+    const moved = f.port.receive({ ...signed, body: f.requests.elsewhere });
+    await expect(moved).rejects.toSatisfy(refused);
+    // Another channel's activity, signed by a key endorsed for it, names a person it cannot vouch for.
+    if (f.requests.otherChannel) {
+      const forged = f.port.receive(await f.sign(f.requests.otherChannel));
+      await expect(forged).rejects.toSatisfy(refused);
+    }
+  });
 
-    it("answers a press with the card as the platform's schema takes it, each decision with its confirmation sentence", async () => {
-      const f = await make();
-      const answered = f.port.answer(card([approve, open], { refresh: { o: "org", c: "card" } }));
-      expect(answered.status).toBe(200);
-      expect(f.problems(answered.body)).toEqual([]);
-      expect(f.decisionButtons(answered.body)).toEqual(["Approve"]);
-      const said = JSON.stringify(answered.body);
-      for (const words of [
-        "Approve ends Case 12 as approved.",
-        "Laptop for Rowan",
-        "Quote",
-        "Approval is waiting on you.",
-      ])
-        expect(said).toContain(words);
-    });
+  it("answers a press with the card as the platform's schema takes it, each decision with its confirmation sentence", async () => {
+    const f = await make();
+    const pressed = await f.port.receive(await f.sign(f.requests.press));
+    if (pressed.kind !== "action") throw new Error(`read as ${pressed.kind}`);
+    const answered = f.port.answer(
+      card([approve, open], { refresh: { o: "org", c: "card" } }),
+      pressed,
+    );
+    expect(answered.status).toBe(200);
+    const drawn = await delivered(f, answered);
+    expect(f.problems(drawn)).toEqual([]);
+    expect(f.decisionButtons(drawn)).toEqual(["Approve"]);
+    const said = JSON.stringify(drawn);
+    for (const words of [
+      "Approve ends Case 12 as approved.",
+      "Laptop for Rowan",
+      "Quote",
+      "Approval is waiting on you.",
+    ])
+      expect(said).toContain(words);
+  });
 
-    it("draws a copy being recorded with no button at all", async () => {
-      const f = await make();
-      const recording = card([], { status: { text: "Recording your decision…", tone: "default" } });
-      const answered = f.port.answer(recording);
-      expect(f.problems(answered.body)).toEqual([]);
-      expect(f.decisionButtons(answered.body)).toEqual([]);
-      expect(JSON.stringify(answered.body)).toContain("Recording your decision…");
-    });
+  it("draws a copy being recorded with no button at all", async () => {
+    const f = await make();
+    const pressed = await f.port.receive(await f.sign(f.requests.press));
+    if (pressed.kind !== "action") throw new Error(`read as ${pressed.kind}`);
+    const recording = card([], { status: { text: "Recording your decision…", tone: "default" } });
+    const drawn = await delivered(f, f.port.answer(recording, pressed));
+    expect(f.problems(drawn)).toEqual([]);
+    expect(f.decisionButtons(drawn)).toEqual([]);
+    expect(JSON.stringify(drawn)).toContain("Recording your decision…");
+  });
+}
 
-    it("posts a card to a person, opening their conversation, then rewrites that message", async () => {
-      const f = await make();
-      const user = { tenantId: "tenant-1", userId: "object-1" };
-      const posted = await f.port.post({ user }, card([approve, open]));
-      expect(posted.messageId).not.toBe("");
-      expect(posted.conversationId).not.toBe("");
-      await f.port.update(
-        posted,
-        card([open], { status: { text: "You chose Approve on 11 October 2026.", tone: "good" } }),
-      );
-      const [first, second] = await f.sent();
-      expect(f.problems(first)).toEqual([]);
-      expect(f.decisionButtons(first)).toEqual(["Approve"]);
-      expect(f.decisionButtons(second)).toEqual([]);
-      expect(JSON.stringify(second)).toContain("You chose Approve on 11 October 2026.");
-      // A known conversation is used as it is.
-      await f.port.post({ user, conversation: posted }, card([open]));
-      expect(await f.sent()).toHaveLength(3);
-    });
+/**
+ * The card an answer showed: sent through its reply where the platform takes it out of band, which
+ * the stand-in recorded last, else the HTTP answer's body.
+ */
+async function delivered(
+  f: ChatFixture,
+  answered: ReturnType<ChatPort["answer"]>,
+): Promise<unknown> {
+  if (!answered.reply) return answered.body;
+  const said: string[] = [];
+  await answered.reply((m) => said.push(m));
+  expect(said).toEqual([]);
+  return (await f.sent()).at(-1);
+}
+
+function sends(make: () => ChatFixture | Promise<ChatFixture>, inbound: boolean) {
+  it("posts a card to a person, opening their conversation, then rewrites that message", async () => {
+    const f = await make();
+    const user = { tenantId: "tenant-1", userId: "object-1" };
+    const access = { token: "token-1" };
+    // The stand-in may hold what earlier cases sent; this case reads what it sends itself.
+    const earlier = (await f.sent()).length;
+    const posted = await f.port.post({ user, access }, card([approve, open]));
+    expect(posted.messageId).not.toBe("");
+    expect(posted.conversationId).not.toBe("");
+    await f.port.update(
+      posted,
+      card([open], { status: { text: "You chose Approve on 11 October 2026.", tone: "good" } }),
+      access,
+    );
+    const sent = (await f.sent()).slice(earlier);
+    const first = sent[0];
+    expect(f.problems(first)).toEqual([]);
+    expect(f.decisionButtons(first)).toEqual(inbound ? ["Approve"] : []);
+    expect(JSON.stringify(first)).toContain("Laptop for Rowan");
+    if (inbound) {
+      // A rewrite replaces the copy; a notify-only platform's entry stands as sent.
+      expect(f.decisionButtons(sent[1])).toEqual([]);
+      expect(JSON.stringify(sent[1])).toContain("You chose Approve on 11 October 2026.");
+    }
+    // A known conversation is used as it is.
+    const before = (await f.sent()).length;
+    await f.port.post({ user, conversation: posted, access }, card([open]));
+    expect(await f.sent()).toHaveLength(before + 1);
   });
 }

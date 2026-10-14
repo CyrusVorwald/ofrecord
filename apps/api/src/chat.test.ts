@@ -1,6 +1,7 @@
+import { createHmac } from "node:crypto";
 import { sealConnect } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { TEAMS_MESSAGES_PATH } from "./profile.ts";
+import { SLACK_ACTIONS_PATH, TEAMS_MESSAGES_PATH } from "./profile.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
 /**
@@ -49,7 +50,12 @@ describe.skipIf(!hasDatabase())("approving from Teams through the API", () => {
   });
 
   const token = () =>
-    sealConnect(t.profile.ports.kms, { user, conversation, now: t.harness.clock.now() });
+    sealConnect(t.profile.ports.kms, {
+      platform: "teams",
+      user,
+      conversation,
+      now: t.harness.clock.now(),
+    });
 
   it("asks a visitor to sign in before connecting, and names the account Teams named", async () => {
     const sealed = await token();
@@ -67,9 +73,7 @@ describe.skipIf(!hasDatabase())("approving from Teams through the API", () => {
     const page = await t.app.request(`/chat/connect/${sealed}`, { headers: { cookie } });
     const text = await page.text();
     expect(text).toContain("Connect the Teams account Ada in Teams to OfRecord as Ada Approver?");
-    expect(text).toContain(
-      "Connect this Teams account. It can then decide as you on approval cards.",
-    );
+    expect(text).toContain("Connect this account. It can then decide as you on approval cards.");
     expect(text).toContain("Only connect an account that is yours.");
     const connected = await t.postForm(`/chat/connect/${sealed}`, [], { cookie });
     expect(connected.status).toBe(200);
@@ -89,12 +93,159 @@ describe.skipIf(!hasDatabase())("approving from Teams through the API", () => {
     const forged = await t.app.request("/chat/connect/abc");
     expect(forged.status).toBe(404);
     expect(await forged.text()).toContain(
-      "This connect link is not valid. Choose Connect in Teams again.",
+      "This connect link is not valid. Connect your account again.",
     );
     const sealed = await token();
     t.harness.clock.advance(11 * 60_000);
     const expired = await t.app.request(`/chat/connect/${sealed}`);
     expect(expired.status).toBe(410);
     expect(await expired.text()).toContain("This connect link has expired.");
+  });
+});
+
+/**
+ * Slack's Interactivity URL and its browser sign-ins (ADR 0014). Every post is checked against the
+ * app's signing secret and a five-minute window before its body is parsed; a press of Open in
+ * OfRecord, which Slack reports too, is answered with 200 and nothing. The full loop through the
+ * local fake Slack runs in the browser tests (apps/web/e2e/slack-approve.spec.ts), the service's
+ * tests, and the adapter's own.
+ */
+describe.skipIf(!hasDatabase())("approving from Slack through the API", () => {
+  let t: TestApp;
+  let secret = "";
+
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    secret = await t.profile.ports.kms.getSecret("slack-signing-secret");
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  const form = (payload: object) =>
+    new URLSearchParams({ payload: JSON.stringify(payload) }).toString();
+  const signed = (body: string, key = secret, at = Math.floor(Date.now() / 1000)) => ({
+    "x-slack-request-timestamp": String(at),
+    "x-slack-signature": `v0=${createHmac("sha256", key).update(`v0:${at}:${body}`).digest("hex")}`,
+  });
+  const post = (body: string, headers: Record<string, string>) =>
+    t.app.request(SLACK_ACTIONS_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      body,
+    });
+  const open = form({
+    type: "block_actions",
+    api_app_id: "A0DEVAPP001",
+    trigger_id: "1.2.3",
+    user: { id: "U1", team_id: "T1" },
+    team: { id: "T1" },
+    channel: { id: "D1" },
+    actions: [{ action_id: "open", url: "https://example.test" }],
+  });
+
+  it("refuses a post that is unsigned, signed with another secret, or replayed, with 401 before parsing it", async () => {
+    const old = Math.floor(Date.now() / 1000) - 6 * 60;
+    for (const headers of [{}, signed(open, "another-secret"), signed(open, secret, old)]) {
+      const answered = await post(open, headers);
+      expect(answered.status).toBe(401);
+      expect(await answered.json()).toEqual({ error: { code: "unauthorized" } });
+    }
+    expect((await post("not a form", {})).status).toBe(401);
+  });
+
+  it("answers a signed press of Open in OfRecord with 200 and nothing, and a signed body that is not Slack's with 400", async () => {
+    const answered = await post(open, signed(open));
+    expect(answered.status).toBe(200);
+    expect(await answered.text()).toBe("");
+    expect((await post("payload=%7B", signed("payload=%7B"))).status).toBe(400);
+  });
+
+  it("starts Add to Slack for an administrator only, and Sign in with Slack for anyone signed in, each with a sealed state", async () => {
+    const away = await t.app.request("/chat/slack/connect");
+    expect(away.status).toBe(302);
+    expect(away.headers.get("location")).toBe("/auth/sign-in?return_to=%2Fchat%2Fslack%2Fconnect");
+    const signIn = await t.app.request("/chat/slack/connect", {
+      headers: { cookie: await t.cookieFor("approver") },
+    });
+    const to = new URL(signIn.headers.get("location") ?? "");
+    expect(to.pathname).toBe("/fake-slack/openid/connect/authorize");
+    expect(to.searchParams.get("scope")).toBe("openid profile");
+    expect(to.searchParams.get("redirect_uri")).toMatch(/\/chat\/slack\/connected$/);
+    expect(to.searchParams.get("state")).toBeTruthy();
+    const refused = await t.app.request("/chat/slack/install", {
+      headers: { cookie: await t.cookieFor("approver") },
+    });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain("Slack not added");
+    const install = await t.app.request("/chat/slack/install", {
+      headers: { cookie: await t.cookieFor("admin") },
+    });
+    expect(new URL(install.headers.get("location") ?? "").pathname).toBe(
+      "/fake-slack/oauth/v2/authorize",
+    );
+    // A return Slack cancelled, or one with no session, changes nothing.
+    const cancelled = await t.app.request("/chat/slack/installed?error=access_denied&state=x", {
+      headers: { cookie: await t.cookieFor("admin") },
+    });
+    expect(cancelled.headers.get("location")).toBe("/settings/organization");
+    const forged = await t.app.request("/chat/slack/connected?code=c&state=forged", {
+      headers: { cookie: await t.cookieFor("approver") },
+    });
+    expect(forged.status).toBe(400);
+    expect(await forged.text()).toContain(
+      "This Slack sign-in has expired or is not yours. Choose Connect Slack again in settings.",
+    );
+  });
+});
+
+/**
+ * OfRecord in Teams (ADR 0014, Boundary installs): the app package an administrator uploads, and
+ * the tab's sign-in, which takes only a Teams single sign-on token the adapter verifies. The token
+ * checks themselves run in the adapter's tests against the fake Teams' Entra keys.
+ */
+describe.skipIf(!hasDatabase())("OfRecord in Teams", () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it("serves the Teams app package: the tabs, single sign-on for the app on this host, and the bot the profile draws cards with", async () => {
+    const answered = await t.app.request("/chat/teams/app.zip");
+    expect(answered.status).toBe(200);
+    expect(answered.headers.get("content-type")).toBe("application/zip");
+    const bytes = Buffer.from(await answered.arrayBuffer());
+    expect(bytes.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+    const text = bytes.toString("latin1");
+    for (const name of ["manifest.json", "color.png", "outline.png"]) expect(text).toContain(name);
+    const start = text.indexOf("{");
+    const manifest = JSON.parse(text.slice(start, text.indexOf("\n}", start) + 2)) as {
+      staticTabs: { entityId: string; contentUrl: string }[];
+      webApplicationInfo: { resource: string };
+      bots?: unknown[];
+      validDomains: string[];
+    };
+    const host = new URL(t.profile.publicUrl).host;
+    expect(manifest.staticTabs.map((s) => s.entityId)).toEqual(["work", "inbox"]);
+    expect(manifest.staticTabs[0]?.contentUrl).toMatch(/\/teams\?view=work$/);
+    expect(manifest.webApplicationInfo.resource).toMatch(new RegExp(`^api://${host}/`));
+    expect(manifest.validDomains).toEqual([host]);
+    expect(manifest.bots).toHaveLength(1);
+  });
+
+  it("refuses a tab sign-in with no token, or one that is not a signed token", async () => {
+    const post = (body: unknown) =>
+      t.app.request("/auth/teams", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await post({})).status).toBe(400);
+    const forged = await post({ token: "not-a-token" });
+    expect(forged.status).toBe(401);
+    expect(forged.headers.get("set-cookie")).toBeNull();
   });
 });

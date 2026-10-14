@@ -1,6 +1,12 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { approvalCard, decisionSentence } from "@ofrecord/engine";
-import { type ChatConversation, type ChatMessageRef, isPortError } from "@ofrecord/ports";
+import {
+  type ChatAccess,
+  type ChatConversation,
+  type ChatMessageRef,
+  isPortError,
+} from "@ofrecord/ports";
+import { chatPlatforms } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
@@ -14,7 +20,14 @@ import { scopeOf } from "../scope.ts";
 import { one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
 import { identityById, identityOfActor } from "./identities.ts";
-import { CHAT_DECIDE_JOB, CHAT_POST_JOB, CHAT_SYNC_JOB, queueCardSync, syncKey } from "./queue.ts";
+import {
+  CHAT_DECIDE_JOB,
+  CHAT_POST_JOB,
+  CHAT_SYNC_JOB,
+  postKey,
+  queueCardSync,
+  syncKey,
+} from "./queue.ts";
 import { renderCurrent } from "./render.ts";
 import {
   addressedCard,
@@ -24,6 +37,7 @@ import {
   cardColumns,
   renderOpen,
 } from "./view.ts";
+import { accessFor, workspaceLost } from "./workspaces.ts";
 
 /** The chat core's view of a worker: its deps with the registry, which every chat job needs. */
 function chatDeps(worker: WorkerView): ChatDeps {
@@ -46,7 +60,7 @@ async function settle(
 
 /**
  * The decision a press asked for (ADR 0014, section 4, core 4): `decide` through the registry as
- * the person, on channel `teams`, under the Case lock with the engine's checks at this moment, at
+ * the person, on the platform's channel, `teams` or `slack`, under the Case lock with the engine's checks at this moment, at
  * the version and with the Evidence the pressed button carried, the ones that drawing showed (a
  * refresh on another device never moves them), keyed by the press so a retry records nothing twice. The press is the person's own act, as on the emailed page. A connected identity counts as
  * an emailed link does, so where the Requirement or the profile asks for sign-in, only a
@@ -78,7 +92,7 @@ export const chatDecide = defineJobKind({
       const addressed = await addressedCard(ctx.tx, ctx.publicUrl, card);
       const refused =
         !identity || identity.revoked_at || !addressed
-          ? approvalCard.notConnected
+          ? approvalCard.notConnected(card.platform)
           : requiresSignIn(ctx.defaults, addressed.spec) && identity.basis !== "entra_same_tenant"
             ? approvalCard.signIn
             : undefined;
@@ -94,10 +108,10 @@ export const chatDecide = defineJobKind({
         {
           session: target.session,
           actor: target.actor,
-          channel: "teams",
-          idempotencyKey: `teams:${interaction_id}`,
+          channel: card.platform,
+          idempotencyKey: `${card.platform}:${interaction_id}`,
           chat: {
-            platform: "teams",
+            platform: card.platform,
             tenant_id: identity.tenant_id,
             conversation_id: card.conversation_id ?? identity.conversation_id ?? "",
             activity_id: card.message_id,
@@ -138,7 +152,13 @@ export const chatDecide = defineJobKind({
 /** A card that could not reach its person, audited so it is never silent (docs/security.md). */
 const cardUndelivered = (
   ctx: OperationContext,
-  input: { cardId?: string; assignmentId: string; actorId: string; said: string },
+  input: {
+    cardId?: string;
+    platform: string;
+    assignmentId: string;
+    actorId: string;
+    said: string;
+  },
 ) =>
   audit(ctx.tx, scopeOf(ctx), {
     kind: "chat.card_undelivered",
@@ -146,7 +166,7 @@ const cardUndelivered = (
     channel: "system",
     ...(input.cardId ? { subjectKind: "chat_card", subjectId: input.cardId } : {}),
     detail: {
-      platform: "teams",
+      platform: input.platform,
       assignment_id: input.assignmentId,
       recipient_actor_id: input.actorId,
       said: input.said.slice(0, 500),
@@ -154,8 +174,8 @@ const cardUndelivered = (
   });
 
 /**
- * A post Teams refused as `gone`. A stored conversation it names gone is forgotten, and the job
- * tries again, opening a new one; when the platform will not open one either (the app not added
+ * A post the platform refused as `gone`. A stored conversation it names gone is forgotten, and the
+ * job tries again, opening a new one; when the platform will not open one either (the app not added
  * or blocked), the card is audited as undelivered and not tried again. Email still carries the
  * notice.
  */
@@ -173,6 +193,7 @@ async function postGone(
     else
       await cardUndelivered(ctx, {
         cardId: card.id,
+        platform: card.platform,
         assignmentId: card.assignment_id,
         actorId: card.actor_id,
         said: input.said,
@@ -182,54 +203,117 @@ async function postGone(
 }
 
 /**
- * A new Assignment's card, sent to its person where they connected an account (ADR 0014): one copy
- * per Assignment and person, kept so a retry sends it once its message is known. It goes to the
- * conversation the app last heard the account in, or one the platform opens. A card that cannot
- * be sent is audited (`chat.card_undelivered`), once the platform says it is gone or the job runs
- * out of attempts.
+ * A workspace whose token the platform says no longer works: recorded as lost, so no card is sent
+ * with it again, and the card audited as undelivered. Email still carries the notice.
+ */
+async function accessGone(
+  worker: WorkerView,
+  input: { card: CardRow; workspaceId: string | undefined; said: string },
+): Promise<void> {
+  await worker.transaction(async (ctx) => {
+    if (input.workspaceId)
+      await workspaceLost(ctx.tx, scopeOf(ctx), {
+        workspaceId: input.workspaceId,
+        said: input.said,
+      });
+    await cardUndelivered(ctx, {
+      cardId: input.card.id,
+      platform: input.card.platform,
+      assignmentId: input.card.assignment_id,
+      actorId: input.card.actor_id,
+      said: input.said,
+    });
+  });
+}
+
+/**
+ * A post the platform refused: a token it ended records the workspace lost; a conversation gone is
+ * forgotten and tried again, or audited when none opens; anything else is the job's to try again.
+ */
+async function postRefused(
+  worker: WorkerView,
+  error: unknown,
+  input: {
+    card: CardRow;
+    identityId: string;
+    workspaceId: string | undefined;
+    conversation?: ChatConversation;
+  },
+): Promise<void> {
+  if (isPortError(error, "access_revoked"))
+    return accessGone(worker, {
+      card: input.card,
+      workspaceId: input.workspaceId,
+      said: error.message,
+    });
+  if (!isPortError(error, "gone")) throw error;
+  const next = await postGone(worker, {
+    card: input.card,
+    identityId: input.identityId,
+    ...(input.conversation ? { conversation: input.conversation } : {}),
+    said: error.message,
+  });
+  if (next === "again") throw error;
+}
+
+const PostPayload = z.object({
+  assignment_id: z.string(),
+  actor_id: z.string(),
+  platform: z.enum(chatPlatforms),
+});
+type PostPayload = z.infer<typeof PostPayload>;
+
+/** The copy a post sends, written once per Assignment, person, and platform, with what sending needs. */
+async function copyToPost(ctx: OperationContext, p: PostPayload) {
+  const identity = await identityOfActor(ctx.tx, p.actor_id, p.platform);
+  const assignment = await one<{ status: string; project_id: string; case_id: string }>(
+    ctx.tx,
+    sql`SELECT status, project_id, case_id FROM assignments WHERE id = ${p.assignment_id}`,
+  );
+  if (!identity || assignment?.status !== "open") return undefined;
+  const access = await accessFor(ctx.tx, ctx.ports.kms, p.platform, identity.tenant_id);
+  if (!access) return undefined;
+  const owner = { ...assignment, organization_id: ctx.session.organizationId };
+  const address = { ...owner, ...p };
+  const addressed = await addressedCard(ctx.tx, ctx.publicUrl, address);
+  if (!addressed) return undefined;
+  const card =
+    (await one<CardRow>(
+      ctx.tx,
+      sql`INSERT INTO chat_cards (id, organization_id, project_id, case_id, assignment_id, actor_id, chat_identity_id, platform, state,
+            shown_version, created_at, updated_at, created_by_actor_id)
+          VALUES (${uuidv7()}, ${owner.organization_id}, ${owner.project_id}, ${owner.case_id}, ${p.assignment_id}, ${p.actor_id},
+            ${identity.id}, ${p.platform}, 'open', ${addressed.version}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
+          ON CONFLICT (assignment_id, actor_id, platform) DO NOTHING RETURNING ${cardColumns}`,
+    )) ??
+    (await one<CardRow>(
+      ctx.tx,
+      sql`SELECT ${cardColumns} FROM chat_cards WHERE assignment_id = ${p.assignment_id} AND actor_id = ${p.actor_id} AND platform = ${p.platform}`,
+    ));
+  return card && !card.message_id ? { card, identity, addressed, ...access } : undefined;
+}
+
+/**
+ * A new Assignment's card, sent to its person on a platform where they connected an account (ADR
+ * 0014): one copy per Assignment, person, and platform, kept so a retry sends it once its message
+ * is known. It goes to the conversation the app last heard the account in, or one the platform
+ * opens; for Slack, with the token of the workspace the Organization added for the account. A card
+ * that cannot be sent is audited (`chat.card_undelivered`), once the platform says it is gone, the
+ * workspace's token no longer works, or the job runs out of attempts.
  */
 const chatPostCard = defineJobKind({
   name: CHAT_POST_JOB,
-  payload: z.object({ assignment_id: z.string(), actor_id: z.string() }),
-  key: (p) => `chat-post:${p.assignment_id}:${p.actor_id}`,
+  payload: PostPayload,
+  key: (p) => postKey(p.assignment_id, p.actor_id, p.platform),
   maxAttempts: 4,
   leaseSeconds: 60,
   async perform(job, worker) {
     const deps = chatDeps(worker);
-    const port = deps.ports.chat;
+    const port = deps.ports.chat?.[job.payload.platform];
     if (!port) return;
-    const found = await worker.transaction(async (ctx) => {
-      const identity = await identityOfActor(ctx.tx, job.payload.actor_id);
-      const assignment = await one<{ status: string; project_id: string; case_id: string }>(
-        ctx.tx,
-        sql`SELECT status, project_id, case_id FROM assignments WHERE id = ${job.payload.assignment_id}`,
-      );
-      if (!identity || assignment?.status !== "open") return undefined;
-      const owner = { ...assignment, organization_id: ctx.session.organizationId };
-      const address = {
-        ...owner,
-        assignment_id: job.payload.assignment_id,
-        actor_id: job.payload.actor_id,
-      };
-      const addressed = await addressedCard(ctx.tx, ctx.publicUrl, address);
-      if (!addressed) return undefined;
-      const card =
-        (await one<CardRow>(
-          ctx.tx,
-          sql`INSERT INTO chat_cards (id, organization_id, project_id, case_id, assignment_id, actor_id, chat_identity_id, platform, state,
-                shown_version, created_at, updated_at, created_by_actor_id)
-              VALUES (${uuidv7()}, ${owner.organization_id}, ${owner.project_id}, ${owner.case_id}, ${address.assignment_id}, ${address.actor_id},
-                ${identity.id}, 'teams', 'open', ${addressed.version}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
-              ON CONFLICT (assignment_id, actor_id, platform) DO NOTHING RETURNING ${cardColumns}`,
-        )) ??
-        (await one<CardRow>(
-          ctx.tx,
-          sql`SELECT ${cardColumns} FROM chat_cards WHERE assignment_id = ${address.assignment_id} AND actor_id = ${address.actor_id} AND platform = 'teams'`,
-        ));
-      return card && !card.message_id ? { card, identity, addressed } : undefined;
-    });
+    const found = await worker.transaction((ctx) => copyToPost(ctx, job.payload));
     if (!found) return;
-    const { card, identity, addressed } = found;
+    const { card, identity, addressed, access, workspaceId } = found;
     const rendered = await renderOpen(deps, addressed, {
       basis: identity.basis,
       data: { organizationId: card.organization_id, cardId: card.id },
@@ -245,17 +329,17 @@ const chatPostCard = defineJobKind({
     };
     let sent: ChatMessageRef;
     try {
-      sent = await port.post({ user, ...(conversation ? { conversation } : {}) }, rendered.card);
+      sent = await port.post(
+        { user, ...(conversation ? { conversation } : {}), ...(access ? { access } : {}) },
+        rendered.card,
+      );
     } catch (error) {
-      if (!isPortError(error, "gone")) throw error;
-      const next = await postGone(worker, {
+      return postRefused(worker, error, {
         card,
         identityId: identity.id,
+        workspaceId,
         ...(conversation ? { conversation } : {}),
-        said: error.message,
       });
-      if (next === "again") throw error;
-      return;
     }
     await worker.transaction(async (ctx) => {
       await ctx.tx.execute(
@@ -271,18 +355,58 @@ const chatPostCard = defineJobKind({
     });
   },
   async onFailed(ctx, job, error) {
+    const p = job.payload;
     const card = await one<{ id: string }>(
       ctx.tx,
-      sql`SELECT id FROM chat_cards WHERE assignment_id = ${job.payload.assignment_id} AND actor_id = ${job.payload.actor_id} AND platform = 'teams'`,
+      sql`SELECT id FROM chat_cards WHERE assignment_id = ${p.assignment_id} AND actor_id = ${p.actor_id} AND platform = ${p.platform}`,
     );
     await cardUndelivered(ctx, {
       ...(card ? { cardId: card.id } : {}),
-      assignmentId: job.payload.assignment_id,
-      actorId: job.payload.actor_id,
+      platform: p.platform,
+      assignmentId: p.assignment_id,
+      actorId: p.actor_id,
       said: error,
     });
   },
 });
+
+/**
+ * Rewrites one copy as its row now stands, then keeps the revision drawn unless a newer change
+ * came meanwhile. A conversation gone, the app removed for the person, or the workspace's token
+ * ended: the copy cannot be rewritten, so it is not tried again, and a token ended is recorded.
+ */
+async function rewrite(worker: WorkerView, deps: ChatDeps, systemId: string, card: CardRow) {
+  const port = deps.ports.chat?.[card.platform];
+  const found = await worker.transaction(async (ctx) => {
+    const identity = await identityById(ctx.tx, card.chat_identity_id);
+    const access = identity
+      ? await accessFor(ctx.tx, ctx.ports.kms, card.platform, identity.tenant_id)
+      : null;
+    return { identity, access };
+  });
+  const drawn =
+    port && found.access && (await renderCurrent(deps, systemId, card, found.identity?.basis));
+  if (port && found.access && drawn) {
+    const at: ChatMessageRef = {
+      serviceUrl: card.service_url as string,
+      conversationId: card.conversation_id as string,
+      messageId: card.message_id as string,
+    };
+    const { access, workspaceId } = found.access;
+    await port.update(at, drawn, access as ChatAccess | undefined).catch(async (error: unknown) => {
+      if (isPortError(error, "access_revoked") && workspaceId)
+        return worker.transaction((ctx) =>
+          workspaceLost(ctx.tx, scopeOf(ctx), { workspaceId, said: error.message }),
+        );
+      if (!isPortError(error, "gone")) throw error;
+    });
+  }
+  await worker.transaction((ctx) =>
+    ctx.tx.execute(
+      sql`UPDATE chat_cards SET rendered_revision = ${card.revision} WHERE id = ${card.id} AND revision = ${card.revision}`,
+    ),
+  );
+}
 
 /** A copy to rewrite, with the revision the rewrite draws. */
 type Due = CardRow & { assignment_status: string; case_requirement_id: string };
@@ -332,14 +456,13 @@ const chatCardsSync = defineJobKind({
   leaseSeconds: 120,
   async perform(job, worker) {
     const deps = chatDeps(worker);
-    const port = deps.ports.chat;
-    if (!port) return;
+    if (!deps.ports.chat) return;
     let systemId = "";
     const due = await worker.transaction(async (ctx) => {
       systemId = ctx.actor.id;
       const found = await rows<Due>(
         ctx.tx,
-        sql`SELECT c.id, c.organization_id, c.project_id, c.case_id, c.assignment_id, c.actor_id, c.chat_identity_id, c.state, c.line,
+        sql`SELECT c.id, c.organization_id, c.project_id, c.case_id, c.assignment_id, c.actor_id, c.chat_identity_id, c.platform, c.state, c.line,
                    c.shown_version::int AS shown_version, c.evidence_ids::text[] AS evidence_ids, c.service_url, c.conversation_id,
                    c.message_id, c.revision, c.rendered_revision, c.created_at, x.status AS assignment_status, x.case_requirement_id
               FROM chat_cards c JOIN assignments x ON x.id = c.assignment_id
@@ -371,25 +494,7 @@ const chatCardsSync = defineJobKind({
     let failed: unknown;
     for (const card of due) {
       try {
-        const identity = await worker.transaction((ctx) =>
-          identityById(ctx.tx, card.chat_identity_id),
-        );
-        const drawn = await renderCurrent(deps, systemId, card, identity?.basis);
-        if (!drawn) continue;
-        const at: ChatMessageRef = {
-          serviceUrl: card.service_url as string,
-          conversationId: card.conversation_id as string,
-          messageId: card.message_id as string,
-        };
-        await port.update(at, drawn).catch((error: unknown) => {
-          // A conversation gone, or the app removed: the copy cannot be rewritten, so it is not tried again.
-          if (!isPortError(error, "gone")) throw error;
-        });
-        await worker.transaction((ctx) =>
-          ctx.tx.execute(
-            sql`UPDATE chat_cards SET rendered_revision = ${card.revision} WHERE id = ${card.id} AND revision = ${card.revision}`,
-          ),
-        );
+        await rewrite(worker, deps, systemId, card);
       } catch (error) {
         failed ??= error;
       }

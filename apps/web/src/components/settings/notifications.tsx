@@ -19,8 +19,8 @@ import {
 } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
 import { useWrite } from "@/lib/writes";
+import { ChatAccountsSection } from "./chat-accounts";
 import { SettingsLayout, useOfflineReason } from "./settings-layout";
-import { TeamsSection } from "./teams";
 
 type Preferences = Output<"get-notification-preferences">;
 type Change = Input<"update-notification-preferences">;
@@ -99,7 +99,8 @@ export function NotificationsPage() {
         />
         {problem("time_zone")}
       </Section>
-      <TeamsSection />
+      <ChatAccountsSection platform="slack" />
+      <ChatAccountsSection platform="teams" />
     </SettingsLayout>
   );
 }

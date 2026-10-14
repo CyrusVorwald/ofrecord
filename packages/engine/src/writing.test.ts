@@ -2819,7 +2819,9 @@ describe("how the engine writes", () => {
     sentences.push(
       ...Object.values(cardLines).filter((v): v is string => typeof v === "string"),
       approvalCard.elsewhere(["Return", "Reject"]),
-      approvalCard.connected("Avery Admin"),
+      approvalCard.connected("teams", "Avery Admin"),
+      approvalCard.connected("slack", "Avery Admin"),
+      approvalCard.notConnected("slack"),
     );
     expect(approvalCard.elsewhere(["Return", "Reject"])).toBe(
       "To choose Return or Reject, open it in OfRecord.",
