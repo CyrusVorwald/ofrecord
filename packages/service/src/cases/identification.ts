@@ -1,0 +1,42 @@
+import type { IdentificationMethod } from "@ofrecord/schemas";
+import type { CallerContext } from "../registry/definition.ts";
+
+/** Kinds that act by machine: what identified them is their own kind, not a person's sign-in. */
+const machineMethods: Partial<Record<CallerContext["actor"]["kind"], IdentificationMethod>> = {
+  check: "check",
+  system: "system",
+  automation: "system",
+  api_token: "api_token",
+  agent: "api_token",
+};
+
+/** What a link's caller rests on: the participant's link, or the recipient's link and maybe their sign-in. */
+const linkMethod = (caller: Pick<CallerContext, "actor" | "magicLink">): IdentificationMethod =>
+  caller.actor.kind === "external_participant"
+    ? "participant_link"
+    : caller.magicLink?.signedInAs
+      ? "email_link_signed_in"
+      : "email_link";
+
+/**
+ * How the person recording a Decision was identified (docs/security.md, Identification at
+ * decision), from the caller as the registry received it: a machine by its kind; a press on a chat
+ * card by how its account was established (ADR 0018); an emailed link, with the recipient's own
+ * session when the Requirement needed one; an API call by its token; otherwise a signed-in session
+ * in the web app.
+ */
+export function identificationOf(
+  caller: Pick<CallerContext, "actor" | "channel" | "magicLink" | "chat">,
+): IdentificationMethod {
+  const machine = machineMethods[caller.actor.kind];
+  if (machine) return machine;
+  if (caller.chat)
+    return caller.chat.identity === "entra_same_tenant" ? "chat_same_tenant" : "chat_connected";
+  if (caller.magicLink) return linkMethod(caller);
+  if (caller.channel === "api" || caller.channel.startsWith("mcp:")) return "api_token";
+  return "signed_in";
+}
+
+/** The methods that rest on the Organization's identity provider, whose issuer the Decision keeps. */
+export const restsOnSignIn = (method: IdentificationMethod): boolean =>
+  method === "signed_in" || method === "email_link_signed_in" || method === "chat_same_tenant";

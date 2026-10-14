@@ -13,6 +13,8 @@ import { coveredOperations, coveredRuns, EMITTED, emitters } from "./testing/cov
  * change reaches clients through an event of another write or job (ADR 0012).
  */
 const emitsNothing: Record<string, string> = {
+  "operation:record-case-open":
+    "A first open is read by the Audit package alone; no client holds it as a row (docs/audit-package.md, Certificate).",
   "operation:create-document-type":
     "A document type is read whole by the editors that offer it; no client holds it as a row.",
   "operation:create-document-version":
@@ -22,6 +24,8 @@ const emitsNothing: Record<string, string> = {
     "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
   "operation:generate-cases-audit-package":
     "The package is made by its job, which emits `audit_package.generated` or `.failed`.",
+  "operation:save-unsent-text":
+    "Unsent words are the writer's alone, never a row of events: their own streams alone hear which place changed, with no words and nothing stored (wave 4).",
   "operation:follow-case":
     "Following is the caller's own, and the answer carries it; no one else reads it, and the notices it brings emit their own.",
   "operation:unfollow-case":
@@ -36,6 +40,14 @@ const emitsNothing: Record<string, string> = {
   "operation:update-notification-preferences":
     "Notice settings and the time zone are the caller's own, and the answer carries them; no client holds them as a row.",
   "job:send-digests": "A daily summary goes by email; it changes no row a client holds.",
+  "operation:connect-chat-identity":
+    "A Teams account is the caller's own, and the answer carries it; no client holds it as a row.",
+  "operation:disconnect-chat-identity":
+    "A Teams account is the caller's own, and the answer carries it; no client holds it as a row.",
+  "job:chat-decide":
+    "It runs `decide` through the registry, which emits as any decision does; the card's copy is no row a client holds.",
+  "job:chat-post-card": "A card goes to Teams; it changes no row a client holds.",
+  "job:chat-cards-sync": "It rewrites cards in Teams; it changes no row a client holds.",
 };
 
 /**

@@ -4,13 +4,16 @@ import { refusals, statusPhrase } from "../refusals.ts";
 import type { Actor, CaseState } from "../state.ts";
 import { isActive, isDecidable, isHeld, isPending, isReopenable, isWorkable } from "../status.ts";
 import { conditionHolds, provideOf } from "./conditions.ts";
+import { SUBMITTED } from "./decisions.ts";
 import { delegatorsOf } from "./delegations.ts";
-import { actorName, requirementName, waitsFor } from "./names.ts";
+import { actorName, heldBy, requirementName, waitsFor } from "./names.ts";
 import { policiesInForce } from "./policies.ts";
 import type { CaseAnalysis, RequirementAnalysis } from "./requirements.ts";
 
 /** Permissions from docs/tenancy-and-authorization.md. */
 export const permissions = {
+  /** An Organization owner's, who alone may act past separation of duties, audited. */
+  orgManage: "org.manage",
   complete: "project.assignments.complete",
   manageAssignments: "project.assignments.manage",
   override: "project.override",
@@ -104,10 +107,7 @@ export function decideRefusal(
   if (!a.eligible.includes(decider))
     return refusals.notEligible(who(decider), `decide ${a.spec.name}`);
   const barred = [actor.id, decider].find((id) => a.barred.has(id));
-  if (barred) {
-    const other = a.barred.get(barred) as string;
-    return refusals.separationOfDuties(who(barred), requirementName(analysis, other), a.spec.name);
-  }
+  if (barred) return barredRefusal(analysis, a, barred, who(barred));
   // Under `atLeast` and `all` a person holds one place; a decider whose Decision is affected holds
   // none, so is asked again, to reconfirm or decide anew (docs/case-model.md, Evaluation).
   const placed =
@@ -156,38 +156,94 @@ export function reassignRefusal(
   return refusals.reassignNotAllowed(actorName(state.names.actors, actor.id), a.spec.name);
 }
 
-/** Why a Requirement may not be waived now, or null; the command and the actions list both read it. */
-export function waiveRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
+/**
+ * Why separation of duties keeps an Actor from waiving, removing, or overriding the veto on a
+ * Requirement they may not decide (docs/case-model.md, Authority), so no one passes a review they
+ * are barred from by setting it aside instead; null when they are not barred, or when they hold
+ * `org.manage`, whose act past the rule is recorded and audited as a bypass, as GitHub records a
+ * bypass of a branch rule.
+ */
+function separationRefusal(
+  a: RequirementAnalysis,
+  analysis: CaseAnalysis,
+  actor: Actor,
+  state: CaseState,
+  act: string,
+): Refusal | null {
+  const other = a.barred.get(actor.id);
+  if (other === undefined || actor.permissions.includes(permissions.orgManage)) return null;
+  const name = actorName(state.names.actors, actor.id);
+  return other === SUBMITTED
+    ? refusals.submitterBarred(name, a.spec.name, "they", act)
+    : refusals.separationOfDuties(name, requirementName(analysis, other), a.spec.name, "they", act);
+}
+
+/**
+ * What an Organization owner's waiver, removal, or override past separation of duties went past:
+ * the Requirement they decided, or null for having submitted the case; undefined when not barred.
+ */
+export function separationBypass(
+  a: RequirementAnalysis,
+  actor: Actor,
+): { requirementId: string | null } | undefined {
+  const other = a.barred.get(actor.id);
+  if (other === undefined) return undefined;
+  return { requirementId: other === SUBMITTED ? null : other };
+}
+
+/**
+ * Why a Requirement may not be waived now, or null; the command and the actions list both read it.
+ * One held only by its opening day may be, since it waits on no Requirement (2).
+ */
+export function waiveRefusal(
+  a: RequirementAnalysis,
+  analysis: CaseAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
   if (a.spec.enforcement === "strict") return refusals.mandatory(a.spec.name, "strict", "waived");
   if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
-  if (a.status === "blocked") return refusals.waiveBlocked(a.spec.name, waitsFor(analysis, a));
-  if (isPending(a.status)) return null;
-  return refusals.notOpen(a.spec.name, "waived", statusPhrase[a.status]);
+  const held = heldBy(analysis, a);
+  if (held.length) return refusals.waiveBlocked(a.spec.name, held);
+  if (!isWorkable(a.status)) return refusals.notOpen(a.spec.name, "waived", statusPhrase[a.status]);
+  return separationRefusal(a, analysis, actor, state, "waive");
 }
 
 /**
  * Why a Requirement may not be removed now, or null; the command and the actions list both read
- * it. What it waits for holds first, so no mandatory Requirement is passed by.
+ * it. What it waits for holds first, so no mandatory Requirement is passed by; its opening day
+ * alone does not (2).
  */
-export function removeRefusal(a: RequirementAnalysis, analysis: CaseAnalysis): Refusal | null {
+export function removeRefusal(
+  a: RequirementAnalysis,
+  analysis: CaseAnalysis,
+  actor: Actor,
+  state: CaseState,
+): Refusal | null {
   const { enforcement } = a.spec;
   if (enforcement !== "standard") return refusals.mandatory(a.spec.name, enforcement, "removed");
   if (a.status === "vetoed") return refusals.vetoed(a.spec.name);
-  if (a.status !== "blocked") return null;
-  return refusals.blocked(a.spec.name, "removed", waitsFor(analysis, a));
+  const held = heldBy(analysis, a);
+  if (held.length) return refusals.blocked(a.spec.name, "removed", held);
+  return separationRefusal(a, analysis, actor, state, "remove");
 }
 
-/** Why an Actor may not override a veto: not a person, without `project.override`, or nothing vetoed. */
+/**
+ * Why an Actor may not override a veto: not a person, without `project.override`, nothing vetoed,
+ * or barred by separation of duties.
+ */
 export function overrideRefusal(
   a: RequirementAnalysis,
   actor: Actor,
   state: CaseState,
+  analysis: CaseAnalysis,
 ): Refusal | null {
   const name = actorName(state.names.actors, actor.id);
   const act = `override the veto on ${a.spec.name}`;
   if (!isPerson(actor.kind)) return refusals.notHuman(name, act);
   if (!actor.permissions.includes(permissions.override)) return refusals.permission(name, act);
-  return a.status === "vetoed" ? null : refusals.notVetoed(a.spec.name);
+  if (a.status !== "vetoed") return refusals.notVetoed(a.spec.name);
+  return separationRefusal(a, analysis, actor, state, "override the veto on");
 }
 
 /**
@@ -211,10 +267,38 @@ export function claimRefusal(
   if ((a.reassignment?.actorIds || "members" in a.spec.assignment) && a.asked.length)
     return refusals.alreadyAssigned(a.spec.name, a.asked.map(who));
   if (!a.eligible.includes(actor.id)) return refusals.notEligible(name, `take ${a.spec.name}`);
-  const other = a.barred.get(actor.id);
-  return other
-    ? refusals.reassignBarred(name, a.spec.name, requirementName(analysis, other))
-    : null;
+  return reassignBarredRefusal(analysis, a, actor.id, name);
+}
+
+/**
+ * Why separation of duties bars `actorId` from deciding: they decided another Requirement, or
+ * submitted the case (`distinctFromSubmitter`); `pronoun` is "you" for the reader.
+ */
+export function barredRefusal(
+  analysis: CaseAnalysis,
+  a: RequirementAnalysis,
+  actorId: string,
+  name: string,
+  pronoun = "they",
+): Refusal {
+  const other = a.barred.get(actorId) as string;
+  return other === SUBMITTED
+    ? refusals.submitterBarred(name, a.spec.name, pronoun)
+    : refusals.separationOfDuties(name, requirementName(analysis, other), a.spec.name, pronoun);
+}
+
+/** Why a reassignment may not ask `actorId`, separation of duties barring them, or null. */
+export function reassignBarredRefusal(
+  analysis: CaseAnalysis,
+  a: RequirementAnalysis,
+  actorId: string,
+  name: string,
+): Refusal | null {
+  const other = a.barred.get(actorId);
+  if (!other) return null;
+  return other === SUBMITTED
+    ? refusals.reassignSubmitter(name, a.spec.name)
+    : refusals.reassignBarred(name, a.spec.name, requirementName(analysis, other));
 }
 
 /** Why an Actor may not give back a Requirement: only their own claim, which names them alone, is. */
@@ -306,7 +390,7 @@ function requirementActions(
   const { id } = a;
   const has = (p: string) => actor.permissions.includes(p);
   const out = decideActions(a, actor, state, analysis, now);
-  if (has(permissions.waive) && !waiveRefusal(a, analysis))
+  if (has(permissions.waive) && !waiveRefusal(a, analysis, actor, state))
     out.push({ command: "waive-requirement", requirementId: id, authority: "waive" });
   if (
     isWorkable(a.status) &&
@@ -317,12 +401,12 @@ function requirementActions(
     out.push({ command: "add-evidence", requirementId: id });
   if (reassignRefusal(a, actor, state) === null)
     out.push({ command: "reassign", requirementId: id, authority: reassignAuthority(actor) });
-  if (overrideRefusal(a, actor, state) === null)
+  if (overrideRefusal(a, actor, state, analysis) === null)
     out.push({ command: "override-veto", requirementId: id, authority: "override" });
   out.push(...claimActions(a, actor, state, analysis));
   if (isReopenable(a.status) && has(permissions.route))
     out.push({ command: "reopen-requirement", requirementId: id, authority: "route" });
-  if (has(permissions.route) && !removeRefusal(a, analysis))
+  if (has(permissions.route) && !removeRefusal(a, analysis, actor, state))
     out.push({ command: "remove-requirement", requirementId: id, authority: "route" });
   return out;
 }
@@ -365,7 +449,8 @@ export function actionsFor(
 /** Requirements added by command that are still to be done; they block closing the Case. */
 export const openAdditions = (analysis: CaseAnalysis): RequirementAnalysis[] =>
   [...analysis.requirements.values()].filter(
-    (a) => a.origin === "added" && isActive(a) && !isHeld(a.status),
+    // A nudge asks someone to act and holds nothing, closure included (wave 4).
+    (a) => a.origin === "added" && isActive(a) && !isHeld(a.status) && a.spec.nudge !== true,
   );
 
 /** The text of each open Condition that blocks closure (2). */

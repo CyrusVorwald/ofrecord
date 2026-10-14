@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { type Finding, unmarkedAdditions } from "./openapi-diff.ts";
+
+const V = "2026-10-11";
+const LATER = "2027-03-31";
+
+type Schema = Record<string, unknown>;
+/** A document of one operation, `decide`, with this request body and this response. */
+const doc = (
+  body: Schema,
+  response: Schema,
+  extra: { status?: string; params?: Schema[]; components?: Schema; op?: Schema } = {},
+) => ({
+  paths: {
+    "/decide": {
+      post: {
+        operationId: "decide",
+        ...(extra.params ? { parameters: extra.params } : {}),
+        requestBody: { required: true, content: { "application/json": { schema: body } } },
+        responses: {
+          [extra.status ?? "200"]: { content: { "application/json": { schema: response } } },
+        },
+        ...extra.op,
+      },
+    },
+  },
+  components: { schemas: extra.components ?? {} },
+});
+
+const object = (properties: Schema, required: string[] = []) => ({
+  type: "object",
+  properties,
+  required,
+  additionalProperties: false,
+});
+const body = object({ outcome: { type: "string" }, on_behalf_of: { type: "string" } }, ["outcome"]);
+const output = object(
+  {
+    status: { type: "string", enum: ["open", "satisfied", "unknown"] },
+    note: { type: "string" },
+  },
+  ["status", "note"],
+);
+const base = doc(body, output);
+
+const findings = (now: unknown): Finding[] => unmarkedAdditions(base, now, V);
+const messages = (now: unknown) => findings(now).map((f) => `${f.kind} ${f.where}: ${f.message}`);
+
+describe("unmarkedAdditions", () => {
+  it("finds nothing between a document and itself, nor in what was taken away (oasdiff's part)", () => {
+    assert.deepEqual(findings(structuredClone(base)), []);
+    assert.deepEqual(findings({ paths: {} }), []);
+  });
+
+  it("asks an added field to name a later API version, in a request and a response", () => {
+    const added = object({ ...body.properties, condition_text: { type: "string" } }, ["outcome"]);
+    assert.deepEqual(messages(doc(added, output)), [
+      `unmarked decide body.condition_text: The field is new since ${V} and names no later API version (x-ofrecord-since).`,
+    ]);
+    const marked = object(
+      { ...body.properties, condition_text: { type: "string", "x-ofrecord-since": LATER } },
+      ["outcome"],
+    );
+    assert.deepEqual(messages(doc(marked, output)), []);
+    const answered = object({ ...output.properties, extra: { type: "string" } }, ["status"]);
+    assert.deepEqual(
+      findings(doc(body, answered)).map((f) => f.where),
+      ["decide 200.extra"],
+    );
+  });
+
+  it("asks a new enum value to name a later API version, and never counts unknown", () => {
+    const status = { type: "string", enum: ["open", "satisfied", "waived", "unknown"] };
+    const out = object({ ...output.properties, status }, ["status", "note"]);
+    assert.deepEqual(messages(doc(body, out)), [
+      `unmarked decide 200.status: The value waived is new since ${V} and names no later API version (x-ofrecord-enum-since).`,
+    ]);
+    const marked = object(
+      { ...output.properties, status: { ...status, "x-ofrecord-enum-since": { waived: LATER } } },
+      ["status", "note"],
+    );
+    assert.deepEqual(messages(doc(body, marked)), []);
+  });
+
+  it("asks a new operation and a new parameter to name a later API version", () => {
+    const now = structuredClone(base) as ReturnType<typeof doc>;
+    (now.paths as Record<string, unknown>)["/meta"] = {
+      get: { operationId: "get-meta", responses: {} },
+    };
+    assert.deepEqual(messages(now), [
+      `unmarked get-meta: The operation get-meta is new since ${V} and names no later API version (x-ofrecord-since).`,
+    ]);
+    const param = { in: "query", name: "as_of", schema: { type: "string" } };
+    assert.equal(findings(doc(body, output, { params: [param] }))[0]?.kind, "unmarked");
+  });
+
+  it("follows references into combinations and survives a cycle", () => {
+    const tree = {
+      type: "object",
+      properties: { all: { type: "array", items: { $ref: "#/components/schemas/Tree" } } },
+    };
+    const before = doc({ anyOf: [{ $ref: "#/components/schemas/Tree" }] }, output, {
+      components: { Tree: tree },
+    });
+    const after = doc({ anyOf: [{ $ref: "#/components/schemas/Tree" }] }, output, {
+      components: {
+        Tree: { ...tree, properties: { ...tree.properties, leaf: { type: "string" } } },
+      },
+    });
+    assert.deepEqual(
+      unmarkedAdditions(before, after, V).map((f) => f.where),
+      ["decide body<0>.leaf"],
+    );
+  });
+});
+
+describe("the committed snapshot", () => {
+  it("has every addition since it marked", () => {
+    const snapshot = JSON.parse(readFileSync(`apps/api/openapi/${V}.json`, "utf8"));
+    const current = JSON.parse(readFileSync("apps/api/openapi.json", "utf8"));
+    assert.deepEqual(unmarkedAdditions(snapshot, current, V), []);
+  });
+});

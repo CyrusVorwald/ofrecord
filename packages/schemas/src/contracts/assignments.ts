@@ -52,7 +52,7 @@ export const listAssignments = contract({
   tier: 1,
   method: "GET",
   path: "/assignments",
-  input: z.object({
+  input: z.strictObject({
     mine: queryBoolean,
     case_id: rowId.optional(),
     /** The deadline group: past its deadline, due within 48 hours, or neither. */
@@ -87,7 +87,7 @@ export const getAssignment = contract({
   tier: 1,
   method: "GET",
   path: "/assignments/{assignment_id}",
-  input: z.object({ assignment_id: rowId }),
+  input: z.strictObject({ assignment_id: rowId }),
   output: z.object({
     assignment: AssignmentRow,
     case: CaseRow,
@@ -140,7 +140,7 @@ export const listDelegations = contract({
   tier: 1,
   method: "GET",
   path: "/delegations",
-  input: z.object({ project_id: rowId.optional(), ...pageInput }),
+  input: z.strictObject({ project_id: rowId.optional(), ...pageInput }),
   output: page(DelegationRow),
   permissions: [],
   description:
@@ -154,7 +154,7 @@ export const delegate = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/delegations",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     /** The delegator: the caller when absent; another member only for whoever manages assignments. */
     from_actor_id: rowId.optional(),
@@ -187,7 +187,7 @@ export const revokeDelegation = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/delegations/{delegation_id}/revoke",
-  input: z.object({ project_id: rowId, delegation_id: rowId }),
+  input: z.strictObject({ project_id: rowId, delegation_id: rowId }),
   output: DelegationRow,
   permissions: ["project.read"],
   // Ending someone's authority is always open, the project archived or not.

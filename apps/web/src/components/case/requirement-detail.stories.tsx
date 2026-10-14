@@ -503,3 +503,65 @@ export const NoOneInvited: Story = {
     await expect(canvas.getByText(/Sentinel due soon\./)).toBeVisible();
   },
 };
+
+/**
+ * What must be true stands directly above the decision, as GitHub's merge box stands above Merge,
+ * and the deadline it says is not said again under the name.
+ */
+export const ConditionsAboveTheDecision: Story = {
+  name: "Conditions above the decision",
+  args: {
+    requirement: requirementOf(detail, "budget", {
+      dueSentence: "Sentinel it is due on 11 May 2026.",
+      checklist: [
+        { kind: "evidence", met: true, sentence: "Sentinel everything it asks for is added." },
+        { kind: "separation", met: true, sentence: "Sentinel you did not submit this case." },
+        { kind: "deadline", met: true, sentence: "Sentinel it is due on 11 May 2026." },
+      ],
+    }),
+  },
+  play: async ({ canvas }) => {
+    const conditions = canvas.getByRole("list", { name: "Before you decide" });
+    const approve = canvas.getByRole("button", { name: "Approve" });
+    await expect(
+      conditions.compareDocumentPosition(approve) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(canvas.getAllByText("Sentinel it is due on 11 May 2026.")).toHaveLength(1);
+  },
+};
+
+/** An acknowledgement a delivery failure raised, led by the failure, worded for the reader. */
+const deliveryFailed = (reassign: string | null): Story => ({
+  args: {
+    detail: {
+      ...detail,
+      delivery_failures: {
+        budget: {
+          sentence: "Sentinel the notice to ada@example.com bounced. Sentinel what you can do.",
+          address: "ada@example.com",
+          reassign_requirement_id: reassign,
+        },
+      },
+    },
+    requirement: requirementOf(detail, "budget", { explanation: "Sentinel added by System." }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Sentinel the notice to ada@example\.com/)).toBeVisible();
+    await expect(canvas.queryByText("Sentinel added by System.")).toBeNull();
+    await expect(canvas.queryAllByRole("button", { name: "Reassign" })).toHaveLength(
+      reassign ? 1 : 0,
+    );
+  },
+});
+
+/** To whoever may reassign: Reassign on the requirement whose notice failed. */
+export const DeliveryFailedMayReassign: Story = {
+  name: "Delivery failed, may reassign",
+  ...deliveryFailed("approval"),
+};
+
+/** To the requester, who may not reassign: the words say whom to ask, and no Reassign shows. */
+export const DeliveryFailedRequester: Story = {
+  name: "Delivery failed, requester",
+  ...deliveryFailed(null),
+};

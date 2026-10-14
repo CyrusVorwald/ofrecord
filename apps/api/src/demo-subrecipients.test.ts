@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { CaseDetail } from "@ofrecord/schemas";
 import { readZip } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Demo, drain } from "./demo-common.ts";
+import { alignAskedTimes, type Demo, drain } from "./demo-common.ts";
 import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -43,7 +43,11 @@ async function seeded(at: Date) {
     reviewer: h.caller("reviewer"),
     approver: h.caller("approver"),
   };
-  const worker = h.service.worker({ id: "demo-seed", concurrency: 8, hold: ["send-notification"] });
+  const worker = h.service.worker({
+    id: "demo-seed",
+    concurrency: 8,
+    hold: ["send-notification", "reminder"],
+  });
   const demo: Demo = {
     service: h.service,
     storage: h.ports.ports.storage,
@@ -52,6 +56,7 @@ async function seeded(at: Date) {
     people,
   };
   const made = await seedSubrecipients(demo, at);
+  await alignAskedTimes(h.db);
   h.clock.set(at);
   await drain(h);
   const run = async <T = Record<string, unknown>>(
@@ -235,15 +240,17 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       overdue: false,
     });
     const reviewer = t.harness.people.reviewer.id;
+    const admin = t.harness.people.admin.id;
     const ferncliff = await casesOf("Ferncliff Housing Alliance");
     const fern = await facFacts(ferncliff["single-audit-follow-up"]);
-    // The person set the day the FAC answers, the seed's one date.
+    // The person set the day the FAC answers, the seed's one date; the expenditures came with the
+    // intake, from the Admin who started the case.
     expect(fern[0]?.slice(0, 2)).toEqual(["audit_accepted", "11 May 2026"]);
     expect(fern.map(([slug, , channel, by]) => [slug, channel, by])).toEqual([
       ["audit_accepted", "api", reviewer],
       ["fac_findings", "api", reviewer],
       ["fac_report_id", "api", reviewer],
-      ["federal_expenditures", "api", reviewer],
+      ["federal_expenditures", "api", admin],
     ]);
   });
 
@@ -255,6 +262,27 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       status: "open",
       dueOn: "2027-03-31",
     });
+  });
+
+  it("records no decision before the Assignment it completed was opened, as the certificate prints them", async () => {
+    // The seed runs on a clock set back days before the database's own time.
+    const tables = ["decisions", "assignments"];
+    const force = (how: string) =>
+      tables.map((n) => `ALTER TABLE ${n} ${how} ROW LEVEL SECURITY;`).join(" ");
+    const [early, decided] = await t.harness.db.transaction(async (tx) => {
+      await tx.execute(force("NO FORCE"));
+      const decisions = `FROM decisions d JOIN assignments a ON a.completed_by_history_id = d.history_id
+        WHERE d.organization_id = '${t.harness.organization.organizationId}'`;
+      const found = [
+        (await tx.execute(`SELECT d.id ${decisions} AND d.occurred_at < a.created_at`)).rows,
+        (await tx.execute(`SELECT count(*)::int AS n ${decisions}`)).rows,
+      ] as const;
+      await tx.execute(force("FORCE"));
+      return found;
+    });
+    expect(decided).toEqual([{ n: expect.any(Number) }]);
+    expect((decided[0] as { n: number }).n).toBeGreaterThan(0);
+    expect(early).toEqual([]);
   });
 
   it("the demo seed's run twice yields one set", async () => {
@@ -286,21 +314,35 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     expect(Object.fromEntries(people.map((p, i) => [p, sent[i]?.length]))).toEqual({
       // Marrow Hill's year, its single audit in the FAC but not yet obtained, is overdue and
       // escalated; its next year, which the System started, waits on the grants manager; so do
-      // Marrow Hill's Quarter 1 reports, escalated with no one invited.
-      reviewer: 6,
-      approver: 4,
+      // Marrow Hill's Quarter 1 reports, escalated with no one invited. The Admin starts each
+      // case, so the grants manager is told of what it asks of them and the Admin of nothing.
+      // What each was asked days before, by the seed's clock, is reminded once besides.
+      reviewer: 10,
+      approver: 6,
       requester: 0,
-      admin: 2,
+      admin: 0,
     });
-    // Each participant's open asks, from the organization, the first introducing who added them.
+    // Each participant's open asks, from the organization, the first introducing who added them;
+    // a quarter's reports are asked once it has ended, so the later quarters send nothing yet.
     const org = (await run<{ organization: { name: string } }>("whoami", {})).organization.name;
     const from = `${org} via OfRecord`;
     const marisol = mailOf("marisol.tan@brindlecreek.example");
-    expect(marisol.map(([sender, subject]) => [sender, subject]).sort()).toEqual([
-      [from, `${org} asks for Quarter 2 reports`],
-      [from, `${org} asks for Quarter 3 reports`],
-      [from, `${org} asks for Quarter 4 reports`],
-    ]);
+    // Asked weeks before by the seed's clock, they are reminded once, for today, beside the ask.
+    expect(marisol).toHaveLength(2);
+    expect(marisol.map(([sender, subject, first]) => [sender, subject, first])).toEqual(
+      expect.arrayContaining([
+        [
+          from,
+          `${org} asks for Quarter 2 reports`,
+          `${org} still asks Brindle Creek Food Pantry for Quarter 2 reports.`,
+        ],
+        [
+          from,
+          `${org} asks for Quarter 2 reports`,
+          `Avery Admin at ${org} added you as a contact for Brindle Creek Food Pantry.`,
+        ],
+      ]),
+    );
     // The introduction rides each one's nearest ask, whatever order the held notices went in.
     const introduced = (address: string) =>
       mailOf(address).flatMap(([, subject, first]) =>
@@ -329,7 +371,8 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
         "dana.reyes@ferncliff.example",
         "jonah.whitlock@quillonyouth.example",
       ].map((a) => mailOf(a).length),
-    ).toEqual([3, 4, 3]);
+      // Dana's condition and her returned reports, each asked and reminded once for today.
+    ).toEqual([2, 4, 0]);
   });
 
   it("the agreement amount check raises a concern on Marrow Hill", async () => {
@@ -430,6 +473,21 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       overdue: false,
       waitingOn: [dana],
     });
+    // Her files are dated on the seed's day she sent them, nine days back, the evidence and the version alike.
+    const sent = ferncliff["subaward-monitoring"]?.evidence.filter(
+      (e) => e.requirement_id === "q2-reports",
+    );
+    const nineDaysBack = new Date(now.getTime() - 9 * 86_400_000).toISOString().slice(0, 10);
+    expect(sent?.map((e) => [e.created_by_actor_id, e.created_at.slice(0, 10)])).toEqual([
+      [dana, nineDaysBack],
+      [dana, nineDaysBack],
+    ]);
+    for (const e of sent ?? []) {
+      const { version } = await run<{ version: { created_at: string } }>("get-document-version", {
+        document_version_id: e.document_version_id,
+      });
+      expect(version.created_at.slice(0, 10)).toBe(nineDaysBack);
+    }
     const returned = ferncliff["subaward-monitoring"]?.returned_asks["q2-reports"];
     expect(returned?.reason).toBe("The performance report covers July only.");
     expect(returned?.asks.map((a) => a.text)).toEqual([
@@ -530,7 +588,7 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed on a 31st", () => {
     await s.close();
   });
 
-  it("leaves Ferncliff's returned Quarter 2 reports not yet due and Marrow Hill's escalated, its award before its budget period", async () => {
+  it("leaves each Quarter 2 open and not yet due, Marrow Hill's Quarter 1 escalated, and each award before its budget period", async () => {
     const listed = await s.run<{ items: { id: string }[] }>("list-cases", {
       project_id: s.projectId,
       limit: 50,
@@ -546,20 +604,18 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed on a 31st", () => {
       );
     const of = (name: string, id: string) =>
       subaward(name)?.evaluation.requirements.find((r) => r.id === id);
-    expect(of("Ferncliff Housing Alliance", "q2-reports")).toMatchObject({
-      status: "open",
-      overdue: false,
-    });
+    for (const name of ["Ferncliff Housing Alliance", "Brindle Creek Food Pantry"])
+      expect(of(name, "q2-reports")).toMatchObject({ status: "open", overdue: false });
     expect(of("Marrow Hill Senior Services", "q1-reports")).toMatchObject({
       overdue: true,
       waitingOn: [s.t.harness.people.reviewer.id],
     });
-    const day = (slug: string) =>
-      Date.parse(
-        subaward("Marrow Hill Senior Services")?.facts.find((f) => f.slug === slug)?.text ?? "",
-      );
-    expect(day("federal_award_date")).toBeLessThanOrEqual(day("budget_period_start"));
-    expect(day("period_of_performance_start")).toBeLessThanOrEqual(day("budget_period_start"));
+    for (const name of ["Marrow Hill Senior Services", "Brindle Creek Food Pantry"]) {
+      const day = (slug: string) =>
+        Date.parse(subaward(name)?.facts.find((f) => f.slug === slug)?.text ?? "");
+      expect(day("federal_award_date")).toBeLessThanOrEqual(day("budget_period_start"));
+      expect(day("period_of_performance_start")).toBeLessThanOrEqual(day("budget_period_start"));
+    }
   });
 });
 

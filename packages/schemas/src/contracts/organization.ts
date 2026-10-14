@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { actorKinds } from "../actors.ts";
 import { ActorRef } from "../envelope.ts";
-import { emailAddress, idOf, named, queryBoolean, rowId, slug } from "../inputs.ts";
-import { checksCeilings } from "../lists.ts";
+import { emailAddress, idOf, isoDate, named, queryBoolean, rowId, slug } from "../inputs.ts";
+import { checksCeilings, holidaySets } from "../lists.ts";
 import { page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
 import { ParticipantRow } from "./data.ts";
@@ -64,7 +64,7 @@ export const RoleGrantRow = z
   .meta({ id: "RoleGrantRow" });
 
 /** One grant a write asks for: a Role, in one Project or, with null, across the Organization. */
-const GrantInput = z.object({
+const GrantInput = z.strictObject({
   role_id: idOf("Choose a role."),
   project_id: idOf("Choose a project, or the whole organization.").nullable(),
 });
@@ -106,7 +106,7 @@ export const whoami = contract({
   tier: 1,
   method: "GET",
   path: "/whoami",
-  input: z.object({}),
+  input: z.strictObject({}),
   output: WhoamiOutput,
   permissions: [],
   description: "Who is signed in, in which organization, and what they may do.",
@@ -119,7 +119,7 @@ export const listMembers = contract({
   tier: 1,
   method: "GET",
   path: "/members",
-  input: z.object(pageInput),
+  input: z.strictObject(pageInput),
   output: page(MemberRow),
   permissions: [],
   description: "The members of the organization.",
@@ -132,7 +132,7 @@ export const listActors = contract({
   tier: 1,
   method: "GET",
   path: "/actors",
-  input: z.object({ ids: z.array(rowId).max(200).optional(), ...pageInput }),
+  input: z.strictObject({ ids: z.array(rowId).max(200).optional(), ...pageInput }),
   output: page(ActorRow),
   permissions: [],
   description: "The actors of the organization, the system included, or those with the ids given.",
@@ -145,7 +145,7 @@ export const listRoles = contract({
   tier: 1,
   method: "GET",
   path: "/roles",
-  input: z.object(pageInput),
+  input: z.strictObject(pageInput),
   output: page(RoleRow),
   permissions: [],
   description: "The roles of the organization and the permissions each grants.",
@@ -158,7 +158,7 @@ export const listProjects = contract({
   tier: 1,
   method: "GET",
   path: "/projects",
-  input: z.object({ include_archived: queryBoolean, ...pageInput }),
+  input: z.strictObject({ include_archived: queryBoolean, ...pageInput }),
   output: page(ProjectRow),
   permissions: [],
   description: "The projects the caller can see; archived ones only with include_archived.",
@@ -171,7 +171,7 @@ export const getProject = contract({
   tier: 1,
   method: "GET",
   path: "/projects/{project_id}",
-  input: z.object({ project_id: rowId }),
+  input: z.strictObject({ project_id: rowId }),
   output: ProjectDetail,
   permissions: ["project.read"],
   description: "One project, with its single audit watch, null when off.",
@@ -184,7 +184,7 @@ export const createProject = contract({
   tier: 2,
   method: "POST",
   path: "/projects",
-  input: z.object({
+  input: z.strictObject({
     name: named(),
     slug: slug.optional(),
   }),
@@ -205,7 +205,7 @@ export const updateProject = contract({
   tier: 2,
   method: "PATCH",
   path: "/projects/{project_id}",
-  input: z.object({ project_id: rowId, name: named() }),
+  input: z.strictObject({ project_id: rowId, name: named() }),
   output: ProjectRow,
   permissions: ["project.manage"],
   // Administration of the project itself, which an archived one still has.
@@ -221,7 +221,7 @@ export const archiveProject = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/archive",
-  input: z.object({ project_id: rowId }),
+  input: z.strictObject({ project_id: rowId }),
   output: ProjectRow,
   permissions: ["project.manage"],
   // Archiving again answers the project as it is.
@@ -240,7 +240,7 @@ export const restoreProject = contract({
   tier: 2,
   method: "POST",
   path: "/projects/{project_id}/restore",
-  input: z.object({ project_id: rowId }),
+  input: z.strictObject({ project_id: rowId }),
   output: ProjectRow,
   permissions: ["project.manage"],
   // Bringing an archived project back is its purpose.
@@ -257,7 +257,7 @@ export const inviteMember = contract({
   tier: 2,
   method: "POST",
   path: "/members",
-  input: z.object({
+  input: z.strictObject({
     email: emailAddress,
     display_name: named(),
     grants: z.array(GrantInput).min(1).max(50),
@@ -279,7 +279,7 @@ export const removeMember = contract({
   tier: 2,
   method: "POST",
   path: "/members/{member_id}/remove",
-  input: z.object({ member_id: rowId }),
+  input: z.strictObject({ member_id: rowId }),
   output: MemberRow,
   permissions: ["org.members.manage"],
   // Membership is the organization's and names no project.
@@ -299,7 +299,7 @@ export const inviteExternalParticipant = contract({
   tier: 2,
   method: "POST",
   path: "/records/{record_id}/participants",
-  input: z.object({
+  input: z.strictObject({
     record_id: rowId,
     email: emailAddress,
     display_name: named(),
@@ -321,7 +321,7 @@ export const disableExternalParticipant = contract({
   tier: 2,
   method: "POST",
   path: "/participants/{actor_id}/disable",
-  input: z.object({ actor_id: rowId }),
+  input: z.strictObject({ actor_id: rowId }),
   output: ParticipantRow,
   permissions: ["org.members.manage"],
   archived: "allowed",
@@ -338,7 +338,11 @@ export const listRoleGrants = contract({
   tier: 1,
   method: "GET",
   path: "/role-grants",
-  input: z.object({ member_id: rowId.optional(), project_id: rowId.optional(), ...pageInput }),
+  input: z.strictObject({
+    member_id: rowId.optional(),
+    project_id: rowId.optional(),
+    ...pageInput,
+  }),
   output: page(RoleGrantRow),
   permissions: [],
   description:
@@ -352,7 +356,7 @@ export const grantRole = contract({
   tier: 2,
   method: "POST",
   path: "/role-grants",
-  input: z.object({ member_id: idOf("Choose a member."), ...GrantInput.shape }),
+  input: z.strictObject({ member_id: idOf("Choose a member."), ...GrantInput.shape }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
   // Who may act is administration, not a record of the project.
@@ -369,7 +373,7 @@ export const revokeRole = contract({
   tier: 2,
   method: "POST",
   path: "/role-grants/{role_grant_id}/revoke",
-  input: z.object({ role_grant_id: rowId }),
+  input: z.strictObject({ role_grant_id: rowId }),
   output: RoleGrantRow,
   permissions: ["project.manage"],
   // Who may act is administration, not a record of the project.
@@ -383,6 +387,69 @@ export const revokeRole = contract({
 
 const ceiling = z.enum(checksCeilings);
 
+/** Whether this runtime knows the IANA time zone `zone`. */
+function knownZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The most closed days a working calendar lists. */
+const MAX_CLOSED_DAYS = 100;
+
+/**
+ * The Organization's working calendar (docs/process-definition.md, Deadlines): the time zone its
+ * days are counted in, its working days of the week, 0 Sunday to 6 Saturday, the holidays it skips
+ * (`us_federal_dc` adds Inauguration Day, for the Washington, DC, area), and its own closed days.
+ * Deadlines in business days, and from a fact, count in it.
+ */
+const WorkingCalendar = z
+  .strictObject({
+    time_zone: z.string().refine(knownZone, "Choose a time zone."),
+    working_days: z
+      .array(z.int().min(0).max(6))
+      .min(1, "Choose at least one working day.")
+      .refine((days) => new Set(days).size === days.length, "Name each working day once."),
+    holidays: z.enum(holidaySets),
+    /**
+     * The Organization's own closed days besides the holidays, as dates: an executive order's
+     * extra day off, a weather closure. Sorted and kept once each; none when left out.
+     */
+    closed_days: z
+      .array(isoDate)
+      .max(MAX_CLOSED_DAYS, `List ${MAX_CLOSED_DAYS} or fewer closed days.`)
+      .refine((d) => new Set(d).size === d.length, "Name each closed day once.")
+      .default([]),
+  })
+  .meta({ id: "WorkingCalendar" });
+
+/** A count of working days in a reminder default, from `min`. */
+const days = (min: number, what: string) =>
+  z
+    .int("Enter a whole number of business days.")
+    .min(min, `${what} is ${min} or more business days.`)
+    .max(365, `${what} is 365 or fewer business days.`);
+
+/**
+ * Reminders as three numbers and a cap (docs/process-definition.md, Reminders): the first after
+ * `first_after_days` working days, then every `every_days`, a warning `warn_before_days` before the
+ * deadline (0: none), at most `max` to one assignment (0: none).
+ */
+const RemindersSetting = z
+  .strictObject({
+    first_after_days: days(1, "The first reminder"),
+    every_days: days(1, "The time between reminders"),
+    warn_before_days: days(0, "The warning"),
+    max: z
+      .int("Enter a whole number of reminders.")
+      .min(0, "Enter 0 or more reminders.")
+      .max(20, "Enter 20 or fewer reminders."),
+  })
+  .meta({ id: "RemindersSetting" });
+
 /**
  * The Organization's settings (docs/api-surface.md, Organization). `checks_ceiling` is as stored,
  * null when unset; the rest are display fields: what unset means in this deployment, the profile's
@@ -394,6 +461,12 @@ const OrganizationSettings = z
     checks_ceiling_default: ceiling,
     checks_ceiling_profile: ceiling,
     checks_ceiling_in_force: ceiling,
+    /** The working calendar as confirmed; null until an owner confirms one, and deadlines count in UTC, every day. */
+    calendar: WorkingCalendar.nullable(),
+    /** The default reminders as set; null when unset, and `reminders_default` applies. */
+    reminders: RemindersSetting.nullable(),
+    /** What a Process that sets no reminders gets while the Organization sets none. */
+    reminders_default: RemindersSetting,
   })
   .meta({ id: "OrganizationSettings" });
 
@@ -404,11 +477,11 @@ export const getOrganizationSettings = contract({
   tier: 1,
   method: "GET",
   path: "/organization/settings",
-  input: z.object({}),
+  input: z.strictObject({}),
   output: OrganizationSettings,
   permissions: [],
   description:
-    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force.",
+    "The organization's settings: the check ceiling as set, null when unset, with what unset means, the profile's ceiling, and the ceiling in force; the working calendar, null until one is confirmed; and the default reminders as set, with the deployment's.",
 });
 
 export const updateOrganizationSettings = contract({
@@ -418,15 +491,40 @@ export const updateOrganizationSettings = contract({
   tier: 2,
   method: "PATCH",
   path: "/organization/settings",
-  input: z.object({ checks_ceiling: ceiling.nullable() }),
+  input: z.strictObject({
+    checks_ceiling: ceiling.nullable().optional(),
+    calendar: WorkingCalendar.optional(),
+    reminders: RemindersSetting.nullable().optional(),
+  }),
   output: OrganizationSettings,
   permissions: ["org.manage"],
   // No project is named.
   archived: "allowed",
-  confirmation: "Change the check ceiling.",
+  confirmation: "Change the organization's settings.",
   errors: ["checks-ceiling-above-profile"],
   description:
-    "Sets the check ceiling for the organization, never above the profile's; null unsets it, so the deployment's default applies.",
+    "Sets each setting given and leaves the rest: the check ceiling for the organization, never above the profile's, null unsetting it so the deployment's default applies; the working calendar deadlines count in, whose change moves the open deadlines it counts; and the default reminders, null unsetting them.",
+});
+
+export const recomputeDeadlines = contract({
+  name: "recompute-deadlines",
+  group: "organization",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/organization/recompute-deadlines",
+  input: z.strictObject({}),
+  output: z.object({
+    /** The open cases moved onto the Organization's calendar. */
+    cases: z.int(),
+    /** The open deadlines that fell on another instant once counted in it. */
+    moved: z.int(),
+  }),
+  permissions: ["org.manage"],
+  archived: "allowed",
+  confirmation: "Count the open deadlines again in the organization's working calendar.",
+  description:
+    "Moves every open case onto the organization's working calendar and counts its open deadlines again in it, recorded with how many moved. A change of the calendar otherwise reaches only cases started after it.",
 });
 
 export const updateProjectAuditWatch = contract({
@@ -436,10 +534,10 @@ export const updateProjectAuditWatch = contract({
   tier: 2,
   method: "PATCH",
   path: "/projects/{project_id}/audit-watch",
-  input: z.object({
+  input: z.strictObject({
     project_id: rowId,
     audit_watch: z
-      .object({ process_id: idOf("Choose a process."), starts_cases: z.boolean() })
+      .strictObject({ process_id: idOf("Choose a process."), starts_cases: z.boolean() })
       .nullable(),
   }),
   output: ProjectDetail,
@@ -472,5 +570,6 @@ export const organizationContracts = [
   disableExternalParticipant,
   getOrganizationSettings,
   updateOrganizationSettings,
+  recomputeDeadlines,
   updateProjectAuditWatch,
 ];

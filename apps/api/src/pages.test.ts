@@ -18,6 +18,7 @@ import {
 } from "./email-pages.ts";
 import { pageCss } from "./page-style.ts";
 import { notice, pageHeaders } from "./pages.ts";
+import { notVerifiedPage, verifiedPage, verifyFormPage } from "./verify.ts";
 
 /**
  * Every view the server renders, from fixtures: each class it uses is a selector in the built
@@ -59,6 +60,7 @@ const view: LandingView = {
     overdue: true,
     waitingOn: [],
     missing: [],
+    checklist: [],
   },
   // In the order the read model gives them: toward no Requirement first, then by Requirement.
   evidence: [
@@ -215,6 +217,14 @@ const asked: LandingView["checks"] = {
 const app = new Hono();
 app.use("*", pageHeaders);
 app.get("/failure", (c) => notice(c, 500, "Something went wrong", "Nothing was recorded."));
+app.get("/verify", (c) => verifyFormPage(c));
+app.get("/verify/none", (c) => notVerifiedPage(c, "a".repeat(64)));
+app.get("/verify/match", (c) =>
+  verifiedPage(c, "a".repeat(64), {
+    case_numbers: [19],
+    generated_at: ["2026-10-12T14:05:09.000Z", "2026-10-13T09:00:00.000Z"],
+  }),
+);
 app.get("/unknown", (c) => rejectionPage(c, "s", "unknown"));
 app.get("/expired", (c) => rejectionPage(c, "s", "expired", undefined, { organization: "Acme" }));
 app.get("/used", (c) =>
@@ -310,6 +320,45 @@ app.get("/landing/acknowledge", (c) =>
   }),
 );
 app.get("/landing/checks", (c) => landingPage(c, 200, "s", { ...view, checks }));
+app.get("/landing/conditions-checks", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    checks,
+    requirement: {
+      ...view.requirement,
+      checklist: [
+        { kind: "checks", met: false, sentence: "The check Vendor on quote found a concern." },
+        { kind: "separation", met: true, sentence: "You did not submit this case." },
+      ],
+    },
+  }),
+);
+app.get("/landing/conditions-concern", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    requirement: {
+      ...view.requirement,
+      checklist: [
+        { kind: "checks", met: false, sentence: "The check Vendor on quote found a concern." },
+      ],
+    },
+  }),
+);
+app.get("/landing/conditions", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    requirement: {
+      ...view.requirement,
+      checklist: [
+        { kind: "evidence", met: true, sentence: "Everything it asks for is added: Desk quote." },
+        { kind: "separation", met: true, sentence: "You did not submit this case." },
+        { kind: "deadline", met: false, sentence: "It was due 2 days ago." },
+        { kind: "others", met: false, sentence: "After yours, 1 more approval is needed." },
+      ],
+      checklistSummary: "2 things to look at before you decide.",
+    },
+  }),
+);
 app.get("/landing/held", (c) =>
   landingPage(
     c,
@@ -530,6 +579,9 @@ const paths = [
   "/participant/sent",
   "/participant/acknowledged",
   "/auth/callback",
+  "/verify",
+  "/verify/none",
+  "/verify/match",
 ];
 const text = async (path: string) => (await app.request(path)).text();
 
@@ -580,11 +632,14 @@ describe.each(paths)("the page at %s", (path) => {
 });
 
 describe("the page templates", () => {
-  it.each(["pages.ts", "email-pages.ts", "auth.ts"])("%s names only design tokens", (file) => {
-    const source = readFileSync(new URL(file, import.meta.url), "utf8");
-    expect(coloursOutsideTheme(source)).toEqual([]);
-    expect(arbitraryValues(source)).toEqual([]);
-  });
+  it.each(["pages.ts", "email-pages.ts", "auth.ts", "verify.ts"])(
+    "%s names only design tokens",
+    (file) => {
+      const source = readFileSync(new URL(file, import.meta.url), "utf8");
+      expect(coloursOutsideTheme(source)).toEqual([]);
+      expect(arbitraryValues(source)).toEqual([]);
+    },
+  );
 });
 
 /** Where each part first appears on a page, in order, or a failure naming the one missing. */
@@ -688,12 +743,15 @@ describe("the decision form", () => {
       ),
     ];
     expect(forms).toHaveLength(1);
-    return forms[0]?.[1] ?? "";
+    // Its buttons sit in the bar at the foot of the page, which posts it by its id.
+    const bar =
+      page.match(/<div role="group" aria-label="Decide"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "";
+    return `${forms[0]?.[1] ?? ""}${bar}`;
   };
   const buttons = (form: string) =>
     [
       ...form.matchAll(
-        /<button type="submit" name="outcome" value="([^"]+)" class="([^"]+)">([^<]+)<\/button>/g,
+        /<button type="submit" form="decision" name="outcome" value="([^"]+)" class="([^"]+)">([^<]+)<\/button>/g,
       ),
     ].map((m) => ({
       value: m[1],
@@ -705,19 +763,72 @@ describe("the decision form", () => {
       text: m[3],
     }));
 
-  it("puts the satisfying Outcome first, then the reason, then the rest in the Requirement's order", async () => {
+  it("lists the decision's conditions above its buttons, each marked, the met muted, with no script", async () => {
+    const form = await formOf("/landing/conditions");
+    const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+    const lines = [...list.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => m[1] as string);
+    expect(lines.map((l) => l.replace(/<[^>]+>/g, ""))).toEqual([
+      "Met: Everything it asks for is added: Desk quote.",
+      "Met: You did not submit this case.",
+      "Overdue: It was due 2 days ago.",
+      "Not yet: After yours, 1 more approval is needed.",
+    ]);
+    expect(lines[0]).toContain("text-success");
+    expect(lines[0]).toContain("text-muted-foreground");
+    expect(lines[3]).not.toContain("text-pretty text-muted-foreground");
+    inOrder(form, [
+      '<p id="conditions-summary" class="font-medium text-pretty">2 things to look at before you decide.</p>',
+      'aria-label="Before you decide" aria-describedby="conditions-summary"',
+      'value="Approve"',
+    ]);
+    expect(await text("/landing/conditions")).not.toContain("<script");
+    expect(await formOf("/landing/outcomes")).not.toContain("Before you decide");
+  });
+
+  it("leaves the Checks' line to the submission's own list of its runs, so it is said once", async () => {
+    const form = await formOf("/landing/conditions-checks");
+    const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+    expect(list).toContain("You did not submit this case.");
+    expect(list).not.toContain("The check Vendor on quote found a concern.");
+  });
+
+  it("puts the reason first, then the buttons, the satisfying Outcome first, the rest in the Requirement's order", async () => {
     const form = await formOf("/landing/outcomes");
     expect(buttons(form)).toEqual([
       { value: "Approve", look: "primary", text: "Approve" },
       { value: "Reject", look: "destructive", text: "Reject" },
       { value: "Return", look: "outline", text: "Return" },
     ]);
-    inOrder(form, ['value="Approve"', '<label for="reason"', 'value="Reject"']);
+    inOrder(form, ['<label for="reason"', 'value="Approve"', 'value="Reject"']);
     expect(form.match(/<textarea[^>]*name="rationale"/g)).toHaveLength(1);
     expect(form).not.toMatch(/<textarea[^>]*\brequired\b/);
     expect(form).toContain(">Reason</label>");
     expect(form).toContain(">Needed for Reject and Return.</p>");
     expect(form.match(/name="evidence_id"/g)).toHaveLength(3);
+  });
+
+  it("holds the buttons in a bar at the foot of the screen, by CSS alone, posting the form by its id", async () => {
+    const page = await text("/landing/outcomes");
+    const bar = page.match(/<div role="group" aria-label="Decide" class="([^"]+)">/);
+    expect(bar?.[1]).toContain("sticky bottom-0");
+    // After the form, so it rests above the footer once the page is read to its end.
+    inOrder(page, ['id="decision"', 'aria-label="Decide"', "<footer"]);
+    expect(page.match(/<button type="submit" form="decision" name="outcome"/g)).toHaveLength(3);
+    expect(page).not.toContain("<script");
+    // Where no decision can be made, there is no bar.
+    expect(await text("/landing/cannot-decide")).not.toContain('aria-label="Decide"');
+  });
+
+  it("marks a check's concern with a warning and says so, and a deadline passed as overdue", async () => {
+    const form = await formOf("/landing/conditions-concern");
+    const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+    const concern = [...list.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)]
+      .map((m) => m[1] as string)
+      .find((l) => l.includes("found a concern"));
+    expect(concern).toContain("text-warning");
+    expect(concern?.replace(/<[^>]+>/g, "")).toBe(
+      "Concern: The check Vendor on quote found a concern.",
+    );
   });
 
   it("has no field Enter would submit through its first button", async () => {
@@ -792,13 +903,13 @@ describe("the decision form", () => {
     const form = await formOf("/landing/asks");
     inOrder(form, [
       '<button type="submit" formmethod="dialog" hidden></button>',
-      'value="Approve"',
       'name="rationale"',
       '<legend class="px-1 font-medium">Asks</legend>',
       '<p id="asks-help" class="text-sm text-muted-foreground">Tick what the requester must fix if you send this back.</p>',
       `<input type="checkbox" name="asks" value="${escapeHtml(quoteAsk)}" class=`,
       ">Replace the quote.</label>",
       ">Change Vendor.</label>",
+      'name="outcome" value="Approve"',
       'name="outcome" value="Reject"',
       'name="outcome" value="Return"',
     ]);

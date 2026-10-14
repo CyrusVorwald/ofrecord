@@ -5,12 +5,14 @@ import {
   overrideRefusal,
   permissions,
   reassignAuthority,
+  reassignBarredRefusal,
   reassignRefusal,
   releaseRefusal,
   removeRefusal,
+  separationBypass,
   waiveRefusal,
 } from "../evaluate/actions.ts";
-import { actorName, requirementName } from "../evaluate/names.ts";
+import { actorName } from "../evaluate/names.ts";
 import type { RequirementAnalysis } from "../evaluate/requirements.ts";
 import { refusals, statusPhrase } from "../refusals.ts";
 import type { Change } from "../state.ts";
@@ -118,11 +120,18 @@ function reasonedApply(
   };
 }
 
+/** An Organization owner's act past separation of duties, which the entry records (actions.ts). */
+const bypassed = (ctx: Context<Reasoned>, a: RequirementAnalysis) => {
+  const past = separationBypass(a, ctx.actor);
+  return past ? { separationBypassed: past } : {};
+};
+
 const analysisOf = (ctx: Context<Reasoned>) =>
   ctx.analysis.requirements.get(ctx.input.requirementId) as RequirementAnalysis;
 
 export const removeRequirement: Handler<Input<"remove-requirement">> = {
-  check: (ctx) => reasonedCheck(ctx, (a) => removeRefusal(a, ctx.analysis), "remove"),
+  check: (ctx) =>
+    reasonedCheck(ctx, (a) => removeRefusal(a, ctx.analysis, ctx.actor, ctx.state), "remove"),
   apply(ctx) {
     const a = analysisOf(ctx);
     return reasonedApply(
@@ -132,18 +141,24 @@ export const removeRequirement: Handler<Input<"remove-requirement">> = {
         authority: "route",
         supersededDecisionIds: countedDecisionIds(a, ctx.state),
         enforcement: a.spec.enforcement,
+        ...bypassed(ctx, a),
       },
     );
   },
 };
 
 export const waiveRequirement: Handler<Input<"waive-requirement">> = {
-  check: (ctx) => reasonedCheck(ctx, (a) => waiveRefusal(a, ctx.analysis), "waive"),
+  check: (ctx) =>
+    reasonedCheck(ctx, (a) => waiveRefusal(a, ctx.analysis, ctx.actor, ctx.state), "waive"),
   apply: (ctx) =>
     reasonedApply(
       ctx,
       { kind: "waived" },
-      { authority: "waive", enforcement: analysisOf(ctx).spec.enforcement },
+      {
+        authority: "waive",
+        enforcement: analysisOf(ctx).spec.enforcement,
+        ...bypassed(ctx, analysisOf(ctx)),
+      },
     ),
 };
 
@@ -166,7 +181,12 @@ export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
         supersededDecisionIds: countedDecisionIds(analysisOf(ctx), ctx.state),
       },
     );
-    const openedAt = { ...ctx.state.openedAt, [ctx.input.requirementId]: ctx.now };
+    // Reopening resets the deadline of a Requirement that had opened; one waived before its
+    // opening day (2) goes back to waiting for it.
+    const id = ctx.input.requirementId;
+    const openedAt = ctx.state.openedAt[id]
+      ? { ...ctx.state.openedAt, [id]: ctx.now }
+      : ctx.state.openedAt;
     return { ...applied, state: { ...applied.state, openedAt } };
   },
 };
@@ -174,7 +194,11 @@ export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
 /** `override-veto` (2): supersedes the veto in force, with a reason (docs/case-model.md, Commands). */
 export const overrideVeto: Handler<Input<"override-veto">> = {
   check: (ctx) =>
-    reasonedCheck(ctx, (a) => overrideRefusal(a, ctx.actor, ctx.state), "override the veto on"),
+    reasonedCheck(
+      ctx,
+      (a) => overrideRefusal(a, ctx.actor, ctx.state, ctx.analysis),
+      "override the veto on",
+    ),
   apply(ctx) {
     const a = analysisOf(ctx);
     const veto = a.decisions.veto?.id as string;
@@ -185,6 +209,7 @@ export const overrideVeto: Handler<Input<"override-veto">> = {
         authority: "override",
         supersededDecisionIds: [veto],
         enforcement: a.spec.enforcement,
+        ...bypassed(ctx, a),
       },
     );
   },
@@ -204,10 +229,11 @@ export const reassign: Handler<Input<"reassign">> = {
       return refusals.reassignNoOne(a.spec.name);
     for (const id of ctx.input.actorIds ?? []) {
       const name = actorName(ctx.state.names.actors, id);
-      if (!a.eligible.includes(id)) return refusals.reassignNotEligible(name, a.spec.name);
-      const other = a.barred.get(id);
-      if (other)
-        return refusals.reassignBarred(name, a.spec.name, requirementName(ctx.analysis, other));
+      if (!a.eligible.includes(id)) {
+        return refusals.reassignNotEligible(name, a.spec.name);
+      }
+      const barred = reassignBarredRefusal(ctx.analysis, a, id, name);
+      if (barred) return barred;
     }
     return null;
   },

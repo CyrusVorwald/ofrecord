@@ -285,8 +285,11 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
   email.get("/:link", async (c) => {
     const o = await opened(c);
     if ("page" in o) return o.page;
+    // Its notice arrived: a link never opened by its deadline is reported (docs/api-surface.md).
+    await service.markLinkOpened(o.link);
     const done = c.req.query("done");
     const typed: Typed = done === "comment" || done === "file" ? { done } : {};
+    // Showing the page records nothing: a mail scanner fetches it too (docs/security.md).
     if (participating(o)) return again(c, 200, o, typed);
     const { secret, link, signedIn } = o;
     const view = await service.emailLanding(link, secret, signedIn?.actor.id);
@@ -301,8 +304,18 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
     return landingPage(c, 200, secret, view, typed, signedInName(o));
   });
 
-  email.post("/:link/decide", formLimit, async (c) => {
+  /**
+   * The link's first open, recorded on the first thing the person does on the page, a post or a
+   * file opened, which a mail scanner does not do (docs/audit-package.md, Certificate).
+   */
+  const interacted = async (c: Context): Promise<Opened | { page: Response }> => {
     const o = await opened(c);
+    if (!("page" in o)) await service.emailOpened(o.link);
+    return o;
+  };
+
+  email.post("/:link/decide", formLimit, async (c) => {
+    const o = await interacted(c);
     if ("page" in o) return o.page;
     const { link, signedIn } = o;
     const fields = await formFields(c);
@@ -364,7 +377,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * browser to the page, with the file listed and the decision form still there.
    */
   email.post("/:link/evidence", uploadLimit, async (c) => {
-    const o = await opened(c);
+    const o = await interacted(c);
     if ("page" in o) return o.page;
     const { secret, link, signedIn } = o;
     const body = await formOf(c);
@@ -399,7 +412,7 @@ export function bindEmail(app: Hono<Env>, deps: EmailDeps): void {
    * page, so a reload posts nothing twice; the link stays unused.
    */
   email.post("/:link/comment", commentLimit, async (c) => {
-    const o = await opened(c);
+    const o = await interacted(c);
     if ("page" in o) return o.page;
     const { secret, link, signedIn } = o;
     const form = await formOf(c);

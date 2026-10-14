@@ -50,3 +50,24 @@ await client.end();`;
     },
   });
 }
+
+/**
+ * Reports the newest sent notice to the approver on a case bounced, as the mail provider's webhook
+ * would (docs/api-surface.md, Notices, Delivery failures): the dev profile's Mailpit reports
+ * nothing after taking a message, so the recording job is queued for it, keyed as the webhook's
+ * would be. Run as the database's owner, as above; answers whether its report is queued or was recorded, so asking again adds nothing.
+ */
+export async function reportBounce(databaseUrl: string, caseId: string): Promise<boolean> {
+  const script = `import pg from "pg";
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await client.connect();
+const found = await client.query("INSERT INTO jobs (id, organization_id, kind, payload, key, run_at, created_by_actor_id) SELECT gen_random_uuid(), n.organization_id, 'record-delivery-failure', jsonb_build_object('notification_id', n.id, 'failure', 'bounced', 'said', 'HardBounce: e2e', 'at', now()), 'record-delivery-failure:' || n.id || ':bounced', now(), o.system_actor_id FROM notifications n JOIN organizations o ON o.id = n.organization_id JOIN actors a ON a.id = n.actor_id WHERE n.case_id = $1 AND a.display_name = 'Ada Approver' AND n.sent_at IS NOT NULL AND n.assignment_id IS NOT NULL ORDER BY n.sent_at DESC LIMIT 1 ON CONFLICT DO NOTHING RETURNING id", [process.env.CASE_ID]);
+const queued = await client.query("SELECT 1 FROM jobs j JOIN notifications n ON j.payload->>'notification_id' = n.id::text WHERE j.kind = 'record-delivery-failure' AND n.case_id = $1", [process.env.CASE_ID]);
+console.log(found.rowCount + queued.rowCount > 0 ? "1" : "0");
+await client.end();`;
+  const { stdout } = await run(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: dbPackage,
+    env: { ...process.env, DATABASE_URL: databaseUrl, CASE_ID: caseId },
+  });
+  return stdout.trim() === "1";
+}

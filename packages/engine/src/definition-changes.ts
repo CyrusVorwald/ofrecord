@@ -2,9 +2,11 @@ import type { ProcessDefinition, Requirement, RuleTable } from "@ofrecord/schema
 import { checkNotes } from "./checks.ts";
 import {
   askedWords,
+  dayWords,
   deadlineWords,
   decisionsNeeded,
   escalationWords,
+  remindersWords,
   requirementClauses,
   sentenceNames,
   tableClauses,
@@ -34,6 +36,18 @@ const settingsOf = (r: Requirement) => ({
   evidence: r.requires?.evidence,
   documents: r.requires?.documents?.filter((d) => d.min !== undefined || d.role !== undefined),
 });
+
+/**
+ * The deadline a version replaces, as its change says it: hours against hours and business days
+ * against business days the old number alone, "now due within 48 hours, not 72"; else in full.
+ */
+function formerDeadline(p: Requirement, q: Requirement, words: string): string | number {
+  if (p.deadlineFrom || q.deadlineFrom) return words;
+  if (p.deadlineHours !== undefined && q.deadlineHours !== undefined) return p.deadlineHours;
+  if (p.deadlineBusinessDays !== undefined && q.deadlineBusinessDays !== undefined)
+    return p.deadlineBusinessDays;
+  return words;
+}
 
 /**
  * What `after` changes from `before`, one sentence each: the requirements, the stages, the
@@ -115,15 +129,20 @@ export function definitionChanges(
         "now needs a different decider from",
         "no longer needs a different decider from",
       ]);
+      if (!!p.distinctFromSubmitter !== !!q.distinctFromSubmitter)
+        out.push(
+          `${r} may ${q.distinctFromSubmitter ? "no longer" : "now"} be decided by the person who submitted the case.`,
+        );
       const [dueWas, due] = [deadlineWords(p, attributes), deadlineWords(q, attributes)];
-      // Hours against hours say the old number alone: "now due within 48 hours, not 72".
-      const hours = !p.deadlineFrom && !q.deadlineFrom;
       if (dueWas !== due)
         out.push(
           due === undefined
             ? `${r} no longer has a deadline.`
-            : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${hours ? p.deadlineHours : dueWas}`}.`,
+            : `${r} is now due ${due}${dueWas === undefined ? "" : `, not ${formerDeadline(p, q, dueWas)}`}.`,
         );
+      const opens = dayWords(q.opensFrom, attributes);
+      if (dayWords(p.opensFrom, attributes) !== opens)
+        out.push(opens ? `${r} now opens ${opens}.` : `${r} no longer waits for an opening day.`);
       if (!same(p.escalation, q.escalation))
         out.push(
           q.escalation
@@ -186,8 +205,33 @@ export function definitionChanges(
     if (before.intake !== after.intake) out.push("The intake form changed.");
     if ((before.description ?? "") !== (after.description ?? ""))
       out.push("The description of the process changed.");
+    if (!same(before.reminders, after.reminders))
+      out.push(
+        after.reminders
+          ? `Reminders now come ${remindersWords(after.reminders)}.`
+          : "Reminders now follow the organization's default.",
+      );
     const rest = (d: ProcessDefinition) => [d.name, d.impact];
     if (!same(rest(before), rest(after))) out.push("Other settings of the process changed.");
   }
   return out;
+}
+
+/**
+ * The reviews and approvals `after` lets the person who submitted the case decide, where `before`
+ * did not: each without `distinctFromSubmitter` that was new, not a review or approval, or had it.
+ * Turning the rule off is an Organization owner's act (docs/process-definition.md, Separation of
+ * duties).
+ */
+export function separationTurnedOff(
+  before: ProcessDefinition | null,
+  after: ProcessDefinition,
+): Requirement[] {
+  const judgement = (r: Requirement | undefined) => r?.kind === "review" || r?.kind === "approval";
+  const prior = new Map(before?.requirements.map((r) => [r.id, r]));
+  return after.requirements.filter((r) => {
+    if (!judgement(r) || r.distinctFromSubmitter) return false;
+    const p = prior.get(r.id);
+    return !judgement(p) || p?.distinctFromSubmitter === true;
+  });
 }

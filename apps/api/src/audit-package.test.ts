@@ -68,7 +68,12 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
     "renders every section, the package hash on every page, and no banned word",
     async () => {
       const { files, hash } = await generate();
-      expect([...files.keys()]).toEqual(["manifest.json", "package.json", "package.pdf"]);
+      expect([...files.keys()]).toEqual([
+        "manifest.json",
+        "package.json",
+        "package.html",
+        "package.pdf",
+      ]);
       const pdf = files.get("package.pdf") as Uint8Array;
       expect(Buffer.from(pdf.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
       const manifest = JSON.parse(new TextDecoder().decode(files.get("manifest.json"))) as {
@@ -85,11 +90,14 @@ describe.skipIf(!hasDatabase() || !chromium)("the audit package with Chromium", 
         JSON.parse(new TextDecoder().decode(files.get("package.json"))),
       );
       expectCriterionTwo(bundle, text);
-      expect(uuidsIn(text)).toEqual([]);
+      // Only the Case id and the Decision ids are printed, each beside what it names.
+      const [c] = bundle.cases;
+      const printed = new Set([c?.id, ...(c?.decisions ?? []).map((d) => d.id)]);
+      expect(uuidsIn(text).filter((id) => !printed.has(id))).toEqual([]);
       pages.forEach((page, i) => {
         expect(page.replace(/\s+/g, "")).toContain(`Packagehash${manifest.package_hash}`);
         expect(page).toContain(`Page ${i + 1} of ${pages.length}`);
-        expect(page).toContain(`Case ${s.caseNumber}`);
+        expect(page).toContain(`Case ${s.caseNumber} · Case id ${c?.id}`);
       });
       expect(text).toContain("Avery Admin added Security review");
       expect(text).toContain("Reply. [deleted at");

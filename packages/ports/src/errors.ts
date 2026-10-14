@@ -11,7 +11,8 @@ export type IdentityErrorCode =
   | "provider_error"
   | "invalid_token"
   | "discovery_failed";
-type EmailErrorCode = "provider_error";
+/** `unauthorized` and `invalid_input` answer a delivery report that is not the provider's or does not parse. */
+type EmailErrorCode = "provider_error" | "unauthorized" | "invalid_input";
 type StorageErrorCode = "invalid_key" | "invalid_input" | "provider_error";
 type KmsErrorCode = "invalid_ciphertext" | "unknown_secret";
 type SourceErrorCode =
@@ -31,6 +32,18 @@ type PdfRendererErrorCode = "render_failed" | "unavailable";
 type ModelErrorCode = "timeout" | "provider_error" | "invalid_input" | "refused";
 /** A malformed UEI or day is `invalid_input`, never sent; a 429 is `provider_error` naming the status. */
 type AuditFilingsErrorCode = "invalid_input" | "timeout" | "provider_error";
+/**
+ * `invalid_token` for an inbound request that is not verified; `gone` when the platform says the
+ * conversation or the app is gone for the person, which trying again will not change;
+ * `rate_limited` when it asks the caller to slow down; the rest as the model's.
+ */
+type ChatErrorCode =
+  | "invalid_token"
+  | "invalid_input"
+  | "timeout"
+  | "provider_error"
+  | "gone"
+  | "rate_limited";
 
 export type PortErrorCode =
   | IdentityErrorCode
@@ -41,7 +54,8 @@ export type PortErrorCode =
   | DocumentProcessingErrorCode
   | PdfRendererErrorCode
   | ModelErrorCode
-  | AuditFilingsErrorCode;
+  | AuditFilingsErrorCode
+  | ChatErrorCode;
 
 export class PortError<C extends PortErrorCode = PortErrorCode> extends Error {
   readonly code: C;

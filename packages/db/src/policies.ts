@@ -123,6 +123,11 @@ const EVENT_SUBJECT = [
   `(type LIKE 'view.%' AND ((payload->>'shared')::boolean OR (payload->>'owner_actor_id')::uuid = ${ACTOR}))`,
   `(type IN ${INBOX_EVENTS} AND (payload->>'actor_id')::uuid = ${ACTOR})`,
 ].join(" OR ");
+/** The worker, on an unsent text untouched for 30 days. */
+const WORKER_STALE = `${WORKER} AND updated_at < now() - interval '30 days'`;
+/** An unsent text's case or Record, which its writer reads. */
+const UNSENT_SUBJECT =
+  "(case_id IS NULL OR case_id IN (SELECT id FROM cases)) AND (record_id IS NULL OR record_id IN (SELECT id FROM records))";
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
 
@@ -245,6 +250,23 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
       `(${OWN_KEY} AND (state = 'in_flight' OR expires_at < now())) OR (${WORKER_EXPIRED})`,
     ),
   },
+  /**
+   * A first open is read as its Case is, and written by the person who opened it, or by the System
+   * Actor, under whose session an External Participant's link is read (2).
+   */
+  case_opens: {
+    insert: write(`(${RECIPIENT}) AND (${PROJECTS})`),
+  },
+  /**
+   * The sending of an Assignment's notice is read as its Case (the Audit package's certificate) and
+   * written only as the copy of a notice the session sees sent, or a card it sees posted, by the
+   * triggers on `notifications` and `chat_cards`: same id, Assignment, channel, and instant.
+   */
+  assignment_notices: {
+    insert: write(
+      `((id, assignment_id, channel, sent_at) IN (SELECT n.id, n.assignment_id, 'email', n.sent_at FROM notifications n WHERE n.sent_at IS NOT NULL) OR (id, assignment_id, channel, sent_at) IN (SELECT k.id, k.assignment_id, k.platform, k.updated_at FROM chat_cards k WHERE k.message_id IS NOT NULL)) AND (${PROJECTS})`,
+    ),
+  },
   /** Before a session is bound, an event is written under its Organization's System Actor. */
   audit_events: {
     insert: write(
@@ -324,6 +346,17 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     update: both(OWN_IN_PROJECT),
   },
   /**
+   * Unsent words are their writer's alone, the System Actor's jobs included: written only about a
+   * case or Record the writer reads; the worker reads and deletes a row 30 days after it last
+   * changed, and nothing sooner (wave 4).
+   */
+  unsent_texts: {
+    select: read(`(${OWN_KEY}) OR (${WORKER_STALE})`),
+    insert: write(`actor_id = ${ACTOR} AND ${UNSENT_SUBJECT} AND (${HOME})`),
+    update: both(OWN_KEY, `actor_id = ${ACTOR} AND ${UNSENT_SUBJECT} AND (${HOME})`),
+    delete: read(`(${OWN_KEY}) OR (${WORKER_STALE})`),
+  },
+  /**
    * How a Member hears of each kind of notice is theirs alone; the System Actor, which records each
    * notice and sends the daily summary, reads it to hold or drop a notice.
    */
@@ -400,9 +433,16 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
   },
   /**
    * A package is read with its Case, and by its requester whatever Cases they read; one of several
-   * Cases, which has none, only by its requester and holders of read_all (C7b).
+   * Cases, which has none, only by its requester and holders of read_all (C7b). Before any Actor is bound, a request that names a package hash reads the ready packages with
+   * that hash alone, which carry their case numbers, so anyone holding a package can check OfRecord
+   * issued it (docs/security.md, Verifying a package); no other table widens, so no Case read pays
+   * for it.
    */
-  audit_packages: { select: read(`${owned(OWN)} OR (${CREATED} AND (${PROJECTS}))`) },
+  audit_packages: {
+    select: read(
+      `${owned(OWN)} OR (${CREATED} AND (${PROJECTS})) OR (${byHash("package_hash", "auditPackageHash")} AND status = 'ready')`,
+    ),
+  },
   /** The Cases a package of several names, read as the package is. */
   audit_package_cases: {
     select: read(`audit_package_id IN (SELECT id FROM audit_packages) AND (${PROJECTS})`),
@@ -561,6 +601,14 @@ export const ownerScopes: Partial<
     ["case_id", "cases", "case"],
   ],
   magic_links: [["assignment_id", "assignments", "assignment"]],
+  unsent_texts: [
+    ["case_id", "cases", "case"],
+    ["record_id", "records", "record"],
+  ],
+  delivery_failures: [
+    ["case_id", "cases", "case"],
+    ["assignment_id", "assignments", "assignment"],
+  ],
   pending_uploads: [["document_id", "documents", "document"]],
   audit_packages: [["case_id", "cases", "case"]],
   audit_package_cases: [["case_id", "cases", "case"]],
@@ -569,6 +617,10 @@ export const ownerScopes: Partial<
     ["process_id", "processes", "process"],
   ],
   events: [["case_id", "cases", "case"]],
+  chat_cards: [["case_id", "cases", "case"]],
+  chat_interactions: [["case_id", "cases", "case"]],
+  case_opens: [["case_id", "cases", "case"]],
+  assignment_notices: [["case_id", "cases", "case"]],
 };
 
 /**

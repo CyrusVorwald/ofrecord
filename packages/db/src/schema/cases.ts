@@ -64,6 +64,12 @@ export const cases = pgTable(
     finalState: text("final_state", { enum: finalStates }),
     startedAt: timestamptz("started_at").notNull().defaultNow(),
     endedAt: timestamptz("ended_at"),
+    /**
+     * The working calendar its deadlines count in, the Organization's when it started, kept
+     * through a change of the Organization's until an administrator recomputes open deadlines
+     * (wave 4); null counts in UTC, every day a working day.
+     */
+    calendar: jsonb("calendar"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),

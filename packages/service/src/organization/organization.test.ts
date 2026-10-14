@@ -60,6 +60,26 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
     ).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
   });
 
+  it("get-meta says what the deployment serves to any member", async () => {
+    const meta = await h.run<{
+      release: string;
+      api_versions: { newest: string; oldest: string; served: unknown[] };
+      operations: { name: string; since: string }[];
+      features: { mcp_tier4_enabled: boolean; model_decisions: boolean };
+      toolsets: unknown[];
+    }>("get-meta", "requester", {});
+    expect(meta.release).toBe("development");
+    expect(meta.api_versions).toEqual({
+      served: [{ version: "2026-10-11", breaking: false }],
+      newest: "2026-10-11",
+      oldest: "2026-10-11",
+    });
+    expect(meta.operations.map((o) => o.name)).toContain("get-meta");
+    expect(meta.operations.every((o) => o.since === "2026-10-11")).toBe(true);
+    expect(typeof meta.features.model_decisions).toBe("boolean");
+    expect(meta.toolsets).toEqual([]);
+  });
+
   it("whoami names the actor, the organization, and the permissions held", async () => {
     const me = await h.run<{
       actor: { id: string; display_name: string };
@@ -289,12 +309,13 @@ describe.skipIf(!hasDatabase())("organization operations", () => {
 
   it("emails the administrator a new organization invites, from no one", async () => {
     const email = `admin-${h.slug}@acme.example`;
-    await h.service.createOrganization({
+    const acme = await h.service.createOrganization({
       name: "Acme",
       slug: `acme-${h.slug}`,
       admin: { email, displayName: "Avery Admin" },
     });
-    await h.drain();
+    // The harness's worker keeps to its own Organization; the new one's invitation needs its own.
+    await h.drain(h.service.worker({ id: `acme-${h.slug}`, organizations: [acme.organizationId] }));
     const sent = h.ports.email.sent.filter((m) => m.to.some((t) => t.address === email));
     expect(sent.map((m) => m.subject)).toEqual(["Join Acme on OfRecord"]);
     expect(sent[0]?.text).toContain(`/auth/sign-in?organization=acme-${h.slug}&login_hint=`);

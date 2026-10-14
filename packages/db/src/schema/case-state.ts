@@ -47,6 +47,20 @@ export const outcomeEffects = [
   "satisfies_with_condition",
 ] as const;
 export const evidenceKinds = ["document", "form_response"] as const;
+/** The lists equal `@ofrecord/schemas`' (docs/data-model.md, History and Decisions). */
+export const identificationMethods = [
+  "signed_in",
+  "email_link",
+  "email_link_signed_in",
+  "participant_link",
+  "chat_connected",
+  "chat_same_tenant",
+  "api_token",
+  "check",
+  "system",
+] as const;
+export const openChannels = ["web", "email", "teams"] as const;
+export const noticeChannels = ["email", "teams"] as const;
 
 export const caseRequirements = pgTable(
   "case_requirements",
@@ -120,6 +134,19 @@ export const assignments = pgTable(
      * projection repair, which names no entry. Null while open and on rows closed before it existed.
      */
     closedAt: timestamptz("closed_at"),
+    /**
+     * Reminders sent while it waits, and the most it may be sent, its Process's or its
+     * Organization's when it opened (docs/process-definition.md, Reminders); each sent is an
+     * `assignment.reminded` event on its Case.
+     */
+    remindersSent: integer("reminders_sent").notNull().default(0),
+    remindersMax: integer("reminders_max").notNull().default(0),
+    /**
+     * When the last reminder went out, from the clock; null before the first. A reminder job that
+     * finds the reminder it would send is not newer sends nothing, so a chain started again after
+     * a deadline moved never sends one twice.
+     */
+    remindedAt: timestamptz("reminded_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -134,6 +161,7 @@ export const assignments = pgTable(
       c.ref(t.completedByHistoryId, (): Scoped => caseHistory),
       c.oneOf(t.status, assignmentStatuses),
       c.check("assignee", sql`${t.assigneeActorId} is null or ${t.assigneeRole} is null`),
+      c.check("reminders", sql`${t.remindersSent} >= 0 and ${t.remindersMax} >= 0`),
       c.index(t.assigneeActorId, t.status),
       c.index(t.caseRequirementId),
       c.index(t.caseId),
@@ -173,6 +201,14 @@ export const decisions = pgTable(
     checkRunIds: uuid("check_run_ids").array().notNull().default(emptyUuidArray),
     /** On a Return, the asks of the requester (A). */
     asks: jsonb("asks").$type<unknown[]>().notNull().default(sql`'[]'::jsonb`),
+    /** How the person who recorded it was identified (docs/security.md, Identification at decision). */
+    identificationMethod: text("identification_method", { enum: identificationMethods }).notNull(),
+    /** The sign-in issuer the method rests on; null for a link, a token, a Check, or the System. */
+    identityProvider: text("identity_provider"),
+    /** Reserved for the high-assurance mode (owner decision 8): designed, not built, null today. */
+    reauthenticatedAt: timestamptz("reauthenticated_at"),
+    /** Reserved for the high-assurance mode: the meaning the signature carries. Null today. */
+    signatureMeaning: text("signature_meaning"),
     occurredAt: timestamptz("occurred_at").notNull().defaultNow(),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
@@ -190,12 +226,96 @@ export const decisions = pgTable(
       c.ref(t.reconfirmsDecisionId, (): Scoped => decisions),
       c.oneOf(t.effect, outcomeEffects),
       c.check("asks", sql`jsonb_typeof(${t.asks}) = 'array'`),
+      c.oneOf(t.identificationMethod, identificationMethods),
       c.index(t.caseRequirementId),
       c.index(t.reconfirmsDecisionId),
       c.index(t.caseId),
       c.unique(t.historyId),
       c.index(t.actorId),
       c.index(t.supersededByHistoryId),
+    ];
+  },
+);
+
+/**
+ * The first open of an Assignment, or of a Document Version cited on the Case, by one person
+ * (docs/audit-package.md, Certificate): a soft write, at most once per person per object, and
+ * append-only. The Audit package's certificate prints it as Opened.
+ */
+export const caseOpens = pgTable(
+  "case_opens",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    actorId: uuid("actor_id").notNull(),
+    assignmentId: uuid("assignment_id"),
+    documentVersionId: uuid("document_version_id"),
+    /** The Version's Document, with the Version as one key, as Evidence names it. */
+    documentId: uuid("document_id"),
+    channel: text("channel", { enum: openChannels }).notNull(),
+    openedAt: timestamptz("opened_at").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("case_opens", t);
+    const v = documentVersions;
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.assignmentId, (): Scoped => assignments),
+      foreignKey({
+        name: "case_opens_document_version_id_fk",
+        columns: [t.organizationId, t.documentId, t.documentVersionId],
+        foreignColumns: [v.organizationId, v.documentId, v.id],
+      }),
+      c.actor(t.actorId),
+      c.oneOf(t.channel, openChannels),
+      c.check(
+        "object",
+        sql`(${t.assignmentId} is not null and ${t.documentVersionId} is null and ${t.documentId} is null) or (${t.assignmentId} is null and ${t.documentVersionId} is not null and ${t.documentId} is not null)`,
+      ),
+      uniqueIndex("case_opens_assignment_unique")
+        .on(t.assignmentId, t.actorId)
+        .where(sql`${t.assignmentId} is not null`),
+      uniqueIndex("case_opens_version_unique")
+        .on(t.caseId, t.documentVersionId, t.actorId)
+        .where(sql`${t.documentVersionId} is not null`),
+      c.index(t.caseId, t.openedAt),
+    ];
+  },
+);
+
+/**
+ * When an Assignment's notice went out, and by which channel (docs/audit-package.md, Certificate):
+ * the one narrow read of the notices, which are their recipient's alone (ADR 0016). Written by
+ * triggers as a notice's email is sent or its Teams card first posted, with only the Assignment,
+ * the channel, and the instant, never the recipient or the content; read as its Case; append-only.
+ */
+export const assignmentNotices = pgTable(
+  "assignment_notices",
+  {
+    id: id(),
+    organizationId: organizationId(),
+    projectId: uuid("project_id").notNull(),
+    caseId: uuid("case_id").notNull(),
+    assignmentId: uuid("assignment_id").notNull(),
+    channel: text("channel", { enum: noticeChannels }).notNull(),
+    sentAt: timestamptz("sent_at").notNull(),
+    createdAt: createdAt(),
+    createdByActorId: createdByActorId(),
+  },
+  (t) => {
+    const c = constraints("assignment_notices", t);
+    return [
+      ...c.scoped(),
+      c.ref(t.caseId, (): Scoped => cases),
+      c.ref(t.assignmentId, (): Scoped => assignments),
+      c.oneOf(t.channel, noticeChannels),
+      c.index(t.caseId, t.sentAt),
+      c.index(t.assignmentId),
     ];
   },
 );

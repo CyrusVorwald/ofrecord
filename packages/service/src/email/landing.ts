@@ -17,6 +17,8 @@ import {
   returnedLead,
 } from "@ofrecord/engine";
 import type {
+  Channel,
+  ChecklistLine,
   CheckRunView,
   CommentRow,
   EvidenceKind,
@@ -34,6 +36,7 @@ import { actorFor } from "../cases/actor.ts";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { evidenceItems } from "../cases/evidence-items.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
+import { type Opener, openAssignments, openEvidence } from "../cases/opens.ts";
 import { requiresSignIn } from "../cases/sign-in.ts";
 import {
   type CaseHeading,
@@ -43,6 +46,7 @@ import {
 } from "../cases/summary.ts";
 import { type Candidate, candidates, reopenedBy } from "../checks/asks.ts";
 import { returnedAsks } from "../checks/asks-standing.ts";
+import { caseChecks, withChecks } from "../checks/case-checks.ts";
 import { heldCheck, mayHold, raised, standing, unique } from "../checks/hold.ts";
 import { storedRun } from "../checks/views.ts";
 import { columnsAsOf, commentsAt, createdBy } from "../comments/reads.ts";
@@ -99,6 +103,13 @@ export interface LandingView {
     waitingOn: string[];
     /** The engine's sentences for Evidence the Requirement still needs; empty when nothing is missing. */
     missing: string[];
+    /**
+     * What must be true before a decision completes it, the same lines the web app shows above
+     * its decision, the Checks' line among them; empty once it is no longer to be worked.
+     */
+    checklist: ChecklistLine[];
+    /** The engine's line above them: "Ready to decide.", or how many to look at; absent with none. */
+    checklistSummary?: string;
   };
   /**
    * The Evidence a decision cites, as `get-case` gives it (`decision_evidence_ids`), in that order:
@@ -229,28 +240,44 @@ async function latestThreads(tx: Tx, caseId: string, now: Date) {
   };
 }
 
+/**
+ * Whom the page is to and what it is about: the recipient and their Organization, and the Case and
+ * Requirement of their Assignment. An emailed link is one; an approval card's copy is another
+ * (ADR 0018: the card is the emailed page's content).
+ */
+export type LandingTarget = Pick<
+  ResolvedLink,
+  "session" | "actor" | "email" | "organization" | "projectId" | "caseId" | "requirementId"
+>;
+
+/** Whom a page is to: its recipient by their own name, and their Organization. */
+const addressedTo = (target: LandingTarget, whyYouMayAct?: string | null) => ({
+  recipient: {
+    actorId: target.actor.id,
+    name: target.actor.displayName,
+    email: target.email,
+    ...(whyYouMayAct ? { whyYouMayAct } : {}),
+  },
+  organization: { name: target.organization.name, slug: target.organization.slug },
+});
+
 /** Whom a link's page is to: the link's life, its recipient by their own name, and their Organization. */
 const addressed = (link: ResolvedLink, whyYouMayAct?: string | null) => ({
   link: { id: link.id, life: linkLife(link.expiresAt) },
-  recipient: {
-    actorId: link.actor.id,
-    name: link.actor.displayName,
-    email: link.email,
-    ...(whyYouMayAct ? { whyYouMayAct } : {}),
-  },
-  organization: { name: link.organization.name, slug: link.organization.slug },
+  ...addressedTo(link, whyYouMayAct),
 });
 
-/** The link's own Actor, or a used link's recipient, on channel email, reading under its session. */
+/** The target's own Actor on `channel`, email unless said, reading under the target's session. */
 const readAs = <T>(
   deps: ServiceDeps,
-  link: Pick<ResolvedLink, "session" | "actor">,
+  target: Pick<LandingTarget, "session" | "actor">,
   operation: string,
   fn: (ctx: OperationContext) => Promise<T>,
+  channel: Channel = "email",
 ): Promise<T> =>
   runInContext(
     deps,
-    { session: link.session, actor: link.actor, channel: "email" },
+    { session: target.session, actor: target.actor, channel },
     { auditSubject: { kind: "operation", detail: { operation } } },
     fn,
   );
@@ -281,12 +308,44 @@ export async function emailLanding(
   secret: string,
   signedInAs: string | undefined,
 ): Promise<LandingView> {
+  const page = await landingFor(deps, link, {
+    returnTo: `/email/${secret}`,
+    signedInAs,
+    channel: "email",
+    operation: "email-landing",
+  });
+  return { link: { id: link.id, life: linkLife(link.expiresAt) }, ...page };
+}
+
+/**
+ * The emailed page's view for any target (ADR 0018): an emailed link's, or an approval card's,
+ * read on that surface's channel. `signedInAs` is who the surface shows signed in, for a
+ * Requirement that needs sign-in; `returnTo` is where its sign-in lands.
+ */
+export async function landingFor(
+  deps: ServiceDeps,
+  link: LandingTarget,
+  options: {
+    returnTo: string;
+    signedInAs: string | undefined;
+    channel: Channel;
+    operation: string;
+  },
+): Promise<Omit<LandingView, "link">> {
+  const { signedInAs } = options;
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
-  return readAs(deps, link, "email-landing", async (ctx) => {
+  const read = async (ctx: OperationContext) => {
     const { tx, now } = ctx;
     const actor = actorFor(ctx, link.projectId);
     const loaded = await loadCase(ctx, { caseId: link.caseId, projectId: link.projectId });
-    const evaluation = evaluate(loaded.state, now, actor, link.actor.id);
+    // The conditions of the decision carry the Checks' line, as the web app's do (`get-case`).
+    const checks = await caseChecks(ctx, loaded, null);
+    const shown = await evidenceItems(
+      ctx,
+      { caseId: link.caseId, state: loaded.state, asOf: null },
+      checks,
+    );
+    const evaluation = withChecks(evaluate(loaded.state, now, actor, link.actor.id), shown, checks);
     const requirement = evaluation.requirements.find((r) => r.id === link.requirementId);
     if (!requirement) throw new Error("The link's requirement is not on its case.");
     const names = loaded.state.names.actors;
@@ -296,11 +355,7 @@ export async function emailLanding(
 
     const heading = await readCaseHeading(tx, loaded.row.id);
     const requirementNames = new Map(evaluation.requirements.map((r) => [r.id, r.name]));
-    const items = new Map(
-      (await evidenceItems(ctx, { caseId: link.caseId, state: loaded.state, asOf: null })).map(
-        (e) => [e.id, e],
-      ),
-    );
+    const items = new Map(shown.map((e) => [e.id, e]));
     const evidence = decisionEvidenceIds(loaded.state).flatMap((id) => items.get(id) ?? []);
 
     const decide = evaluation.actions.find(
@@ -331,11 +386,11 @@ export async function emailLanding(
     };
     const params = new URLSearchParams({
       organization: link.organization.slug,
-      return_to: `/email/${secret}`,
+      return_to: options.returnTo,
       login_hint: link.email,
     });
     return {
-      ...addressed(link, requirement.whyYouMayAct),
+      ...addressedTo(link, requirement.whyYouMayAct),
       case: {
         id: loaded.row.id,
         ...heading,
@@ -356,6 +411,8 @@ export async function emailLanding(
           .filter((id) => id !== link.actor.id)
           .map((id) => names[id] ?? "Someone"),
         missing: requirement.evidence.missing,
+        checklist: requirement.checklist,
+        ...(requirement.checklistSummary ? { checklistSummary: requirement.checklistSummary } : {}),
       },
       evidence: evidence.map((e) =>
         landingEvidence(e, requirementNames, loaded.row.intake_form_response_id),
@@ -378,7 +435,8 @@ export async function emailLanding(
         sentence: "This decision needs you to sign in first.",
       },
     };
-  });
+  };
+  return readAs(deps, link, options.operation, read, options.channel);
 }
 
 /**
@@ -630,7 +688,7 @@ async function returnedTo(
 /** The Checks of the link's Requirement when it is a submission, read only. */
 async function submissionChecks(
   ctx: OperationContext,
-  link: ResolvedLink,
+  link: LandingTarget,
   kind: string,
 ): Promise<LandingView["checks"]> {
   const scope = {
@@ -915,6 +973,29 @@ export async function emailEvidenceUrl(
             LEFT JOIN case_requirements cr ON cr.id = e.case_requirement_id
            WHERE e.id = ${evidenceId} AND e.case_id = ${link.caseId} AND e.kind = 'document' ${own}`,
     );
-    return bound ? ((await signedFile(ctx, bound.file_id))?.url ?? null) : null;
+    if (!bound) return null;
+    await openEvidence(ctx.tx, linkOpener(link, ctx.now), evidenceId);
+    return (await signedFile(ctx, bound.file_id))?.url ?? null;
   });
+}
+
+/** Who opened a link's page: its own recipient, on channel `email`, at `now`. */
+const linkOpener = (link: ResolvedLink, now: Date): Opener => ({
+  organizationId: link.organization.id,
+  projectId: link.projectId,
+  caseId: link.caseId,
+  actorId: link.actor.id,
+  channel: "email",
+  at: now,
+});
+
+/**
+ * The first open of the link's Assignment by its recipient (docs/audit-package.md, Certificate),
+ * recorded when the page shows them what is asked, not its sign-in wall. A mail scanner that fetches
+ * the link is recorded too; docs/security.md says what an open proves.
+ */
+export async function emailOpened(deps: ServiceDeps, link: ResolvedLink): Promise<void> {
+  await readAs(deps, link, "email-opened", (ctx) =>
+    openAssignments(ctx.tx, linkOpener(link, ctx.now), link.assignmentId),
+  );
 }

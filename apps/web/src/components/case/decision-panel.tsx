@@ -15,6 +15,7 @@ import { focusShown } from "@/lib/focus";
 import { confirmsByShowing, useHeldSubmit } from "@/lib/held";
 import { useOnline } from "@/lib/online";
 import { useReturnAsks } from "@/lib/return-asks";
+import { useUnsentText } from "@/lib/unsent";
 import { HeldChecks } from "./held-checks";
 import { ReturnAsks } from "./return-asks";
 import { Unattended } from "./route-command";
@@ -108,7 +109,12 @@ export function DecisionPanel({
   const online = useOnline();
   const { case: theCase, evaluation } = detail;
   const command = useCommand("decide", { projectId: theCase.project_id, caseId: theCase.id });
-  const [reason, setReason] = useState("");
+  // The reason is kept unsent on the server for the reader alone, so a reload or another device has it.
+  const unsentReason = useUnsentText({ case_id: theCase.id }, `reason:${requirement.id}`);
+  const reason = unsentReason.text;
+  const setReason = unsentReason.keep;
+  // The reviewer's own asks are kept the same way, one a line.
+  const unsentAsks = useUnsentText({ case_id: theCase.id }, `asks:${requirement.id}`);
   const [condition, setCondition] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
   // The body a dry run was asked for on intent.
@@ -139,6 +145,10 @@ export function DecisionPanel({
     intended: intent?.outcome,
     reason,
     enabled: detail.return_asks_setting !== null,
+    kept: {
+      own: unsentAsks.text.split("\n").filter((line) => line.trim() !== ""),
+      setOwn: (own) => unsentAsks.keep(own.join("\n")),
+    },
   });
 
   const body = (outcome: string, rationale: string) => ({
@@ -201,7 +211,8 @@ export function DecisionPanel({
     const result = await command.send(body(outcome, reason), { expectedVersion: theCase.version });
     setChosen(null);
     if (!result) return;
-    setReason("");
+    unsentReason.clear();
+    unsentAsks.clear();
     setCondition("");
     setIntent(null);
     onDecided(result);

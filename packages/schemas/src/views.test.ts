@@ -12,7 +12,7 @@ const definition = {
 };
 
 /** The filters a View stores as JSON where `list-cases` reads text from a query string. */
-const jsonTyped = ["overdue", "started_from", "started_until"];
+const jsonTyped = ["overdue", "delivery_failed", "started_from", "started_until"];
 
 describe("View definitions", () => {
   it("filter by list-cases inputs of the same name, with the same schema but for JSON's own types", () => {
@@ -30,6 +30,7 @@ describe("View definitions", () => {
       final_state: [...caseStates],
       assignee_actor_id: ["me", "0190f0f0-0000-7000-8000-000000000001"],
       overdue: [true, false],
+      delivery_failed: [true, false],
       stage_id: ["review"],
       requirement_id: ["budget"],
       milestone_id: ["approved"],

@@ -132,7 +132,6 @@ describe.skipIf(!hasDatabase())("the change feed", () => {
     try {
       const started = await h.startPurchase({ amount: "50", vendor: "Hooli" });
       await h.run("create-comment", "requester", {
-        project_id: projectId,
         case_id: started.case.id,
         body: "Sentinel the approver never reads this.",
       });

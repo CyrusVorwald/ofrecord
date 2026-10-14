@@ -252,6 +252,11 @@ function TemplateRow({ template: t, project }: { template: Template; project: Pr
       <ItemContent className="min-w-0 gap-2">
         <h3 className="font-medium">{t.name}</h3>
         <p className="text-muted-foreground">{t.description}</p>
+        {t.who_reviews && (
+          <p>
+            <span className="font-medium">Who reviews?</span> {t.who_reviews}
+          </p>
+        )}
         {!t.enabled_process_id && (
           <p id={`${id}-confirmation`} className="text-muted-foreground">
             {operations["enable-template"].confirmation.replace("{template}", t.name)}

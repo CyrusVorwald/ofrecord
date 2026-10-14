@@ -30,7 +30,7 @@ import { consequence, difference } from "./difference.ts";
 import { delegationSentence } from "./evaluate/delegations.ts";
 import { decisionSentence, dueText, waitingOnPhrase } from "./evaluate/explain.ts";
 import { asks, evaluate } from "./evaluate/index.ts";
-import { addedByOrganization, participantLabel } from "./evaluate/names.ts";
+import { addedByOrganization, disableConfirmation, participantLabel } from "./evaluate/names.ts";
 import { findings } from "./findings.ts";
 import { check, checkReferences, environment, withChecks } from "./fixtures/checks.ts";
 import { participants, partyCase, partyReports } from "./fixtures/participants.ts";
@@ -74,13 +74,15 @@ import {
   standingSentence,
   startSentence,
 } from "./history-sentence.ts";
-import { evidenceStanding } from "./index.ts";
+import { evidenceStanding, withSummary } from "./index.ts";
 import {
+  approvalCard,
   asOfBeforeStart,
   caseLine,
   caseStarted,
   caseSubject,
   commentNotice,
+  deliveryFailure,
   inboxReason,
   jobFailure,
   noticeLead,
@@ -224,6 +226,7 @@ describe("how the engine writes", () => {
       findings.duplicateDocumentRole(r.name, name.other, "r"),
       findings.sodSelfReference(r.name, "r"),
       findings.sodUnordered({ requirement: r, other: o }),
+      findings.sodSubmitter(r.name, "r"),
       findings.sodUnverified(),
       findings.unreachableMilestone({ milestone: m, requirement: r }),
       findings.milestoneRequiresDiscretionary({ milestone: m, requirement: r }),
@@ -244,10 +247,14 @@ describe("how the engine writes", () => {
         name.other,
         `${name.attribute} is from 25,000 (not included) to 50,000 (not included)`,
       ),
-      findings.deadlineFactType(r.name, name.attribute, "r"),
-      findings.deadlineFactType(r.name, name.attribute, "r", true),
+      findings.factType("deadline", r.name, name.attribute, "r"),
+      findings.factType("deadline", r.name, name.attribute, "r", true),
       findings.deadlineTwice(r.name, "r"),
+      findings.reviewWithoutDeadline(r.name, "r"),
+      findings.reminderAfterDeadline(r.name, "r"),
       findings.deadlineEmpty(r.name, name.attribute, "r"),
+      findings.factType("opens", r.name, name.attribute, "r"),
+      findings.opensAfterDeadline(r.name, "r"),
       findings.escalationWithoutDeadline(r.name, "r"),
       findings.escalationUnderAll(r.name, "r"),
       findings.escalationToSame(r.name, "r"),
@@ -281,8 +288,8 @@ describe("how the engine writes", () => {
     ];
     // unknown-reference has a second form, for a stage's Completes at, check-expects-unknown one
     // for too few choices, and duplicate-id two, for a reserved id and a retired one; one factory
-    // writes rule-overlap and rule-conflict.
-    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 3);
+    // writes rule-overlap and rule-conflict, and one the fact type of a deadline and of an opening day.
+    expect(new Set(rendered.map((f) => f.code)).size).toBe(Object.keys(findings).length - 2);
     // Each finding's level decides whether a version can be saved, and its ids what it points at.
     expect(
       rendered.map((f) => [
@@ -312,6 +319,7 @@ describe("how the engine writes", () => {
       ["duplicate-document-role", "blocking", ["r"], [], []],
       ["sod-self-reference", "blocking", ["r"], [], []],
       ["sod-unordered", "warning", ["r", "o"], [], []],
+      ["sod-submitter", "warning", ["r"], [], []],
       ["sod-unverified", "ok", [], [], []],
       ["unreachable-milestone", "warning", ["r"], ["m"], []],
       ["milestone-requires-discretionary", "warning", ["r"], ["m"], []],
@@ -332,7 +340,11 @@ describe("how the engine writes", () => {
       ["deadline-fact-type", "blocking", ["r"], [], []],
       ["deadline-fact-type", "blocking", ["r"], [], []],
       ["deadline-twice", "blocking", ["r"], [], []],
+      ["review-without-deadline", "warning", ["r"], [], []],
+      ["reminder-after-deadline", "warning", ["r"], [], []],
       ["deadline-empty", "blocking", ["r"], [], []],
+      ["opens-fact-type", "blocking", ["r"], [], []],
+      ["opens-after-deadline", "blocking", ["r"], [], []],
       ["escalation-without-deadline", "blocking", ["r"], [], []],
       ["escalation-under-all", "blocking", ["r"], [], []],
       ["escalation-to-same", "warning", ["r"], [], []],
@@ -420,11 +432,11 @@ describe("how the engine writes", () => {
         documents:
           "Quote and justification: a submission by anyone with the Requester role, asking for the quote and the justification.",
         budget:
-          "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
+          "Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
         legal:
-          "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
+          "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
         approval:
-          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+          "Approval: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification, due within 10 business days.",
       },
       stages: {
         review:
@@ -556,6 +568,7 @@ describe("how the engine writes", () => {
           appliesWhen: { all: [{ attribute: "amount", is: [{ op: ">=", value: 1000 }] }] },
           distinctFrom: ["documents", "budget"],
           deadlineHours: 24,
+          deadlineBusinessDays: undefined,
           outcomes: [{ name: "Approve", effect: "satisfies" }],
           requireSignIn: true,
         },
@@ -608,7 +621,7 @@ describe("how the engine writes", () => {
       "Approval no longer waits for the Reviewed milestone.",
       "Approval now applies when Amount is at least 1,000.",
       "Approval now needs a different decider from Budget review.",
-      "Approval is now due within 24 hours.",
+      "Approval is now due within 24 hours, not within 10 business days.",
       "Approval is now mandatory.",
       "The outcomes of Approval changed.",
       "Other settings of Approval changed.",
@@ -639,9 +652,9 @@ describe("how the engine writes", () => {
     const first = definitionChanges(null, purchaseRequest, references);
     expect(first).toEqual([
       "Quote and justification added: a submission by anyone with the Requester role, asking for the quote and the justification.",
-      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due within 72 hours.",
-      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, mandatory.",
-      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever decided Quote and justification.",
+      "Budget review added: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due within 72 hours.",
+      "Legal review added: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
+      "Approval added: an approval by anyone with the Approver role, after the Reviewed milestone, under Delegation of authority, by someone other than whoever submitted the case or decided Quote and justification, due within 10 business days.",
       "Review stage added.",
       "Decision stage added.",
       "Reviewed milestone added.",
@@ -711,6 +724,7 @@ describe("how the engine writes", () => {
       refusals.notEligible(name.actor, `add evidence toward ${r}`),
       refusals.noDecidingCheck(name.actor, r),
       refusals.separationOfDuties(name.actor, name.other, r),
+      refusals.submitterBarred(name.actor, r),
       refusals.noDelegation(name.actor, name.other, r),
       refusals.alreadyDecided(name.actor, r),
       refusals.unknownRequirement(),
@@ -750,6 +764,7 @@ describe("how the engine writes", () => {
       refusals.invalidRequirement([`${r} waits for itself.`]),
       refusals.reassignNotEligible(name.actor, r),
       refusals.reassignBarred(name.actor, r, name.other),
+      refusals.reassignSubmitter(name.actor, r),
       refusals.reassignNoOne(r),
       refusals.reassignAll(r),
       refusals.reassignNotAllowed(name.actor, r),
@@ -775,8 +790,9 @@ describe("how the engine writes", () => {
       refusals.checkStale(),
       refusals.intakeCheckRequired(),
     ];
-    // not-eligible has a second sentence, for the Check Actor where no check may decide.
-    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 1);
+    // not-eligible has a second sentence, for the Check Actor where no check may decide, and
+    // separation-of-duties and reassign-barred one each for the person who submitted the case.
+    expect(new Set(rendered.map((x) => x.code)).size).toBe(Object.keys(refusals).length - 3);
     // The codes are the contract's and each sentence is pinned, as the person reads it.
     expect(rendered.map((x) => [x.code, x.message])).toEqual([
       ["case-ended", "This case ended on 1 May 2026 as closed."],
@@ -797,6 +813,7 @@ describe("how the engine writes", () => {
         "separation-of-duties",
         `${name.actor} cannot decide ${r} because they decided ${name.other}.`,
       ],
+      ["separation-of-duties", `${name.actor} cannot decide ${r} because they submitted the case.`],
       ["no-delegation", `${name.actor} holds no delegation from ${name.other} for ${r}.`],
       ["already-decided", `${name.actor} has already decided ${r}.`],
       ["unknown-requirement", "That requirement is not on this case."],
@@ -863,6 +880,7 @@ describe("how the engine writes", () => {
         "reassign-barred",
         `${name.actor} cannot be asked on ${r} because they decided ${name.other}.`,
       ],
+      ["reassign-barred", `${name.actor} cannot be asked on ${r} because they submitted the case.`],
       ["reassign-no-one", `Name at least one person to reassign ${r} to.`],
       ["reassign-all", `${r} cannot be reassigned because everyone named must decide it.`],
       [
@@ -1426,6 +1444,7 @@ describe("how the engine writes", () => {
               changes,
               changed_attributes: variant ? ["amount"] : [],
               reassignment: { actor_ids: variant ? ["ana", "kim"] : null },
+              opened: [{ requirement_id: "legal", at: at(1).toISOString() }],
             },
           };
           rendered.push(
@@ -1442,6 +1461,8 @@ describe("how the engine writes", () => {
       }
     }
     expect(rendered).toContain("System started the case.");
+    // The `opens` timer's re-evaluation records the opening (2).
+    expect(rendered).toContainEqual(expect.stringMatching(`^${names.requirements.legal} opened. `));
     expectWritten(rendered, [
       ...sampleNames,
       ...Object.values(names.requirements),
@@ -1552,6 +1573,57 @@ describe("how the engine writes", () => {
       `${name.requirement} is open again.`,
     ]);
     expectWritten(leads, sampleNames);
+  });
+
+  it("heads a decision's conditions with one line, by the rules", () => {
+    const line = (met: boolean) => ({ kind: "evidence" as const, met, sentence: "Sentinel." });
+    const summaries = [
+      withSummary([line(true), line(true)]).checklistSummary,
+      withSummary([line(false), line(true)]).checklistSummary,
+      withSummary([line(false), line(false)]).checklistSummary,
+    ];
+    expect(summaries).toEqual([
+      "Ready to decide.",
+      "1 thing to look at before you decide.",
+      "2 things to look at before you decide.",
+    ]);
+    expect(withSummary([])).toEqual({ checklist: [] });
+    expectWritten(summaries as string[], sampleNames);
+  });
+
+  it("names each delivery failure and says what to do, by the rules", () => {
+    const failures = ["bounced", "blocked", "complained", "unopened"] as const;
+    const sentences = failures.map((f) => deliveryFailure.sentence(f, name.actor));
+    expect(sentences).toEqual([
+      `${name.actor}'s notice bounced.`,
+      `${name.actor}'s notice was blocked.`,
+      `${name.actor} marked their notice as spam.`,
+      `${name.actor} has not opened their notice, and its link expired.`,
+    ]);
+    expect(deliveryFailure.sentence("bounced", name.actor, "ada@example.com")).toBe(
+      `${name.actor}'s notice to ada@example.com bounced.`,
+    );
+    // What to do is worded for the reader: only those who may reassign are told to.
+    const managers = failures.map((f) => deliveryFailure.next(f, name.requirement, true));
+    expect(managers).toEqual([
+      `Check the address with them, or reassign ${name.requirement}.`,
+      `Check the address with them, or reassign ${name.requirement}.`,
+      `Ask them another way, or reassign ${name.requirement}.`,
+      `Remind them another way, or reassign ${name.requirement}.`,
+    ]);
+    const requesters = failures.map((f) => deliveryFailure.next(f, name.requirement, false));
+    expect(requesters).toEqual([
+      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
+      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
+      `Ask them another way, or ask an admin to reassign ${name.requirement}.`,
+      `Remind them another way, or ask an admin to reassign ${name.requirement}.`,
+    ]);
+    const titles = failures.map((f) => deliveryFailure.title(f, name.requirement));
+    expect(titles).toEqual([
+      ...Array(3).fill(`Delivery failed: ${name.requirement}`),
+      `Notice not opened: ${name.requirement}`,
+    ]);
+    expectWritten([...sentences, ...managers, ...requesters], sampleNames);
   });
 
   it("names a case and writes what a comment's and a failed job's notices say, by the rules", () => {
@@ -1915,7 +1987,7 @@ describe("how the engine writes", () => {
       historySentence(entry, historyNames),
     ];
     expect(rendered).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} response, under Procurement policy, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, asking for the ${name.form} response, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory, added only when needed, also by anyone with the ${name.role} or Requester role.`,
       `Legal review now asks for the ${name.form} response.`,
       "Legal review is now added only when needed.",
       `Legal review may now be added by anyone with the ${name.role} or Requester role.`,
@@ -2020,7 +2092,7 @@ describe("how the engine writes", () => {
       ...noticeLead("assigned", { requirement: name.requirement, caseNumber: 4, escalated: true }),
     ];
     expect(sentences).toEqual([
-      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, due 6 months and 1 day after ${name.attribute}, escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
+      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, due 6 months and 1 day after ${name.attribute}, escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
       `Budget review is now due 6 months and 1 day after ${name.attribute}, not within 72 hours.`,
       `Budget review is now escalated to anyone with the ${name.role} role 2 days after it is overdue.`,
       `Budget review is now due within 72 hours, not 6 months and 1 day after ${name.attribute}.`,
@@ -2044,6 +2116,71 @@ describe("how the engine writes", () => {
       "Finance",
     ]);
   });
+  it("writes the sentences of an opening day and of Disable's confirmation by the rules (2)", () => {
+    const fact = { slug: "accepted", name: name.attribute, type: "date" as const };
+    const refs = { ...references, attributes: [...references.attributes, fact] };
+    const opening = withRequirement("budget", {
+      opensFrom: { fact: "accepted", months: 6 },
+      deadlineHours: undefined,
+      deadlineFrom: { fact: "accepted", months: 7 },
+    });
+    const s = caseWith({
+      definition: opening,
+      facts: { amount: 30000, accepted: "2026-03-31" },
+      names: { ...names, attributes: { ...names.attributes, accepted: name.attribute } },
+      evidence: [
+        document(2, "documents", "doc-quote", "v1"),
+        document(2, "documents", "doc-just", "v1", { documentTypeSlug: "justification" }),
+      ],
+      decisions: [decision(3, "documents", "ana", { outcome: "Submit" })],
+      lastSequence: 3,
+      openedAt: { documents: at(1) },
+    });
+    const onDay = withRequirement("budget", { opensFrom: { fact: "accepted" } });
+    const budget = evaluate(s, at(4), actors.sam, "sam").requirements.find(
+      (r) => r.id === "budget",
+    );
+    const sentences = [
+      definitionSentences(opening, refs).requirements.budget as string,
+      ...definitionChanges(purchaseRequest, opening, refs),
+      ...definitionChanges(opening, purchaseRequest, refs),
+      definitionSentences(onDay, refs).requirements.budget as string,
+      ...definitionChanges(purchaseRequest, onDay, refs),
+      budget?.explanation as string,
+      asks(s, at(4), actors.sam).get("budget")?.ask as string,
+      disableConfirmation("Dana Reyes", 2, 2),
+      disableConfirmation("Dana Reyes", 1, 1),
+      disableConfirmation("Dana Reyes", 3, 1),
+      disableConfirmation("Dana Reyes", 2, 0),
+      disableConfirmation("Dana Reyes", 0, 0),
+    ];
+    expect(budget?.status).toBe("blocked");
+    expect(sentences).toEqual([
+      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, opening 6 months after ${name.attribute}, due 7 months after ${name.attribute}.`,
+      `Budget review is now due 7 months after ${name.attribute}, not within 72 hours.`,
+      `Budget review now opens 6 months after ${name.attribute}.`,
+      `Budget review is now due within 72 hours, not 7 months after ${name.attribute}.`,
+      "Budget review no longer waits for an opening day.",
+      `Budget review: a review by anyone with the Finance role, after Quote and justification, under Procurement policy, by someone other than whoever submitted the case, opening on ${name.attribute}, due within 72 hours.`,
+      `Budget review now opens on ${name.attribute}.`,
+      "Budget review waits for 30 September 2026.",
+      "Budget review waits for 30 September 2026.",
+      "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them wait on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and the open case that asks them waits on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and 1 of the 3 open cases that ask them waits on no one until someone else is invited.",
+      "Disable Dana Reyes. Their links stop working, and the 2 open cases that ask them still ask someone else.",
+      "Disable Dana Reyes. Their links stop working, and no open case asks them.",
+    ]);
+    expectWritten(sentences, [
+      ...sampleNames,
+      "Budget review",
+      "Quote and justification",
+      "Procurement policy",
+      "Finance",
+      "Dana Reyes",
+    ]);
+  });
+
   it("writes the sentences of composed applicability, ranges, dates, and rule tables by the rules", () => {
     const table = "Vendor Case Table";
     const refs = {
@@ -2145,10 +2282,10 @@ describe("how the engine writes", () => {
     ].map((f) => (typeof f === "string" ? f : f.message));
     const sentences = [...definitions, ...changes, ...explanations, ...found];
     expect(sentences).toEqual([
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, Vendor is new, ${name.attribute} is not on or after 1 May 2026, or Amount is not from 0 (not included) to 100 (not included), under Procurement policy, mandatory.`,
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, mandatory.`,
-      `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, mandatory.`,
-      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, mandatory.",
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, Vendor is new, ${name.attribute} is not on or after 1 May 2026, or Amount is not from 0 (not included) to 100 (not included), under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000 and either Vendor is new or ${name.attribute} is not from 2 May 2026 to 31 May 2026, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      `Legal review: a review by anyone with the Legal role, after Quote and justification, when all of Amount is at least 25,000, Vendor is new, and ${name.attribute} is set, or Vendor is new, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.`,
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Vendor Case Table is high, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, mandatory.",
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the one rule that matches.`,
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the rules that match, which must agree.`,
       `${table}: a rule table giving ${name.field} from Amount and Vendor by the first rule that matches.`,
@@ -2278,7 +2415,7 @@ describe("how the engine writes", () => {
       }),
     ];
     expect(sentences).toEqual([
-      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, strict.",
+      "Legal review: a review by anyone with the Legal role, after Quote and justification, when Amount is at least 25,000, under Procurement policy, by someone other than whoever submitted the case, due within 5 business days, strict.",
       "Legal review is now strict.",
       "The outcomes of Legal review changed.",
       "Legal review is no longer strict.",
@@ -2652,6 +2789,18 @@ describe("how the engine writes", () => {
       participantPage.addedYou(null, "Kettle Basin Community Action Agency", null),
       participantPage.noteHelp("Kettle Basin Community Action Agency"),
     ];
+    // The approval card's own lines (ADR 0018), which the same rules hold; its status while a press
+    // is recorded is a status, ADR 0018's words, not a sentence.
+    const { recording, ...cardLines } = approvalCard;
+    expect(recording).toBe("Recording your decision…");
+    sentences.push(
+      ...Object.values(cardLines).filter((v): v is string => typeof v === "string"),
+      approvalCard.elsewhere(["Return", "Reject"]),
+      approvalCard.connected("Avery Admin"),
+    );
+    expect(approvalCard.elsewhere(["Return", "Reject"])).toBe(
+      "To choose Return or Reject, open it in OfRecord.",
+    );
     expect(sentences).toContain(
       "Kettle Basin Community Action Agency asks Ferncliff Housing Alliance to meet this condition: Send the signed audit.",
     );
@@ -2765,7 +2914,10 @@ describe("how the engine writes", () => {
       },
       {
         ...sustained.state.names,
-        requirements: { "management-decision": "Management decision" },
+        requirements: {
+          "audit-review": "Audit review",
+          "management-decision": "Management decision",
+        },
         milestones: {},
         outcomes: {},
         evidence: {},
@@ -2828,13 +2980,13 @@ describe("how the engine writes", () => {
       }),
     ];
     expect(sentences).toEqual([
-      "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not set to no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), due 6 months after Audit accepted, mandatory.",
-      "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, due 9 months after Fiscal year end, from month end to month end, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
-      "It is due on 30 September 2026, 9 months after Fiscal year end.",
+      "Management decision: an approval by anyone with the Finance director role, after Audit review, when Audit required is yes and Findings on our subaward is not set to no, asking for the management decision letter, under 2 CFR 200.521 and 2 CFR 200.332(e), by someone other than whoever submitted the case, due 6 months after Audit accepted, mandatory.",
+      "Single audit obtained: a review by anyone with the Grants manager role, when Audit required is yes, asking for the single audit reporting package, under 2 CFR 200.512(a), 2 CFR 200.512(b), 2 CFR 200.332(g), and Subrecipient monitoring procedures, by someone other than whoever submitted the case, due 9 months after Fiscal year end, from month end to month end, or the next business day, escalated to anyone with the Finance director role 30 days after it is overdue, mandatory.",
+      "It is due on 30 September 2026, 9 months after Fiscal year end, or the next business day.",
       "It has no deadline until Audit accepted is set.",
       "It is due on 20 November 2026, 6 months after Audit accepted.",
       "It was due on 20 November 2026, 6 months after Audit accepted.",
-      "Rowan Reviewer changed the case details. Management decision is now due on 20 November 2026, not 15 November 2026.",
+      "Rowan Reviewer changed the case details. Audit review is now due on 20 August 2026, not 15 August 2026. Management decision is now due on 20 November 2026, not 15 November 2026.",
       "Ada Approver set a condition on Management decision on 3 November 2026: Carry out the corrective action for finding 2026-002. It blocks the end of the case until it is met.",
       "Ada Approver set a condition on Enforcement review on 2 February 2027: Restore the match documentation. It blocks the end of the case until it is met.",
       "Site visit applies when Monitoring level is high, under 2 CFR 200.332(f), Subrecipient monitoring procedures, and 2 CFR 200.332(c). Repeat finding is yes. Monitoring level is high: rule 5 matched. A repeat finding shows corrective action did not hold.",

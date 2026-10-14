@@ -7,18 +7,32 @@ import { except } from "hono/combine";
 import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
 import { requestId } from "hono/request-id";
+import { apiVersion } from "./api-version.ts";
 import { bindAuth } from "./auth.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
+import { bindChat } from "./chat.ts";
+import { bindDeliveryReports, DELIVERY_REPORTS_PATH } from "./delivery-reports.ts";
 import { bindEmail } from "./email.ts";
 import { bindEventStream, createEventHub, type EventHub, type StreamTiming } from "./events.ts";
+import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import { pageHeaders } from "./pages.ts";
 import { type Profile, serviceFor } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
+import { bindVerify, VERIFY_PATH } from "./verify.ts";
 
 /** One lower-case segment; the API, health check, and web app own the rest. */
 const surfacePath = /^\/[a-z][a-z0-9-]*$/;
-export const reservedPaths = ["/api", "/healthz", "/auth", "/email", "/assets"];
+export const reservedPaths = [
+  "/api",
+  "/healthz",
+  "/auth",
+  "/email",
+  "/assets",
+  "/chat",
+  "/hooks",
+  VERIFY_PATH,
+];
 
 export interface AppOptions {
   profile: Profile;
@@ -63,20 +77,28 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "same-origin");
   });
+  app.use("/api/*", apiVersion(profile.release));
   // Compressed for a browser that accepts it: the API and the sign-in and emailed pages. Not the web
   // app's built files, which the build compresses once (web-app.ts), nor its rendered pages, whose
   // streamed chunks a compressor would hold back, nor an adapter's surface, whose downloads go out
   // as stored. Hono's list of compressible types leaves out `text/event-stream`, so the event
   // stream is never held back.
-  for (const path of ["/api/*", "/auth/*", "/email/*"]) app.use(path, compress());
-  for (const path of ["/auth/*", "/email/*"]) app.use(path, pageHeaders);
+  for (const path of ["/api/*", "/auth/*", "/email/*", "/chat/connect/*", VERIFY_PATH])
+    app.use(path, compress());
+  for (const path of ["/auth/*", "/email/*", "/chat/connect/*", VERIFY_PATH])
+    app.use(path, pageHeaders);
   // Form posts from another site are refused, and bodies limited, on every path but these: an
   // adapter's surface, where a signed URL is its own authorization, and the emailed pages, which
   // apply the same origin check and their own limits in their sub-app so a refusal is a page. JSON
   // calls cannot be made cross-site without CORS, which this app does not grant
   // (docs/api-surface.md, REST conventions). The browser reaches the app at the public URL, so
   // that origin is the one allowed.
-  const own = [...profile.http.map((surface) => `${surface.path}/*`), "/email/*"];
+  // The mail provider's reports are proven by the adapter, not by an origin, and limit their own size.
+  const own = [
+    ...profile.http.map((surface) => `${surface.path}/*`),
+    "/email/*",
+    DELIVERY_REPORTS_PATH,
+  ];
   const sameSite = csrf({ origin: new URL(profile.publicUrl).origin });
   app.use(except(own, sameSite));
   // After the origin check, so a cross-site post is refused as that whatever its size.
@@ -113,10 +135,19 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     defaultOrganizationSlug: profile.defaultOrganizationSlug,
   });
   bindEmail(app, { service, sameSite });
+  bindChat(app, {
+    service,
+    chat: profile.ports.chat,
+    defaultOrganizationSlug: profile.defaultOrganizationSlug,
+  });
+  bindDeliveryReports(app, { service, email: profile.ports.email });
+  bindVerify(app, { service });
   bindEventStream(app, { service, clock, hub, ...(streamTiming ? { timing: streamTiming } : {}) });
   bindRegistry(app, service);
   registerOperations(app, service.registry.definitions());
-  app.doc31(`${API_BASE}/openapi.json`, documentInfo);
+  app.get(`${API_BASE}/openapi.json`, (c) =>
+    c.json(openResponseEnums(app.getOpenAPI31Document(documentInfo))),
+  );
   // Anything else under /api, an unknown path or a method no operation binds on a known one, answers
   // the error shape; it never falls through to the web app's HTML (docs/api-surface.md).
   app.all("/api/*", (c) =>

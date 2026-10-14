@@ -57,6 +57,18 @@ const restoreDone = (groups: Groups) => ({
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /**
+ * What a write over groups was done to, as its toast names it (Linear's "Undo set priority of
+ * DX-44"): "Case 8" for one group about a case, else how many notices, from the rows the store held
+ * as the write was sent.
+ */
+function subjectOf(before: Map<string, unknown>, keys: readonly string[]): string {
+  const one =
+    keys.length === 1 ? (before.get(keys[0] as string) as InboxRow | undefined) : undefined;
+  if (one?.case) return `Case ${one.case.number}`;
+  return plural(keys.length, "1 notice", `${keys.length} notices`);
+}
+
+/**
  * The Inbox's writes on rows the reader is shown: read, unread, Done and its undo, snooze, every
  * row read, and every read row Done. Done and snooze say so in a toast with Undo, which `onUndone`
  * hears with the groups it brought back, so the page can choose them again.
@@ -87,12 +99,8 @@ export function useInboxWrites({ onUndone }: { onUndone?: (keys: string[]) => vo
   const markDone = useUndoableWrite("mark-inbox-done", {
     ...reads,
     store: { model: "inbox", edit: each(groupsOf, () => doneRow) },
-    undo: (input, output) => ({
-      title: plural(
-        input.group_keys.length,
-        "Marked done",
-        `${input.group_keys.length} marked done`,
-      ),
+    undo: (input, output, { before }) => ({
+      title: `Done for ${subjectOf(before, input.group_keys)}`,
       revert: async (send) => {
         await send("undo-inbox-done", restoreDone(output.groups));
         undone(output.groups)();
@@ -129,8 +137,8 @@ export function useInboxWrites({ onUndone }: { onUndone?: (keys: string[]) => vo
         snoozed_until: input.until,
       })),
     },
-    undo: (input, output) => ({
-      title: `Snoozed until ${formatSnooze(new Date(input.until))}`,
+    undo: (input, output, { before }) => ({
+      title: `Snoozed ${subjectOf(before, input.group_keys)} until ${formatSnooze(new Date(input.until))}`,
       revert: async (send) => {
         const woken = output.groups.filter((g) => g.previous.snoozed_until === null);
         if (woken.length)

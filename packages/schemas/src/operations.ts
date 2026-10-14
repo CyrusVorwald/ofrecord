@@ -130,7 +130,14 @@ export const operations = {
     path: "/organization/settings",
     pathFields: [],
     permissions: ["org.manage"],
-    confirmation: "Change the check ceiling.",
+    confirmation: "Change the organization's settings.",
+  },
+  "recompute-deadlines": {
+    method: "POST",
+    path: "/organization/recompute-deadlines",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation: "Count the open deadlines again in the organization's working calendar.",
   },
   "update-project-audit-watch": {
     method: "PATCH",
@@ -138,6 +145,12 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.manage"],
     confirmation: "Change how this project watches single audits.",
+  },
+  "get-meta": {
+    method: "GET",
+    path: "/meta",
+    pathFields: [],
+    permissions: [],
   },
   "list-objects": {
     method: "GET",
@@ -804,6 +817,18 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
   },
+  "list-unsent-texts": {
+    method: "GET",
+    path: "/unsent-texts",
+    pathFields: [],
+    permissions: [],
+  },
+  "save-unsent-text": {
+    method: "POST",
+    path: "/unsent-texts",
+    pathFields: [],
+    permissions: [],
+  },
   "list-audit-events": {
     method: "GET",
     path: "/audit-events",
@@ -832,6 +857,12 @@ export const operations = {
     method: "GET",
     path: "/projects/{project_id}/audit-packages",
     pathFields: ["project_id"],
+    permissions: ["project.read"],
+  },
+  "record-case-open": {
+    method: "POST",
+    path: "/projects/{project_id}/cases/{case_id}/opens",
+    pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
   },
   "run-checks": {
@@ -868,6 +899,25 @@ export const operations = {
     method: "GET",
     path: "/sync/delta",
     pathFields: [],
+    permissions: [],
+  },
+  "list-chat-identities": {
+    method: "GET",
+    path: "/chat-identities",
+    pathFields: [],
+    permissions: [],
+  },
+  "connect-chat-identity": {
+    method: "POST",
+    path: "/chat-identities",
+    pathFields: [],
+    permissions: [],
+    confirmation: "Connect this Teams account. It can then decide as you on approval cards.",
+  },
+  "disconnect-chat-identity": {
+    method: "DELETE",
+    path: "/chat-identities/{chat_identity_id}",
+    pathFields: ["chat_identity_id"],
     permissions: [],
   },
 } as const;

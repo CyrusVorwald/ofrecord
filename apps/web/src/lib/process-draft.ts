@@ -10,7 +10,7 @@ import type {
 
 /** Each part's fields an edit sets as given, deleted only when undefined; the rest are pruned. */
 const requirementKeys = new Set(
-  "id name kind satisfiedBy assignment appliesWhen deadlineFrom escalation".split(" "),
+  "id name kind satisfiedBy assignment appliesWhen deadlineFrom opensFrom escalation".split(" "),
 );
 const partKeys = {
   stages: new Set(["id", "name", "requirements", "completesAt"]),
@@ -71,17 +71,40 @@ export function uniqueId(base: string, taken: Iterable<string>): string {
   return id;
 }
 
-/** Adds an empty review with the id `id`, in a stage or none, for its card to fill. */
+/**
+ * Adds an empty review with the id `id`, in a stage or none, for its card to fill, decided by
+ * someone other than the person who submitted the case (docs/process-definition.md, Separation of
+ * duties).
+ */
 export function addRequirement(def: Definition, id: string, stageId: string | null): Definition {
   const added: Definition = {
     ...def,
     requirements: [
       ...def.requirements,
-      { id, name: "", kind: "review", satisfiedBy: { any: true }, assignment: { role: "" } },
+      {
+        id,
+        name: "",
+        kind: "review",
+        satisfiedBy: { any: true },
+        assignment: { role: "" },
+        distinctFromSubmitter: true,
+      },
     ],
   };
   return stageId ? setStageOf(added, id, stageId) : added;
 }
+
+/** A review or an approval, which separation of duties and deadlines are for. */
+export const isJudgement = (kind: Requirement["kind"]) => kind === "review" || kind === "approval";
+
+/**
+ * A change of kind: a review or approval is kept from the person who submitted the case, as a new
+ * one is; a submission or acknowledgement drops the rule, which only judgements carry.
+ */
+export const kindPatch = (kind: Requirement["kind"]): Partial<Requirement> => ({
+  kind,
+  distinctFromSubmitter: isJudgement(kind) || undefined,
+});
 
 export const updateRequirement = (
   def: Definition,
@@ -159,6 +182,12 @@ export const setDescription = (def: Definition, description: string) =>
   patched(def, { description });
 
 export const setIntake = (def: Definition, intake: string): Definition => ({ ...def, intake });
+
+/** The Process's own reminders, or none, so the Organization's default applies. */
+export function setReminders(def: Definition, reminders: Definition["reminders"]): Definition {
+  const { reminders: _, ...rest } = def;
+  return reminders ? { ...rest, reminders } : rest;
+}
 
 /**
  * The requirements with no stage, when there are any or no stages at all, then each stage's; within

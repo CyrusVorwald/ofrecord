@@ -113,3 +113,6 @@ export const dismiss = async (shown: Locator) => {
 /** Whether a response answers a decision, or its dry run when `dryRun` says so. */
 export const isDecide = (url: string, dryRun = false) =>
   /\/decide$/.test(new URL(url).pathname) && url.includes("dry_run") === dryRun;
+
+/** The emailed page's decide bar, held at the foot of the screen, where its Outcomes' buttons are. */
+export const decideBar = (page: Page) => page.getByRole("group", { name: "Decide" });

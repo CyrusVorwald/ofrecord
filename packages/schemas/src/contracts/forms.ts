@@ -51,7 +51,7 @@ export const listForms = contract({
   tier: 1,
   method: "GET",
   path: "/forms",
-  input: z.object({ project_id: nullableProject, ...pageInput }),
+  input: z.strictObject({ project_id: nullableProject, ...pageInput }),
   output: page(FormRow),
   permissions: ["project.read"],
   description: "The forms the caller can see.",
@@ -64,7 +64,7 @@ export const getForm = contract({
   tier: 1,
   method: "GET",
   path: "/forms/{form_id}",
-  input: z.object({ form_id: rowId }),
+  input: z.strictObject({ form_id: rowId }),
   output: z.object({ form: FormRow, current_version: FormVersionRow.nullable() }),
   permissions: ["project.read"],
   description: "One form with its current version.",
@@ -77,7 +77,7 @@ export const listFormVersions = contract({
   tier: 1,
   method: "GET",
   path: "/forms/{form_id}/versions",
-  input: z.object({ form_id: rowId, ...pageInput }),
+  input: z.strictObject({ form_id: rowId, ...pageInput }),
   output: page(FormVersionRow),
   permissions: ["project.read"],
   description: "Every version a form has had, oldest first.",
@@ -90,7 +90,7 @@ export const createForm = contract({
   tier: 2,
   method: "POST",
   path: "/forms",
-  input: z.object({
+  input: z.strictObject({
     project_id: nullableProject,
     name: named(),
     slug,
@@ -111,7 +111,7 @@ export const saveFormVersion = contract({
   tier: 2,
   method: "POST",
   path: "/forms/{form_id}/versions",
-  input: z.object({
+  input: z.strictObject({
     form_id: rowId,
     schema: NewFormSchema,
     /** The version the schema was edited from; null for a form with no version. A save after another version is refused. */
@@ -132,7 +132,7 @@ export const submitForm = contract({
   tier: 2,
   method: "POST",
   path: "/forms/{form_id}/responses",
-  input: z.object({
+  input: z.strictObject({
     form_id: rowId,
     project_id: rowId,
     values: z.record(z.string(), z.unknown()),
@@ -152,7 +152,7 @@ export const getFormResponse = contract({
   tier: 1,
   method: "GET",
   path: "/form-responses/{form_response_id}",
-  input: z.object({ form_response_id: rowId }),
+  input: z.strictObject({ form_response_id: rowId }),
   output: FormResponseRow,
   permissions: ["project.read"],
   description: "One form response.",

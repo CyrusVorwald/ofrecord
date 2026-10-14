@@ -3,10 +3,12 @@ import {
   type AnyPgColumn,
   boolean,
   check,
+  date,
   foreignKey,
   index,
   integer,
   pgTable,
+  smallint,
   text,
   unique,
   uniqueIndex,
@@ -26,6 +28,8 @@ export const actorKinds = [
 export const memberStatuses = ["invited", "active", "removed"] as const;
 /** A Check's setting as a ceiling caps it, lowest first (docs/assisted-submission.md). */
 export const checksCeilings = ["off", "advise", "require", "decide"] as const;
+/** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
+export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
 
 export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
 
@@ -147,7 +151,9 @@ export function constraints<T extends Constrained>(table: string, t: T) {
 /**
  * An Organization's settings (A): one row at most, written the first time one is set. A null
  * setting, like no row, means the deployment's default for it. `profile_ceiling_seen` is the
- * profile's check ceiling the Organization was last told of, which the System records.
+ * profile's check ceiling the Organization was last told of, which the System records. The working
+ * calendar (wave 4) is its time zone, its working days of the week (0 Sunday to 6 Saturday), its
+ * holidays, and its own closed days; with none, deadlines count in UTC, every day a working day.
  */
 export const organizationSettings = pgTable(
   "organization_settings",
@@ -156,6 +162,20 @@ export const organizationSettings = pgTable(
     organizationId: organizationId(),
     checksCeiling: text("checks_ceiling", { enum: checksCeilings }),
     profileCeilingSeen: text("profile_ceiling_seen", { enum: checksCeilings }),
+    /** The working calendar, all three set together when it is confirmed; null until then. */
+    calendarTimeZone: text("calendar_time_zone"),
+    calendarWorkingDays: smallint("calendar_working_days").array(),
+    calendarHolidays: text("calendar_holidays", { enum: holidaySets }),
+    /** The Organization's own closed days besides the holidays, sorted, once each (wave 4). */
+    calendarClosedDays: date("calendar_closed_days", { mode: "string" })
+      .array()
+      .notNull()
+      .default(sql`'{}'::date[]`),
+    /** The default reminders, set together or not at all; null, the deployment's (wave 4). */
+    reminderFirstAfterDays: integer("reminder_first_after_days"),
+    reminderEveryDays: integer("reminder_every_days"),
+    reminderWarnBeforeDays: integer("reminder_warn_before_days"),
+    reminderMax: integer("reminder_max"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -167,6 +187,15 @@ export const organizationSettings = pgTable(
       c.unique(t.organizationId),
       c.oneOf(t.checksCeiling, checksCeilings),
       c.oneOf(t.profileCeilingSeen, checksCeilings),
+      c.oneOf(t.calendarHolidays, holidaySets),
+      check(
+        "organization_settings_reminders_together",
+        sql`num_nulls(${t.reminderFirstAfterDays}, ${t.reminderEveryDays}, ${t.reminderWarnBeforeDays}, ${t.reminderMax}) IN (0, 4)`,
+      ),
+      check(
+        "organization_settings_calendar_together",
+        sql`(${t.calendarTimeZone} IS NULL) = (${t.calendarWorkingDays} IS NULL) AND (${t.calendarTimeZone} IS NULL) = (${t.calendarHolidays} IS NULL)`,
+      ),
     ];
   },
 );

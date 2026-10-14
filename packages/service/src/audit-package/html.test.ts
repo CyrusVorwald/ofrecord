@@ -88,6 +88,7 @@ const entry = (
   policy_version_ids: [],
   xid: "100",
   occurred_at: `2026-05-0${sequence}T14:05:00.000Z`,
+  identification: null,
   detail: { changes: [] },
   ...extra,
 });
@@ -225,6 +226,8 @@ const syntheticBundle = (): AuditBundle =>
             sentences: ["Inventory check is now required."],
           },
         ],
+        opens: [],
+        notices: [],
         integrity: sequenceIntegrity([1, 2, 4]),
       },
     ],
@@ -236,6 +239,7 @@ const syntheticBundle = (): AuditBundle =>
         display_name_snapshots: [],
         organization: { id: ORG, name: "Town of Example" },
         roles_as_of: ["Admin"],
+        email: "ana@example.test",
       },
       {
         id: SAM,
@@ -244,6 +248,7 @@ const syntheticBundle = (): AuditBundle =>
         display_name_snapshots: ["Samuel Lee"],
         organization: { id: ORG, name: "Town of Example" },
         roles_as_of: [],
+        email: "sam@example.test",
       },
     ],
     policy_versions: [],
@@ -263,6 +268,7 @@ const metaOf = (bundle: AuditBundle) => ({
   files: [{ path: "package.json", sha256: "b".repeat(64), size_bytes: 1234 }],
   index: bundleIndex(bundle),
   sentences: timelineSentences(bundle),
+  checkAt: "https://ofrecord.example/verify",
 });
 
 describe("the package HTML", () => {
@@ -271,7 +277,17 @@ describe("the package HTML", () => {
   const lines = htmlText(html);
   const text = lines.join("\n");
 
-  it("has the cover, then sections 2 to 11 in order, each on a new page", () => {
+  it("says the package alone proves its files agree, and OfRecord's record that OfRecord made it", () => {
+    expect(text).toContain(
+      "With the package alone, 1 and 2 below show that its files agree with one another and with the package hash: that nothing in them changed after the hashes were written. They cannot show who wrote them. Only 3, which asks OfRecord, shows OfRecord made this package.",
+    );
+    expect(text).toContain(
+      "Confirm OfRecord issued this package hash: open https://ofrecord.example/verify and enter the package hash.",
+    );
+    expect(text).not.toContain("was changed after the package was made");
+  });
+
+  it("has the cover, then sections 2 to 12 in order, each on a new page", () => {
     const titles = lines.filter((l) => /^\d+\. /.test(l));
     expect(titles).toEqual([
       "2. Summary",
@@ -283,13 +299,15 @@ describe("the package HTML", () => {
       "8. Policy versions",
       "9. Requirements",
       "10. Shares and comments",
-      "11. Integrity",
+      "11. Certificate",
+      "12. Integrity",
     ]);
-    expect(html.match(/<section>/g)).toHaveLength(10);
+    expect(html.match(/<section>/g)).toHaveLength(11);
     expect(html).toContain('<section class="cover">');
     expect(text).toContain("This package reflects the record as of 9 May 2026, 12:00:00 UTC.");
     expect(text).toContain("Generated\n9 May 2026, 12:30 UTC by Ana Ruiz");
     expect(text).toContain("Case number\n42");
+    expect(text).toContain(`Case id\n${CASE}`);
     expect(text).not.toContain("Case\nCase 42");
     expect(html).toContain("<h1>Case 42: Pens &lt;and&gt; paper</h1>");
   });
@@ -323,6 +341,7 @@ describe("the package HTML", () => {
       display_name_snapshots: [],
       organization: { id: ORG, name: "Town of Example" },
       roles_as_of: [],
+      email: null,
     };
     const more = { ...base, cases: [{ ...c, evidence: [item] }], actors: [...base.actors, system] };
     const shown = htmlText(renderPackageHtml(more, metaOf(more))).join("\n");
@@ -356,6 +375,10 @@ describe("the package HTML", () => {
       superseded_by_history_id: null,
       reconfirms_decision_id: null,
       occurred_at: "2026-05-02T14:05:00.000Z",
+      identification_method: "email_link" as const,
+      identity_provider: null,
+      reauthenticated_at: null,
+      signature_meaning: null,
       sequence: 2,
       superseded_by_sequence: null,
       deadline_met: null,
@@ -453,7 +476,7 @@ describe("the package HTML", () => {
 
   it("repeats the case and as-of time at the top of each page and the package hash at the bottom", () => {
     expect(htmlText(packageHeaderHtml(bundle))).toEqual([
-      "Case 42 · As of 9 May 2026, 12:00:00 UTC",
+      `Case 42 · Case id ${CASE} · As of 9 May 2026, 12:00:00 UTC`,
     ]);
     expect(packageFooterHtml("a".repeat(64))).toContain('<span class="pageNumber"></span>');
     expect(htmlText(packageFooterHtml("a".repeat(64)))).toEqual([
@@ -581,6 +604,10 @@ describe("the package HTML", () => {
       superseded_by_history_id: null,
       reconfirms_decision_id: null,
       occurred_at: "2026-05-04T14:05:00.000Z",
+      identification_method: "signed_in" as const,
+      identity_provider: "https://id.example.test/realms/acme",
+      reauthenticated_at: null,
+      signature_meaning: null,
       sequence: 4,
       superseded_by_sequence: null,
       deadline_met: null,
@@ -610,9 +637,10 @@ describe("the package HTML", () => {
       ],
     });
     const shown = htmlText(renderPackageHtml(withRuns, metaOf(withRuns))).join("\n");
-    expect(shown.match(/^\d+\. .*$/gm)?.slice(-2)).toEqual([
+    expect(shown.match(/^\d+\. .*$/gm)?.slice(-3)).toEqual([
       "11. Automated checks",
-      "12. Integrity",
+      "12. Certificate",
+      "13. Integrity",
     ]);
     expect(shown).toContain(
       "Results are printed as stored. Nothing was run again to build this package.",

@@ -109,4 +109,4 @@ Code lines, tests apart, against `tools/size-baseline.json`: EP1 about db 60, sc
 
 ## Left
 
-The portal, Shares, and `request-evidence` are the largest items; bounces and Disable's counts are the nearest. Each item this plan left, with what brings it forward, is on the [backlog](backlog.md).
+The portal, Shares, and `request-evidence` are the largest items; bounces are the nearest. Disable's counts shipped with the subrecipient rough edges, read on the person's row (`disabling`). Each item this plan left, with what brings it forward, is on the [backlog](backlog.md).

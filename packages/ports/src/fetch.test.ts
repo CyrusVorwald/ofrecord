@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isPortError } from "./errors.ts";
+import { isPortError, PortError } from "./errors.ts";
 import { boundedFetch } from "./fetch.ts";
 
 /** What each path answers: a status and a body, sent in one or more chunks. */
@@ -52,6 +52,24 @@ describe("boundedFetch", () => {
     const error = await get(path).catch((e) => e);
     expect(isPortError(error, "provider_error"), String(error)).toBe(true);
     expect(error.message).toBe(`The test service ${what}.`);
+  });
+
+  it("answers a refusal the caller reads from the status, headers, and body, and provider_error when it reads none", async () => {
+    const seen: { status: number; body: string }[] = [];
+    const refusal = ({ status, body }: { status: number; body: string }) => {
+      seen.push({ status, body });
+      return status === 500 ? new PortError("timeout", "Read as the caller reads it.") : undefined;
+    };
+    const read = (path: string) =>
+      boundedFetch(`${base}${path}`, {}, { who: "test service", timeoutMs: 2000, refusal }).catch(
+        (e) => e,
+      );
+    expect(await read("/failing")).toMatchObject({ code: "timeout" });
+    expect(seen[0]).toMatchObject({ status: 500, body: expect.stringContaining("MARK-77") });
+    expect(await read("/nowhere")).toMatchObject({
+      code: "provider_error",
+      message: "The test service answered 404.",
+    });
   });
 
   it("refuses an address nothing answers at with provider_error", async () => {

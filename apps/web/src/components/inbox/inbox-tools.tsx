@@ -42,6 +42,8 @@ const kindWords: Record<InboxNoticeKind, string> = {
   reassigned: "Reassigned to you",
   returned: "Returned to you",
   overdue: "Overdue",
+  reminder: "Reminders",
+  due_soon: "Due soon",
   mentioned: "Mentions",
   replied: "Replies",
   commented: "Comments",

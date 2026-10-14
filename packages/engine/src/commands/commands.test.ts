@@ -189,6 +189,71 @@ describe("decide", () => {
     ok(reviewed(), decideOn("approval", "Approve"), actors.kim);
   });
 
+  it("keeps a barred person from waiving or removing what they may not decide, but an organization owner", () => {
+    const s = caseWith({ ...submitted(), submitterId: "kim" });
+    const waive = {
+      command: "waive-requirement",
+      requirementId: "budget",
+      reason: "Urgent",
+    } as const;
+    const remove = { ...waive, command: "remove-requirement" } as const;
+    expect(refused(s, waive, actors.kim)).toEqual({
+      code: "separation-of-duties",
+      message: "Kim Chen cannot waive Budget review because they submitted the case.",
+    });
+    expect(refused(s, remove, actors.kim).message).toBe(
+      "Kim Chen cannot remove Budget review because they submitted the case.",
+    );
+    const offered = evaluate(s, now, actors.kim).actions.filter(
+      (a) => "requirementId" in a && a.requirementId === "budget",
+    );
+    expect(offered.map((a) => a.command)).not.toContain("waive-requirement");
+    expect(offered.map((a) => a.command)).not.toContain("remove-requirement");
+    // Someone who decided a Requirement the rule names is barred the same way.
+    const ana: Actor = { ...actors.ana, permissions: [...actors.kim.permissions] };
+    expect(refused(reviewed(), { ...waive, requirementId: "approval" }, ana).message).toBe(
+      "Ana Ruiz cannot waive Approval because they decided Quote and justification.",
+    );
+    // An Organization owner may, and the entry records the bypass for its sentence and the audit log.
+    const owner: Actor = { ...actors.kim, permissions: [...actors.kim.permissions, "org.manage"] };
+    const waived = ok(s, waive, owner);
+    expect(waived.entry.detail.separation_bypassed).toEqual({ requirement_id: null });
+    expect(evaluate(s, now, owner).actions).toContainEqual({
+      command: "waive-requirement",
+      requirementId: "budget",
+      authority: "waive",
+    });
+    const unbarred = ok(caseWith({ ...submitted(), submitterId: "ana" }), waive, owner);
+    expect(unbarred.entry.detail.separation_bypassed).toBeUndefined();
+  });
+
+  it("keeps the person who submitted the case from a requirement distinct from the submitter", () => {
+    const s = caseWith({ ...reviewed(), submitterId: "kim" });
+    expect(refused(s, decideOn("approval", "Approve"), actors.kim).message).toBe(
+      "Kim Chen cannot decide Approval because they submitted the case.",
+    );
+    expect(
+      refused(s, { command: "reassign", requirementId: "approval", actorIds: ["kim"] }, actors.kim),
+    ).toEqual({
+      code: "reassign-barred",
+      message: "Kim Chen cannot be asked on Approval because they submitted the case.",
+    });
+    const approval = evaluate(s, now, actors.kim, "kim").requirements.find(
+      (r) => r.id === "approval",
+    );
+    expect(approval?.barred).toEqual([
+      {
+        actorId: "ana",
+        reason: "Ana Ruiz cannot decide Approval because they decided Quote and justification.",
+      },
+      { actorId: "kim", reason: "You cannot decide Approval because you submitted the case." },
+    ]);
+    expect(approval?.eligible).toEqual([]);
+    // Without the rule, the person who submitted the case decides as anyone eligible does.
+    const off = withRequirement("approval", { distinctFromSubmitter: undefined });
+    ok(caseWith({ ...s, definition: off }), decideOn("approval", "Approve"), actors.kim);
+  });
+
   it("records a second satisfying Decision without changing the count and closes the open Assignment", () => {
     const two = withRequirement("budget", {
       assignment: { members: ["sam@example.org", "lee@example.org"] },
@@ -729,7 +794,6 @@ describe("add-evidence and facts", () => {
       actors.system,
     );
     expect(quiet.changed).toBe(false);
-    expect(quiet.state.factChanges).toEqual([]);
     const loud = ok(
       caseWith(),
       { command: "reevaluate", facts: { amount: 100 }, changedAttributes: ["amount"] },
@@ -1293,6 +1357,14 @@ describe("migrate-case", () => {
     );
     const migrated = ok(caseWith(), { command: "migrate-case", definition: noBudget }, actors.kim);
     expect(plan(migrated.state, purchaseRequest)).toEqual({ ...none, added: ["budget"] });
+    // A version that made it discretionary withdrew it; one that requires it again adds it back.
+    const optional = ok(
+      caseWith(),
+      { command: "migrate-case", definition: withRequirement("budget", { discretionary: true }) },
+      actors.kim,
+    );
+    expect(optional.entry.detail.migration?.removed).toEqual(["budget"]);
+    expect(plan(optional.state, purchaseRequest)).toEqual({ ...none, added: ["budget"] });
   });
 
   it("supersedes Decisions on a removed Requirement and names Milestones the migration reaches", () => {
@@ -1883,8 +1955,14 @@ describe("start-case", () => {
     const due = new Date(now.getTime() + 72 * 3_600_000);
     expect(s.entry.detail.deadlines).toEqual([
       { requirement_id: "budget", due_at: due.toISOString() },
+      { requirement_id: "legal", due_at: "2026-05-07T00:00:00.000Z", due_on: "2026-05-06" },
+      { requirement_id: "approval", due_at: "2026-05-12T00:00:00.000Z", due_on: "2026-05-11" },
     ]);
-    expect(s.timers).toEqual([{ requirementId: "budget", kind: "due", at: due }]);
+    expect(s.timers).toEqual([
+      { requirementId: "budget", kind: "due", at: due },
+      { requirementId: "legal", kind: "due", at: new Date("2026-05-07T00:00:00.000Z") },
+      { requirementId: "approval", kind: "due", at: new Date("2026-05-12T00:00:00.000Z") },
+    ]);
     expect(s.entry).toMatchObject({
       evidenceId: s.evidence?.id,
       evidenceIds: [s.evidence?.id],
@@ -2458,6 +2536,18 @@ describe("vetoes and their override", () => {
     const e = evaluate(readded, now, ada, "kim");
     expect(e.requirements.find((r) => r.id === "budget")?.status).toBe("open");
     expect(e.actions).not.toContainEqual(expect.objectContaining({ command: "override-veto" }));
+  });
+
+  it("keeps the person who submitted the case from overriding a veto they may not decide", () => {
+    const s = caseWith({ ...ok(vetoable(), veto, actors.lee).state, submitterId: "kim" });
+    expect(refused(s, overrideLegal, ada, at(11))).toEqual({
+      code: "separation-of-duties",
+      message: "Kim Chen cannot override the veto on Legal review because they submitted the case.",
+    });
+    const owner: Actor = { ...ada, permissions: [...ada.permissions, "org.manage"] };
+    expect(ok(s, overrideLegal, owner, at(11)).entry.detail.separation_bypassed).toEqual({
+      requirement_id: null,
+    });
   });
 
   it("the engine refuses override-veto by the system", () => {

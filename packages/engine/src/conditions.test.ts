@@ -459,6 +459,42 @@ describe("conditions in verification", () => {
     ]);
   });
 
+  it("a condition's deadline counts its days from the decision, and its escalation asks once overdue", () => {
+    const timed = conditional({
+      ...condition(),
+      deadlineDays: 30,
+      escalation: { afterHours: 24, to: { role: "Finance" } },
+    });
+    const set = ok(
+      { ...ready(timed), escalationEligibility: { [provide]: ["kim"] } },
+      withCondition,
+      actors.ana,
+    );
+    const owner = (when: Date) =>
+      evaluate(set.state, when).requirements.find((r) => r.id === provide);
+    expect(owner(at(11))).toMatchObject({
+      dueAt: at(730).toISOString(),
+      overdue: false,
+      waitingOn: ["sam"],
+    });
+    expect(owner(at(754))).toMatchObject({ overdue: true, waitingOn: ["sam", "kim"] });
+    expect(set.timers).toContainEqual({ requirementId: provide, kind: "escalate", at: at(754) });
+    expect(verify(timed, references).blocking).toBe(false);
+  });
+
+  it("escalation-without-deadline and whom it names reach a condition's escalation", () => {
+    const untimed = conditional({
+      ...condition(),
+      escalation: { afterHours: 24, to: { role: "Board" } },
+    });
+    expect(finding(untimed, "escalation-without-deadline")).toEqual([
+      "The condition of Approve with conditions on Legal review escalates after its deadline but has none.",
+    ]);
+    expect(finding(untimed, "unknown-reference")).toEqual([
+      "The condition of Approve with conditions on Legal review refers to Board, which does not exist.",
+    ]);
+  });
+
   it("a definition taking a reserved id is refused", () => {
     const taken: ProcessDefinition = {
       ...purchaseRequest,

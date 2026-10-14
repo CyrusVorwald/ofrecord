@@ -1,16 +1,42 @@
 import { Button } from "@ofrecord/ui/components/button";
 import { Spinner } from "@ofrecord/ui/components/spinner";
-import type { ComponentProps } from "react";
+import { cn } from "@ofrecord/ui/lib/utils";
+import { type ComponentProps, useSyncExternalStore } from "react";
 import { useOnline } from "@/lib/online";
 import { usePendingIndicator } from "@/lib/pending";
 
 export const OFFLINE_REASON = "You are offline. Changes need a connection.";
 
-/** Offline, the line that says why a control is disabled, which the control names by `id`. */
+/** Calls `listener` as focus moves anywhere in the document. */
+const onFocusMove = (listener: () => void) => {
+  document.addEventListener("focusin", listener);
+  document.addEventListener("focusout", listener);
+  return () => {
+    document.removeEventListener("focusin", listener);
+    document.removeEventListener("focusout", listener);
+  };
+};
+
+/** Whether the element with focus names `id` among what describes it. */
+const describesFocus = (id: string) =>
+  document.activeElement?.getAttribute("aria-describedby")?.split(" ").includes(id) ?? false;
+
+/**
+ * Offline, the line that says why a control is disabled, which the control names by `id`. The
+ * shell's pill says the screen is offline, once, as Linear's does, so the line shows only at the
+ * control just used, the one with focus, which stays focusable while disabled; elsewhere it is
+ * there for assistive technology alone, as the control's description.
+ */
 export function OfflineNote({ id, children = OFFLINE_REASON }: { id: string; children?: string }) {
-  if (useOnline()) return null;
+  const online = useOnline();
+  const used = useSyncExternalStore(
+    onFocusMove,
+    () => describesFocus(id),
+    () => false,
+  );
+  if (online) return null;
   return (
-    <p id={id} className="text-sm text-muted-foreground">
+    <p id={id} className={cn("text-sm text-muted-foreground", !used && "sr-only")}>
       {children}
     </p>
   );

@@ -234,8 +234,9 @@ async function seedParticipantRows(
 ) {
   const pat = org.participantActorId;
   const base = { organization_id: org.id, project_id: project.id, created_by_actor_id: pat };
+  let assignmentId = "";
   await seeding(client, rows, org.admin, async (s) => {
-    const assignmentId = await s.insert("assignments", {
+    assignmentId = await s.insert("assignments", {
       id: uuidv7(),
       case_id: project.caseId,
       case_requirement_id: project.caseRequirementId,
@@ -261,14 +262,36 @@ async function seedParticipantRows(
       ...base,
     });
   });
-  await seeding(client, rows, { organizationId: org.id, actorId: org.systemActorId }, (s) =>
-    s.insert(
+  await seeding(client, rows, { organizationId: org.id, actorId: org.systemActorId }, async (s) => {
+    await s.insert(
       "check_runs",
       rowOf.checkRun({ id: org.id, adminActorId: pat }, project, {
         case_id: project.caseId,
       }) as SeedRow,
-    ),
-  );
+    );
+    // A notice sent to the participant, and when it went out, as the trigger on its sending copies it.
+    const sentAt = new Date();
+    const noticeId = await s.insert("notifications", {
+      id: uuidv7(),
+      case_id: project.caseId,
+      assignment_id: assignmentId,
+      actor_id: pat,
+      kind: "resent",
+      key: `resent:${assignmentId}:${pat}`,
+      sent_at: sentAt,
+      ...base,
+      created_by_actor_id: org.systemActorId,
+    });
+    await s.insert("assignment_notices", {
+      id: noticeId,
+      case_id: project.caseId,
+      assignment_id: assignmentId,
+      channel: "email",
+      sent_at: sentAt,
+      ...base,
+      created_by_actor_id: org.systemActorId,
+    });
+  });
 }
 
 /** An Actor of kind `member` and its active Member, named after `handle`. */
@@ -640,6 +663,27 @@ async function seedCase(
         ...by.base,
       })
     : undefined;
+  // The starter's unsent comment on it, which they alone read.
+  await s.insert("unsent_texts", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: by.actorId,
+    place: "comment",
+    body: "Not sent yet",
+    ...by.base,
+  });
+  // The asked person's link went unopened past its deadline: read as the Case is.
+  if (assignmentId && input.assigneeActorId) {
+    await s.insert("delivery_failures", {
+      id: uuidv7(),
+      case_id: caseId,
+      assignment_id: assignmentId,
+      actor_id: input.assigneeActorId,
+      failure: "unopened",
+      occurred_at: new Date(),
+      ...by.base,
+    });
+  }
   const { documentId, documentVersionId } = input.cites ?? (await seedDocument(s, ctx, by));
   await s.insert("evidence", {
     id: uuidv7(),
@@ -680,6 +724,7 @@ async function seedCase(
       actor_display_name_snapshot: input.decidedBy.displayName,
       authority: "eligibility",
       channel: "web",
+      identification_method: "signed_in",
       ...by.base,
     });
   }
@@ -1290,6 +1335,7 @@ async function seedProject(
     actor_display_name_snapshot: "Ada Admin",
     authority: "eligibility",
     channel: "web",
+    identification_method: "signed_in",
     evidence_ids: [evidenceId],
     policy_version_ids: [ctx.policyVersionId],
     ...base,
@@ -1392,6 +1438,25 @@ async function seedProject(
     key: `assigned:${assignmentId}:${adminActorId}`,
     ...base,
   });
+  await s.insert("unsent_texts", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: adminActorId,
+    place: "reason:budget",
+    body: "Half a reason",
+    ...base,
+  });
+  await s.insert("delivery_failures", {
+    id: uuidv7(),
+    case_id: caseId,
+    assignment_id: assignmentId,
+    notification_id: notificationId,
+    actor_id: adminActorId,
+    failure: "bounced",
+    said: "HardBounce",
+    occurred_at: new Date(),
+    ...base,
+  });
   const eventId = await s.insert("events", {
     id: uuidv7(),
     type: "case.command_applied",
@@ -1474,6 +1539,64 @@ async function seedProject(
   const auditWatchId = await s.insert("project_audit_watches", {
     id: uuidv7(),
     process_id: processId,
+    ...base,
+  });
+  // The Admin's Teams account, a copy of the card asking them, and one press of it (ADR 0018).
+  const { project_id: _, ...orgBase } = base;
+  const chatIdentityId = await s.insert("chat_identities", {
+    id: uuidv7(),
+    actor_id: adminActorId,
+    platform: "teams",
+    tenant_id: projectId,
+    user_id: adminActorId,
+    basis: "connected",
+    service_url: "https://smba.example.test/teams/",
+    conversation_id: `a:${projectId}`,
+    connect_nonce: uuidv7(),
+    ...orgBase,
+  });
+  const chatCardId = await s.insert("chat_cards", {
+    id: uuidv7(),
+    case_id: caseId,
+    assignment_id: assignmentId,
+    actor_id: adminActorId,
+    chat_identity_id: chatIdentityId,
+    platform: "teams",
+    state: "recording",
+    shown_version: 2,
+    service_url: "https://smba.example.test/teams/",
+    conversation_id: `a:${projectId}`,
+    message_id: "1",
+    ...base,
+  });
+  await s.insert("chat_interactions", {
+    id: uuidv7(),
+    case_id: caseId,
+    chat_card_id: chatCardId,
+    platform: "teams",
+    interaction_id: `press-${chatCardId}`,
+    actor_id: adminActorId,
+    outcome: "Approve",
+    ...base,
+  });
+  // The Admin's first open of the Assignment and of the cited Version (docs/audit-package.md).
+  await s.insert("case_opens", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: adminActorId,
+    assignment_id: assignmentId,
+    channel: "web",
+    opened_at: new Date(),
+    ...base,
+  });
+  await s.insert("case_opens", {
+    id: uuidv7(),
+    case_id: caseId,
+    actor_id: adminActorId,
+    document_version_id: documentVersionId,
+    document_id: documentId,
+    channel: "email",
+    opened_at: new Date(),
     ...base,
   });
   const org = { id: organizationId, adminActorId };

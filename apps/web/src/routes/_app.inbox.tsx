@@ -7,7 +7,8 @@ import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
 import { useSame } from "@/hooks/use-same";
 import { caseOptions } from "@/lib/case";
-import { inboxParams, validateInboxSearch } from "@/lib/inbox";
+import { useHiddenByFilters } from "@/lib/hidden";
+import { filtered, type InboxSearch, inboxParams, validateInboxSearch } from "@/lib/inbox";
 import { useStoredRows } from "@/lib/replica";
 import { inboxGroups } from "@/lib/tables";
 
@@ -43,21 +44,31 @@ export const Route = createFileRoute("/_app/inbox")({
   component: InboxPage,
 });
 
+/** The Inbox's list without its filters. */
+const unfiltered = ({ kind: _k, from: _f, process: _p, ...rest }: InboxSearch): InboxSearch => rest;
+
 function InboxPage() {
   const search = Route.useSearch();
   const { group: _group, ...list } = search;
   const params = useSame(inboxParams(list));
   const read = useSuspenseInfiniteQuery(inboxGroups.infiniteListOptions(params));
   // The store keeps each row current and brings a new group in as its notice arrives.
-  const { rows } = useStoredRows(
+  const { rows, hidden } = useStoredRows(
     "inbox",
     useMemo(() => read.data.pages.flatMap((page) => page.items), [read.data]),
     { params, scope: "inbox" },
   );
+  const total = read.data.pages[0]?.total;
+  // The rows the filters leave out, Show unread only kept (Linear's "hidden by filters").
+  const hiddenByFilters = useHiddenByFilters(
+    "list-inbox",
+    filtered(list) ? inboxParams(unfiltered(list)) : undefined,
+    typeof total === "number" ? total - hidden : undefined,
+  );
   return (
     <>
       <h1 className="sr-only">Inbox</h1>
-      <InboxView rows={rows} search={search} more={read} />
+      <InboxView rows={rows} search={search} more={read} hiddenByFilters={hiddenByFilters} />
     </>
   );
 }

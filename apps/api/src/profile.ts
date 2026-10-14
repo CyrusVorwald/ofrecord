@@ -14,8 +14,18 @@ import {
   mailpitEmail,
 } from "@ofrecord/adapter-local";
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
+import { roleCredentials, sesEmail } from "@ofrecord/adapter-ses";
+import { clouds, fakeTeams, teamsChat } from "@ofrecord/adapter-teams";
 import type { Db } from "@ofrecord/db";
-import type { Clock, HttpSurface, KmsPort, ModelPort, Ports } from "@ofrecord/ports";
+import {
+  type ChatPort,
+  type Clock,
+  type HttpSurface,
+  isPortError,
+  type KmsPort,
+  type ModelPort,
+  type Ports,
+} from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults } from "@ofrecord/service";
 import { type Env, parseEnv, repoRoot } from "./env.ts";
@@ -39,6 +49,8 @@ export interface Profile {
   defaults: ServiceDefaults & ProfileFile["defaults"];
   /** Where the browser reaches the app; signed URLs, the sign-in callback, and emailed links are built on it. */
   publicUrl: string;
+  /** The build this process runs (`OFRECORD_RELEASE`). */
+  release: string;
   databaseUrl: string;
   /** The Organization a sign-in falls back to when the request names none; required for a single tree. */
   defaultOrganizationSlug: string | undefined;
@@ -58,7 +70,14 @@ interface LoadProfileOptions {
 const devSecrets: Record<string, string> = {
   "oidc-client-secret": "ofrecord-dev-client-secret",
   "storage-signing": "ofrecord-dev-storage-signing",
+  "teams-app-secret": "ofrecord-dev-teams-secret",
 };
+
+/** The bot's application id the local fake Teams signs for, when the dev profile names none. */
+const DEV_TEAMS_APP_ID = "00000000-0000-4000-8000-0000000000aa";
+
+/** Where Teams posts each activity, on the API process (chat.ts). */
+export const TEAMS_MESSAGES_PATH = "/chat/teams/messages";
 
 /** What every port builder reads: the file's selections, the environment, and whether this is dev. */
 interface Loading {
@@ -101,9 +120,58 @@ const buildIdentity = (l: Loading, kms: KmsPort) =>
       }),
   });
 
-const buildEmail = (l: Loading) =>
+/**
+ * The SES adapter's credentials (docs/deployment-profiles.md, Email): the role of the container
+ * or instance, read again before it ends, as AWS advises, when no `ses-credentials` secret is set;
+ * otherwise the secret's long-lived key, `accessKeyId:secretAccessKey`. Temporary credentials in
+ * the secret are refused, since they would end within hours and nothing could read them again.
+ * The role is read once here, so a process with neither refuses to start.
+ */
+async function sesCredentials(l: Loading, kms: KmsPort) {
+  let secret: string;
+  try {
+    secret = await kms.getSecret("ses-credentials");
+  } catch (error) {
+    if (!isPortError(error, "unknown_secret")) throw error;
+    const role = roleCredentials({ env: l.env });
+    await role().catch((cause) => {
+      throw new Error(
+        `The ses adapter has no ses-credentials secret and could not read the container's or instance's role. ${(cause as Error).message}`,
+      );
+    });
+    return role;
+  }
+  const [accessKeyId, secretAccessKey, sessionToken, ...rest] = secret.trim().split(":");
+  if (!accessKeyId || !secretAccessKey || rest.length)
+    throw new Error("The secret ses-credentials is accessKeyId:secretAccessKey.");
+  if (sessionToken)
+    throw new Error(
+      "The secret ses-credentials holds temporary credentials, which end and are never read again. Leave it unset to use the container's or instance's role.",
+    );
+  return { accessKeyId, secretAccessKey };
+}
+
+const buildEmail = (l: Loading, kms: KmsPort) =>
   build("email_out", l.spec.adapters.email_out, {
     mailpit: () => mailpitEmail({ url: l.settings.MAILPIT_URL, from: l.settings.EMAIL_FROM }),
+    // SES in the profile's region, its SNS topic pinned; the credentials from `sesCredentials`.
+    ses: async () => {
+      const { SES_REGION: region, SES_TOPIC_ARN: topicArn } = l.settings;
+      if (!region || !topicArn)
+        throw new Error("The ses adapter needs SES_REGION and SES_TOPIC_ARN.");
+      const credentials = await sesCredentials(l, kms);
+      return sesEmail({
+        region,
+        topicArn,
+        credentials,
+        from: l.settings.EMAIL_FROM,
+        ...(l.settings.SES_CONFIGURATION_SET
+          ? { configurationSet: l.settings.SES_CONFIGURATION_SET }
+          : {}),
+        ...(l.settings.SES_URL ? { url: l.settings.SES_URL } : {}),
+        now: () => l.clock.now(),
+      });
+    },
   });
 
 const buildStorage = (l: Loading, kms: KmsPort) =>
@@ -200,6 +268,43 @@ const buildAuditFilings = (l: Loading) =>
     },
   });
 
+/**
+ * Approval cards in Teams (ADR 0018): none, or the Teams adapter in the profile's cloud. The local
+ * cloud is the fake Teams the dev profile serves at `/fake-teams`, which the real adapter verifies
+ * as it verifies Microsoft; every other cloud is Microsoft's, with the bot's id, home tenant, and
+ * secret from the platform.
+ */
+async function buildChat(
+  l: Loading,
+  kms: KmsPort,
+): Promise<{ port?: ChatPort; surfaces: HttpSurface[] }> {
+  const chat = l.spec.chat;
+  if (l.spec.adapters.chat !== "teams" || !chat) return { surfaces: [] };
+  const appSecret = await kms.getSecret("teams-app-secret");
+  if (chat.cloud === "local") {
+    const appId = l.settings.TEAMS_APP_ID ?? DEV_TEAMS_APP_ID;
+    const origin = new URL(l.settings.OFRECORD_PUBLIC_URL).origin;
+    const fake = fakeTeams({
+      publicUrl: origin,
+      appId,
+      botEndpoint: `${origin}${TEAMS_MESSAGES_PATH}`,
+    });
+    const port = teamsChat({
+      cloud: fake.cloud,
+      appId,
+      tenantId: "local",
+      appSecret,
+      clock: l.clock,
+    });
+    return { port, surfaces: [fake.surface] };
+  }
+  const { TEAMS_APP_ID: appId, TEAMS_TENANT_ID: tenantId } = l.settings;
+  if (!(appId && tenantId))
+    throw new Error("The teams adapter needs TEAMS_APP_ID and TEAMS_TENANT_ID.");
+  const port = teamsChat({ cloud: clouds[chat.cloud], appId, tenantId, appSecret, clock: l.clock });
+  return { port, surfaces: [] };
+}
+
 /** Extend is the planned hosted choice (docs/documents.md); no build includes it yet. */
 const buildDocumentProcessing = (l: Loading) =>
   build("document_processing", l.spec.adapters.document_processing, {
@@ -256,7 +361,7 @@ export async function loadProfile({
     );
   }
   // Plain HTTP is a development convenience and nothing else; an address never carries a password.
-  for (const name of ["OIDC_ISSUER", "MODEL_DECISIONS_URL"] as const) {
+  for (const name of ["OIDC_ISSUER", "MODEL_DECISIONS_URL", "SES_URL"] as const) {
     const url = URL.parse(l.settings[name] ?? "");
     if (url && ((!dev && url.protocol !== "https:") || url.username || url.password))
       throw new Error(`${name} must be https outside dev, with no user name or password.`);
@@ -266,12 +371,13 @@ export async function loadProfile({
   const kms = await buildKms(l);
   const model = await buildModel(l, kms);
   const identity = await buildIdentity(l, kms);
-  const email = await buildEmail(l);
+  const email = await buildEmail(l, kms);
   const storage = await buildStorage(l, kms);
   const documentSources = await buildDocumentSources(l);
   const documentProcessing = await buildDocumentProcessing(l);
   const pdfRenderer = await buildPdfRenderer(l);
   const auditFilings = await buildAuditFilings(l);
+  const chat = await buildChat(l, kms);
   // identity_external, email_in, logs, and model_text select no adapter in Phase 1: magic links are
   // built in the service, and identity_external only turns External Participants' links on or off
   // (`external_participant_links`); inbound mail is Phase 2, logs go to stdout, and no AI feature
@@ -291,6 +397,7 @@ export async function loadProfile({
     pdfRenderer,
     model,
     ...(auditFilings && { auditFilings }),
+    ...(chat.port && { chat: chat.port }),
   };
   const shape = shapes[spec.shape];
   return {
@@ -302,10 +409,11 @@ export async function loadProfile({
       external_participant_links: participantLinks(spec),
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
+    release: l.settings.OFRECORD_RELEASE,
     databaseUrl: l.settings.DATABASE_URL,
     defaultOrganizationSlug: l.settings.OFRECORD_ORGANIZATION,
     ports,
-    http: [storage.http].filter((s): s is HttpSurface => s !== undefined),
+    http: [storage.http, ...chat.surfaces].filter((s): s is HttpSurface => s !== undefined),
   };
 }
 
@@ -316,4 +424,5 @@ export const serviceFor = (profile: Profile, db: Db) =>
     ports: profile.ports,
     defaults: profile.defaults,
     publicUrl: profile.publicUrl,
+    release: profile.release,
   });

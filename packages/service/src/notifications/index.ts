@@ -2,6 +2,7 @@ import type { Db } from "@ofrecord/db";
 import { uuidv7 } from "@ofrecord/db/ids";
 import type { notificationDropReasons, notificationKinds } from "@ofrecord/db/schema";
 import { type CaseState, commentNotice, evaluate, inboxReason } from "@ofrecord/engine";
+import type { SendResult } from "@ofrecord/ports";
 import { type Evaluation, inboxNoticeKinds } from "@ofrecord/schemas";
 import { commentPlainText, mentionIds } from "@ofrecord/schemas/comment-markdown";
 import { sql } from "drizzle-orm";
@@ -10,6 +11,7 @@ import { issueMagicLink, linkBySecret } from "../auth/magic-links.ts";
 import { caseReaders } from "../cases/eligibility.ts";
 import { type LoadedCase, loadCase } from "../cases/load-state.ts";
 import { caseFacts, participantHeading, readCaseHeading } from "../cases/summary.ts";
+import { queueCardPost } from "../chat/queue.ts";
 import { commentNow } from "../comments/reads.ts";
 import type { OutboundEvent } from "../events.ts";
 import { defineJobKind } from "../jobs/define.ts";
@@ -27,6 +29,13 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
+import { deliveryNext } from "./delivery-notes.ts";
+import {
+  DELIVERY_REQUIREMENT_PREFIX,
+  enqueueFailure,
+  enqueueOpenedCheck,
+  noticeReference,
+} from "./delivery-queue.ts";
 import { modesOf } from "./preferences.ts";
 import {
   type Addressed,
@@ -321,6 +330,37 @@ export async function noticeOverdue(
 }
 
 /**
+ * The reminder job's notice (docs/process-definition.md, Reminders): a `reminder`, or for the
+ * warning before the deadline a `due_soon`, to each person the Assignment asks, sent at once
+ * through the inbox and email as an overdue notice is; keyed by its number, so each is told once.
+ */
+export async function noticeReminder(
+  ctx: OperationContext,
+  input: {
+    loaded: LoadedCase;
+    requirement: Evaluation["requirements"][number];
+    assignment: { id: string; assignee_actor_id: string | null };
+    number: number;
+    max: number;
+    warning: boolean;
+  },
+): Promise<number> {
+  const kind: NoticeKind = input.warning ? "due_soon" : "reminder";
+  const notices = recipientsOf(input.assignment.assignee_actor_id, input.requirement).map(
+    (actorId) => ({
+      kind,
+      key: `${noticeKey.of(kind, input.assignment.id, actorId)}:${input.number}`,
+      actorId,
+      projectId: input.loaded.projectId,
+      caseId: input.loaded.row.id,
+      assignmentId: input.assignment.id,
+      detail: { number: input.number, max: input.max },
+    }),
+  );
+  return (await createNotices(ctx.tx, scopeOf(ctx), notices)).length;
+}
+
+/**
  * The resend a used, expired, or revoked link's page offers: one `resent` notice per link, to the
  * link's own recipient, recorded as the System. The answer is the same whatever the link's state,
  * so the form tells a visitor nothing; the send job drops the notice if the Assignment has closed.
@@ -393,6 +433,35 @@ async function noticeCase(tx: Tx, loaded: LoadedCase, recipient: string): Promis
   return { ...(await readCaseHeading(tx, loaded.row.id)), facts };
 }
 
+/**
+ * A delivery failure's acknowledgement opens with the engine's sentence its addition recorded, then
+ * what the recipient can do, worded by whether they hold `project.assignments.manage`.
+ */
+async function undeliveredLead(
+  ctx: OperationContext,
+  input: {
+    requirement: Evaluation["requirements"][number];
+    requirements: Evaluation["requirements"];
+    recipient: string;
+    projectId: string;
+  },
+): Promise<string | undefined> {
+  const { requirement, requirements } = input;
+  const recorded = requirement.changedBy?.reason;
+  if (!requirement.id.startsWith(DELIVERY_REQUIREMENT_PREFIX) || !recorded) return undefined;
+  const next = await deliveryNext(ctx.tx, {
+    raisedRequirementId: requirement.id,
+    requirementName: (id) => requirements.find((r) => r.id === id)?.name ?? id,
+    mayReassign: await holds(
+      ctx.tx,
+      input.recipient,
+      "project.assignments.manage",
+      input.projectId,
+    ),
+  });
+  return next ? `${recorded} ${next}` : recorded;
+}
+
 /** Why an Assignment notice no longer applies at send time, or null when it still does. */
 async function assignmentDrop(
   ctx: OperationContext,
@@ -437,6 +506,12 @@ async function assignmentDrop(
     assignment.project_id,
   );
   if (!requirement || !asked || !mayComplete) return { drop: "not_eligible" };
+  const undelivered = await undeliveredLead(ctx, {
+    requirement,
+    requirements,
+    recipient: notice.actor_id,
+    projectId: assignment.project_id,
+  });
   return {
     projectId: assignment.project_id,
     caseRequirementId: assignment.case_requirement_id,
@@ -448,6 +523,7 @@ async function assignmentDrop(
       ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
         ? { raised: requirement.changedBy.reason }
         : {}),
+      ...(undelivered ? { undelivered } : {}),
       ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
       ...(requirement.noOneInvited ? { uninvited: requirement.noOneInvited.sentence } : {}),
       // The deadline as the Case page says it.
@@ -720,13 +796,20 @@ async function deliver(
   recipient: Recipient,
   content: NoticeContent,
   attempt: number,
-  mail: { thread?: string; fromName?: string; replyTo?: { address: string; name: string } } = {},
+  mail: {
+    thread?: string;
+    fromName?: string;
+    replyTo?: { address: string; name: string };
+    /** The emailed link it carries, checked for opening when it expires (delivery.ts). */
+    link?: { id: string; expiresAt: Date };
+  } = {},
 ): Promise<void> {
   const rendered = renderNotice(content);
   const host = hostOf(ctx.publicUrl);
   const about = mail.thread ?? (notice.case_id ? `case-${notice.case_id}` : undefined);
   const thread = about ? `<${about}@${host}>` : undefined;
   const sent = await ctx.ports.email.send({
+    reference: noticeReference(ctx.session.organizationId, notice.id),
     to: [{ address: recipient.email, name: headerText(recipient.display_name) }],
     ...rendered,
     subject: headerText(rendered.subject),
@@ -739,10 +822,33 @@ async function deliver(
       ? { replyTo: { address: mail.replyTo.address, name: headerText(mail.replyTo.name) } }
       : {}),
   });
+  if ("refused" in sent) return undeliverable(ctx, notice, sent);
   await ctx.tx.execute(
     sql`UPDATE notifications SET sent_at = ${ctx.now}, provider_message_id = ${sent.providerMessageId} WHERE id = ${notice.id}`,
   );
+  if (mail.link) await watchOpening(ctx, mail.link);
 }
+
+/** A notice the provider refused at once: dropped as `undeliverable`, its failure recorded by a job. */
+async function undeliverable(
+  ctx: OperationContext,
+  notice: NoticeRow,
+  sent: Extract<SendResult, { refused: unknown }>,
+): Promise<void> {
+  await ctx.tx.execute(
+    sql`UPDATE notifications SET dropped_at = ${ctx.now}, drop_reason = 'undeliverable' WHERE id = ${notice.id}`,
+  );
+  await enqueueFailure(ctx.tx, scopeOf(ctx), {
+    notification_id: notice.id,
+    failure: sent.refused,
+    said: sent.said,
+    at: ctx.now.toISOString(),
+  });
+}
+
+/** Checks a sent link for opening when it expires (delivery.ts). */
+const watchOpening = (ctx: OperationContext, link: { id: string; expiresAt: Date }) =>
+  enqueueOpenedCheck(ctx.tx, scopeOf(ctx), link);
 
 /** The link an Assignment's notice carries, minted for its recipient as the notice is sent. */
 const freshLink = (
@@ -810,6 +916,7 @@ async function sendToParticipant(
     link: { url: link.url, expiresAt: link.expiresAt },
   };
   await deliver(ctx, notice, recipient, content, attempt, {
+    link,
     thread: `requirement-${checked.caseRequirementId}`,
     fromName: `${recipient.organization} via OfRecord`,
     ...(inviter ? { replyTo: { address: inviter.email, name: inviter.display_name } } : {}),
@@ -832,6 +939,9 @@ async function sendDigest(ctx: OperationContext, notice: NoticeRow, attempt: num
   if ("drop" in built) return dropNotices(ctx, [notice.id], built.drop);
   await deliver(ctx, notice, recipient as Recipient, built.content, attempt);
 }
+
+/** The notices of an Assignment that also send its approval card (ADR 0018). */
+const cardKinds: readonly NoticeKind[] = ["assigned", "reassigned", "returned"];
 
 /**
  * Sends one notice. The row is locked and a notice already sent or dropped is left alone, so a
@@ -881,6 +991,7 @@ export const sendNotification = defineJobKind({
     }
     const addressed = addressedTo(recipient);
     let content: NoticeContent;
+    let link: { id: string; expiresAt: Date } | undefined;
     const toOrganization = await organizationContent(ctx, notice, recipient, addressed);
     if (toOrganization) {
       content = toOrganization;
@@ -892,7 +1003,14 @@ export const sendNotification = defineJobKind({
         link: { url: signInLink(ctx.publicUrl, recipient, commented.page) },
       };
     } else if (checked && notice.assignment_id && notice.kind !== "job_failed") {
-      const link = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
+      // The approval card goes to Teams beside the email, where the person connected an account.
+      if (ctx.ports.chat && cardKinds.includes(notice.kind))
+        await queueCardPost(ctx.tx, scopeOf(ctx), {
+          assignmentId: notice.assignment_id,
+          actorId: notice.actor_id,
+        });
+      const issued = await freshLink(ctx, notice, notice.assignment_id, checked.projectId);
+      link = issued;
       const returned = await returnedContent(ctx, notice, checked.requirements);
       content = {
         // An Assignment's notice, as the database's check holds: no comment kind names one.
@@ -900,7 +1018,7 @@ export const sendNotification = defineJobKind({
         ...addressed,
         case: await noticeCase(ctx.tx, checked.loaded, notice.actor_id),
         requirement: checked.requirement,
-        link: { url: link.url, expiresAt: link.expiresAt },
+        link: { url: issued.url, expiresAt: issued.expiresAt },
         ...(returned ? { returned } : {}),
         ...(notice.detail.escalated === true ? { escalated: true } : {}),
       };
@@ -914,6 +1032,6 @@ export const sendNotification = defineJobKind({
           : { what: notice.detail.what as string, attempts: notice.detail.attempts as number },
       };
     }
-    await deliver(ctx, notice, recipient, content, job.attempts);
+    await deliver(ctx, notice, recipient, content, job.attempts, link ? { link } : {});
   },
 });

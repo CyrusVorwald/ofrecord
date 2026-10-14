@@ -1,0 +1,25 @@
+{
+  "name": "@ofrecord/adapter-teams",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@microsoft/teams.cards": "catalog:",
+    "@ofrecord/ports": "workspace:*",
+    "jose": "catalog:"
+  },
+  "devDependencies": {
+    "@ofrecord/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

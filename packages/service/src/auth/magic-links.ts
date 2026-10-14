@@ -278,6 +278,19 @@ export async function resolveMagicLink(
 }
 
 /**
+ * Stamps the first time a link's page opened, under the link's own session, so a link never opened
+ * by its deadline is reported (notifications/delivery.ts). A mail scanner that follows the link
+ * opens it too, so this says the page was fetched, not read: it can hide a failure, never invent one.
+ */
+export async function markLinkOpened(db: Db, link: ResolvedLink, now: Date): Promise<void> {
+  await withSession(db, link.session, (tx) =>
+    tx.execute(
+      sql`UPDATE magic_links SET opened_at = ${now} WHERE id = ${link.id} AND opened_at IS NULL`,
+    ),
+  );
+}
+
+/**
  * Records a link that did not open in the audit log, before any Actor is bound, as a failed
  * sign-in is. Nothing is recorded for a link that names no Organization.
  */

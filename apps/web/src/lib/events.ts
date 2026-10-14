@@ -4,6 +4,7 @@ import { keys } from "./keys";
 import { replicaOf } from "./replica";
 import { sessionOptions } from "./session";
 import { auditPackage, packageList } from "./tables";
+import { unsentList } from "./unsent";
 
 type Event = Extract<EventMessage, { type: EventType }>;
 
@@ -41,6 +42,13 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "assignment.reassigned": caseChanged,
   "assignment.closed": caseChanged,
   "assignment.overdue": caseChanged,
+  "assignment.reminded": caseChanged,
+  // A notice that did not reach its person: the case joins Delivery failed, and its acknowledgement
+  // arrives as a command of its own.
+  "notice.bounced": noticeFailed,
+  "notice.blocked": noticeFailed,
+  "notice.complained": noticeFailed,
+  "notice.unopened": noticeFailed,
   // A version is read fresh whenever it is used, so its own events make nothing stale.
   "document_version.ready": () => [],
   "document_version.failed": () => [],
@@ -86,9 +94,15 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // The ceiling in force is in the settings and in every check of a process's draft (A).
   "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],
   // The reader's own inbox (ADR 0016): the store holds its rows; the badge is read again.
-  "notification.created": () => [keys.inboxCount()],
-  "inbox_state.changed": () => [keys.inboxCount()],
+  "notification.created": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
+  "inbox_state.changed": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
 };
+
+function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {
+  return unsentList(
+    message.case_id ? { case_id: message.case_id } : { record_id: message.record_id ?? "" },
+  ).queryKey;
+}
 
 /** A change to the case itself also changes what its commands would do. */
 function ofCase(event: Event): QueryKey[] {
@@ -103,9 +117,20 @@ function packagesOf(event: Event): QueryKey[] {
 function ofProject(event: Event): Record<string, string> {
   return event.project_id ? { project_id: event.project_id } : {};
 }
-/** A change to the case: its own reads, and the counts its process's list shows. */
+/**
+ * A change to the case: its own reads, the counts its process's list shows, and how many rows each
+ * list's filters hide; a record's cases are the store's, which the delta keeps current.
+ */
 function caseChanged(event: Event): QueryKey[] {
-  return [...ofCase(event), keys.lists("processes", ofProject(event))];
+  return [...ofCase(event), keys.lists("processes", ofProject(event)), keys.everyUnfilteredCount()];
+}
+/**
+ * A notice that did not reach its person: the case, and whether its Project now shows Delivery
+ * failed (delivery-failing.ts). Its acknowledgement's end is not watched: the View's read is taken
+ * again whenever the list opens, so no case's change reads a case list again.
+ */
+function noticeFailed(event: Event): QueryKey[] {
+  return [...caseChanged(event), keys.lists("delivery-failing", ofProject(event))];
 }
 /**
  * A comment's row, and the unread counts of the case's row and My work's, reach the store; a
@@ -120,6 +145,8 @@ function commentChanged(event: Event): QueryKey[] {
 /** The reads a message makes stale; a heartbeat, or a type this tab does not know, makes none. */
 export function invalidationsFor(message: EventMessage): QueryKey[] {
   if (message.type === "heartbeat" || message.type === "reset") return [];
+  // The reader's own unsent words changed on another device: the place's field reads them again.
+  if (message.type === "unsent_text.changed") return [unsentOf(message)];
   return (stale as Partial<typeof stale>)[message.type]?.(message) ?? [];
 }
 

@@ -55,10 +55,23 @@ export const refusals = {
   /** Under `atLeast` and `all`, a person holds one place, for themselves or for another (2). */
   alreadyDecided: (actor: string, requirement: string) =>
     refusal("already-decided", `${capitalize(actor)} has already decided ${requirement}.`),
-  separationOfDuties: (actor: string, other: string, requirement: string, pronoun = "they") =>
+  /** `act` is what they may not do to it: "decide", "waive", "remove", "override the veto on". */
+  separationOfDuties: (
+    actor: string,
+    other: string,
+    requirement: string,
+    pronoun = "they",
+    act = "decide",
+  ) =>
     refusal(
       "separation-of-duties",
-      `${capitalize(actor)} cannot decide ${requirement} because ${pronoun} decided ${other}.`,
+      `${capitalize(actor)} cannot ${act} ${requirement} because ${pronoun} decided ${other}.`,
+    ),
+  /** `distinctFromSubmitter`: the person who submitted the case does not decide it. */
+  submitterBarred: (actor: string, requirement: string, pronoun = "they", act = "decide") =>
+    refusal(
+      "separation-of-duties",
+      `${capitalize(actor)} cannot ${act} ${requirement} because ${pronoun} submitted the case.`,
     ),
   unknownRequirement: () => refusal("unknown-requirement", "That requirement is not on this case."),
   /** "Quote and justification asks for no budget.", with no article to guess for "NDA". */
@@ -175,6 +188,12 @@ export const refusals = {
     refusal(
       "reassign-barred",
       `${capitalize(actor)} cannot be asked on ${requirement} because they decided ${other}.`,
+    ),
+  /** Nor is the person who submitted the case asked on a Requirement `distinctFromSubmitter` keeps from them. */
+  reassignSubmitter: (actor: string, requirement: string) =>
+    refusal(
+      "reassign-barred",
+      `${capitalize(actor)} cannot be asked on ${requirement} because they submitted the case.`,
     ),
   reassignNoOne: (requirement: string) =>
     refusal("reassign-no-one", `Name at least one person to reassign ${requirement} to.`),

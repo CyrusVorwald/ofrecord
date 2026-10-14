@@ -35,7 +35,7 @@ export const listPolicies = contract({
   tier: 1,
   method: "GET",
   path: "/policies",
-  input: z.object({ project_id: nullableProject, ...pageInput }),
+  input: z.strictObject({ project_id: nullableProject, ...pageInput }),
   output: page(PolicyRow),
   permissions: ["project.read"],
   description: "The policies the caller can see.",
@@ -48,7 +48,7 @@ export const getPolicy = contract({
   tier: 1,
   method: "GET",
   path: "/policies/{policy_id}",
-  input: z.object({ policy_id: rowId, as_of: isoDate.optional() }),
+  input: z.strictObject({ policy_id: rowId, as_of: isoDate.optional() }),
   output: z.object({
     policy: PolicyRow,
     /** The version in force on the day, or the current one when no day is given. */
@@ -66,7 +66,7 @@ export const createPolicy = contract({
   tier: 2,
   method: "POST",
   path: "/policies",
-  input: z.object({
+  input: z.strictObject({
     project_id: nullableProject,
     name: named(),
     slug,
@@ -88,7 +88,7 @@ export const savePolicyVersion = contract({
   method: "POST",
   path: "/policies/{policy_id}/versions",
   input: z
-    .object({
+    .strictObject({
       policy_id: rowId,
       text: z.string({ error: "Enter the text." }).trim().min(1, "Enter the text."),
       effective_from: isoDate,

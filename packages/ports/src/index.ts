@@ -1,5 +1,6 @@
 /** Ports the core depends on. Adapters implement them; a deployment profile selects adapters. See ADR 0006. */
 import type { AuditFilingsPort } from "./audit-filings.ts";
+import type { ChatPort } from "./chat.ts";
 import type { Clock } from "./clock.ts";
 import type { DocumentProcessingPort } from "./document-processing.ts";
 import type { DocumentSourcePort } from "./document-source.ts";
@@ -11,6 +12,17 @@ import type { PdfRendererPort } from "./pdf-renderer.ts";
 import type { StoragePort } from "./storage.ts";
 
 export * from "./audit-filings.ts";
+export type {
+  ChatAction,
+  ChatBlock,
+  ChatCard,
+  ChatConversation,
+  ChatInbound,
+  ChatMessageRef,
+  ChatPort,
+  ChatRequest,
+  ChatUser,
+} from "./chat.ts";
 export type { Clock } from "./clock.ts";
 export {
   cleanText,
@@ -26,7 +38,17 @@ export type {
   SourceItem,
   SourceListing,
 } from "./document-source.ts";
-export type { EmailAddress, EmailPort, OutboundEmail } from "./email.ts";
+export {
+  type DeliveryFailure,
+  type DeliveryReport,
+  deliveryFailures,
+  type EmailAddress,
+  type EmailPort,
+  type OutboundEmail,
+  type SendResult,
+  simulatedFailure,
+  simulatedFailureDomains,
+} from "./email.ts";
 export { type IdentityErrorCode, isPortError, PortError } from "./errors.ts";
 export { boundedFetch } from "./fetch.ts";
 export type { HttpSurface } from "./http.ts";
@@ -52,4 +74,6 @@ export interface Ports {
   model: ModelPort;
   /** Single audits from a public registry; absent when the profile selects `none`. */
   auditFilings?: AuditFilingsPort;
+  /** Approval cards in Teams (ADR 0018); absent when the profile selects `none`. */
+  chat?: ChatPort;
 }

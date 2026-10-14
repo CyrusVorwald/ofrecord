@@ -138,6 +138,7 @@ export const template = (fields: Partial<TemplateSummary> = {}): TemplateSummary
   slug: "purchase-request",
   name: "Purchase request",
   description: "Sentinel a purchase reviewed by finance and legal, then approved.",
+  who_reviews: null,
   installs: {
     process: "Purchase request",
     object: "Purchase request",
@@ -180,6 +181,7 @@ export function requirement(
     outcomes: [{ name: "Approve", effect: "satisfies", rationaleRequired: false }],
     reasonHelp: `Sentinel ${name} reason help.`,
     explanation: `Sentinel ${name} explanation.`,
+    checklist: [],
     ...fields,
   };
 }
@@ -391,6 +393,10 @@ export function decision(fields: Partial<Decision> = {}): Decision {
     superseded_by_history_id: null,
     reconfirms_decision_id: null,
     occurred_at: "2026-09-26T14:05:00.000Z",
+    identification_method: "signed_in",
+    identity_provider: "https://sign-in.example.test/realms/acme",
+    reauthenticated_at: null,
+    signature_meaning: null,
     ...fields,
   };
 }
@@ -612,6 +618,7 @@ export function historyEntry(fields: Partial<HistoryEntryPublic> = {}): HistoryE
     policy_version_ids: [],
     xid: "81234",
     occurred_at: "2026-09-26T14:05:00.000Z",
+    identification: null,
     detail: { changes: [] },
     sentence: "Sentinel Rowan Reviewer chose Approve on Budget review.",
     ...fields,
@@ -639,14 +646,49 @@ export type Route = [pattern: RegExp, answer: Handler];
  * path, and query answers, and anything else is not found. Storybook restores `fetch` before the
  * next story.
  */
+/** Each unsent text a story's fields kept, by body, since its API was set up (wave 4). */
+export const unsentSaved: Record<string, unknown>[] = [];
+
+/**
+ * Unsent words, answered for every story apart from its own routes, so a field keeping them is
+ * never taken for the command a story counts.
+ */
+const unsentRoute: Route = [
+  /\/api\/v1\/unsent-texts/,
+  (request, body) => {
+    // A story that shows kept words seeds the read instead.
+    if (request.method === "GET") return json(200, { items: [] });
+    unsentSaved.push(body);
+    return json(200, {
+      case_id: body.case_id ?? null,
+      record_id: body.record_id ?? null,
+      place: body.place,
+      body: body.body,
+      updated_at: body.body ? "2026-10-11T12:00:00.000Z" : null,
+    });
+  },
+];
+
+/**
+ * Whether the Project has a delivery failure, the one-row read that shows its View: none, answered
+ * apart from a story's own case lists, which a story counts.
+ */
+const deliveryFailingRoute: Route = [
+  /GET .*\/cases\?.*delivery_failed=true.*limit=1/,
+  () => json(200, { items: [], next_cursor: null, total: 0, group_totals: null }),
+];
+
 export function mockApi(handlers: Route[]) {
+  unsentSaved.length = 0;
   spyOn(window, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     const line = `${request.method} ${url.pathname}${url.search}`;
     const body =
       request.method === "GET" ? {} : ((await request.clone().json()) as Record<string, unknown>);
-    const handler = handlers.find(([pattern]) => pattern.test(line));
+    const handler = [unsentRoute, deliveryFailingRoute, ...handlers].find(([pattern]) =>
+      pattern.test(line),
+    );
     return handler
       ? handler[1](request, body)
       : json(404, { error: { code: "not_found", message: "Not found.", request_id: "req-404" } });
@@ -771,6 +813,8 @@ export function assignmentRow(
     overdue: false,
     status: "open",
     completed_by_history_id: null,
+    reminders_sent: 0,
+    reminders_max: 5,
     created_at: "2026-09-20T09:00:00.000Z",
     updated_at: "2026-09-20T09:00:00.000Z",
     ask: `Sentinel decide on approval ${n}.`,

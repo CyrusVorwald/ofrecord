@@ -4,6 +4,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { Toaster } from "@/components/toaster";
 import { validateCasesSearch } from "@/lib/case-list";
+import { deliveryFailing } from "@/lib/delivery-failing";
 import { failure, json } from "@/testing/fixtures";
 import {
   listQueries,
@@ -305,7 +306,7 @@ export const Deleting: Story = {
     await expect(address(canvas)).toHaveTextContent(/^\?view=active&final_state=active$/);
     await waitFor(() => expect(tabs(canvas).getByRole("link", { name: "Active" })).toHaveFocus());
     await expect(
-      await within(toasts()).findByRole("dialog", { name: "Deleted view Sentinel my open cases" }),
+      await within(toasts()).findByRole("dialog", { name: "View Sentinel my open cases deleted" }),
     ).toBeVisible();
   },
 };
@@ -347,7 +348,7 @@ export const UndoAView: Story = {
       await within(document.body).findByRole("menuitem", { name: "Delete view" }),
     );
     const toast = await within(toasts()).findByRole("dialog", {
-      name: "Deleted view Sentinel my open cases",
+      name: "View Sentinel my open cases deleted",
     });
     await userEvent.click(within(toast).getByRole("button", { name: "Undo" }));
     await waitFor(() =>
@@ -429,6 +430,34 @@ const many = Array.from({ length: 12 }, (_, n) =>
     ...(n % 3 === 0 ? { owner_actor_id: people.riley.id, is_shared: true, may_change: false } : {}),
   }),
 );
+
+/**
+ * Delivery failed is a built-in View the bar shows only while the Project has a case it lists, so a
+ * Project whose notices all arrived carries no tab for it, as Linear shows no control with nothing behind it.
+ */
+export const DeliveryFailed: Story = {
+  name: "Delivery failed",
+  globals: wide,
+  parameters: {
+    queries: [
+      ...listQueries([mine, shared]),
+      [deliveryFailing(PROJECT_ID).queryKey, { items: [{}], total: 1, next_cursor: null }],
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const tab = tabs(canvas).getByRole("link", { name: "Delivery failed" });
+    await expect(
+      tabs(canvas)
+        .getAllByRole("link")
+        .map((link) => link.textContent)
+        .slice(0, 5),
+    ).toEqual(["Active", "Waiting on me", "Overdue", "Delivery failed", "All"]);
+    await userEvent.click(tab);
+    await expect(address(canvas)).toHaveTextContent(
+      "?view=delivery-failed&delivery_failed=true&final_state=active",
+    );
+  },
+};
 
 /** Saved Views past the first few wait under More views, the reader's own apart from the shared. */
 export const MoreViews: Story = {

@@ -35,6 +35,8 @@ const finding =
     ...pointing("requirementIds", requirementIds),
     ...pointing("milestoneIds", milestoneIds),
   });
+/** What a day counted from a fact is (2): a deadline, or an opening day. */
+type Counted = "deadline" | "opens";
 const blocking = finding("blocking");
 const warning = finding("warning");
 const ok = finding("ok");
@@ -143,6 +145,12 @@ export const findings = {
       `${i.requirement.name} must be decided by someone other than the decider of ${i.other.name}, but ${i.other.name} may not be decided first.`,
       [i.requirement.id, i.other.id],
     ),
+  sodSubmitter: (requirement: string, id: string) =>
+    warning(
+      "sod-submitter",
+      `${requirement} could be decided by the person who submitted the case.`,
+      id,
+    ),
   sodUnverified: () =>
     ok(
       "sod-unverified",
@@ -214,10 +222,11 @@ export const findings = {
     ),
   ruleGap: (table: string, combination: string) =>
     warning("rule-gap", `In ${table}, no rule applies when ${combination}.`),
-  deadlineFactType: (requirement: string, attribute: string, id: string, list?: true) =>
+  /** A day counted from a fact, a deadline's or an opening day's (2), that is not one date. */
+  factType: (of: Counted, requirement: string, attribute: string, id: string, list?: true) =>
     blocking(
-      "deadline-fact-type",
-      `${requirement} counts its deadline from ${attribute}, which ${list ? "holds several dates" : "is not a date"}.`,
+      `${of}-fact-type`,
+      `${requirement} counts its ${of === "opens" ? "opening day" : "deadline"} from ${attribute}, which ${list ? "holds several dates" : "is not a date"}.`,
       id,
     ),
   deadlineTwice: (requirement: string, id: string) =>
@@ -226,6 +235,24 @@ export const findings = {
     blocking(
       "deadline-empty",
       `${requirement} counts its deadline from ${attribute} but adds no time to it.`,
+      id,
+    ),
+  opensAfterDeadline: (requirement: string, id: string) =>
+    blocking(
+      "opens-after-deadline",
+      `${requirement} opens after it is due, so it is overdue the day it opens.`,
+      id,
+    ),
+  reminderAfterDeadline: (requirement: string, id: string) =>
+    warning(
+      "reminder-after-deadline",
+      `The first reminder comes after ${requirement} is already due.`,
+      id,
+    ),
+  reviewWithoutDeadline: (requirement: string, id: string) =>
+    warning(
+      "review-without-deadline",
+      `${requirement} has no deadline, so it can wait forever.`,
       id,
     ),
   escalationWithoutDeadline: (requirement: string, id: string) =>

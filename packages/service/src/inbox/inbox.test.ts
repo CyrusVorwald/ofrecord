@@ -30,7 +30,7 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     await h.close();
   });
 
-  type Page = { items: InboxRow[]; next_cursor: string | null };
+  type Page = { items: InboxRow[]; next_cursor: string | null; total: number | null };
   type Changed = { groups: InboxGroupState[] };
   const list = (person: Person, input: Record<string, unknown> = {}) =>
     h.run<Page>("list-inbox", person, input);
@@ -240,6 +240,11 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
       await h.runAll<Page>("list-inbox", "reviewer", { unread_first: true }),
     );
     expect(new Set(unreadFirst)).toEqual(new Set(keys(newest)));
+    // The first page counts every row its filters keep; a page by cursor counts none.
+    expect(newest[0]?.total).toBe(keys(newest).length);
+    expect(newest[1]?.total).toBeNull();
+    const mentioned = await h.runAll<Page>("list-inbox", "reviewer", { kinds: ["mentioned"] });
+    expect(mentioned[0]?.total).toBe(keys(mentioned).length);
   });
 
   it("reads the decider's row of a case once they decide, and a viewing of the case but a Return", async () => {

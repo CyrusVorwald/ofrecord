@@ -1,15 +1,35 @@
 import {
   documentProcessingContract,
   documentSourceContract,
+  emailContract,
   fakeClock,
   pdfRendererContract,
   storageContract,
   utf8,
 } from "@ofrecord/ports/testing";
-import { fakeDocumentProcessing, memorySource, memoryStorage, staticPdfRenderer } from "./ports.ts";
+import {
+  fakeDocumentProcessing,
+  memorySource,
+  memoryStorage,
+  recordingEmail,
+  staticPdfRenderer,
+} from "./ports.ts";
 
 /** The service tests' fakes meet the ports they stand in for. */
 pdfRendererContract("static", () => staticPdfRenderer());
+
+emailContract("recording", () => ({
+  port: recordingEmail(),
+  refused: {
+    message: {
+      to: [{ address: "rowan@blocked.ofrecord.test" }],
+      subject: "s",
+      text: "t",
+      html: "<p>h</p>",
+    },
+    failure: "blocked",
+  },
+}));
 
 documentProcessingContract("fake", async () => fakeDocumentProcessing());
 

@@ -156,6 +156,54 @@ describe.skipIf(!hasDatabase())("external participants", () => {
       file: emailFile("Q2."),
       documentTypeSlug: "financial-report",
     });
+    // A second case asks him too, and for one requirement that, overdue and escalated, also asks
+    // Rowan: that case would still ask someone else, though its reports would wait on no one.
+    const c2 = await f.start(f.marrow);
+    await h.run("add-requirement", "admin", {
+      project_id: f.projectId,
+      case_id: c2.id,
+      reason: "The site visit needs his answers.",
+      requirement: {
+        id: "visit-answers",
+        name: "Site visit answers",
+        kind: "submission",
+        satisfiedBy: { any: true },
+        assignment: { partyAttribute: "party" },
+        outcomes: [{ name: "Submit", effect: "satisfies" }],
+        deadlineHours: 1,
+        escalation: { afterHours: 1, to: { role: "Grants manager" } },
+      },
+    });
+    h.clock.set(new Date(h.clock.now().getTime() + 3 * 3_600_000));
+    await h.drain();
+    // What Disable would close, counted as its repair closes it, to whoever may disable him.
+    const personOf = async (person: "admin" | "reviewer") =>
+      (
+        await h.run<{ items: { people?: { actor_id: string; disabling: unknown }[] }[] }>(
+          "get-records-by-ids",
+          person,
+          { ids: [f.marrow] },
+        )
+      ).items[0]?.people?.find((p) => p.actor_id === owen.actor_id);
+    expect((await personOf("admin"))?.disabling).toEqual({
+      open_cases: 2,
+      unasked_cases: 1,
+      confirmation:
+        "Disable Owen Pruitt. Their links stop working, and 1 of the 2 open cases that ask them waits on no one until someone else is invited.",
+    });
+    expect((await personOf("reviewer"))?.disabling).toBeNull();
+    const waitingIn = async () =>
+      (
+        await h.run<{
+          items: {
+            id: string;
+            summary: { open_requirements: { id: string; waiting_on: string }[] };
+          }[];
+        }>("list-cases", "reviewer", { project_id: f.projectId })
+      ).items
+        .find((i) => i.id === c.id)
+        ?.summary.open_requirements.find((r) => r.id === REPORTS)?.waiting_on;
+    expect(await waitingIn()).toContain("Owen Pruitt");
     const disabled = await h.run<{ disabled_at: string | null }>(
       "disable-external-participant",
       "admin",
@@ -180,6 +228,9 @@ describe.skipIf(!hasDatabase())("external participants", () => {
     expect((await waitingOn(c.id))?.explanation).toContain(
       "No one at Marrow Hill Senior Services is invited.",
     );
+    // The case list no longer waits on him for the reports, and his row carries no confirmation.
+    expect(await waitingIn()).toBeUndefined();
+    expect((await personOf("admin"))?.disabling).toBeNull();
     // Disabling again answers the same; inviting again brings the same Actor back and asks them.
     expect(
       await h.run("disable-external-participant", "admin", { actor_id: owen.actor_id }),

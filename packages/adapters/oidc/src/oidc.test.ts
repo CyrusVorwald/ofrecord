@@ -1,6 +1,6 @@
 import { isPortError } from "@ofrecord/ports";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { oidcIdentity } from "./oidc.ts";
+import { entraOf, oidcIdentity } from "./oidc.ts";
 import { type FakeProvider, startFakeProvider } from "./testing/fake-provider.ts";
 
 const clock = { now: () => new Date() };
@@ -280,5 +280,22 @@ describe("oidc identity", () => {
     ]);
     expect(signals.every((signal) => signal instanceof AbortSignal)).toBe(true);
     expect(new Set(signals).size).toBe(3);
+  });
+});
+
+describe("the Entra tenant and object of a sign-in (ADR 0018)", () => {
+  it("reads tid and oid only from a token Microsoft's sign-in hosts issued", () => {
+    const claims = { tid: "tenant-1", oid: "object-1" };
+    expect(entraOf({ ...claims, iss: "https://login.microsoftonline.com/tenant-1/v2.0" })).toEqual({
+      tenantId: "tenant-1",
+      objectId: "object-1",
+    });
+    expect(
+      entraOf({ ...claims, iss: "https://login.microsoftonline.us/tenant-1/v2.0" })?.tenantId,
+    ).toBe("tenant-1");
+    expect(entraOf({ ...claims, iss: "https://idp.example/realms/ofrecord" })).toBeUndefined();
+    expect(
+      entraOf({ tid: "tenant-1", iss: "https://login.microsoftonline.com/tenant-1/v2.0" }),
+    ).toBeUndefined();
   });
 });

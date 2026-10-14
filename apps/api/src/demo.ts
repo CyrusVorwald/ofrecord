@@ -4,6 +4,7 @@ import { createDb } from "@ofrecord/db";
 import {
   activate,
   addVersion,
+  alignAskedTimes,
   DAY,
   type Demo,
   demoClock,
@@ -436,9 +437,15 @@ if (import.meta.main) {
     // On a new database the Organization is the pass-through the subrecipients' notices come from.
     await seedDevelopment(service, slug, "Kettle Basin Community Action Agency");
     const people = await activate(service, slug);
-    const worker = service.worker({ id: "demo", concurrency: 8, hold: ["send-notification"] });
+    // Reminders wait for the real time too, so each assignment is reminded once, for today.
+    const worker = service.worker({
+      id: "demo",
+      concurrency: 8,
+      hold: ["send-notification", "reminder"],
+    });
     const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };
     const made = [await seedPurchases(demo), await seedSubrecipients(demo, now)];
+    await alignAskedTimes(db);
     // Back to the real time: the deadlines that passed while the cases waited now fire, the single
     // audit watch's first sweep runs, and the notices held go out, those of Assignments closed
     // since dropped.

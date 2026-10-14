@@ -70,6 +70,7 @@ export async function runInContext<T>(
         ports: deps.ports,
         defaults: deps.defaults,
         publicUrl: deps.publicUrl,
+        release: deps.release ?? "development",
         permissions,
         require: permissions.require,
         afterCommit: (work) => afterCommit.push(work),

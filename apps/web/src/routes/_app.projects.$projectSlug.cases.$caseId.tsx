@@ -14,6 +14,7 @@ import { ApiError } from "@/lib/api";
 import { stepsToList } from "@/lib/back";
 import { caseOptions, useCaseDetail, validateCaseSearch } from "@/lib/case";
 import { firstView } from "@/lib/case-list";
+import { useRecordOpen } from "@/lib/opens";
 import { processList, useProject } from "@/lib/tables";
 
 /** One case; one that does not exist, an id that is not one, and one hidden all read as not found. */
@@ -57,6 +58,7 @@ function CasePage() {
   const detail = useCaseDetail(project.id, caseId);
   const requirement = detail.evaluation.requirements.find((r) => r.id === search.requirement);
   useBackKey(project.slug);
+  useRecordOpen(project.id, caseId, search.file, search.via);
   return (
     <Page
       number={detail.case.number}

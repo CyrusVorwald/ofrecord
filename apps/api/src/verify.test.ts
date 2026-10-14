@@ -1,0 +1,71 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
+
+/**
+ * The public check of an Audit package (docs/security.md, Verifying a package): with no sign-in,
+ * a package hash OfRecord issued answers the case number and when, and any other answers no match;
+ * nothing else about the package, its Case, or its Organization is said.
+ */
+describe.skipIf(!hasDatabase())("verifying an audit package by its hash", () => {
+  let t: TestApp;
+  let hash: string;
+  let number: number;
+
+  beforeAll(async () => {
+    t = await testApp({ harnessClock: true });
+    const h = t.harness;
+    const c = await h.submittedPurchase();
+    number = c.number;
+    const base = `/api/v1/projects/${h.organization.projectId}`;
+    const asked = await t.app.request(`${base}/cases/${c.id}/audit-packages`, {
+      method: "POST",
+      headers: await t.headersFor("admin"),
+      body: JSON.stringify({ formats: ["json"] }),
+    });
+    const { id } = (await asked.json()) as { id: string };
+    await h.drain();
+    const read = await t.app.request(`${base}/audit-packages/${id}`, {
+      headers: { cookie: await t.cookieFor("admin") },
+    });
+    hash = ((await read.json()) as { package_hash: string }).package_hash;
+  });
+  afterAll(async () => {
+    await t?.close();
+  });
+
+  const json = (query: string) =>
+    t.app.request(`/verify${query}`, { headers: { accept: "application/json" } });
+
+  it("answers a hash OfRecord issued with the case number and when, signed in or not", async () => {
+    const found = await json(`?package_hash=${hash}`);
+    expect(found.status).toBe(200);
+    const body = (await found.json()) as Record<string, unknown>;
+    expect(body).toEqual({
+      matches: true,
+      case_numbers: [number],
+      generated_at: [expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/)],
+    });
+    // The same hash in capitals is the same hash.
+    expect((await json(`?package_hash=${hash.toUpperCase()}`)).status).toBe(200);
+    const page = await t.app.request(`/verify?package_hash=${hash}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("cache-control")).toBe("no-store");
+    const text = await page.text();
+    expect(text).toContain("OfRecord generated this package");
+    expect(text).toContain(
+      `OfRecord generated an audit package of case ${number} with this hash on`,
+    );
+  });
+
+  it("answers no match for any other hash, and reads nothing for a malformed one", async () => {
+    const other = await json(`?package_hash=${"0".repeat(64)}`);
+    expect(other.status).toBe(404);
+    expect(await other.json()).toEqual({ matches: false });
+    expect((await json("?package_hash=not-a-hash")).status).toBe(404);
+    expect((await json("")).status).toBe(400);
+    const page = await t.app.request(`/verify?package_hash=${"0".repeat(64)}`);
+    expect(page.status).toBe(404);
+    expect(await page.text()).toContain("No package with this hash");
+    expect((await t.app.request("/verify")).status).toBe(200);
+  });
+});

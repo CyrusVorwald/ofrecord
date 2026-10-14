@@ -1,18 +1,20 @@
 {
-  "date": "2026-10-11",
-  "reason": "react-day-picker, date-fns, and TanStack Form for the custom snooze's calendar and form (DECISIONS.md)",
+  "date": "2026-10-12",
+  "reason": "Approving from Teams (ADR 0018): @microsoft/teams.cards for the Adaptive Card model and jose for the Bot Connector's JWT, recorded in DECISIONS.md",
   "apps": {
     "@ofrecord/api": [
       "@asteasolutions/zod-to-openapi@9.1.0",
       "@hono/node-server@2.1.1",
       "@hono/zod-openapi@1.6.3",
       "@hono/zod-validator@0.9.1",
+      "@microsoft/teams.cards@2.1.0",
       "@types/node@24.13.4",
       "@types/pg@8.23.1",
       "argparse@2.0.1",
       "drizzle-orm@0.45.2",
       "entities@4.5.0",
       "hono@4.13.7",
+      "jose@6.2.12",
       "linkify-it@5.0.2",
       "markdown-it@14.3.2",
       "mdurl@2.1.0",

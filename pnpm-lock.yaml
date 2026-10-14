@@ -265,6 +265,9 @@ catalogs:
     '@hono/zod-openapi':
       specifier: 1.6.3
       version: 1.6.3
+    '@microsoft/teams.cards':
+      specifier: 2.1.0
+      version: 2.1.0
     '@playwright/test':
       specifier: 1.63.0
       version: 1.63.0
@@ -406,6 +409,9 @@ catalogs:
     hono:
       specifier: 4.13.7
       version: 4.13.7
+    jose:
+      specifier: 6.2.12
+      version: 6.2.12
     jscpd:
       specifier: 5.4.0
       version: 5.4.0
@@ -472,6 +478,9 @@ catalogs:
     vitest:
       specifier: 4.1.11
       version: 4.1.11
+    yaml:
+      specifier: 2.9.1
+      version: 2.9.1
     zod:
       specifier: 4.6.2
       version: 4.6.2
@@ -517,6 +526,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
 
   apps/api:
     dependencies:
@@ -544,6 +556,12 @@ importers:
       '@ofrecord/adapter-oidc':
         specifier: workspace:*
         version: link:../../packages/adapters/oidc
+      '@ofrecord/adapter-ses':
+        specifier: workspace:*
+        version: link:../../packages/adapters/ses
+      '@ofrecord/adapter-teams':
+        specifier: workspace:*
+        version: link:../../packages/adapters/teams
       '@ofrecord/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -896,6 +914,50 @@ importers:
       oauth4webapi:
         specifier: 'catalog:'
         version: 3.8.8
+    devDependencies:
+      '@ofrecord/typescript-config':
+        specifier: workspace:*
+        version: link:../../typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.4
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.11(@types/node@24.13.4)(@vitest/browser-playwright@4.1.11)(jsdom@30.0.1)(vite@8.3.0(@types/node@24.13.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1))
+
+  packages/adapters/ses:
+    dependencies:
+      '@ofrecord/ports':
+        specifier: workspace:*
+        version: link:../../ports
+    devDependencies:
+      '@ofrecord/typescript-config':
+        specifier: workspace:*
+        version: link:../../typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.4
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.11(@types/node@24.13.4)(@vitest/browser-playwright@4.1.11)(jsdom@30.0.1)(vite@8.3.0(@types/node@24.13.4)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1))
+
+  packages/adapters/teams:
+    dependencies:
+      '@microsoft/teams.cards':
+        specifier: 'catalog:'
+        version: 2.1.0
+      '@ofrecord/ports':
+        specifier: workspace:*
+        version: link:../../ports
+      jose:
+        specifier: 'catalog:'
+        version: 6.2.12
     devDependencies:
       '@ofrecord/typescript-config':
         specifier: workspace:*
@@ -2369,6 +2431,10 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@microsoft/teams.cards@2.1.0':
+    resolution: {integrity: sha512-Ok6WRhcfflCZmPqP5g3DtG5/MKPyXamll8gyuxGtNBhZLfitQtr0TAdcvXN8I4B6c7hoqSBDthvQ0aDReWTzXA==}
+    engines: {node: '>=22.12.0'}
 
   '@modelcontextprotocol/sdk@1.30.0':
     resolution: {integrity: sha512-xKd8OIzlqNzcqcNumGAa6g+PW2kjD5vrpcKOnfldAUPP3j7lnqMPwlTXQm8gF+UwH72z0lqaRbjr9hqGz0eITA==}
@@ -7094,6 +7160,8 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@microsoft/teams.cards@2.1.0': {}
 
   '@modelcontextprotocol/sdk@1.30.0(zod@3.25.76)':
     dependencies:

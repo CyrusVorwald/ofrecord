@@ -83,8 +83,16 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
     });
     await expect(ended).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     await expect(ended).rejects.toHaveProperty("details.issues", [
-      { path: ["source_url"], message: "Enter a web address, such as https://example.gov/policy." },
-      { path: ["effective_until"], message: "The version must end after it starts." },
+      {
+        path: ["source_url"],
+        message: "Enter a web address, such as https://example.gov/policy.",
+        code: "invalid_value",
+      },
+      {
+        path: ["effective_until"],
+        message: "The version must end after it starts.",
+        code: "invalid_value",
+      },
     ]);
     const empty = h.run("save-policy-version", "admin", {
       policy_id: policy.id,
@@ -93,8 +101,8 @@ describe.skipIf(!hasDatabase())("policy operations", () => {
     });
     await expect(empty).rejects.toSatisfy((e) => isServiceError(e, "invalid"));
     await expect(empty).rejects.toHaveProperty("details.issues", [
-      { path: ["text"], message: "Enter the text." },
-      { path: ["effective_from"], message: "Enter a date." },
+      { path: ["text"], message: "Enter the text.", code: "invalid_value" },
+      { path: ["effective_from"], message: "Enter a date.", code: "invalid_value" },
     ]);
     await expect(h.run("create-policy", "reviewer", { name: "x", slug: "x" })).rejects.toSatisfy(
       isNotPermitted,

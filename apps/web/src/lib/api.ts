@@ -10,7 +10,9 @@ import type {
   Refusal,
   VerificationReport,
 } from "@ofrecord/schemas";
+import { API_VERSION_HEADER, newestApiVersion } from "@ofrecord/schemas/api-versions";
 import { type OperationName, operations } from "@ofrecord/schemas/operations";
+import { doubtConnection } from "./online";
 
 // Every call to the API, typed by its contract and addressed from the operation table (docs/client-architecture.md).
 
@@ -91,7 +93,8 @@ export async function apiFetch<N extends OperationName>(
     }
   }
   if (options.dryRun) query.set("dry_run", "true");
-  const headers: Record<string, string> = {};
+  // The web app ships with its server, so it asks for the server's newest API version (ADR 0019).
+  const headers: Record<string, string> = { [API_VERSION_HEADER]: newestApiVersion };
   // A write without a content type is read as a form post from another site and refused.
   if (method !== "GET") headers["content-type"] = "application/json";
   if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
@@ -107,6 +110,8 @@ export async function apiFetch<N extends OperationName>(
     });
   } catch (error) {
     if (options.signal?.aborted) throw error;
+    // The server was not reached: the app asks whether it can be (src/lib/online.ts).
+    doubtConnection();
     throw new ApiError(0, {
       error: {
         code: "network",

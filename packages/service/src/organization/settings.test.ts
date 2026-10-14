@@ -1,5 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { buildBundle } from "../audit-package/bundle.ts";
+import { assemblePackage } from "../audit-package/job.ts";
 import { rows } from "../session/index.ts";
 import { createHarness, fails, type Harness, hasDatabase } from "../testing/harness.ts";
 
@@ -30,6 +32,9 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       checks_ceiling_default: "require",
       checks_ceiling_profile: "require",
       checks_ceiling_in_force: "require",
+      calendar: null,
+      reminders: null,
+      reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
     });
   });
 
@@ -103,5 +108,195 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
     });
     expect(again).toEqual({ ...first, replayed: true });
     expect(first.body).toMatchObject({ checks_ceiling: "off", checks_ceiling_in_force: "off" });
+  });
+
+  describe("the working calendar", () => {
+    const newYork = {
+      time_zone: "America/New_York",
+      working_days: [5, 1, 2, 3, 4],
+      holidays: "us_federal",
+    };
+    const setCalendar = (calendar: unknown, person: "admin" | "reviewer" = "admin") =>
+      h.run("update-organization-settings", person, { calendar });
+
+    it("is confirmed by an owner, stored in order, audited once, and leaves the ceiling", async () => {
+      const before = (await changes()).length;
+      await update("advise");
+      const shown = await setCalendar(newYork);
+      expect(shown).toMatchObject({
+        checks_ceiling: "advise",
+        calendar: { ...newYork, working_days: [1, 2, 3, 4, 5] },
+      });
+      expect(await setCalendar(newYork)).toEqual(shown);
+      expect((await changes()).slice(before + 1)).toEqual([
+        {
+          setting: "calendar",
+          from: null,
+          to: { ...newYork, working_days: [1, 2, 3, 4, 5], closed_days: [] },
+        },
+      ]);
+      await update(null);
+      expect(await h.run("get-organization-settings", "reviewer", {})).toMatchObject({
+        checks_ceiling: null,
+        calendar: { time_zone: "America/New_York" },
+      });
+    });
+
+    it("keeps an organization's own closed days, sorted, and refuses one named twice", async () => {
+      const closed = await setCalendar({
+        ...newYork,
+        holidays: "us_federal_dc",
+        closed_days: ["2026-12-31", "2026-12-24"],
+      });
+      expect(closed).toMatchObject({
+        calendar: { holidays: "us_federal_dc", closed_days: ["2026-12-24", "2026-12-31"] },
+      });
+      await expect(
+        setCalendar({ ...newYork, closed_days: ["2026-12-24", "2026-12-24"] }),
+      ).rejects.toHaveProperty("details.issues", [
+        {
+          path: ["calendar", "closed_days"],
+          message: "Name each closed day once.",
+          code: "invalid_value",
+        },
+      ]);
+      await expect(setCalendar({ ...newYork, closed_days: ["2026-02-30"] })).rejects.toHaveProperty(
+        "details.issues",
+        [{ path: ["calendar", "closed_days", 0], message: "Enter a date.", code: "invalid_value" }],
+      );
+      expect(await setCalendar(newYork)).toMatchObject({ calendar: { closed_days: [] } });
+    });
+
+    it("needs org.manage, a known zone, and a working day", async () => {
+      await fails(setCalendar(newYork, "reviewer"), "not_permitted");
+      await expect(setCalendar({ ...newYork, time_zone: "Mars/Olympus" })).rejects.toHaveProperty(
+        "details.issues",
+        [
+          {
+            path: ["calendar", "time_zone"],
+            message: "Choose a time zone.",
+            code: "invalid_value",
+          },
+        ],
+      );
+      await expect(setCalendar({ ...newYork, working_days: [] })).rejects.toHaveProperty(
+        "details.issues",
+        [
+          {
+            path: ["calendar", "working_days"],
+            message: "Choose at least one working day.",
+            code: "invalid_value",
+          },
+        ],
+      );
+    });
+
+    it("leaves open deadlines as they were set until an owner recomputes them, audited", async () => {
+      const c = await h.submittedPurchase();
+      const legal = async () =>
+        (
+          await h.run<{ evaluation: { requirements: { id: string; dueAt?: string }[] } }>(
+            "get-case",
+            "admin",
+            { project_id: h.organization.projectId, case_id: c.id },
+          )
+        ).evaluation.requirements.find((r) => r.id === "legal")?.dueAt;
+      const stored = () =>
+        h.sql("admin", (tx) =>
+          rows<{ cr: Date; a: Date }>(
+            tx,
+            sql`SELECT cr.due_at AS cr, a.due_at AS a FROM case_requirements cr
+                  JOIN assignments a ON a.case_requirement_id = cr.id AND a.status = 'open'
+                 WHERE cr.case_id = ${c.id} AND cr.requirement_id = 'legal'`,
+          ),
+        );
+      const was = await legal();
+      const asOf = h.clock.now();
+      const packageAt = async () =>
+        (
+          await assemblePackage({
+            bundle: await h.sql("admin", (tx) =>
+              buildBundle(tx, { caseId: c.id, projectId: h.organization.projectId, asOf }),
+            ),
+            formats: ["json"],
+            generatedAt: asOf,
+            generatedBy: { actor_id: h.people.admin.id, display_name: "Avery Admin" },
+            pdfRenderer: h.ports.staticPdf,
+          })
+        ).packageJson;
+      const packaged = await packageAt();
+      h.clock.advance(60_000);
+      await setCalendar({
+        time_zone: "Pacific/Auckland",
+        working_days: [1, 2, 3, 4, 5],
+        holidays: "none",
+      });
+      await h.drain();
+      // A calendar change reaches only cases started after it: this deadline stays as it was set.
+      expect(await legal()).toBe(was);
+      await fails(h.run("recompute-deadlines", "reviewer", {}), "not_permitted");
+      const done = await h.run<{ cases: number; moved: number }>(
+        "recompute-deadlines",
+        "admin",
+        {},
+      );
+      expect(done.cases).toBeGreaterThanOrEqual(1);
+      expect(done.moved).toBeGreaterThanOrEqual(1);
+      const now = await legal();
+      expect(now).not.toBe(was);
+      // Local midnight in Auckland, which is never midnight UTC.
+      expect(new Date(now as string).getUTCHours()).not.toBe(0);
+      // The Requirement's deadline moves; the Assignment keeps the deadline as asked then.
+      expect((await stored()).map((r) => [r.cr.toISOString(), r.a.toISOString()])).toEqual([
+        [now, was],
+      ]);
+      expect(
+        await h.auditDetails("deadlines.recomputed", h.organization.organizationId),
+      ).toContainEqual(done);
+      // The case records the move in its history, worded by the engine, before and after.
+      const history = await h.run<{ items: { command: string; sentence: string }[] }>(
+        "get-case-history",
+        "admin",
+        { project_id: h.organization.projectId, case_id: c.id },
+      );
+      expect(history.items.at(-1)?.sentence).toMatch(
+        /^The open deadlines were counted again on the organization's working calendar\. Deadlines now count in Pacific\/Auckland, Monday to Friday, with no holidays\. Before, they counted in America\/New_York, Monday to Friday, skipping US federal holidays\. Legal review is now due on .+, not .+\.$/,
+      );
+      // A read as of before the recompute counts in the calendar in force then, so it and the
+      // Audit package keep what they said.
+      const asOfRead = await h.run<{
+        evaluation: { requirements: { id: string; dueAt?: string }[] };
+      }>("get-case", "admin", {
+        project_id: h.organization.projectId,
+        case_id: c.id,
+        as_of: asOf.toISOString(),
+      });
+      expect(asOfRead.evaluation.requirements.find((r) => r.id === "legal")?.dueAt).toBe(was);
+      expect(await packageAt()).toBe(packaged);
+      // Again, nothing is left to move.
+      expect(await h.run("recompute-deadlines", "admin", {})).toEqual({ cases: 0, moved: 0 });
+    });
+  });
+
+  it("sets and unsets the default reminders, audited each time, and refuses a negative cap", async () => {
+    const before = (await changes()).length;
+    const set = { first_after_days: 2, every_days: 3, warn_before_days: 1, max: 4 };
+    expect(await h.run("update-organization-settings", "admin", { reminders: set })).toMatchObject({
+      reminders: set,
+    });
+    expect(await h.run("update-organization-settings", "admin", { reminders: null })).toMatchObject(
+      {
+        reminders: null,
+      },
+    );
+    expect((await changes()).slice(before)).toEqual([
+      { setting: "reminders", from: null, to: set },
+      { setting: "reminders", from: set, to: null },
+    ]);
+    await expect(
+      h.run("update-organization-settings", "admin", { reminders: { ...set, max: -1 } }),
+    ).rejects.toHaveProperty("details.issues", [
+      { path: ["reminders", "max"], message: "Enter 0 or more reminders.", code: "invalid_value" },
+    ]);
   });
 });

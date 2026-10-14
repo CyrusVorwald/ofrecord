@@ -490,7 +490,10 @@ describe.skipIf(!hasDatabase())("review scenarios", () => {
     const jobs = await h.sql("admin", (tx) =>
       rows<{ due_at: string }>(
         tx,
-        sql`SELECT payload->>'due_at' AS due_at FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${c.case.id} ORDER BY created_at`,
+        // Budget review's, not those of the requirements due in business days.
+        sql`SELECT payload->>'due_at' AS due_at FROM jobs WHERE kind = 'deadline' AND payload->>'case_id' = ${c.case.id}
+              AND payload->>'case_requirement_id' IN (SELECT id::text FROM case_requirements WHERE requirement_id = 'budget')
+            ORDER BY created_at`,
       ),
     );
     expect(jobs).toHaveLength(2);

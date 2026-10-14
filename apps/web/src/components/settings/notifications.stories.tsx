@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { zoneLabel } from "@/lib/time-zones";
 import { failure, json } from "@/testing/fixtures";
 import { administrator, mockApi, offline, session, withShell } from "@/testing/stories";
 import { NotificationsPage } from "./notifications";
@@ -29,6 +30,8 @@ const defaults: Preferences = {
 const queries = (preferences: Preferences, reader = session()) => [
   [keys.notificationPreferences(), preferences],
   [keys.session(), reader],
+  // Teams has its own stories (teams.stories.tsx); here the deployment does not use it.
+  [keys.chatIdentities(), { teams: false, items: [] }],
 ];
 let sent: Record<string, unknown>[] = [];
 
@@ -84,7 +87,9 @@ export const Defaults: Story = {
       }),
     ).toHaveTextContent("Something is waiting on you");
     await expect(canvas.getByText("Each morning at 08:00, Europe/London.")).toBeVisible();
-    await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveValue("Europe/London");
+    await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveValue(
+      zoneLabel("Europe/London"),
+    );
     const replies = group(canvas, "Replies");
     await userEvent.click(replies.getByRole("radio", { name: "At once" }));
     await waitFor(() => expect(sent).toEqual([{ replied: "immediate" }]));
@@ -125,13 +130,20 @@ export const Keyboard: Story = {
   },
 };
 
-/** A time zone chosen is sent and said in the line of when the summary comes. */
+/**
+ * A time zone is found by typing any word of it and chosen, sent, and said in the line of when the
+ * summary comes; the browser's and the common zones are suggested first.
+ */
 export const ChangeTimeZone: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.selectOptions(
-      canvas.getByRole("combobox", { name: "Time zone" }),
-      "Asia/Tokyo",
-    );
+    const field = canvas.getByRole("combobox", { name: "Time zone" });
+    await userEvent.click(field);
+    const list = within(document.body);
+    await expect(await list.findByText("Suggested")).toBeVisible();
+    await expect(list.getByRole("option", { name: /America\/New_York/ })).toBeVisible();
+    await userEvent.clear(field);
+    await userEvent.type(field, "tokyo");
+    await userEvent.click(await list.findByRole("option", { name: /Asia\/Tokyo/ }));
     await waitFor(() => expect(sent).toEqual([{ time_zone: "Asia/Tokyo" }]));
     await expect(await canvas.findByText("Each morning at 08:00, Asia/Tokyo.")).toBeVisible();
   },
@@ -150,7 +162,7 @@ export const TimeZoneUnknown: Story = {
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/Each morning at 08:00, UTC\./)).toBeVisible();
     await expect(canvas.getByText(/has not reported your time zone yet/)).toBeVisible();
-    await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveValue("UTC");
+    await expect(canvas.getByRole("combobox", { name: "Time zone" })).toHaveValue(zoneLabel("UTC"));
   },
 };
 

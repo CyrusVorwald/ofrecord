@@ -273,14 +273,28 @@ describe.skipIf(!hasDatabase())("the subrecipient monitoring templates", () => {
         ),
       ],
     ]);
-    // It asks the subrecipient's people, of whom Ferncliff has none yet.
-    expect(await requirement(c.id, "specific-conditions-condition-1-provide")).toMatchObject({
+    // It asks the subrecipient's people, of whom Ferncliff has none yet, within 30 days.
+    const provide = await requirement(c.id, "specific-conditions-condition-1-provide");
+    expect(provide).toMatchObject({
       waitingOn: [],
       noOneInvited: {
         partyRecordId: party,
         sentence: "No one at Ferncliff Housing Alliance is invited.",
       },
     });
+    const decided = h.clock.now();
+    expect(Date.parse(provide?.dueAt ?? "") - decided.getTime()).toBe(30 * 86_400_000);
+    // Overdue 14 days on, it asks the grants manager, who may invite someone or record it on paper.
+    h.clock.set(new Date(Date.parse(provide?.dueAt ?? "") + 14 * 86_400_000 + 60_000));
+    await h.drain();
+    await h.drain();
+    expect((await requirement(c.id, "specific-conditions-condition-1-provide"))?.waitingOn).toEqual(
+      [h.people.reviewer.id],
+    );
+    expect((await h.mailTo("reviewer")).map((m) => m.text.split("\n")[0])).toContain(
+      "Send monthly financial reports is overdue and was escalated to you.",
+    );
+    h.clock.set(decided);
   });
 
   /** A subaward of `partyId` awarded: the five before award decided by the grants manager and the finance director. */

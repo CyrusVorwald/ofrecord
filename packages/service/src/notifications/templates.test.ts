@@ -189,6 +189,11 @@ const notices: Record<string, NoticeContent> = {
     escalated: true,
   }),
   resent: assignment("resent"),
+  reminder: assignment("reminder"),
+  due_soon: assignment("due_soon"),
+  "participant-due-soon": participant("due_soon", {
+    requirement: { name: "Quarter 2 reports", due: "It is due on 29 June 2026.", overdue: false },
+  }),
   raised: assignment("assigned", {
     ...toRequester,
     requirement: { name: "Deadline tracking failed: Approval", raised },
