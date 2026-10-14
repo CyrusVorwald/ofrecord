@@ -1637,3 +1637,18 @@ export const health = (totals: Partial<Health["totals"]> = {}): Health => {
     by_version: [],
   };
 };
+
+/**
+ * The writes a story answers, each body kept in `sent` as it is sent, so a play can read what the
+ * page asked for; spread before the story's reads in `mockApi`.
+ */
+export const recorded = (writes: Route[], sent: Record<string, unknown>[]): Route[] =>
+  writes.map(
+    ([pattern, answer]): Route => [
+      pattern,
+      (request, body) => {
+        sent.push(body);
+        return answer(request, body);
+      },
+    ],
+  );

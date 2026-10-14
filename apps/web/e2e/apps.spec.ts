@@ -1,0 +1,124 @@
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { api } from "./support/api.ts";
+import { expect, marker, test } from "./support/fixtures.ts";
+
+/**
+ * Apps and webhooks in the settings (ADR 0014): an administrator installs a private App from its
+ * manifest, reads each Scope with its purpose before granting it, ticks the sensitive one, keeps
+ * the secrets shown once, and uninstalls it, told first what that stops; then adds a webhook, sees
+ * its delivery in the log, and sends it again.
+ */
+test("an administrator installs an app, then uninstalls it", async ({ page, signedIn }) => {
+  test.setTimeout(90_000);
+  const run = marker();
+  const name = `Expense sync ${run}`;
+  await signedIn("admin");
+  await page.goto("/settings/apps");
+  await page.getByRole("button", { name: "Install app", expanded: false }).click();
+  await page.getByLabel("Manifest").fill(
+    JSON.stringify({
+      slug: `expense-${run}`,
+      name,
+      publisher: "Kettle Basin IT",
+      api_version: "2026-10-11",
+      scopes: [
+        { operation: "list-cases", purpose: "Find the purchase requests it filed." },
+        { operation: "create-webhook", purpose: "Hear when a request is decided." },
+      ],
+    }),
+  );
+  await page.getByRole("button", { name: "Review" }).click();
+  const consent = page.getByRole("form", { name: `Install ${name}` });
+  await expect(consent.getByText("Find the purchase requests it filed.")).toBeVisible();
+  await consent.getByRole("checkbox", { name: /^Allow create-webhook/ }).check();
+  const purchasing = consent.getByRole("checkbox", { name: "Purchasing", exact: true });
+  await purchasing.check();
+  await consent.getByRole("button", { name: "Install" }).click();
+  const secrets = page.getByRole("region", { name: `${name} is installed` });
+  await expect(secrets.getByText(/^appsecret_/)).toBeVisible();
+  await secrets.getByRole("button", { name: "Done" }).click();
+
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await expect(page.getByText("Allowed by name")).toBeVisible();
+  await page.getByRole("button", { name: "Uninstall" }).click();
+  const confirm = page.getByRole("group", { name: "Uninstall" });
+  await expect(confirm.getByText(`Uninstall ${name}. Its tokens stop at once.`)).toBeVisible();
+  await confirm.getByRole("button", { name: "Uninstall" }).click();
+  await expect(page.getByText("Uninstalled", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Uninstall" })).toHaveCount(0);
+});
+
+test("a webhook delivers, signed, and its log sends a delivery again", async ({
+  page,
+  signedIn,
+  person,
+}) => {
+  test.setTimeout(90_000);
+  const run = marker();
+  const received: string[] = [];
+  const server: Server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => {
+      body += c;
+    });
+    req.on("end", () => {
+      if (req.headers["webhook-signature"]) received.push(body);
+      res.end("ok");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`;
+  try {
+    await signedIn("admin");
+    await page.goto("/settings/webhooks");
+    await page.getByRole("button", { name: "Add webhook", expanded: false }).click();
+    const form = page.getByRole("form", { name: "Add a webhook" });
+    await form.getByLabel("Address").fill(url);
+    await form.getByLabel("Description").fill(`Installs ${run}`);
+    await form.getByRole("checkbox", { name: "installation.changed" }).check();
+    await form.getByRole("button", { name: "Add webhook" }).click();
+    await expect(page.getByText(/^whsec_/)).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("heading", { name: `Installs ${run}`, level: 1 })).toBeVisible();
+
+    // An installation's change is an event the administrator reads.
+    const admin = await person("admin");
+    const projects = await api(admin.ctx).get<{ items: { id: string; slug: string }[] }>(
+      "/api/v1/projects",
+    );
+    const project = projects.items.find((p) => p.slug === "purchasing");
+    await api(admin.ctx).post("/api/v1/installations", {
+      manifest: {
+        slug: `hooked-${run}`,
+        name: `Hooked ${run}`,
+        api_version: "2026-10-11",
+        scopes: [{ operation: "list-cases", purpose: "Read cases." }],
+      },
+      project_ids: [project?.id],
+    });
+    await expect.poll(() => received.length, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(JSON.parse(received[0] as string)).toMatchObject({
+      type: "installation.changed",
+      api_version: "2026-10-11",
+    });
+
+    const log = page.getByRole("list", { name: "Recent deliveries" });
+    await expect(async () => {
+      await page.reload();
+      await expect(log.getByText("Delivered").first()).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+    await log.getByRole("button", { expanded: false }).first().click();
+    await log.getByRole("button", { name: "Send again" }).click();
+    await expect.poll(() => received.length, { timeout: 30_000 }).toBeGreaterThan(1);
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page
+      .getByRole("group", { name: "Delete" })
+      .getByRole("button", { name: "Delete" })
+      .click();
+    await expect(page).toHaveURL(/\/settings\/webhooks$/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

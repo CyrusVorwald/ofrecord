@@ -1,0 +1,497 @@
+import type { AppManifest } from "@ofrecord/schemas";
+import { operations } from "@ofrecord/schemas/operations";
+import { Button } from "@ofrecord/ui/components/button";
+import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { PlusIcon } from "lucide-react";
+import { type FormEvent, useId, useRef, useState } from "react";
+import { CommandButton } from "@/components/command-button";
+import { NotHere } from "@/components/empty-states";
+import { ErrorMessage } from "@/components/error-message";
+import { type Fact, Facts } from "@/components/facts";
+import { Check, problemAt, TextareaField } from "@/components/fields";
+import { InlineConfirm } from "@/components/inline-confirm";
+import { ListGroup, ListRow } from "@/components/list-rows";
+import { Section } from "@/components/section";
+import { PageHeading } from "@/components/shell/page-header";
+import { useListNavigation } from "@/hooks/use-list-navigation";
+import type { Output } from "@/lib/api";
+import { useFocusOn } from "@/lib/focus";
+import { formatDate } from "@/lib/format";
+import { keys } from "@/lib/keys";
+import { mayRun, type Session } from "@/lib/session";
+import { type Installation, installationList, projectList, useActorNames } from "@/lib/tables";
+import { useWrite } from "@/lib/writes";
+import { SecretOnce } from "./secret-once";
+import { SettingsLayout, useOfflineReason } from "./settings-layout";
+
+const invalidates = [keys.lists("installations")];
+
+/** What the apps' pages read before they show, for whoever may install an app. */
+export async function loadApps({
+  queryClient,
+  session,
+}: {
+  queryClient: QueryClient;
+  session: Session;
+}): Promise<void> {
+  if (!mayRun(session, "install-app")) return;
+  await Promise.all([
+    queryClient.ensureQueryData(installationList),
+    queryClient.ensureQueryData(projectList),
+  ]);
+}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** What a row says under an App's name: its channel, its projects, and whether it waits. */
+const standing = (a: Installation) =>
+  [
+    a.channel,
+    plural(a.project_ids.length, "project", "projects"),
+    ...(a.status === "uninstalled" ? ["Uninstalled"] : []),
+    ...(a.pending ? [`Version ${a.pending.version} is waiting for approval`] : []),
+  ].join(" · ");
+
+/**
+ * Apps (ADR 0014; docs/client-architecture.md, Settings): the Organization's installed Apps, each a
+ * link to its own page, the uninstalled under their own heading; Install app in the header opens
+ * the install, which asks for the App's manifest, then shows each Scope with its purpose before
+ * anything is granted, as GitHub's install page does.
+ */
+export function AppsPage() {
+  const all = useSuspenseQuery(installationList).data.items;
+  const live = all.filter((a) => a.status === "active");
+  const gone = all.filter((a) => a.status === "uninstalled");
+  const [installing, setInstalling] = useState(false);
+  const installButton = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setInstalling(false);
+    installButton.current?.focus();
+  };
+  const { itemProps } = useListNavigation(
+    all.map((a) => a.id),
+    undefined,
+    false,
+    { primary: true },
+  );
+  const list = (apps: Installation[], label: string) => (
+    <ListGroup name={label} layout="plain">
+      {apps.map((a) => (
+        <li key={a.id}>
+          <ListRow
+            layout="plain"
+            render={<Link to="/settings/apps/$installationId" params={{ installationId: a.id }} />}
+            {...itemProps(a.id)}
+            className="flex-col items-start gap-0.5 max-md:min-h-11"
+          >
+            <span className="min-w-0 truncate font-medium">{a.name}</span>
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{standing(a)}</span>
+          </ListRow>
+        </li>
+      ))}
+    </ListGroup>
+  );
+  return (
+    <SettingsLayout
+      section="Apps"
+      actions={
+        <Button
+          ref={installButton}
+          variant="outline"
+          touch
+          aria-expanded={installing}
+          onClick={() => setInstalling(true)}
+        >
+          <PlusIcon aria-hidden />
+          Install app
+        </Button>
+      }
+    >
+      <p className="text-sm text-muted-foreground">
+        Apps act as themselves, in the projects you choose. They never decide a review or an
+        approval.
+      </p>
+      {installing && <InstallApp onClose={close} />}
+      {all.length === 0 && !installing && <NotHere title="No apps installed" level={2} />}
+      {live.length > 0 && list(live, "Installed apps")}
+      {gone.length > 0 && <Section title="Uninstalled">{list(gone, "Uninstalled apps")}</Section>}
+    </SettingsLayout>
+  );
+}
+
+/** A manifest read from what was pasted, or the sentence that says it is not one. */
+function readManifest(text: string): AppManifest | string {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value && typeof value === "object" && !Array.isArray(value)) return value as AppManifest;
+  } catch {
+    // Said below.
+  }
+  return "Paste the app's manifest as JSON.";
+}
+
+type Installed = Output<"install-app">;
+
+/**
+ * Installing: the manifest, then what the App asks for, each Scope with its purpose and a sensitive
+ * one unticked until an administrator ticks it, where it sends, and the projects it sees; then the
+ * secrets, once.
+ */
+function InstallApp({ onClose }: { onClose: () => void }) {
+  const [manifest, setManifest] = useState<AppManifest | null>(null);
+  const [installed, setInstalled] = useState<Installed | null>(null);
+  if (installed)
+    return (
+      <SecretOnce
+        title={`${installed.name} is installed`}
+        values={[
+          ["Client id", installed.client_id],
+          ["Client secret", installed.client_secret],
+          ["Signing secret", installed.signing_secret],
+        ]}
+        onDone={onClose}
+      />
+    );
+  return manifest ? (
+    <Consent manifest={manifest} onBack={() => setManifest(null)} onInstalled={setInstalled} />
+  ) : (
+    <PasteManifest onRead={setManifest} onCancel={onClose} />
+  );
+}
+
+function PasteManifest({
+  onRead,
+  onCancel,
+}: {
+  onRead: (manifest: AppManifest) => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const [problem, setProblem] = useState<string>();
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const read = readManifest(String(new FormData(event.currentTarget).get("manifest") ?? ""));
+    if (typeof read === "string") setProblem(read);
+    else onRead(read);
+  };
+  return (
+    <form
+      noValidate
+      onSubmit={submit}
+      onKeyDown={(event) => event.key === "Escape" && onCancel()}
+      aria-label="Install an app"
+      className="flex flex-col gap-3"
+    >
+      <TextareaField
+        id={`${id}-manifest`}
+        name="manifest"
+        label="Manifest"
+        description="The JSON the app's developer gives you. Nothing is granted until you review it."
+        problem={problem}
+        rows={8}
+        className="font-mono"
+        autoFocus
+      />
+      <div className="flex gap-2">
+        <Button type="submit" touch>
+          Review
+        </Button>
+        <Button variant="ghost" touch onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** What the App asks for, granted only once Install is pressed. */
+function Consent({
+  manifest,
+  onBack,
+  onInstalled,
+}: {
+  manifest: AppManifest;
+  onBack: () => void;
+  onInstalled: (installed: Installed) => void;
+}) {
+  const id = useId();
+  const offline = useOfflineReason();
+  const projects = useSuspenseQuery(projectList).data.items.filter((p) => !p.archived_at);
+  const [chosen, setChosen] = useState<string[]>(
+    projects.length === 1 ? projects.map((p) => p.id) : [],
+  );
+  const [ticked, setTicked] = useState<string[]>([]);
+  const install = useWrite("install-app", { invalidates });
+  const scopes = Array.isArray(manifest.scopes) ? manifest.scopes : [];
+  const toggle = (list: string[], value: string, on: boolean) =>
+    on ? [...list, value] : list.filter((v) => v !== value);
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    install.mutate(
+      { manifest, project_ids: chosen, sensitive: ticked },
+      { onSuccess: onInstalled },
+    );
+  };
+  const projectsProblem = problemAt(install.error, "project_ids");
+  return (
+    <form
+      noValidate
+      onSubmit={submit}
+      onKeyDown={(event) => event.key === "Escape" && onBack()}
+      aria-label={`Install ${manifest.name ?? "the app"}`}
+      className="flex flex-col gap-5 rounded-lg border p-4"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 className="font-medium">Install {manifest.name ?? "this app"}</h2>
+        {(manifest.publisher || manifest.description) && (
+          <p className="text-sm text-muted-foreground">
+            {[manifest.publisher && `By ${manifest.publisher}.`, manifest.description]
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+        )}
+      </div>
+      <Section title="It asks to">
+        <ul className="flex flex-col gap-2 text-sm">
+          {scopes.map((s, i) => (
+            <li key={i} className="flex flex-col gap-0.5">
+              <span>{s.purpose}</span>
+              <code className="text-xs text-muted-foreground">
+                {s.operation ?? `${s.group} (group)`}
+              </code>
+              {s.operation && sensitive(s.operation) && (
+                <Check
+                  id={`${id}-tick-${i}`}
+                  label={`Allow ${s.operation}. It reaches outside the organization or cannot be taken back.`}
+                  checked={ticked.includes(s.operation)}
+                  onChange={(on) => setTicked((t) => toggle(t, s.operation as string, on))}
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      </Section>
+      {manifest.hosts && manifest.hosts.length > 0 && (
+        <Section title="It sends to">
+          <ul className="flex flex-col gap-1 text-sm">
+            {manifest.hosts.map((h) => (
+              <li key={h.host}>
+                {h.host} <span className="text-muted-foreground">· {h.purpose}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      <fieldset
+        className="flex flex-col gap-1"
+        aria-describedby={projectsProblem ? `${id}-projects-error` : undefined}
+      >
+        <legend className="mb-1 text-xs font-medium text-muted-foreground">
+          In these projects
+        </legend>
+        {projects.map((p) => (
+          <Check
+            key={p.id}
+            id={`${id}-project-${p.id}`}
+            label={p.name}
+            checked={chosen.includes(p.id)}
+            onChange={(on) => setChosen((c) => toggle(c, p.id, on))}
+          />
+        ))}
+        {projectsProblem && (
+          <p id={`${id}-projects-error`} className="text-sm text-destructive">
+            {projectsProblem}
+          </p>
+        )}
+      </fieldset>
+      {install.error && !projectsProblem && <ErrorMessage error={install.error} />}
+      <div className="flex gap-2">
+        <CommandButton type="submit" touch pending={install.isPending} aria-describedby={offline}>
+          Install
+        </CommandButton>
+        <Button variant="ghost" touch onClick={onBack}>
+          Back
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Whether an operation is one an administrator ticks by name (tier 2b), as the registry marks it. */
+const sensitive = (operation: string) =>
+  (operations as Record<string, { sensitive?: true }>)[operation]?.sensitive === true;
+
+const UNINSTALL = "app-uninstall";
+const APP_HEADING = "app-heading";
+
+/**
+ * One installed App (ADR 0014): what it may do, each Scope with its purpose, where it sends, the
+ * projects it sees, a version waiting for approval with Approve, and Uninstall, which says first
+ * what it stops.
+ */
+export function AppPage({ installationId }: { installationId: string }) {
+  const app = useSuspenseQuery({
+    ...installationList,
+    select: (page) => page.items.find((a) => a.id === installationId),
+  }).data;
+  return app ? (
+    <AppSettings app={app} />
+  ) : (
+    <SettingsLayout section="Apps">
+      <NotHere title="This app is not installed" level={2} />
+    </SettingsLayout>
+  );
+}
+
+function AppSettings({ app }: { app: Installation }) {
+  const offline = useOfflineReason();
+  const projects = useSuspenseQuery(projectList).data.items;
+  const nameOf = useActorNames();
+  const [uninstalling, setUninstalling] = useState(false);
+  const uninstall = useWrite("uninstall-app", { invalidates });
+  const approve = useWrite("update-installation", { invalidates });
+  const focusOn = useFocusOn();
+  const live = app.status === "active";
+  const [ticked, setTicked] = useState<string[]>([]);
+  const granted = app.scopes.flatMap((s) =>
+    s.sensitive && s.granted && s.operation ? [s.operation] : [],
+  );
+  const facts: Fact[] = [
+    ["Channel", app.channel],
+    ["Client id", <code key="id">{app.client_id}</code>],
+    ["Version", String(app.version)],
+    ["API version", app.api_version],
+    [
+      "Installed",
+      `${formatDate(app.installed_at)} by ${nameOf(app.installed_by_actor_id) ?? "Unknown"}`,
+    ],
+    ...(app.uninstalled_at ? ([["Uninstalled", formatDate(app.uninstalled_at)]] as Fact[]) : []),
+  ];
+  return (
+    <SettingsLayout section="Apps" page={app.name}>
+      <div className="flex flex-wrap items-center gap-2">
+        <PageHeading id={APP_HEADING}>{app.name}</PageHeading>
+        {live && !uninstalling && (
+          <Button
+            id={UNINSTALL}
+            variant="ghost"
+            size="sm"
+            touch
+            onClick={() => setUninstalling(true)}
+          >
+            Uninstall
+          </Button>
+        )}
+      </div>
+      {(app.publisher || app.description) && (
+        <p className="text-sm text-muted-foreground">
+          {[app.publisher && `By ${app.publisher}.`, app.description].filter(Boolean).join(" ")}
+        </p>
+      )}
+      {uninstalling && app.uninstalling && (
+        <InlineConfirm
+          text={app.uninstalling.confirmation}
+          action="Uninstall"
+          pending={uninstall.isPending}
+          error={uninstall.error}
+          describedBy={offline}
+          onConfirm={() =>
+            uninstall.mutate(
+              { installation_id: app.id },
+              { onSuccess: () => setUninstalling(false) },
+            )
+          }
+          onCancel={() => {
+            setUninstalling(false);
+            focusOn(UNINSTALL);
+          }}
+        />
+      )}
+      <Facts facts={facts} />
+      {app.pending && live && (
+        <Section title={`Version ${app.pending.version} is waiting for approval`}>
+          <p className="text-sm">It asks for more than it holds now:</p>
+          <Scopes scopes={app.pending.added_scopes} />
+          {app.pending.added_scopes
+            .filter((s) => s.sensitive && s.operation)
+            .map((s) => (
+              <Check
+                key={s.operation}
+                id={`approve-tick-${s.operation}`}
+                label={`Allow ${s.operation}. It reaches outside the organization or cannot be taken back.`}
+                checked={ticked.includes(s.operation as string)}
+                onChange={(on) =>
+                  setTicked((t) =>
+                    on ? [...t, s.operation as string] : t.filter((o) => o !== s.operation),
+                  )
+                }
+              />
+            ))}
+          {app.pending.added_hosts.length > 0 && <Hosts hosts={app.pending.added_hosts} />}
+          <div className="flex flex-col items-start gap-2">
+            <CommandButton
+              touch
+              pending={approve.isPending}
+              aria-describedby={offline}
+              onClick={() =>
+                approve.mutate({
+                  installation_id: app.id,
+                  approve_pending: true,
+                  // The sensitive Scopes held now stay, with those ticked here.
+                  sensitive: [...granted, ...ticked],
+                })
+              }
+            >
+              Approve version {app.pending.version}
+            </CommandButton>
+            {approve.error && <ErrorMessage error={approve.error} />}
+          </div>
+        </Section>
+      )}
+      <Section title="What it may do">
+        <Scopes scopes={app.scopes} />
+      </Section>
+      {app.hosts.length > 0 && (
+        <Section title="Where it sends">
+          <Hosts hosts={app.hosts} />
+        </Section>
+      )}
+      <Section title="Projects">
+        <p className="text-sm">
+          {app.project_ids
+            .map((id) => projects.find((p) => p.id === id)?.name ?? "A project you do not see")
+            .join(", ")}
+        </p>
+      </Section>
+    </SettingsLayout>
+  );
+}
+
+/** Each Scope's purpose, what it names, and whether a sensitive one was granted. */
+function Scopes({ scopes }: { scopes: Installation["scopes"] }) {
+  return (
+    <ul className="flex flex-col gap-2 text-sm">
+      {scopes.map((s, i) => (
+        <li key={i} className="flex flex-col gap-0.5">
+          <span className={s.granted ? undefined : "text-muted-foreground"}>{s.purpose}</span>
+          <span className="text-xs text-muted-foreground">
+            <code>{s.operation ?? `${s.group} (group)`}</code>
+            {s.sensitive && (s.granted ? " · Allowed by name" : " · Not allowed")}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Hosts({ hosts }: { hosts: Installation["hosts"] }) {
+  return (
+    <ul className="flex flex-col gap-1 text-sm">
+      {hosts.map((h) => (
+        <li key={h.host}>
+          {h.host} <span className="text-muted-foreground">· {h.purpose}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

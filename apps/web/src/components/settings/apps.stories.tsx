@@ -1,0 +1,283 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, waitFor, within } from "storybook/test";
+import { keys } from "@/lib/keys";
+import { type Installation, installationList, projectList } from "@/lib/tables";
+import { failure, json } from "@/testing/fixtures";
+import {
+  directoryQuery,
+  mockApi,
+  PROJECT_ID,
+  people,
+  purchasing,
+  type Route,
+  recorded,
+  session,
+  withShell,
+} from "@/testing/stories";
+import { AppPage, AppsPage } from "./apps";
+
+const at = "2026-10-12T09:00:00.000Z";
+const id = (n: number) => `0190a000-0000-7000-8000-0000000a9${String(n).padStart(3, "0")}`;
+
+/** Every sentence the server would write a sentinel. */
+const app = (n: number, fields: Partial<Installation> = {}): Installation => ({
+  id: id(n),
+  slug: `sentinel-app-${n}`,
+  name: `Sentinel app ${n}`,
+  description: "Sentinel description.",
+  publisher: "Sentinel publisher",
+  channel: `app:sentinel-app-${n}`,
+  actor_id: id(100 + n),
+  client_id: `app_sentinel${n}`,
+  public_key: false,
+  api_version: "2026-10-11",
+  version: 1,
+  scopes: [
+    {
+      operation: "list-cases",
+      group: null,
+      purpose: "Sentinel purpose one.",
+      sensitive: false,
+      granted: true,
+    },
+    {
+      operation: "create-webhook",
+      group: null,
+      purpose: "Sentinel purpose two.",
+      sensitive: true,
+      granted: false,
+    },
+  ],
+  hosts: [{ host: "hooks.sentinel.example", purpose: "Sentinel host purpose." }],
+  project_ids: [PROJECT_ID],
+  status: "active",
+  pending: null,
+  installed_by_actor_id: people.ada.id,
+  installed_at: at,
+  approved_by_actor_id: people.ada.id,
+  approved_at: at,
+  uninstalled_at: null,
+  uninstalling: {
+    open_cases: 2,
+    webhooks: 1,
+    callbacks: 0,
+    confirmation: "Sentinel uninstall confirmation.",
+  },
+  ...fields,
+});
+
+const waiting = app(2, {
+  version: 2,
+  pending: {
+    version: 3,
+    name: "Sentinel app 2",
+    added_scopes: [
+      {
+        operation: "create-comment",
+        group: null,
+        purpose: "Sentinel added purpose.",
+        sensitive: true,
+        granted: false,
+      },
+    ],
+    added_hosts: [],
+    requested_at: at,
+  },
+});
+const gone = app(3, { status: "uninstalled", uninstalled_at: at, uninstalling: null });
+const apps = [app(1), waiting, gone];
+
+/** An Organization owner, who installs apps. */
+const owner = session(people.ada, {
+  organization: ["org.manage"],
+  projects: { [PROJECT_ID]: ["project.read"] },
+});
+
+const queries = (rows: Installation[]) => [
+  [installationList.queryKey, { items: rows }],
+  [projectList.queryKey, { items: [purchasing()], next_cursor: null }],
+  [keys.session(), owner],
+  directoryQuery,
+];
+let sent: Record<string, unknown>[] = [];
+const api =
+  (writes: Route[] = [], after: Installation[] = apps) =>
+  () => {
+    sent = [];
+    mockApi([
+      ...recorded(writes, sent),
+      [/GET \/api\/v1\/installations/, () => json(200, { items: after })],
+      [/GET \/api\/v1\/projects/, () => json(200, { items: [purchasing()], next_cursor: null })],
+    ]);
+  };
+
+const meta = {
+  title: "Settings/Apps",
+  component: AppsPage,
+  parameters: { layout: "fullscreen", queries: queries(apps) },
+  beforeEach: api(),
+  decorators: [withShell],
+} satisfies Meta<typeof AppsPage>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/**
+ * The installed apps, each with its channel, its projects, and a version waiting, the uninstalled
+ * under their own heading; Apps sits in the workspace's settings.
+ */
+export const List: Story = {
+  play: async ({ canvas }) => {
+    const installed = within(canvas.getByRole("list", { name: "Installed apps" }));
+    await expect(installed.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Sentinel app 1app:sentinel-app-1 · 1 project",
+      "Sentinel app 2app:sentinel-app-2 · 1 project · Version 3 is waiting for approval",
+    ]);
+    await expect(
+      within(canvas.getByRole("list", { name: "Uninstalled apps" })).getByRole("link"),
+    ).toHaveTextContent("Uninstalled");
+    const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
+    await expect(nav.getByRole("link", { name: "Apps" })).toBeVisible();
+  },
+};
+
+export const Empty: Story = {
+  parameters: { queries: queries([]) },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("No apps installed")).toBeVisible();
+  },
+};
+
+const manifest = {
+  slug: "expense-sync",
+  name: "Expense sync",
+  publisher: "Kettle Basin IT",
+  api_version: "2026-10-11",
+  scopes: [
+    { operation: "start-case", purpose: "File each expense." },
+    { operation: "create-webhook", purpose: "Hear when a request is decided." },
+  ],
+  hosts: [{ host: "expenses.example", purpose: "Tell the finance system." }],
+};
+
+/**
+ * Install app: the manifest, then each Scope with its purpose, a sensitive one ticked by name, the
+ * projects, and Install; the secrets show once.
+ */
+export const Install: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/installations$/,
+      () =>
+        json(201, {
+          ...app(4, { name: "Expense sync" }),
+          client_secret: "appsecret_sentinel",
+          signing_secret: "whsec_sentinel",
+        }),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
+    const paste = within(canvas.getByRole("form", { name: "Install an app" }));
+    await userEvent.click(paste.getByLabelText("Manifest"));
+    await userEvent.paste(JSON.stringify(manifest));
+    await userEvent.click(paste.getByRole("button", { name: "Review" }));
+    const consent = within(await canvas.findByRole("form", { name: "Install Expense sync" }));
+    await expect(consent.getByText("File each expense.")).toBeVisible();
+    await expect(consent.getByText("By Kettle Basin IT.")).toBeVisible();
+    // Only the sensitive Scope asks for a tick, and none is ticked until the administrator does.
+    const tick = consent.getByRole("checkbox", { name: /^Allow create-webhook/ });
+    await expect(tick).not.toBeChecked();
+    await userEvent.click(tick);
+    await expect(consent.getByRole("checkbox", { name: "Purchasing" })).toBeChecked();
+    await userEvent.click(consent.getByRole("button", { name: "Install" }));
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { manifest, project_ids: [PROJECT_ID], sensitive: ["create-webhook"] },
+      ]),
+    );
+    const secrets = within(
+      await canvas.findByRole("region", { name: "Expense sync is installed" }),
+    );
+    await expect(secrets.getByText("appsecret_sentinel")).toBeVisible();
+    await expect(secrets.getByText("Copy these now. They are not shown again.")).toBeVisible();
+  },
+};
+
+/** What was pasted that is not JSON is said at the field, and nothing is sent. */
+export const NotJson: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
+    const paste = within(canvas.getByRole("form", { name: "Install an app" }));
+    await userEvent.type(paste.getByLabelText("Manifest"), "not a manifest");
+    await userEvent.click(paste.getByRole("button", { name: "Review" }));
+    await expect(paste.getByText("Paste the app's manifest as JSON.")).toBeVisible();
+    await expect(sent).toEqual([]);
+  },
+};
+
+/** The server's refusal of a manifest shows under the consent. */
+export const Refused: Story = {
+  beforeEach: api([
+    [
+      /POST \/api\/v1\/installations$/,
+      () =>
+        json(
+          400,
+          failure(
+            "invalid",
+            "Expense sync asks for grant-role, but no app changes access, settings, or installations.",
+          ),
+        ),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
+    await userEvent.click(canvas.getByLabelText("Manifest"));
+    await userEvent.paste(JSON.stringify(manifest));
+    await userEvent.click(canvas.getByRole("button", { name: "Review" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Install" }));
+    await expect(
+      await canvas.findByText(
+        "Expense sync asks for grant-role, but no app changes access, settings, or installations.",
+      ),
+    ).toBeVisible();
+  },
+};
+
+/** One app: its scopes with their purposes, whether a sensitive one was allowed, and where it sends. */
+export const Detail: Story = {
+  render: () => <AppPage installationId={id(1)} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("heading", { name: "Sentinel app 1", level: 1 })).toBeVisible();
+    await expect(canvas.getByText("Sentinel purpose two.")).toBeVisible();
+    await expect(canvas.getByText(/Not allowed/)).toBeVisible();
+    await expect(canvas.getByText("hooks.sentinel.example")).toBeVisible();
+  },
+};
+
+/** A version that asks for more shows what it adds, with Approve. */
+export const WaitingVersion: Story = {
+  render: () => <AppPage installationId={id(2)} />,
+  beforeEach: api([[/PATCH \/api\/v1\/installations\/[^/]+$/, () => json(200, waiting)]]),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Sentinel added purpose.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("checkbox", { name: /^Allow create-comment/ }));
+    await userEvent.click(canvas.getByRole("button", { name: "Approve version 3" }));
+    await waitFor(() =>
+      expect(sent).toEqual([{ approve_pending: true, sensitive: ["create-comment"] }]),
+    );
+  },
+};
+
+/** Uninstall says first, in the server's sentence, what it stops. */
+export const Uninstall: Story = {
+  render: () => <AppPage installationId={id(1)} />,
+  beforeEach: api([[/POST \/api\/v1\/installations\/[^/]+\/uninstall$/, () => json(200, gone)]]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Uninstall" }));
+    const confirm = within(canvas.getByRole("group", { name: "Uninstall" }));
+    await expect(confirm.getByText("Sentinel uninstall confirmation.")).toBeVisible();
+    await userEvent.click(confirm.getByRole("button", { name: "Uninstall" }));
+    await waitFor(() => expect(sent).toEqual([{}]));
+  },
+};
