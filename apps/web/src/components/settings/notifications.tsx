@@ -1,11 +1,10 @@
 import { type HeldNoticeKind, notificationModes } from "@ofrecord/schemas/lists";
 import { Button } from "@ofrecord/ui/components/button";
-import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ErrorMessage } from "@/components/error-message";
-import { Select } from "@/components/fields";
 import { Section } from "@/components/section";
+import { TimeZonePicker } from "@/components/time-zone-picker";
 import type { Input, Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
 import {
@@ -17,7 +16,6 @@ import {
   modeLabels,
   notificationPreferencesOptions,
   summaryLine,
-  timeZones,
 } from "@/lib/notifications";
 import { useSession } from "@/lib/session";
 import { useWrite } from "@/lib/writes";
@@ -178,20 +176,14 @@ function TimeZone({
         )}
       </p>
       <div className="flex flex-col gap-3 md:flex-row md:items-end">
-        <Select
+        <TimeZonePicker
           id="time-zone"
           label="Time zone"
           value={zone ?? "UTC"}
           disabled={offline !== undefined}
           onChange={onChoose}
-          className="md:max-w-xs"
-        >
-          {timeZones(zone ?? "UTC").map((z) => (
-            <NativeSelectOption key={z} value={z}>
-              {z}
-            </NativeSelectOption>
-          ))}
-        </Select>
+          className="md:max-w-sm"
+        />
         {device && device !== zone && (
           <Button
             type="button"

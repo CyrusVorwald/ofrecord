@@ -5,6 +5,7 @@ import { CommandButton } from "@/components/command-button";
 import { ErrorMessage } from "@/components/error-message";
 import { Check, problemAt, Select, selectOptions, TextField } from "@/components/fields";
 import { Section } from "@/components/section";
+import { TimeZonePicker } from "@/components/time-zone-picker";
 import {
   calendarSentence,
   holidayOptions,
@@ -14,7 +15,6 @@ import {
 } from "@/lib/calendar";
 import { formatDate } from "@/lib/format";
 import { keys } from "@/lib/keys";
-import { timeZones } from "@/lib/notifications";
 import { useWrite } from "@/lib/writes";
 import { useOfflineReason } from "./settings-layout";
 
@@ -144,15 +144,13 @@ function CalendarForm({
       }}
     >
       <div className="grid gap-4 md:grid-cols-2">
-        <Select
+        <TimeZonePicker
           id="calendar-time-zone"
           label="Time zone"
           value={draft.time_zone}
           problem={problem("time_zone")}
           onChange={(time_zone) => setDraft({ ...draft, time_zone })}
-        >
-          {selectOptions(timeZones(draft.time_zone).map((z) => [z, z]))}
-        </Select>
+        />
         <Select
           id="calendar-holidays"
           label="Holidays"

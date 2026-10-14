@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, waitFor, within } from "storybook/test";
 import type { Output } from "@/lib/api";
 import { keys } from "@/lib/keys";
+import { zoneLabel } from "@/lib/time-zones";
 import { failure, json } from "@/testing/fixtures";
 import {
   administrator,
@@ -235,7 +236,9 @@ export const CalendarChange: Story = {
     ).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Change the working calendar" }));
     const form = within(canvas.getByRole("form", { name: "Working calendar" }));
-    await expect(form.getByRole("combobox", { name: "Time zone" })).toHaveValue("America/New_York");
+    await expect(form.getByRole("combobox", { name: "Time zone" })).toHaveValue(
+      zoneLabel("America/New_York"),
+    );
     await expect(form.getAllByRole("checkbox")).toHaveLength(7);
     await userEvent.click(form.getByRole("checkbox", { name: "Friday" }));
     await userEvent.selectOptions(form.getByRole("combobox", { name: "Holidays" }), "none");
