@@ -110,10 +110,33 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       "admin",
       { project_id: h.organization.projectId, case_id: at.case.id },
     );
-    const sentence = "Ada Approver's notice bounced. Check the address or reassign.";
-    expect(history.items.map((e) => e.reason)).toContain(sentence);
+    // The record says what happened; what to do is worded for each reader.
+    expect(history.items.map((e) => e.reason)).toContain("Ada Approver's notice bounced.");
     const told = (await h.mailTo("requester")).at(-1);
-    expect(told?.text).toContain(sentence);
+    expect(told?.text).toContain(
+      "Ada Approver's notice bounced. Check the address with them, or ask an admin to reassign Approval.",
+    );
+    const noteFor = async (person: Person) =>
+      (
+        await h.run<{
+          delivery_failures: Record<
+            string,
+            { sentence: string; address: string | null; reassign_requirement_id: string | null }
+          >;
+        }>("get-case", person, { project_id: h.organization.projectId, case_id: at.case.id })
+      ).delivery_failures[row?.raised_requirement_id as string];
+    // The requester may not reassign, so is not offered it; a Member reads the address.
+    expect(await noteFor("requester")).toEqual({
+      sentence: `Ada Approver's notice to ${h.people.approver.email} bounced. Check the address with them, or ask an admin to reassign Approval. Acknowledge this once it is sorted out.`,
+      address: h.people.approver.email,
+      reassign_requirement_id: null,
+    });
+    // Whoever manages the Project's Assignments is offered Reassign on the approval.
+    expect(await noteFor("admin")).toEqual({
+      sentence: `Ada Approver's notice to ${h.people.approver.email} bounced. Check the address with them, or reassign Approval. Acknowledge this once it is sorted out.`,
+      address: h.people.approver.email,
+      reassign_requirement_id: "approval",
+    });
 
     const events = await h.sql("system", (tx) =>
       rows<{ type: string; payload: Record<string, unknown> }>(
@@ -179,7 +202,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
       const [row] = await failures(at.case.id);
       expect(row).toMatchObject({ failure: "blocked", said: "Inactive recipient." });
       expect((await h.mailTo("requester")).at(-1)?.text).toContain(
-        "Ada Approver's notice was blocked. Check the address or reassign.",
+        "Ada Approver's notice was blocked. Check the address with them, or ask an admin to reassign Approval.",
       );
       // A nudge, not a gate: the approval still ends the case with the acknowledgement open.
       const ended = await h.decide<{ case: { final_state: string | null } }>(
@@ -209,7 +232,7 @@ describe.skipIf(!hasDatabase())("delivery failures", () => {
     );
     expect(raised?.waitingOn).toEqual([h.people.admin.id]);
     expect((await h.mailTo("admin")).at(-1)?.text).toContain(
-      "Riley Requester marked their notice as spam. Ask them another way or reassign.",
+      "Riley Requester marked their notice as spam. Ask them another way, or reassign Quote and justification.",
     );
     // The Admin's own notice of that acknowledgement bounces too: recorded, never raised again.
     const second = await sentNotice(started.case.id, "admin");

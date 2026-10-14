@@ -1,5 +1,5 @@
 import type { CaseDetail, RequirementEvaluation } from "@ofrecord/schemas";
-import { buttonVariants } from "@ofrecord/ui/components/button";
+import { Button, buttonVariants } from "@ofrecord/ui/components/button";
 import { Collapsible, CollapsibleContent } from "@ofrecord/ui/components/collapsible";
 import { Tip } from "@ofrecord/ui/components/tip";
 import { cn } from "@ofrecord/ui/lib/utils";
@@ -16,7 +16,7 @@ import { textLink } from "@/components/tab-link";
 import { type Action, bind, ESCAPE_RANK, useActions } from "@/lib/actions";
 import { apiFetch } from "@/lib/api";
 import { remindedText } from "@/lib/calendar";
-import { type Act, type CaseSearch, submitting } from "@/lib/case";
+import { type Act, type CaseSearch, openAct, submitting } from "@/lib/case";
 import { focusShown } from "@/lib/focus";
 import { keys } from "@/lib/keys";
 import { useSession } from "@/lib/session";
@@ -302,6 +302,8 @@ function Explanation({
   detail: CaseDetail;
   requirement: RequirementEvaluation;
 }) {
+  const failed = detail.delivery_failures[requirement.id];
+  if (failed) return <DeliveryFailed failed={failed} />;
   const text = requirement.explanation;
   const uninvited = requirement.noOneInvited;
   const projectSlug = useQuery(projectList).data?.items.find(
@@ -323,6 +325,26 @@ function Explanation({
       </Link>
       {text.slice(at + uninvited.sentence.length)}
     </p>
+  );
+}
+
+/**
+ * An acknowledgement a delivery failure raised, led by the failure: what happened, with the address
+ * for a reader who may see it, and what this reader can do, then Reassign on the requirement whose
+ * notice failed where the reader may reassign it.
+ */
+function DeliveryFailed({ failed }: { failed: CaseDetail["delivery_failures"][string] }) {
+  const navigate = useNavigate();
+  const on = failed.reassign_requirement_id;
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <p className="text-pretty">{failed.sentence}</p>
+      {on && (
+        <Button variant="outline" size="sm" onClick={() => void openAct(navigate, "reassign", on)}>
+          Reassign
+        </Button>
+      )}
+    </div>
   );
 }
 

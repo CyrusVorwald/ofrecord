@@ -241,23 +241,39 @@ export const slugLacked = (object: string | undefined, slug: string): string =>
 export type DeliveryFailureKind = "bounced" | "blocked" | "complained" | "unopened";
 
 /**
- * A delivery failure as DocuSign names it, in one sentence each and what to do: the acknowledgement
- * it raises is named by `title`, and its reason, the history entry, and its notice say `sentence`:
- * "Rowan Reviewer's notice bounced. Check the address or reassign." A complaint is the person's own
- * act, so it asks the reader to reassign or ask them directly rather than check an address.
+ * A delivery failure as DocuSign names it. The acknowledgement it raises is named by `title`; its
+ * reason and history entry record `sentence`, what happened: "Rowan Reviewer's notice bounced.",
+ * with the address the notice went to for a reader who may see it. What to do is `next`, worded for
+ * the reader, since only those who manage the Project's Assignments may reassign: "Check the
+ * address with them, or reassign Approval." to them, and to the requester "Check the address with
+ * them, or ask an admin to reassign Approval.". A complaint is the person's own act, so it asks the
+ * reader to reach them another way rather than check an address.
  */
 export const deliveryFailure = {
   /** The acknowledgement's description, after the sentence its reason gives. */
   acknowledge: "Acknowledge this once it is sorted out.",
   title: (failure: DeliveryFailureKind, requirement: string): string =>
     `${failure === "unopened" ? "Notice not opened" : "Delivery failed"}: ${requirement}`,
-  sentence(failure: DeliveryFailureKind, person: string): string {
+  sentence(failure: DeliveryFailureKind, person: string, address?: string): string {
+    const to = address ? ` to ${address}` : "";
     const said: Record<DeliveryFailureKind, string> = {
-      bounced: `${person}'s notice bounced. Check the address or reassign.`,
-      blocked: `${person}'s notice was blocked. Check the address or reassign.`,
-      complained: `${person} marked their notice as spam. Ask them another way or reassign.`,
-      unopened: `${person} has not opened their notice, and its link expired. Check the address or reassign.`,
+      bounced: `${person}'s notice${to} bounced.`,
+      blocked: `${person}'s notice${to} was blocked.`,
+      complained: `${person} marked their notice${to} as spam.`,
+      unopened: `${person} has not opened their notice${to}, and its link expired.`,
     };
     return said[failure];
+  },
+  next(failure: DeliveryFailureKind, requirement: string, mayReassign: boolean): string {
+    const first: Record<DeliveryFailureKind, string> = {
+      bounced: "Check the address with them",
+      blocked: "Check the address with them",
+      complained: "Ask them another way",
+      unopened: "Remind them another way",
+    };
+    const reassign = mayReassign
+      ? `reassign ${requirement}`
+      : `ask an admin to reassign ${requirement}`;
+    return `${first[failure]}, or ${reassign}.`;
   },
 };

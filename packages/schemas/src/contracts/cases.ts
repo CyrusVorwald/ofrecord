@@ -247,6 +247,20 @@ export const CaseDetail = z
     /** By reopened Requirement id, the asks of the Return that reopened it, with their standing (A). */
     returned_asks: z.record(z.string(), ReturnedAsks),
     /**
+     * By the id of an acknowledgement a delivery failure raised, what the reader is told on it: the
+     * engine's sentence of what happened and what they can do, the address the notice went to when
+     * the reader is a Member, and the requirement whose notice failed when the reader may reassign
+     * it; none as of an instant.
+     */
+    delivery_failures: z.record(
+      z.string(),
+      z.object({
+        sentence: z.string(),
+        address: z.string().nullable(),
+        reassign_requirement_id: z.string().nullable(),
+      }),
+    ),
+    /**
      * Whether the caller follows the case (ADR 0016): by an explicit Follow, or by taking part in
      * it unless they unfollowed it. A followed case's decisions and comments reach their inbox.
      */

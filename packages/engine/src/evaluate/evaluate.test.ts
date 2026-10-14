@@ -707,7 +707,7 @@ describe("evaluate", () => {
         change(6, {
           kind: "added",
           requirementId: "delivery-failed-1",
-          reason: "Ada Approver's notice bounced. Check the address or reassign.",
+          reason: "Ada Approver's notice bounced.",
           spec: {
             id: "delivery-failed-1",
             name: "Delivery failed: Approval",

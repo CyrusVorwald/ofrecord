@@ -529,3 +529,39 @@ export const ConditionsAboveTheDecision: Story = {
     await expect(canvas.getAllByText("Sentinel it is due on 11 May 2026.")).toHaveLength(1);
   },
 };
+
+/** An acknowledgement a delivery failure raised, led by the failure, worded for the reader. */
+const deliveryFailed = (reassign: string | null): Story => ({
+  args: {
+    detail: {
+      ...detail,
+      delivery_failures: {
+        budget: {
+          sentence: "Sentinel the notice to ada@example.com bounced. Sentinel what you can do.",
+          address: "ada@example.com",
+          reassign_requirement_id: reassign,
+        },
+      },
+    },
+    requirement: requirementOf(detail, "budget", { explanation: "Sentinel added by System." }),
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText(/Sentinel the notice to ada@example\.com/)).toBeVisible();
+    await expect(canvas.queryByText("Sentinel added by System.")).toBeNull();
+    await expect(canvas.queryAllByRole("button", { name: "Reassign" })).toHaveLength(
+      reassign ? 1 : 0,
+    );
+  },
+});
+
+/** To whoever may reassign: Reassign on the requirement whose notice failed. */
+export const DeliveryFailedMayReassign: Story = {
+  name: "Delivery failed, may reassign",
+  ...deliveryFailed("approval"),
+};
+
+/** To the requester, who may not reassign: the words say whom to ask, and no Reassign shows. */
+export const DeliveryFailedRequester: Story = {
+  name: "Delivery failed, requester",
+  ...deliveryFailed(null),
+};

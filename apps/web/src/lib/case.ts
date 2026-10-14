@@ -63,6 +63,7 @@ export async function writeCaseDetail(queryClient: QueryClient, detail: CaseDeta
     requirement_check_notes: detail.requirement_check_notes,
     return_asks_setting: detail.return_asks_setting,
     returned_asks: detail.returned_asks,
+    delivery_failures: detail.delivery_failures,
     following: detail.following,
   });
   const written = queryClient.getQueryData<CaseDetail>(queryKey);

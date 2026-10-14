@@ -13,7 +13,9 @@ import { driveToApproval } from "./support/purchase.ts";
 // case is listed under Delivery failed until they do.
 
 const databaseUrl = requireService("DATABASE_URL");
-const SENTENCE = "Ada Approver's notice bounced. Check the address or reassign.";
+// The requester may not reassign, so is told whom to ask, with the address the notice went to.
+const SENTENCE =
+  /^Ada Approver's notice to \S+@\S+ bounced\. Check the address with them, or ask an admin to reassign Approval\./;
 
 test("a bounced notice asks the requester, and Delivery failed lists the case until they acknowledge it", async ({
   page,
@@ -58,6 +60,7 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
     .first()
     .click();
   await expect(page.getByText(SENTENCE).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reassign" })).toHaveCount(0);
 
   // Acknowledged, it leaves the View; the record of the bounce stays on the case.
   const detail = await asRequester.get<CaseDetail>(driven.casePath);

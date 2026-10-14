@@ -32,9 +32,10 @@ import { caseRecipients } from "./raise.ts";
  * an emailed link not opened before it expired, each becomes a `delivery_failures` row, an event of
  * its own on the Case (`notice.<failure>`), an audit entry with the provider's words, and an
  * acknowledgement raised on the Case for the requester, or those who manage the Project's
- * Assignments, worded by the engine: "Rowan Reviewer's notice bounced. Check the address or
- * reassign." Only a still open Assignment of an active Case raises one; a failure on the notice of
- * a raised acknowledgement is recorded and never raised again, so a bad address cannot loop.
+ * Assignments, worded by the engine: "Rowan Reviewer's notice bounced." What each reader can do
+ * is worded for them when it is read (delivery-notes.ts). Only a still open Assignment of an
+ * active Case raises one; a failure on the notice of a raised acknowledgement is recorded and never
+ * raised again, so a bad address cannot loop.
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

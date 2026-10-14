@@ -1556,17 +1556,35 @@ describe("how the engine writes", () => {
     const failures = ["bounced", "blocked", "complained", "unopened"] as const;
     const sentences = failures.map((f) => deliveryFailure.sentence(f, name.actor));
     expect(sentences).toEqual([
-      `${name.actor}'s notice bounced. Check the address or reassign.`,
-      `${name.actor}'s notice was blocked. Check the address or reassign.`,
-      `${name.actor} marked their notice as spam. Ask them another way or reassign.`,
-      `${name.actor} has not opened their notice, and its link expired. Check the address or reassign.`,
+      `${name.actor}'s notice bounced.`,
+      `${name.actor}'s notice was blocked.`,
+      `${name.actor} marked their notice as spam.`,
+      `${name.actor} has not opened their notice, and its link expired.`,
+    ]);
+    expect(deliveryFailure.sentence("bounced", name.actor, "ada@example.com")).toBe(
+      `${name.actor}'s notice to ada@example.com bounced.`,
+    );
+    // What to do is worded for the reader: only those who may reassign are told to.
+    const managers = failures.map((f) => deliveryFailure.next(f, name.requirement, true));
+    expect(managers).toEqual([
+      `Check the address with them, or reassign ${name.requirement}.`,
+      `Check the address with them, or reassign ${name.requirement}.`,
+      `Ask them another way, or reassign ${name.requirement}.`,
+      `Remind them another way, or reassign ${name.requirement}.`,
+    ]);
+    const requesters = failures.map((f) => deliveryFailure.next(f, name.requirement, false));
+    expect(requesters).toEqual([
+      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
+      `Check the address with them, or ask an admin to reassign ${name.requirement}.`,
+      `Ask them another way, or ask an admin to reassign ${name.requirement}.`,
+      `Remind them another way, or ask an admin to reassign ${name.requirement}.`,
     ]);
     const titles = failures.map((f) => deliveryFailure.title(f, name.requirement));
     expect(titles).toEqual([
       ...Array(3).fill(`Delivery failed: ${name.requirement}`),
       `Notice not opened: ${name.requirement}`,
     ]);
-    expectWritten(sentences, sampleNames);
+    expectWritten([...sentences, ...managers, ...requesters], sampleNames);
   });
 
   it("words each inbox row's reason by its kind, by the rules", () => {

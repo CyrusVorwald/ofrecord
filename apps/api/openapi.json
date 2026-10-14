@@ -1078,6 +1078,34 @@
             },
             "type": "array"
           },
+          "delivery_failures": {
+            "additionalProperties": {
+              "properties": {
+                "address": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reassign_requirement_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sentence": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sentence",
+                "address",
+                "reassign_requirement_id"
+              ],
+              "type": "object"
+            },
+            "type": "object"
+          },
           "evaluation": {
             "$ref": "#/components/schemas/Evaluation"
           },
@@ -1155,6 +1183,7 @@
           "requirement_check_notes",
           "return_asks_setting",
           "returned_asks",
+          "delivery_failures",
           "following"
         ],
         "type": "object"
@@ -2787,6 +2816,34 @@
             },
             "type": "array"
           },
+          "delivery_failures": {
+            "additionalProperties": {
+              "properties": {
+                "address": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reassign_requirement_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sentence": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sentence",
+                "address",
+                "reassign_requirement_id"
+              ],
+              "type": "object"
+            },
+            "type": "object"
+          },
           "difference": {
             "$ref": "#/components/schemas/Difference"
           },
@@ -2879,6 +2936,7 @@
           "requirement_check_notes",
           "return_asks_setting",
           "returned_asks",
+          "delivery_failures",
           "following",
           "history_id",
           "xid",

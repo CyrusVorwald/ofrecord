@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
 import { caseChecks, checkAdvice, withChecks } from "../checks/case-checks.ts";
 import { decideNotes } from "../checks/views.ts";
+import { deliveryNotes } from "../notifications/delivery-notes.ts";
 import { following } from "../notifications/follow.ts";
 import { citedVersions, citedVersionText } from "../policies/cited.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
@@ -161,6 +162,14 @@ export async function caseDetail(
       : await decideNotes(ctx, state, evaluation.requirements, checks.runs),
     return_asks_setting: loaded.definition.returnAsks?.setting ?? null,
     returned_asks: await returnedAsks(ctx.tx, loaded, asOf, reader),
+    // As of an instant there is none: what to do speaks of now.
+    delivery_failures: asOf
+      ? {}
+      : await deliveryNotes(ctx.tx, {
+          caseId,
+          evaluation,
+          readerIsMember: ctx.actor.kind === "member",
+        }),
     // The caller's own, as it stands now whatever the instant read (ADR 0016).
     following: await following(ctx.tx, ctx.actor.id, caseId),
     decisions: decisions.map((d) => ({

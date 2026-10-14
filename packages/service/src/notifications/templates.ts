@@ -41,8 +41,8 @@ export interface AssignmentNotice extends Addressed {
     raised?: string;
     /**
      * For an acknowledgement raised because a notice did not reach its person (delivery.ts): the
-     * engine's sentence its addition recorded, "Rowan Reviewer's notice bounced. Check the address
-     * or reassign."
+     * engine's sentence its addition recorded and what the recipient can do, "Rowan Reviewer's
+     * notice bounced. Check the address with them, or reassign Approval."
      */
     undelivered?: string;
     /** For a Requirement of a Condition (2), its `whyRequired`: who set it, and to the owner the hint. */

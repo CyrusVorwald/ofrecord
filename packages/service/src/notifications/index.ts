@@ -29,6 +29,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
+import { deliveryNext } from "./delivery-notes.ts";
 import {
   DELIVERY_REQUIREMENT_PREFIX,
   enqueueFailure,
@@ -417,6 +418,35 @@ async function noticeCase(tx: Tx, loaded: LoadedCase, recipient: string): Promis
   return { ...(await readCaseHeading(tx, loaded.row.id)), facts };
 }
 
+/**
+ * A delivery failure's acknowledgement opens with the engine's sentence its addition recorded, then
+ * what the recipient can do, worded by whether they hold `project.assignments.manage`.
+ */
+async function undeliveredLead(
+  ctx: OperationContext,
+  input: {
+    requirement: Evaluation["requirements"][number];
+    requirements: Evaluation["requirements"];
+    recipient: string;
+    projectId: string;
+  },
+): Promise<string | undefined> {
+  const { requirement, requirements } = input;
+  const recorded = requirement.changedBy?.reason;
+  if (!requirement.id.startsWith(DELIVERY_REQUIREMENT_PREFIX) || !recorded) return undefined;
+  const next = await deliveryNext(ctx.tx, {
+    raisedRequirementId: requirement.id,
+    requirementName: (id) => requirements.find((r) => r.id === id)?.name ?? id,
+    mayReassign: await holds(
+      ctx.tx,
+      input.recipient,
+      "project.assignments.manage",
+      input.projectId,
+    ),
+  });
+  return next ? `${recorded} ${next}` : recorded;
+}
+
 /** Why an Assignment notice no longer applies at send time, or null when it still does. */
 async function assignmentDrop(
   ctx: OperationContext,
@@ -461,6 +491,12 @@ async function assignmentDrop(
     assignment.project_id,
   );
   if (!requirement || !asked || !mayComplete) return { drop: "not_eligible" };
+  const undelivered = await undeliveredLead(ctx, {
+    requirement,
+    requirements,
+    recipient: notice.actor_id,
+    projectId: assignment.project_id,
+  });
   return {
     projectId: assignment.project_id,
     caseRequirementId: assignment.case_requirement_id,
@@ -472,10 +508,7 @@ async function assignmentDrop(
       ...(requirement.id.startsWith(RAISED_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
         ? { raised: requirement.changedBy.reason }
         : {}),
-      // A delivery failure's acknowledgement opens with the engine's sentence its addition recorded.
-      ...(requirement.id.startsWith(DELIVERY_REQUIREMENT_PREFIX) && requirement.changedBy?.reason
-        ? { undelivered: requirement.changedBy.reason }
-        : {}),
+      ...(undelivered ? { undelivered } : {}),
       ...(requirement.origin === "condition" ? { condition: requirement.whyRequired } : {}),
       ...(requirement.noOneInvited ? { uninvited: requirement.noOneInvited.sentence } : {}),
       // The deadline as the Case page says it.
