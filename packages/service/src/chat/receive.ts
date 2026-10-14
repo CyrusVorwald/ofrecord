@@ -14,6 +14,7 @@ import { isUuid } from "../text.ts";
 import { connectCard, DECIDE_VERB } from "./card.ts";
 import { identityById, noteHeard, sealConnect } from "./identities.ts";
 import { chatDecide } from "./jobs.ts";
+import { queueCardSync } from "./queue.ts";
 import { renderCurrent } from "./render.ts";
 import { type CardRow, type ChatDeps, cardById } from "./view.ts";
 
@@ -182,3 +183,30 @@ const statusCardless = (): ChatCard => ({
   blocks: [],
   actions: [],
 });
+
+/**
+ * After a reply the platform takes out of band (Slack's response URL) has arrived: if the copy it
+ * drew "Recording your decision…" on has moved on meanwhile, its decision settled before the reply
+ * landed, so the copy is drawn again and the platform shows the settled state last. A reply never
+ * leaves a copy pending.
+ */
+export async function afterReply(
+  deps: ChatDeps,
+  inbound: Extract<ChatInbound, { kind: "action" }>,
+): Promise<void> {
+  const organizationId = text(inbound.data.o);
+  const cardId = text(inbound.data.c);
+  if (!isUuid(organizationId) || !isUuid(cardId)) return;
+  const system = await withSession(deps.db, { organizationId }, (tx) =>
+    systemActorOf(tx, organizationId),
+  );
+  if (!system) return;
+  const now = deps.clock.now();
+  await withSession(deps.db, { organizationId, actorId: system.id }, async (tx) => {
+    const moved = await one<{ case_id: string }>(
+      tx,
+      sql`UPDATE chat_cards SET revision = revision + 1 WHERE id = ${cardId} AND state <> 'recording' RETURNING case_id`,
+    );
+    if (moved) await queueCardSync(tx, { organizationId, actorId: system.id, now }, moved.case_id);
+  });
+}

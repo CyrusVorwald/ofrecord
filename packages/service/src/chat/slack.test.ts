@@ -225,6 +225,22 @@ describeDb("approval cards in Slack", () => {
     const after = copyOf(approverUser);
     expect(status(after.card)).toMatch(/^You chose Approve on .+\.$/);
     expect(after.access.at(-1)).toEqual({ token: BOT_TOKEN });
+    // A response URL's "Recording your decision…" that lands after the decision settled is drawn
+    // over again, so Slack shows the outcome last; one that lands while it records changes nothing.
+    const drawn = after.cards.length;
+    const button = card.actions.find((a) => a.kind === "decide");
+    const pressed = {
+      kind: "action" as const,
+      interactionId: trigger,
+      verb: "decide",
+      data: button?.kind === "decide" ? button.data : {},
+      user: approverUser,
+      conversation: { serviceUrl: "https://slack.example.test/api/", conversationId: "D0APPROVER" },
+    };
+    await h.service.chat.afterReply(pressed);
+    await h.drain();
+    expect(copyOf(approverUser).cards).toHaveLength(drawn + 1);
+    expect(status(copyOf(approverUser).card)).toMatch(/^You chose Approve on .+\.$/);
   });
 
   it("offers a stranger's account a connection beside the card, never in its place", async () => {

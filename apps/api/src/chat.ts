@@ -1,4 +1,5 @@
 import {
+  type ChatAnswer,
   type ChatInbound,
   type ChatPlatform,
   type ChatPort,
@@ -69,6 +70,30 @@ async function readInbound(c: Context, port: ChatPort): Promise<ChatInbound | Re
   }
 }
 
+/** The HTTP answer: Teams' invoke answer as JSON, or Slack's empty body. */
+const sendAnswer = (c: Context, answered: ChatAnswer) =>
+  typeof answered.body === "string"
+    ? c.body(answered.body, answered.status as 200)
+    : c.json(answered.body, answered.status as 200);
+
+/**
+ * Sends an answer the platform takes out of band (Slack's response URL), after the HTTP answer,
+ * then lets the service draw the copy again if it settled before the reply landed. A reply that
+ * fails is logged, and the decision's own rewrite still reaches the copy.
+ */
+function replyAfter(
+  c: Context,
+  service: Service,
+  answered: ChatAnswer,
+  pressed: Extract<ChatInbound, { kind: "action" }>,
+): void {
+  if (!answered.reply) return;
+  void answered
+    .reply((reason) => logLine(c, "chat.reply_failed", reason))
+    .then(() => service.chat.afterReply(pressed))
+    .catch((error: unknown) => logLine(c, "chat.reply_failed", String(error)));
+}
+
 export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
   const { service, chat } = deps;
 
@@ -81,13 +106,10 @@ export function bindChat(app: Hono<Env>, deps: ChatDeps): void {
       if (read instanceof Response) return read;
       const card = await service.chat.receive(platform, read);
       if (!card) return c.body(null, 200);
-      const answered = port.answer(card, read.kind === "action" ? read : undefined);
-      // Out of band, after the answer: a reply that fails is logged, and the decision's own
-      // rewrite still reaches the copy.
-      void answered.reply?.((reason) => logLine(c, "chat.reply_failed", reason));
-      return typeof answered.body === "string"
-        ? c.body(answered.body, answered.status as 200)
-        : c.json(answered.body, answered.status as 200);
+      if (read.kind !== "action") return sendAnswer(c, port.answer(card));
+      const answered = port.answer(card, read);
+      replyAfter(c, service, answered, read);
+      return sendAnswer(c, answered);
     });
   endpoint("teams", TEAMS_MESSAGES_PATH);
   endpoint("slack", SLACK_ACTIONS_PATH);

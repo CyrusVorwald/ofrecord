@@ -32,7 +32,7 @@ import { openOperations } from "./cases/opens.ts";
 import { caseReadOperations } from "./cases/reads.ts";
 import { startCase } from "./cases/start-case.ts";
 import { chatIdentityOperations, tokenProblems, unsealConnect } from "./chat/identities.ts";
-import { receiveChat } from "./chat/receive.ts";
+import { afterReply, receiveChat } from "./chat/receive.ts";
 import { slackAuthorizeUrl, slackSignedIn } from "./chat/sign-in.ts";
 import { chatWorkspaceOperations } from "./chat/workspaces.ts";
 import { offeredCeiling } from "./checks/ceiling.ts";
@@ -238,6 +238,9 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
       /** What a verified request from a platform asks, answered with the card it shows from now on, if any. */
       receive: (platform: ChatPlatform, inbound: ChatInbound) =>
         receiveChat(chatDeps, platform, inbound),
+      /** After an out-of-band reply arrived: a copy that settled meanwhile is drawn again, last. */
+      afterReply: (inbound: Extract<ChatInbound, { kind: "action" }>) =>
+        afterReply(chatDeps, inbound),
       /**
        * What a Connect button's token names, for the page that confirms it, or why it does not
        * work, said for its platform where it names one.

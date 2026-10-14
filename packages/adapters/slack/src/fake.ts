@@ -150,7 +150,16 @@ export function fakeSlack(options: {
     replyPrefix: `${base}/hooks/`,
     issuer: base,
   };
-  const tokens = new Set<string>();
+  /**
+   * Bot tokens carry when they were issued, so a token outlives a restart of the process, as the
+   * stored workspace does; ended ones are kept, and an uninstall ends every token issued before it.
+   */
+  const ended = new Set<string>();
+  let uninstalledAt = 0;
+  const live = (token: string) => {
+    const issued = Number(/^xoxb-fake-(\d+)-/.exec(token)?.[1]);
+    return issued > uninstalledAt && !ended.has(token);
+  };
   const codes = new Map<
     string,
     { kind: "install" } | { kind: "sign-in"; user: string; nonce: string }
@@ -166,7 +175,15 @@ export function fakeSlack(options: {
     return `${host.replyPrefix}${id}`;
   };
 
-  const userById = (id: string) => FAKE_SLACK_USERS.find((u) => u.id === id);
+  /**
+   * A person of the workspace: one of the four, or any other Slack-shaped user id, so each browser
+   * test run can sign in as an account of its own.
+   */
+  const userById = (id: string) =>
+    FAKE_SLACK_USERS.find((u) => u.id === id) ??
+    (/^[UW][A-Z0-9]{4,20}$/.test(id)
+      ? { id, name: id.toLowerCase(), realName: `Slack user ${id}` }
+      : undefined);
   const dmOf = (user: string) => {
     const id = `D${user.slice(1)}`;
     if (!conversations.has(id)) conversations.set(id, { id, user, messages: [], ephemeral: [] });
@@ -193,7 +210,7 @@ export function fakeSlack(options: {
 
   const bearer = (request: Request) => {
     const token = (request.headers.get("authorization") ?? "").replace(/^Bearer /, "");
-    return tokens.has(token);
+    return live(token);
   };
   const basic = (request: Request) =>
     request.headers.get("authorization") ===
@@ -207,8 +224,8 @@ export function fakeSlack(options: {
       const code = codes.get(form.get("code") ?? "");
       codes.delete(form.get("code") ?? "");
       if (code?.kind !== "install") return slackError("invalid_code");
-      const token = `xoxb-fake-${randomUUID()}`;
-      tokens.add(token);
+      const token = `xoxb-fake-${Date.now()}-${randomUUID()}`;
+
       return json({
         ok: true,
         access_token: token,
@@ -255,7 +272,11 @@ export function fakeSlack(options: {
         : slackError("user_not_found");
     },
     "chat.postMessage": (body) => {
-      const conversation = conversations.get(String(body.channel ?? ""));
+      // A direct message opened before a restart is opened again, as Slack still holds it.
+      const channel = String(body.channel ?? "");
+      const conversation =
+        conversations.get(channel) ??
+        (/^D[A-Z0-9]+$/.test(channel) ? dmOf(`U${channel.slice(1)}`) : undefined);
       if (!conversation) return slackError("channel_not_found");
       const ts = nextTs();
       conversation.messages.push({ ts, versions: [body] });
@@ -270,7 +291,7 @@ export function fakeSlack(options: {
       return json({ ok: true, channel: body.channel, ts: body.ts });
     },
     "auth.revoke": (_body, token) => {
-      tokens.delete(token);
+      ended.add(token);
       return json({ ok: true, revoked: true });
     },
   };
@@ -368,10 +389,13 @@ export function fakeSlack(options: {
       }
       return page(
         `Sign in to ${FAKE_SLACK_TEAM.name}`,
-        FAKE_SLACK_USERS.map(
-          (u) =>
-            `<form action="${FAKE_SLACK_PATH}/openid/connect/approve">${hidden(params, ["redirect_uri", "state", "nonce"])}<input type="hidden" name="user" value="${u.id}"><button>Continue as ${escapeHtml(u.realName)}</button></form>`,
-        ).join(""),
+        [
+          ...FAKE_SLACK_USERS.map(
+            (u) =>
+              `<form action="${FAKE_SLACK_PATH}/openid/connect/approve">${hidden(params, ["redirect_uri", "state", "nonce"])}<input type="hidden" name="user" value="${u.id}"><button>Continue as ${escapeHtml(u.realName)}</button></form>`,
+          ),
+          `<form action="${FAKE_SLACK_PATH}/openid/connect/approve">${hidden(params, ["redirect_uri", "state", "nonce"])}<label>Slack user id <input name="user" pattern="[UW][A-Z0-9]{4,20}" required></label><button>Continue as this user</button></form>`,
+        ].join(""),
       );
     },
     "POST api": (request, parts) => api(request, parts[1] ?? ""),
@@ -381,7 +405,7 @@ export function fakeSlack(options: {
     "POST deliver": async (request) => deliver((await request.json()) as Json),
     /** Ends every token, as removing the app from the workspace does. */
     "POST uninstall": () => {
-      tokens.clear();
+      uninstalledAt = Date.now();
       return json({ ok: true });
     },
   };

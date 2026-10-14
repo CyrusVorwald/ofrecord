@@ -215,20 +215,18 @@ const addChatWorkspace = implement(contracts.addChatWorkspace, {
   scope: "organization",
   prepare: grantOf,
   async handler(ctx, _input, grant: ChatWorkspaceGrant) {
-    // Adding a workspace already added replaces its row, so one live row holds the newest token.
-    const replaced = await one<{ id: string }>(
-      ctx.tx,
-      sql`UPDATE chat_workspaces SET revoked_at = ${ctx.now}, revoked_by_actor_id = ${ctx.actor.id}, token_sealed = NULL
-           WHERE platform = 'slack' AND tenant_id = ${grant.tenantId} AND revoked_at IS NULL RETURNING id`,
-    );
-    const id = uuidv7();
-    const found = await one<WorkspaceRow>(
+    // Adding a workspace already added keeps its row and takes the newest token, so two returns
+    // racing each other both succeed.
+    const sealed = await sealToken(ctx.ports.kms, grant.token);
+    const found = await one<WorkspaceRow & { added: boolean }>(
       ctx.tx,
       sql`INSERT INTO chat_workspaces (id, organization_id, platform, tenant_id, team_id, enterprise_id, name, scopes, token_sealed,
             created_at, updated_at, created_by_actor_id)
-          VALUES (${id}, ${ctx.session.organizationId}, 'slack', ${grant.tenantId}, ${grant.teamId ?? null}, ${grant.enterpriseId ?? null},
-            ${grant.name}, ${textArray(grant.scopes)}, ${await sealToken(ctx.ports.kms, grant.token)}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
-          RETURNING ${workspaceColumns}`,
+          VALUES (${uuidv7()}, ${ctx.session.organizationId}, 'slack', ${grant.tenantId}, ${grant.teamId ?? null}, ${grant.enterpriseId ?? null},
+            ${grant.name}, ${textArray(grant.scopes)}, ${sealed}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
+          ON CONFLICT (organization_id, platform, tenant_id) WHERE revoked_at IS NULL
+            DO UPDATE SET name = EXCLUDED.name, scopes = EXCLUDED.scopes, token_sealed = EXCLUDED.token_sealed
+          RETURNING ${workspaceColumns}, (xmax = 0) AS added`,
     );
     if (!found) throw notFound();
     await audit(ctx.tx, scopeOf(ctx), {
@@ -236,13 +234,13 @@ const addChatWorkspace = implement(contracts.addChatWorkspace, {
       actorId: ctx.actor.id,
       channel: ctx.channel,
       subjectKind: "chat_workspace",
-      subjectId: id,
+      subjectId: found.id,
       detail: {
         platform: "slack",
         tenant_id: grant.tenantId,
         name: grant.name,
         scopes: grant.scopes,
-        ...(replaced ? { replaced: replaced.id } : {}),
+        ...(found.added ? {} : { token_replaced: true }),
       },
     });
     return asRow(found);

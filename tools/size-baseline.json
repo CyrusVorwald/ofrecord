@@ -16,8 +16,8 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 5435,
-      "reason": "wave 5 slice C: approving from Slack on the chat core: Slack endpoint, Add to Slack and Sign in with Slack routes, both platforms in the profile"
+      "lines": 5451,
+      "reason": "wave 5 slice C, part 2: out-of-band replies, then the copy drawn again"
     },
     "@ofrecord/db": {
       "lines": 3220,
@@ -36,16 +36,16 @@
       "reason": "wave 5 slice C: approving from Slack on the chat core: chat workspace contracts and the slack channel"
     },
     "@ofrecord/service": {
-      "lines": 27270,
-      "reason": "wave 5 slice C: approving from Slack on the chat core: the chat core reads the platform from each copy; workspaces, Slack sign-in, and lost tokens"
+      "lines": 27290,
+      "reason": "wave 5 slice C, part 2: a reply that lands after its decision settled is drawn over; workspaces added again keep their row"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29642,
-      "reason": "wave 5 slice C: approving from Slack on the chat core: case opens from a Slack card"
+      "lines": 29770,
+      "reason": "wave 5 slice C, part 2: the Slack sections in Notifications and Organization settings, one chat accounts section for both platforms"
     },
     "tools": {
       "lines": 2114,
@@ -72,8 +72,8 @@
       "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
     },
     "@ofrecord/adapter-slack": {
-      "lines": 842,
-      "reason": "wave 5 slice C: approving from Slack on the chat core: the Slack adapter, its signature check, Block Kit drawing, Web API and OAuth calls, and the local fake Slack"
+      "lines": 856,
+      "reason": "wave 5 slice C, part 2: the fake Slack keeps tokens across restarts and takes any Slack-shaped user"
     }
   }
 }

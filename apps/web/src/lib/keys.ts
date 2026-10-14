@@ -73,6 +73,7 @@ export const keys = {
   /** The reader's own notification settings, which no list holds. */
   notificationPreferences: () => ["notification-preferences"] as const,
   chatIdentities: () => ["chat-identities"] as const,
+  chatWorkspaces: () => ["chat-workspaces"] as const,
   /** A version's bytes and its extracted text, which never change, so no event makes them stale. */
   documentFile: (id: string) => ["document-file", id] as const,
   textRendition: (id: string) => ["text-rendition", id] as const,
