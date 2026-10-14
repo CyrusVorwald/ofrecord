@@ -17,6 +17,21 @@ const databaseUrl = requireService("DATABASE_URL");
 const SENTENCE =
   /^Ada Approver's notice to \S+@\S+ bounced\. Check the address with them, or ask an admin to send it again or reassign Approval\./;
 
+/** A purchase driven to its approval, whose approver's notice the provider then reports bounced. */
+async function bouncedAtApproval(
+  requester: Parameters<typeof driveToApproval>[0]["requester"],
+  reviewer: Parameters<typeof driveToApproval>[0]["reviewer"],
+  origin: string,
+) {
+  const run = marker();
+  const driven = await driveToApproval({ requester, reviewer, marker: run, baseURL: origin });
+  // The approver's notice goes out from the worker; then the provider reports it bounced.
+  await expect
+    .poll(() => reportBounce(databaseUrl as string, driven.caseId), pollOptions)
+    .toBe(true);
+  return { run, driven };
+}
+
 test("a bounced notice asks the requester, and Delivery failed lists the case until they acknowledge it", async ({
   page,
   person,
@@ -27,17 +42,7 @@ test("a bounced notice asks the requester, and Delivery failed lists the case un
   test.setTimeout(120_000);
   const reviewer = await person("reviewer");
   const requester = await signedIn("requester");
-  const run = marker();
-  const driven = await driveToApproval({
-    requester: requester.ctx,
-    reviewer: reviewer.ctx,
-    marker: run,
-    baseURL: origin,
-  });
-  // The approver's notice goes out from the worker; then the provider reports it bounced.
-  await expect
-    .poll(() => reportBounce(databaseUrl as string, driven.caseId), pollOptions)
-    .toBe(true);
+  const { run, driven } = await bouncedAtApproval(requester.ctx, reviewer.ctx, origin);
   const asRequester = api(requester.ctx);
   const listed = () =>
     asRequester
@@ -84,16 +89,7 @@ test("whoever may reassign sends the bounced notice again from the case, confirm
   const reviewer = await person("reviewer");
   const requester = await person("requester");
   const admin = await signedIn("admin");
-  const run = marker();
-  const driven = await driveToApproval({
-    requester: requester.ctx,
-    reviewer: reviewer.ctx,
-    marker: run,
-    baseURL: origin,
-  });
-  await expect
-    .poll(() => reportBounce(databaseUrl as string, driven.caseId), pollOptions)
-    .toBe(true);
+  const { driven } = await bouncedAtApproval(requester.ctx, reviewer.ctx, origin);
   const detail = () => api(admin.ctx).get<CaseDetail>(driven.casePath);
   await expect
     .poll(async () => Object.keys((await detail()).delivery_failures).length, pollOptions)
