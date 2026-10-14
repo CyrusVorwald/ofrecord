@@ -5,6 +5,7 @@ import type { Service } from "@ofrecord/service";
 import {
   activate,
   addVersion,
+  alignAskedTimes,
   DAY,
   type Demo,
   demoClock,
@@ -463,6 +464,7 @@ if (import.meta.main) {
     const worker = service.worker({ id: "demo", concurrency: 8, hold: ["send-notification"] });
     const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };
     const made = [await seedPurchases(demo), await seedSubrecipients(demo, now)];
+    await alignAskedTimes(db);
     // Back to the real time: the deadlines that passed while the cases waited now fire, the single
     // audit watch's first sweep runs, and the notices held go out, those of Assignments closed
     // since dropped.

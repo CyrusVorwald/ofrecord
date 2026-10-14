@@ -1,3 +1,4 @@
+import type { Db } from "@ofrecord/db";
 import type { Service } from "@ofrecord/service";
 import { emailCaller } from "./caller.ts";
 import type { loadProfile } from "./profile.ts";
@@ -153,6 +154,31 @@ export async function asParticipant(
         })
       ).body,
   };
+}
+
+/**
+ * Gives each Assignment a command opened the instant of the entry that opened it. A command's
+ * Assignments take the database's time, which the entry of the same transaction shares, while the
+ * entry records the clock's (cases/rows.ts, `assignmentOpenedAt`); on the seed's clock, set back to
+ * each case's own time, the two differ by days, and the certificate printed "Asked" days after the
+ * decision. Run as the demo's login role, which owns the tables, before the drain at the real time.
+ */
+export async function alignAskedTimes(db: Db) {
+  // As the owner, with row-level security lifted from the two tables and the triggers of the one
+  // written held, for this transaction alone: no other column changes, `updated_at` included.
+  const force = (how: string, triggers: string) =>
+    `ALTER TABLE assignments ${how} ROW LEVEL SECURITY; ALTER TABLE case_history ${how} ROW LEVEL SECURITY; ALTER TABLE assignments ${triggers} TRIGGER USER`;
+  await db.transaction(async (tx) => {
+    await tx.execute(force("NO FORCE", "DISABLE"));
+    await tx.execute(
+      `UPDATE assignments a SET created_at = h.occurred_at
+         FROM case_history h
+        WHERE h.case_id = a.case_id AND h.created_at = a.created_at AND h.occurred_at < a.created_at
+          AND h.sequence = (SELECT min(f.sequence) FROM case_history f
+                             WHERE f.case_id = a.case_id AND f.created_at = a.created_at)`,
+    );
+    await tx.execute(force("FORCE", "ENABLE"));
+  });
 }
 
 /** Runs the jobs due until none are left, as the harness's `drain` does. */

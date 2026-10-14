@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { CaseDetail } from "@ofrecord/schemas";
 import { readZip } from "@ofrecord/service/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Demo, drain } from "./demo-common.ts";
+import { alignAskedTimes, type Demo, drain } from "./demo-common.ts";
 import { renderAuditFilings, seedSubrecipients } from "./demo-subrecipients.ts";
 import { hasDatabase, type TestApp, testApp } from "./testing/app.ts";
 
@@ -52,6 +52,7 @@ async function seeded(at: Date) {
     people,
   };
   const made = await seedSubrecipients(demo, at);
+  await alignAskedTimes(h.db);
   h.clock.set(at);
   await drain(h);
   const run = async <T = Record<string, unknown>>(
@@ -259,6 +260,27 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
     });
   });
 
+  it("records no decision before the Assignment it completed was opened, as the certificate prints them", async () => {
+    // The seed runs on a clock set back days before the database's own time.
+    const tables = ["decisions", "assignments"];
+    const force = (how: string) =>
+      tables.map((n) => `ALTER TABLE ${n} ${how} ROW LEVEL SECURITY;`).join(" ");
+    const [early, decided] = await t.harness.db.transaction(async (tx) => {
+      await tx.execute(force("NO FORCE"));
+      const decisions = `FROM decisions d JOIN assignments a ON a.completed_by_history_id = d.history_id
+        WHERE d.organization_id = '${t.harness.organization.organizationId}'`;
+      const found = [
+        (await tx.execute(`SELECT d.id ${decisions} AND d.occurred_at < a.created_at`)).rows,
+        (await tx.execute(`SELECT count(*)::int AS n ${decisions}`)).rows,
+      ] as const;
+      await tx.execute(force("FORCE"));
+      return found;
+    });
+    expect(decided).toEqual([{ n: expect.any(Number) }]);
+    expect((decided[0] as { n: number }).n).toBeGreaterThan(0);
+    expect(early).toEqual([]);
+  });
+
   it("the demo seed's run twice yields one set", async () => {
     expect(made).toEqual([8, 0]);
     const cases = await run<{ total: number }>("list-cases", { project_id: projectId });
@@ -290,8 +312,9 @@ describe.skipIf(!hasDatabase())("the subrecipient demo seed", () => {
       // escalated; its next year, which the System started, waits on the grants manager; so do
       // Marrow Hill's Quarter 1 reports, escalated with no one invited. The Admin starts each
       // case, so the grants manager is told of what it asks of them and the Admin of nothing.
+      // The approver's condition on Subaward monitoring was asked days before, so it is reminded.
       reviewer: 8,
-      approver: 4,
+      approver: 5,
       requester: 0,
       admin: 0,
     });
