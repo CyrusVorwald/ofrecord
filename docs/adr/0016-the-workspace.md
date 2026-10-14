@@ -6,7 +6,7 @@ The question is what writing, linking, finding, and structuring become inside a 
 
 ADR 0013 names three layers that make the product: the record, the rules, and the workspace, where people and Agents think, write, find, and link. The workspace has little today: a Comment, a Policy version pasted whole ([client architecture](../client-architecture.md), Policies), and files edited in other tools ([Documents](../documents.md), the opening paragraph). Yet writing is where decisions get made, and references are what make writing provable.
 
-Nothing of it is built. Its tables, its pages, and a frozen page's source join the [data model](../data-model.md), [client architecture](../client-architecture.md), and [Documents](../documents.md) with the plan of its first slice, which the [roadmap](../roadmap.md) places in Phase 2.
+This record is a decided direction, not a schedule. Nothing of it is built, and it is built later, after the integrations and the app platform of [ADR 0014](0014-integrations-and-the-extension-platform.md); the [roadmap](../roadmap.md) lists it under Later. Its tables, its pages, and a frozen page's source join the [data model](../data-model.md), [client architecture](../client-architecture.md), and [Documents](../documents.md) with the plan of its first slice.
 
 ## Decision
 
