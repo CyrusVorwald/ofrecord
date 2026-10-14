@@ -1641,6 +1641,83 @@ describe("a judgement by a non-person", () => {
   });
 });
 
+describe("a decision by an App (ADR 0014, section 1)", () => {
+  const app: Actor = {
+    id: "app",
+    kind: "app",
+    permissions: ["project.assignments.complete", "project.write"],
+  };
+  const named = (requirementId: string) =>
+    withRequirement(requirementId, { assignment: { app: "expense-sync" } });
+  const asked = (definition: ProcessDefinition, base = caseWith()) =>
+    caseWith({
+      ...base,
+      definition,
+      evidence: [quote, justification],
+      lastSequence: Math.max(base.lastSequence, 3),
+      eligibility: { ...base.eligibility, documents: ["app"], budget: ["sam", "app"] },
+      names: { ...base.names, actors: { ...base.names.actors, app: "Expense sync" } },
+    });
+
+  it("submits a submission the process names it on, on eligibility, recorded as its own act", () => {
+    const r = ok(asked(named("documents")), decideOn("documents", "Submit"), app);
+    expect(r.decision).toMatchObject({ deciderId: "app", authority: "eligibility" });
+    expect(status(r, "documents")).toBe("satisfied");
+  });
+
+  it("is refused a submission the process does not name it on, and told it can add evidence", () => {
+    expect(refused(asked(purchaseRequest), decideOn("documents", "Submit"), app)).toEqual({
+      code: "not-eligible",
+      message:
+        "Expense sync cannot decide Quote and justification because the process does not name it there. It can add evidence.",
+    });
+  });
+
+  it("is refused a review or approval as not a person, whatever names it", () => {
+    const s = asked(named("budget"), submitted());
+    expect(refused(s, decideOn("budget", "Approve"), app)).toEqual({
+      code: "not-a-person",
+      message: "Expense sync is not a person, so it cannot decide Budget review.",
+    });
+  });
+
+  it("records its uninstalling on a re-evaluation, though nothing else changed", () => {
+    const s = asked(named("documents"));
+    const gone = { ...s, eligibility: { ...s.eligibility, documents: [] } };
+    const r = ok(
+      gone,
+      {
+        command: "reevaluate",
+        facts: s.facts,
+        changedAttributes: [],
+        uninstalled: { actorId: "app", name: "Expense sync" },
+      },
+      { id: "system", kind: "system", permissions: [] },
+    );
+    expect(r.changed).toBe(true);
+    expect(r.entry.detail.uninstalled).toEqual({ actor_id: "app", app: "Expense sync" });
+    expect(r.assignments.filter((a) => a.assigneeActorId === "app")).toEqual([]);
+  });
+
+  it("adds evidence toward a requirement it is not asked on, for a person to decide", () => {
+    const r = ok(
+      asked(purchaseRequest, submitted()),
+      {
+        command: "add-evidence",
+        evidenceId: id("e"),
+        kind: "document",
+        requirementId: "budget",
+        documentId: "doc-ledger",
+        documentVersionId: "v1",
+        documentCurrentVersionId: "v1",
+        documentTypeSlug: "quote",
+      },
+      app,
+    );
+    expect(r.entry).toMatchObject({ command: "add_evidence", evidenceIds: [r.evidence?.id] });
+  });
+});
+
 describe("a decision by the Check Actor", () => {
   const decider = check("q", "Quote check", { setting: "decide", threshold: 0.9 });
   const on = (id: string, ...checks: Check[]) => withChecks({ requirements: { [id]: checks } });

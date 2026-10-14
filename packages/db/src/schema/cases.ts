@@ -70,6 +70,14 @@ export const cases = pgTable(
      * (wave 4); null counts in UTC, every day a working day.
      */
     calendar: jsonb("calendar"),
+    /**
+     * The request in the system that sent it (ADR 0014, section 3), and the slug of the App that
+     * sent it, or null for a person; one Case per reference and sender in an Organization.
+     */
+    externalSource: text("external_source"),
+    externalId: text("external_id"),
+    externalUrl: text("external_url"),
+    externalApp: text("external_app"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -84,6 +92,13 @@ export const cases = pgTable(
       c.ref(t.intakeFormResponseId, (): Scoped => formResponses),
       c.oneOf(t.finalState, finalStates),
       c.check("ended", sql`(${t.finalState} is null) = (${t.endedAt} is null)`),
+      c.check(
+        "external_ref",
+        sql`(${t.externalSource} is null) = (${t.externalId} is null) and (${t.externalSource} is not null or (${t.externalUrl} is null and ${t.externalApp} is null))`,
+      ),
+      uniqueIndex("cases_external_ref_unique")
+        .on(t.organizationId, sql`coalesce(${t.externalApp}, '')`, t.externalSource, t.externalId)
+        .where(sql`${t.externalSource} is not null`),
       c.unique(t.projectId, t.number),
       c.index(t.processId),
       c.index(t.recordId),

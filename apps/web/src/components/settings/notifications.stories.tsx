@@ -201,7 +201,10 @@ export const Offline: Story = {
 export const InTheSettings: Story = {
   play: async ({ canvas }) => {
     const nav = within(canvas.getByRole("navigation", { name: "Settings" }));
-    await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual(["Notifications"]);
+    await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Notifications",
+      "Webhooks",
+    ]);
     await expect(nav.getByText("Your account")).toBeVisible();
   },
 };

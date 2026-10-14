@@ -249,3 +249,25 @@ export function useActorNames(): (id: string) => string | null {
   const { data } = useSuspenseQuery({ ...actorDirectory, select: namesById });
   return (id) => data.get(id) ?? null;
 }
+
+/** The installed apps, uninstalled ones too, read whole for the settings (ADR 0014). */
+export const installationList = queryOptions({
+  queryKey: keys.list("installations", { include_uninstalled: true }, "all"),
+  queryFn: ({ signal }) =>
+    apiFetch("list-installations", { include_uninstalled: true }, { signal }),
+});
+export type Installation = Output<"list-installations">["items"][number];
+/** The reader's webhooks, every one for an administrator, read whole for the settings (ADR 0014). */
+export const webhookList = queryOptions({
+  queryKey: keys.list("webhooks", {}, "all"),
+  queryFn: ({ signal }) => apiFetch("list-webhooks", {}, { signal }),
+});
+export type Webhook = Output<"list-webhooks">["items"][number];
+/** A webhook's newest deliveries, each with every try at it, as its log shows them. */
+export const deliveryList = (webhookId: string) =>
+  queryOptions({
+    queryKey: keys.list("webhook-deliveries", { webhook_id: webhookId }, "all"),
+    queryFn: ({ signal }) =>
+      apiFetch("list-webhook-deliveries", { webhook_id: webhookId, limit: 100 }, { signal }),
+  });
+export type Delivery = Output<"list-webhook-deliveries">["items"][number];

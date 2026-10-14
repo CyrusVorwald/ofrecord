@@ -1608,6 +1608,96 @@ async function seedProject(
     refresh_expires_at: new Date(Date.now() + 86_400_000),
     ...orgBase,
   });
+  // An App installed in the Project, its token, its webhook, and a callback on the Case (ADR 0014).
+  const appActorId = await s.insert("actors", {
+    id: uuidv7(),
+    kind: "app",
+    display_name: "Expense sync",
+    ...orgBase,
+  });
+  const installationId = await s.insert("installations", {
+    id: uuidv7(),
+    slug: `expense-sync-${projectId}`,
+    name: "Expense sync",
+    actor_id: appActorId,
+    client_id: `client-${projectId}`,
+    secret_hash: `secret-${projectId}`,
+    api_version: "2026-10-11",
+    manifest: { slug: "expense-sync", name: "Expense sync", scopes: [] },
+    project_ids: [projectId],
+    approved_by_actor_id: adminActorId,
+    approved_at: new Date(),
+    ...orgBase,
+  });
+  await s.insert("actor_grants", {
+    id: uuidv7(),
+    actor_id: appActorId,
+    permission: "project.read",
+    project_id: projectId,
+    ...orgBase,
+  });
+  await s.insert("installation_tokens", {
+    id: uuidv7(),
+    installation_id: installationId,
+    token_hash: `token-${projectId}`,
+    expires_at: new Date(Date.now() + 3_600_000),
+    ...orgBase,
+  });
+  await s.insert("signing_secrets", {
+    id: uuidv7(),
+    installation_id: installationId,
+    ciphertext: "sealed",
+    hint: "abcd",
+    ...orgBase,
+  });
+  const webhookId = await s.insert("webhooks", {
+    id: uuidv7(),
+    owner_actor_id: adminActorId,
+    url: "https://hooks.example.test/ofrecord",
+    api_version: "2026-10-11",
+    ...orgBase,
+  });
+  await s.insert("signing_secrets", {
+    id: uuidv7(),
+    webhook_id: webhookId,
+    ciphertext: "sealed",
+    hint: "efgh",
+    ...orgBase,
+  });
+  const callbackId = await s.insert("case_callbacks", {
+    id: uuidv7(),
+    case_id: caseId,
+    installation_id: installationId,
+    url: "https://hooks.example.test/wait",
+    expires_at: new Date(Date.now() + 86_400_000),
+    ...base,
+  });
+  const deliveryId = await s.insert("webhook_deliveries", {
+    id: uuidv7(),
+    webhook_id: webhookId,
+    event_type: "case.ended",
+    body: { id: "event", type: "case.ended" },
+    ...orgBase,
+  });
+  await s.insert("webhook_deliveries", {
+    id: uuidv7(),
+    case_callback_id: callbackId,
+    event_type: "case.ended",
+    body: { id: "event", type: "case.ended" },
+    ...orgBase,
+  });
+  await s.insert("webhook_delivery_attempts", {
+    id: uuidv7(),
+    delivery_id: deliveryId,
+    number: 1,
+    url: "https://hooks.example.test/ofrecord",
+    request_headers: {},
+    status_code: 500,
+    response_headers: {},
+    duration_ms: 12,
+    attempted_at: new Date(),
+    ...orgBase,
+  });
   // The Admin's first open of the Assignment and of the cited Version (docs/audit-package.md).
   await s.insert("case_opens", {
     id: uuidv7(),

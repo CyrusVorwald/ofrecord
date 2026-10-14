@@ -53,6 +53,22 @@ export async function purgeUnsent(tx: Tx): Promise<number> {
   return deleted.rowCount ?? 0;
 }
 
+/**
+ * A webhook's delivery log is kept 30 days (owner 2026-10-14; docs/data-model.md, Retention): each
+ * try made by then, then each settled delivery last tried by then, which row-level security shows
+ * the worker alone. A delivery still being tried stays, with its tries.
+ */
+export async function purgeDeliveryLog(tx: Tx): Promise<number> {
+  await tx.execute(
+    sql`DELETE FROM webhook_delivery_attempts a USING webhook_deliveries d
+         WHERE a.delivery_id = d.id AND a.created_at < now() - interval '30 days'`,
+  );
+  const deleted = await tx.execute(
+    sql`DELETE FROM webhook_deliveries d WHERE d.updated_at < now() - interval '30 days' AND d.status <> 'pending'`,
+  );
+  return deleted.rowCount ?? 0;
+}
+
 export async function purgeExpired(tx: Tx, table: "magic_links" | "sessions"): Promise<number> {
   const deleted = await tx.execute(
     sql`DELETE FROM ${sql.identifier(table)} WHERE expires_at < now() - interval '1 day'`,

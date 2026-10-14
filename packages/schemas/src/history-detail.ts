@@ -129,6 +129,11 @@ export const HistoryDetail = z
      */
     calendar: z.object({ from: CaseCalendar.nullable(), to: CaseCalendar.nullable() }).optional(),
     /**
+     * On a `reevaluate` an App's uninstalling recorded (ADR 0014, section 1): its App Actor and
+     * name; each open Assignment that waited on it closed as cancelled.
+     */
+    uninstalled: z.object({ actor_id: z.string(), app: z.string() }).optional(),
+    /**
      * On a waiver, removal, or veto override by an Organization owner whom separation of duties
      * bars from deciding the Requirement: the Requirement they decided, or null for having
      * submitted the case. The audit log records the same bypass (`separation.bypassed`).

@@ -34,6 +34,38 @@ const CheckOverride = z
   });
 const checkOverrides = z.array(CheckOverride, { error: giveReasons }).min(1).max(100).optional();
 /** A Record id or inline values; an intake response id or inline intake values (docs/api-surface.md). */
+/** A request's reference in the system that sent it: the system, its id there, and a link back. */
+const ExternalRef = z.strictObject(
+  {
+    source: z
+      .string({ error: "Name the system the request came from." })
+      .trim()
+      .min(1, "Name the system the request came from.")
+      .max(100, "A source is at most 100 characters."),
+    id: z
+      .string({ error: "Give the request's id in that system." })
+      .trim()
+      .min(1, "Give the request's id in that system.")
+      .max(200, "An id is at most 200 characters."),
+    url: z
+      .url({ protocol: /^https?$/, error: "Enter a full address, such as https://example.com/1." })
+      .max(2000)
+      .optional(),
+  },
+  { error: "Give the source and the id of the request." },
+);
+
+/** Where an App's waiting system hears how the Case went, and until when. */
+const CaseCallback = z.strictObject(
+  {
+    url: z
+      .url({ protocol: /^https?$/, error: "Enter a full address, such as https://example.com/1." })
+      .max(2000),
+    expires_at: z.iso.datetime({ offset: true, error: "Give a time with its zone." }).optional(),
+  },
+  { error: "Give the address to call back." },
+);
+
 export const StartCase = z
   .strictObject({
     process_id: rowId,
@@ -46,6 +78,17 @@ export const StartCase = z
       .record(z.string(), z.unknown(), { error: "Give the intake values by field." })
       .optional(),
     check_overrides: checkOverrides,
+    /**
+     * The request in the system that sent it (ADR 0014, section 3): a second `start-case` with the
+     * same reference from the same App, or from a person in the same Organization, answers the
+     * Case the first one started.
+     */
+    external_ref: ExternalRef.optional(),
+    /**
+     * For an App only: where to tell its waiting system how the Case went, signed with the
+     * Installation's signing secret, until the Case ends or `expires_at`, whichever is first.
+     */
+    callback: CaseCallback.optional(),
   })
   .refine((b) => !(b.record_id && b.values), {
     path: ["values"],

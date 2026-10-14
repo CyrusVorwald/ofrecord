@@ -1,4 +1,6 @@
 import type { ChatInbound, DeliveryReport } from "@ofrecord/ports";
+import { installationOperations } from "./apps/installations.ts";
+import { issueInstallationToken, resolveInstallationToken } from "./apps/tokens.ts";
 import { auditOperations } from "./audit/index.ts";
 import { audit } from "./audit/log.ts";
 import { auditPackageOperations } from "./audit-package/index.ts";
@@ -80,7 +82,10 @@ import { type BoundSession, withSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
 import { unsentOperations } from "./unsent/index.ts";
 import { viewOperations } from "./views/index.ts";
+import { callbackOperations } from "./webhooks/callbacks.ts";
+import { webhookOperations } from "./webhooks/operations.ts";
 
+export type { ResolvedAppToken } from "./apps/tokens.ts";
 export {
   type LinkRejection,
   linkRejectionMessages,
@@ -130,6 +135,9 @@ export const operations = [
   ...syncOperations,
   ...chatIdentityOperations,
   ...oauthOperations,
+  ...installationOperations,
+  ...webhookOperations,
+  ...callbackOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
@@ -273,6 +281,16 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
             { kind: "oauth.refused", actorId: session.actorId, channel: "web", detail },
           ),
         ),
+    },
+    /**
+     * Apps' own credentials (ADR 0014, section 1; docs/security.md, App credentials): the client
+     * credentials grant for an Installation, and the caller a bearer token names, each at the
+     * clock's time.
+     */
+    apps: {
+      issueToken: (input: Omit<Parameters<typeof issueInstallationToken>[1], "now">) =>
+        issueInstallationToken(db, { ...input, now: clock.now() }),
+      resolve: (token: string) => resolveInstallationToken(db, token, clock.now()),
     },
     /** The first open of a link's page, which says its notice arrived (delivery.ts). */
     markLinkOpened: (link: ResolvedLink) => markLinkOpened(db, link, clock.now()),

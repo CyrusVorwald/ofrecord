@@ -336,6 +336,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       external_participant_links: true,
       mcp_enabled: true,
       oauth_metadata_documents: true,
+      webhook_destinations: { hosts: null, private_addresses: true, http: true },
       ...options.defaults,
     },
     publicUrl,

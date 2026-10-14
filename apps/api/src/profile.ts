@@ -36,6 +36,7 @@ import {
   parseProfileFile,
   participantLinks,
   shapes,
+  webhookDestinations,
 } from "./profile-file.ts";
 
 /**
@@ -409,6 +410,7 @@ export async function loadProfile({
       external_participant_links: participantLinks(spec),
       mcp_enabled: spec.defaults.mcp_enabled ?? shape.mcp,
       oauth_metadata_documents: shape.mcp,
+      webhook_destinations: webhookDestinations(spec),
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     release: l.settings.OFRECORD_RELEASE,

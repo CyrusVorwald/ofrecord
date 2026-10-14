@@ -31,8 +31,10 @@ export interface CallerDeps {
 }
 
 export interface Caller extends CallerContext {
+  /** The browser session's id; empty for an App, which has none. */
   sessionId: string;
-  member: ResolvedSession["member"];
+  /** The signed-in Member; null for an App (app-caller.ts). */
+  member: ResolvedSession["member"] | null;
 }
 
 /** The caller a request's cookie names, or null. */

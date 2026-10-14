@@ -2,7 +2,8 @@ import { type Issue, type OperationDefinition, queryBoolean, unwrapped } from "@
 import { type Service, UNKNOWN_FIELD, unknownSummary } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { z } from "zod";
-import { ApiFailure, callerFrom, errorResponse, meta, notSignedIn } from "./caller.ts";
+import { apiCallerFrom } from "./app-caller.ts";
+import { ApiFailure, errorResponse, meta, notSignedIn } from "./caller.ts";
 
 export const API_BASE = "/api/v1";
 
@@ -114,7 +115,15 @@ async function requestInput(c: Context, op: OperationDefinition) {
 export function bindRegistry(app: Hono<Env>, service: Service): void {
   for (const op of service.registry.definitions()) {
     app.on(op.method, honoPath(op.path), async (c) => {
-      const caller = await callerFrom(c, { service });
+      const caller = await apiCallerFrom(c, service);
+      if (caller === "bad_token") {
+        c.header("WWW-Authenticate", 'Bearer error="invalid_token"');
+        return errorResponse(c, {
+          status: 401,
+          code: "not_signed_in",
+          message: "This token no longer works. Ask for a new one.",
+        });
+      }
       // `get-meta` answers anyone, with the deployment's own facts and no `meta` (docs/security.md).
       if (!caller && op.anonymous) return c.json(service.deploymentMeta());
       if (!caller) return errorResponse(c, notSignedIn());

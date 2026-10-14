@@ -160,7 +160,13 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(server).toMatchObject({
       issuer: origin,
       code_challenge_methods_supported: ["S256"],
-      token_endpoint_auth_methods_supported: ["none"],
+      // An MCP client is public; an installed App proves itself (ADR 0014, section 1).
+      token_endpoint_auth_methods_supported: [
+        "none",
+        "client_secret_basic",
+        "client_secret_post",
+        "private_key_jwt",
+      ],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
     });

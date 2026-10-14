@@ -1,3 +1,4 @@
+import { appContracts } from "./apps.ts";
 import { assignmentContracts } from "./assignments.ts";
 import { auditContracts } from "./audit.ts";
 import { caseContracts } from "./cases.ts";
@@ -17,7 +18,9 @@ import { policyContracts } from "./policies.ts";
 import { processContracts } from "./processes.ts";
 import { syncContracts } from "./sync.ts";
 import { unsentContracts } from "./unsent.ts";
+import { webhookContracts } from "./webhooks.ts";
 
+export * from "./apps.ts";
 export * from "./assignments.ts";
 export * from "./audit.ts";
 export * from "./cases.ts";
@@ -37,6 +40,7 @@ export * from "./policies.ts";
 export * from "./processes.ts";
 export * from "./sync.ts";
 export * from "./unsent.ts";
+export * from "./webhooks.ts";
 
 /**
  * Every Phase 1 operation's public contract, in registry order: the single source the service
@@ -62,4 +66,6 @@ export const contracts = [
   ...syncContracts,
   ...chatContracts,
   ...oauthContracts,
+  ...appContracts,
+  ...webhookContracts,
 ] as const;

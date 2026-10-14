@@ -116,6 +116,8 @@ const expected: Record<
   "audit_package.failed": [packages, auditPackage(projectId, subject).queryKey],
   "check_run.completed": [theCase, previews, projectProcesses],
   "organization.changed": [keys.organizationSettings(), keys.lists("processes")],
+  "installation.changed": [keys.lists("installations")],
+  "webhook.changed": [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
   "notification.created": [keys.inboxCount(), unfilteredCounts],
   "inbox_state.changed": [keys.inboxCount(), unfilteredCounts],
   "delegation.changed": [keys.lists("delegations"), everyAssignmentList, keys.everyCase()],

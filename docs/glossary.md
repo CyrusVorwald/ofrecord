@@ -27,7 +27,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **File** | One set of bytes in object storage, referenced by hash. |
 | **Comment** | A threaded remark on a Case or Record. |
 | **View** | A saved filter, sort, grouping, and column set over Cases or Records. |
-| **Webhook** | A subscription that delivers events to an external URL, owned by a Member or an App Actor and delivering only what its owner can read: signed, thin, and retried for three days (2; [ADR 0014](adr/0014-integrations-and-the-extension-platform.md)). |
+| **Webhook** | A subscription that delivers events to an external URL, owned by a Member or an App Actor and delivering only what its owner can read: signed with its own secret to Standard Webhooks, thin (the event's id and type, never content), retried for about three days and then turned off with its owner told, and kept in a delivery log its owner reads and sends again from (2; [ADR 0014](adr/0014-integrations-and-the-extension-platform.md)). A **delivery** is one message to it, whose id every try and every redelivery sends. |
 
 ## Process
 
@@ -144,10 +144,12 @@ Terms of [ADR 0014](adr/0014-integrations-and-the-extension-platform.md); Phase 
 
 | Term | Definition |
 |---|---|
-| **App** | An integration registered with OfRecord under a slug and a name: a connector OfRecord ships, a customer's own system, or later a partner's bundle. Not the web app, which the product calls OfRecord. |
-| **Installation** | One App installed in one Organization: the Projects chosen, the Scopes granted and who approved them, and its credential. Uninstalling ends its access and cancels what waits on it, visibly. |
+| **App** | An integration registered with OfRecord under a slug and a name: a connector OfRecord ships, a customer's own system, or later a partner's bundle. A private App, a customer's own system, is approved by the Organization's administrator; OfRecord reviews only Apps listed publicly. Not the web app, which the product calls OfRecord. |
+| **Installation** | One App installed in one Organization: the Projects chosen, the Scopes granted and who approved them, its credential (a client secret, or a key it signs its token requests with), and its signing secret. Uninstalling ends its access and cancels what waits on it, visibly. |
 | **App Actor** | The one Actor per Installation through which an App acts as itself, named as the App is, on channel `app:<slug>`. Never decides a review or approval; decides a submission or acknowledgement only where a Process names it; otherwise adds Evidence. |
-| **Scope** | One registry permission granted to an Installation, optionally narrowed to Projects, Processes, and fields, with the purpose the App gives for it. A new version that asks for more waits for an administrator. |
+| **Scope** | One registry operation, or a group of them, granted to an Installation, with the purpose the App gives for it, shown at install. A sensitive Scope (tier 2b) is granted only when the administrator ticks it by name. A new version that asks for more waits for an administrator. |
+| **Callback** | Where an App's waiting system hears how a Case went: named on `start-case`, signed with the Installation's signing secret, told of the Case's states and once of its end, then forgotten. It belongs to one Case and one Installation and ends when the Case ends, at its expiry, when cancelled, or when the App is uninstalled. Never a URL that works by itself (2). |
+| **External reference** | A request's id in the system that sent it, with its source and a link back; a second `start-case` with the same one from the same App answers the Case the first started (2). |
 | **Approval card** | The message in Teams or Slack that shows what an Assignment asks, with the emailed page's content and the Outcomes a person may choose there. A copy of the Case, never state of its own: every copy is rewritten once the outcome is recorded. Between a press and the server's answer it reads "Recording your decision…" with no button. Each Outcome it may decide shows its confirmation sentence; Return, Reject, and anything that needs a reason open OfRecord. |
 | **Chat identity** | A person's Teams or Slack account, connected once to their Actor through OfRecord's sign-in, or matched by the same Entra tenant the Organization signs in with. The product says "connect" and "disconnect", and names the account as Teams names it ("the Teams account Ada Approver"). A connected account decides as an emailed link does; a same-tenant one counts as signed in. |
 | **MCP client** | A program outside OfRecord that calls its tools over the Model Context Protocol, such as Claude Code, Codex, or Gemini CLI, acting as the person who connected it, on channel `mcp:<client>`. It drafts what is sensitive and never decides a judgement (ADR 0013). Wave 5. |

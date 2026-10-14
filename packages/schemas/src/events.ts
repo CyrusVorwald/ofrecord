@@ -44,6 +44,8 @@ export const eventTypes = [
   "delegation.changed",
   "project.changed",
   "organization.changed",
+  "installation.changed",
+  "webhook.changed",
   "notification.created",
   "inbox_state.changed",
 ] as const;

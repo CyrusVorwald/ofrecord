@@ -783,6 +783,7 @@ export function caseRow(n: number, fields: Partial<CaseListItem> = {}): CaseList
     created_at: "2026-09-20T09:00:00.000Z",
     updated_at: "2026-09-26T09:00:00.000Z",
     created_by_actor_id: people.riley.id,
+    external_ref: null,
     title: `Sentinel case title ${n}`,
     process_name: "Sentinel purchase",
     summary: { active_stages: [], open_requirements: [], overdue: false },
@@ -1636,3 +1637,18 @@ export const health = (totals: Partial<Health["totals"]> = {}): Health => {
     by_version: [],
   };
 };
+
+/**
+ * The writes a story answers, each body kept in `sent` as it is sent, so a play can read what the
+ * page asked for; spread before the story's reads in `mockApi`.
+ */
+export const recorded = (writes: Route[], sent: Record<string, unknown>[]): Route[] =>
+  writes.map(
+    ([pattern, answer]): Route => [
+      pattern,
+      (request, body) => {
+        sent.push(body);
+        return answer(request, body);
+      },
+    ],
+  );

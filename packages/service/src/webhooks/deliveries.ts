@@ -1,0 +1,323 @@
+import { uuidv7 } from "@ofrecord/db/ids";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import { audit } from "../audit/log.ts";
+import { defineJobKind } from "../jobs/define.ts";
+import { raiseFailedJob } from "../notifications/raise.ts";
+import type { OperationContext } from "../registry/definition.ts";
+import { type Scope, scopeOf } from "../scope.ts";
+import { one, type Tx } from "../session/index.ts";
+import { jsonb } from "../sql.ts";
+import { post, type Sent } from "./send.ts";
+import { secretsInForce, signedHeaders } from "./signing.ts";
+
+/**
+ * Sending a delivery (ADR 0014, section 2; docs/api-surface.md, Apps, webhooks, and chat): one job
+ * per try, each try written to the delivery's log, which never changes. A 2xx answer delivers it;
+ * anything else is tried again on the schedule below, about three days in all, as Stripe retries.
+ * The last failure fails the delivery and disables its webhook, and its owner is told through the
+ * raised-failure path, so nothing is silently undeliverable. A callback's receiver that answers 410
+ * says its wait already ended there: the callback ends and nothing is tried again.
+ */
+export const DELIVER_JOB = "webhook-deliver";
+
+/** Minutes after each failed try before the next: 12 tries over about three days. */
+export const RETRY_MINUTES = [1, 5, 30, 120, 300, 600, 600, 600, 600, 720, 720] as const;
+
+/** A thin body (ADR 0015, section 8): the event's id and type, the API version, when, and ids. */
+export interface ThinBody {
+  id: string;
+  type: string;
+  api_version: string;
+  created_at: string;
+  data: Record<string, string | null>;
+}
+
+/** Inserts a delivery and its first try, now, in the caller's transaction. */
+export async function createDelivery(
+  tx: Tx,
+  scope: Scope,
+  target: { webhookId: string } | { caseCallbackId: string },
+  message: { eventId: string | null; body: ThinBody },
+): Promise<string> {
+  const id = uuidv7();
+  await tx.execute(
+    sql`INSERT INTO webhook_deliveries (id, organization_id, webhook_id, case_callback_id, event_id, event_type, body,
+          next_attempt_at, created_at, updated_at, created_by_actor_id)
+        VALUES (${id}, ${scope.organizationId}, ${"webhookId" in target ? target.webhookId : null},
+          ${"caseCallbackId" in target ? target.caseCallbackId : null}, ${message.eventId}, ${message.body.type},
+          ${jsonb(message.body)}, ${scope.now}, ${scope.now}, ${scope.now}, ${scope.actorId})`,
+  );
+  await deliver.enqueue(tx, scope, { delivery_id: id });
+  return id;
+}
+
+interface Target {
+  delivery_id: string;
+  status: string;
+  attempts: number;
+  body: ThinBody;
+  url: string;
+  /** Who signs: the webhook, or the Installation whose callback this is. */
+  owner: { webhookId: string } | { installationId: string };
+  /** Whether the target still takes messages: the webhook active, the callback live. */
+  live: boolean;
+  /** A callback's, which a 410 ends; null for a webhook's. */
+  case_callback_id: string | null;
+  webhook_id: string | null;
+  owner_actor_id: string | null;
+}
+
+/** The delivery with where it goes and who signs it, as the System reads it. */
+async function targetOf(tx: Tx, deliveryId: string, now: Date): Promise<Target | undefined> {
+  const found = await one<{
+    id: string;
+    status: string;
+    attempts: number;
+    body: ThinBody;
+    webhook_id: string | null;
+    case_callback_id: string | null;
+    webhook_url: string | null;
+    webhook_live: boolean | null;
+    owner_actor_id: string | null;
+    callback_url: string | null;
+    callback_live: boolean | null;
+    installation_id: string | null;
+  }>(
+    tx,
+    sql`SELECT d.id, d.status, d.attempts, d.body, d.webhook_id, d.case_callback_id,
+               w.url AS webhook_url, (w.status = 'active' AND w.deleted_at IS NULL) AS webhook_live, w.owner_actor_id,
+               c.url AS callback_url, c.installation_id,
+               (c.ended_at IS NULL AND c.expires_at > ${now}) OR d.body->>'type' IN ('case_callback.ended', 'case_callback.cancelled') AS callback_live
+          FROM webhook_deliveries d
+          LEFT JOIN webhooks w ON w.id = d.webhook_id
+          LEFT JOIN case_callbacks c ON c.id = d.case_callback_id
+         WHERE d.id = ${deliveryId}`,
+  );
+  if (!found) return undefined;
+  const webhook = found.webhook_id !== null;
+  return {
+    delivery_id: found.id,
+    status: found.status,
+    attempts: found.attempts,
+    body: found.body,
+    url: (webhook ? found.webhook_url : found.callback_url) as string,
+    owner: webhook
+      ? { webhookId: found.webhook_id as string }
+      : { installationId: found.installation_id as string },
+    live: Boolean(webhook ? found.webhook_live : found.callback_live),
+    case_callback_id: found.case_callback_id,
+    webhook_id: found.webhook_id,
+    owner_actor_id: found.owner_actor_id,
+  };
+}
+
+/** The headers a log keeps of a try: everything sent, the signatures shortened, never a secret. */
+const loggedHeaders = (headers: Record<string, string>): Record<string, string> => ({
+  ...headers,
+  "content-type": "application/json",
+  "webhook-signature": (headers["webhook-signature"] ?? "")
+    .split(" ")
+    .map((s) => `${s.slice(0, 12)}…`)
+    .join(" "),
+});
+
+/** Writes one try to the log; answers its number. */
+async function logAttempt(
+  ctx: OperationContext,
+  target: Target,
+  sent: Sent,
+  request: { headers: Record<string, string>; manualBy: string | null; at: Date },
+): Promise<number> {
+  const number = target.attempts + 1;
+  await ctx.tx.execute(
+    sql`INSERT INTO webhook_delivery_attempts (id, organization_id, delivery_id, number, requested_by_actor_id, url, request_headers,
+          status_code, response_body, response_headers, error, duration_ms, attempted_at, created_at, created_by_actor_id)
+        VALUES (${uuidv7()}, ${ctx.session.organizationId}, ${target.delivery_id}, ${number}, ${request.manualBy}, ${target.url},
+          ${jsonb(loggedHeaders(request.headers))}, ${sent.status}, ${sent.body}, ${jsonb(sent.headers)}, ${sent.error},
+          ${sent.durationMs}, ${request.at}, ${ctx.now}, ${ctx.actor.id})`,
+  );
+  return number;
+}
+
+const succeeded = (sent: Sent) => sent.status !== null && sent.status >= 200 && sent.status < 300;
+
+/** What a callback's 410 says: the wait already ended at the receiver, so nothing more is sent. */
+const receiverEnded = (target: Target, sent: Sent) =>
+  target.case_callback_id !== null && sent.status === 410;
+
+/** How many tries the schedule made, those sent again by hand left out. */
+async function automaticTries(tx: Tx, deliveryId: string): Promise<number> {
+  const found = await one<{ n: number }>(
+    tx,
+    sql`SELECT count(*)::int AS n FROM webhook_delivery_attempts WHERE delivery_id = ${deliveryId} AND requested_by_actor_id IS NULL`,
+  );
+  return found?.n ?? 0;
+}
+
+/**
+ * Settles a delivery after a try: delivered, ended by its receiver, tried again on the schedule, or
+ * failed. A try by hand that fails leaves the delivery as it stood and its schedule unmoved.
+ */
+async function settle(
+  ctx: OperationContext,
+  target: Target,
+  sent: Sent,
+  number: number,
+  manual: boolean,
+): Promise<void> {
+  if (succeeded(sent) || receiverEnded(target, sent)) {
+    const delivered = succeeded(sent);
+    await ctx.tx.execute(
+      sql`UPDATE webhook_deliveries SET status = ${delivered ? "delivered" : "cancelled"},
+            delivered_at = ${delivered ? ctx.now : null}, attempts = ${number}, next_attempt_at = NULL
+           WHERE id = ${target.delivery_id}`,
+    );
+    if (!delivered)
+      await ctx.tx.execute(
+        sql`UPDATE case_callbacks SET ended_at = ${ctx.now}, end_reason = 'receiver_ended'
+             WHERE id = ${target.case_callback_id} AND ended_at IS NULL`,
+      );
+    return;
+  }
+  if (manual) {
+    await ctx.tx.execute(
+      sql`UPDATE webhook_deliveries SET attempts = ${number} WHERE id = ${target.delivery_id}`,
+    );
+    return;
+  }
+  const wait = RETRY_MINUTES[(await automaticTries(ctx.tx, target.delivery_id)) - 1];
+  if (wait !== undefined) {
+    const next = new Date(ctx.now.getTime() + wait * 60_000);
+    await ctx.tx.execute(
+      sql`UPDATE webhook_deliveries SET attempts = ${number}, next_attempt_at = ${next} WHERE id = ${target.delivery_id}`,
+    );
+    await deliver.enqueue(
+      ctx.tx,
+      scopeOf(ctx),
+      { delivery_id: target.delivery_id },
+      { runAt: next },
+    );
+    return;
+  }
+  await ctx.tx.execute(
+    sql`UPDATE webhook_deliveries SET status = 'failed', attempts = ${number}, next_attempt_at = NULL
+         WHERE id = ${target.delivery_id}`,
+  );
+  if (target.webhook_id) await turnOff(ctx, target, number);
+}
+
+/**
+ * Turns a webhook off after a delivery failed for three days, cancels what waited to be tried, and
+ * tells its owner, or for an App's the administrator who installed it, as a job that ran out of
+ * tries is told (notifications/raise.ts).
+ */
+async function turnOff(ctx: OperationContext, target: Target, tries: number): Promise<void> {
+  const webhookId = target.webhook_id as string;
+  await ctx.tx.execute(
+    sql`UPDATE webhooks SET status = 'disabled', disabled_reason = 'failing', disabled_at = ${ctx.now}
+         WHERE id = ${webhookId} AND status = 'active'`,
+  );
+  await ctx.tx.execute(
+    sql`UPDATE webhook_deliveries SET status = 'cancelled', next_attempt_at = NULL
+         WHERE webhook_id = ${webhookId} AND status = 'pending'`,
+  );
+  const auditEventId = await audit(ctx.tx, scopeOf(ctx), {
+    kind: "webhook.disabled",
+    actorId: null,
+    channel: "system",
+    subjectKind: "webhook",
+    subjectId: webhookId,
+    detail: { reason: "failing", delivery_id: target.delivery_id, attempts: tries },
+  });
+  ctx.emit([{ type: "webhook.changed", subjectId: webhookId, projectId: null, payload: {} }]);
+  const owner = await one<{ owner_actor_id: string; installed_by: string | null }>(
+    ctx.tx,
+    sql`SELECT w.owner_actor_id, i.created_by_actor_id AS installed_by
+          FROM webhooks w LEFT JOIN installations i ON i.id = w.installation_id WHERE w.id = ${webhookId}`,
+  );
+  const host = new URL(target.url).host;
+  await raiseFailedJob(ctx, {
+    job: { id: target.delivery_id, kind: DELIVER_JOB, attempts: tries },
+    auditEventId,
+    subject: {
+      title: `Webhook turned off: ${host}`,
+      what: `send events to ${host}`,
+      ownerActorIds: [owner?.installed_by ?? owner?.owner_actor_id ?? ""],
+      projectId: null,
+    },
+  });
+}
+
+/**
+ * One try at a delivery: read where it goes, sign it with every secret in force, send it with no
+ * transaction open, log the try, and settle. A target no longer live cancels a pending delivery,
+ * since a deleted or turned off webhook sends nothing more; a delivery sent again by hand is tried
+ * whatever its standing.
+ */
+async function attempt(
+  worker: Parameters<NonNullable<(typeof deliver)["perform"]>>[1],
+  deliveryId: string,
+  manualBy: string | null = null,
+): Promise<"sent" | "gone"> {
+  const prepared = await worker.transaction(async (ctx) => {
+    const target = await targetOf(ctx.tx, deliveryId, ctx.now);
+    if (!target) return null;
+    if (!manualBy && (target.status !== "pending" || !target.live)) {
+      if (target.status === "pending")
+        await ctx.tx.execute(
+          sql`UPDATE webhook_deliveries SET status = 'cancelled', next_attempt_at = NULL WHERE id = ${deliveryId}`,
+        );
+      return null;
+    }
+    const secrets = await secretsInForce(
+      ctx.tx,
+      ctx.ports.kms,
+      {
+        organizationId: ctx.session.organizationId,
+        ...target.owner,
+      } as never,
+      ctx.now,
+    );
+    const body = JSON.stringify(target.body);
+    const at = ctx.clock.now();
+    const headers = signedHeaders(secrets, deliveryId, Math.floor(at.getTime() / 1000), body);
+    return { target, body, headers, at };
+  });
+  if (!prepared) return "gone";
+  const sent = await post(
+    prepared.target.url,
+    prepared.headers,
+    prepared.body,
+    worker.deps.defaults.webhook_destinations,
+  );
+  return worker.transaction(async (ctx) => {
+    // Read again under the lease: a redelivery by hand may have logged a try meanwhile.
+    const now = await targetOf(ctx.tx, deliveryId, ctx.now);
+    const target = { ...prepared.target, attempts: now?.attempts ?? prepared.target.attempts };
+    const number = await logAttempt(ctx, target, sent, {
+      headers: prepared.headers,
+      manualBy,
+      at: prepared.at,
+    });
+    await settle(
+      ctx,
+      { ...target, status: now?.status ?? target.status },
+      sent,
+      number,
+      manualBy !== null,
+    );
+    return "sent" as const;
+  });
+}
+
+export const deliver = defineJobKind({
+  name: DELIVER_JOB,
+  payload: z.object({ delivery_id: z.string(), manual_by: z.string().optional() }),
+  // Each try is a job of its own, so the queue's own retry is not the schedule.
+  maxAttempts: 1,
+  leaseSeconds: 60,
+  async perform(job, worker) {
+    await attempt(worker, job.payload.delivery_id, job.payload.manual_by ?? null);
+  },
+});

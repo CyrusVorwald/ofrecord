@@ -120,12 +120,31 @@ const Satisfaction = z.union([
   z.strictObject({ atLeast: z.int().min(1) }),
 ]);
 
-const AssignmentPolicy = z.union(
+/** Who an assignment asks: people, by Role, by email, or as a Party's External Participants (2). */
+const peoplePolicies = [
+  z.strictObject({ role: z.string().min(1, "Choose a role.") }),
+  z.strictObject({ members: z.array(z.string().min(1, "Enter a member's email.")) }),
+  /** The External Participants of the Party a `record_reference` Attribute names (2). */
+  z.strictObject({ partyAttribute: z.string().min(1, "Choose a party attribute.") }),
+] as const;
+
+/** Whom an escalation or a Condition's owner or verifier asks: always people. */
+const AssignmentPolicy = z.union(peoplePolicies, { error: "Choose a role." });
+
+/**
+ * Whom a Requirement asks: people, or an installed App by its slug (2; ADR 0014, section 1), which
+ * may then submit or acknowledge it as itself; verification refuses an App on a review or an
+ * approval (`non-human-judgement`).
+ */
+const RequirementAssignment = z.union(
   [
-    z.strictObject({ role: z.string().min(1, "Choose a role.") }),
-    z.strictObject({ members: z.array(z.string().min(1, "Enter a member's email.")) }),
-    /** The External Participants of the Party a `record_reference` Attribute names (2). */
-    z.strictObject({ partyAttribute: z.string().min(1, "Choose a party attribute.") }),
+    ...peoplePolicies,
+    z.strictObject({
+      app: z
+        .string()
+        .regex(/^[a-z][a-z0-9-]*$/, "Choose an app by its slug.")
+        .max(40, "Choose an app by its slug."),
+    }),
   ],
   { error: "Choose a role." },
 );
@@ -282,7 +301,7 @@ export const Requirement = z
       appliesWhen: Applicability.optional(),
       dependsOn: z.array(z.string().min(1)).optional(),
       satisfiedBy: Satisfaction,
-      assignment: AssignmentPolicy,
+      assignment: RequirementAssignment,
       requires: z
         .strictObject({
           documents: z.array(DocumentRequirement).optional(),

@@ -207,8 +207,8 @@ describe.skipIf(!hasDatabase())("API versions and strict input", () => {
       since: "2026-10-11",
       deprecation: null,
     });
-    // The dev profile serves MCP, but no client of this organization is allowed yet.
-    expect(meta.features).toMatchObject({ webhooks: false, mcp: false, inbound_mail: false });
+    // The dev profile serves MCP, but no client of this organization is allowed yet; webhooks are built.
+    expect(meta.features).toMatchObject({ webhooks: true, mcp: false, inbound_mail: false });
     expect(meta.toolsets).toContainEqual({
       name: "cases",
       operations: expect.arrayContaining(["decide", "list-cases"]),

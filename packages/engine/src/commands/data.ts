@@ -128,9 +128,12 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       ctx.input.changedAttributes,
     );
     const after = analyze(next, ctx.now);
-    // A re-evaluation changes no definition, so a Requirement missing before is a recount's.
+    // A re-evaluation changes no definition, so a Requirement missing before is a recount's. An
+    // App's uninstalling is recorded whatever else changed, so the Case says why its work stopped.
+    const { uninstalled } = ctx.input;
     const changed =
       recount ||
+      uninstalled !== undefined ||
       [...after.requirements.values()].some((a) => {
         const before = ctx.analysis.requirements.get(a.id);
         if (!before) return true;
@@ -147,6 +150,7 @@ export const reevaluate: Handler<Input<"reevaluate">> = {
       changed,
       changedAttributes: ctx.input.changedAttributes,
       ...(recount ? { calendar: { from: was, to: calendar } } : {}),
+      ...(uninstalled ? { uninstalled } : {}),
     };
   },
 };

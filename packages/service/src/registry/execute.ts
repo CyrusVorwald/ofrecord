@@ -1,5 +1,6 @@
 import { isPerson } from "@ofrecord/engine";
 import { type Drafted, personOnly, personOnlyMessage } from "@ofrecord/schemas";
+import { gateApp, recordSensitiveAct } from "../apps/gate.ts";
 import { consumeMagicLink } from "../auth/magic-links.ts";
 import {
   confirmationOf,
@@ -64,6 +65,9 @@ export async function execute(
 ): Promise<Executed> {
   const op = executor.registry.get(name);
   if (!op) throw notFound("That operation does not exist.");
+  // An App acts only within its Installation's grants, and never as a person (ADR 0014): told so
+  // before its input is read.
+  gateApp(op, caller.app);
   const nul = nulAt(rawInput);
   if (nul) throw invalidFields([{ path: nul, message: "Text cannot hold a null character." }]);
   const parsed = op.input.safeParse(rawInput ?? {}, plainParse);
@@ -113,6 +117,7 @@ export async function execute(
       op.name,
       async (ctx) => {
         await checkScope(ctx, op, input);
+        await recordSensitiveAct(ctx, op);
         if (caller.magicLink) {
           // Used before the command runs, in its transaction: a refusal rolls the use back too.
           const { id, signedInAs } = caller.magicLink;

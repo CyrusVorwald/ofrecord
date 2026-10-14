@@ -24,6 +24,7 @@ export const actorKinds = [
   "api_token",
   "system",
   "check",
+  "app",
 ] as const;
 export const memberStatuses = ["invited", "active", "removed"] as const;
 /** A Check's setting as a ceiling caps it, lowest first (docs/assisted-submission.md). */

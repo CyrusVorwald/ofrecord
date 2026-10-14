@@ -10,7 +10,7 @@ import { uuidArray } from "../../sql.ts";
 import { defineJobKind } from "../define.ts";
 
 /** What a job about one Case was for, raised by its number when it runs out of attempts. */
-async function caseFailure(ctx: OperationContext, job: { payload: { case_id: string } }) {
+export async function caseFailure(ctx: OperationContext, job: { payload: { case_id: string } }) {
   const caseId = job.payload.case_id;
   const found = await one<{ number: number }>(
     ctx.tx,

@@ -81,6 +81,8 @@ export interface ReconcileInput {
   evaluation: Evaluation;
   /** The Requirements a `reassign` moved: their rows close as cancelled and open as reassigned. */
   reassigned: readonly string[];
+  /** Actors whose rows close as cancelled: an uninstalled App's (ADR 0014, section 1). */
+  cancelledActors?: readonly string[];
   /**
    * The entry a command records: its rows open with its transaction and close naming it. Null for
    * a repair, whose rows open and close at its own instant and name no entry, so a read as of an
@@ -142,7 +144,9 @@ async function planAssignments(tx: Tx, input: ReconcileInput, now: Date): Promis
     const { requirement_id: requirementId, assignee_actor_id: assigneeActorId } = row;
     // A duplicate of a kept row, or a reassignment's, is cancelled; else the evaluation says why.
     const reason: ClosedReason =
-      want || moved.has(requirementId)
+      want ||
+      moved.has(requirementId) ||
+      (assigneeActorId !== null && input.cancelledActors?.includes(assigneeActorId))
         ? "cancelled"
         : closedReason(input.evaluation, { requirementId, assigneeActorId });
     plan.closed.push({ id: row.id, requirementId, assigneeActorId, reason });

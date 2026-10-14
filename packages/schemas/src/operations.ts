@@ -1,6 +1,7 @@
 /**
  * Each operation's method, path, the input fields its path names, the permissions it needs, a
- * soft write's confirmation template, and a command's tier where it is fixed, as plain data with
+ * soft write's confirmation template, a command's tier where it is fixed, and `sensitive` on a
+ * tier 2 write an App holds only when ticked by name (ADR 0014), as plain data with
  * no zod, for the browser. Written from the contracts by `pnpm --filter @ofrecord/schemas
  * operations:write` and held equal to them by operations.test.ts. A client types an operation's
  * input and output with `InputOf` and `OutputOf` of its contract, which a bundler erases.
@@ -62,6 +63,7 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.manage"],
     confirmation: "Archive the project. Its cases stay readable and no case starts in it.",
+    sensitive: true,
   },
   "restore-project": {
     method: "POST",
@@ -76,6 +78,7 @@ export const operations = {
     pathFields: [],
     permissions: ["project.manage"],
     confirmation: "Invite {email}.",
+    sensitive: true,
   },
   "remove-member": {
     method: "POST",
@@ -83,6 +86,7 @@ export const operations = {
     pathFields: ["member_id"],
     permissions: ["org.members.manage"],
     confirmation: "Remove this member. Their roles are revoked and they can no longer sign in.",
+    sensitive: true,
   },
   "list-role-grants": {
     method: "GET",
@@ -96,6 +100,7 @@ export const operations = {
     pathFields: [],
     permissions: ["project.manage"],
     confirmation: "Grant this role.",
+    sensitive: true,
   },
   "revoke-role": {
     method: "POST",
@@ -103,6 +108,7 @@ export const operations = {
     pathFields: ["role_grant_id"],
     permissions: ["project.manage"],
     confirmation: "Revoke this role.",
+    sensitive: true,
   },
   "invite-external-participant": {
     method: "POST",
@@ -110,6 +116,7 @@ export const operations = {
     pathFields: ["record_id"],
     permissions: ["org.members.manage"],
     confirmation: "Each open case that asks for their party asks them by email.",
+    sensitive: true,
   },
   "disable-external-participant": {
     method: "POST",
@@ -118,6 +125,7 @@ export const operations = {
     permissions: ["org.members.manage"],
     confirmation:
       "Disable this person. Their links stop working, and no open case asks them again.",
+    sensitive: true,
   },
   "get-organization-settings": {
     method: "GET",
@@ -131,6 +139,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.manage"],
     confirmation: "Change the organization's settings.",
+    sensitive: true,
   },
   "recompute-deadlines": {
     method: "POST",
@@ -138,6 +147,7 @@ export const operations = {
     pathFields: [],
     permissions: ["org.manage"],
     confirmation: "Count the open deadlines again in the organization's working calendar.",
+    sensitive: true,
   },
   "update-project-audit-watch": {
     method: "PATCH",
@@ -145,6 +155,7 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.manage"],
     confirmation: "Change how this project watches single audits.",
+    sensitive: true,
   },
   "get-meta": {
     method: "GET",
@@ -198,6 +209,7 @@ export const operations = {
     pathFields: ["attribute_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Archive the attribute. Its values stay readable.",
+    sensitive: true,
   },
   "list-records": {
     method: "GET",
@@ -281,6 +293,7 @@ export const operations = {
     permissions: ["project.definitions.manage"],
     confirmation:
       "Save a new version of the process. Cases in progress stay on their version until migrated.",
+    sensitive: true,
   },
   "list-templates": {
     method: "GET",
@@ -295,6 +308,7 @@ export const operations = {
     permissions: ["project.definitions.manage", "org.definitions.manage"],
     confirmation:
       "Install the {template} template: its process, forms, policies, roles, and document types.",
+    sensitive: true,
   },
   "get-process-health": {
     method: "GET",
@@ -471,6 +485,7 @@ export const operations = {
     pathFields: ["project_id"],
     permissions: ["project.assignments.complete"],
     confirmation: "Delegate these decisions.",
+    sensitive: true,
   },
   "revoke-delegation": {
     method: "POST",
@@ -478,6 +493,7 @@ export const operations = {
     pathFields: ["project_id", "delegation_id"],
     permissions: ["project.read"],
     confirmation: "Revoke this delegation.",
+    sensitive: true,
   },
   "list-forms": {
     method: "GET",
@@ -510,6 +526,7 @@ export const operations = {
     pathFields: ["form_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Save a new version of the form.",
+    sensitive: true,
   },
   "submit-form": {
     method: "POST",
@@ -549,6 +566,7 @@ export const operations = {
     pathFields: ["policy_id"],
     permissions: ["project.definitions.manage"],
     confirmation: "Save a new version of the policy, in force from {effective_from}.",
+    sensitive: true,
   },
   "list-document-types": {
     method: "GET",
@@ -596,6 +614,7 @@ export const operations = {
     permissions: ["project.write"],
     confirmation:
       "Archive the document. It can no longer be added as evidence; existing evidence stays.",
+    sensitive: true,
   },
   "list-document-versions": {
     method: "GET",
@@ -655,6 +674,7 @@ export const operations = {
     pathFields: [],
     permissions: ["project.write"],
     confirmation: "Post the comment.",
+    sensitive: true,
   },
   "list-comments": {
     method: "GET",
@@ -674,6 +694,7 @@ export const operations = {
     pathFields: ["comment_id"],
     permissions: ["project.write"],
     confirmation: "Change your comment.",
+    sensitive: true,
   },
   "list-comment-versions": {
     method: "GET",
@@ -687,6 +708,7 @@ export const operations = {
     pathFields: ["comment_id"],
     permissions: ["project.write"],
     confirmation: "Delete the comment.",
+    sensitive: true,
   },
   "mark-case-read": {
     method: "POST",
@@ -744,6 +766,7 @@ export const operations = {
     pathFields: ["project_id", "view_id"],
     permissions: ["project.read"],
     confirmation: "Delete the view.",
+    sensitive: true,
   },
   "list-inbox": {
     method: "GET",
@@ -913,6 +936,7 @@ export const operations = {
     pathFields: [],
     permissions: [],
     confirmation: "Connect this Teams account. It can then decide as you on approval cards.",
+    sensitive: true,
   },
   "disconnect-chat-identity": {
     method: "DELETE",
@@ -933,6 +957,7 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Allow this client to connect. Each member who connects it acts through it as themselves.",
+    sensitive: true,
   },
   "revoke-oauth-client": {
     method: "POST",
@@ -941,6 +966,118 @@ export const operations = {
     permissions: ["org.manage"],
     confirmation:
       "Revoke this client. Every member connected through it is signed out of it at once.",
+    sensitive: true,
+  },
+  "list-installations": {
+    method: "GET",
+    path: "/installations",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-installation": {
+    method: "GET",
+    path: "/installations/{installation_id}",
+    pathFields: ["installation_id"],
+    permissions: [],
+  },
+  "install-app": {
+    method: "POST",
+    path: "/installations",
+    pathFields: [],
+    permissions: ["org.manage"],
+    confirmation:
+      "Install {name}. It acts as itself in the projects chosen, with the scopes shown, until it is uninstalled.",
+    sensitive: true,
+  },
+  "update-installation": {
+    method: "PATCH",
+    path: "/installations/{installation_id}",
+    pathFields: ["installation_id"],
+    permissions: ["org.manage"],
+    confirmation: "Change what this app may do.",
+    sensitive: true,
+  },
+  "submit-app-version": {
+    method: "POST",
+    path: "/installations/{installation_id}/versions",
+    pathFields: ["installation_id"],
+    permissions: [],
+    confirmation: "Submit a new version of this app.",
+    sensitive: true,
+  },
+  "uninstall-app": {
+    method: "POST",
+    path: "/installations/{installation_id}/uninstall",
+    pathFields: ["installation_id"],
+    permissions: ["org.manage"],
+    confirmation:
+      "Uninstall this app. Its tokens and webhooks stop at once, and what waits on it is cancelled.",
+    sensitive: true,
+  },
+  "list-webhooks": {
+    method: "GET",
+    path: "/webhooks",
+    pathFields: [],
+    permissions: [],
+  },
+  "get-webhook": {
+    method: "GET",
+    path: "/webhooks/{webhook_id}",
+    pathFields: ["webhook_id"],
+    permissions: [],
+  },
+  "create-webhook": {
+    method: "POST",
+    path: "/webhooks",
+    pathFields: [],
+    permissions: [],
+    confirmation: "Send events to {url}. Each names only what changed, never its content.",
+    sensitive: true,
+  },
+  "update-webhook": {
+    method: "PATCH",
+    path: "/webhooks/{webhook_id}",
+    pathFields: ["webhook_id"],
+    permissions: [],
+    confirmation: "Change where and what this webhook sends.",
+    sensitive: true,
+  },
+  "delete-webhook": {
+    method: "DELETE",
+    path: "/webhooks/{webhook_id}",
+    pathFields: ["webhook_id"],
+    permissions: [],
+    confirmation: "Delete this webhook. Nothing more is sent to its address.",
+    sensitive: true,
+  },
+  "rotate-webhook-secret": {
+    method: "POST",
+    path: "/webhooks/{webhook_id}/rotate-secret",
+    pathFields: ["webhook_id"],
+    permissions: [],
+    confirmation: "Make a new secret for this webhook. The old one still signs until it expires.",
+    sensitive: true,
+  },
+  "list-webhook-deliveries": {
+    method: "GET",
+    path: "/webhooks/{webhook_id}/deliveries",
+    pathFields: ["webhook_id"],
+    permissions: [],
+  },
+  "redeliver-webhook": {
+    method: "POST",
+    path: "/webhooks/{webhook_id}/deliveries/{delivery_id}/redeliver",
+    pathFields: ["webhook_id", "delivery_id"],
+    permissions: [],
+    confirmation: "Send this delivery again, with the same id.",
+    sensitive: true,
+  },
+  "cancel-case-callback": {
+    method: "POST",
+    path: "/case-callbacks/{case_callback_id}/cancel",
+    pathFields: ["case_callback_id"],
+    permissions: [],
+    confirmation: "Stop telling the waiting system about this case.",
   },
 } as const;
 

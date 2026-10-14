@@ -119,9 +119,16 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     revocation_endpoint: `${issuer}/oauth/revoke`,
     response_types_supported: ["code"],
     response_modes_supported: ["query"],
-    grant_types_supported: ["authorization_code", "refresh_token"],
+    grant_types_supported: ["authorization_code", "refresh_token", "client_credentials"],
     code_challenge_methods_supported: ["S256"],
-    token_endpoint_auth_methods_supported: ["none"],
+    // An MCP client is public (`none`); an installed App proves itself (ADR 0014, section 1).
+    token_endpoint_auth_methods_supported: [
+      "none",
+      "client_secret_basic",
+      "client_secret_post",
+      "private_key_jwt",
+    ],
+    token_endpoint_auth_signing_alg_values_supported: ["ES256", "RS256"],
     revocation_endpoint_auth_methods_supported: ["none"],
     scopes_supported: [...SCOPES],
     client_id_metadata_document_supported: deps.metadataDocuments,
@@ -277,6 +284,7 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
   app.post("/oauth/token", async (c) => {
     const f = await fieldsOf(c);
     c.header("Cache-Control", "no-store");
+    if (f.grant_type === "client_credentials") return clientCredentials(c, f);
     if (!f.client_id) return oauthError(c, 401, "invalid_client", "Name the client.");
     const answer = await tokenAnswer(service, f, resource);
     if (!answer)
@@ -290,6 +298,27 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     return c.json(answer.tokens);
   });
 
+  /**
+   * An App's own credential (ADR 0014, section 1): its secret, in the body or as Basic, or an
+   * assertion it signed with its own key, as GitHub Apps sign one (RFC 6749 4.4; RFC 7523).
+   */
+  async function clientCredentials(c: Context, f: Record<string, string>) {
+    const client = clientAuthentication(c, f);
+    if (!client) return oauthError(c, 401, "invalid_client", "Name the client and prove it.");
+    if (client.assertionType !== undefined && client.assertionType !== JWT_ASSERTION)
+      return oauthError(c, 400, "invalid_request", "Use the jwt-bearer client assertion type.");
+    const issued = await service.apps.issueToken({
+      clientId: client.clientId,
+      clientSecret: client.secret,
+      assertion: client.assertion,
+      scope: f.scope,
+      audience: [`${issuer}/oauth/token`, issuer],
+    });
+    if (issued.ok) return c.json(issued.tokens);
+    const status = issued.error === "invalid_client" ? 401 : 400;
+    return oauthError(c, status, issued.error, issued.description);
+  }
+
   // RFC 7009: the same answer for any token, known or not, so it tells a caller nothing.
   app.post("/oauth/revoke", async (c) => {
     const f = await fieldsOf(c);
@@ -297,6 +326,49 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
     c.header("Cache-Control", "no-store");
     return c.body(null, 200);
   });
+}
+
+/** The JWT client assertion type of RFC 7523, section 2.2. */
+const JWT_ASSERTION = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+
+/**
+ * Who a client credentials request says it is and how it proves it: `client_id` and
+ * `client_secret` in the body or as HTTP Basic (RFC 6749, section 2.3.1), or a signed
+ * `client_assertion`, whose `iss` names the client when the body does not. Null when it names none.
+ */
+function clientAuthentication(c: Context, f: Record<string, string>) {
+  const basic = /^Basic\s+(.+)$/i.exec(c.req.header("authorization") ?? "")?.[1];
+  if (basic) {
+    const decoded = Buffer.from(basic, "base64").toString("utf8");
+    const at = decoded.indexOf(":");
+    if (at < 1) return null;
+    return {
+      clientId: decodeURIComponent(decoded.slice(0, at)),
+      secret: decodeURIComponent(decoded.slice(at + 1)),
+      assertion: undefined,
+      assertionType: undefined,
+    };
+  }
+  const assertion = f.client_assertion;
+  const issuer = assertion ? assertionIssuer(assertion) : undefined;
+  const clientId = f.client_id ?? issuer;
+  if (!clientId) return null;
+  return {
+    clientId,
+    secret: f.client_secret,
+    assertion,
+    assertionType: assertion ? (f.client_assertion_type ?? "") : undefined,
+  };
+}
+
+/** An assertion's `iss`, read without trusting it; the service checks the signature. */
+function assertionIssuer(assertion: string): string | undefined {
+  try {
+    const claims = JSON.parse(Buffer.from(assertion.split(".")[1] ?? "", "base64url").toString());
+    return typeof claims?.iss === "string" ? claims.iss : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What is wrong with an authorization request from a trusted client, as OAuth names it, or null. */

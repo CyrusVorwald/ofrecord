@@ -20,8 +20,8 @@ type Deployment = Pick<ServiceDeps, "ports" | "defaults"> & { release: string };
  * on every response; the API versions, which a refused version names; the operations, which the
  * OpenAPI document lists; and what the deployment's profile makes available. Nothing in it is an
  * Organization's. The operations are the contracts, which the registry implements one for one
- * (registry-coverage.test.ts). Inbound mail and webhooks are not built yet, so this deployment offers
- * neither. MCP is the profile's (docs/deployment-profiles.md, MCP per shape), and its toolsets are
+ * (registry-coverage.test.ts). Inbound mail is not built yet; webhooks are (ADR 0014, section 2),
+ * to the destinations the profile allows. MCP is the profile's (docs/deployment-profiles.md, MCP per shape), and its toolsets are
  * the registry's groups, each with its operations (docs/api-surface.md, MCP).
  */
 export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
@@ -39,7 +39,7 @@ export const deploymentMeta = ({ release, ports, defaults }: Deployment) => ({
   features: {
     model_decisions: ports.model.answer !== undefined,
     inbound_mail: false,
-    webhooks: false,
+    webhooks: true,
     mcp: defaults.mcp_enabled,
     mcp_tier4_enabled: defaults.mcp_tier4_enabled,
     chat_teams: ports.chat?.platform === "teams",

@@ -50,6 +50,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows } from "../session/index.ts";
 import { uuidArray } from "../sql.ts";
+import { checkCallback, createCallback } from "../webhooks/callbacks.ts";
 import { actorFor } from "./actor.ts";
 import { refusedWithAudit } from "./command.ts";
 import { confirmationText } from "./confirmation.ts";
@@ -253,7 +254,13 @@ async function resolveRecord(
  */
 async function insertCase(
   ctx: OperationContext,
-  input: { projectId: string; process: Process; recordId: string; responseId: string },
+  input: {
+    projectId: string;
+    process: Process;
+    recordId: string;
+    responseId: string;
+    externalRef: StartInput["external_ref"];
+  },
 ): Promise<CaseRow> {
   const numbered = await one<{ number: number }>(
     ctx.tx,
@@ -266,9 +273,12 @@ async function insertCase(
   return exactlyOne<CaseRow>(
     ctx.tx,
     // The Organization's calendar as it stands, kept with the case (docs/process-definition.md, Deadlines).
-    sql`INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, title, version, started_at, calendar, created_by_actor_id)
+    sql`INSERT INTO cases (id, organization_id, project_id, process_id, process_version_id, record_id, intake_form_response_id, number, title, version, started_at, calendar,
+          external_source, external_id, external_url, external_app, created_by_actor_id)
         VALUES (${caseId}, ${ctx.session.organizationId}, ${input.projectId}, ${input.process.id}, ${input.process.current_version_id}, ${input.recordId}, ${input.responseId}, ${numbered.number}, ${title}, 0, ${ctx.now},
-          ${calendarJson(ctx.session.organizationId)}, ${ctx.actor.id})
+          ${calendarJson(ctx.session.organizationId)},
+          ${input.externalRef?.source ?? null}, ${input.externalRef?.id ?? null}, ${input.externalRef?.url ?? null},
+          ${input.externalRef ? (ctx.app?.slug ?? null) : null}, ${ctx.actor.id})
         RETURNING ${caseColumns}`,
     "case",
   );
@@ -279,6 +289,10 @@ async function start(
   input: StartInput,
 ): Promise<z.input<typeof CommandOutput>> {
   const { process, definition } = await startableProcess(ctx, input);
+  // A source system that retries gets the Case its first request started (ADR 0014, section 3).
+  const earlier = input.external_ref && !ctx.dryRun ? await startedBefore(ctx, input) : undefined;
+  if (earlier) return earlier;
+  const expiresAt = input.callback ? checkCallback(ctx, input.callback) : undefined;
   const objectAttributes = await attributesOfObject(ctx.tx, process.object_id);
   const processAttributes = await attributesOfProcess(ctx.tx, process.id);
 
@@ -338,6 +352,7 @@ async function start(
     process,
     recordId,
     responseId: intake.responseId,
+    externalRef: input.external_ref,
   });
   // The intake runs the start rested on join the Case they were asked for, unless another start
   // from the same draft took one first, which then asks again.
@@ -366,10 +381,61 @@ async function start(
     asOf: null,
     at: ctx.now,
   });
+  const callback =
+    input.callback && expiresAt
+      ? await createCallback(ctx, {
+          caseId: row.id,
+          projectId: input.project_id,
+          url: input.callback.url,
+          expiresAt,
+        })
+      : undefined;
   return {
     ...detail,
     history_id: historyId,
     xid,
     difference: started.difference,
+    ...(callback ? { callback } : {}),
   };
+}
+
+/** Nothing changed: the difference an answer for a Case that already existed carries. */
+const unchanged = {
+  introduced: [],
+  withdrawn: [],
+  needsReconfirmation: [],
+  remainsValid: [],
+  reopened: [],
+  milestonesReached: [],
+  milestonesLost: [],
+  sentences: [],
+};
+
+/**
+ * The Case an earlier `start-case` with the same External reference started, from the same App or,
+ * for a person, from anyone in the Organization: answered as it stands, recording nothing more.
+ * One in a Project the caller cannot read is not found, never another's.
+ */
+async function startedBefore(ctx: OperationContext, input: StartInput) {
+  const ref = input.external_ref as NonNullable<StartInput["external_ref"]>;
+  const found = await one<{ id: string; project_id: string }>(
+    ctx.tx,
+    sql`SELECT id, project_id FROM cases
+         WHERE coalesce(external_app, '') = ${ctx.app?.slug ?? ""}
+           AND external_source = ${ref.source} AND external_id = ${ref.id}`,
+  );
+  if (!found) return undefined;
+  if (found.project_id !== input.project_id)
+    throw invalid(`That reference already started a case in another project.`, [
+      {
+        path: ["external_ref", "id"],
+        message: "That reference already started a case in another project.",
+      },
+    ]);
+  const detail = await caseDetail(ctx, {
+    loaded: await loadCase(ctx, { caseId: found.id }),
+    asOf: null,
+    at: ctx.now,
+  });
+  return { ...detail, history_id: null, xid: null, difference: unchanged };
 }

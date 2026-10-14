@@ -130,6 +130,7 @@ export const List: Story = {
     await expect(nav.getAllByRole("link").map((l) => l.textContent)).toEqual([
       "Notifications",
       "Delegations",
+      "Webhooks",
     ]);
     await expect(nav.getByText("Your account")).toBeVisible();
   },

@@ -16,6 +16,7 @@ const methodText: Record<IdentificationMethod, string> = {
   check: "A check",
   system: "The system",
   agent: "An agent OfRecord runs, as its own actor",
+  app: "An installed app, by its own credential",
 };
 
 /** Issuers whose host names a provider people know by name. */

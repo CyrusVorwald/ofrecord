@@ -94,6 +94,13 @@ export const findings = {
   noFinal: () => blocking("no-final", "No milestone or outcome ends the case."),
   neverSatisfies: (requirement: string, id: string) =>
     blocking("never-satisfies", `${requirement} has no outcome that satisfies it.`, id),
+  /** Only a person decides a review or approval (docs/process-definition.md, Verification). */
+  nonHumanJudgement: (requirement: string, id: string, kind: string) =>
+    blocking(
+      "non-human-judgement",
+      `${requirement} is ${withArticle(kind)}, so it must be decided by a person.`,
+      id,
+    ),
   /** A Party's people may submit or acknowledge only (2; docs/process-definition.md, Verification). */
   partyAttributeJudgement: onParty(
     "party-attribute-judgement",

@@ -33,6 +33,7 @@ export function caseDetail(overrides: { version?: number; title?: string } = {})
       started_at: "2026-09-27T10:00:00.000Z",
       ended_at: null,
       created_at: "2026-09-27T10:00:00.000Z",
+      external_ref: null,
       updated_at: "2026-09-27T10:00:00.000Z",
       created_by_actor_id: "0190a000-0000-7000-8000-0000000000ee",
     },

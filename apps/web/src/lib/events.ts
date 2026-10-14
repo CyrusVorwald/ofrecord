@@ -93,6 +93,9 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   "project.changed": () => [keys.lists("projects")],
   // The ceiling in force is in the settings and in every check of a process's draft (A).
   "organization.changed": () => [keys.organizationSettings(), keys.lists("processes")],
+  // The installed apps, and what uninstalling one closed is read on its cases' own events (ADR 0014).
+  "installation.changed": () => [keys.lists("installations")],
+  "webhook.changed": () => [keys.lists("webhooks"), keys.lists("webhook-deliveries")],
   // The reader's own inbox (ADR 0012): the store holds its rows; the badge is read again.
   "notification.created": () => [keys.inboxCount(), keys.everyUnfilteredCount()],
   "inbox_state.changed": () => [keys.inboxCount(), keys.everyUnfilteredCount()],

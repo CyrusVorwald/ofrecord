@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createDb } from "@ofrecord/db";
+import { seedApps } from "./demo-apps.ts";
 import {
   activate,
   addVersion,
@@ -31,7 +32,7 @@ import { seedDevelopment } from "./seed.ts";
  * is overdue. A second run finds the first vendor's case and stops. Then the subrecipients
  * (demo-subrecipients.ts), with the FAC's answers for them written first to
  * `.data/audit-filings.json`, which the demo reads, and a server started for it reads when
- * `OFRECORD_AUDIT_FILINGS_FILE` names it.
+ * `OFRECORD_AUDIT_FILINGS_FILE` names it. Last, an installed App and a webhook (demo-apps.ts).
  */
 
 interface Purchases extends InProject {
@@ -444,7 +445,11 @@ if (import.meta.main) {
       hold: ["send-notification", "reminder"],
     });
     const demo: Demo = { service, storage: profile.ports.storage, worker, clock, people };
-    const made = [await seedPurchases(demo), await seedSubrecipients(demo, now)];
+    const made = [
+      await seedPurchases(demo),
+      await seedSubrecipients(demo, now),
+      await seedApps(demo),
+    ];
     await alignAskedTimes(db);
     // Back to the real time: the deadlines that passed while the cases waited now fire, the single
     // audit watch's first sweep runs, and the notices held go out, those of Assignments closed

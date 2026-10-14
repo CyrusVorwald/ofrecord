@@ -1,5 +1,6 @@
 /** Drizzle schema for the Phase 1 tables in docs/data-model.md. The import graph between the files is acyclic. */
 
+export * from "./apps.ts";
 export * from "./attributes.ts";
 export * from "./audit.ts";
 export * from "./case-state.ts";

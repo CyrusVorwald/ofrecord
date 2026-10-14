@@ -8,6 +8,7 @@ import { compress } from "hono/compress";
 import { csrf } from "hono/csrf";
 import { requestId } from "hono/request-id";
 import { apiVersion } from "./api-version.ts";
+import { appTokenOf } from "./app-caller.ts";
 import { bindAuth } from "./auth.ts";
 import { apiErrorOf, errorResponse } from "./caller.ts";
 import { bindChat } from "./chat.ts";
@@ -82,7 +83,10 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "same-origin");
   });
-  app.use("/api/*", apiVersion(profile.release));
+  app.use(
+    "/api/*",
+    apiVersion(profile.release, async (c) => (await appTokenOf(c, service))?.app.apiVersion),
+  );
   // Compressed for a browser that accepts it: the API and the sign-in and emailed pages. Not the web
   // app's built files, which the build compresses once (web-app.ts), nor its rendered pages, whose
   // streamed chunks a compressor would hold back, nor an adapter's surface, whose downloads go out

@@ -231,6 +231,17 @@ describe("historySentence per command", () => {
     );
   });
 
+  it("an App's uninstalling, which cancelled what waited on it (ADR 0014)", () => {
+    expect(
+      say({
+        command: "reevaluate",
+        actor_id: "system",
+        channel: "system",
+        detail: { changes: [], uninstalled: { actor_id: "app", app: "Expense sync" } },
+      }),
+    ).toBe("Expense sync was uninstalled, so what waited on it here was cancelled.");
+  });
+
   it("add_requirement with a reason", () => {
     expect(
       say({

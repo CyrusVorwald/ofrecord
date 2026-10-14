@@ -16,36 +16,36 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 5237,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary; tools listed by what the caller may use"
+      "lines": 5453,
+      "reason": "wave 5 slice B: Settings, Apps and Webhooks with the install consent and the delivery log; the demo's installed App and webhook; the operation table's sensitive mark (ADR 0014)"
     },
     "@ofrecord/db": {
-      "lines": 3183,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 3518,
+      "reason": "wave 5 slice B: a webhook's delivery log kept 30 days, purged by the worker (owner 2026-10-14)"
     },
     "@ofrecord/engine": {
-      "lines": 7885,
-      "reason": "a separation-of-duties bypass is a person's alone (ADR 0017, section 5)"
+      "lines": 7923,
+      "reason": "wave 5 slice B: the App Actor, Installations and their credentials, signed webhooks with their delivery log, case callbacks, and a case's external reference (ADR 0014)"
     },
     "@ofrecord/ports": {
       "lines": 588,
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7404,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 8091,
+      "reason": "wave 5 slice B: Settings, Apps and Webhooks with the install consent and the delivery log; the demo's installed App and webhook; the operation table's sensitive mark (ADR 0014)"
     },
     "@ofrecord/service": {
-      "lines": 26748,
-      "reason": "wave 5, slice 0: the hosted MCP server, its OAuth sign-in, the organization's list of clients, and the draft gate at the boundary"
+      "lines": 29114,
+      "reason": "wave 5 slice B: a webhook's delivery log kept 30 days, purged by the worker (owner 2026-10-14)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29638,
-      "reason": "the record choice: a searchable combobox that keeps results while searching and pins the record held"
+      "lines": 30676,
+      "reason": "wave 5 slice B: Settings, Apps and Webhooks with the install consent and the delivery log; the demo's installed App and webhook; the operation table's sensitive mark (ADR 0014)"
     },
     "tools": {
       "lines": 2112,

@@ -4,8 +4,9 @@ import { pathFields } from "./registry.ts";
 
 /**
  * `operations.ts` is the contracts' method, path, path fields, permissions, a soft write's
- * confirmation template (a command's is taken from its dry run), and a command's tier where it
- * does not turn on the requirement's kind, as plain data, so the browser reads them without zod
+ * confirmation template (a command's is taken from its dry run), a command's tier where it
+ * does not turn on the requirement's kind, and whether a tier 2 write is sensitive (2b), which an
+ * administrator ticks by name for an App (ADR 0014), as plain data, so the browser reads them without zod
  * (docs/client-architecture.md). It is written from the contracts and held equal to them here;
  * `pnpm --filter @ofrecord/schemas operations:write` writes it again.
  */
@@ -25,12 +26,15 @@ function render(): string {
       c.kind === "write" && "confirmation" in c
         ? `\n    confirmation:${wrapped(JSON.stringify(c.confirmation))},`
         : ""
-    }${c.kind === "command" && !("tierByRequirementKind" in c) ? `\n    tier: ${c.tier},` : ""}
+    }${c.kind === "command" && !("tierByRequirementKind" in c) ? `\n    tier: ${c.tier},` : ""}${
+      c.tier === 2 && "assistant" in c && c.assistant === "draft" ? "\n    sensitive: true," : ""
+    }
   },`,
   );
   return `/**
  * Each operation's method, path, the input fields its path names, the permissions it needs, a
- * soft write's confirmation template, and a command's tier where it is fixed, as plain data with
+ * soft write's confirmation template, a command's tier where it is fixed, and \`sensitive\` on a
+ * tier 2 write an App holds only when ticked by name (ADR 0014), as plain data with
  * no zod, for the browser. Written from the contracts by \`pnpm --filter @ofrecord/schemas
  * operations:write\` and held equal to them by operations.test.ts. A client types an operation's
  * input and output with \`InputOf\` and \`OutputOf\` of its contract, which a bundler erases.
@@ -44,7 +48,7 @@ export type OperationName = keyof typeof operations;
 }
 
 describe("the operation table", () => {
-  it("is the contracts' method, path, path fields, permissions, confirmation, and tier", async () => {
+  it("is the contracts' method, path, path fields, permissions, confirmation, tier, and sensitivity", async () => {
     await expect(render()).toMatchFileSnapshot("./operations.ts");
   });
 });

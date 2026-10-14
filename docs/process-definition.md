@@ -98,7 +98,10 @@ type AssignmentPolicy =
                                            // Attribute names; submission and acknowledgement only, `satisfiedBy`
                                            // any, never `requireSignIn`
   | { table: string; role?: string }       // 2: a RuleTable naming an office, or offices under `collect`
-  | { app: string }                       // 2 (ADR 0014): an installed App by slug; submission and acknowledgement only
+  | { app: string }                       // 2 (ADR 0014), built in wave 5: the App Actor of the App installed in the
+                                           // Case's Project under this slug, or no one while none is; a Requirement's
+                                           // own assignment only, never an escalation or a Condition's owner or verifier;
+                                           // submission and acknowledgement only, decided by that App alone
   | { agent: string } | { automation: string };   // 3: submission and acknowledgement only
 
 type Outcome = {
@@ -261,11 +264,11 @@ Runs on `check-process` and `save-process-version`; blocking findings prevent sa
 |---|---|---|---|
 | `dependency-cycle` | blocking | a cycle in the graph above | "{a} and {b} each wait for the other."; for a cycle of one, "{a} waits for itself." |
 | `unknown-reference` | blocking | a named Requirement, Milestone, Stage, table, Role, Form, Policy, Attribute, Party, Member, or document type does not exist, a deadline's or an opening day's fact, an escalation's Role, Members, or Party, a table's inputs and Policies, and a Condition's Milestone, owner, verifier, and escalation included (2) | "{item} refers to {name}, which does not exist."; for a Stage's milestone to complete at, "The {stage} stage completes at a milestone that does not exist." |
-| `unsatisfiable` | blocking | `atLeast` exceeds the designated count (checkable for `members`); `all` without `members`; empty assignment, or an escalation that names no one (2), "its escalation asks no one" | "{requirement} can never be satisfied: {reason}." |
+| `unsatisfiable` | blocking | `atLeast` exceeds the designated count (checkable for `members`, and above 1 for `app`, "it asks for 2 decisions but names one app"); `all` without `members`; empty assignment, or an escalation that names no one (2), "its escalation asks no one" | "{requirement} can never be satisfied: {reason}." |
 | `mandatory-bypass` | blocking | a final `approved` Milestone does not require a `mandatory` or `strict` Requirement that is not discretionary, directly or through its listed Requirements' dependencies | "A case can reach the {milestone} milestone without {requirement}, which is marked as {enforcement}." |
 | `no-final` | blocking | no Milestone is final and no Outcome rejects | "No milestone or outcome ends the case." |
 | `never-satisfies` | blocking | no Outcome has effect `satisfies` or `satisfies_with_condition` | "{requirement} has no outcome that satisfies it." |
-| `non-human-judgement` | 3, blocking | `agent`, `automation`, or `app` on a review or approval, once a policy names one (the schema refuses all three until then) | "{requirement} is {a kind}, so it must be decided by a person." |
+| `non-human-judgement` | 2, blocking | `app` on a review or approval (wave 5); `agent` or `automation` once Phase 3 names one, which the schema refuses until then | "{requirement} is {a kind}, so it must be decided by a person." |
 | `party-attribute-judgement` | 2, blocking | `partyAttribute` on a review or approval | "{requirement} is {a kind}, so it cannot ask the people invited for {attribute}." |
 | `party-attribute-not-party` | 2, blocking | `partyAttribute` names an Attribute that is not a reference to a Party Record | "{requirement} asks the people invited for {attribute}, but {attribute} does not name a party." |
 | `party-attribute-verifier` | 2, blocking | `partyAttribute` as a Condition's verifier | "{outcome} on {requirement} has the people invited for {attribute} verify its condition, which someone in the organization must do." |

@@ -12,6 +12,7 @@ import {
   administers,
   isMember,
   mayDelegate,
+  mayRun,
   type Session,
   seesSettings,
   useSession,
@@ -32,8 +33,11 @@ const sections = {
   Members: { path: "/settings/members", sees: administers },
   Projects: { path: "/settings/projects", sees: administers },
   Organization: { path: "/settings/organization", sees: administers },
+  Apps: { path: "/settings/apps", sees: (s: Session) => mayRun(s, "install-app") },
   Notifications: { path: "/settings/notifications", sees: isMember, account: true },
   Delegations: { path: "/settings/delegations", sees: mayDelegate, account: true },
+  // A Member's own; an administrator reads every one there too (ADR 0014).
+  Webhooks: { path: "/settings/webhooks", sees: isMember, account: true },
 } as const;
 type Section = keyof typeof sections;
 

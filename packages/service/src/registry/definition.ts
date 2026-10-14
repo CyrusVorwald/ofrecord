@@ -51,6 +51,22 @@ export interface ServiceDefaults {
    * makes none it does not list. Off, clients register instead.
    */
   oauth_metadata_documents: boolean;
+  /**
+   * Where a webhook or a callback may send (ADR 0014, section 2; docs/deployment-profiles.md,
+   * Webhooks per shape): in SaaS any public host over https, never a private or reserved address;
+   * in a boundary only the hosts the profile lists; in dev local receivers too, over http.
+   */
+  webhook_destinations: WebhookDestinations;
+}
+
+/** What a webhook's or a callback's address must be, by the profile's shape. */
+export interface WebhookDestinations {
+  /** Hosts it may send to; null for any public host. */
+  hosts: readonly string[] | null;
+  /** Whether a private, loopback, or reserved address may be sent to (dev and boundaries). */
+  private_addresses: boolean;
+  /** Whether plain http may be used (dev only). */
+  http: boolean;
 }
 
 /** What the service runs on: the database, the ports, the clock, the profile's defaults, and its public origin. */
@@ -91,6 +107,22 @@ export interface CallerContext {
    * platform's ids and how their chat identity was established, kept in the history entry's detail.
    */
   chat?: NonNullable<HistoryDetail["chat"]>;
+  /**
+   * Set when an App calls through its Installation's token (ADR 0014, section 1): the operations it
+   * may call, which the registry's gate holds it to before anything runs (apps/gate.ts).
+   */
+  app?: AppCaller;
+}
+
+/** What an App's call carries into the registry's gate. */
+export interface AppCaller {
+  installationId: string;
+  slug: string;
+  name: string;
+  /** The operations this token may call: the Installation's grants, or fewer when it asked fewer. */
+  operations: readonly string[];
+  /** The API version its calls are served at when they name none. */
+  apiVersion: string;
 }
 
 /** What a handler receives: the caller's context inside an open transaction. */
