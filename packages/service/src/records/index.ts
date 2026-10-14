@@ -490,9 +490,9 @@ const archiveAttribute = implement(contracts.archiveAttribute, {
 
 /**
  * Where the current versions name an Attribute: each process of its Object, or the process it
- * belongs to, by the requirements whose applicability tests it, and each such process's intake
- * form by a field that sets it, each held against a save until the archive commits. Archiving it
- * then would leave the next save naming nothing.
+ * belongs to, by each part that names it wherever verification looks one up (`attributeUses`), and
+ * each such process's intake form by a field that sets it, each held against a save until the
+ * archive commits. Archiving it then would leave the next save naming nothing.
  */
 async function usesOf(
   ctx: OperationContext,
@@ -504,12 +504,12 @@ async function usesOf(
          WHERE ${a.object_id ? sql`p.object_id = ${a.object_id}` : sql`p.id = ${a.process_id}`}
          ORDER BY p.name, p.id FOR SHARE OF p`,
   );
-  const processes: { process: string; requirements: string[] }[] = [];
+  const processes: { process: string; parts: string[] }[] = [];
   const forms = new Set<string>();
   for (const p of found) {
     const definition = ProcessDefinition.parse(p.definition);
-    const requirements = attributeUses(definition, a.slug);
-    if (requirements.length) processes.push({ process: p.name, requirements });
+    const parts = attributeUses(definition, a.slug);
+    if (parts.length) processes.push({ process: p.name, parts });
     const form = a.object_id
       ? await findIntakeForm(ctx.tx, p.project_id, definition.intake, sql`FOR SHARE`)
       : undefined;
