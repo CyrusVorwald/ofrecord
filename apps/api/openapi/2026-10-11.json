@@ -4455,6 +4455,9 @@
                   "null"
                 ]
               },
+              "result": {
+                "description": "What sending it answered, once the person sent it."
+              },
               "status": {
                 "description": "Where the Draft stands: a retry of the same call answers the same Draft, sent, still open, stale, or discarded.",
                 "enum": [
@@ -12049,7 +12052,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5, slice A: Drafts stored and sent, permission rules and modes, a person's connections, and the Draft answer's status and reason, additive within the first API version before any client depends on it",
+      "reason": "wave 5, slice A: Drafts stored and sent, permission rules and modes, a person's connections, and the Draft answer's status, reason, and result, additive within the first API version before any client depends on it",
       "date": "2026-10-14"
     }
   },
@@ -28320,6 +28323,9 @@
                                 "null"
                               ]
                             },
+                            "result": {
+                              "description": "What sending it answered, once the person sent it."
+                            },
                             "status": {
                               "description": "Where the Draft stands: a retry of the same call answers the same Draft, sent, still open, stale, or discarded.",
                               "enum": [
@@ -30771,6 +30777,9 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "result": {
+                              "description": "What sending it answered, once the person sent it."
                             },
                             "status": {
                               "description": "Where the Draft stands: a retry of the same call answers the same Draft, sent, still open, stale, or discarded.",

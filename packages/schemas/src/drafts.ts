@@ -55,6 +55,9 @@ export const Drafted = z.object({
     reason: z.string().nullable().meta({
       description: "Why the person discarded it, when they said; null otherwise.",
     }),
+    result: z.unknown().optional().meta({
+      description: "What sending it answered, once the person sent it.",
+    }),
   }),
 });
 export type Drafted = z.infer<typeof Drafted>;

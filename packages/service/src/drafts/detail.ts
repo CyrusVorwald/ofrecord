@@ -23,6 +23,8 @@ const hidden = (key: string) =>
 const labels: Record<string, string> = {
   body: "Text",
   reason: "Reason",
+  rationale: "Reason",
+  condition_text: "Condition",
   outcome: "Outcome",
   name: "Name",
   title: "Title",

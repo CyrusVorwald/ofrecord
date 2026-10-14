@@ -10,6 +10,7 @@ import { tabLink } from "@/components/tab-link";
 import { useOnline } from "@/lib/online";
 import {
   administers,
+  administersOrganization,
   isMember,
   mayDelegate,
   type Session,
@@ -32,8 +33,10 @@ const sections = {
   Members: { path: "/settings/members", sees: administers },
   Projects: { path: "/settings/projects", sees: administers },
   Organization: { path: "/settings/organization", sees: administers },
+  Permissions: { path: "/settings/permissions", sees: administersOrganization },
   Notifications: { path: "/settings/notifications", sees: isMember, account: true },
   Delegations: { path: "/settings/delegations", sees: mayDelegate, account: true },
+  "Connected apps": { path: "/settings/connections", sees: isMember, account: true },
 } as const;
 type Section = keyof typeof sections;
 

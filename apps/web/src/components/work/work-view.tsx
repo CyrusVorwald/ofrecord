@@ -2,7 +2,7 @@ import type { AssignmentListItem, CaseDetail } from "@ofrecord/schemas";
 import { Button } from "@ofrecord/ui/components/button";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import {
   AssignmentList,
   type Selection,
@@ -43,6 +43,7 @@ export function WorkView({
   total,
   more,
   hiddenByFilters = 0,
+  above,
 }: {
   rows: AssignmentListItem[];
   /** How many wait on the reader, as the empty pane says. */
@@ -50,6 +51,8 @@ export function WorkView({
   more?: Pages;
   /** How many wait on the reader that the filters leave out. */
   hiddenByFilters?: number;
+  /** What the list shows first: the reader's Drafts (wave 5). */
+  above?: ReactNode;
 }) {
   const wide = useWide();
   const navigate = useNavigate();
@@ -126,6 +129,7 @@ export function WorkView({
       paneKey={chosen?.id ?? "none"}
       list={
         <div className="flex flex-col md:min-h-0 md:flex-1 md:overflow-y-auto">
+          {above}
           {rows.length === 0 && (
             <div className="flex flex-1 p-6">
               {filtered(search) ? (

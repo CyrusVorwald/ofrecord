@@ -1,6 +1,7 @@
 import { useSuspenseInfiniteQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo } from "react";
+import { DraftsGroup } from "@/components/drafts/draft-rows";
 import { LoadError } from "@/components/error-message";
 import { PageLoading } from "@/components/page-loading";
 import { PageHeader } from "@/components/shell/page-header";
@@ -92,7 +93,13 @@ function WorkPage() {
         />
       }
     >
-      <WorkView rows={rows} total={total} more={work} hiddenByFilters={hiddenByFilters} />
+      <WorkView
+        rows={rows}
+        total={total}
+        more={work}
+        hiddenByFilters={hiddenByFilters}
+        above={<DraftsGroup />}
+      />
     </Page>
   );
 }

@@ -16,8 +16,8 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 5360,
-      "reason": "wave 5, slice A: stored Drafts and their history, permission rules in layers and modes, the gateway for outside agents, connections, and the consent page's organization chooser (ADR 0013)"
+      "lines": 5372,
+      "reason": "wave 5, slice A: the Draft page, My work's Drafts and the palette's Needs attention, Connected apps, and Permissions in the settings (ADR 0013)"
     },
     "@ofrecord/db": {
       "lines": 3389,
@@ -36,16 +36,16 @@
       "reason": "wave 5, slice A: stored Drafts and their history, permission rules in layers and modes, the gateway for outside agents, connections, and the consent page's organization chooser (ADR 0013)"
     },
     "@ofrecord/service": {
-      "lines": 28401,
-      "reason": "wave 5, slice A: stored Drafts and their history, permission rules in layers and modes, the gateway for outside agents, connections, and the consent page's organization chooser (ADR 0013)"
+      "lines": 28402,
+      "reason": "wave 5, slice A: the Draft page, My work's Drafts and the palette's Needs attention, Connected apps, and Permissions in the settings (ADR 0013)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29638,
-      "reason": "the record choice: a searchable combobox that keeps results while searching and pins the record held"
+      "lines": 30514,
+      "reason": "wave 5, slice A: the Draft page, My work's Drafts and the palette's Needs attention, Connected apps, and Permissions in the settings (ADR 0013)"
     },
     "tools": {
       "lines": 2112,

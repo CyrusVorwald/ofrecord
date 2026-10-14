@@ -14,12 +14,15 @@ import { Route as AppIndexRouteImport } from './routes/_app.index'
 import { Route as AppInboxRouteImport } from './routes/_app.inbox'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as AppWorkRouteImport } from './routes/_app.work'
+import { Route as AppDraftsDraftIdRouteImport } from './routes/_app.drafts.$draftId'
 import { Route as AppProjectsProjectSlugRouteImport } from './routes/_app.projects.$projectSlug'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app.settings.index'
+import { Route as AppSettingsConnectionsRouteImport } from './routes/_app.settings.connections'
 import { Route as AppSettingsDelegationsRouteImport } from './routes/_app.settings.delegations'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app.settings.members'
 import { Route as AppSettingsNotificationsRouteImport } from './routes/_app.settings.notifications'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app.settings.organization'
+import { Route as AppSettingsPermissionsRouteImport } from './routes/_app.settings.permissions'
 import { Route as AppSettingsProjectsIndexRouteImport } from './routes/_app.settings.projects.index'
 import { Route as AppSettingsProjectsSlugRouteImport } from './routes/_app.settings.projects.$slug'
 import { Route as AppProjectsProjectSlugCasesIndexRouteImport } from './routes/_app.projects.$projectSlug.cases.index'
@@ -62,6 +65,11 @@ const AppWorkRoute = AppWorkRouteImport.update({
   path: '/work',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDraftsDraftIdRoute = AppDraftsDraftIdRouteImport.update({
+  id: '/drafts/$draftId',
+  path: '/drafts/$draftId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProjectsProjectSlugRoute = AppProjectsProjectSlugRouteImport.update({
   id: '/projects/$projectSlug',
   path: '/projects/$projectSlug',
@@ -70,6 +78,11 @@ const AppProjectsProjectSlugRoute = AppProjectsProjectSlugRouteImport.update({
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsConnectionsRoute = AppSettingsConnectionsRouteImport.update({
+  id: '/connections',
+  path: '/connections',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsDelegationsRoute = AppSettingsDelegationsRouteImport.update({
@@ -91,6 +104,11 @@ const AppSettingsNotificationsRoute =
 const AppSettingsOrganizationRoute = AppSettingsOrganizationRouteImport.update({
   id: '/organization',
   path: '/organization',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsPermissionsRoute = AppSettingsPermissionsRouteImport.update({
+  id: '/permissions',
+  path: '/permissions',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsProjectsIndexRoute =
@@ -200,11 +218,14 @@ export interface FileRoutesByFullPath {
   '/inbox': typeof AppInboxRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/work': typeof AppWorkRoute
+  '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
+  '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/settings/projects/': typeof AppSettingsProjectsIndexRoute
@@ -228,11 +249,14 @@ export interface FileRoutesByTo {
   '/inbox': typeof AppInboxRoute
   '/work': typeof AppWorkRoute
   '/': typeof AppIndexRoute
+  '/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/settings/connections': typeof AppSettingsConnectionsRoute
   '/settings/delegations': typeof AppSettingsDelegationsRoute
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
+  '/settings/permissions': typeof AppSettingsPermissionsRoute
   '/settings': typeof AppSettingsIndexRoute
   '/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/settings/projects': typeof AppSettingsProjectsIndexRoute
@@ -259,11 +283,14 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/work': typeof AppWorkRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/drafts/$draftId': typeof AppDraftsDraftIdRoute
   '/_app/projects/$projectSlug': typeof AppProjectsProjectSlugRouteWithChildren
+  '/_app/settings/connections': typeof AppSettingsConnectionsRoute
   '/_app/settings/delegations': typeof AppSettingsDelegationsRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
+  '/_app/settings/permissions': typeof AppSettingsPermissionsRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_app/settings/projects/$slug': typeof AppSettingsProjectsSlugRoute
   '/_app/settings/projects/': typeof AppSettingsProjectsIndexRoute
@@ -290,11 +317,14 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/settings'
     | '/work'
+    | '/drafts/$draftId'
     | '/projects/$projectSlug'
+    | '/settings/connections'
     | '/settings/delegations'
     | '/settings/members'
     | '/settings/notifications'
     | '/settings/organization'
+    | '/settings/permissions'
     | '/settings/'
     | '/settings/projects/$slug'
     | '/settings/projects/'
@@ -318,11 +348,14 @@ export interface FileRouteTypes {
     | '/inbox'
     | '/work'
     | '/'
+    | '/drafts/$draftId'
     | '/projects/$projectSlug'
+    | '/settings/connections'
     | '/settings/delegations'
     | '/settings/members'
     | '/settings/notifications'
     | '/settings/organization'
+    | '/settings/permissions'
     | '/settings'
     | '/settings/projects/$slug'
     | '/settings/projects'
@@ -348,11 +381,14 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/work'
     | '/_app/'
+    | '/_app/drafts/$draftId'
     | '/_app/projects/$projectSlug'
+    | '/_app/settings/connections'
     | '/_app/settings/delegations'
     | '/_app/settings/members'
     | '/_app/settings/notifications'
     | '/_app/settings/organization'
+    | '/_app/settings/permissions'
     | '/_app/settings/'
     | '/_app/settings/projects/$slug'
     | '/_app/settings/projects/'
@@ -414,6 +450,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppWorkRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/drafts/$draftId': {
+      id: '/_app/drafts/$draftId'
+      path: '/drafts/$draftId'
+      fullPath: '/drafts/$draftId'
+      preLoaderRoute: typeof AppDraftsDraftIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/projects/$projectSlug': {
       id: '/_app/projects/$projectSlug'
       path: '/projects/$projectSlug'
@@ -426,6 +469,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/settings/'
       preLoaderRoute: typeof AppSettingsIndexRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/connections': {
+      id: '/_app/settings/connections'
+      path: '/connections'
+      fullPath: '/settings/connections'
+      preLoaderRoute: typeof AppSettingsConnectionsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/delegations': {
@@ -454,6 +504,13 @@ declare module '@tanstack/react-router' {
       path: '/organization'
       fullPath: '/settings/organization'
       preLoaderRoute: typeof AppSettingsOrganizationRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/permissions': {
+      id: '/_app/settings/permissions'
+      path: '/permissions'
+      fullPath: '/settings/permissions'
+      preLoaderRoute: typeof AppSettingsPermissionsRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/projects/': {
@@ -579,20 +636,24 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppSettingsRouteChildren {
+  AppSettingsConnectionsRoute: typeof AppSettingsConnectionsRoute
   AppSettingsDelegationsRoute: typeof AppSettingsDelegationsRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
+  AppSettingsPermissionsRoute: typeof AppSettingsPermissionsRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
   AppSettingsProjectsSlugRoute: typeof AppSettingsProjectsSlugRoute
   AppSettingsProjectsIndexRoute: typeof AppSettingsProjectsIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
+  AppSettingsConnectionsRoute: AppSettingsConnectionsRoute,
   AppSettingsDelegationsRoute: AppSettingsDelegationsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
+  AppSettingsPermissionsRoute: AppSettingsPermissionsRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
   AppSettingsProjectsSlugRoute: AppSettingsProjectsSlugRoute,
   AppSettingsProjectsIndexRoute: AppSettingsProjectsIndexRoute,
@@ -663,6 +724,7 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppWorkRoute: typeof AppWorkRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppDraftsDraftIdRoute: typeof AppDraftsDraftIdRoute
   AppProjectsProjectSlugRoute: typeof AppProjectsProjectSlugRouteWithChildren
 }
 
@@ -671,6 +733,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppWorkRoute: AppWorkRoute,
   AppIndexRoute: AppIndexRoute,
+  AppDraftsDraftIdRoute: AppDraftsDraftIdRoute,
   AppProjectsProjectSlugRoute: AppProjectsProjectSlugRouteWithChildren,
 }
 

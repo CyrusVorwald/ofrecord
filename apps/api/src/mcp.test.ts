@@ -281,6 +281,35 @@ describe.skipIf(!hasDatabase())("the MCP endpoint", () => {
     expect(after.evaluation.requirements.find((r) => r.id === "budget")?.status).not.toBe("open");
   });
 
+  it("answers a client's retry after the person sent the Draft with what sending answered", async () => {
+    const c = await connect({ person: "reviewer", beforeConsent: allow() });
+    const submitted = await t.harness.submittedPurchase();
+    const call = {
+      name: "create-comment",
+      arguments: { case_id: submitted.id, body: "The quote matches." },
+    };
+    const first = Drafted.parse((await c.client.callTool(call)).structuredContent);
+    const shown = (await t.harness.run("get-draft", "reviewer", { draft_id: first.draft.id })) as {
+      input: Record<string, unknown>;
+      base_version: number | null;
+    };
+    await t.harness.run(
+      "send-draft",
+      "reviewer",
+      { draft_id: first.draft.id, input: shown.input, base_version: shown.base_version },
+      { channel: "web" },
+    );
+    const retried = await c.client.callTool(call);
+    expect(retried.isError).toBeFalsy();
+    expect(Drafted.parse(retried.structuredContent).draft).toMatchObject({
+      id: first.draft.id,
+      status: "sent",
+    });
+    expect(retried.content).toEqual([
+      { type: "text", text: expect.stringMatching(/^Sent by the person: /) },
+    ]);
+  });
+
   it("leaves out of the list what a rule refuses the person's client whatever the input", async () => {
     const rule = (await t.harness.run("save-permission-rule", "approver", {
       layer: "person",

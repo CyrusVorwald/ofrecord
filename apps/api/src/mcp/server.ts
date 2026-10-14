@@ -197,7 +197,19 @@ export function createMcpEndpoint(deps: {
     try {
       const { body } = await service.execute("get-draft", caller, { draft_id: draftId });
       const d = body as Drafted["draft"] & { discard_reason: string | null; result: unknown };
-      const drafted: Drafted = { draft: { ...d, reason: d.discard_reason } };
+      const drafted: Drafted = {
+        draft: {
+          id: d.id,
+          operation: d.operation,
+          confirmation: d.confirmation,
+          changes: d.changes,
+          why: d.why,
+          url: d.url,
+          status: d.status,
+          reason: d.discard_reason,
+          ...(d.status === "sent" ? { result: d.result } : {}),
+        },
+      };
       return {
         content: [{ type: "text", text: draftedText(drafted) }],
         structuredContent: drafted as unknown as Record<string, unknown>,
