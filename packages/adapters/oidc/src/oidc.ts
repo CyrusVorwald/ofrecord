@@ -69,6 +69,19 @@ function translate(error: unknown): PortError {
   return new PortError("provider_error", messages.provider_error, { cause: error });
 }
 
+/** What the ID token says of how the person signed in: `amr`, `acr`, and `auth_time`, when well formed. */
+function signInOf(
+  claims: Record<string, unknown>,
+): Pick<IdentityClaims, "authMethods" | "authContextClass" | "authTime"> {
+  const out: Pick<IdentityClaims, "authMethods" | "authContextClass" | "authTime"> = {};
+  const { amr, acr, auth_time: authTime } = claims;
+  if (Array.isArray(amr) && amr.every((m) => typeof m === "string")) out.authMethods = amr;
+  if (typeof acr === "string" && acr !== "") out.authContextClass = acr;
+  if (typeof authTime === "number" && Number.isFinite(authTime))
+    out.authTime = new Date(authTime * 1000);
+  return out;
+}
+
 export function oidcIdentity(options: OidcOptions): IdentityPort {
   const issuer = new URL(options.issuer);
   const fetchFn = options.fetch;
@@ -171,6 +184,7 @@ export function oidcIdentity(options: OidcOptions): IdentityPort {
         if (typeof claims.email_verified === "boolean") out.emailVerified = claims.email_verified;
         const entra = entraOf(claims);
         if (entra) out.entra = entra;
+        Object.assign(out, signInOf(claims));
         return out;
       } catch (error) {
         throw translate(error);

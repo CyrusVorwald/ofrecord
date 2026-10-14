@@ -1,9 +1,16 @@
-import { type Clock, isPortError, type Ports, type SignInStart } from "@ofrecord/ports";
+import {
+  type Clock,
+  type IdentityClaims,
+  isPortError,
+  type Ports,
+  type SignInStart,
+} from "@ofrecord/ports";
 import {
   isServiceError,
   organizationSlug,
   SESSION_TTL_SECONDS,
   type Service,
+  type SignIn,
 } from "@ofrecord/service";
 import type { Context, Env, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -40,6 +47,13 @@ const Pending = z.object({
 export type Pending = z.infer<typeof Pending>;
 
 /** Same-origin paths only, so a sign-in never lands on another site; the browser's own parsing decides. */
+/** How the provider says the person signed in, each part null when it said nothing. */
+const signInOf = (claims: IdentityClaims): SignIn => ({
+  methods: claims.authMethods ?? null,
+  contextClass: claims.authContextClass ?? null,
+  at: claims.authTime ?? null,
+});
+
 export function safeReturnTo(value: string | undefined, publicUrl: string): string {
   if (!value) return "/";
   const origin = new URL(publicUrl).origin;
@@ -217,6 +231,8 @@ export function bindAuth(app: Hono<Env>, deps: AuthDeps): void {
       const created = await deps.service.sessions.create({
         signedIn,
         idToken: claims.idToken,
+        // What the provider said of this sign-in, which each Decision it records keeps.
+        signIn: signInOf(claims),
         channel: WEB_CHANNEL,
       });
       setCookie(c, SESSION_COOKIE, created.token, {

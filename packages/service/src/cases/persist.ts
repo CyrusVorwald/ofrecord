@@ -1,6 +1,7 @@
 import { uuidv7 } from "@ofrecord/db/ids";
 import { type HistoryEntry, isPending, type Result, storedStatus } from "@ofrecord/engine";
 import type { ActorKind, Evaluation, StoredReturnAsk } from "@ofrecord/schemas";
+import { signInFactorsOf } from "@ofrecord/schemas/identification";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { decidingRequirementIds } from "../checks/ceiling.ts";
@@ -408,7 +409,7 @@ async function upsertCaseRequirements(
 async function insertDecision(
   w: Writer,
   out: Result,
-  caller: Pick<CallerContext, "actor" | "channel" | "magicLink" | "chat">,
+  caller: Pick<CallerContext, "actor" | "channel" | "magicLink" | "chat" | "signIn">,
   { checkRunIds, asks }: { checkRunIds: string[]; asks: StoredReturnAsk[] },
 ): Promise<void> {
   const d = out.decision as NonNullable<Result["decision"]>;
@@ -419,15 +420,22 @@ async function insertDecision(
   const provider = restsOnSignIn(method)
     ? sql`(SELECT m.idp_issuer FROM members m WHERE m.actor_id = ${actor.id})`
     : sql`NULL`;
+  // What the provider said of that sign-in, for a method that rests on the session's own sign-in.
+  const signIn =
+    method === "signed_in" || method === "email_link_signed_in" ? caller.signIn : undefined;
   // An External Participant's snapshot is their name alone; the Audit package shows their Party (2).
   await w.tx.execute(
     sql`INSERT INTO decisions (id, organization_id, project_id, case_id, case_requirement_id, history_id, requirement_name_snapshot, outcome, effect,
           actor_id, actor_display_name_snapshot, authority, on_behalf_of_actor_id, channel, rationale, evidence_ids, policy_version_ids, due_at_snapshot,
-          reconfirms_decision_id, check_run_ids, asks, identification_method, identity_provider, occurred_at, created_by_actor_id)
+          reconfirms_decision_id, check_run_ids, asks, identification_method, identity_provider,
+          sign_in_methods, sign_in_context_class, signed_in_at, sign_in_factors, occurred_at, created_by_actor_id)
         VALUES (${d.id}, ${w.scope.organizationId}, ${w.projectId}, ${w.caseId}, ${w.rowIdOf(d.requirementId)}, ${w.historyId}, ${requirement?.name ?? d.requirementId}, ${d.outcome}, ${d.effect},
           ${d.actorId}, ${(actor.kind !== "external_participant" && out.state.names.actors[d.actorId]) || actor.displayName}, ${d.authority}, ${d.deciderId === d.actorId ? null : d.deciderId}, ${w.channel},
           ${d.rationale ?? null}, ${uuidArray(d.evidenceIds)}, ${uuidArray(d.policyVersionIds)}, ${d.dueAt ?? null}, ${d.reconfirmsDecisionId ?? null},
-          ${uuidArray(checkRunIds)}, ${jsonb(asks)}, ${method}, ${provider}, ${w.scope.now}, ${w.scope.actorId})`,
+          ${uuidArray(checkRunIds)}, ${jsonb(asks)}, ${method}, ${provider},
+          ${signIn?.methods ? textArray(signIn.methods) : null}, ${signIn?.contextClass ?? null}, ${signIn?.at ?? null},
+          ${signIn ? signInFactorsOf({ methods: signIn.methods, contextClass: signIn.contextClass }) : null},
+          ${w.scope.now}, ${w.scope.actorId})`,
   );
 }
 

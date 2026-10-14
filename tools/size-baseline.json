@@ -12,32 +12,32 @@
       "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
     },
     "@ofrecord/adapter-oidc": {
-      "lines": 155,
-      "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
+      "lines": 167,
+      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/api": {
-      "lines": 5276,
-      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
+      "lines": 5291,
+      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/db": {
-      "lines": 3185,
-      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
+      "lines": 3194,
+      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/engine": {
       "lines": 7885,
       "reason": "a separation-of-duties bypass is a person's alone (ADR 0017, section 5)"
     },
     "@ofrecord/ports": {
-      "lines": 811,
-      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
+      "lines": 814,
+      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/schemas": {
-      "lines": 7420,
-      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
+      "lines": 7496,
+      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/service": {
-      "lines": 27434,
-      "reason": "wave 5 slice D: the audit package seal (signed manifest, PAdES, PDF/A-2b, bookmarks) and signing keys through the KMS port"
+      "lines": 27463,
+      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "@ofrecord/ui": {
       "lines": 3951,
@@ -45,7 +45,7 @@
     },
     "@ofrecord/web": {
       "lines": 29638,
-      "reason": "wave 5 slice D: the audit package seal"
+      "reason": "wave 5 slice D: multi-factor sign-in recorded on the decision from amr, acr, and auth_time"
     },
     "tools": {
       "lines": 2112,

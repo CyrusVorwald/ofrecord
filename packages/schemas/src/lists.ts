@@ -126,6 +126,13 @@ export const identificationMethods = [
 ] as const;
 export type IdentificationMethod = (typeof identificationMethods)[number];
 
+/**
+ * What a sign-in's methods (`amr`) and class (`acr`) make of it: more than one factor, or one
+ * (docs/security.md, Identification at decision).
+ */
+export const signInFactors = ["multi", "single"] as const;
+export type SignInFactors = (typeof signInFactors)[number];
+
 /** The chat platforms an approval card is drawn on (ADR 0014); Slack follows Teams. */
 export const chatPlatforms = ["teams"] as const;
 

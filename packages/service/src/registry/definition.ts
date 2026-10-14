@@ -91,6 +91,19 @@ export interface CallerContext {
    * platform's ids and how their chat identity was established, kept in the history entry's detail.
    */
   chat?: NonNullable<HistoryDetail["chat"]>;
+  /**
+   * How the session's person signed in, as the identity provider said: what a Decision resting on
+   * that sign-in records (docs/security.md, Identification at decision). Absent for a session that
+   * carries none, and for every caller that is not a signed-in person.
+   */
+  signIn?: SignIn;
+}
+
+/** A sign-in as the identity provider described it: `amr`, `acr`, and `auth_time`, each maybe absent. */
+export interface SignIn {
+  methods: string[] | null;
+  contextClass: string | null;
+  at: Date | null;
 }
 
 /** What a handler receives: the caller's context inside an open transaction. */

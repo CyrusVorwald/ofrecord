@@ -21,6 +21,7 @@ const service = {
             actor: { id: "actor", kind: "member", displayName: "Avery Admin" },
             member: { id: "member", email: "admin@example.com" },
             expiresAt: new Date(Date.now() + 60_000),
+            signIn: { methods: null, contextClass: null, at: null },
           }
         : null,
   },

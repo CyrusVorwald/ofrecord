@@ -12,6 +12,7 @@ import {
   checkRunResults,
   finalStates,
   identificationMethods,
+  signInFactors,
   sortDirections,
 } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
@@ -118,6 +119,16 @@ export const DecisionRow = z
     identification_method: z.enum(identificationMethods),
     /** The sign-in issuer the method rests on, for `signed_in`, `email_link_signed_in`, and `chat_same_tenant`; else null. */
     identity_provider: z.string().nullable(),
+    /**
+     * The sign-in the method rests on, as the identity provider said (docs/security.md,
+     * Identification at decision): its `amr` methods, its `acr` class, when the person signed in,
+     * and `multi` or `single` factor, null when the provider said neither. Null for a method that
+     * rests on no sign-in.
+     */
+    sign_in_methods: z.array(z.string()).nullable(),
+    sign_in_context_class: z.string().nullable(),
+    signed_in_at: z.string().nullable(),
+    sign_in_factors: z.enum(signInFactors).nullable(),
     /** Reserved for the high-assurance mode (designed, not built): when the person signed in again to decide. Null today. */
     reauthenticated_at: z.string().nullable(),
     /** Reserved for the high-assurance mode: the meaning the signature carries, as printed. Null today. */

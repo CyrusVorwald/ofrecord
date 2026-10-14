@@ -22,7 +22,7 @@ import {
   defaultEnforcement,
   type HistoryCommand,
 } from "@ofrecord/schemas";
-import { identificationText } from "@ofrecord/schemas/identification";
+import { identificationDetail } from "@ofrecord/schemas/identification";
 import { RequirementCatalog } from "../cases/catalog.ts";
 import { historyValueText } from "../cases/history-names.ts";
 import { storedRun } from "../checks/views.ts";
@@ -477,7 +477,7 @@ ${pairs([
     ),
   ],
   ["Channel", e(channel(d.channel))],
-  ["Identified by", e(identificationText(d.identification_method, d.identity_provider))],
+  ["Identified by", e(identificationDetail(d))],
   ["Decision id", `<span class="hash">${e(d.id)}</span>`],
   ["Time", e(when(d.occurred_at))],
   [
@@ -845,7 +845,7 @@ function certificateLine({ c, index, asOf }: CaseView, l: CertificateLine): stri
         : `Not decided by ${asOf}`,
     ),
     d
-      ? `${e(identificationText(d.identification_method, d.identity_provider))}<br><span class="hash">${e(`Decision id ${d.id}`)}</span>`
+      ? `${e(identificationDetail(d))}<br><span class="hash">${e(`Decision id ${d.id}`)}</span>`
       : "",
   ]);
 }

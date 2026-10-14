@@ -58,6 +58,31 @@ describe.skipIf(!hasDatabase())("sessions", () => {
     expect(await resolveSession(h.db, "not-a-token", h.clock.now())).toBeNull();
   });
 
+  it("keeps how the person signed in for the session's Decisions, and none when the provider said nothing", async () => {
+    const at = new Date(h.clock.now().getTime() - 60_000);
+    const created = await createSession(h.db, h.ports.ports.kms, {
+      signedIn: await signIn(),
+      signIn: { methods: ["pwd", "mfa"], contextClass: "phr", at },
+      channel: "web",
+      now: h.clock.now(),
+    });
+    expect((await resolveSession(h.db, created.token, h.clock.now()))?.signIn).toEqual({
+      methods: ["pwd", "mfa"],
+      contextClass: "phr",
+      at,
+    });
+    const bare = await createSession(h.db, h.ports.ports.kms, {
+      signedIn: await signIn(),
+      channel: "web",
+      now: h.clock.now(),
+    });
+    expect((await resolveSession(h.db, bare.token, h.clock.now()))?.signIn).toEqual({
+      methods: null,
+      contextClass: null,
+      at: null,
+    });
+  });
+
   it("lasts twelve hours, touches last_seen_at at most every five minutes, and touches it forward only", async () => {
     const signedIn = await signIn();
     const now = h.clock.now();

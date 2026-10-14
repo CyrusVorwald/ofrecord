@@ -512,6 +512,14 @@ export const sessions = pgTable(
     tokenHash: text("token_hash").notNull(),
     /** The provider's ID token, encrypted through the KMS port; null when the provider issued none. */
     idTokenEncrypted: text("id_token_encrypted"),
+    /**
+     * How the person signed in, as the provider's ID token said: its `amr` methods, its `acr`
+     * class, and its `auth_time` (wave 5; docs/security.md, Identification at decision). Each null
+     * when the provider sent none.
+     */
+    signInMethods: text("sign_in_methods").array(),
+    signInContextClass: text("sign_in_context_class"),
+    signedInAt: timestamptz("signed_in_at"),
     lastSeenAt: timestamptz("last_seen_at").notNull().defaultNow(),
     expiresAt: timestamptz("expires_at").notNull(),
     revokedAt: timestamptz("revoked_at"),

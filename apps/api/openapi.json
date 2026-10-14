@@ -3575,7 +3575,40 @@
           "sentence": {
             "type": "string"
           },
+          "sign_in_context_class": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sign_in_factors": {
+            "enum": [
+              "multi",
+              "single",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sign_in_methods": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "signature_meaning": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signed_in_at": {
             "type": [
               "string",
               "null"
@@ -3613,6 +3646,10 @@
           "occurred_at",
           "identification_method",
           "identity_provider",
+          "sign_in_methods",
+          "sign_in_context_class",
+          "signed_in_at",
+          "sign_in_factors",
           "reauthenticated_at",
           "signature_meaning"
         ],

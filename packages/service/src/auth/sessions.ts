@@ -4,8 +4,9 @@ import type { KmsPort } from "@ofrecord/ports";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
 import { findOrganization, type SignedIn } from "../bootstrap.ts";
-import type { ActingActor } from "../registry/definition.ts";
+import type { ActingActor, SignIn } from "../registry/definition.ts";
 import { type BoundSession, one, withSession } from "../session/index.ts";
+import { textArray } from "../sql.ts";
 import { hashSecret, newSecret } from "./secrets.ts";
 
 /**
@@ -31,6 +32,8 @@ export async function createSession(
   input: {
     signedIn: SignedIn;
     idToken?: string | undefined;
+    /** How the person signed in, as the provider said; kept for the Decisions they record. */
+    signIn?: SignIn | undefined;
     channel: string;
     now: Date;
   },
@@ -47,10 +50,13 @@ export async function createSession(
       ).toString("base64url")
     : null;
   const { session, actor } = input.signedIn;
+  const signIn = input.signIn;
   await withSession(db, session, async (tx) => {
     await tx.execute(
-      sql`INSERT INTO sessions (id, organization_id, actor_id, token_hash, id_token_encrypted, last_seen_at, expires_at, created_by_actor_id)
-          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${hashSecret(token)}, ${encrypted}, ${input.now}, ${expiresAt}, ${actor.id})`,
+      sql`INSERT INTO sessions (id, organization_id, actor_id, token_hash, id_token_encrypted, sign_in_methods, sign_in_context_class, signed_in_at, last_seen_at, expires_at, created_by_actor_id)
+          VALUES (${id}, ${session.organizationId}, ${actor.id}, ${hashSecret(token)}, ${encrypted},
+                  ${signIn?.methods ? textArray(signIn.methods) : null}, ${signIn?.contextClass ?? null}, ${signIn?.at ?? null},
+                  ${input.now}, ${expiresAt}, ${actor.id})`,
     );
     const scope = { organizationId: session.organizationId, actorId: actor.id, now: input.now };
     await audit(tx, scope, {
@@ -70,6 +76,8 @@ export interface ResolvedSession {
   actor: ActingActor;
   member: { id: string; email: string };
   expiresAt: Date;
+  /** How the person signed in, as the provider said when the session began. */
+  signIn: SignIn;
 }
 
 /**
@@ -92,9 +100,12 @@ export async function resolveSession(
       expires_at: Date;
       revoked_at: Date | null;
       last_seen_at: Date;
+      sign_in_methods: string[] | null;
+      sign_in_context_class: string | null;
+      signed_in_at: Date | null;
     }>(
       tx,
-      sql`SELECT id, organization_id, actor_id, expires_at, revoked_at, last_seen_at FROM sessions WHERE token_hash = ${tokenHash}`,
+      sql`SELECT id, organization_id, actor_id, expires_at, revoked_at, last_seen_at, sign_in_methods, sign_in_context_class, signed_in_at FROM sessions WHERE token_hash = ${tokenHash}`,
     ),
   );
   if (!row || row.revoked_at || row.expires_at.getTime() <= now.getTime()) return null;
@@ -124,6 +135,11 @@ export async function resolveSession(
     actor: { id: row.actor_id, kind: "member", displayName: member.display_name },
     member: { id: member.id, email: member.email },
     expiresAt: row.expires_at,
+    signIn: {
+      methods: row.sign_in_methods,
+      contextClass: row.sign_in_context_class,
+      at: row.signed_in_at,
+    },
   };
 }
 

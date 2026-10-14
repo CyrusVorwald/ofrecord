@@ -17,6 +17,14 @@ export interface IdentityClaims {
    * (`oid`), which match the same person in Teams (ADR 0014, Who is signed in).
    */
   entra?: { tenantId: string; objectId: string };
+  /**
+   * How the person signed in, when the provider said: the `amr` methods (RFC 8176), the `acr`
+   * class, and `auth_time`. What a Decision records of its sign-in (docs/security.md,
+   * Identification at decision).
+   */
+  authMethods?: string[];
+  authContextClass?: string;
+  authTime?: Date;
 }
 
 export interface SignInStart {

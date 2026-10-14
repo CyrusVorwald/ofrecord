@@ -1,5 +1,5 @@
 import { type AuditBundle, type AuditCase, checkOverrideReasonLabels } from "@ofrecord/schemas";
-import { identificationText } from "@ofrecord/schemas/identification";
+import { identificationDetail } from "@ofrecord/schemas/identification";
 import type { BundleIndex } from "./lookup.ts";
 
 /**
@@ -296,11 +296,9 @@ export function bundleCsvFiles(
         ...own<Decision["item"]>()("actor_display_name_snapshot authority on_behalf_of_actor_id"),
         col("on_behalf_of_name", ({ item: d }) => index.actorName(d.on_behalf_of_actor_id)),
         ...own<Decision["item"]>()(
-          "channel rationale evidence_ids policy_version_ids due_at_snapshot deadline_met superseded_by_sequence reconfirms_decision_id identification_method identity_provider",
+          "channel rationale evidence_ids policy_version_ids due_at_snapshot deadline_met superseded_by_sequence reconfirms_decision_id identification_method identity_provider sign_in_factors signed_in_at",
         ),
-        col("identified_by", ({ item: d }) =>
-          identificationText(d.identification_method, d.identity_provider),
-        ),
+        col("identified_by", ({ item: d }) => identificationDetail(d)),
         ...checks.decisions,
       ],
       onCases((c) => c.decisions),

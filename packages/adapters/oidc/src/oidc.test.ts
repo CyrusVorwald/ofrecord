@@ -89,6 +89,34 @@ describe("oidc identity", () => {
     expect(claims.idToken?.split(".")).toHaveLength(3);
   });
 
+  it("keeps how the person signed in, when the provider says, and drops what is malformed", async () => {
+    provider.shape = (c) => ({ ...c, amr: ["pwd", "otp"], acr: "phr", auth_time: 1_780_000_000 });
+    const id = identity();
+    const start = await id.beginSignIn({ redirectUri });
+    const claims = await id.completeSignIn({
+      redirectUri,
+      callbackUrl: await authorize(start.url),
+      ...start,
+    });
+    expect(claims).toMatchObject({
+      authMethods: ["pwd", "otp"],
+      authContextClass: "phr",
+      authTime: new Date(1_780_000_000_000),
+    });
+    // oauth4webapi refuses a token whose auth_time is not a number, so only amr and acr are tried.
+    provider.shape = (c) => ({ ...c, amr: "pwd", acr: "" });
+    const again = identity();
+    const next = await again.beginSignIn({ redirectUri });
+    const bad = await again.completeSignIn({
+      redirectUri,
+      callbackUrl: await authorize(next.url),
+      ...next,
+    });
+    expect(bad).not.toHaveProperty("authMethods");
+    expect(bad).not.toHaveProperty("authContextClass");
+    expect(bad).not.toHaveProperty("authTime");
+  });
+
   it("refuses a callback whose state differs", async () => {
     const id = identity();
     const start = await id.beginSignIn({ redirectUri });

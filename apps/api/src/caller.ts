@@ -47,6 +47,7 @@ export async function callerFrom(c: Context, deps: CallerDeps): Promise<Caller |
     actor: resolved.actor,
     member: resolved.member,
     channel: WEB_CHANNEL,
+    signIn: resolved.signIn,
   };
 }
 
@@ -61,6 +62,8 @@ export function emailCaller(link: ResolvedLink, signedIn: Caller | null): Caller
     actor: link.actor,
     channel: EMAIL_CHANNEL,
     magicLink: { id: link.id, ...(signedIn ? { signedInAs: signedIn.actor.id } : {}) },
+    // The recipient's own sign-in on this browser, which a Decision resting on it records.
+    ...(signedIn?.signIn ? { signIn: signedIn.signIn } : {}),
   };
 }
 

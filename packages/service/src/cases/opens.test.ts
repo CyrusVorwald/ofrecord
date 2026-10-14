@@ -131,6 +131,58 @@ describe.skipIf(!hasDatabase())("first opens and identification", () => {
     });
   });
 
+  it("records how the person signed in, as the provider said, and what that makes of it", async () => {
+    const submitted = await h.submittedPurchase();
+    const at = new Date(h.clock.now().getTime() - 4 * 60_000);
+    await h.run(
+      "decide",
+      h.caller("reviewer", {
+        channel: "web",
+        signIn: { methods: ["pwd", "otp"], contextClass: "1", at },
+      }),
+      {
+        project_id: project_id(),
+        case_id: submitted.id,
+        requirement_id: "legal",
+        outcome: "Approve",
+      },
+    );
+    const [stored] = await h.sql("admin", (tx) =>
+      rows<Record<string, unknown>>(
+        tx,
+        sql`SELECT sign_in_methods, sign_in_context_class, signed_in_at, sign_in_factors FROM decisions
+             WHERE case_id = ${submitted.id} ORDER BY occurred_at DESC, id DESC LIMIT 1`,
+      ),
+    );
+    expect(stored).toEqual({
+      sign_in_methods: ["pwd", "otp"],
+      sign_in_context_class: "1",
+      signed_in_at: at,
+      sign_in_factors: "multi",
+    });
+    // A link that rests on no sign-in records none, whatever the caller carried.
+    const other = await h.submittedPurchase();
+    await h.run(
+      "decide",
+      h.caller("reviewer", {
+        channel: "api",
+        signIn: { methods: ["mfa"], contextClass: null, at },
+      }),
+      { project_id: project_id(), case_id: other.id, requirement_id: "legal", outcome: "Approve" },
+    );
+    const [token] = await h.sql("admin", (tx) =>
+      rows<Record<string, unknown>>(
+        tx,
+        sql`SELECT identification_method, sign_in_factors, signed_in_at FROM decisions WHERE case_id = ${other.id}`,
+      ),
+    );
+    expect(token).toEqual({
+      identification_method: "api_token",
+      sign_in_factors: null,
+      signed_in_at: null,
+    });
+  });
+
   it("records a web decision as signed in, with the issuer the person signs in with", async () => {
     const submitted = await h.submittedPurchase();
     await h.run("decide", h.caller("reviewer", { channel: "web" }), {
