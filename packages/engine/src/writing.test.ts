@@ -73,7 +73,7 @@ import {
   standingSentence,
   startSentence,
 } from "./history-sentence.ts";
-import { evidenceStanding } from "./index.ts";
+import { evidenceStanding, withSummary } from "./index.ts";
 import {
   approvalCard,
   deliveryFailure,
@@ -1550,6 +1550,22 @@ describe("how the engine writes", () => {
       `${name.requirement} is open again.`,
     ]);
     expectWritten(leads, sampleNames);
+  });
+
+  it("heads a decision's conditions with one line, by the rules", () => {
+    const line = (met: boolean) => ({ kind: "evidence" as const, met, sentence: "Sentinel." });
+    const summaries = [
+      withSummary([line(true), line(true)]).checklistSummary,
+      withSummary([line(false), line(true)]).checklistSummary,
+      withSummary([line(false), line(false)]).checklistSummary,
+    ];
+    expect(summaries).toEqual([
+      "Ready to decide.",
+      "1 thing to look at before you decide.",
+      "2 things to look at before you decide.",
+    ]);
+    expect(withSummary([])).toEqual({ checklist: [] });
+    expectWritten(summaries as string[], sampleNames);
   });
 
   it("names each delivery failure and says what to do, by the rules", () => {

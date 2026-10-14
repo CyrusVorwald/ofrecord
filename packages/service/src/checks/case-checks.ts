@@ -1,4 +1,10 @@
-import { type CaseState, CHECK_ADVICE, type ShownResult, withChecksLine } from "@ofrecord/engine";
+import {
+  type CaseState,
+  CHECK_ADVICE,
+  type ShownResult,
+  withChecksLine,
+  withSummary,
+} from "@ofrecord/engine";
 import { type Evaluation, EvidenceCheck } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import type { OperationContext } from "../registry/definition.ts";
@@ -141,9 +147,8 @@ export function withChecks(
         ? r
         : {
             ...r,
-            checklist: withChecksLine(
-              r.checklist,
-              resultsOf([...onEvidence, ...(own[r.id] ?? [])]),
+            ...withSummary(
+              withChecksLine(r.checklist, resultsOf([...onEvidence, ...(own[r.id] ?? [])])),
             ),
           },
     ),

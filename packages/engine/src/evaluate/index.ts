@@ -1,4 +1,5 @@
 import type {
+  ChecklistLine,
   Evaluation,
   MilestoneEvaluation,
   RequirementEvaluation,
@@ -8,7 +9,7 @@ import { milestoneNode, needsRationale } from "../definition.ts";
 import type { Actor, CaseState, Decision } from "../state.ts";
 import { isActive, isPending, isWorkable } from "../status.ts";
 import { actionsFor } from "./actions.ts";
-import { checklistOf } from "./checklist.ts";
+import { checklistOf, checklistSummary } from "./checklist.ts";
 import { satisfyingDecisions } from "./decisions.ts";
 import {
   askSentence,
@@ -190,7 +191,7 @@ export function render(
       outcomes,
       reasonHelp: reasonHelp(outcomes),
       explanation: statusExplanation(a, analysis, state, reader),
-      checklist: checklistOf(a, analysis, state, now, reader, mayAct),
+      ...withSummary(checklistOf(a, analysis, state, now, reader, mayAct)),
     };
   });
 
@@ -250,4 +251,10 @@ export function render(
     ...headline(analysis, state, reader),
     actions,
   };
+}
+
+/** A requirement's conditions with the line above them, which is absent with none. */
+export function withSummary(checklist: ChecklistLine[]) {
+  const summary = checklistSummary(checklist);
+  return { checklist, ...(summary ? { checklistSummary: summary } : {}) };
 }

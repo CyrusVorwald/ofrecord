@@ -218,6 +218,10 @@ describeDb("approval cards in Teams", () => {
       "✓ You did not submit this case or decide Quote and justification.",
     ]);
     expect(texts).toContain("1 more condition is in OfRecord.");
+    // Headed by the engine's one line, as the page and the emailed page head them.
+    const summary = texts.findIndex((t) => /^\d+ things? to look at before you decide\.$/.test(t));
+    expect(summary).toBeGreaterThan(-1);
+    expect(summary).toBeLessThan(texts.indexOf("✓ The Reviewed milestone is reached."));
     const muted = card.blocks
       .filter((b) => b.kind === "text" && b.muted)
       .map((b) => b.kind === "text" && b.text);

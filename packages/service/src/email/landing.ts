@@ -107,6 +107,8 @@ export interface LandingView {
      * its decision, the Checks' line among them; empty once it is no longer to be worked.
      */
     checklist: ChecklistLine[];
+    /** The engine's line above them: "Ready to decide.", or how many to look at; absent with none. */
+    checklistSummary?: string;
   };
   /**
    * The Evidence a decision cites, as `get-case` gives it (`decision_evidence_ids`), in that order:
@@ -389,6 +391,7 @@ export async function landingFor(
           .map((id) => names[id] ?? "Someone"),
         missing: requirement.evidence.missing,
         checklist: requirement.checklist,
+        ...(requirement.checklistSummary ? { checklistSummary: requirement.checklistSummary } : {}),
       },
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: baseline 2026-10-05 (tools/quality-baseline.json)
       evidence: evidence.map((e) => {

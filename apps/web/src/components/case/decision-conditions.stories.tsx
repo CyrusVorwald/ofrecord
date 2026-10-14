@@ -36,6 +36,7 @@ export const AllMet: StoryObj = {
 export const SomeUnmet: StoryObj = {
   render: () => (
     <DecisionConditions
+      summary="Sentinel 3 things to look at before you decide."
       lines={[
         { kind: "evidence", met: false, sentence: "Sentinel the quote is missing." },
         { kind: "checks", met: false, sentence: "Sentinel 1 check found a concern." },
@@ -53,6 +54,10 @@ export const SomeUnmet: StoryObj = {
     // A check's concern is a warning, said as one.
     await expect(canvas.getByText("Concern:", { exact: false })).toBeVisible();
     await expect(canvas.getByText("Sentinel the quote is missing.")).toBeVisible();
+    // The engine's one line heads the list and describes it.
+    await expect(
+      canvas.getByRole("list", { name: "Before you decide" }),
+    ).toHaveAccessibleDescription("Sentinel 3 things to look at before you decide.");
   },
 };
 

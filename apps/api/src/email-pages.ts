@@ -263,10 +263,13 @@ function conditionsList(view: LandingView) {
   // the Checks' line is not said twice.
   const lines = view.requirement.checklist.filter((l) => !(view.checks && l.kind === "checks"));
   if (!lines.length) return "";
-  return html`<ul aria-label="Before you decide" class="flex flex-col gap-2">${lines.map((l) => {
-    const { icon, said } = markOf(l);
-    return html`<li class="flex gap-3">${raw(icon)}<p class="${l.met ? "text-pretty text-muted-foreground" : "text-pretty"}"><span class="sr-only">${said}: </span>${l.sentence}</p></li>`;
-  })}</ul>`;
+  const summary = view.requirement.checklistSummary;
+  return html`${summary ? html`<p id="conditions-summary" class="font-medium text-pretty">${summary}</p>` : ""}<ul aria-label="Before you decide"${summary ? html` aria-describedby="conditions-summary"` : ""} class="flex flex-col gap-2">${lines.map(
+    (l) => {
+      const { icon, said } = markOf(l);
+      return html`<li class="flex gap-3">${raw(icon)}<p class="${l.met ? "text-pretty text-muted-foreground" : "text-pretty"}"><span class="sr-only">${said}: </span>${l.sentence}</p></li>`;
+    },
+  )}</ul>`;
 }
 
 /**

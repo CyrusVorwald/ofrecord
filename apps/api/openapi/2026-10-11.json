@@ -8503,6 +8503,9 @@
             },
             "type": "array"
           },
+          "checklistSummary": {
+            "type": "string"
+          },
           "claimedBy": {
             "type": "string"
           },
@@ -10894,7 +10897,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "a case says what each reader can do about a delivery failure (delivery_failures), additive",
+      "reason": "requirements carry the engine's one line above their conditions (checklistSummary), additive",
       "date": "2026-10-14"
     }
   },

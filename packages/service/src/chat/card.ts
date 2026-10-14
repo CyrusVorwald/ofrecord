@@ -102,10 +102,10 @@ function evidenceBlock(view: CardView, caseUrl: string): ChatBlock[] {
 const CARD_CONDITIONS = 3;
 
 /**
- * The decision's conditions, short, as Adaptive Card text: the engine's lines the web app and the
- * emailed page show, those not yet met first when there are more than fit, each after a mark, the
- * met muted; then how many more are in OfRecord, which Open in OfRecord shows. Only beside a
- * decision the person may make, as on the page.
+ * The decision's conditions, short, as Adaptive Card text: the engine's line above them, then its
+ * lines the web app and the emailed page show, those not yet met first when there are more than
+ * fit, each after a mark, the met muted; then how many more are in OfRecord, which Open in
+ * OfRecord shows. Only beside a decision the person may make, as on the page.
  */
 function conditionBlocks(view: CardView): ChatBlock[] {
   const lines = view.requirement.checklist;
@@ -113,7 +113,9 @@ function conditionBlocks(view: CardView): ChatBlock[] {
   const unmet = lines.filter((l) => !l.met);
   const shown = new Set([...unmet, ...lines.filter((l) => l.met)].slice(0, CARD_CONDITIONS));
   const rest = lines.length - shown.size;
+  const summary = view.requirement.checklistSummary;
   return [
+    ...(summary ? [{ kind: "text" as const, text: summary }] : []),
     ...lines
       .filter((l) => shown.has(l))
       .map((l) => ({

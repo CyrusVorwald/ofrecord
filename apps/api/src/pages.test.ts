@@ -344,6 +344,7 @@ app.get("/landing/conditions", (c) =>
         { kind: "deadline", met: false, sentence: "It was due 2 days ago." },
         { kind: "others", met: false, sentence: "After yours, 1 more approval is needed." },
       ],
+      checklistSummary: "2 things to look at before you decide.",
     },
   }),
 );
@@ -759,7 +760,11 @@ describe("the decision form", () => {
     expect(lines[0]).toContain("text-success");
     expect(lines[0]).toContain("text-muted-foreground");
     expect(lines[3]).not.toContain("text-pretty text-muted-foreground");
-    inOrder(form, ['aria-label="Before you decide"', 'value="Approve"']);
+    inOrder(form, [
+      '<p id="conditions-summary" class="font-medium text-pretty">2 things to look at before you decide.</p>',
+      'aria-label="Before you decide" aria-describedby="conditions-summary"',
+      'value="Approve"',
+    ]);
     expect(await text("/landing/conditions")).not.toContain("<script");
     expect(await formOf("/landing/outcomes")).not.toContain("Before you decide");
   });

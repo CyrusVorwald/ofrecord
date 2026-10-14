@@ -33,6 +33,21 @@ export function checklistOf(
   ];
 }
 
+/**
+ * One line above a decision's conditions, as GitHub's merge box heads its list ("Merging is
+ * blocked"): "Ready to decide." when every line holds, else how many do not, "2 things to look at
+ * before you decide.", since an unmet line such as a passed deadline does not stop the decision.
+ * Undefined with no lines. Every surface shows it above the same lines: the web app, the emailed
+ * page, and the Teams card.
+ */
+export function checklistSummary(lines: readonly ChecklistLine[]): string | undefined {
+  if (lines.length === 0) return undefined;
+  const unmet = lines.filter((l) => !l.met).length;
+  return unmet === 0
+    ? "Ready to decide."
+    : `${count(unmet, "thing")} to look at before you decide.`;
+}
+
 /** "Budget review is satisfied.", or, while it waits, "Approval waits for Budget review." */
 function dependencyLines(a: RequirementAnalysis, analysis: CaseAnalysis): ChecklistLine[] {
   const waits = waitsFor(analysis, a);

@@ -8503,6 +8503,9 @@
             },
             "type": "array"
           },
+          "checklistSummary": {
+            "type": "string"
+          },
           "claimedBy": {
             "type": "string"
           },

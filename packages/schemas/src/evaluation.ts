@@ -156,6 +156,11 @@ export const RequirementEvaluation = z
      * decide, each line only where the requirement has that condition; empty otherwise.
      */
     checklist: z.array(ChecklistLine),
+    /**
+     * The engine's line above `checklist`, as GitHub's merge box heads its list: "Ready to decide."
+     * or "2 things to look at before you decide."; absent with no lines.
+     */
+    checklistSummary: z.string().optional(),
   })
   .meta({ id: "RequirementEvaluation" });
 export type RequirementEvaluation = z.infer<typeof RequirementEvaluation>;

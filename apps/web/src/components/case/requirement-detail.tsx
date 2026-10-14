@@ -426,7 +426,10 @@ function Decision({
   return (
     <div className="flex flex-col gap-4">
       <div className={cn("empty:hidden", conditionsClassName)}>
-        <DecisionConditions lines={panel.requirement.checklist} />
+        <DecisionConditions
+          lines={panel.requirement.checklist}
+          summary={panel.requirement.checklistSummary}
+        />
       </div>
       <DecisionPanel {...panel} />
     </div>
