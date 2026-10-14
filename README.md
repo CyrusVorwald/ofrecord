@@ -1,8 +1,8 @@
 # OfRecord
 
-A system of record for reviews and approvals: any matter that must move through named people under rules someone else wrote, with evidence attached, where someone will later need to prove it happened correctly.
+Where reviews and approvals get decided, and the system of record that proves how: any matter that must reach a decision under rules someone else wrote, with evidence attached, where someone will later need to prove how it was decided. People and Agents work the same Case; an Agent proposes and a person confirms, or the Agent acts within rules the Organization set, and the record shows who or what decided, under which rule, having read what.
 
-The test for every feature: does it help an organization run a review-and-approval process an auditor will accept? If not, it does not belong.
+The test for every feature: does it help an organization reach better decisions, faster, that it can prove? If not, it does not belong. ([ADR 0017](docs/adr/0017-agents-decide-under-two-keys-and-a-judge.md))
 
 ## Who it is for, in order
 
@@ -14,11 +14,11 @@ The test for every feature: does it help an organization run a review-and-approv
 
 ## What it is not
 
-Not a CRM, project management, chat, document editing, a general-purpose AI assistant, email or calendar ingestion, contact enrichment, or outbound email sequences. Editing of files happens in SharePoint, Drive, or Box; the platform owns the submission boundary and the record.
+Not a CRM, project management, chat, a general document editor or notes app, a general-purpose AI assistant, email or calendar ingestion, contact enrichment, or outbound email sequences. It holds the working text a Case needs, such as a memorandum, a determination, or minutes, and nothing written outside a Case, Record, or Policy. Editing of files happens in SharePoint, Drive, or Box; the platform owns the submission boundary and the record.
 
 ## How it works
 
-A Case is a matter: a purchase request, a clearance, a subaward. A Process defines the Requirements a Case must satisfy, who may satisfy each, how they group into Stages, and which Milestones they enable. People discharge Requirements by making Decisions against exact Evidence under cited Policy versions. Every value ever set and every command ever applied is kept, so an auditor can see what was true and what was decided at any instant, and an Audit package reproduces it without editing.
+A Case is a matter: a purchase request, a clearance, a subaward. A Process defines the Requirements a Case must satisfy, who may satisfy each, how they group into Stages, and which Milestones they enable. People and Agents discharge Requirements by making Decisions against exact Evidence under cited Policy versions; an Agent decides only where the Process and the Organization's permission rules both allow it and, in auto mode, a separate judge approves, and otherwise drafts for a person to confirm. Agents are specified in ADR 0017 and not yet built. Every value ever set and every command ever applied is kept, so an auditor can see what was true and what was decided at any instant, and an Audit package reproduces it without editing.
 
 ## Deployment shapes
 
@@ -36,4 +36,4 @@ Node 24 and pnpm 11. `docker compose up -d` starts the three local services CI u
 
 `docs/README.md` indexes the specifications. Start with the glossary, then the process definition and the Case model, then the rest as needed. Architecture decisions are in `docs/adr/`; smaller choices in `DECISIONS.md`; questions only the owner can answer in `OPEN_QUESTIONS.md`. The original build brief is kept in `docs/research/build-brief.md`; the specifications supersede it where they overlap.
 
-Usability is the product; auditability is the substrate.
+Better decisions, faster, are the product; proof is the substrate.

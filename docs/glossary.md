@@ -17,7 +17,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Member** | A licensed user of an Organization, signed in through its identity provider. |
 | **External Participant** | An Actor who is not a Member: a person at a Party, invited by email, who acts by link on what a Case asks of them and never signs in; Shares widen that later. Not a licensed seat. |
 | **Contact** | What the product calls an External Participant to the people at their Party: "added you as a contact for Ferncliff Housing Alliance." |
-| **System Actor** | The one Actor per Organization that acts in the Organization's own right: it records re-evaluations and deadline events, sends notices, runs an External Participant's commands, and does what a watch or a job decides. Never a person, and never decides a review or approval. The product says "the System". |
+| **System Actor** | The one Actor per Organization that acts in the Organization's own right: it records re-evaluations and deadline events, sends notices, runs an External Participant's commands, and does what a watch or a job decides. Never a person, and never decides a review or approval; an Agent, a separate Actor, may, under the rules of its row (Automation). The product says "the System". |
 | **Role** | A named set of permissions granted to a Member, Organization-wide or per Project. |
 | **Document** | A work product with a continuing identity across edits and formats: a memorandum, a budget, an agreement. Has a document type. |
 | **Version** | An immutable snapshot of a Document's content: one File, numbered per Document, with the source it came from. |
@@ -45,7 +45,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | **Test** | A condition on one fact: equals, compares, or lies in a range. |
 | **Otherwise** | A rule table's result when no rule matches. |
 | **Satisfaction rule** | How many Decisions, from whom, satisfy a Requirement: any eligible Actor, all designated, at least N, or one per office. |
-| **Assignment policy** | Who may work toward a Requirement: a Role, designated Members, offices, the Party named by an Attribute, a rule table's result, or an Agent, Automation, or App for non-judgement Requirements. |
+| **Assignment policy** | Who may work toward a Requirement: a Role, designated Members, offices, the Party named by an Attribute, a rule table's result, an Agent on any Requirement, acting by itself only as its Envelope and the permission rules allow (3; [ADR 0017](adr/0017-agents-decide-under-two-keys-and-a-judge.md)), or an Automation or App for non-judgement Requirements. |
 | **Office** | A Party of kind organization that a Requirement can be assigned to and that a Member can decide for. |
 | **Discretionary Requirement** | A Requirement defined in the Process but not in a Case's initial set, added by command when needed. |
 | **Dependency** | A Requirement (satisfied or waived) or Milestone (reached) that must hold before another Requirement may be discharged. |
@@ -99,11 +99,16 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 | Term | Definition |
 |---|---|
 | **Automation** | A deterministic rule: Trigger, Conditions, Actions. Acts as an Actor. |
-| **Agent** | An AI Actor with a goal, a bounded tool set, Policies it must cite, and a budget. Reads only: its output lands as Evidence, and a person or an Automation writes (ADR 0013). |
+| **Agent** | An AI Actor that OfRecord runs, with a goal, a bounded tool set, Policies it must cite, a budget, a Sponsor, and a version (3). It drafts for a person to confirm, and acts by itself only where its Envelope and a permission rule both allow it and, in auto mode, the judge approves, recording all three, its version, and what it read. It never bypasses separation of duties. Its acts are never shown as a person's ([ADR 0017](adr/0017-agents-decide-under-two-keys-and-a-judge.md)). |
+| **Sponsor** | The Member who answers for an Agent (3). An Agent may do only what its tools and its Sponsor's current grants both allow, and is suspended when its Sponsor loses that authority. |
+| **Envelope** | The part of a Process version, written by its author and verified on save, that names what an Agent may do by itself on which Requirements, and when (3). One of the two keys an Agent's own act needs. |
+| **Permission rule** | A rule that lets an act happen, makes it a Draft, or denies it, set by the Organization, a Project, or a person, each lower layer only tightening ([ADR 0013](adr/0013-assistant-and-outside-clients-draft-what-is-sensitive.md), section 9). The other key an Agent's own act needs (3), and only an Organization rule, saved by one person who may change the Organization's rules and confirmed by another, lets an Agent act on a review or approval (2). |
+| **Mode** | How permission rules apply to a channel or an Agent, from reading only, through drafting everything, to acting by itself inside its Envelope under a permission rule, and, in auto, past the judge as well (2; the Agent modes 3). A lower layer may only lower it. |
+| **Judge** | In an Agent's auto mode, a second model, never the Agent's own, that reviews each act the permission rules and the Envelope leave open, after them (3). It may only stop an act, never allow one the rules refused; it always reviews a review or approval, never reads text from outside the Organization, approves only at or above its threshold with a confidence its model reports, and is proved by a blind sample as a Check that decides is. Its verdict is kept on the act ([ADR 0017](adr/0017-agents-decide-under-two-keys-and-a-judge.md), section 4). |
 | **Assistant** | The AI helper in OfRecord that a Member asks for help (3). It acts as that Member through the same operations an MCP client calls, and is not an Actor: what it does is the Member's act on channel `assistant`. What is sensitive it drafts. Distinct from an Agent, which acts under its own identity ([ADR 0013](adr/0013-assistant-and-outside-clients-draft-what-is-sensitive.md)). |
-| **Draft** | An act the assistant, an MCP client, or a REST OAuth client prepared for one person: an operation and its input, held until that person sends it from OfRecord or discards it. Nothing on the record changes until it is sent. It keeps the model's input apart from the person's edits, goes stale when its Case changes, and is never erased (2). Not a Form's or a Process's unsaved draft in an editor, and not what `draft-process` answers, which are kept in the browser or saved by their own operations. |
-| **Review gate** | A review or approval Requirement where Agent output lands as Evidence and a human decides. |
-| **Run** | One execution of an Automation or Agent on one Case. |
+| **Draft** | An act the assistant, an MCP client, a REST OAuth client, or an Agent prepared: an operation and its input, held until a person sends it from OfRecord or discards it. The assistant's and a client's Draft is for the one person it acts for (2); an Agent's is for the people the Requirement asks, any one of whom may confirm it (3). Nothing on the record changes until it is sent. It keeps the model's input apart from the person's edits, goes stale when its Case changes, and is never erased (2). Not a Form's or a Process's unsaved draft in an editor, and not what `draft-process` answers, which are kept in the browser or saved by their own operations. |
+| **Review gate** | A review or approval Requirement where an Agent drafts and a person decides, because its Envelope or the permission rules do not let it act by itself (3). |
+| **Run** | One execution of an Automation or Agent on one Case, from waking to pausing. An Agent's Run names the Agent's version and counts against its budget, and every act it makes carries the Run. |
 | **Knowledge base** | Policies and Organization documents, indexed for cited answers. |
 | **Case mailbox** | A system-owned email address bound to a Case. |
 
@@ -123,7 +128,7 @@ The nouns the product uses. UI strings, API fields, MCP tool names, and code ide
 
 | Term | Definition |
 |---|---|
-| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, the assistant (3), a Check (A), the System's own (2), the FAC, for a Fact the System set from it (2), an App (`app:<slug>`), Teams, or Slack (2). Recorded on every Decision, and on every write that records its Actor. A sent Draft is recorded on the channel it was sent from, with the channel that drafted it. The product says "through the assistant" or the client's name. |
+| **Channel** | How an Actor acted: web, email, portal, API, a named MCP client, the assistant (3), a Check (A), the System's own (2), the FAC, for a Fact the System set from it (2), an App (`app:<slug>`), an Agent (its own, ADR 0017), Teams, or Slack (2). Recorded on every Decision, and on every write that records its Actor. A sent Draft is recorded on the channel it was sent from, with the channel that drafted it. The product says "through the assistant" or the client's name. |
 | **Safety tier** | One of four confirmation levels for API and MCP operations: reads, data writes, non-judgement commands, and judgements (Decisions on reviews and approvals, waivers, overrides). |
 | **Magic link** | A URL bound to one Actor and one Assignment that records one decision or submission and expires; opening it records nothing; only a post from it records an open or a decision. The product says 'link'. |
 | **Notification** | A record of one message to one person about one Assignment, comment, decision, or failed job. Every one is listed in their Inbox; email is chosen per kind. The product says "notice". |
@@ -203,4 +208,4 @@ The product's nouns are the ones this glossary defines, and the engine renders e
 |---|---|
 | step | command, Decision, Requirement |
 
-"Decision table" is also avoided, since a Decision is a human act; say "rule table".
+"Decision table" is also avoided, since a Decision is an act on a Requirement by a person, an Agent, or a fixed rule, never a table's output; say "rule table".
