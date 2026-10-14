@@ -83,17 +83,18 @@ describe.skipIf(!hasDatabase())("the emailed pages", () => {
 
   /**
    * What a browser posts when a button of the page's decision form is pressed: the form's hidden
-   * fields, the reason as typed, and the pressed button's own name and value.
+   * fields, the reason as typed, and the pressed button's own name and value. The buttons sit in
+   * the bar at the foot of the page and name the form by its id.
    */
   const press = (page: string, outcome: string, rationale = "") => {
     const form =
-      /<form method="post" action="([^"#]+\/decide)(?:#decision)?"[^>]*>([\s\S]*?)<\/form>/.exec(
+      /<form method="post" action="([^"#]+\/decide)(?:#decision)?" id="decision"[^>]*>([\s\S]*?)<\/form>/.exec(
         page,
       );
     const body = form?.[2] ?? "";
-    const button = [...body.matchAll(/<button type="submit" name="(\w+)" value="([^"]+)"/g)].find(
-      (m) => m[2] === outcome,
-    );
+    const button = [
+      ...page.matchAll(/<button type="submit" form="decision" name="(\w+)" value="([^"]+)"/g),
+    ].find((m) => m[2] === outcome);
     if (!form || !button) throw new Error(`The page has no ${outcome} button.`);
     const fields: [string, string][] = [
       ...[...body.matchAll(/<input type="hidden" name="(\w+)" value="([^"]*)">/g)].map(

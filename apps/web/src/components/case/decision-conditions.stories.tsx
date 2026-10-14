@@ -49,7 +49,9 @@ export const SomeUnmet: StoryObj = {
     />
   ),
   play: async ({ canvas }) => {
-    await expect(canvas.getAllByText("Not yet:", { exact: false })).toHaveLength(3);
+    await expect(canvas.getAllByText("Not yet:", { exact: false })).toHaveLength(2);
+    // A check's concern is a warning, said as one.
+    await expect(canvas.getByText("Concern:", { exact: false })).toBeVisible();
     await expect(canvas.getByText("Sentinel the quote is missing.")).toBeVisible();
   },
 };
@@ -69,7 +71,7 @@ export const CheckRunning: StoryObj = {
     />
   ),
   play: async ({ canvas, canvasElement }) => {
-    await expect(canvas.getByText("Not yet:", { exact: false })).toBeVisible();
+    await expect(canvas.getByText("Running:", { exact: false })).toBeVisible();
     await expect(canvasElement.querySelector("svg")).toHaveClass("text-muted-foreground");
   },
 };

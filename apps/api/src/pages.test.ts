@@ -322,6 +322,17 @@ app.get("/landing/conditions-checks", (c) =>
     },
   }),
 );
+app.get("/landing/conditions-concern", (c) =>
+  landingPage(c, 200, "s", {
+    ...view,
+    requirement: {
+      ...view.requirement,
+      checklist: [
+        { kind: "checks", met: false, sentence: "The check Vendor on quote found a concern." },
+      ],
+    },
+  }),
+);
 app.get("/landing/conditions", (c) =>
   landingPage(c, 200, "s", {
     ...view,
@@ -715,12 +726,15 @@ describe("the decision form", () => {
       ),
     ];
     expect(forms).toHaveLength(1);
-    return forms[0]?.[1] ?? "";
+    // Its buttons sit in the bar at the foot of the page, which posts it by its id.
+    const bar =
+      page.match(/<div role="group" aria-label="Decide"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? "";
+    return `${forms[0]?.[1] ?? ""}${bar}`;
   };
   const buttons = (form: string) =>
     [
       ...form.matchAll(
-        /<button type="submit" name="outcome" value="([^"]+)" class="([^"]+)">([^<]+)<\/button>/g,
+        /<button type="submit" form="decision" name="outcome" value="([^"]+)" class="([^"]+)">([^<]+)<\/button>/g,
       ),
     ].map((m) => ({
       value: m[1],
@@ -739,7 +753,7 @@ describe("the decision form", () => {
     expect(lines.map((l) => l.replace(/<[^>]+>/g, ""))).toEqual([
       "Met: Everything it asks for is added: Desk quote.",
       "Met: You did not submit this case.",
-      "Not yet: It was due 2 days ago.",
+      "Overdue: It was due 2 days ago.",
       "Not yet: After yours, 1 more approval is needed.",
     ]);
     expect(lines[0]).toContain("text-success");
@@ -757,19 +771,43 @@ describe("the decision form", () => {
     expect(list).not.toContain("The check Vendor on quote found a concern.");
   });
 
-  it("puts the satisfying Outcome first, then the reason, then the rest in the Requirement's order", async () => {
+  it("puts the reason first, then the buttons, the satisfying Outcome first, the rest in the Requirement's order", async () => {
     const form = await formOf("/landing/outcomes");
     expect(buttons(form)).toEqual([
       { value: "Approve", look: "primary", text: "Approve" },
       { value: "Reject", look: "destructive", text: "Reject" },
       { value: "Return", look: "outline", text: "Return" },
     ]);
-    inOrder(form, ['value="Approve"', '<label for="reason"', 'value="Reject"']);
+    inOrder(form, ['<label for="reason"', 'value="Approve"', 'value="Reject"']);
     expect(form.match(/<textarea[^>]*name="rationale"/g)).toHaveLength(1);
     expect(form).not.toMatch(/<textarea[^>]*\brequired\b/);
     expect(form).toContain(">Reason</label>");
     expect(form).toContain(">Needed for Reject and Return.</p>");
     expect(form.match(/name="evidence_id"/g)).toHaveLength(3);
+  });
+
+  it("holds the buttons in a bar at the foot of the screen, by CSS alone, posting the form by its id", async () => {
+    const page = await text("/landing/outcomes");
+    const bar = page.match(/<div role="group" aria-label="Decide" class="([^"]+)">/);
+    expect(bar?.[1]).toContain("sticky bottom-0");
+    // After the form, so it rests above the footer once the page is read to its end.
+    inOrder(page, ['id="decision"', 'aria-label="Decide"', "<footer"]);
+    expect(page.match(/<button type="submit" form="decision" name="outcome"/g)).toHaveLength(3);
+    expect(page).not.toContain("<script");
+    // Where no decision can be made, there is no bar.
+    expect(await text("/landing/cannot-decide")).not.toContain('aria-label="Decide"');
+  });
+
+  it("marks a check's concern with a warning and says so, and a deadline passed as overdue", async () => {
+    const form = await formOf("/landing/conditions-concern");
+    const list = form.match(/<ul aria-label="Before you decide"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
+    const concern = [...list.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)]
+      .map((m) => m[1] as string)
+      .find((l) => l.includes("found a concern"));
+    expect(concern).toContain("text-warning");
+    expect(concern?.replace(/<[^>]+>/g, "")).toBe(
+      "Concern: The check Vendor on quote found a concern.",
+    );
   });
 
   it("has no field Enter would submit through its first button", async () => {
@@ -844,13 +882,13 @@ describe("the decision form", () => {
     const form = await formOf("/landing/asks");
     inOrder(form, [
       '<button type="submit" formmethod="dialog" hidden></button>',
-      'value="Approve"',
       'name="rationale"',
       '<legend class="px-1 font-medium">Asks</legend>',
       '<p id="asks-help" class="text-sm text-muted-foreground">Tick what the requester must fix if you send this back.</p>',
       `<input type="checkbox" name="asks" value="${escapeHtml(quoteAsk)}" class=`,
       ">Replace the quote.</label>",
       ">Change Vendor.</label>",
+      'name="outcome" value="Approve"',
       'name="outcome" value="Reject"',
       'name="outcome" value="Return"',
     ]);

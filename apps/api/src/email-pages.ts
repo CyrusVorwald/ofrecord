@@ -263,10 +263,23 @@ function conditionsList(view: LandingView) {
   // the Checks' line is not said twice.
   const lines = view.requirement.checklist.filter((l) => !(view.checks && l.kind === "checks"));
   if (!lines.length) return "";
-  return html`<ul aria-label="Before you decide" class="flex flex-col gap-2">${lines.map(
-    (l) =>
-      html`<li class="flex gap-3">${raw(l.met ? ui.iconChecked : ui.iconUnchecked)}<p class="${l.met ? "text-pretty text-muted-foreground" : "text-pretty"}"><span class="sr-only">${l.met ? "Met: " : "Not yet: "}</span>${l.sentence}</p></li>`,
-  )}</ul>`;
+  return html`<ul aria-label="Before you decide" class="flex flex-col gap-2">${lines.map((l) => {
+    const { icon, said } = markOf(l);
+    return html`<li class="flex gap-3">${raw(icon)}<p class="${l.met ? "text-pretty text-muted-foreground" : "text-pretty"}"><span class="sr-only">${said}: </span>${l.sentence}</p></li>`;
+  })}</ul>`;
+}
+
+/**
+ * A line's mark and the word a screen reader hears before it, as the web app marks them: met; a
+ * deadline passed and a check's concern, each a warning in the warning colour; a check still
+ * running; anything else not yet met.
+ */
+function markOf(l: LandingView["requirement"]["checklist"][number]) {
+  if (l.met) return { icon: ui.iconChecked, said: "Met" };
+  if (l.kind === "deadline") return { icon: ui.iconOverdue, said: "Overdue" };
+  if (l.running) return { icon: ui.iconRunning, said: "Running" };
+  if (l.kind === "checks") return { icon: ui.iconConcern, said: "Concern" };
+  return { icon: ui.iconPending, said: "Not yet" };
 }
 
 /**
@@ -293,38 +306,60 @@ ${fieldProblem("asks-error", problem)}
 
 /**
  * The decision (DECISIONS.md, the emailed decision page): one form whose buttons each post their
- * Outcome's name, so the choice arrives with the reason and needs no script. The satisfying
- * Outcome's button comes first, alone; then the reason and the other Outcomes, so a person who
- * types a reason has Return, Reject, and a veto under their thumb, not Approve, the last two in the
- * destructive colour. The field is not `required`, since an approval needs none; the server refuses
- * a missing one in the engine's words, shown between the field's label and the field, and the page
- * opens at the form with the text kept.
+ * Outcome's name, so the choice arrives with the reason and needs no script. The buttons sit in a
+ * bar held at the foot of the screen (`decisionBar`), as DocuSign keeps Finish in view, and post
+ * the form by its id; the form holds the conditions, the reason, and the asks. The field is not
+ * `required`, since an approval needs none; the server refuses a missing one in the engine's words,
+ * shown between the field's label and the field, and the page opens at the form with the text kept.
  */
 function decisionForm(secret: string, view: LandingView, typed: Typed) {
-  const first = view.outcomes.filter((o) => o.effect === "satisfies");
-  const rest = view.outcomes.filter((o) => o.effect !== "satisfies");
   const missing = typed.refusal?.code === "rationale-required" ? typed.refusal.message : undefined;
   // The field posts with every button, so it says the hint of each Outcome that sets a condition (2).
   const hints = [...new Set(view.outcomes.flatMap((o) => o.conditionHint ?? []))];
-  const button = (o: LandingView["outcomes"][number]) =>
-    html`<button type="submit" name="outcome" value="${o.name}" class="${o.effect === "satisfies" ? ui.button : o.effect === "rejects" || o.effect === "vetoes" ? ui.buttonDestructive : ui.buttonOutline}">${o.name}</button>`;
   const reason = html`<div class="flex flex-col gap-2"><label for="reason" class="${ui.label}">Reason</label>
 <p id="reason-help" class="text-sm text-muted-foreground">${view.reasonHelp}</p>
 ${fieldProblem("reason-error", missing)}
 <textarea id="reason" name="rationale" rows="3"${describedBy("reason-error", missing, "reason-help")} class="${ui.textarea}">${typed.rationale ?? ""}</textarea></div>${hints.length ? conditionField(hints.join(" "), typed) : ""}`;
   // Enter in a field submits the form by its first button, which, by the dialog method, posts nothing.
-  return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-3">
+  return html`<form method="post" action="${base(secret)}/decide#decision" id="decision" class="flex flex-col gap-5">
 <button type="submit" formmethod="dialog" hidden></button>
 ${view.evidence.map((e) => html`<input type="hidden" name="evidence_id" value="${e.id}">`)}
 ${conditionsList(view)}
 ${checksList(view, typed)}
-${
-  rest.length
-    ? html`${first.map(button)}<div class="mt-5 flex flex-col gap-3 border-t pt-6">${reason}${asksFieldset(view, typed)}<div class="mt-2 flex flex-col gap-3">${rest.map(button)}</div></div>`
-    : html`${reason}<div class="mt-2 flex flex-col gap-3">${first.map(button)}</div>`
-}
+${reason}${asksFieldset(view, typed)}
 </form>`;
 }
+
+/**
+ * The Outcomes' buttons, held at the foot of the screen however far the page is read, as DocuSign
+ * keeps Finish in its bar: CSS alone (`position: sticky`), so it needs no script, at the end of the
+ * page so it rests above the footer once the page is read to its end. Each posts the decision form
+ * by its id; the satisfying Outcome leads, then the others, a rejection or veto in the destructive
+ * colour. A group named for what it does, so a screen reader finds it as one place.
+ */
+function decisionBar(view: LandingView) {
+  const ordered = [
+    ...view.outcomes.filter((o) => o.effect === "satisfies"),
+    ...view.outcomes.filter((o) => o.effect !== "satisfies"),
+  ];
+  const classes = (o: LandingView["outcomes"][number]) =>
+    o.effect === "satisfies"
+      ? ui.button
+      : o.effect === "rejects" || o.effect === "vetoes"
+        ? ui.buttonDestructive
+        : ui.buttonOutline;
+  return html`<div role="group" aria-label="Decide" class="sticky bottom-0 z-10 -mx-5 flex gap-3 border-t bg-background px-5 py-3">${ordered.map(
+    (o) =>
+      html`<button type="submit" form="decision" name="outcome" value="${o.name}" class="${classes(o)} min-w-0 flex-1">${o.name}</button>`,
+  )}</div>`;
+}
+
+/** Whether the page shows the decision form, and so its bar. */
+const decides = (view: LandingView, signedInAs?: string) =>
+  !signedInAs &&
+  !(view.signIn.required && !view.signIn.satisfied) &&
+  !view.cannotDecide &&
+  view.outcomes.length > 0;
 
 /** Whether a refusal is about the Condition's text, which is said at its field (2). */
 const atCondition = (code?: string) =>
@@ -470,6 +505,7 @@ ${facts(view.case.facts)}
 ${evidence(secret, view)}
 ${comments(view)}
 ${actions(secret, view, typed, other)}
+${decides(view, other) ? decisionBar(view) : ""}
 ${footer([view.link.life, `Not ${view.recipient.name}? Please close this page.`])}`,
     other ? { csp: policyWithSignOut } : {},
   );
