@@ -1,5 +1,5 @@
 import type { References } from "@ofrecord/engine";
-import type { FormSchema } from "@ofrecord/schemas";
+import type { FormSchema, ProcessDefinition } from "@ofrecord/schemas";
 import { sql } from "drizzle-orm";
 import { rows, type Tx } from "../session/index.ts";
 
@@ -57,4 +57,32 @@ export async function resolveReferences(
       fields: (schema?.fields ?? []).map(({ slug, label, type }) => ({ slug, label, type })),
     })),
   };
+}
+
+/**
+ * The parts earlier versions of the Process gave each id of a requirement, stage, or milestone
+ * that the version edited from does not have, oldest first (docs/process-definition.md,
+ * Versioning): `from` names that version, null none, and undefined the current one.
+ */
+export async function retiredParts(
+  tx: Tx,
+  processId: string,
+  from: string | null | undefined,
+): Promise<NonNullable<References["retiredParts"]>> {
+  const versions = await rows<{ id: string; definition: ProcessDefinition; current: boolean }>(
+    tx,
+    sql`SELECT v.id, v.definition, v.id = p.current_version_id AS current
+          FROM process_versions v JOIN processes p ON p.id = v.process_id
+         WHERE v.process_id = ${processId} ORDER BY v.version_number`,
+  );
+  const edited = versions.find((v) => (from === undefined ? v.current : v.id === from));
+  const kinds = ["requirements", "stages", "milestones"] as const;
+  return Object.fromEntries(
+    kinds.map((kind) => {
+      const parts = (d?: ProcessDefinition): { id: string; name: string }[] => d?.[kind] ?? [];
+      const kept = new Set(parts(edited?.definition).map((p) => p.id));
+      const held = versions.flatMap((v) => parts(v.definition)).filter((p) => !kept.has(p.id));
+      return [kind, Object.fromEntries(Map.groupBy(held, (p) => p.id))];
+    }),
+  );
 }

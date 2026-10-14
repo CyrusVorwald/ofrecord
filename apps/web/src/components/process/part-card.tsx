@@ -1,4 +1,5 @@
 import type { Finding, Milestone, ProcessDefinition, Stage } from "@ofrecord/schemas";
+import { Button } from "@ofrecord/ui/components/button";
 import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { cn } from "@ofrecord/ui/lib/utils";
 import { FlagIcon } from "lucide-react";
@@ -51,6 +52,10 @@ export interface Editing extends CardStack {
   saved: ProcessDefinition | undefined;
   /** The Check card open, one at a time across the page's stacks of Checks, so the report can open one. */
   checkOpen: OpenState;
+  /** Whether a part holds an id an earlier version gave a different part of its kind. */
+  retired: (section: PartKind, id: string) => boolean;
+  /** Gives a part an id no version held, everything that names it with it, its card kept open. */
+  renew: (section: PartKind, id: string) => void;
 }
 
 /** A part's fields after its name, set through `update`, marked with a 400's `problems`. */
@@ -60,14 +65,44 @@ type Fields<P> = (
   problems: Record<string, string>,
 ) => ReactNode;
 
-/** The findings about a part after its `notes`, each `message` as the check answered it, by level. */
-export const partNotes = (findings: Finding[], notes?: ReactNode) =>
-  (notes || findings.length > 0) && (
+/**
+ * The findings about a part after its `notes`, each `message` as the check answered it, by level,
+ * then what `after` adds.
+ */
+export const partNotes = (findings: Finding[], notes?: ReactNode, after?: ReactNode) =>
+  (notes || after || findings.length > 0) && (
     <>
       {notes}
       {findings.length > 0 && <FindingsByLevel findings={findings} heading="p" />}
+      {after}
     </>
   );
+
+/**
+ * Give it a new id, for a part whose id an earlier version gave a different part of its kind, which
+ * verification refuses: the way out when Keep my changes bases the draft on a version that removed a
+ * part the draft edited, since ids are never shown or typed. A stage's card shows no findings, so
+ * it says why itself.
+ */
+export const renewOf = (editing: Editing, section: PartKind, id: string) =>
+  editing.retired(section, id) && <RenewId section={section} id={id} editing={editing} />;
+
+function RenewId({ section, id, editing }: { section: PartKind; id: string; editing: Editing }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      {section === "stages" && <p>An earlier version gave this id to a different stage.</p>}
+      <Button
+        id={fieldId(id, "renew")}
+        variant="outline"
+        size="sm"
+        touch
+        onClick={() => editing.renew(section, id)}
+      >
+        Give it a new id
+      </Button>
+    </div>
+  );
+}
 
 /** A closed card's mark: each problem a save named in it, as a form's closed field card says them. */
 export const Marks = ({ problems }: { problems: Problem[] }) =>
@@ -127,6 +162,7 @@ export function PartCard<S extends Part>({
       notes={partNotes(
         stage ? [] : editing.findings.filter((f) => f.milestoneIds?.includes(id)),
         stage && <p>A requirement joins this stage by its own Stage field.</p>,
+        renewOf(editing, section, id),
       )}
       actions={partActions(id, moves, move, remove)}
       bare={!!stage}

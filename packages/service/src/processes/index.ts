@@ -37,7 +37,7 @@ import { jsonb, lockTx, visibleProject } from "../sql.ts";
 import { type Template, templates } from "../templates/index.ts";
 import { refuseStaleBase } from "../versions.ts";
 import { getProcessHealth } from "./health.ts";
-import { resolveReferences } from "./references.ts";
+import { resolveReferences, retiredParts } from "./references.ts";
 
 /** Processes (docs/api-surface.md, Processes and Cases; docs/process-definition.md, Verification and Versioning). */
 const processColumns = sql`processes.id, processes.project_id, object_id, name, slug, current_version_id, archived_at, processes.created_at, updated_at`;
@@ -72,7 +72,8 @@ async function loadProcessVersion(tx: Tx, versionId: string, projectId?: string)
 
 /**
  * A definition's report, its sentences, and what it changes from `base` (a version id, null for
- * none, undefined for no comparison), against what the Project may refer to now.
+ * none, undefined for no comparison), against what the Project may refer to now and the parts the
+ * Process's earlier versions gave ids the version edited from does not have.
  */
 async function check(
   ctx: OperationContext,
@@ -85,6 +86,7 @@ async function check(
   const references = {
     ...(await resolveReferences(ctx.tx, scope)),
     checks: checks.environment,
+    ...(scope.processId ? { retiredParts: await retiredParts(ctx.tx, scope.processId, base) } : {}),
   };
   return {
     before,
