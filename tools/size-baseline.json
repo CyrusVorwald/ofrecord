@@ -36,16 +36,16 @@
       "reason": "wave 5, slice A: stored Drafts and their history, permission rules in layers and modes, the gateway for outside agents, connections, and the consent page's organization chooser (ADR 0013)"
     },
     "@ofrecord/service": {
-      "lines": 28402,
-      "reason": "wave 5, slice A: the Draft page, My work's Drafts and the palette's Needs attention, Connected apps, and Permissions in the settings (ADR 0013)"
+      "lines": 28404,
+      "reason": "wave 5, slice A: the Draft page shows each text field's current value, and the drafter's field labels"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 30514,
-      "reason": "wave 5, slice A: the Draft page, My work's Drafts and the palette's Needs attention, Connected apps, and Permissions in the settings (ADR 0013)"
+      "lines": 30517,
+      "reason": "wave 5, slice A: the Draft page shows each text field's current value, and the drafter's field labels"
     },
     "tools": {
       "lines": 2112,
