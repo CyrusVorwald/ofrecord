@@ -624,12 +624,16 @@ describe("verify", () => {
     const report = verify(draftWith(visit), { ...references, retiredParts });
     expect(report.blocking).toBe(true);
     expect(report.findings.filter((f) => f.code === "duplicate-id")).toEqual([
-      findings.retiredId("Site visit", "requirement-2", "Insurance check"),
-      findings.retiredId("Decision", "decision", "Sign-off"),
+      findings.retiredId(visit, "requirement", "Insurance check"),
+      findings.retiredId({ id: "decision", name: "Decision" }, "stage", "Sign-off"),
     ]);
     expect(report.findings.find((f) => f.code === "duplicate-id")?.message).toBe(
       "Site visit takes the id requirement-2, which an earlier version gave Insurance check.",
     );
+    // The finding points at the requirement, so the report opens its card.
+    expect(report.findings.find((f) => f.code === "duplicate-id")?.requirementIds).toEqual([
+      "requirement-2",
+    ]);
     // A part exactly as any earlier version held it is restored, its keys in any order.
     const onRequirement = (r: Requirement) =>
       verify(draftWith(r), { ...references, retiredParts })
@@ -639,7 +643,7 @@ describe("verify", () => {
     expect(onRequirement({ ...rest, id })).toEqual([]);
     expect(onRequirement(renamed)).toEqual([]);
     expect(onRequirement({ ...renamed, assignment: { role: "Legal" } })).toEqual([
-      "Insurance check takes the id requirement-2, which an earlier version gave Insurance check.",
+      "Insurance check takes the id requirement-2, which an earlier version gave a different requirement.",
     ]);
     // A Process with no earlier version retires no id.
     expect(messages(draftWith(visit), "duplicate-id")).toEqual([]);

@@ -24,8 +24,8 @@
       "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
     },
     "@ofrecord/engine": {
-      "lines": 7800,
-      "reason": "merge main's opening-day waiver rule into wave 4's separation-of-duties refusals"
+      "lines": 7831,
+      "reason": "a part never takes an id an earlier version gave another; the finding names it once and points at its card"
     },
     "@ofrecord/ports": {
       "lines": 588,
@@ -36,16 +36,16 @@
       "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
     },
     "@ofrecord/service": {
-      "lines": 25801,
-      "reason": "merge of main into wave 4: reminders count from the entry that opened an assignment, and the demo holds reminders for today"
+      "lines": 25824,
+      "reason": "check reads the parts earlier versions retired, for verification"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 29391,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 29506,
+      "reason": "new ids never retired ones; Give it a new id renews a refused one everywhere the draft names it"
     },
     "tools": {
       "lines": 1738,

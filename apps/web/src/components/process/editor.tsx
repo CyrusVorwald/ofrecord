@@ -4,7 +4,7 @@ import { NativeSelectOption } from "@ofrecord/ui/components/native-select";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { AddButton, useCardStack } from "@/components/card-stack";
+import { AddButton, nameFieldId, useCardStack } from "@/components/card-stack";
 import { ErrorMessage } from "@/components/error-message";
 import { Select, TextareaField } from "@/components/fields";
 import { Section } from "@/components/section";
@@ -19,9 +19,12 @@ import { findingTarget, marked, useProcessCheck } from "@/lib/process-check";
 import {
   addPart,
   addRequirement,
+  kindOf,
   mintId,
   type Part,
   type PartKind,
+  renewId,
+  retiredHere,
   sameDefinition,
   setDescription,
   setIntake,
@@ -120,6 +123,12 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
     change((def) => addPart(def, section, id));
     open(id);
   };
+  const renew = (section: PartKind, id: string) => {
+    const to = mintId(definition, kindOf[section], saved);
+    change((def) => renewId(def, section, id, to));
+    open(to);
+    focusOn(nameFieldId(to));
+  };
   const editing: Editing = {
     ...stack,
     projectId: project.id,
@@ -133,6 +142,8 @@ export function EditProcess({ project, slug }: { project: Project; slug: string 
     findings: report?.findings ?? [],
     checkOpen,
     saved: baseVersion?.definition,
+    retired: (section, id) => retiredHere(definition, section, id, saved, baseVersion?.definition),
+    renew,
   };
   const own = marked(editing.problems);
   const actionOf = (finding: Finding) => {

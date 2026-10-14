@@ -1,4 +1,4 @@
-import type { ProcessDefinition } from "@ofrecord/schemas";
+import type { ProcessDefinition, Requirement } from "@ofrecord/schemas";
 import type { StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import { keys } from "@/lib/keys";
@@ -410,6 +410,75 @@ export const ProcessChanged: Story = {
     await waitFor(() => expect(save(canvas, 4)).not.toHaveAttribute("aria-disabled", "true"));
     await expect(canvas.queryByText(/is now current/)).toBeNull();
     await expect(canvas.getByRole("heading", { name: "Purchase request", level: 1 })).toHaveFocus();
+  },
+};
+
+/** Version 3 removed the budget review, which the draft kept from version 2 edited. */
+const [documents, budget] = purchaseDefinition.requirements;
+const withoutBudget = processVersion(3, {
+  definition: {
+    ...purchaseDefinition,
+    requirements: [documents as Requirement],
+    stages: [
+      {
+        id: "review",
+        name: "Sentinel review",
+        requirements: ["documents"],
+        completesAt: "approved",
+      },
+    ],
+    milestones: [
+      { id: "submitted", name: "Sentinel submitted", requires: ["documents"] },
+      { id: "approved", name: "Sentinel approved", requires: ["documents"], final: "approved" },
+    ],
+  },
+  sentences: purchaseSentences,
+});
+const editedBudget: ProcessDefinition = {
+  ...purchaseDefinition,
+  requirements: [
+    documents as Requirement,
+    { ...(budget as Requirement), name: "Sentinel budget check" },
+  ],
+};
+let renewed: ProcessDefinition | undefined;
+
+/**
+ * Keep my changes bases the draft on a version that removed a part the draft edited, so its id is
+ * one an earlier version gave a different part: its card offers Give it a new id, which takes an id
+ * no version held, everywhere the draft names it, and keeps the card open on its name.
+ */
+export const RetiredId: Story = {
+  parameters: { queries: queries({ versions: [withoutBudget, v2] }) },
+  beforeEach: api(
+    [
+      [
+        checking,
+        (_request, body) => {
+          renewed = body.definition as ProcessDefinition;
+          return json(200, answer({ sentences: sentinelSentences(renewed) }));
+        },
+      ],
+    ],
+    { draft: editedBudget },
+  ),
+  play: async ({ canvas }) => {
+    const renew = () => canvas.queryByRole("button", { name: "Give it a new id" });
+    await userEvent.click(canvas.getByRole("button", { name: "Keep my changes" }));
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Sentinel budget check: sentinel review." }),
+    );
+    await userEvent.click(await waitFor(() => renew() as HTMLElement));
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Name" })).toHaveFocus());
+    await expect(canvas.getByRole("textbox", { name: "Name" })).toHaveValue(
+      "Sentinel budget check",
+    );
+    await expect(renew()).toBeNull();
+    await waitFor(() =>
+      expect(renewed?.requirements.map((r) => r.id)).toEqual(["documents", "requirement"]),
+    );
+    await expect(renewed?.stages?.[0]?.requirements).toEqual(["documents", "requirement"]);
+    await expect(renewed?.milestones[1]?.requires).toEqual(["requirement"]);
   },
 };
 

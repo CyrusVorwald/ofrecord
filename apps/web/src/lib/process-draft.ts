@@ -63,6 +63,102 @@ export const mintId = (
     ),
   );
 
+/** The kind of part each list holds, which names a new id. */
+export const kindOf = {
+  requirements: "requirement",
+  stages: "stage",
+  milestones: "milestone",
+} as const;
+
+/**
+ * Whether the part `id` of `section` holds an id an earlier version gave a different part of its
+ * kind: a saved version held it, the version the draft is edited from does not, and no version held
+ * this part exactly. Verification refuses it (docs/process-definition.md, Versioning), as when
+ * Keep my changes bases a draft on a version that removed a part the draft edited.
+ */
+export function retiredHere(
+  def: Definition,
+  section: PartKind,
+  id: string,
+  saved: Definition[],
+  base: Definition | undefined,
+): boolean {
+  const of = (d: Definition | undefined) =>
+    ((d?.[section] ?? []) as { id: string }[]).filter((p) => p.id === id);
+  const part = of(def)[0];
+  const held = saved.flatMap(of);
+  return (
+    part !== undefined &&
+    held.length > 0 &&
+    of(base).length === 0 &&
+    !held.some((p) => sameDefinition(p, part))
+  );
+}
+
+/**
+ * The part `from` of `section` under the id `to`, and every place that names it with it: a
+ * requirement in each `dependsOn`, `distinctFrom`, outcome's `returns`, stage, milestone, and the
+ * impact policy; a milestone in each `dependsOn`, stage's start and end, and condition's block.
+ */
+export function renewId(def: Definition, section: PartKind, from: string, to: string): Definition {
+  const swap = (x: string) => (x === from ? to : x);
+  const each = (ids: string[]) => ids.map(swap);
+  /** `object` with `key` mapped by `f`, untouched where it has none. */
+  const at = <T extends object, K extends keyof T>(
+    object: T,
+    key: K,
+    f: (v: NonNullable<T[K]>) => T[K],
+  ) =>
+    object[key] === undefined ? object : { ...object, [key]: f(object[key] as NonNullable<T[K]>) };
+  const own = <T extends { id: string }>(list: T[] | undefined) =>
+    list?.map((p) => (p.id === from ? { ...p, id: to } : p));
+  const requirement = (r: Requirement): Requirement => {
+    const out = at(at(r, "dependsOn", each), "distinctFrom", each);
+    return at(out, "outcomes", (outcomes) =>
+      outcomes.map((o) =>
+        section === "requirements"
+          ? at(o, "returns", each)
+          : at(o, "condition", (c) =>
+              "milestone" in c.blocks
+                ? { ...c, blocks: { milestone: swap(c.blocks.milestone) } }
+                : c,
+            ),
+      ),
+    );
+  };
+  const out: Definition = {
+    ...def,
+    requirements: (section === "requirements"
+      ? (own(def.requirements) ?? [])
+      : def.requirements
+    ).map(requirement),
+    milestones: (section === "milestones" ? (own(def.milestones) ?? []) : def.milestones).map(
+      (m) => (section === "requirements" ? { ...m, requires: each(m.requires) } : m),
+    ),
+  };
+  if (def.stages)
+    out.stages = (section === "stages" ? (own(def.stages) ?? []) : def.stages).map((s) =>
+      section === "requirements"
+        ? { ...s, requirements: each(s.requirements) }
+        : section === "milestones"
+          ? at({ ...s, completesAt: swap(s.completesAt) }, "entersWhen", swap)
+          : s,
+    );
+  const perRequirement = def.impact?.perRequirement;
+  if (
+    section === "requirements" &&
+    def.impact &&
+    perRequirement &&
+    Object.hasOwn(perRequirement, from)
+  ) {
+    const renamed = Object.fromEntries(
+      Object.entries(perRequirement).map(([k, v]) => [swap(k), v]),
+    );
+    out.impact = { ...def.impact, perRequirement: renamed };
+  }
+  return out;
+}
+
 /** `base`, numbered from 2 until no id in `taken` has it. */
 export function uniqueId(base: string, taken: Iterable<string>): string {
   const used = new Set(taken);

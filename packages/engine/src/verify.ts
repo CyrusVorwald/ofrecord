@@ -543,13 +543,19 @@ const retiredIdFindings = (
   definition: ProcessDefinition,
   retired: References["retiredParts"] = {},
 ): Finding[] =>
-  (["requirements", "stages", "milestones"] as const).flatMap((kind) => {
-    const held = retired[kind] ?? {};
-    return (definition[kind] ?? []).flatMap((part) => {
+  (
+    [
+      ["requirements", "requirement"],
+      ["stages", "stage"],
+      ["milestones", "milestone"],
+    ] as const
+  ).flatMap(([section, kind]) => {
+    const held = retired[section] ?? {};
+    return (definition[section] ?? []).flatMap((part) => {
       const earlier = Object.hasOwn(held, part.id) ? (held[part.id] ?? []) : [];
       const last = earlier.at(-1);
       const restored = earlier.some((e) => canonical(e) === canonical(part));
-      return last && !restored ? [findings.retiredId(part.name, part.id, last.name)] : [];
+      return last && !restored ? [findings.retiredId(part, kind, last.name)] : [];
     });
   });
 
