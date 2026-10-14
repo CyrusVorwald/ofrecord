@@ -1,5 +1,5 @@
 {
-  "date": "2026-10-13",
+  "date": "2026-10-14",
   "growthPercent": 5,
   "growthFloor": 100,
   "packages": {
@@ -24,8 +24,8 @@
       "reason": "Consolidation fix pass S: backfills.ts goes (its statements live in their migrations), the EP1 widenings move into reviewed policyExtras, the notifications insert policy is the System's alone, 2650 lines (-137)"
     },
     "@ofrecord/engine": {
-      "lines": 7061,
-      "reason": "R: opensFrom blocks a Requirement until its day, the opens timer, the opening clause and its change sentence, opens-fact-type, opens-after-deadline, a Condition's deadline and escalation copied and verified, and Disable's confirmation; fix pass: the opening recorded in history and held only before it, opens-empty gone, opens-after-deadline probed on the calendar, opensAt and the max() gone, 7061 lines (+97)"
+      "lines": 7067,
+      "reason": "a Requirement waiting only for its day may be waived or removed (heldBy), and one reopened before its day waits for it again; a migration re-adds a Requirement a version had made discretionary"
     },
     "@ofrecord/ports": {
       "lines": 469,

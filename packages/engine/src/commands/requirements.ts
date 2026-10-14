@@ -166,7 +166,12 @@ export const reopenRequirement: Handler<Input<"reopen-requirement">> = {
         supersededDecisionIds: countedDecisionIds(analysisOf(ctx), ctx.state),
       },
     );
-    const openedAt = { ...ctx.state.openedAt, [ctx.input.requirementId]: ctx.now };
+    // Reopening resets the deadline of a Requirement that had opened; one waived before its
+    // opening day (2) goes back to waiting for it.
+    const id = ctx.input.requirementId;
+    const openedAt = ctx.state.openedAt[id]
+      ? { ...ctx.state.openedAt, [id]: ctx.now }
+      : ctx.state.openedAt;
     return { ...applied, state: { ...applied.state, openedAt } };
   },
 };
