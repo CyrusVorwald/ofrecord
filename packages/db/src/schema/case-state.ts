@@ -58,6 +58,8 @@ export const identificationMethods = [
   "api_token",
   "check",
   "system",
+  /** A Decision an Agent OfRecord runs records as its own Actor (ADR 0017, section 7). */
+  "agent",
 ] as const;
 export const openChannels = ["web", "email", "teams"] as const;
 export const noticeChannels = ["email", "teams"] as const;

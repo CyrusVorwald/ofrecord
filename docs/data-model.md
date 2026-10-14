@@ -175,7 +175,7 @@ decisions                     -- immutable except the supersession pointer
   superseded_by_history_id    -- set once, from null
   identification_method       -- how the person who recorded it was identified (Security, Identification at decision):
                               -- signed_in | email_link | email_link_signed_in | participant_link | chat_connected
-                              -- | chat_same_tenant | api_token | check | system; NOT NULL
+                              -- | chat_same_tenant | api_token | check | system | agent; NOT NULL
   identity_provider           -- the sign-in issuer (members.idp_issuer) for signed_in, email_link_signed_in, chat_same_tenant; else null
   reauthenticated_at          -- reserved for the high-assurance mode (designed, not built): when the person signed in again to decide; null
   signature_meaning           -- reserved for the high-assurance mode: the meaning the signature carries, as printed; null

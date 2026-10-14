@@ -868,7 +868,8 @@ describe("typed decisions per shape (A)", () => {
 
   it("is the table docs/deployment-profiles.md prints", async () => {
     const doc = await readFile(join(repoRoot, "docs/deployment-profiles.md"), "utf8");
-    const section = /### Checks per shape \(A\)([\s\S]*?)\n## /.exec(doc)?.[1] ?? "";
+    // Its own section alone: the Agents per shape table after it is not a profile row.
+    const section = /### Checks per shape \(A\)([\s\S]*?)\n##+ /.exec(doc)?.[1] ?? "";
     const ticked = (cell = "") => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
     const rows = section
       .split("\n")

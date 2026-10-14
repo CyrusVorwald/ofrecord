@@ -46,6 +46,27 @@
           }
         }
       },
+      "Drafted": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Drafted"
+            }
+          }
+        },
+        "description": "Held as a Draft for a person to confirm in OfRecord, instead of run: only a write by the assistant, an outside client, or an Agent is held, and nothing is held until Drafts are built.",
+        "headers": {
+          "OfRecord-Api-Version": {
+            "$ref": "#/components/headers/OfRecord-Api-Version"
+          },
+          "OfRecord-Release": {
+            "$ref": "#/components/headers/OfRecord-Release"
+          },
+          "X-Request-Id": {
+            "$ref": "#/components/headers/X-Request-Id"
+          }
+        }
+      },
       "Invalid": {
         "content": {
           "application/json": {
@@ -3481,6 +3502,7 @@
               "api_token",
               "check",
               "system",
+              "agent",
               "unknown"
             ],
             "type": "string"
@@ -3950,6 +3972,76 @@
           "object",
           "null"
         ]
+      },
+      "Drafted": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "additionalProperties": false,
+            "properties": {
+              "changes": {
+                "description": "What sending it would change, in the engine's sentences.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "confirmation": {
+                "description": "The registry's confirmation text, the words the person confirms.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The Draft's id.",
+                "type": "string"
+              },
+              "operation": {
+                "description": "The registry operation the Draft would run.",
+                "type": "string"
+              },
+              "url": {
+                "description": "Where the person reviews and sends it in OfRecord.",
+                "type": "string"
+              },
+              "why": {
+                "description": "Why it was held for a person rather than run.",
+                "items": {
+                  "enum": [
+                    "outside",
+                    "access",
+                    "removes",
+                    "text",
+                    "irreversible",
+                    "command",
+                    "judgement",
+                    "outside_text_read",
+                    "envelope",
+                    "permission",
+                    "held_outcome",
+                    "agent_value",
+                    "pre_act_check",
+                    "judge_escalated",
+                    "judge_unavailable"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "id",
+              "operation",
+              "confirmation",
+              "changes",
+              "why",
+              "url"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "draft"
+        ],
+        "type": "object"
       },
       "Error": {
         "properties": {
@@ -5636,6 +5728,7 @@
                   "api_token",
                   "check",
                   "system",
+                  "agent",
                   "unknown"
                 ],
                 "type": "string"
@@ -11034,8 +11127,80 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "list-records takes q, a ranked search of the display name, before the public API ships",
-      "date": "2026-10-14"
+      "reason": "every write may answer with a Draft (202, Drafted) and a Decision may be identified as agent (ADR 0017), before the public API ships",
+      "date": "2026-10-14",
+      "allowed_breaking": {
+        "reason": "the public API has not shipped: the Draft answer and the agent identification method belong in the first API version, so no client ever meets them as a change",
+        "changes": [
+          "response-body-any-of-added",
+          "response-body-type-changed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-body-any-of-added",
+          "response-body-type-changed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-required-property-removed",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added",
+          "response-property-enum-value-added"
+        ]
+      }
     }
   },
   "openapi": "3.1.0",
@@ -11894,6 +12059,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -12101,6 +12269,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -12278,6 +12449,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -12744,6 +12918,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -12933,6 +13110,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -13322,6 +13502,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -13521,6 +13704,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -13698,6 +13884,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -14682,6 +14871,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -15353,6 +15545,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -15680,6 +15875,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -15857,6 +16055,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -16253,6 +16454,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -16460,6 +16664,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -16672,6 +16879,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -17309,6 +17519,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -17641,6 +17854,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -18018,6 +18234,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -18542,6 +18761,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -18717,6 +18939,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -18922,6 +19147,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -19114,6 +19342,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -19319,6 +19550,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -19537,6 +19771,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -19737,6 +19974,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -19936,6 +20176,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -20279,6 +20522,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -20453,6 +20699,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -20854,6 +21103,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -21215,6 +21467,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -21416,6 +21671,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -21596,6 +21854,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -21881,6 +22142,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -22058,6 +22322,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -22421,6 +22688,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -22781,6 +23051,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -23107,6 +23380,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -23419,6 +23695,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -23593,6 +23872,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -24034,18 +24316,91 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/AuditPackageRow"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/AuditPackageRow"
+                        },
+                        {
+                          "properties": {
+                            "meta": {
+                              "$ref": "#/components/schemas/Meta"
+                            }
+                          },
+                          "required": [
+                            "meta"
+                          ],
+                          "type": "object"
+                        }
+                      ]
                     },
                     {
                       "properties": {
-                        "meta": {
-                          "$ref": "#/components/schemas/Meta"
+                        "draft": {
+                          "properties": {
+                            "changes": {
+                              "description": "What sending it would change, in the engine's sentences.",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "confirmation": {
+                              "description": "The registry's confirmation text, the words the person confirms.",
+                              "type": "string"
+                            },
+                            "id": {
+                              "description": "The Draft's id.",
+                              "type": "string"
+                            },
+                            "operation": {
+                              "description": "The registry operation the Draft would run.",
+                              "type": "string"
+                            },
+                            "url": {
+                              "description": "Where the person reviews and sends it in OfRecord.",
+                              "type": "string"
+                            },
+                            "why": {
+                              "description": "Why it was held for a person rather than run.",
+                              "items": {
+                                "enum": [
+                                  "outside",
+                                  "access",
+                                  "removes",
+                                  "text",
+                                  "irreversible",
+                                  "command",
+                                  "judgement",
+                                  "outside_text_read",
+                                  "envelope",
+                                  "permission",
+                                  "held_outcome",
+                                  "agent_value",
+                                  "pre_act_check",
+                                  "judge_escalated",
+                                  "judge_unavailable",
+                                  "unknown"
+                                ],
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "operation",
+                            "confirmation",
+                            "changes",
+                            "why",
+                            "url"
+                          ],
+                          "type": "object"
                         }
                       },
                       "required": [
-                        "meta"
+                        "draft"
                       ],
                       "type": "object"
                     }
@@ -24053,7 +24408,7 @@
                 }
               }
             },
-            "description": "The result, with the response context.",
+            "description": "The result, with the response context. Or the write held as a Draft for a person to confirm.",
             "headers": {
               "Idempotent-Replayed": {
                 "description": "This answers an earlier request with the same Idempotency-Key.",
@@ -24539,6 +24894,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -25164,6 +25522,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -25553,6 +25914,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -26189,6 +26553,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -26371,18 +26738,91 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
+                  "anyOf": [
                     {
-                      "$ref": "#/components/schemas/AuditPackageRow"
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/AuditPackageRow"
+                        },
+                        {
+                          "properties": {
+                            "meta": {
+                              "$ref": "#/components/schemas/Meta"
+                            }
+                          },
+                          "required": [
+                            "meta"
+                          ],
+                          "type": "object"
+                        }
+                      ]
                     },
                     {
                       "properties": {
-                        "meta": {
-                          "$ref": "#/components/schemas/Meta"
+                        "draft": {
+                          "properties": {
+                            "changes": {
+                              "description": "What sending it would change, in the engine's sentences.",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "confirmation": {
+                              "description": "The registry's confirmation text, the words the person confirms.",
+                              "type": "string"
+                            },
+                            "id": {
+                              "description": "The Draft's id.",
+                              "type": "string"
+                            },
+                            "operation": {
+                              "description": "The registry operation the Draft would run.",
+                              "type": "string"
+                            },
+                            "url": {
+                              "description": "Where the person reviews and sends it in OfRecord.",
+                              "type": "string"
+                            },
+                            "why": {
+                              "description": "Why it was held for a person rather than run.",
+                              "items": {
+                                "enum": [
+                                  "outside",
+                                  "access",
+                                  "removes",
+                                  "text",
+                                  "irreversible",
+                                  "command",
+                                  "judgement",
+                                  "outside_text_read",
+                                  "envelope",
+                                  "permission",
+                                  "held_outcome",
+                                  "agent_value",
+                                  "pre_act_check",
+                                  "judge_escalated",
+                                  "judge_unavailable",
+                                  "unknown"
+                                ],
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "operation",
+                            "confirmation",
+                            "changes",
+                            "why",
+                            "url"
+                          ],
+                          "type": "object"
                         }
                       },
                       "required": [
-                        "meta"
+                        "draft"
                       ],
                       "type": "object"
                     }
@@ -26390,7 +26830,7 @@
                 }
               }
             },
-            "description": "The result, with the response context.",
+            "description": "The result, with the response context. Or the write held as a Draft for a person to confirm.",
             "headers": {
               "Idempotent-Replayed": {
                 "description": "This answers an earlier request with the same Idempotency-Key.",
@@ -26628,6 +27068,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -26857,6 +27300,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -27141,6 +27587,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -27719,6 +28168,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -28106,6 +28558,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -28328,6 +28783,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -28546,6 +29004,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -28769,6 +29230,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -29170,6 +29634,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -29400,6 +29867,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -29640,6 +30110,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -29869,6 +30342,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -30094,6 +30570,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -30359,6 +30838,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -30589,6 +31071,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -30779,6 +31264,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -30998,6 +31486,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -31432,6 +31923,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -31795,6 +32289,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -31982,6 +32479,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -32201,6 +32701,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -33477,6 +33980,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -35388,6 +35894,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -35568,6 +36077,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -35805,6 +36317,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -36186,6 +36701,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -36384,6 +36902,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -36727,6 +37248,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -37104,6 +37628,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -37456,6 +37983,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -38018,6 +38548,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -38358,6 +38891,9 @@
               }
             }
           },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
           "400": {
             "$ref": "#/components/responses/Invalid"
           },
@@ -38532,6 +39068,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"
@@ -39387,6 +39926,9 @@
                 "$ref": "#/components/headers/X-Request-Id"
               }
             }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
           },
           "400": {
             "$ref": "#/components/responses/Invalid"

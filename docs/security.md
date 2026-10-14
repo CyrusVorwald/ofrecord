@@ -84,6 +84,7 @@ Every Decision records how its person was identified (`decisions.identification_
 | `chat_connected` | a Teams account the person connected once through OfRecord's sign-in; counts as an emailed link does | no |
 | `chat_same_tenant` | a Teams account of the Entra tenant the Organization signs in with; counts as signed in | yes |
 | `api_token`, `check`, `system` | the token, the Check Actor, or the System | no |
+| `agent` | an Agent OfRecord runs, acting as its own Actor; never a person's sign-in or a token ([ADR 0017](adr/0017-agents-decide-under-two-keys-and-a-judge.md), section 7) | no |
 
 The issuer kept is the Member's `idp_issuer` when the Decision is recorded. Two columns are reserved, null today, for the high-assurance mode the owner decided to design now and build later: `reauthenticated_at`, when the person signed in again at the moment of deciding, and `signature_meaning`, the meaning printed with the signature (21 CFR Part 11's manifestation). Building the mode adds a method value only if re-authentication is not a separate fact; the Audit package already prints both columns when set.
 

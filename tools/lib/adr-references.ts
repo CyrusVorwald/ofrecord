@@ -90,7 +90,7 @@ export function paths(text: string, insideAdr: boolean): PathCitation[] {
 }
 
 /** Where a former section went: a section of the new record, or another record and maybe a section. */
-export interface SectionTarget {
+interface SectionTarget {
   record?: string;
   section?: string;
 }
@@ -262,7 +262,7 @@ export function rewrite(text: string, table: Former[], insideAdr = false): Rewri
 }
 
 /** Paths that keep the numbers they were written with: applied migrations, baselines' reasons, released API snapshots. */
-export const historical = [
+const historical = [
   /^packages\/db\/migrations\//,
   /^tools\/[\w-]+-baseline\.json$/,
   /^apps\/api\/openapi\//,

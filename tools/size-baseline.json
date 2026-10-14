@@ -16,28 +16,28 @@
       "reason": "Approving from Teams (ADR 0018, Wave 4 slice A): the Entra tenant and object of a sign-in"
     },
     "@ofrecord/api": {
-      "lines": 4490,
-      "reason": "merge of main into wave 4: reminders count from the entry that opened an assignment, and the demo holds reminders for today"
+      "lines": 4507,
+      "reason": "every write's OpenAPI document answers 202 with a Draft (ADR 0017, section 8)"
     },
     "@ofrecord/db": {
-      "lines": 3072,
-      "reason": "records are indexed by object and id, the order list-records pages in"
+      "lines": 3073,
+      "reason": "the identification method agent (ADR 0017, section 7)"
     },
     "@ofrecord/engine": {
-      "lines": 7883,
-      "reason": "attributeReferences lists every place a definition names an attribute, an opening day's fact and a condition's escalation included, for verification and archive-attribute"
+      "lines": 7885,
+      "reason": "a separation-of-duties bypass is a person's alone (ADR 0017, section 5)"
     },
     "@ofrecord/ports": {
       "lines": 588,
       "reason": "wave 4 parity fixes: gone and rate_limited chat errors, the boundedFetch refusal hook"
     },
     "@ofrecord/schemas": {
-      "lines": 7214,
-      "reason": "list-records takes q, marked with its API version"
+      "lines": 7251,
+      "reason": "the Draft answer every write may give, and the identification method agent (ADR 0017)"
     },
     "@ofrecord/service": {
-      "lines": 25870,
-      "reason": "list-records searches the display name, ranked by match, with JIT off"
+      "lines": 25911,
+      "reason": "deadline notices for an Assignment that asks an Agent go to its Draft's addressees (ADR 0017, section 8)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
@@ -48,8 +48,8 @@
       "reason": "the record choice: a searchable combobox that keeps results while searching and pins the record held"
     },
     "tools": {
-      "lines": 1738,
-      "reason": "merge of main into wave 4: main's consolidation and opening days beside wave 4's parity fixes"
+      "lines": 2112,
+      "reason": "the ADR renumber and citation check, with their shared reader and its tests (ADR consolidation, 2026-10-14)"
     },
     "@ofrecord/adapter-endpoint": {
       "lines": 98,

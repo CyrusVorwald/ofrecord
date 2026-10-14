@@ -20,6 +20,10 @@ describe("identification", () => {
   it("says every method, and the provider only where the method rests on a sign-in", () => {
     for (const method of identificationMethods)
       expect(identificationText(method, null)).not.toBe("");
+    // An Agent is named as itself, never as a person or a token, even beside an issuer (ADR 0017).
+    expect(identificationText("agent", "https://accounts.google.com")).toBe(
+      "An agent OfRecord runs, as its own actor",
+    );
     expect(identificationText("signed_in", "https://accounts.google.com")).toBe(
       "Signed in through Google",
     );

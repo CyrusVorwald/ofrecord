@@ -184,6 +184,20 @@ A profile that selects an adapter its shape does not allow refuses to start.
 
 `jev` and `claude` are never selected outside dev and SaaS: each is reached over the public internet. `jev` is selected in SaaS only once its terms are in writing and meet the zero-retention rule of the model row, and `claude` only once zero retention is arranged through sales. Each pins its host, model, and region, and the loader refuses to start it unless the allowed-service list names what it pins. `jev` reads the secret `jev-key` through the KMS port. `claude` uses workload identity federation where its entry names `federation`, on Google Cloud's metadata server in SaaS, and refuses to start without all five `ANTHROPIC_` settings; elsewhere it reads the secret `anthropic-key` through the KMS port. An `endpoint` adapter reads `MODEL_DECISIONS_URL` and the secret `model-decisions-key` through the KMS port, and behaves as [Assisted submission](assisted-submission.md), The endpoint adapter, says, at startup too; in dev it fronts a translator for development. A boundary profile calls the endpoint and nothing else, and the endpoint's host joins the allowed-service list with Phase 4's outbound-call assertion ([Security](security.md), Encryption and secrets). An adapter whose model reports no confidence caps every Check at `advise`. The `fixture` adapter answers from `dev/model-answers.json` (Assisted submission, The fixture adapter). The contract suite for typed decisions is in `packages/ports/src/testing`, and `pnpm adapter-contracts` checks every adapter runs it.
 
+### Agents per shape (Phase 3)
+
+`agents_ceiling` will cap every Agent OfRecord runs in the deployment, as `checks_ceiling` caps every Check ([ADR 0017](adr/0017-agents-decide-under-two-keys-and-a-judge.md), section 5). No profile file carries it yet: it joins the file with the hosted Agent, in Phase 3. Its values follow the Agent modes, lowest first ([DECISIONS.md](../DECISIONS.md), Values the ADRs rely on, ADR 0017): `off`, where no Agent runs; `draft`, where Agents draft and act on nothing by themselves; `rules`, where an Organization permission rule may let a named Agent act on named operations, never on a judgement; and `auto`, where a judge also reviews each act the rules leave open, and a judgement may act past it (ADR 0017, sections 3 and 4). The Organization setting lowers it for one Organization, never above the profile's value, as `checks_ceiling` does: unset until an administrator sets it, an unset Organization is at `off` in a deployment the customer runs and at the profile's value in dev and SaaS.
+
+| Shape | `agents_ceiling` default | An unset Organization |
+|---|---|---|
+| Dev | `auto` | the profile's value |
+| SaaS | `draft` | the profile's value |
+| State and local | `off` | `off` |
+| Federal civilian | `off` | `off` |
+| IL5 | `off` | `off` |
+
+A ceiling alone lets no Agent act by itself. An Agent still needs the Envelope of the Case's Process version and a permission rule, both allowing the act, and a judgement also needs `auto`, the judge's approval, two people holding `org.manage`, and the customer's auditors who accepted Agent judgements on that Process (ADR 0017, sections 2, 5, and 6). A hosted Agent and its judge call text completion through the adapter the profile selects and the allowed-service list holds ([ADR 0009](adr/0009-model-gateway.md), section 2), so a profile with `model_text` `none` runs no Agent whatever its ceiling.
+
 ## Deployment kit (boundary shapes)
 
 Signed image, SBOM, scan report, IaC module, an egress rule built from the allowed-service list and, for the services not yet on it, the Allowed services table, with its control statement, install and upgrade runbook with skipped-version migration evidence, NIST 800-53 High application-layer control statements, VPAT, offline entitlement file.

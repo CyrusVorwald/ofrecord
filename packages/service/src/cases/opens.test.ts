@@ -198,6 +198,12 @@ describe.skipIf(!hasDatabase())("first opens and identification", () => {
     expect(identificationOf({ actor: { ...member, kind: "system" }, channel: "system" })).toBe(
       "system",
     );
+    // An Agent is identified as itself, never as a token or a person (ADR 0017, section 7).
+    expect(identificationOf({ actor: { ...member, kind: "agent" }, channel: "api" })).toBe("agent");
+    // A chat platform's assistant calling MCP is an outside client, never a press on a card.
+    expect(identificationOf({ ...base, channel: "mcp:copilot", chat: chat("connected") })).toBe(
+      "api_token",
+    );
   });
 });
 

@@ -4,6 +4,7 @@ export * from "./audit-package.ts";
 export * from "./commands.ts";
 export * from "./contracts/index.ts";
 export * from "./difference.ts";
+export * from "./drafts.ts";
 export * from "./envelope.ts";
 export * from "./evaluation.ts";
 export * from "./events.ts";

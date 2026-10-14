@@ -68,6 +68,10 @@ export const mayPlan = (state: CaseState, actor: Actor, requirementId: string): 
 export const isPerson = (kind: Actor["kind"]): boolean =>
   kind === "member" || kind === "external_participant";
 
+/** Whether an Actor may act past separation of duties: a person holding `org.manage`, and no one else. */
+const mayBypassSeparation = (actor: Actor): boolean =>
+  isPerson(actor.kind) && actor.permissions.includes(permissions.orgManage);
+
 /** The authority a reassignment rests on: managing assignments, or being asked when the Requirement allows it. */
 export const reassignAuthority = (actor: Actor): Authority =>
   actor.permissions.includes(permissions.manageAssignments) ? "assignments.manage" : "assignee";
@@ -159,9 +163,10 @@ export function reassignRefusal(
 /**
  * Why separation of duties keeps an Actor from waiving, removing, or overriding the veto on a
  * Requirement they may not decide (docs/case-model.md, Authority), so no one passes a review they
- * are barred from by setting it aside instead; null when they are not barred, or when they hold
- * `org.manage`, whose act past the rule is recorded and audited as a bypass, as GitHub records a
- * bypass of a branch rule.
+ * are barred from by setting it aside instead; null when they are not barred, or when a person
+ * holds `org.manage`, whose act past the rule is recorded and audited as a bypass, as GitHub records
+ * a bypass of a branch rule. An Actor that is not a person, an Agent above all, never bypasses it,
+ * whatever its grants, so an Agent never inherits the bypass from its Sponsor (ADR 0017, section 5).
  */
 function separationRefusal(
   a: RequirementAnalysis,
@@ -171,7 +176,7 @@ function separationRefusal(
   act: string,
 ): Refusal | null {
   const other = a.barred.get(actor.id);
-  if (other === undefined || actor.permissions.includes(permissions.orgManage)) return null;
+  if (other === undefined || mayBypassSeparation(actor)) return null;
   const name = actorName(state.names.actors, actor.id);
   return other === SUBMITTED
     ? refusals.submitterBarred(name, a.spec.name, "they", act)

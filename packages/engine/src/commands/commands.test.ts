@@ -227,6 +227,35 @@ describe("decide", () => {
     expect(unbarred.entry.detail.separation_bypassed).toBeUndefined();
   });
 
+  it("never lets an agent past separation of duties, whatever its grants (ADR 0017, section 5)", () => {
+    const s = caseWith({ ...submitted(), submitterId: "kim" });
+    const waive = {
+      command: "waive-requirement",
+      requirementId: "budget",
+      reason: "Urgent",
+    } as const;
+    // An Agent whose Sponsor holds org.manage would hold it too; the bypass stays a person's.
+    const agent: Actor = {
+      ...actors.kim,
+      kind: "agent",
+      permissions: [...actors.kim.permissions, "org.manage"],
+    };
+    expect(refused(s, waive, agent)).toEqual({
+      code: "separation-of-duties",
+      message: "Kim Chen cannot waive Budget review because they submitted the case.",
+    });
+    expect(refused(s, { ...waive, command: "remove-requirement" }, agent).code).toBe(
+      "separation-of-duties",
+    );
+    const offered = evaluate(s, now, agent).actions.filter(
+      (a) => "requirementId" in a && a.requirementId === "budget",
+    );
+    expect(offered.map((a) => a.command)).not.toContain("waive-requirement");
+    expect(offered.map((a) => a.command)).not.toContain("remove-requirement");
+    for (const kind of ["automation", "api_token", "system", "check"] as const)
+      expect(refused(s, waive, { ...agent, kind }).code).toBe("separation-of-duties");
+  });
+
   it("keeps the person who submitted the case from a requirement distinct from the submitter", () => {
     const s = caseWith({ ...reviewed(), submitterId: "kim" });
     expect(refused(s, decideOn("approval", "Approve"), actors.kim).message).toBe(

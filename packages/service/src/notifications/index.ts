@@ -29,6 +29,7 @@ import type { OperationContext } from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx, withSession } from "../session/index.ts";
 import { jsonb, lockTx, uuidArray } from "../sql.ts";
+import { deadlineRecipientsOf } from "./addressees.ts";
 import { deliveryNext } from "./delivery-notes.ts";
 import {
   DELIVERY_REQUIREMENT_PREFIX,
@@ -298,7 +299,8 @@ export async function noticeOpenedAssignments(
 
 /**
  * The deadline job's reminder: one `overdue` notice to each person the Requirement's own policy asks,
- * on the first open Assignment that asks them (docs/api-surface.md, Notices).
+ * on the first open Assignment that asks them (docs/api-surface.md, Notices); where it asks an
+ * Agent, to the people its Draft would be addressed to (`deadlineRecipients`, ADR 0017, section 8).
  */
 export async function noticeOverdue(
   ctx: OperationContext,
@@ -314,24 +316,30 @@ export async function noticeOverdue(
     (r) => r.id === input.requirementId,
   );
   const own = new Set(loaded.state.eligibility[input.requirementId]);
-  const notices = input.assignments.flatMap((a) =>
-    recipientsOf(a.assignee_actor_id, requirement)
-      .filter((actorId) => own.delete(actorId))
-      .map((actorId) => ({
-        kind: "overdue" as const,
+  const told = new Set<string>();
+  const notices: NoticeInput[] = [];
+  for (const a of input.assignments) {
+    const asked = recipientsOf(a.assignee_actor_id, requirement).filter((id) => own.has(id));
+    for (const actorId of await deadlineRecipientsOf(ctx, loaded, input.requirementId, asked)) {
+      if (told.has(actorId)) continue;
+      told.add(actorId);
+      notices.push({
+        kind: "overdue",
         key: noticeKey.of("overdue", a.id, actorId),
         actorId,
         projectId: loaded.projectId,
         caseId: input.caseId,
         assignmentId: a.id,
-      })),
-  );
+      });
+    }
+  }
   return (await createNotices(ctx.tx, scopeOf(ctx), notices)).length;
 }
 
 /**
  * The reminder job's notice (docs/process-definition.md, Reminders): a `reminder`, or for the
- * warning before the deadline a `due_soon`, to each person the Assignment asks, sent at once
+ * warning before the deadline a `due_soon`, to each person the Assignment asks (for an Agent, the
+ * people its Draft would be addressed to, `deadlineRecipients`), sent at once
  * through the inbox and email as an overdue notice is; keyed by its number, so each is told once.
  */
 export async function noticeReminder(
@@ -346,17 +354,17 @@ export async function noticeReminder(
   },
 ): Promise<number> {
   const kind: NoticeKind = input.warning ? "due_soon" : "reminder";
-  const notices = recipientsOf(input.assignment.assignee_actor_id, input.requirement).map(
-    (actorId) => ({
-      kind,
-      key: `${noticeKey.of(kind, input.assignment.id, actorId)}:${input.number}`,
-      actorId,
-      projectId: input.loaded.projectId,
-      caseId: input.loaded.row.id,
-      assignmentId: input.assignment.id,
-      detail: { number: input.number, max: input.max },
-    }),
-  );
+  const asked = recipientsOf(input.assignment.assignee_actor_id, input.requirement);
+  const recipients = await deadlineRecipientsOf(ctx, input.loaded, input.requirement.id, asked);
+  const notices = recipients.map((actorId) => ({
+    kind,
+    key: `${noticeKey.of(kind, input.assignment.id, actorId)}:${input.number}`,
+    actorId,
+    projectId: input.loaded.projectId,
+    caseId: input.loaded.row.id,
+    assignmentId: input.assignment.id,
+    detail: { number: input.number, max: input.max },
+  }));
   return (await createNotices(ctx.tx, scopeOf(ctx), notices)).length;
 }
 
