@@ -160,8 +160,11 @@ function WhatChanged({ before, after }: { before: Window; after: Window }) {
       fromBefore(formatShare(after.returned_share), formatShare(before.returned_share)),
     ],
     [
-      "Decisions citing evidence",
-      fromBefore(formatShare(after.citing_share), formatShare(before.citing_share)),
+      "Evidence opened before deciding",
+      fromBefore(
+        formatShare(after.opened_evidence_share),
+        formatShare(before.opened_evidence_share),
+      ),
     ],
     ["Decisions citing a page", fromBefore(`${after.citing_page}`, `${before.citing_page}`)],
     ["Drafts sent as is, edited, and discarded", fromBefore(draftsOf(after), draftsOf(before))],
