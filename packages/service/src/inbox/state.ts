@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { writeEvents } from "../registry/context.ts";
 import type { Scope } from "../scope.ts";
 import { rows, type Tx } from "../session/index.ts";
-import { jsonb, lockTx, textArray } from "../sql.ts";
+import { jsonb, lockTx, lockTxShared, textArray } from "../sql.ts";
 import { type GroupRow, inboxGroups } from "./groups.ts";
 import { urgent } from "./rank.ts";
 
@@ -110,6 +110,19 @@ export const inboxChanged = (me: string, keys: readonly string[]) => ({
 });
 
 /**
+ * Writes of one group of a Member's inbox take turns, so each reads the marks the last one stored;
+ * writes of different groups do not wait on each other. A write of named groups holds the Member's
+ * inbox shared and each group, in a fixed order, alone; a write of every group holds the inbox
+ * alone. A decision reads its case's group early in its command, so three decisions of one person
+ * on three cases, as a bulk decide sends them, no longer wait on each other's whole command.
+ */
+async function lockGroups(tx: Tx, me: string, keys: readonly string[] | null): Promise<void> {
+  if (keys === null) return void (await lockTx(tx, "inbox", me));
+  await lockTxShared(tx, "inbox", me);
+  for (const key of [...new Set(keys)].sort()) await lockTx(tx, "inbox-group", `${me}:${key}`);
+}
+
+/**
  * Applies `next` to each of the Member's groups `keys` names (every group when null), stores those
  * it changed, and announces them; answers each changed group with its marks before.
  */
@@ -120,8 +133,7 @@ export async function writeStates(
   next: (group: Group) => Marks | undefined,
 ): Promise<InboxGroupState[]> {
   const me = scope.actorId;
-  // Writes of one Member's inbox take turns, so each reads the marks the last one stored.
-  await lockTx(tx, "inbox", me);
+  await lockGroups(tx, me, keys);
   const changed = (await groupsOf(tx, me, scope.now, keys)).flatMap((g): [Group, Marks][] => {
     const after = next(g);
     return after && !same(g.marks, after) ? [[g, after]] : [];

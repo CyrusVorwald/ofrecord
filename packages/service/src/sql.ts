@@ -37,6 +37,10 @@ type Readable = { permissions: { projectFilter(permission: string): SQL } };
 export const lockTx = (tx: Tx, kind: string, id: string) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${kind}:${id}`}))`);
 
+/** Holds `kind:id` shared until the transaction ends: any number share it; `lockTx` waits for them all. */
+export const lockTxShared = (tx: Tx, kind: string, id: string) =>
+  tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${`${kind}:${id}`}))`);
+
 /**
  * Removes rows a day past their expiry, for the worker's maintenance. The predicate reads the
  * database clock, as the policies that show the worker an expired row do, so the purge never asks

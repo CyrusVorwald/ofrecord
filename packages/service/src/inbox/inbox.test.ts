@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isServiceError } from "../errors.ts";
 import { newestEventSequence } from "../events.ts";
+import { scopeOf } from "../scope.ts";
 import { rows } from "../session/index.ts";
 import { lockTx } from "../sql.ts";
 import {
@@ -13,6 +14,7 @@ import {
   type Person,
   untilWaiting,
 } from "../testing/harness.ts";
+import { readCaseGroup } from "./state.ts";
 
 /**
  * The inbox (ADR 0012; docs/api-surface.md, Inbox): a person's notices one row per case, their own
@@ -137,6 +139,29 @@ describe.skipIf(!hasDatabase())("the inbox", () => {
     );
     expect(state?.read_through).not.toBeNull();
     expect(state?.done_through).not.toBeNull();
+  });
+
+  it("writes one person's groups of different cases at once, so a bulk decide's decisions never wait on each other", async () => {
+    const [a, b] = [
+      await h.submittedPurchase({ vendor: "Group A" }),
+      await h.submittedPurchase({ vendor: "Group B" }),
+    ];
+    const held = Promise.withResolvers<void>();
+    const written = Promise.withResolvers<void>();
+    // One transaction writes case A's group and stays open, as a decision does while it runs on.
+    const holding = h.inContext("reviewer", async (ctx) => {
+      await readCaseGroup(ctx.tx, scopeOf(ctx), a.id, { sparing: false });
+      written.resolve();
+      await held.promise;
+    });
+    await written.promise;
+    // Another of the same person's writes case B's group meanwhile: it does not wait.
+    await write("mark-inbox-read", "reviewer", { group_keys: [keyOf(b.id)] });
+    // A write of case A's own group still takes its turn behind the first.
+    const same = write("mark-inbox-done", "reviewer", { group_keys: [keyOf(a.id)] });
+    await untilWaiting(h, sql`wait_event_type = 'Lock' AND wait_event = 'advisory'`, 1);
+    held.resolve();
+    await Promise.all([holding, same]);
   });
 
   it("marks read and Done a row whose notices are stamped after now", async () => {
