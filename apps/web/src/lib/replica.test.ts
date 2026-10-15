@@ -299,6 +299,41 @@ describe("replicaOf", () => {
     stop();
   });
 
+  it("checks again only the reads of the Project a grant is in, and those no Project bounds", async () => {
+    const here = cases.infiniteListOptions(params);
+    seed(here, [one]);
+    const observer = new QueryObserver(queryClient, {
+      ...here,
+      queryFn: () => new Promise<never>(() => {}),
+      staleTime: Number.POSITIVE_INFINITY,
+    });
+    const stop = observer.subscribe(() => {});
+    const granted = (sync_id: string, project_id: string) => ({
+      id: `e${sync_id}`,
+      sync_id,
+      type: "role_grant.changed",
+      subject_id: "s",
+      project_id: null,
+      case_id: null,
+      occurred_at: "2026-10-10T10:00:00.000Z",
+      payload: { actor_id: "someone", project_id },
+    });
+    deltas(
+      delta("11", { events: [granted("11", "0190a000-0000-7000-8000-00000000ffff")] }),
+      delta("12", { events: [granted("12", PROJECT_ID)] }),
+    );
+    const { sync } = replicaOf(queryClient);
+    // A grant in another Project: this Project's list holds nothing it could change.
+    sync.notify("11");
+    await vi.advanceTimersByTimeAsync(PULL_MS);
+    expect(queryClient.getQueryState(here.queryKey)?.isInvalidated).toBe(false);
+    // A grant in this one: its list is read again.
+    sync.notify("12");
+    await vi.advanceTimersByTimeAsync(PULL_MS);
+    expect(queryClient.getQueryState(here.queryKey)?.isInvalidated).toBe(true);
+    stop();
+  });
+
   it("empties the store and reads every replicated list again when the feed cannot answer", async () => {
     const list = cases.infiniteListOptions(params);
     seed(list, [one]);

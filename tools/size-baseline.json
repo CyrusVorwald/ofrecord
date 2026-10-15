@@ -44,8 +44,8 @@
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34117,
-      "reason": "wave 5 fix merges' follow-ups after F6: the audit_package.renewed event emitted and mapped, and disabled_reason's own values in place of disabled_detail"
+      "lines": 34144,
+      "reason": "a change to who may read what is checked again only in the Project it reaches, so a grant elsewhere leaves this Project's lists alone"
     },
     "tools": {
       "lines": 2286,

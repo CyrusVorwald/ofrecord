@@ -187,6 +187,23 @@ describe("createSync", () => {
     expect(deps.recheck).toHaveBeenCalledTimes(again ? 1 : 0);
   });
 
+  it.each([
+    ["role_grant.changed", { actor_id: ME, project_id: "project-1" }, null, new Set(["project-1"])],
+    ["role_grant.changed", { actor_id: ME, project_id: null }, null, null],
+    ["member.changed", { actor_id: ME }, null, null],
+    ["project.changed", { archived: true }, "project-2", new Set(["project-2"])],
+  ] as const)(
+    "after %s saying %o, checks again where it reaches",
+    async (type, payload, project, reach) => {
+      const said = { ...event("11", type, payload), project_id: project };
+      const { sync, deps } = harness(delta("11", { events: [said] }));
+      sync.observe("10");
+      sync.notify("11");
+      await vi.advanceTimersByTimeAsync(PULL_MS);
+      expect(deps.recheck).toHaveBeenCalledWith(reach);
+    },
+  );
+
   it("does not check every row again after a delegation, which changes no one's reads", async () => {
     const { sync, deps } = harness(delta("11", { events: [event("11", "delegation.changed")] }));
     sync.observe("10");

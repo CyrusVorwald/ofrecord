@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { api } from "./support/api.ts";
 import { expect, test } from "./support/fixtures.ts";
+import { grantRole } from "./support/projects.ts";
 import { signedInPage } from "./support/session.ts";
 
 // The client store against the running app (docs/client-architecture.md, The client store): a
@@ -12,24 +13,40 @@ const listOf = (run: string) => `/projects/purchasing/cases?q=${run}`;
 const rowOf = (page: Page, caseNumber: number) =>
   page.getByRole("link").filter({ hasText: new RegExp(`^Case ${caseNumber}\\D`) });
 
-/** The API reads a page makes from now on, by path. */
+/** The API reads a page makes from now on, by path, and the events each delta it reads carries. */
 function reads(page: Page) {
   const paths: string[] = [];
+  const events: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.pathname.startsWith("/api/v1/")) paths.push(url.pathname);
   });
-  return paths;
+  page.on("response", async (response) => {
+    if (!new URL(response.url()).pathname.endsWith("/sync/delta")) return;
+    const body = (await response.json().catch(() => null)) as {
+      events?: { type: string; project_id: string | null; payload: unknown }[];
+    } | null;
+    for (const e of body?.events ?? [])
+      events.push(`${e.type} ${e.project_id ?? "-"} ${JSON.stringify(e.payload)}`);
+  });
+  return Object.assign(paths, { events });
 }
 const caseLists = (paths: string[]) => paths.filter((p) => /\/projects\/[^/]+\/cases$/.test(p));
 
 test("a decision in one browser changes another's list, unread and without a reload", async ({
   page,
   atReviews,
+  person,
   browser,
   playwright,
   origin,
 }) => {
+  const admin = await person("admin");
+  // A Project of the run's own, where the approver is granted a role while their list is open, as
+  // another test does beside this one: a grant elsewhere changes nothing this list holds.
+  const elsewhere = await api(admin.ctx).post<{ id: string }>("/api/v1/projects", {
+    name: `Elsewhere ${atReviews.run}`,
+  });
   const context = await browser.newContext();
   const other = await context.newPage();
   try {
@@ -43,6 +60,7 @@ test("a decision in one browser changes another's list, unread and without a rel
     const approve = page.getByRole("button", { name: "Approve", exact: true });
     await expect(approve).toHaveAccessibleDescription(/\S/);
     const paths = reads(other);
+    await grantRole(admin.ctx, "approver@example.com", "Approver", elsewhere.id);
     const decided = page.waitForResponse(
       (r) => r.url().endsWith("/decide") && r.request().method() === "POST",
     );
@@ -51,9 +69,13 @@ test("a decision in one browser changes another's list, unread and without a rel
     // The approver's row changes within a second of the answer, from the feed's delta.
     await expect(row).not.toHaveText(before ?? "", { timeout: 1_500 });
     expect(paths).toContain("/api/v1/sync/delta");
-    expect(caseLists(paths)).toEqual([]);
+    // Which events the delta carried, should a list be read again (one another test caused).
+    expect(caseLists(paths), paths.events.join("\n")).toEqual([]);
   } finally {
     await context.close();
+    await api(admin.ctx)
+      .post(`/api/v1/projects/${elsewhere.id}/archive`)
+      .catch(() => {});
   }
 });
 

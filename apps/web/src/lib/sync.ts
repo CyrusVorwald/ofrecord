@@ -31,6 +31,32 @@ function changesReads(event: DeltaEvent, reader: string | undefined): boolean {
   return event.type === "project.changed" && "archived" in event.payload;
 }
 
+/**
+ * Where an event that changes the reader's reads reaches: one Project, for a grant in a Project or
+ * a Project archived or restored, or everywhere (null), for a membership or an Organization-wide
+ * grant. A list of another Project holds nothing it could change, so it is not read again (the
+ * sync.spec flake: another test granting the same person a role in its own Project made every list
+ * they had open read again).
+ */
+function reachOf(event: DeltaEvent): string | null {
+  if (event.type === "project.changed") return event.project_id;
+  if (event.type !== "role_grant.changed") return null;
+  const project = event.payload.project_id;
+  return typeof project === "string" ? project : null;
+}
+
+/** The Projects a delta's events change the reader's reads in, or null for everywhere; none: empty. */
+function rechecksOf(events: readonly DeltaEvent[], reader: string | undefined) {
+  const projects = new Set<string>();
+  for (const event of events) {
+    if (!changesReads(event, reader)) continue;
+    const reach = reachOf(event);
+    if (reach === null) return null;
+    projects.add(reach);
+  }
+  return projects;
+}
+
 /** A read held from before the cursor asks for the events between this long after. */
 export const PULL_MS = 50;
 /**
@@ -46,8 +72,11 @@ export interface SyncDeps {
   delta: (after: string) => Promise<Delta>;
   /** Applies a delta to the store. */
   apply: (delta: Delta) => void;
-  /** Checks every row held again, since what this reader may read changed. */
-  recheck: () => void;
+  /**
+   * Checks every row held again, since what this reader may read changed: in the Projects named,
+   * and in every read no Project bounds; everywhere for null.
+   */
+  recheck: (projects: ReadonlySet<string> | null) => void;
   /** The reader's own Actor, once the session is read. */
   reader: () => string | undefined;
   /** The feed cannot answer after the cursor: everything is read again. */
@@ -88,7 +117,8 @@ export function createSync(deps: SyncDeps) {
     if (cursor !== from) return true;
     deps.apply(delta);
     cursor = delta.sync_id;
-    if (delta.events.some((event) => changesReads(event, deps.reader()))) deps.recheck();
+    const rechecks = rechecksOf(delta.events, deps.reader());
+    if (rechecks === null || rechecks.size > 0) deps.recheck(rechecks);
     settleWaiters();
     return delta.has_more;
   }

@@ -68,7 +68,7 @@ function createReplica(queryClient: QueryClient): Replica {
       const { changes, entrants } = store.apply(delta);
       readMembership(queryClient, changes, entrants);
     },
-    recheck: () => recheck(queryClient),
+    recheck: (projects) => recheck(queryClient, projects),
     reader: () => queryClient.getQueryData<{ actor: { id: string } }>(keys.session())?.actor.id,
     reset: () => {
       store.clear();
@@ -276,9 +276,22 @@ function readMembership(queryClient: QueryClient, changes: Change[], entrants: K
  * its way that nothing shows yet, as a route's loader makes, is marked stale rather than dropped,
  * since dropping it would cancel it and fail the page waiting for it; it is read again once shown.
  */
-function recheck(queryClient: QueryClient) {
+/** The Project a read is bounded by, from the `project_id` its key names; none for the others. */
+function projectOfKey(queryKey: readonly unknown[]): string | undefined {
+  for (const part of queryKey)
+    if (typeof part === "object" && part !== null && "project_id" in part) {
+      const project = (part as { project_id: unknown }).project_id;
+      if (typeof project === "string") return project;
+    }
+  return undefined;
+}
+
+/** Checks the reads held again where the reader's reads changed: `projects`, or everywhere (null). */
+function recheck(queryClient: QueryClient, projects: ReadonlySet<string> | null) {
   for (const query of queryClient.getQueryCache().getAll()) {
     if (!rechecked(query)) continue;
+    const bound = projectOfKey(query.queryKey);
+    if (projects !== null && bound !== undefined && !projects.has(bound)) continue;
     const exact = { queryKey: query.queryKey, exact: true };
     if (query.isActive()) void queryClient.invalidateQueries(exact, { cancelRefetch: false });
     else if (query.state.fetchStatus === "fetching")

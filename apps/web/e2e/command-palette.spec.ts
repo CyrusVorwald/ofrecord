@@ -65,7 +65,8 @@ test("leaves out the page already shown and marks the view in force", async ({
     await expect(inboxRow(page, atApproval.caseNumber)).toBeFocused();
     await openPalette(page);
     const row = page.getByRole("group").first();
-    await expect(row).toHaveAccessibleName(`Case ${atApproval.caseNumber}`);
+    // Named with its Project once the reader sees several, as other runs' grants may make them.
+    await expect(row).toHaveAccessibleName(new RegExp(`^Case ${atApproval.caseNumber}( in .+)?$`));
     await Promise.all([
       page.waitForResponse((r) => r.url().includes("/claim-assignment")),
       row.getByRole("option", { name: /^Take/ }).click(),
