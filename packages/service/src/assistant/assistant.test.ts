@@ -324,6 +324,37 @@ describe.skipIf(!hasDatabase())("asking the assistant", () => {
     expect(turns[1].coverage?.sentence).toBe("Read nothing.");
   });
 
+  it("finds cases through the case query, and tells the model the answer's own coverage note", async () => {
+    const vendor = `Queried ${uuidv7().slice(-6)}`;
+    const found = await h.submittedPurchase({ vendor });
+    let told = "";
+    script((input, round) => {
+      if (round === 1)
+        return {
+          calls: [
+            {
+              name: "list-cases",
+              input: {
+                project_id: at.project_id,
+                filter: { field: "title", op: "contains", value: vendor },
+              },
+            },
+          ],
+        };
+      const last = input.messages.at(-1);
+      told = last?.role === "tool" ? (last.results[0]?.summary ?? "") : "";
+      return citeEachSource(input);
+    });
+    const { turns } = await ask("requester", { text: `Which cases are from ${vendor}?` });
+    expect(turns[1].work_log.find((w) => w.operation === "list-cases")?.sentence).toBe(
+      "Listed 1 case",
+    );
+    expect(told).toBe("Listed 1 case. Counted over 1 case you can read now.");
+    expect(turns[1].citations.flatMap((c) => c.sources).map((x) => x.target_id)).toContain(
+      found.id,
+    );
+  });
+
   it("acts on a value the tiers let act, as the person on the assistant's channel, and drafts a judgement", async () => {
     script((input, round) => {
       if (round === 1)

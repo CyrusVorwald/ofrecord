@@ -62,6 +62,10 @@ function writeTool(name: string): ToolSpec {
 }
 
 const ids = { type: "string" };
+
+/** How the model writes the case query's tree (docs/api-surface.md, The case query). */
+const FILTER_HELP =
+  'Narrow it with `filter`, the case query\'s tree: a condition {"field", "op", "value"}, or {"and": [...]}, {"or": [...]}, {"not": ...}. An Attribute by its slug, {"field": "attribute:vendor", "op": "contains", "value": "Acme"}; a Party\'s cases, {"field": "party", "op": "any_of", "value": ["<record id>"]}; started in the last 30 days, {"field": "started", "op": "after", "value": "-P30D"}.';
 const readTools: ToolSpec[] = [
   {
     name: "get-case",
@@ -85,10 +89,10 @@ const readTools: ToolSpec[] = [
   },
   {
     name: "list-cases",
-    description: contractOf("list-cases")?.description ?? "",
+    description: `${contractOf("list-cases")?.description ?? ""} ${FILTER_HELP}`,
     inputSchema: {
       type: "object",
-      properties: { project_id: ids, q: ids, party_record_id: ids },
+      properties: { project_id: ids, q: ids, filter: { type: "object" } },
       required: ["project_id"],
       additionalProperties: false,
     },
@@ -123,7 +127,7 @@ async function runTool(run: TurnRun, tc: ToolCall, offered: Set<string>): Promis
     const listed = await listCasesFor(run, {
       projectId: text(input.project_id),
       q: text(input.q) || undefined,
-      partyRecordId: text(input.party_record_id) || undefined,
+      filter: input.filter,
     });
     return answer(listed.summary, listed.sources, listed.sources.length === 0 && listed.refused);
   }

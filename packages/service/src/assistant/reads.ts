@@ -283,12 +283,12 @@ export async function readParty(
 
 /**
  * The Cases a turn finds by a query, as the person: the one place the assistant asks for Cases
- * across a Project, so it moves to the shared case query (slice V1's typed filter tree, with its
- * "as of" and coverage) by changing this function alone. Today `list-cases` by search and Party.
+ * across a Project, through the shared case query (slice V1's filter tree on `list-cases`). Its
+ * summary is the answer's own coverage note, never one the assistant composes.
  */
 export async function listCasesFor(
   run: TurnRun,
-  query: { projectId: string; q?: string | undefined; partyRecordId?: string | undefined },
+  query: { projectId: string; q?: string | undefined; filter?: unknown },
 ): Promise<{ summary: string; sources: Source[]; refused: boolean }> {
   const listed = await call(
     run,
@@ -296,11 +296,16 @@ export async function listCasesFor(
     {
       project_id: query.projectId,
       ...(query.q ? { q: query.q } : {}),
-      ...(query.partyRecordId ? { party_record_id: query.partyRecordId } : {}),
+      ...(query.filter !== undefined && query.filter !== null ? { filter: query.filter } : {}),
     },
-    (b) => `Listed ${list(b.items).length} cases`,
+    (b) => `Listed ${list(b.items).length} ${list(b.items).length === 1 ? "case" : "cases"}`,
   );
   const found = keep(run, list(listed?.items).map(caseRowSource));
+  const note = (listed?.coverage as { note?: string } | null | undefined)?.note;
   const sentence = run.work.at(-1)?.sentence ?? "";
-  return { summary: sentence, sources: found, refused: listed === null };
+  return {
+    summary: note ? `${sentence}. ${note}` : sentence,
+    sources: found,
+    refused: listed === null,
+  };
 }
