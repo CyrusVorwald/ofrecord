@@ -1,0 +1,257 @@
+import {
+  type FieldKind,
+  isAnd,
+  isNot,
+  isOr,
+  isRelative,
+  operatorsOf,
+  operatorWords,
+  QUERY_LIMITS,
+  type QueryCondition,
+  type QueryField,
+  type QueryFilter,
+  type QueryOperator,
+  type QuerySubject,
+  type QueryValue,
+  valuelessOperators,
+} from "./query.ts";
+
+/**
+ * Whether a case query can run, and the sentence that says why not (docs/api-surface.md, The case
+ * query): the same refusal reaches the web, the API, and an Agent, since every one of them checks
+ * with this. Plain data, no zod.
+ */
+
+/** Where a refusal is, as the API's issues name a path, and what it says. */
+export interface QueryRefusal {
+  path: (string | number)[];
+  message: string;
+}
+
+/** What checking a tree needs: its subject, how to find a field, and whether it is read as of a time. */
+export interface QueryScope {
+  subject: QuerySubject;
+  /**
+   * The field a key names; `ambiguous` for a slug several Attributes share, and `defer` for one
+   * this check leaves to a later one that knows the Project's Attributes.
+   */
+  fieldOf(subject: QuerySubject, key: string): QueryField | undefined | "ambiguous" | "defer";
+  asOf: boolean;
+}
+
+const ISO_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+const ROW_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** A calendar day that exists, as written: 2026-02-31 is no date, though JavaScript rolls it on. */
+const isDay = (v: string) =>
+  ISO_DATE.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+const isDate = (v: unknown) => typeof v === "string" && (isRelative(v) || isDay(v));
+const isInstant = (v: unknown) =>
+  typeof v === "string" && (isRelative(v) || (INSTANT.test(v) && !Number.isNaN(Date.parse(v))));
+const isNumber = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+
+/** "a, b, or c". */
+const listWords = (items: readonly string[], last = "or") =>
+  items.length <= 2
+    ? items.join(` ${last} `)
+    : `${items.slice(0, -1).join(", ")}, ${last} ${items.at(-1)}`;
+
+/** What one value of a kind is, for "needs …" and the check. */
+const single: Record<"number" | "date" | "instant", [what: string, ok: (v: unknown) => boolean]> = {
+  number: ["a number", isNumber],
+  date: [
+    "a date, such as 2026-10-15, or a time before or after the query's, such as -P30D",
+    isDate,
+  ],
+  instant: [
+    "a time, such as 2026-10-15T09:00:00Z, or one before or after the query's, such as -P30D",
+    isInstant,
+  ],
+};
+
+type ValueCheck = (
+  said: string,
+  op: QueryOperator,
+  value: QueryValue,
+  field: QueryField,
+) => string | null;
+
+const textProblem: ValueCheck = (said, _op, value) =>
+  typeof value === "string" && value.length > 0 && value.length <= QUERY_LIMITS.text
+    ? null
+    : `${said} needs text of at most ${QUERY_LIMITS.text} characters.`;
+
+/** How each kind checks the value of an operator that takes one. */
+const kindProblems: Record<FieldKind, ValueCheck> = {
+  text: textProblem,
+  number: (said, op, value) => orderedProblem(said, op, value, single.number),
+  date: (said, op, value) => orderedProblem(said, op, value, single.date),
+  instant: (said, op, value) => orderedProblem(said, op, value, single.instant),
+  choice: (said, _op, value, field) => listProblem(field, said, value),
+  person: (said, _op, value, field) => listProblem(field, said, value),
+  reference: (said, _op, value, field) => listProblem(field, said, value),
+  yes_no: (said, _op, value) => (typeof value === "boolean" ? null : `${said} needs yes or no.`),
+  case: (said, _op, value) =>
+    typeof value === "object" && !Array.isArray(value) ? null : `${said} needs a case filter.`,
+};
+
+/** Why `value` is not the value `op` on `field` takes, or null when it is. */
+function valueProblem(field: QueryField, op: QueryOperator, value: QueryValue | undefined) {
+  const said = `${field.name} ${operatorWords(op, field.many)}`;
+  if (valuelessOperators.includes(op))
+    return value === undefined ? null : `${said} takes no value.`;
+  if (value === undefined) return `${said} needs a value.`;
+  return kindProblems[field.kind](said, op, value, field);
+}
+
+function orderedProblem(
+  said: string,
+  op: QueryOperator,
+  value: QueryValue,
+  [what, ok]: [string, (v: unknown) => boolean],
+) {
+  if (op !== "between") return ok(value) ? null : `${said} needs ${what}.`;
+  const pair = Array.isArray(value) ? value : [];
+  if (pair.length !== 2 || !pair.every(ok)) return `${said} needs two values, each ${what}.`;
+  return null;
+}
+
+function listProblem(field: QueryField, said: string, value: QueryValue) {
+  const list = Array.isArray(value) ? (value as unknown[]) : null;
+  if (!list || list.length === 0 || list.length > QUERY_LIMITS.values)
+    return `${said} needs a list of 1 to ${QUERY_LIMITS.values} values.`;
+  const fits = (v: unknown) => {
+    if (typeof v !== "string" || v.length === 0 || v.length > QUERY_LIMITS.text) return false;
+    if (field.kind === "person") return v === "me" || ROW_ID.test(v);
+    if (field.kind === "reference") return ROW_ID.test(v);
+    return true;
+  };
+  const bad = list.find((v) => !fits(v));
+  if (bad !== undefined) {
+    const what =
+      field.kind === "person"
+        ? "a person's id or me"
+        : field.kind === "reference"
+          ? "a record's id"
+          : "a value";
+    return `${said} needs each value to be ${what}.`;
+  }
+  const values = field.values;
+  const unknown = values ? list.find((v) => !values.includes(v as string)) : undefined;
+  return unknown === undefined ? null : `${field.name} has no value ${String(unknown)}.`;
+}
+
+/** Why one condition cannot run, or null when it can. */
+function conditionProblem(c: QueryCondition, scope: QueryScope): string | null {
+  const field = scope.fieldOf(scope.subject, c.field);
+  if (field === "defer") return null;
+  if (field === "ambiguous")
+    return `Several attributes are called ${c.field.split(":")[1]}; name one by its id.`;
+  if (!field) return `No field is called ${c.field}.`;
+  const allowed = operatorsOf(field);
+  if (!allowed.includes(c.op as never)) {
+    const choices = allowed.map((op) => operatorWords(op, field.many));
+    return `${field.name} cannot use ${operatorWords(c.op, field.many)}; choose ${listWords(choices)}.`;
+  }
+  if (scope.asOf && field.now_only)
+    return `${field.name} is known only now; clear the as of time or this filter.`;
+  return valueProblem(field, c.op, c.value);
+}
+
+/** A tree's branches with their paths, or null for a condition. */
+function branchesOf(f: QueryFilter, path: (string | number)[]) {
+  if (isAnd(f)) return f.and.map((child, i) => ({ child, path: [...path, "and", i] }));
+  if (isOr(f)) return f.or.map((child, i) => ({ child, path: [...path, "or", i] }));
+  if (isNot(f)) return [{ child: f.not, path: [...path, "not"] }];
+  return null;
+}
+
+/** A walk of a tree, counting its conditions as it goes. */
+class Walk {
+  conditions = 0;
+
+  refusal(
+    f: QueryFilter,
+    path: (string | number)[],
+    depth: number,
+    at: QueryScope,
+  ): QueryRefusal | null {
+    if (depth > QUERY_LIMITS.depth)
+      return { path, message: `A filter nests at most ${QUERY_LIMITS.depth} levels.` };
+    const branches = branchesOf(f, path);
+    if (!branches) return this.conditionRefusal(f as QueryCondition, path, depth, at);
+    for (const b of branches) {
+      const found = this.refusal(b.child, b.path, depth + 1, at);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  conditionRefusal(c: QueryCondition, path: (string | number)[], depth: number, at: QueryScope) {
+    this.conditions += 1;
+    if (this.conditions > QUERY_LIMITS.conditions)
+      return { path, message: `A filter holds at most ${QUERY_LIMITS.conditions} conditions.` };
+    const message = conditionProblem(c, at);
+    if (message) return { path, message };
+    if (c.op !== "matches") return null;
+    return this.refusal(c.value as QueryFilter, [...path, "value"], depth + 1, {
+      ...at,
+      subject: "cases",
+    });
+  }
+}
+
+/**
+ * The first reason a tree cannot run, at its path, or null when it can: a field it does not know,
+ * an operator its kind does not take, a value of the wrong shape, or a tree too deep or too large.
+ */
+export const filterRefusal = (filter: QueryFilter, scope: QueryScope): QueryRefusal | null =>
+  new Walk().refusal(filter, [], 1, scope);
+
+/** A relative value in words: "30 days ago", "in 1 week". */
+function relativeWords(value: string) {
+  const match = /^([-+]?)P(\d+)([DWM])$/.exec(value);
+  if (!match) return value;
+  const [, sign, count, unit] = match;
+  const noun = { D: "day", W: "week", M: "month" }[unit as "D" | "W" | "M"];
+  const amount = `${count} ${noun}${count === "1" ? "" : "s"}`;
+  return sign === "-" ? `${amount} ago` : `in ${amount}`;
+}
+
+const grouped = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 20 });
+
+/** One value as a chip shows it, a name given by `label` where the caller knows one. */
+function valueWords(field: QueryField, v: string | number | boolean, label: (v: string) => string) {
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (typeof v === "number") return grouped(v);
+  if (isRelative(v)) return relativeWords(v);
+  if (field.kind === "person" && v === "me") return "me";
+  return field.kind === "choice" || field.kind === "person" || field.kind === "reference"
+    ? label(v)
+    : v;
+}
+
+/**
+ * A condition in three parts, as a chip shows them ("Amount", "more than", "10,000"), and as one
+ * phrase; `label` names an option, a person, a Record, or a Process by its id.
+ */
+export function conditionWords(
+  c: QueryCondition,
+  field: QueryField,
+  label: (value: string) => string = (v) => v,
+): { field: string; op: string; value: string } {
+  const op = operatorWords(c.op, field.many);
+  const v = c.value;
+  let value = "";
+  if (c.op === "between" && Array.isArray(v))
+    value = `${valueWords(field, v[0] as string, label)} and ${valueWords(field, v[1] as string, label)}`;
+  else if (Array.isArray(v))
+    value = listWords(
+      v.map((x) => valueWords(field, x as string, label)),
+      c.op === "includes_all" ? "and" : "or",
+    );
+  else if (typeof v === "object" && v !== null) value = "a case filter";
+  else if (v !== undefined) value = valueWords(field, v, label);
+  return { field: field.name, op, value };
+}

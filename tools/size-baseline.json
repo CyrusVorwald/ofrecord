@@ -20,32 +20,32 @@
       "reason": "the revocation endpoint's metadata names the client proofs it takes, from one list it shares with the token endpoint"
     },
     "@ofrecord/db": {
-      "lines": 4041,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 4127,
+      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
     },
     "@ofrecord/engine": {
-      "lines": 8115,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 8133,
+      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
     },
     "@ofrecord/ports": {
       "lines": 1697,
       "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
     },
     "@ofrecord/schemas": {
-      "lines": 9133,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 10164,
+      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
     },
     "@ofrecord/service": {
-      "lines": 34981,
-      "reason": "wave 5 fix merges' follow-ups after F6: the audit_package.renewed event emitted and mapped, and disabled_reason's own values in place of disabled_detail"
+      "lines": 36255,
+      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 34144,
-      "reason": "a change to who may read what is checked again only in the Project it reaches, so a grant elsewhere leaves this Project's lists alone"
+      "lines": 35880,
+      "reason": "wave 6 V1: the case query, display and reader preferences, pinned View tabs, Views over Records, and their web"
     },
     "tools": {
       "lines": 2286,

@@ -104,6 +104,7 @@ catalog:
   knip: 6.39.0
   jscpd: 5.4.0
   "@stryker-mutator/core": 10.0.0
+  fast-check: 4.3.0
   "@stryker-mutator/vitest-runner": 10.0.0
 
 # Every @embedpdf package names Vue, Preact, and Svelte as required peers; the web app uses React alone.

@@ -16,15 +16,15 @@ import {
   type assignmentDueGroups,
   type assignmentSorts,
   type CaseRow,
-  type caseGroups,
-  type caseSorts,
-  caseStates,
+  type caseStates,
   type HistoryEntryPublic,
   ProcessDefinition,
   type Requirement,
   type requirementKinds,
 } from "@ofrecord/schemas";
 import * as contracts from "@ofrecord/schemas/contracts/index";
+import type { caseTimeliness } from "@ofrecord/schemas/lists";
+import { allOf, legacyCaseFilter } from "@ofrecord/schemas/query";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { returnedAsks } from "../checks/asks-standing.ts";
@@ -43,12 +43,14 @@ import {
   type KeysetSort,
   pagedRows,
   pagedRowsBy,
-  type SortKey,
   textKey,
 } from "../pagination.ts";
+import { assignmentOpenAt, endedAt, overdueAt } from "../query/case-fields.ts";
+import type { QueryTime } from "../query/compile.ts";
+import { coverageOf, queryWhere } from "../query/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { one, rows, type Tx } from "../session/index.ts";
-import { containing, textArray, uuidArray } from "../sql.ts";
+import { containing, uuidArray } from "../sql.ts";
 import { actorFor } from "./actor.ts";
 import { RequirementCatalog } from "./catalog.ts";
 import {
@@ -75,6 +77,8 @@ import {
   standingOf,
 } from "./evidence-items.ts";
 import { withHistorySentences } from "./history-names.ts";
+import { columnValues } from "./list-columns.ts";
+import { caseListDisplay } from "./list-display.ts";
 import { loadCase, loadCases } from "./load-state.ts";
 import {
   assignmentColumns,
@@ -91,55 +95,6 @@ import { caseFactsOf } from "./summary.ts";
  * (detail.ts); lists answer table rows with the names a list shows beside their ids.
  */
 
-/** A Case's state rank in `caseStates` order, active first: the `final_state` group's key. */
-const stateRank = sql`array_position(${textArray(caseStates)}, COALESCE(c.final_state, 'active'))`;
-
-/** The keys of a heading by name, its name and then its id, both ascending. */
-export const nameKeys = (name: SQL, id: SQL): SortKey[] => [
-  textKey(name, "asc"),
-  { ...idKey(id, "asc"), cursor: { text: sql`${id}::text` } },
-];
-
-/** The keys a group heads each page with, always ascending, before the sort's own. */
-function groupKeys(group: (typeof caseGroups)[number]): SortKey[] {
-  if (group === "process") return nameKeys(sql`pr.name`, sql`pr.id`);
-  if (group === "final_state") {
-    return [
-      {
-        column: stateRank,
-        cursor: { text: sql`${stateRank}::text` },
-        parse: (v) => (/^\d{1,2}$/.test(v) ? sql`${Number(v)}::int` : null),
-        direction: "asc",
-      },
-    ];
-  }
-  return [];
-}
-
-/** The Case number, unique in its Project. */
-export const numberKey: SortKey = {
-  column: sql`c.number`,
-  cursor: { text: sql`c.number::text` },
-  parse: (v) => (/^\d{1,9}$/.test(v) ? sql`${Number(v)}::int` : null),
-};
-
-/**
- * The keyset each `list-cases` order pages on, after its group's keys: `created` on the Case
- * number, unique in its Project; `updated` on the last change and the id. A cursor names the
- * group, the sort, and the direction.
- */
-function caseSort(input: {
-  sort: (typeof caseSorts)[number];
-  direction: "asc" | "desc";
-  group: (typeof caseGroups)[number];
-}): KeysetSort {
-  const { sort, direction, group } = input;
-  const name = `${contracts.listCases.name}:${group}:${sort}:${direction}`;
-  const keys: SortKey[] =
-    sort === "created" ? [numberKey] : [instantKey(sql`c.updated_at`), idKey(sql`c.id`)];
-  return { name, direction, keys: [...groupKeys(group), ...keys] };
-}
-
 /**
  * Whether open Assignment `a` of Case `c` asks anyone: it names an Actor, or its pool asks an
  * enabled Member it does not bar, by the rule eligibility uses. A pool that asks no one, on a Case
@@ -151,22 +106,6 @@ const asksAnyone = sql`(a.assignee_actor_id IS NOT NULL OR EXISTS (
            AND ${poolAsks(sql`m.actor_id`, sql`a.assignee_role`, sql`a.project_id`, starterOf(sql`c`))}))`;
 
 /**
- * Whether Case `c` has a delivery failure not yet sorted out (docs/api-surface.md, Notices): it has
- * not ended, and the acknowledgement raised for a failure is still open, or for one with none
- * raised, the Assignment whose notice failed is.
- */
-const caseDeliveryFailed = sql`(c.final_state IS NULL AND EXISTS (SELECT 1 FROM delivery_failures df WHERE df.case_id = c.id AND CASE WHEN df.raised_requirement_id IS NULL THEN EXISTS (SELECT 1 FROM assignments a WHERE a.id = df.assignment_id AND a.status = 'open') ELSE EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND r.requirement_id = df.raised_requirement_id AND r.status = 'open') END))`;
-
-/**
- * Whether Case `c` is overdue: it has not ended and a Requirement still to be worked is past its
- * deadline, as the evaluation reads one: open (blocked is stored as open) or awaiting
- * reconfirmation (stored as satisfied, with the flag beside it). One fragment for the row's summary
- * and the `overdue` filter.
- */
-export const caseOverdue = (now: Date): SQL =>
-  sql`(c.final_state IS NULL AND EXISTS (SELECT 1 FROM case_requirements r WHERE r.case_id = c.id AND (r.status = 'open' OR r.awaiting_reconfirmation) AND r.due_at < ${now}))`;
-
-/**
  * A search (docs/api-surface.md, `list-cases`): a whole number is the Case with that number; any
  * other text is found in the title, whatever its case, the title stored on the Case. A `%`, `_`,
  * or backslash typed stays literal.
@@ -176,31 +115,6 @@ export const caseSearch = (q: string | undefined): SQL => {
   if (/^\d{1,9}$/.test(q)) return sql`c.number = ${Number(q)}`;
   return sql`c.title ILIKE ${containing(q)}`;
 };
-
-/** A count's group: the key and name of each group, as the page's rows are grouped. */
-const groupCount = (group: (typeof caseGroups)[number]): SQL =>
-  group === "process"
-    ? sql`pr.id::text AS key, pr.name AS name`
-    : group === "final_state"
-      ? sql`COALESCE(c.final_state, 'active') AS key, '' AS name`
-      : sql`'' AS key, '' AS name`;
-const groupOrder = (group: (typeof caseGroups)[number]): SQL =>
-  group === "process"
-    ? sql`pr.name COLLATE "C", pr.id::text`
-    : group === "final_state"
-      ? stateRank
-      : sql`1`;
-
-/**
- * The state filter, built here rather than folded in SQL, so the planner sees `final_state IS NULL`
- * and walks the partial index of open Cases for the active list.
- */
-const caseState = (state: (typeof caseStates)[number] | undefined): SQL =>
-  state === undefined
-    ? sql`true`
-    : state === "active"
-      ? sql`c.final_state IS NULL`
-      : sql`c.final_state = ${state}`;
 
 /** A state's name as a group heading reads it. */
 export const stateNames: Record<(typeof caseStates)[number], string> = {
@@ -247,29 +161,38 @@ interface ListedCase {
   unread_comments: number;
 }
 
-/**
- * The Cases that name a Record (docs/api-surface.md, `list-cases` `party_record_id`): those whose
- * Record it is, or whose Record or Case holds it in a current reference value of an Attribute not
- * archived. One predicate for `list-cases` and `list-record-cases`; row-level security leaves out
- * what the reader cannot see.
- */
-export const casesNaming = (recordId: string): SQL => {
-  const naming = sql`FROM attribute_values v JOIN attributes ad ON ad.id = v.attribute_id AND ad.archived_at IS NULL WHERE v.active_until IS NULL AND v.reference_record_id = ${recordId}::uuid`;
-  return sql`(c.record_id = ${recordId}::uuid OR c.id IN (SELECT v.case_id ${naming}) OR c.record_id IN (SELECT v.record_id ${naming}))`;
-};
-
 // A Stage is active when its entry Milestone is reached (or it has none), its completion Milestone
-// is not, and the Case has not ended; the last history row's Milestones say which.
-const lastEntry = sql`LEFT JOIN LATERAL (
-           SELECT h.milestones_after FROM case_history h WHERE h.case_id = c.id ORDER BY h.sequence DESC LIMIT 1
+// is not, and the Case has not ended; the last history row at the list's instant says which.
+const lastEntryJoin = (env: ListEnv) => sql`LEFT JOIN LATERAL (
+           SELECT h.milestones_after, h.process_version_id FROM case_history h
+            WHERE h.case_id = c.id${env.asOf ? sql` AND h.occurred_at <= ${env.at}::timestamptz` : sql``}
+            ORDER BY h.sequence DESC LIMIT 1
          ) last ON true`;
-const activeStages = sql`LEFT JOIN LATERAL (
+const activeStages = (env: ListEnv) => sql`LEFT JOIN LATERAL (
            SELECT jsonb_agg(jsonb_build_object('id', st.stage->>'id', 'name', st.stage->>'name') ORDER BY st.ordinality) AS active_stages
              FROM process_versions pv, jsonb_array_elements(COALESCE(pv.definition->'stages', '[]'::jsonb)) WITH ORDINALITY AS st(stage, ordinality)
-            WHERE pv.id = c.process_version_id AND c.final_state IS NULL
+            WHERE pv.id = ${env.asOf ? sql`COALESCE(last.process_version_id, c.process_version_id)` : sql`c.process_version_id`} AND NOT ${endedAt(env)}
               AND (st.stage->>'entersWhen' IS NULL OR (st.stage->>'entersWhen') = ANY(COALESCE(last.milestones_after, '{}')))
               AND NOT ((st.stage->>'completesAt') = ANY(COALESCE(last.milestones_after, '{}')))
          ) s ON true`;
+
+/** The instant a case list reads: now, or `as_of`. */
+export type ListEnv = QueryTime;
+export const nowEnv = (ctx: OperationContext): ListEnv => ({ at: ctx.now, asOf: false });
+
+/**
+ * A Case's columns at the list's instant: now, the row as it stands; as of an earlier instant, its
+ * state, end, version, Process version, and last change as they were, from the history.
+ */
+const caseColumnsAt = (env: ListEnv) => {
+  if (!env.asOf) return caseColumnsOf(sql`c`);
+  const at = sql`${env.at}::timestamptz`;
+  return sql`c.id, c.project_id, c.process_id, COALESCE(last.process_version_id, c.process_version_id) AS process_version_id, c.record_id, c.intake_form_response_id, c.number,
+    (SELECT COALESCE(max(h.sequence), 0)::int FROM case_history h WHERE h.case_id = c.id AND h.occurred_at <= ${at}) AS version,
+    CASE WHEN ${endedAt(env)} THEN c.final_state END AS final_state, c.started_at, CASE WHEN ${endedAt(env)} THEN c.ended_at END AS ended_at, c.created_at,
+    COALESCE((SELECT max(h.occurred_at) FROM case_history h WHERE h.case_id = c.id AND h.occurred_at <= ${at}), c.created_at) AS updated_at, c.created_by_actor_id, c.requested_for_actor_id,
+    CASE WHEN c.external_source IS NULL THEN NULL ELSE jsonb_build_object('source', c.external_source, 'id', c.external_id, 'url', c.external_url, 'app', c.external_app) END AS external_ref`;
+};
 
 /**
  * A case list's rows with what each summary is built from, from the projections (docs/api-surface.md,
@@ -277,16 +200,22 @@ const activeStages = sql`LEFT JOIN LATERAL (
  * for what is waited on and by whom. `keys` follows the title in the SELECT list, and `joins` adds
  * what a list's order or filter reads.
  */
-export const caseListRows = (ctx: OperationContext, keys: SQL, joins: SQL = sql``) =>
-  sql`SELECT ${caseColumnsOf(sql`c`)}, c.title${keys}, pr.name AS process_name,
+export const caseListRows = (
+  ctx: OperationContext,
+  keys: SQL,
+  joins: SQL = sql``,
+  env: ListEnv = nowEnv(ctx),
+) =>
+  sql`SELECT ${caseColumnsAt(env)}, c.title${keys}, pr.name AS process_name,
              COALESCE(s.active_stages, '[]'::jsonb) AS active_stages,
              COALESCE(o.open_requirements, '[]'::jsonb) AS open_requirements,
-             ${caseOverdue(ctx.now)} AS overdue, ${unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments
+             ${overdueAt(env)} AS overdue,
+             ${env.asOf ? sql`0` : unreadCount(ctx.actor.id, sql`c.id`)} AS unread_comments
         FROM cases c
         JOIN processes pr ON pr.id = c.process_id
         ${joins}
-        ${lastEntry}
-        ${activeStages}
+        ${lastEntryJoin(env)}
+        ${activeStages(env)}
         LEFT JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object('id', q.requirement_id, 'spec', q.spec, 'due_at', q.due_at, 'actor_ids', q.actor_ids, 'role', q.role, 'waiting_on_you', q.waiting_on_you, 'roles', q.roles)) AS open_requirements
             FROM (
@@ -296,7 +225,7 @@ export const caseListRows = (ctx: OperationContext, keys: SQL, joins: SQL = sql`
                      bool_or(COALESCE(${waitingOn(uuid(ctx.actor.id))}, false)) AS waiting_on_you,
                      COALESCE(array_agg(DISTINCT a.assignee_role) FILTER (WHERE a.assignee_role IS NOT NULL AND ${asksAnyone}), '{}') AS roles
                 FROM assignments a JOIN case_requirements cr ON cr.id = a.case_requirement_id
-               WHERE a.case_id = c.id AND a.status = 'open'
+               WHERE a.case_id = c.id AND ${assignmentOpenAt(env)}
                GROUP BY cr.id, cr.requirement_id, cr.spec, cr.due_at
             ) q
         ) o ON true`;
@@ -308,7 +237,7 @@ const endsDay = (spec: Pick<Requirement, "deadlineFrom" | "deadlineBusinessDays"
 export type ListedRow = z.input<typeof CaseRow> & ListedCase;
 
 /** A page of case-list rows as the list answers them, each summary named for the caller. */
-export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
+export async function caseListItems(ctx: OperationContext, found: ListedRow[], at = ctx.now) {
   const definitions = await definitionsOf(
     ctx.tx,
     found.map((c) => c.process_version_id),
@@ -344,7 +273,7 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
         name: catalog.name(q.id) ?? q.id,
         due_at: dueAt ? dueAt.toISOString() : null,
         due_text: dueAt ? dueText(dueAt, endsDay(catalog.spec(q.id)), zone) : null,
-        overdue: dueAt !== null && dueAt.getTime() < ctx.now.getTime(),
+        overdue: dueAt !== null && dueAt.getTime() < at.getTime(),
         waiting_on_actor_ids: actorIds,
         waiting_on_role: q.role,
         waiting_on_you: q.waiting_on_you,
@@ -368,74 +297,152 @@ export async function caseListItems(ctx: OperationContext, found: ListedRow[]) {
   });
 }
 
-/** What the case list filters on: a View's filters, the search, and a Process version. */
+/** What the case list filters on: a View's filters, the tree, the search, and a Process version. */
 type CaseListFilter = z.infer<typeof contracts.caseListFilter> & {
   process_version_id?: string | undefined;
 };
 
 /**
- * The case list's filter over Case `c` (docs/api-surface.md, `list-cases`), read beside its active
- * Stages (`s`) and last entry (`last`), which `caseListJoins` adds when the filter reads them. One
- * predicate for `list-cases` and the Cases a package of several resolves.
+ * The case list's filter over Case `c` (docs/api-surface.md, `list-cases`): the flat filters,
+ * which name conditions of the case query (`legacyCaseFilter`), and the filter tree, compiled by
+ * the one case query at the list's instant, with the search. One predicate for `list-cases` and
+ * the Cases a package of several resolves.
  */
-export function caseListWhere(ctx: OperationContext, projectId: string, input: CaseListFilter) {
-  const assignee = input.assignee_actor_id === "me" ? ctx.actor.id : input.assignee_actor_id;
-  const given = (value: unknown, condition: () => SQL) =>
-    value === undefined ? sql`true` : condition();
-  return sql`c.project_id = ${projectId}
-             AND ${given(input.process_id, () => sql`c.process_id = ${input.process_id}::uuid`)}
-             AND ${given(input.record_id, () => sql`c.record_id = ${input.record_id}::uuid`)}
-             AND ${given(input.party_record_id, () => casesNaming(input.party_record_id as string))}
-             AND ${given(input.process_version_id, () => sql`c.process_version_id = ${input.process_version_id}::uuid`)}
-             AND ${caseState(input.final_state)}
-             AND ${given(input.started_from, () => sql`c.started_at >= ${input.started_from}`)}
-             AND ${given(input.started_until, () => sql`c.started_at < ${input.started_until}`)}
-             AND ${given(input.requirement_id, () => sql`EXISTS (SELECT 1 FROM case_requirements cr WHERE cr.case_id = c.id AND cr.requirement_id = ${input.requirement_id}::text AND cr.status = 'open') AND c.final_state IS NULL`)}
-             AND ${given(assignee, () => sql`EXISTS (SELECT 1 FROM assignments a WHERE a.case_id = c.id AND a.status = 'open' AND ${waitingOn(uuid(assignee as string))})`)}
-             AND ${given(input.overdue, () => sql`${input.overdue}::boolean = ${caseOverdue(ctx.now)}`)}
-             AND ${given(input.delivery_failed, () => sql`${input.delivery_failed}::boolean = ${caseDeliveryFailed}`)}
-             AND ${caseSearch(input.q)}
-             AND ${given(input.milestone_id, () => sql`${input.milestone_id}::text = ANY(COALESCE(last.milestones_after, '{}'))`)}
-             AND ${given(input.stage_id, () => sql`EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(s.active_stages, '[]'::jsonb)) AS a(stage) WHERE a.stage->>'id' = ${input.stage_id}::text)`)}`;
+export async function caseListWhere(
+  ctx: OperationContext,
+  projectId: string,
+  input: CaseListFilter,
+  asOf: Date | null = null,
+) {
+  const query = await queryWhere(ctx, {
+    subject: "cases",
+    place: { projectId },
+    filters: [
+      { filter: allOf(...legacyCaseFilter(input)), path: [] },
+      ...(input.filter ? [{ filter: input.filter, path: ["filter"] }] : []),
+    ],
+    asOf,
+  });
+  return {
+    ...query,
+    where: sql`c.project_id = ${projectId} AND ${query.where} AND ${caseSearch(input.q)}`,
+  };
 }
 
-/** The joins `caseListWhere` reads for a Milestone or a Stage, which only those filters need. */
-export const caseListJoins = (input: CaseListFilter): SQL =>
-  sql`${input.milestone_id !== undefined || input.stage_id !== undefined ? lastEntry : sql``}
-      ${input.stage_id !== undefined ? activeStages : sql``}`;
+/** A Case's timeliness as a group heading reads it. */
+const timelinessNames: Record<(typeof caseTimeliness)[number], string> = {
+  overdue: "Overdue",
+  due_within_day: "Due within a day",
+  due_within_week: "Due within a week",
+  not_due: "Not due yet",
+  no_due: "Nothing due",
+};
+
+/** A group's name as a heading reads it: a state's or a timeliness's words, or the name the query read. */
+const groupName = (grouping: string, key: string, name: string) =>
+  grouping === "final_state"
+    ? (stateNames[key as (typeof caseStates)[number]] ?? name)
+    : grouping === "timeliness"
+      ? (timelinessNames[key as (typeof caseTimeliness)[number]] ?? name)
+      : name;
+
+type GroupCount = { key: string; name: string; sub_key: string; sub_name: string; total: number };
+
+/**
+ * How many Cases each group, and each sub-group within it, holds, in the list's group order; read
+ * on the first page alone.
+ */
+async function groupCounts(
+  ctx: OperationContext,
+  where: SQL,
+  env: ListEnv,
+  display: ReturnType<typeof caseListDisplay>,
+) {
+  const { group, subGroup } = display;
+  // Each heading's order keys selected once, so grouping and ordering read the same columns.
+  const ranks = [...(group?.keys ?? []), ...(subGroup?.keys ?? [])].map((k) => k.column);
+  const named = ranks.map((_, i) => sql.raw(`r${i}`));
+  const rankColumns = ranks.map((rank, i) => sql`, ${rank} AS ${named[i]}`);
+  return rows<GroupCount>(
+    ctx.tx,
+    sql`SELECT key, name, sub_key, sub_name, count(*)::int AS total FROM (
+          SELECT ${group?.key ?? sql`''`} AS key, ${group?.name ?? sql`''`} AS name,
+                 ${subGroup?.key ?? sql`''`} AS sub_key, ${subGroup?.name ?? sql`''`} AS sub_name${sql.join(rankColumns, sql``)}
+            FROM cases c JOIN processes pr ON pr.id = c.process_id ${lastEntryJoin(env)}
+           WHERE ${where}
+        ) g
+        GROUP BY key, name, sub_key, sub_name${sql.join(
+          named.map((n) => sql`, ${n}`),
+          sql``,
+        )}
+        ORDER BY ${named.length ? sql.join(named, sql`, `) : sql`1`}`,
+  );
+}
+
+/** The group totals a grouped list answers, each group once, and its sub-groups, in order. */
+function totalsOf(input: { group: string; sub_group?: string | undefined }, counts: GroupCount[]) {
+  const groups = new Map<string, { key: string; name: string; total: number }>();
+  for (const c of counts) {
+    const g = groups.get(c.key) ?? {
+      key: c.key,
+      name: groupName(input.group, c.key, c.name),
+      total: 0,
+    };
+    g.total += c.total;
+    groups.set(c.key, g);
+  }
+  const sub = input.sub_group;
+  return {
+    group_totals: input.group === "none" ? null : [...groups.values()],
+    sub_group_totals:
+      sub === undefined || input.group === "none"
+        ? null
+        : counts.map((c) => ({
+            group_key: c.key,
+            key: c.sub_key,
+            name: groupName(sub, c.sub_key, c.sub_name),
+            total: c.total,
+          })),
+  };
+}
 
 const listCases = implement(contracts.listCases, {
   scope: "project",
   async handler(ctx, input) {
-    const where = caseListWhere(ctx, input.project_id, input);
-    const found = await pagedRowsBy<ListedRow>(
+    const asOf = input.as_of ?? null;
+    const { where, env, catalog } = await caseListWhere(ctx, input.project_id, input, asOf);
+    const display = caseListDisplay(input, env, catalog, contracts.listCases.name);
+    const groupColumns = sql`, ${display.group?.key ?? sql`NULL`} AS group_key, ${display.subGroup?.key ?? sql`NULL`} AS sub_group_key`;
+    const found = await pagedRowsBy<
+      ListedRow & { group_key: string | null; sub_group_key: string | null }
+    >(
       ctx.tx,
       input,
-      caseSort(input),
-      (p) => sql`${caseListRows(ctx, p.keys)} WHERE ${where} AND ${p.after} ${p.tail}`,
+      display.sort,
+      (p) =>
+        sql`${caseListRows(ctx, sql`${p.keys}${groupColumns}`, sql``, env)} WHERE ${where} AND ${p.after} ${p.tail}`,
     );
-    const counts =
-      input.cursor === undefined
-        ? await rows<{ key: string; name: string; total: number }>(
-            ctx.tx,
-            sql`SELECT ${groupCount(input.group)}, count(*)::int AS total FROM cases c
-                 JOIN processes pr ON pr.id = c.process_id
-                 ${caseListJoins(input)}
-                WHERE ${where} GROUP BY 1, 2 ORDER BY ${groupOrder(input.group)}`,
-          )
-        : null;
+    const counts = input.cursor === undefined ? await groupCounts(ctx, where, env, display) : null;
+    const total = counts ? counts.reduce((sum, g) => sum + g.total, 0) : null;
+    const items = await caseListItems(
+      ctx,
+      found.items.map(({ group_key: _g, sub_group_key: _s, ...row }) => row),
+      env.at,
+    );
+    const keysBy = (key: "group_key" | "sub_group_key") =>
+      Object.fromEntries(found.items.map((row) => [row.id, row[key] ?? ""]));
+    const columns = input.columns?.length
+      ? Object.fromEntries(await columnValues(ctx, found.items, input.columns, catalog, asOf))
+      : null;
     return {
       ...found,
-      total: counts ? counts.reduce((sum, g) => sum + g.total, 0) : null,
-      group_totals:
-        counts && input.group !== "none"
-          ? counts.map((g) =>
-              input.group === "final_state"
-                ? { ...g, name: stateNames[g.key as (typeof caseStates)[number]] }
-                : g,
-            )
-          : null,
-      items: await caseListItems(ctx, found.items),
+      total,
+      coverage: total === null ? null : coverageOf("cases", total, asOf),
+      ...(counts ? totalsOf(input, counts) : { group_totals: null, sub_group_totals: null }),
+      group_keys: display.group ? keysBy("group_key") : null,
+      sub_group_keys: display.subGroup ? keysBy("sub_group_key") : null,
+      column_values: columns,
+      items,
     };
   },
 });

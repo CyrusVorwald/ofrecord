@@ -96,18 +96,26 @@ describe.skipIf(!hasDatabase())("a party's cases", () => {
     expect(own.items.map((c) => c.id)).toEqual([onRecord.case.id]);
     // A View saves the filter.
     const filters = { party_record_id: acme };
-    const view = await h.run<{ definition: { filters: unknown } }>("create-view", "requester", {
-      project_id: projectId,
-      name: "Acme's cases",
-      definition: {
-        filters,
-        sort: "updated",
-        direction: "desc",
-        group: "none",
-        columns: ["number"],
+    const view = await h.run<{ definition: { filters: unknown; filter: unknown } }>(
+      "create-view",
+      "requester",
+      {
+        project_id: projectId,
+        name: "Acme's cases",
+        definition: {
+          filters,
+          sort: "updated",
+          direction: "desc",
+          group: "none",
+          columns: ["number"],
+        },
       },
+    );
+    // Stored as the case query's condition, not as the flat filter it was sent as.
+    expect(view.definition).toMatchObject({
+      filters: {},
+      filter: { field: "party", op: "any_of", value: [acme] },
     });
-    expect(view.definition.filters).toEqual(filters);
   });
 
   it("a value no longer current does not name the case", async () => {

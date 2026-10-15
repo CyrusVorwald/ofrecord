@@ -11,10 +11,10 @@ import {
   written,
 } from "../inputs.ts";
 import { COMMENT_MAX } from "../limits.ts";
-import { atOnceNoticeKinds, notificationModes } from "../lists.ts";
+import { atOnceNoticeKinds, notificationModes, viewTabSources } from "../lists.ts";
 import { countedPage, limitUpTo, page, pageInput } from "../pagination.ts";
 import { contract } from "../registry.ts";
-import { CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
+import { CaseDisplay, CaseViewDefinition, ViewRow, viewTargets } from "../views.ts";
 
 /**
  * Comments (docs/api-surface.md, Collaboration): threaded remarks on a Case or Record, written in
@@ -328,11 +328,14 @@ export const listViews = contract({
   input: z.strictObject({
     project_id: rowId,
     target: z.enum(viewTargets).default("cases"),
+    /** A Records View's Object; with `records`, only its Views. */
+    object_id: rowId.optional(),
     ...pageInput,
   }),
   output: page(ViewRow),
   permissions: ["project.read"],
-  description: "The views of a project the caller can use: their own and those shared with it.",
+  description:
+    "The views of a project the caller can use, of cases or of an object's records: their own and those shared with it.",
 });
 
 export const getView = contract({
@@ -359,7 +362,11 @@ export const createView = contract({
     project_id: rowId,
     id: clientId,
     name: named(),
+    /** Cases (the default), or the Records of `object_id`. */
+    target: z.enum(viewTargets).default("cases"),
     process_id: rowId.optional(),
+    /** A Records View's Object, which `target` `records` needs. */
+    object_id: rowId.optional(),
     definition: CaseViewDefinition,
     is_shared: z.boolean().default(false),
   }),
@@ -370,7 +377,7 @@ export const createView = contract({
   archived: "allowed",
   confirmation: "Save the view {name}.",
   description:
-    "Saves a view of the project's cases: filters, sort, grouping, and columns, private or shared with the project. Sharing needs write access. Filters that name a stage, requirement, or milestone need the view's process.",
+    "Saves a view of the project's cases, or of an object's records: its filter, order, grouping, and columns, private or shared with the project. Sharing needs write access. A filter that names a stage, requirement, or milestone needs the view's process.",
 });
 
 export const updateView = contract({
@@ -419,6 +426,172 @@ export const deleteView = contract({
     "Deletes a view: the caller's own, a shared one only with write access, or any shared one when the caller manages the project's definitions.",
 });
 
+/** A reader's own display of one list (docs/api-surface.md, Collaboration). */
+export const ViewPreferenceRow = z
+  .object({
+    /** `view:<id>` for a saved View, or a built-in list's key, such as `builtin:active`. */
+    view_key: z.string(),
+    display: CaseDisplay,
+    /** The reader's own Insights reading of the list; slice V2's, null until set. */
+    insight: z.record(z.string(), z.unknown()).nullable(),
+    updated_at: z.string(),
+  })
+  .meta({ id: "ViewPreferenceRow" });
+
+/** A list's key: a saved View's, or a built-in list's. */
+const viewKey = z
+  .string()
+  .regex(
+    /^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$/,
+    "Name a view as view:<id> or builtin:<key>.",
+  );
+
+export const listViewPreferences = contract({
+  name: "list-view-preferences",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/view-preferences",
+  input: z.strictObject({ project_id: rowId }),
+  output: z.object({ items: z.array(ViewPreferenceRow) }),
+  permissions: ["project.read"],
+  description:
+    "The caller's own display of each list of a project they changed: order, grouping, and columns over the view's default. Nobody else reads them.",
+});
+
+export const setViewPreference = contract({
+  name: "set-view-preference",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "PATCH",
+  path: "/projects/{project_id}/view-preferences",
+  input: z.strictObject({ project_id: rowId, view_key: viewKey, display: CaseDisplay }),
+  output: ViewPreferenceRow,
+  permissions: ["project.read"],
+  // A reader's display is their own and changes no record.
+  archived: "allowed",
+  description:
+    "Sets how the caller shows one list, for them alone: what they name replaces their display, over the view's default for everyone, which it never changes.",
+});
+
+export const resetViewPreference = contract({
+  name: "reset-view-preference",
+  group: "collaboration",
+  kind: "write",
+  tier: 1,
+  idempotent: true,
+  method: "DELETE",
+  path: "/projects/{project_id}/view-preferences",
+  input: z.strictObject({ project_id: rowId, view_key: viewKey }),
+  output: z.object({ view_key: z.string(), reset: z.literal(true) }),
+  permissions: ["project.read"],
+  archived: "allowed",
+  description: "Puts the caller's display of one list back to the view's default.",
+});
+
+/** A shared View pinned as a tab on a Process's or a Record's page (docs/api-surface.md, Collaboration). */
+export const ViewTabRow = z
+  .object({
+    id: z.string(),
+    project_id: z.string(),
+    view_id: z.string(),
+    source: z.enum(viewTabSources),
+    process_id: z.string().nullable(),
+    record_id: z.string().nullable(),
+    position: z.int(),
+    created_at: z.string(),
+    updated_at: z.string(),
+    created_by_actor_id: z.string(),
+  })
+  .meta({ id: "ViewTabRow" });
+
+/** A page a View is pinned on: a Process's or a Record's, exactly one. */
+const pageFields = { process_id: rowId.optional(), record_id: rowId.optional() };
+const onePage = [
+  (v: { process_id?: string | undefined; record_id?: string | undefined }) =>
+    (v.process_id === undefined) !== (v.record_id === undefined),
+  "Name a process or a record, not both.",
+] as const;
+
+export const listViewTabs = contract({
+  name: "list-view-tabs",
+  group: "collaboration",
+  kind: "read",
+  tier: 1,
+  method: "GET",
+  path: "/projects/{project_id}/view-tabs",
+  input: oneFieldSet(
+    z.strictObject({ project_id: rowId, ...pageFields }).refine(...onePage),
+    ["process_id"],
+    ["record_id"],
+  ),
+  output: z.object({ items: z.array(ViewTabRow) }),
+  permissions: ["project.read"],
+  description:
+    "The views pinned as tabs on a process's page or a record's page, in their order, each a shared view the caller can read.",
+});
+
+export const pinView = contract({
+  name: "pin-view",
+  group: "collaboration",
+  kind: "write",
+  tier: 2,
+  method: "POST",
+  path: "/projects/{project_id}/view-tabs",
+  input: oneFieldSet(
+    z.strictObject({ project_id: rowId, view_id: rowId, ...pageFields }).refine(...onePage),
+    ["process_id"],
+    ["record_id"],
+  ),
+  output: ViewTabRow,
+  status: 201,
+  permissions: ["project.read"],
+  archived: "allowed",
+  confirmation: "Pin the view as a tab.",
+  description:
+    "Pins a shared view of cases as the last tab of a process's page or a record's page, for everyone who reads it. Needs what sharing a view needs. A view pinned there already is answered as it is.",
+});
+
+export const moveViewTab = contract({
+  name: "move-view-tab",
+  group: "collaboration",
+  kind: "write",
+  tier: 2,
+  idempotent: true,
+  method: "PATCH",
+  path: "/projects/{project_id}/view-tabs/{view_tab_id}",
+  input: z.strictObject({
+    project_id: rowId,
+    view_tab_id: rowId,
+    /** Its place among the page's tabs, from 0; the others keep their order around it. */
+    position: z.int().min(0).max(99),
+  }),
+  output: z.object({ items: z.array(ViewTabRow) }),
+  permissions: ["project.read"],
+  archived: "allowed",
+  confirmation: "Move the tab.",
+  description:
+    "Moves a pinned view's tab to a place among its page's tabs, and answers the page's tabs in order.",
+});
+
+export const unpinView = contract({
+  name: "unpin-view",
+  group: "collaboration",
+  kind: "write",
+  tier: 2,
+  method: "DELETE",
+  path: "/projects/{project_id}/view-tabs/{view_tab_id}",
+  input: z.strictObject({ project_id: rowId, view_tab_id: rowId }),
+  output: z.object({ id: z.string(), deleted: z.literal(true) }),
+  permissions: ["project.read"],
+  archived: "allowed",
+  confirmation: "Remove the tab.",
+  description: "Removes a view's tab from its page; the view stays.",
+});
+
 export const collaborationContracts = [
   createComment,
   listComments,
@@ -435,4 +608,11 @@ export const collaborationContracts = [
   createView,
   updateView,
   deleteView,
+  listViewPreferences,
+  setViewPreference,
+  resetViewPreference,
+  listViewTabs,
+  pinView,
+  moveViewTab,
+  unpinView,
 ];

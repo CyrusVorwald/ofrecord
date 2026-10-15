@@ -76,10 +76,12 @@ export function expectedVisible(
   const caseOrRecord = (r: SeededRow) =>
     ownCase(r) || (value(r, "record_id") != null && named("records", "id", value(r, "record_id")));
 
+  const displayTables = new Set(["view_preferences", "view_tabs"]);
+
   function visible(r: SeededRow): boolean {
     const cached = memo.get(r);
     if (cached !== undefined) return cached;
-    const seen = rule(r);
+    const seen = displayTables.has(r.table) ? inProject(r) && listDisplay(r) : rule(r);
     memo.set(r, seen);
     return seen;
   }
@@ -92,6 +94,16 @@ export function expectedVisible(
     if (r.table === "drafts") return value(r, "owner_actor_id") === me;
     if (r.table === "draft_events") return named("drafts", "id", value(r, "draft_id"));
     return value(r, "layer") !== "person" || value(r, "owner_actor_id") === me;
+  }
+
+  /**
+   * A reader's own display of a list is theirs; a pinned View's tab is read with its View, each in a
+   * Project the session reads (wave 6).
+   */
+  function listDisplay(r: SeededRow): boolean {
+    return r.table === "view_preferences"
+      ? value(r, "actor_id") === me
+      : named("views", "id", value(r, "view_id"));
   }
 
   /** A chat account: its owner's, and an administrator's and the System's (wave 5 fixes). */

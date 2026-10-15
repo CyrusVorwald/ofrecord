@@ -1519,6 +1519,160 @@
         ],
         "type": "object"
       },
+      "CaseDisplay": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "direction": {
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "type": "string"
+          },
+          "finished": {
+            "enum": [
+              "all",
+              "past_week",
+              "past_month",
+              "none"
+            ],
+            "type": "string"
+          },
+          "group": {
+            "enum": [
+              "none",
+              "process",
+              "final_state",
+              "stage",
+              "timeliness",
+              "attribute"
+            ],
+            "type": "string"
+          },
+          "group_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          },
+          "sort": {
+            "enum": [
+              "created",
+              "updated",
+              "due",
+              "waiting",
+              "attribute"
+            ],
+            "type": "string"
+          },
+          "sort_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          },
+          "sub_group": {
+            "enum": [
+              "none",
+              "process",
+              "final_state",
+              "stage",
+              "timeliness",
+              "attribute"
+            ],
+            "type": "string"
+          },
+          "sub_group_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CaseDisplayRead": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "direction": {
+            "enum": [
+              "asc",
+              "desc",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "finished": {
+            "enum": [
+              "all",
+              "past_week",
+              "past_month",
+              "none",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "group": {
+            "enum": [
+              "none",
+              "process",
+              "final_state",
+              "stage",
+              "timeliness",
+              "attribute",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "group_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          },
+          "sort": {
+            "enum": [
+              "created",
+              "updated",
+              "due",
+              "waiting",
+              "attribute",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "sort_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          },
+          "sub_group": {
+            "enum": [
+              "none",
+              "process",
+              "final_state",
+              "stage",
+              "timeliness",
+              "attribute",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "sub_group_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CaseFollow": {
         "properties": {
           "case_id": {
@@ -1881,22 +2035,63 @@
             ],
             "type": "string"
           },
+          "filter": {
+            "$ref": "#/components/schemas/QueryFilter"
+          },
           "filters": {
             "$ref": "#/components/schemas/CaseViewFilters"
+          },
+          "finished": {
+            "enum": [
+              "all",
+              "past_week",
+              "past_month",
+              "none"
+            ],
+            "type": "string"
           },
           "group": {
             "enum": [
               "none",
               "process",
-              "final_state"
+              "final_state",
+              "stage",
+              "timeliness",
+              "attribute"
             ],
+            "type": "string"
+          },
+          "group_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
             "type": "string"
           },
           "sort": {
             "enum": [
               "created",
-              "updated"
+              "updated",
+              "due",
+              "waiting",
+              "attribute"
             ],
+            "type": "string"
+          },
+          "sort_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          },
+          "sub_group": {
+            "enum": [
+              "none",
+              "process",
+              "final_state",
+              "stage",
+              "timeliness",
+              "attribute"
+            ],
+            "type": "string"
+          },
+          "sub_group_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
             "type": "string"
           }
         },
@@ -1926,27 +2121,72 @@
             "type": "string",
             "x-ofrecord-open-enum": true
           },
+          "filter": {
+            "$ref": "#/components/schemas/QueryFilterRead"
+          },
           "filters": {
             "$ref": "#/components/schemas/CaseViewFiltersRead"
+          },
+          "finished": {
+            "enum": [
+              "all",
+              "past_week",
+              "past_month",
+              "none",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "group": {
             "enum": [
               "none",
               "process",
               "final_state",
+              "stage",
+              "timeliness",
+              "attribute",
               "unknown"
             ],
             "type": "string",
             "x-ofrecord-open-enum": true
           },
+          "group_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          },
           "sort": {
             "enum": [
               "created",
               "updated",
+              "due",
+              "waiting",
+              "attribute",
               "unknown"
             ],
             "type": "string",
             "x-ofrecord-open-enum": true
+          },
+          "sort_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
+          },
+          "sub_group": {
+            "enum": [
+              "none",
+              "process",
+              "final_state",
+              "stage",
+              "timeliness",
+              "attribute",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "sub_group_attribute": {
+            "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "type": "string"
           }
         },
         "required": [
@@ -10061,6 +10301,267 @@
         ],
         "type": "object"
       },
+      "QueryCondition": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "pattern": "^(?:[a-z][a-z_]{0,39}|attribute:[A-Za-z0-9][A-Za-z0-9_-]{0,99})$",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "contains",
+              "not_contains",
+              "is",
+              "is_not",
+              "less_than",
+              "more_than",
+              "before",
+              "after",
+              "between",
+              "any_of",
+              "none_of",
+              "includes_all",
+              "is_empty",
+              "is_not_empty",
+              "matches"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/QueryFilter"
+              }
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "op"
+        ],
+        "type": "object"
+      },
+      "QueryConditionRead": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "pattern": "^(?:[a-z][a-z_]{0,39}|attribute:[A-Za-z0-9][A-Za-z0-9_-]{0,99})$",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "contains",
+              "not_contains",
+              "is",
+              "is_not",
+              "less_than",
+              "more_than",
+              "before",
+              "after",
+              "between",
+              "any_of",
+              "none_of",
+              "includes_all",
+              "is_empty",
+              "is_not_empty",
+              "matches",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ]
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/QueryFilterRead"
+              }
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "op"
+        ],
+        "type": "object"
+      },
+      "QueryCoverage": {
+        "properties": {
+          "as_of": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "counted": {
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "counted",
+          "as_of",
+          "note"
+        ],
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "QueryFilter": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/components/schemas/QueryFilter"
+                },
+                "maxItems": 50,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/components/schemas/QueryFilter"
+                },
+                "maxItems": 50,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "not": {
+                "$ref": "#/components/schemas/QueryFilter"
+              }
+            },
+            "required": [
+              "not"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/components/schemas/QueryCondition"
+          }
+        ]
+      },
+      "QueryFilterRead": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "and": {
+                "items": {
+                  "$ref": "#/components/schemas/QueryFilterRead"
+                },
+                "maxItems": 50,
+                "type": "array"
+              }
+            },
+            "required": [
+              "and"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "or": {
+                "items": {
+                  "$ref": "#/components/schemas/QueryFilterRead"
+                },
+                "maxItems": 50,
+                "type": "array"
+              }
+            },
+            "required": [
+              "or"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "not": {
+                "$ref": "#/components/schemas/QueryFilterRead"
+              }
+            },
+            "required": [
+              "not"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/components/schemas/QueryConditionRead"
+          }
+        ]
+      },
       "RecordRow": {
         "properties": {
           "archived_at": {
@@ -13445,6 +13946,33 @@
         ],
         "type": "object"
       },
+      "ViewPreferenceRow": {
+        "properties": {
+          "display": {
+            "$ref": "#/components/schemas/CaseDisplayRead"
+          },
+          "insight": {
+            "additionalProperties": {},
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "view_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "view_key",
+          "display",
+          "insight",
+          "updated_at"
+        ],
+        "type": "object"
+      },
       "ViewRow": {
         "properties": {
           "created_at": {
@@ -13494,9 +14022,12 @@
           },
           "target": {
             "enum": [
-              "cases"
+              "cases",
+              "records",
+              "unknown"
             ],
-            "type": "string"
+            "type": "string",
+            "x-ofrecord-open-enum": true
           },
           "updated_at": {
             "type": "string"
@@ -13518,6 +14049,65 @@
           "created_by_actor_id",
           "may_change",
           "may_share"
+        ],
+        "type": "object"
+      },
+      "ViewTabRow": {
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "created_by_actor_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "process_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "enum": [
+              "process",
+              "record",
+              "unknown"
+            ],
+            "type": "string",
+            "x-ofrecord-open-enum": true
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "view_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "view_id",
+          "source",
+          "process_id",
+          "record_id",
+          "position",
+          "created_at",
+          "updated_at",
+          "created_by_actor_id"
         ],
         "type": "object"
       },
@@ -32428,6 +33018,61 @@
                           }
                         ]
                       },
+                      "filter": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "and": {
+                                "items": {
+                                  "$ref": "#/components/schemas/QueryFilter"
+                                },
+                                "maxItems": 50,
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "and"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "or": {
+                                "items": {
+                                  "$ref": "#/components/schemas/QueryFilter"
+                                },
+                                "maxItems": 50,
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "or"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "not": {
+                                "$ref": "#/components/schemas/QueryFilter"
+                              }
+                            },
+                            "required": [
+                              "not"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "$ref": "#/components/schemas/QueryCondition"
+                          },
+                          {
+                            "maxLength": 8000,
+                            "type": "string"
+                          }
+                        ]
+                      },
                       "final_state": {
                         "enum": [
                           "active",
@@ -33460,6 +34105,75 @@
           },
           {
             "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "and": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "and"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "or": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "or"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "not": {
+                      "$ref": "#/components/schemas/QueryFilter"
+                    }
+                  },
+                  "required": [
+                    "not"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/components/schemas/QueryCondition"
+                },
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "q",
             "required": false,
             "schema": {
@@ -33476,8 +34190,20 @@
               "default": "created",
               "enum": [
                 "created",
-                "updated"
+                "updated",
+                "due",
+                "waiting",
+                "attribute"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort_attribute",
+            "required": false,
+            "schema": {
+              "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
               "type": "string"
             }
           },
@@ -33503,9 +34229,59 @@
               "enum": [
                 "none",
                 "process",
-                "final_state"
+                "final_state",
+                "stage",
+                "timeliness",
+                "attribute"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_attribute",
+            "required": false,
+            "schema": {
+              "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sub_group",
+            "required": false,
+            "schema": {
+              "enum": [
+                "none",
+                "process",
+                "final_state",
+                "stage",
+                "timeliness",
+                "attribute"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sub_group_attribute",
+            "required": false,
+            "schema": {
+              "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "columns",
+            "required": false,
+            "schema": {
+              "items": {
+                "pattern": "^attribute:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
             }
           },
           {
@@ -33547,6 +34323,30 @@
                   "allOf": [
                     {
                       "properties": {
+                        "column_values": {
+                          "additionalProperties": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "type": "object"
+                          },
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "coverage": {
+                          "$ref": "#/components/schemas/QueryCoverage"
+                        },
+                        "group_keys": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
                         "group_totals": {
                           "items": {
                             "properties": {
@@ -33584,6 +34384,44 @@
                             "null"
                           ]
                         },
+                        "sub_group_keys": {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "sub_group_totals": {
+                          "items": {
+                            "properties": {
+                              "group_key": {
+                                "type": "string"
+                              },
+                              "key": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "total": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "group_key",
+                              "key",
+                              "name",
+                              "total"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        },
                         "total": {
                           "type": [
                             "integer",
@@ -33595,7 +34433,12 @@
                         "items",
                         "next_cursor",
                         "total",
-                        "group_totals"
+                        "coverage",
+                        "group_totals",
+                        "group_keys",
+                        "sub_group_keys",
+                        "column_values",
+                        "sub_group_totals"
                       ],
                       "type": "object"
                     },
@@ -45525,9 +46368,1386 @@
         "x-ofrecord-tier": 2
       }
     },
+    "/api/v1/projects/{project_id}/view-preferences": {
+      "delete": {
+        "description": "Puts the caller's display of one list back to the view's default.",
+        "operationId": "reset-view-preference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "view_key": {
+                    "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "view_key"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "reset": {
+                          "enum": [
+                            true
+                          ],
+                          "type": "boolean"
+                        },
+                        "view_key": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "view_key",
+                        "reset"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      },
+      "get": {
+        "description": "The caller's own display of each list of a project they changed: order, grouping, and columns over the view's default. Nobody else reads them.",
+        "operationId": "list-view-preferences",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/ViewPreferenceRow"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      },
+      "patch": {
+        "description": "Sets how the caller shows one list, for them alone: what they name replaces their display, over the view's default for everyone, which it never changes.",
+        "operationId": "set-view-preference",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "display": {
+                    "$ref": "#/components/schemas/CaseDisplay"
+                  },
+                  "view_key": {
+                    "pattern": "^(view:[0-9a-f-]{36}|builtin:[a-z_-]{1,40})$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "view_key",
+                  "display"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ViewPreferenceRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      }
+    },
+    "/api/v1/projects/{project_id}/view-tabs": {
+      "get": {
+        "description": "The views pinned as tabs on a process's page or a record's page, in their order, each a shared view the caller can read.",
+        "operationId": "list-view-tabs",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "process_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "record_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/ViewTabRow"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-kind": "read",
+        "x-ofrecord-one-of": [
+          [
+            "process_id"
+          ],
+          [
+            "record_id"
+          ]
+        ],
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 1
+      },
+      "post": {
+        "description": "Pins a shared view of cases as the last tab of a process's page or a record's page, for everyone who reads it. Needs what sharing a view needs. A view pinned there already is answered as it is.",
+        "operationId": "pin-view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "record_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "process_id"
+                    ]
+                  },
+                  {
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "process_id"
+                          ]
+                        }
+                      ]
+                    },
+                    "required": [
+                      "record_id"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "process_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "record_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "view_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "view_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ViewTabRow"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Pin the view as a tab.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/projects/{project_id}/view-tabs/{view_tab_id}": {
+      "delete": {
+        "description": "Removes a view's tab from its page; the view stays.",
+        "operationId": "unpin-view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view_tab_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "deleted": {
+                          "enum": [
+                            true
+                          ],
+                          "type": "boolean"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "deleted"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Remove the tab.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      },
+      "patch": {
+        "description": "Moves a pinned view's tab to a place among its page's tabs, and answers the page's tabs in order.",
+        "operationId": "move-view-tab",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "view_tab_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "maximum": 99,
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "position"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "properties": {
+                        "items": {
+                          "items": {
+                            "$ref": "#/components/schemas/ViewTabRow"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "meta": {
+                          "$ref": "#/components/schemas/Meta"
+                        }
+                      },
+                      "required": [
+                        "meta"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/Drafted"
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The caller does not hold the permission this needs. A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "431": {
+            "$ref": "#/components/responses/HeadersTooLarge"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "collaboration"
+        ],
+        "x-ofrecord-assistant": "direct",
+        "x-ofrecord-confirmation": "Move the tab.",
+        "x-ofrecord-idempotent": true,
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      }
+    },
     "/api/v1/projects/{project_id}/views": {
       "get": {
-        "description": "The views of a project the caller can use: their own and those shared with it.",
+        "description": "The views of a project the caller can use, of cases or of an object's records: their own and those shared with it.",
         "operationId": "list-views",
         "parameters": [
           {
@@ -45546,8 +47766,18 @@
             "schema": {
               "default": "cases",
               "enum": [
-                "cases"
+                "cases",
+                "records"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "object_id",
+            "required": false,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           },
@@ -45697,7 +47927,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Saves a view of the project's cases: filters, sort, grouping, and columns, private or shared with the project. Sharing needs write access. Filters that name a stage, requirement, or milestone need the view's process.",
+        "description": "Saves a view of the project's cases, or of an object's records: its filter, order, grouping, and columns, private or shared with the project. Sharing needs write access. A filter that names a stage, requirement, or milestone needs the view's process.",
         "operationId": "create-view",
         "parameters": [
           {
@@ -45750,8 +47980,20 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "object_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
                   "process_id": {
                     "format": "uuid",
+                    "type": "string"
+                  },
+                  "target": {
+                    "default": "cases",
+                    "enum": [
+                      "cases",
+                      "records"
+                    ],
                     "type": "string"
                   }
                 },
@@ -46477,7 +48719,7 @@
     },
     "/api/v1/records": {
       "get": {
-        "description": "The records of an object with their current values, or their values as of a time; with q, those whose display name contains it, the name itself first, then names that start with it.",
+        "description": "The records of an object with their current values, or their values as of a time; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it.",
         "operationId": "list-records",
         "parameters": [
           {
@@ -46510,6 +48752,66 @@
               "minLength": 1,
               "type": "string",
               "x-ofrecord-since": "2026-10-11"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "and": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "and"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "or": {
+                      "items": {
+                        "$ref": "#/components/schemas/QueryFilter"
+                      },
+                      "maxItems": 50,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "or"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "not": {
+                      "$ref": "#/components/schemas/QueryFilter"
+                    }
+                  },
+                  "required": [
+                    "not"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "$ref": "#/components/schemas/QueryCondition"
+                },
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                }
+              ]
             }
           },
           {

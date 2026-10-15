@@ -32,7 +32,7 @@ What the shipped plans left, in one ranked list, so a plan's Left section points
 | 24 | A subaward amendment that re-runs the agreement and its approval | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the first customer's modification | M |
 | 25 | "Whichever is earlier" deadlines; the next business day and the US federal holiday calendar shipped in wave 4 (`nextBusinessDay`, the working calendar) | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a customer's auditor testing the day | M |
 | 26 | A dated pre-2024 Policy version | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | a customer auditing older Federal awards | S |
-| 27 | Views in a template, and an Attribute filter on `list-cases` | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the fiscal-year package asked for by filter | M |
+| 27 | Views in a template; the Attribute filter on `list-cases` is built (wave 6, the case query) | [Subrecipient monitoring](subrecipient-monitoring-plan.md) | the fiscal-year package asked for by filter | S |
 | 28 | File inclusion (`include_file_content`) in one-Case and multi-Case packages, with a size limit for the zip | [Core depth](core-depth-plan.md) | a reader holding the bytes without access to the document source | M |
 | 29 | Packages across Projects | [Core depth](core-depth-plan.md) | a reader with read-all in several Projects asking for one | M |
 | 30 | A second level of escalation | [Core depth](core-depth-plan.md) | a template naming two | S |

@@ -1,19 +1,17 @@
 import { z } from "zod";
 import { authorities } from "../actors.ts";
+import { attributeKey, caseOrderAndGroups, filterFor, QueryCoverage } from "../case-query.ts";
 import { evidenceKinds } from "../commands.ts";
 import { Evaluation, requirementStatuses } from "../evaluation.ts";
 import { HistoryEntryPublic } from "../history.ts";
 import { actorOrMe, optionalInstant, queryBoolean, rowId, searchQuery } from "../inputs.ts";
 import {
   assignmentStatuses,
-  caseGroups,
-  caseSorts,
   caseStates,
   checkRunResults,
   finalStates,
   identificationMethods,
   signInFactors,
-  sortDirections,
 } from "../lists.ts";
 import { countedPage, page, pageInput } from "../pagination.ts";
 import { checkSettings, outcomeEffects, requirementKinds } from "../process-definition.ts";
@@ -369,8 +367,15 @@ export const caseFilters = {
   started_until: optionalInstant,
 };
 
-/** What the case list shows: a View's filters and the search, as `list-cases` takes them. */
-export const caseListFilter = z.strictObject({ ...caseFilters, q: searchQuery.optional() });
+/** The case query's tree over Cases, as `list-cases` and a package of several take it. */
+const caseQueryFilter = filterFor("cases").optional();
+
+/** What the case list shows: a View's filters, its filter tree, and the search, as `list-cases` takes them. */
+export const caseListFilter = z.strictObject({
+  ...caseFilters,
+  filter: caseQueryFilter,
+  q: searchQuery.optional(),
+});
 
 export const listCases = contract({
   name: "list-cases",
@@ -384,16 +389,42 @@ export const listCases = contract({
     ...caseFilters,
     /** The Cases running under one Process version; not a View's filter. */
     process_version_id: rowId.optional(),
+    /**
+     * The case query (docs/api-surface.md, The case query): a filter tree over the Cases' fields
+     * and Attributes, joined with AND to the flat filters, which name conditions of it. As JSON, or
+     * its JSON text in a query string.
+     */
+    filter: caseQueryFilter,
+    /** The list as it stood at an instant: state, Stages, waits, and values then. */
+    as_of: optionalInstant,
     q: searchQuery.optional(),
-    sort: z.enum(caseSorts).default("created"),
-    direction: z.enum(sortDirections).default("asc"),
-    group: z.enum(caseGroups).default("none"),
+    ...caseOrderAndGroups,
+    sort: caseOrderAndGroups.sort.default("created"),
+    direction: caseOrderAndGroups.direction.default("asc"),
+    group: caseOrderAndGroups.group.default("none"),
+    /** Attributes whose values each row carries, for the list's columns (`attribute:<id>`). */
+    columns: z.array(attributeKey).max(20).optional(),
     ...pageInput,
   }),
   output: countedPage(CaseListItem).extend({
+    /** On the first page, what the count covers: the cases the caller can read now, and when. */
+    coverage: QueryCoverage.nullable(),
     /** On the first page of a grouped list, how many cases each group holds, in group order. */
     group_totals: z
       .array(z.object({ key: z.string(), name: z.string(), total: z.int() }))
+      .nullable(),
+    /**
+     * In a grouped list, the group each row is in by its id, as `group_totals` keys it ("" for no
+     * value): a row's place in this list, not a field of the Case.
+     */
+    group_keys: z.record(z.string(), z.string()).nullable(),
+    /** In a sub-grouped list, the sub-group each row is in within its group, by its id. */
+    sub_group_keys: z.record(z.string(), z.string()).nullable(),
+    /** The Attribute columns asked for, by row id, then `attribute:<id>`, as a person reads them. */
+    column_values: z.record(z.string(), z.record(z.string(), z.string())).nullable(),
+    /** On the first page of a sub-grouped list, how many each sub-group within each group holds. */
+    sub_group_totals: z
+      .array(z.object({ group_key: z.string(), key: z.string(), name: z.string(), total: z.int() }))
       .nullable(),
   }),
   permissions: ["project.read"],

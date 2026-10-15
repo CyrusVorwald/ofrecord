@@ -21,7 +21,7 @@ import { CaseSelection } from "./case-selection";
 
 type GroupTotals = NonNullable<Output<"list-cases">["group_totals"]>;
 
-const groupKeys = {
+const groupKeys: Partial<Record<(typeof caseGroups)[number], (row: CaseListItem) => string>> = {
   none: () => "",
   process: (row: CaseListItem) => row.process_id,
   final_state: (row: CaseListItem) => row.final_state ?? "active",
@@ -92,7 +92,7 @@ export function CaseList({
   groupTotals: GroupTotals | null;
   more?: Pages | undefined;
 }) {
-  const groupOf = groupKeys[group];
+  const groupOf = groupKeys[group] ?? (() => "");
   const entry = useLocation({ select: (location) => location.state.__TSR_key });
   const shown = useSteadyOrder(rows, list, {
     groupOf: group === "none" ? undefined : groupOf,

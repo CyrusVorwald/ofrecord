@@ -204,6 +204,18 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
     group: "process",
     columns: ["number", "title", "due"],
   };
+  /** As a View stores it: the flat filters as the case query's tree, a column no list shows dropped. */
+  const stored = {
+    ...definition,
+    filters: {},
+    filter: {
+      and: [
+        { field: "state", op: "any_of", value: ["active"] },
+        { field: "waiting_on", op: "any_of", value: ["me"] },
+      ],
+    },
+    columns: ["number", "due"],
+  };
 
   it("documents each status a document source's failures answer", async () => {
     const document = (await (await t.app.request("/api/v1/openapi.json")).json()) as {
@@ -281,7 +293,7 @@ describe.skipIf(!hasDatabase())("registry routes", () => {
       headers: await t.headersFor("requester"),
     });
     expect(read.status).toBe(200);
-    expect(((await read.json()) as { definition: unknown }).definition).toEqual(definition);
+    expect(((await read.json()) as { definition: unknown }).definition).toEqual(stored);
 
     // The path names the View; a different id in the body is refused, never silently overruled.
     const clashing = await t.app.request(`${views}/${view.id}`, {

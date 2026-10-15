@@ -9,15 +9,64 @@ export type FinalState = (typeof finalStates)[number];
 /** A Case's state as `list-cases` filters and groups it: still active, or how it ended. */
 export const caseStates = ["active", ...finalStates] as const;
 
-/** The orders `list-cases` offers: by creation (the Case number) or by last change. */
-export const caseSorts = ["created", "updated"] as const;
+/**
+ * The orders `list-cases` offers: by creation (the Case number), by last change, by the soonest
+ * due time of an open Requirement, or by how long the oldest open Requirement has waited, each
+ * Case with none of them last; or by a number, amount, date, or time Attribute that `sort_attribute`
+ * names.
+ */
+export const caseSorts = ["created", "updated", "due", "waiting", "attribute"] as const;
 export const sortDirections = ["asc", "desc"] as const;
 
 /**
  * How `list-cases` groups its rows, each group contiguous across pages: by Process (its name by
- * code unit, then its id), or by final state, active first, then `finalStates` in order.
+ * code unit, then its id); by final state, active first, then `finalStates` in order; by the first
+ * active Stage; by timeliness, overdue first; or by an Attribute that holds one value of a closed
+ * set (a choice, yes or no, a Record, or a person), in its options' order, which `group_attribute`
+ * (or `sub_group_attribute`) names.
  */
-export const caseGroups = ["none", "process", "final_state"] as const;
+export const caseGroups = [
+  "none",
+  "process",
+  "final_state",
+  "stage",
+  "timeliness",
+  "attribute",
+] as const;
+
+/**
+ * A Case's timeliness, as the list groups it: by its open Requirement due soonest, at the list's
+ * instant (design 3.4), worst first.
+ */
+export const caseTimeliness = [
+  "overdue",
+  "due_within_day",
+  "due_within_week",
+  "not_due",
+  "no_due",
+] as const;
+
+/**
+ * The parts of a case list's row it may show beside the title, each a column a reader turns on or
+ * off: the number, the Process, the active Stages, the open Requirements, whom each waits on, when
+ * each is due, when the Case started, and its last change; and any Attribute (`attribute:<id>`).
+ */
+export const caseColumns = [
+  "number",
+  "process",
+  "stage",
+  "open_requirements",
+  "waiting_on",
+  "due",
+  "started",
+  "updated",
+] as const;
+
+/** The pages a View is pinned to as a tab: a Process's, or a Record's (a Party's). */
+export const viewTabSources = ["process", "record"] as const;
+
+/** Which finished Cases a list keeps beside the active ones: all, those finished lately, or none. */
+export const finishedWindows = ["all", "past_week", "past_month", "none"] as const;
 
 /** What an Attribute belongs to: an Object, or one Process's own facts. */
 export const attributeOwnerKinds = ["object", "process"] as const;

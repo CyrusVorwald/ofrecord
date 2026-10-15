@@ -51,6 +51,7 @@ const bindings: Record<string, () => void> = {
   checkUnavailableReasons: same(schemas.checkUnavailableReasons, stored.checkUnavailableReasons),
   checksCeilings: same(schemas.checksCeilings, stored.checksCeilings),
   holidaySets: same(schemas.holidaySets, stored.holidaySets),
+  viewTabSources: same(schemas.viewTabSources, stored.viewTabSources),
   // The columns are free text; every channel the service and the API write is one of the list.
   channels: () => {
     const written = [
@@ -105,8 +106,7 @@ const bindings: Record<string, () => void> = {
   ruleLayers: same(schemas.ruleLayers, stored.ruleLayers),
   channelModes: same(schemas.channelModes, stored.channelModes),
   channelKinds: same(schemas.channelKinds, stored.channelKinds),
-  // Phase 1 saves no View of Records: the column allows them, no operation saves one.
-  viewTargets: within(schemas.viewTargets, stored.viewTargets),
+  viewTargets: same(schemas.viewTargets, stored.viewTargets),
 };
 
 /** Lists packages/schemas owns, with no copy elsewhere to drift from. */
@@ -145,10 +145,21 @@ const schemasOwned: Record<string, string> = {
   milestoneFinals: "Part of the Process definition; finalStates, which is bound, holds each.",
   numericAttributeTypes:
     "The attribute types a comparison may test; the engine and the process editor read this one list.",
-  processFilters: "The View filters that name part of a Process; a View stores them as JSON.",
   refusalCodes:
     "The codes the engine and the service refuse with; the scan in refusal-codes.test.ts holds each to an operation, and nothing stores them.",
   sortDirections: "The directions a sorted list offers; nothing stores them.",
+  caseColumns:
+    "The columns a case list shows; a View stores its choice as JSON under its own schema.",
+  caseTimeliness:
+    "A Case's timeliness as the list groups it, derived on read from due times; nothing stores it.",
+  finishedWindows: "Which finished Cases a list keeps; a View stores its choice as JSON.",
+  querySubjects: "What a case query chooses; a View's target is bound, and nothing else stores it.",
+  fieldKinds:
+    "What a case query's field holds, derived from an Attribute's type; nothing stores it.",
+  queryOperators:
+    "A case query's operators; a View stores a filter tree as JSON under its own schema.",
+  timelinessValues:
+    "A Requirement's timeliness, derived on read at a query's instant; nothing stores it.",
   staleReasons: "What the engine's evidence standing reports; nothing stores them.",
   submissionOutcomes:
     "What get-check-accuracy derives on read from the history; nothing stores them.",

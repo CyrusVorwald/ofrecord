@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { since } from "../api-versions.ts";
+import { filterFor } from "../case-query.ts";
 import {
   named,
   nullableProject,
@@ -296,13 +297,18 @@ export const listRecords = contract({
     project_id: nullableProject,
     /** Keeps the Records whose display name (`title`) contains it, whatever its case, ranked by how it matches. */
     q: since(searchQuery.optional(), "2026-10-11"),
+    /**
+     * The case query over the Object's Records (docs/api-surface.md, The case query): its name,
+     * when it was made, and its Attributes. As JSON, or its JSON text in a query string.
+     */
+    filter: filterFor("records").optional(),
     as_of: optionalInstant,
     ...pageInput,
   }),
   output: page(RecordRow),
   permissions: ["project.read"],
   description:
-    "The records of an object with their current values, or their values as of a time; with q, those whose display name contains it, the name itself first, then names that start with it.",
+    "The records of an object with their current values, or their values as of a time; with a filter, those it keeps; with q, those whose display name contains it, the name itself first, then names that start with it.",
 });
 
 export const getRecordsByIds = contract({

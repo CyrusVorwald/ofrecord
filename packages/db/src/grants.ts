@@ -216,6 +216,10 @@ export const tableGrants = {
   case_follows: { policy: "home", update: ["following"], delete: false },
   /** `mode`: a Member changes how they hear of one kind of notice (docs/data-model.md, Collaboration). */
   notification_preferences: { policy: "home", update: ["mode"], delete: false },
+  /** `display`, `insight`: a reader changes their own display of a list; Reset deletes it (wave 6). */
+  view_preferences: { policy: "home", update: ["display", "insight"], delete: true },
+  /** `position`: a pinned View's tab moves; unpinning deletes it (wave 6). */
+  view_tabs: { policy: "project", update: ["position"], delete: true },
   views: {
     policy: "views",
     update: ["name", "process_id", "definition", "definition_schema_version", "is_shared"],

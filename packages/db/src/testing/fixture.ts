@@ -1406,6 +1406,22 @@ async function seedProject(
     },
     { isShared: false, ownerActorId: adminActorId },
   );
+  // The administrator's own display of the shared View, and that View pinned on the Process (wave 6).
+  await s.insert("view_preferences", {
+    id: uuidv7(),
+    actor_id: adminActorId,
+    view_key: `view:${sharedViewId}`,
+    display: { group: "process" },
+    ...base,
+  });
+  await s.insert("view_tabs", {
+    id: uuidv7(),
+    view_id: sharedViewId,
+    source: "process",
+    process_id: processId,
+    position: 0,
+    ...base,
+  });
   const magicLinkHash = uuidv7();
   const magicLinkId = await s.insert("magic_links", {
     id: uuidv7(),

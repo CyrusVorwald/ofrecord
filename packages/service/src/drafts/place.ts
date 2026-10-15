@@ -22,6 +22,7 @@ export const subjectTables: Readonly<Record<string, SQL>> = {
   policy_id: sql.raw("policies"),
   process_id: sql.raw("processes"),
   view_id: sql.raw("views"),
+  view_tab_id: sql.raw("view_tabs"),
   role_grant_id: sql.raw("role_grants"),
   delegation_id: sql.raw("delegations"),
   case_callback_id: sql.raw("case_callbacks"),

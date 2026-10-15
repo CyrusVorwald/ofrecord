@@ -1392,6 +1392,52 @@ describe.skipIf(!databaseUrl())("row-level security", () => {
       );
     });
 
+    it("keeps a reader's display of a list their own, and reads and pins a shared View's tab with write access (wave 6)", async () => {
+      const { session, actorId, projectId, other: kit } = lee();
+      const preference = (actor: string, key = "builtin:active") => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        actor_id: actor,
+        view_key: key,
+        display: { group: "stage" },
+        created_by_actor_id: actorId,
+      });
+      expect(await as(session).insert("view_preferences", preference(actorId))).toBeNull();
+      expect(await as(session).insert("view_preferences", preference(kit.session.actorId))).toBe(
+        "42501",
+      );
+      // The Admin's own display is neither read nor changed by them.
+      const theirs = fx.rows.find(
+        (r) => r.table === "view_preferences" && r.organizationId === fx.B.id,
+      )?.id as string;
+      expect(theirs).toBeDefined();
+      expect(await as(session).ids("view_preferences")).not.toContain(theirs);
+      const touch = "UPDATE view_preferences SET display = '{}' WHERE id = $1";
+      expect((await as(session).query(touch, [theirs])).rowCount).toBe(0);
+      expect(
+        await as(session).state(
+          "UPDATE view_preferences SET view_key = 'builtin:x' WHERE actor_id = $1",
+          [actorId],
+        ),
+      ).toBe("42501");
+      // A shared View's tab is read with it, and one is pinned with write access, of a shared View alone.
+      const tab = fx.rows.find((r) => r.table === "view_tabs" && r.organizationId === fx.B.id);
+      expect(await as(session).ids("view_tabs")).toContain(tab?.id);
+      const pin = (viewId: string) => ({
+        id: uuidv7(),
+        organization_id: fx.B.id,
+        project_id: projectId,
+        view_id: viewId,
+        source: "record",
+        record_id: lee().started.recordId,
+        created_by_actor_id: actorId,
+      });
+      expect(await as(session).insert("view_tabs", pin(fx.B.projects[0].sharedViewId))).toBeNull();
+      // Another's private View is not found by the tab's owner scope, before any policy is read.
+      expect(await as(session).insert("view_tabs", pin(fx.B.projects[0].ownViewId))).toBe("23503");
+    });
+
     it("lets a Member's time zone change and nothing else of their membership but its standing", async () => {
       const { session } = lee();
       const member = fx.rows.find(

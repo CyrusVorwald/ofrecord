@@ -4,9 +4,11 @@ import * as contracts from "@ofrecord/schemas/contracts/audit";
 import { caseListFilter } from "@ofrecord/schemas/contracts/cases";
 import { sql } from "drizzle-orm";
 import type { z } from "zod";
-import { caseListJoins, caseListWhere, stateNames } from "../cases/reads.ts";
+import { caseListWhere, stateNames } from "../cases/reads.ts";
 import { invalid, notFound } from "../errors.ts";
 import { actorNames } from "../members.ts";
+import type { QueryCatalog } from "../query/index.ts";
+import { filterSentence } from "../query/words.ts";
 import { recordDisplayNames } from "../records/display-name.ts";
 import type { OperationContext } from "../registry/definition.ts";
 import { one, rows } from "../session/index.ts";
@@ -65,17 +67,27 @@ async function recordName(ctx: OperationContext, recordId: string): Promise<stri
   return names.text(recordId) ?? "A record";
 }
 
-/** Each term the filter gives, in the order `list-cases` names its fields, `me` as the requester. */
+/**
+ * Each term the filter gives, in the order `list-cases` names its fields, `me` as the requester;
+ * the filter tree as one term, its JSON beside it in words.
+ */
 async function filterTerms(
   ctx: OperationContext,
   filter: Filter,
   projectId: string,
+  catalog: QueryCatalog,
 ): Promise<AuditFilterTerm[]> {
   const terms: AuditFilterTerm[] = [];
   for (const field of Object.keys(caseListFilter.shape) as (keyof Filter)[]) {
     const given = filter[field];
     if (given === undefined) continue;
-    const value = field === "assignee_actor_id" && given === "me" ? ctx.actor.id : given;
+    if (field === "filter") {
+      const tree = given as NonNullable<Filter["filter"]>;
+      const text = await filterSentence(ctx, tree, catalog);
+      terms.push({ field, value: JSON.stringify(tree), text });
+      continue;
+    }
+    const value = (field === "assignee_actor_id" && given === "me" ? ctx.actor.id : given) as Value;
     const text = (await termText[field]?.(ctx, value, projectId)) ?? String(value);
     terms.push({ field, value: value instanceof Date ? value.toISOString() : value, text });
   }
@@ -101,14 +113,17 @@ export async function packageCases(
     if (cases.length < ids.length) throw notFound("That case was not found.");
     return { cases, terms: null };
   }
+  const { where, catalog, filters } = await caseListWhere(ctx, input.project_id, input.filter);
   const cases = await rows<PackageCase>(
     ctx.tx,
-    sql`SELECT ${columns} FROM cases c ${caseListJoins(input.filter)}
-         WHERE ${caseListWhere(ctx, input.project_id, input.filter)}
+    sql`SELECT ${columns} FROM cases c WHERE ${where}
          ORDER BY c.id LIMIT ${contracts.MAX_PACKAGE_CASES + 1}`,
   );
   if (cases.length === 0) throw invalid("No cases match this filter.");
   if (cases.length > contracts.MAX_PACKAGE_CASES)
     throw invalid(`${contracts.PACKAGE_CASES_LIMIT} Narrow the filter.`);
-  return { cases, terms: await filterTerms(ctx, input.filter, input.project_id) };
+  // The tree as stored: its Attributes named by id.
+  const tree = input.filter.filter ? filters.at(-1) : undefined;
+  const filter = tree ? { ...input.filter, filter: tree } : input.filter;
+  return { cases, terms: await filterTerms(ctx, filter, input.project_id, catalog) };
 }

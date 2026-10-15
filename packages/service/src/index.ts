@@ -95,6 +95,8 @@ import { type BoundSession, withSession } from "./session/index.ts";
 import { syncOperations } from "./sync/delta.ts";
 import { unsentOperations } from "./unsent/index.ts";
 import { viewOperations } from "./views/index.ts";
+import { viewPreferenceOperations } from "./views/preferences.ts";
+import { viewTabOperations } from "./views/tabs.ts";
 import { callbackOperations } from "./webhooks/callbacks.ts";
 import { webhookOperations } from "./webhooks/operations.ts";
 
@@ -146,6 +148,8 @@ export const operations = [
   ...unreadOperations,
   ...preferenceOperations,
   ...viewOperations,
+  ...viewPreferenceOperations,
+  ...viewTabOperations,
   ...inboxOperations,
   ...unsentOperations,
   ...auditOperations,

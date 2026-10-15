@@ -69,7 +69,9 @@ const filterNames: Record<FilterKey, string> = {
   delivery_failed: "Delivery failed",
   party_record_id: "Party",
 };
-const groupNames: Record<(typeof caseGroups)[number], string> = {
+/** The groupings the menu offers. */
+const shownGroups = ["none", "process", "final_state"] as const satisfies readonly (typeof caseGroups)[number][];
+const groupNames: Record<(typeof shownGroups)[number], string> = {
   none: "No grouping",
   process: "By process",
   final_state: "By state",
@@ -207,7 +209,7 @@ export function FilterBar({
             "display",
           ]),
         ),
-        ...caseGroups.map((group) =>
+        ...shownGroups.map((group) =>
           choose(
             group === "none" ? groupNames.none : `Group ${groupNames[group].toLowerCase()}`,
             (search.group ?? "none") === group,
@@ -484,10 +486,10 @@ function DisplayMenu({
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup
           value={search.group ?? "none"}
-          onValueChange={(group: (typeof caseGroups)[number]) => set({ group })}
+          onValueChange={(group: (typeof shownGroups)[number]) => set({ group })}
         >
           <DropdownMenuLabel>Grouping</DropdownMenuLabel>
-          {caseGroups.map((group) => (
+          {shownGroups.map((group) => (
             <DropdownMenuRadioItem key={group} value={group}>
               {groupNames[group]}
             </DropdownMenuRadioItem>
@@ -576,8 +578,8 @@ function FilterSheet({
           {select(
             "Grouping",
             search.group ?? "none",
-            caseGroups.map((group) => ({ value: group, label: groupNames[group] })),
-            (group) => set({ group: group as (typeof caseGroups)[number] }),
+            shownGroups.map((group) => ({ value: group, label: groupNames[group] })),
+            (group) => set({ group: group as (typeof shownGroups)[number] }),
           )}
         </div>
         <SheetFooter className="flex-row">

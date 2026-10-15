@@ -12,14 +12,8 @@ import {
 import * as contracts from "@ofrecord/schemas/contracts/data";
 import { type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
-import {
-  caseListItems,
-  caseListRows,
-  casesNaming,
-  type ListedRow,
-  nameKeys,
-  numberKey,
-} from "../cases/reads.ts";
+import { nameKeys, numberKey } from "../cases/list-display.ts";
+import { caseListItems, caseListRows, type ListedRow } from "../cases/reads.ts";
 import {
   databaseCode,
   invalid,
@@ -40,6 +34,7 @@ import { idKey, idPage, pagedRowsBy, type SortKey } from "../pagination.ts";
 import { peopleOf } from "../participants.ts";
 import { asSystem } from "../permissions.ts";
 import { mayDefine, refuseArchived } from "../projects.ts";
+import { builtInWhere, queryWhere } from "../query/index.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
@@ -542,9 +537,20 @@ const listRecords = implement(contracts.listRecords, {
   scope: "handler",
   async handler(ctx, input) {
     const asOf = input.as_of ?? null;
+    const query = input.filter
+      ? (
+          await queryWhere(ctx, {
+            subject: "records",
+            place: { objectId: input.object_id },
+            filters: [{ filter: input.filter, path: ["filter"] }],
+            asOf,
+          })
+        ).where
+      : sql`true`;
     const where = sql`object_id = ${input.object_id}
         AND (${input.project_id ?? null}::uuid IS NULL OR project_id = ${input.project_id ?? null}::uuid)
-        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}`;
+        AND (project_id IS NULL OR ${ctx.permissions.projectFilter("project.read")}) AND ${madeBy(input.as_of)}
+        AND ${query}`;
     const { q } = input;
     if (q !== undefined) await ctx.tx.execute(sql`SET LOCAL jit = off`);
     const found =
@@ -639,7 +645,12 @@ const listRecordCases = implement(contracts.listRecordCases, {
   scope: "handler",
   async handler(ctx, input) {
     ctx.permissions.requireOn((await loadRecord(ctx, input.record_id)).project_id, "read");
-    const where = sql`${casesNaming(input.record_id)} AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}`;
+    const naming = builtInWhere(ctx, "cases", {
+      field: "party",
+      op: "any_of",
+      value: [input.record_id],
+    });
+    const where = sql`${naming} AND ${ctx.permissions.projectFilter("project.read", sql`c.project_id`)}`;
     const projects = sql`JOIN projects pj ON pj.id = c.project_id`;
     const found = await pagedRowsBy<ListedRow>(
       ctx.tx,
