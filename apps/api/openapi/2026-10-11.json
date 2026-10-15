@@ -7300,6 +7300,12 @@
           "installed_by_actor_id": {
             "type": "string"
           },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
           },
@@ -7505,6 +7511,7 @@
           "approved_by_actor_id",
           "approved_at",
           "uninstalled_at",
+          "last_used_at",
           "uninstalling"
         ],
         "type": "object"
@@ -7564,6 +7571,12 @@
           },
           "installed_by_actor_id": {
             "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
@@ -7773,6 +7786,7 @@
           "approved_by_actor_id",
           "approved_at",
           "uninstalled_at",
+          "last_used_at",
           "uninstalling",
           "client_secret",
           "signing_secret"
@@ -12799,6 +12813,284 @@
         ],
         "type": "object"
       },
+      "UpdatedInstallation": {
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "api_version": {
+            "type": "string"
+          },
+          "approved_at": {
+            "type": "string"
+          },
+          "approved_by_actor_id": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_secret": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hosts": {
+            "items": {
+              "properties": {
+                "host": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "host",
+                "purpose"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "installed_at": {
+            "type": "string"
+          },
+          "installed_by_actor_id": {
+            "type": "string"
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending": {
+            "properties": {
+              "added_hosts": {
+                "items": {
+                  "properties": {
+                    "host": {
+                      "type": "string"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "host",
+                    "purpose"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "added_scopes": {
+                "items": {
+                  "properties": {
+                    "granted": {
+                      "type": "boolean"
+                    },
+                    "group": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "operation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "purpose": {
+                      "type": "string"
+                    },
+                    "sensitive": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "operation",
+                    "group",
+                    "purpose",
+                    "sensitive",
+                    "granted"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "name": {
+                "type": "string"
+              },
+              "requested_at": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "version",
+              "name",
+              "added_scopes",
+              "added_hosts",
+              "requested_at"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "previous_signing_secret_expires_at": {
+            "type": "string"
+          },
+          "project_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "public_key": {
+            "type": "boolean"
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopes": {
+            "items": {
+              "properties": {
+                "granted": {
+                  "type": "boolean"
+                },
+                "group": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "operation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "sensitive": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "operation",
+                "group",
+                "purpose",
+                "sensitive",
+                "granted"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "signing_secret": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "uninstalled",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "uninstalled_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uninstalling": {
+            "properties": {
+              "callbacks": {
+                "type": "integer"
+              },
+              "confirmation": {
+                "type": "string"
+              },
+              "filed_cases": {
+                "type": "integer"
+              },
+              "open_cases": {
+                "type": "integer"
+              },
+              "webhooks": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "open_cases",
+              "filed_cases",
+              "webhooks",
+              "callbacks",
+              "confirmation"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "publisher",
+          "channel",
+          "actor_id",
+          "client_id",
+          "public_key",
+          "api_version",
+          "version",
+          "scopes",
+          "hosts",
+          "project_ids",
+          "status",
+          "pending",
+          "installed_by_actor_id",
+          "installed_at",
+          "approved_by_actor_id",
+          "approved_at",
+          "uninstalled_at",
+          "last_used_at",
+          "uninstalling"
+        ],
+        "type": "object"
+      },
       "ValueRow": {
         "properties": {
           "active_from": {
@@ -12992,6 +13284,18 @@
               "null"
             ]
           },
+          "disabled_detail": {
+            "enum": [
+              "receiver_gone",
+              "owner_removed",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "disabled_reason": {
             "enum": [
               "by_owner",
@@ -13075,6 +13379,7 @@
           "events",
           "status",
           "disabled_reason",
+          "disabled_detail",
           "disabled_at",
           "owner_actor_id",
           "installation_id",
@@ -13239,6 +13544,18 @@
               "null"
             ]
           },
+          "disabled_detail": {
+            "enum": [
+              "receiver_gone",
+              "owner_removed",
+              null,
+              "unknown"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "disabled_reason": {
             "enum": [
               "by_owner",
@@ -13325,6 +13642,7 @@
           "events",
           "status",
           "disabled_reason",
+          "disabled_detail",
           "disabled_at",
           "owner_actor_id",
           "installation_id",
@@ -13531,7 +13849,7 @@
       }
     ],
     "x-ofrecord-snapshot": {
-      "reason": "wave 5 fixes: explain-permission reads a decision's requirement, and rule fields may name one value",
+      "reason": "merge of wave 5 fixes F1, F3 and F4: F4's additions (ping-webhook, an installation's secret rotation and last use, a webhook's disabled detail, the chat connect code) beside F1's and F3's",
       "date": "2026-10-15"
     }
   },
@@ -15359,7 +15677,7 @@
         "x-ofrecord-tier": 1
       },
       "post": {
-        "description": "Connects the Teams or Slack account a Connect button or a sign-in with Slack named to the caller, so approval cards reach them there and a press on one decides as them, as an emailed link does. The token works once, within 10 minutes. An account another member holds is refused, and so is a Slack account of a workspace the organization has not added.",
+        "description": "Connects the Teams or Slack account a Connect button or a sign-in with Slack named to the caller, so approval cards reach them there and a press on one decides as them, as an emailed link does. The token works once, within 10 minutes, and only once the platform proved the account to the caller: Sign in with Slack returned the same account, or the code OfRecord posted to the Teams account is given back as `code`. A token straight from a chat card is refused until its page confirms it. An account another member holds is refused, and so is a Slack account of a workspace the organization has not added.",
         "operationId": "connect-chat-identity",
         "parameters": [
           {
@@ -15387,6 +15705,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "code": {
+                    "pattern": "^\\d{3} ?\\d{3}$",
+                    "type": "string"
+                  },
                   "token": {
                     "maxLength": 4096,
                     "minLength": 1,
@@ -25352,7 +25674,7 @@
         "x-ofrecord-tier": 1
       },
       "patch": {
-        "description": "Approves a version waiting for approval, or changes the projects an app sees or the sensitive scopes it holds. A project added is a grant that grows, so only an administrator makes it.",
+        "description": "Approves a version waiting for approval, changes the projects an app sees or the sensitive scopes it holds, or rotates its client secret or its signing secret. A project added is a grant that grows, so only an administrator makes it. A new client secret ends the old one at once; a new signing secret signs beside the old one for 24 hours, as a webhook's rotation does.",
         "operationId": "update-installation",
         "parameters": [
           {
@@ -25404,6 +25726,18 @@
                     "minItems": 1,
                     "type": "array"
                   },
+                  "rotate_client_secret": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  },
+                  "rotate_signing_secret": {
+                    "enum": [
+                      true
+                    ],
+                    "type": "boolean"
+                  },
                   "sensitive": {
                     "items": {
                       "maxLength": 100,
@@ -25427,7 +25761,7 @@
                 "schema": {
                   "allOf": [
                     {
-                      "$ref": "#/components/schemas/Installation"
+                      "$ref": "#/components/schemas/UpdatedInstallation"
                     },
                     {
                       "properties": {
@@ -49122,6 +49456,279 @@
         ],
         "x-ofrecord-assistant": "draft",
         "x-ofrecord-confirmation": "Send this delivery again, with the same id.",
+        "x-ofrecord-kind": "write",
+        "x-ofrecord-since": "2026-10-11",
+        "x-ofrecord-tier": 2
+      }
+    },
+    "/api/v1/webhooks/{webhook_id}/pings": {
+      "post": {
+        "description": "Sends a `ping` event, signed like every other and naming only the webhook, so its owner can check the receiver, as GitHub sends one when a webhook is made. One is sent when a webhook is made too. The try joins its log.",
+        "operationId": "ping-webhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "webhook_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+            "in": "header",
+            "name": "OfRecord-Api-Version",
+            "required": false,
+            "schema": {
+              "description": "The API version to serve the request at; the newest when absent. This deployment serves API version 2026-10-11.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/WebhookDelivery"
+                        },
+                        {
+                          "properties": {
+                            "meta": {
+                              "$ref": "#/components/schemas/Meta"
+                            }
+                          },
+                          "required": [
+                            "meta"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "draft": {
+                          "properties": {
+                            "changes": {
+                              "description": "What sending it would change, in the engine's sentences.",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "confirmation": {
+                              "description": "The registry's confirmation text, the words the person confirms.",
+                              "type": "string"
+                            },
+                            "id": {
+                              "description": "The Draft's id.",
+                              "type": "string"
+                            },
+                            "operation": {
+                              "description": "The registry operation the Draft would run.",
+                              "type": "string"
+                            },
+                            "reason": {
+                              "description": "Why the person discarded it, when they said; null otherwise.",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "result": {
+                              "description": "What sending it answered, once the person sent it."
+                            },
+                            "status": {
+                              "description": "Where the Draft stands: a retry of the same call answers the same Draft, sent, still open, stale, or discarded.",
+                              "enum": [
+                                "open",
+                                "stale",
+                                "sent",
+                                "discarded",
+                                "superseded",
+                                "unknown"
+                              ],
+                              "type": "string"
+                            },
+                            "url": {
+                              "description": "Where the person reviews and sends it in OfRecord.",
+                              "type": "string"
+                            },
+                            "why": {
+                              "description": "Why it was held for a person rather than run.",
+                              "items": {
+                                "enum": [
+                                  "outside",
+                                  "access",
+                                  "removes",
+                                  "text",
+                                  "irreversible",
+                                  "command",
+                                  "judgement",
+                                  "outside_text_read",
+                                  "envelope",
+                                  "permission",
+                                  "held_outcome",
+                                  "agent_value",
+                                  "pre_act_check",
+                                  "judge_escalated",
+                                  "judge_unavailable",
+                                  "unknown"
+                                ],
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "operation",
+                            "confirmation",
+                            "changes",
+                            "why",
+                            "url",
+                            "status",
+                            "reason"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "draft"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The result, with the response context. Or the write held as a Draft for a person to confirm.",
+            "headers": {
+              "Idempotent-Replayed": {
+                "description": "This answers an earlier request with the same Idempotency-Key.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/NotSignedIn"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "A form post came from another site.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidError"
+                }
+              }
+            },
+            "description": "A row with this id, slug, or email already exists (`issues` names a taken slug at its field), or a request with this Idempotency-Key is still in flight (`in_flight`).",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          },
+          "410": {
+            "$ref": "#/components/responses/ApiVersionRetired"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/NotJson"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The Idempotency-Key was used before with a different body.",
+            "headers": {
+              "OfRecord-Api-Version": {
+                "$ref": "#/components/headers/OfRecord-Api-Version"
+              },
+              "OfRecord-Release": {
+                "$ref": "#/components/headers/OfRecord-Release"
+              },
+              "X-Request-Id": {
+                "$ref": "#/components/headers/X-Request-Id"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "apps"
+        ],
+        "x-ofrecord-assistant": "draft",
+        "x-ofrecord-confirmation": "Send a test event to this webhook's address.",
         "x-ofrecord-kind": "write",
         "x-ofrecord-since": "2026-10-11",
         "x-ofrecord-tier": 2

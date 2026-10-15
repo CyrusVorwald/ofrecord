@@ -313,7 +313,7 @@ async function start(
   // A source system that retries gets the Case its first request started (ADR 0014, section 3).
   const earlier = input.external_ref && !ctx.dryRun ? await startedBefore(ctx, input) : undefined;
   if (earlier) return earlier;
-  const expiresAt = input.callback ? checkCallback(ctx, input.callback) : undefined;
+  const expiresAt = input.callback ? await checkCallback(ctx, input.callback) : undefined;
   const requestedFor = await requestedForOf(ctx, input.requested_for);
   const objectAttributes = await attributesOfObject(ctx.tx, process.object_id);
   const processAttributes = await attributesOfProcess(ctx.tx, process.id);

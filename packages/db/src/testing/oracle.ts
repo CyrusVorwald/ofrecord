@@ -45,6 +45,25 @@ export function expectedVisible(
   const readAll = (r: SeededRow) =>
     r.projectId !== null && session.readAllProjectIds.includes(r.projectId);
   const created = (r: SeededRow) => r.createdByActorId === me;
+  /** Whether the session holds `permission` across its Organization, or is its System Actor. */
+  const holdsOrganization = (permission: string) =>
+    me === systemActorId ||
+    of("members").some(
+      (m) =>
+        value(m, "actor_id") === me &&
+        value(m, "status") === "active" &&
+        of("role_grants").some(
+          (g) =>
+            value(g, "member_id") === m.id &&
+            g.organizationId === session.organizationId &&
+            value(g, "project_id") == null &&
+            value(g, "revoked_at") == null &&
+            (
+              (of("roles").find((role) => role.id === value(g, "role_id"))?.values.permissions ??
+                []) as string[]
+            ).includes(permission),
+        ),
+    );
   const ownCase = (r: SeededRow) => own.has(value(r, "case_id"));
 
   const memo = new Map<SeededRow, boolean>();
@@ -75,6 +94,33 @@ export function expectedVisible(
     return value(r, "layer") !== "person" || value(r, "owner_actor_id") === me;
   }
 
+  /** A chat account: its owner's, and an administrator's and the System's (wave 5 fixes). */
+  function chatIdentity(r: SeededRow): boolean {
+    return home(r) && (value(r, "actor_id") === me || holdsOrganization("org.manage"));
+  }
+
+  /**
+   * A webhook is its owner's and an administrator's; its secrets, deliveries, and their tries are
+   * read with it, a callback's delivery with its Case (static review B7).
+   */
+  function webhookRow(r: SeededRow): boolean {
+    return home(r) && webhookReader(r);
+  }
+
+  function webhookReader(r: SeededRow): boolean {
+    const admin = holdsOrganization("org.manage");
+    if (r.table === "webhooks") return value(r, "owner_actor_id") === me || admin;
+    if (r.table === "signing_secrets")
+      return named("webhooks", "id", value(r, "webhook_id")) || admin;
+    if (r.table === "webhook_deliveries")
+      return (
+        named("webhooks", "id", value(r, "webhook_id")) ||
+        named("case_callbacks", "id", value(r, "case_callback_id")) ||
+        admin
+      );
+    return named("webhook_deliveries", "id", value(r, "delivery_id"));
+  }
+
   function rule(r: SeededRow): boolean {
     switch (r.table) {
       case "cases":
@@ -85,6 +131,14 @@ export function expectedVisible(
       case "notification_preferences":
       case "case_participants":
         return home(r) && (value(r, "actor_id") === me || me === systemActorId);
+      // A chat account: its owner's, and an administrator's and the System's (wave 5 fixes).
+      case "chat_identities":
+        return chatIdentity(r);
+      case "webhooks":
+      case "signing_secrets":
+      case "webhook_deliveries":
+      case "webhook_delivery_attempts":
+        return webhookRow(r);
       case "idempotency_keys":
       // A person's unsent words: theirs alone, the System Actor's jobs included (wave 4).
       case "unsent_texts":

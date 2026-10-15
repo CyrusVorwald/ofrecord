@@ -42,9 +42,15 @@ const signedFields = (m: SnsMessage) =>
       ]
     : ["Message", "MessageId", "SubscribeURL", "Timestamp", "Token", "TopicArn", "Type"];
 
+/** A signed field's value, by name, read as the message holds it. */
+const fieldOf = (m: SnsMessage, f: string): string => {
+  const value: unknown = Object.getOwnPropertyDescriptor(m, f)?.value;
+  return typeof value === "string" ? value : "";
+};
+
 export const stringToSign = (m: SnsMessage) =>
   signedFields(m)
-    .map((f) => `${f}\n${String((m as unknown as Record<string, unknown>)[f] ?? "")}\n`)
+    .map((f) => `${f}\n${fieldOf(m, f)}\n`)
     .join("");
 
 /** An address on SNS's own host for the region, over https: a certificate's or a subscription's. */
@@ -101,6 +107,11 @@ function certificateUrl(message: SnsMessage, options: { region: string; topicArn
   return url;
 }
 
+/** How many signing certificates are kept at once. */
+const MAX_CERTIFICATES = 16;
+/** How old a message may be: SNS retries a notification for at most an hour by default. */
+const MAX_AGE_MS = 60 * 60_000;
+
 export interface SnsVerifier {
   /**
    * Refuses `unauthorized` unless the message is signed by SNS for the pinned topic, and
@@ -116,25 +127,35 @@ export function snsVerifier(options: {
   fetch: typeof fetch;
   now: () => Date;
 }): SnsVerifier {
+  // SNS signs with a few certificates at a time, so a handful are kept, the oldest dropped first,
+  // keyed by host and path alone so a query cannot grow the cache (static review, SNS).
   const certificates = new Map<string, Promise<X509Certificate>>();
   const certificate = (url: URL) => {
-    const key = url.toString();
+    const key = `${url.host}${url.pathname}`;
     let found = certificates.get(key);
     if (!found) {
       found = (async () => {
-        const response = await options.fetch(url, { signal: AbortSignal.timeout(10_000) });
+        const response = await options.fetch(`https://${key}`, {
+          signal: AbortSignal.timeout(10_000),
+          redirect: "error",
+        });
         if (!response.ok) throw unreadable(`SNS answered ${response.status} for its certificate.`);
         return new X509Certificate(await response.text());
       })();
       // A failed read is tried again next time rather than remembered.
       found.catch(() => certificates.delete(key));
       certificates.set(key, found);
+      if (certificates.size > MAX_CERTIFICATES)
+        certificates.delete(certificates.keys().next().value as string);
     }
     return found;
   };
   return {
     async verify(message) {
       const url = certificateUrl(message, options);
+      // A message SNS signed long ago is a replay, whatever its signature (static review, SNS).
+      const age = options.now().getTime() - Date.parse(message.Timestamp);
+      if (!(Math.abs(age) <= MAX_AGE_MS)) throw refuse("it is more than an hour old.");
       const cert = await certificate(url).catch((cause) => {
         throw cause instanceof PortError
           ? cause

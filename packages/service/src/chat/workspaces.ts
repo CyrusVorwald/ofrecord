@@ -6,12 +6,18 @@ import * as contracts from "@ofrecord/schemas/contracts/chat";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "../audit/log.ts";
-import { invalid, notFound } from "../errors.ts";
+import { databaseCode, databaseConstraint, invalid, notFound, ServiceError } from "../errors.ts";
 import { defineJobKind } from "../jobs/define.ts";
-import { type CallerContext, implement, type ServiceDeps } from "../registry/definition.ts";
+import {
+  type CallerContext,
+  implement,
+  type OperationContext,
+  type ServiceDeps,
+} from "../registry/definition.ts";
 import { type Scope, scopeOf } from "../scope.ts";
 import { one, rows, type Tx } from "../session/index.ts";
 import { textArray } from "../sql.ts";
+import { closeCardsAsSystem } from "./queue.ts";
 
 /**
  * The chat workspaces an Organization added OfRecord to (ADR 0014; docs/api-surface.md, Approval
@@ -39,6 +45,18 @@ const OAuthState = z.object({
   actor_id: z.string(),
   nonce: z.string(),
   expires_at: z.number(),
+  /**
+   * For a sign-in that confirms a Connect link: the account the link named, which Slack must sign
+   * in, and the link's nonce, so the link works once.
+   */
+  expect: z
+    .object({
+      tenant_id: z.string(),
+      user_id: z.string(),
+      name: z.string().optional(),
+      nonce: z.string(),
+    })
+    .optional(),
 });
 export type OAuthState = z.infer<typeof OAuthState>;
 
@@ -192,13 +210,14 @@ const stateRefused =
 
 /**
  * The workspace a return from Add to Slack names: its state checked against the caller first, then
- * its code exchanged with Slack, before the transaction opens, so a slow Slack holds no lock.
+ * its code exchanged with Slack, before the transaction opens, so a slow Slack holds no lock. With
+ * the state's nonce, which the add keeps so the state works once.
  */
 async function grantOf(
   deps: ServiceDeps,
   caller: CallerContext,
   input: { code: string; state: string },
-): Promise<ChatWorkspaceGrant> {
+): Promise<{ grant: ChatWorkspaceGrant; nonce: string }> {
   const oauth = deps.ports.chat?.slack?.oauth;
   if (!oauth) throw notFound("This deployment does not use Slack.");
   const state = await unsealState(deps.ports.kms, input.state, deps.clock.now());
@@ -208,26 +227,75 @@ async function grantOf(
     state.organization_id !== caller.session.organizationId
   )
     throw invalid(stateRefused);
-  return oauth.install({ code: input.code, redirectUri: oauthReturn(deps.publicUrl, "install") });
+  const grant = await oauth.install({
+    code: input.code,
+    redirectUri: oauthReturn(deps.publicUrl, "install"),
+  });
+  return { grant, nonce: state.nonce };
+}
+
+/** Refused: the platform's workspace is another Organization's (static review C-1). */
+const claimedElsewhere = (name: string) =>
+  new ServiceError(
+    "conflict",
+    `${name} is already added to another OfRecord organization. An admin there must remove it first.`,
+  );
+
+/**
+ * Adds the workspace, or takes the newest token for one this Organization already added. A tenant
+ * is claimed across every Organization by the database's unique index, which row-level security
+ * does not hide: an insert another Organization's live row stops is refused, and one this
+ * Organization's racing return made first is updated instead.
+ */
+async function claimWorkspace(
+  ctx: OperationContext,
+  grant: ChatWorkspaceGrant,
+  input: { sealed: string; nonce: string },
+): Promise<(WorkspaceRow & { added: boolean }) | undefined> {
+  const update = () =>
+    one<WorkspaceRow & { added: boolean }>(
+      ctx.tx,
+      sql`UPDATE chat_workspaces SET name = ${grant.name}, scopes = ${textArray(grant.scopes)}, token_sealed = ${input.sealed},
+            state_nonce = ${input.nonce}
+           WHERE platform = 'slack' AND tenant_id = ${grant.tenantId} AND revoked_at IS NULL
+          RETURNING ${workspaceColumns}, false AS added`,
+    );
+  const updated = await update();
+  if (updated) return updated;
+  try {
+    return await ctx.tx.transaction((sp) =>
+      one<WorkspaceRow & { added: boolean }>(
+        sp,
+        sql`INSERT INTO chat_workspaces (id, organization_id, platform, tenant_id, team_id, enterprise_id, name, scopes, token_sealed,
+              state_nonce, created_at, updated_at, created_by_actor_id)
+            VALUES (${uuidv7()}, ${ctx.session.organizationId}, 'slack', ${grant.tenantId}, ${grant.teamId ?? null}, ${grant.enterpriseId ?? null},
+              ${grant.name}, ${textArray(grant.scopes)}, ${input.sealed}, ${input.nonce}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
+            RETURNING ${workspaceColumns}, true AS added`,
+      ),
+    );
+  } catch (error) {
+    if (databaseCode(error) !== "23505") throw error;
+    if (databaseConstraint(error)?.includes("nonce")) throw invalid(stateRefused);
+    // This Organization's other return won the insert; anything else is another Organization's.
+    const raced = await update();
+    if (raced) return raced;
+    throw claimedElsewhere(grant.name);
+  }
 }
 
 const addChatWorkspace = implement(contracts.addChatWorkspace, {
   scope: "organization",
   prepare: grantOf,
-  async handler(ctx, _input, grant: ChatWorkspaceGrant) {
-    // Adding a workspace already added keeps its row and takes the newest token, so two returns
-    // racing each other both succeed.
-    const sealed = await sealToken(ctx.ports.kms, grant.token);
-    const found = await one<WorkspaceRow & { added: boolean }>(
+  async handler(ctx, _input, prepared: { grant: ChatWorkspaceGrant; nonce: string }) {
+    const { grant, nonce } = prepared;
+    // A state works once (exploratory X-N9): a return replayed with it adds nothing again.
+    const replayed = await one(
       ctx.tx,
-      sql`INSERT INTO chat_workspaces (id, organization_id, platform, tenant_id, team_id, enterprise_id, name, scopes, token_sealed,
-            created_at, updated_at, created_by_actor_id)
-          VALUES (${uuidv7()}, ${ctx.session.organizationId}, 'slack', ${grant.tenantId}, ${grant.teamId ?? null}, ${grant.enterpriseId ?? null},
-            ${grant.name}, ${textArray(grant.scopes)}, ${sealed}, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})
-          ON CONFLICT (organization_id, platform, tenant_id) WHERE revoked_at IS NULL
-            DO UPDATE SET name = EXCLUDED.name, scopes = EXCLUDED.scopes, token_sealed = EXCLUDED.token_sealed
-          RETURNING ${workspaceColumns}, (xmax = 0) AS added`,
+      sql`SELECT 1 FROM chat_workspaces WHERE state_nonce = ${nonce}`,
     );
+    if (replayed) throw invalid(stateRefused);
+    const sealed = await sealToken(ctx.ports.kms, grant.token);
+    const found = await claimWorkspace(ctx, grant, { sealed, nonce });
     if (!found) throw notFound();
     await audit(ctx.tx, scopeOf(ctx), {
       kind: "chat_workspace.added",
@@ -256,11 +324,12 @@ const removeChatWorkspace = implement(contracts.removeChatWorkspace, {
            WHERE id = ${input.chat_workspace_id} AND revoked_at IS NULL RETURNING id, platform, tenant_id`,
     );
     if (!ended) throw notFound("That workspace was not found.");
-    const disconnected = await rows<{ id: string }>(
+    const disconnected = await rows<{ id: string; platform: ChatPlatform }>(
       ctx.tx,
       sql`UPDATE chat_identities SET revoked_at = ${ctx.now}
-           WHERE platform = ${ended.platform} AND tenant_id = ${ended.tenant_id} AND revoked_at IS NULL RETURNING id`,
+           WHERE platform = ${ended.platform} AND tenant_id = ${ended.tenant_id} AND revoked_at IS NULL RETURNING id, platform`,
     );
+    await closeCardsAsSystem(ctx.tx, scopeOf(ctx), disconnected);
     // Its token is ended at Slack after this commits, by a job, so a slow Slack never holds the write.
     await revokeWorkspaceToken.enqueue(ctx.tx, scopeOf(ctx), { workspace_id: ended.id });
     await audit(ctx.tx, scopeOf(ctx), {

@@ -13,7 +13,12 @@ import { constraints, createdByActorId, organizationId, type Scoped } from "./te
 
 /** The lists equal `@ofrecord/schemas`' (contracts/webhooks.ts). */
 export const webhookStatuses = ["active", "disabled"] as const;
-export const webhookDisabledReasons = ["by_owner", "failing"] as const;
+export const webhookDisabledReasons = [
+  "by_owner",
+  "failing",
+  "receiver_gone",
+  "owner_removed",
+] as const;
 export const deliveryStatuses = ["pending", "delivered", "failed", "cancelled"] as const;
 export const callbackEndReasons = [
   "case_ended",
@@ -97,6 +102,8 @@ export const installationTokens = pgTable(
     assertionJti: text("assertion_jti"),
     expiresAt: timestamptz("expires_at").notNull(),
     revokedAt: timestamptz("revoked_at"),
+    /** When a call last used it, kept at most once a minute (parity P-B2). */
+    lastUsedAt: timestamptz("last_used_at"),
     createdAt: createdAt(),
     createdByActorId: createdByActorId(),
   },
@@ -202,7 +209,13 @@ export const caseCallbacks = pgTable(
     projectId: uuid("project_id").notNull(),
     caseId: uuid("case_id").notNull(),
     installationId: uuid("installation_id").notNull(),
+    /** The address without its query, which may carry a capability signature: what anyone reads. */
     url: text("url").notNull(),
+    /**
+     * The whole address, sealed through the KMS port, opened only to send; cleared once the wait is
+     * over and its last message settled, as ADR 0014 says OfRecord then forgets it (static review B8).
+     */
+    urlSealed: text("url_sealed"),
     expiresAt: timestamptz("expires_at").notNull(),
     cursor: bigint("cursor", { mode: "number" }).notNull().default(0),
     endedAt: timestamptz("ended_at"),

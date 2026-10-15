@@ -166,6 +166,8 @@ describe("the Teams tab", () => {
     await refused(
       await sso({ tenantId: TENANT, userId: "oid-ada", audience: "api://elsewhere/x" }),
     );
+    // A token for the app issued for another delegated scope (parity P-C2).
+    await refused(await sso({ tenantId: TENANT, userId: "oid-ada", audience, scope: "User.Read" }));
     await refused("not-a-token");
     const { privateKey } = await generateKeyPair("RS256");
     await refused(

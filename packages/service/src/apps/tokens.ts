@@ -52,7 +52,7 @@ const byClientId = (db: Db, clientId: string) =>
 
 type Refusal = {
   ok: false;
-  error: "invalid_client" | "invalid_grant" | "invalid_scope" | "invalid_request";
+  error: "invalid_client" | "invalid_grant" | "invalid_scope" | "invalid_request" | "slow_down";
   description: string;
 };
 type Issued = {
@@ -132,6 +132,50 @@ function claimsRefusal(
   return { jti: claims.jti };
 }
 
+/**
+ * Why an assertion's `iat` does not hold, or null: it must say when it was made, not later than now
+ * by more than a minute's skew, and it lives at most 10 minutes from then (static review B10; RFC
+ * 7523, section 3, lets a server refuse an assertion issued too far in the past).
+ */
+function issuedAtRefusal(claims: Record<string, unknown>, now: Date): string | null {
+  const seconds = Math.floor(now.getTime() / 1000);
+  if (typeof claims.iat !== "number") return "The assertion needs an iat, the time it was made.";
+  if (claims.iat > seconds + SKEW_SECONDS) return "The assertion says it was made in the future.";
+  if (typeof claims.exp === "number" && claims.exp - claims.iat > ASSERTION_SECONDS + SKEW_SECONDS)
+    return "An assertion lives at most 10 minutes.";
+  return null;
+}
+
+/** The clock skew an assertion's times are allowed, as GitHub's back-dated `iat` assumes. */
+const SKEW_SECONDS = 60;
+
+/**
+ * Failed token requests per client, counted for a minute: past ten, a request is refused unchecked
+ * and unrecorded until the minute is over, so an unauthenticated endpoint can be made neither to
+ * check secrets nor to write audit rows without limit (static review B9). Kept in the process, the
+ * one that serves `/oauth/token`.
+ */
+const FAILURES_PER_MINUTE = 10;
+const failures = new Map<string, { count: number; since: number }>();
+
+function slowed(clientId: string, now: Date): boolean {
+  const seen = failures.get(clientId);
+  if (!seen || now.getTime() - seen.since >= 60_000) {
+    failures.delete(clientId);
+    return false;
+  }
+  return seen.count >= FAILURES_PER_MINUTE;
+}
+
+function failed(clientId: string, now: Date): void {
+  const seen = failures.get(clientId);
+  if (!seen || now.getTime() - seen.since >= 60_000)
+    failures.set(clientId, { count: 1, since: now.getTime() });
+  else seen.count += 1;
+  // A map that only grows is a leak; the oldest entries go first.
+  if (failures.size > 10_000) failures.delete(failures.keys().next().value as string);
+}
+
 /** The operations a token asks for: all granted when none are named, refused for one not granted. */
 function askedOperations(asked: string | undefined, granted: readonly string[]): string[] | null {
   const words = [...new Set((asked ?? "").split(" ").filter(Boolean))];
@@ -192,7 +236,9 @@ async function proven(
   const said = claims
     ? claimsRefusal(claims, input.clientId, input.audience, input.now)
     : "The assertion's signature does not verify.";
-  return typeof said === "string" ? refused(said, said) : said;
+  if (typeof said === "string") return refused(said, said);
+  const late = issuedAtRefusal(claims as Record<string, unknown>, input.now);
+  return late ? refused(late, late) : said;
 }
 
 /** Stores a new token for the Installation; a `jti` already used refuses it. */
@@ -219,6 +265,35 @@ async function storeToken(
   return token;
 }
 
+/**
+ * The Installation a request names and its proof, or the refusal: slowed past ten failures a
+ * minute, an unknown or uninstalled client, or a proof that does not hold, each failure counted.
+ */
+async function authenticated(
+  db: Db,
+  input: {
+    clientId: string;
+    clientSecret?: string | undefined;
+    assertion?: string | undefined;
+    audience: readonly string[];
+    now: Date;
+  },
+): Promise<{ installation: InstallationCredential; proof: { jti: string | null } } | Refusal> {
+  if (slowed(input.clientId, input.now))
+    return refuse("slow_down", "Too many failed requests for this app. Try again in a minute.");
+  const installation = await byClientId(db, input.clientId);
+  if (!installation || installation.uninstalled_at) {
+    failed(input.clientId, input.now);
+    return refuse("invalid_client", "That client is not an installed app.");
+  }
+  const proof = await proven(db, installation, input);
+  if ("ok" in proof) {
+    failed(input.clientId, input.now);
+    return proof;
+  }
+  return { installation, proof };
+}
+
 /** The client credentials grant for an Installation (RFC 6749 section 4.4; RFC 7523 section 2.2). */
 export async function issueInstallationToken(
   db: Db,
@@ -232,11 +307,9 @@ export async function issueInstallationToken(
     now: Date;
   },
 ): Promise<Issued | Refusal> {
-  const installation = await byClientId(db, input.clientId);
-  if (!installation || installation.uninstalled_at)
-    return refuse("invalid_client", "That client is not an installed app.");
-  const proof = await proven(db, installation, input);
-  if ("ok" in proof) return proof;
+  const proved = await authenticated(db, input);
+  if ("ok" in proved) return proved;
+  const { installation, proof } = proved;
   const granted = await withSession(db, sessionOf(installation), (tx) =>
     grantOf(tx, installation.id),
   );
@@ -277,6 +350,16 @@ interface TokenRow {
   revoked_at: Date | null;
 }
 
+/** The token row a bearer secret names, found by its hash before any Actor is bound. */
+const tokenByHash = (db: Db, token: string) =>
+  withSession(db, { installationTokenHash: hashSecret(token) }, (tx) =>
+    one<TokenRow>(
+      tx,
+      sql`SELECT installation_id, organization_id, created_by_actor_id, operations, expires_at, revoked_at
+            FROM installation_tokens WHERE token_hash = ${hashSecret(token)}`,
+    ),
+  );
+
 /** The token a bearer secret names, checked on every request: unexpired, unrevoked, its App live. */
 export async function resolveInstallationToken(
   db: Db,
@@ -284,18 +367,63 @@ export async function resolveInstallationToken(
   now: Date,
 ): Promise<ResolvedAppToken | null> {
   if (!token.startsWith("apptoken_")) return null;
-  const found = await withSession(db, { installationTokenHash: hashSecret(token) }, (tx) =>
-    one<TokenRow>(
-      tx,
-      sql`SELECT installation_id, organization_id, created_by_actor_id, operations, expires_at, revoked_at
-            FROM installation_tokens WHERE token_hash = ${hashSecret(token)}`,
-    ),
-  );
+  const found = await tokenByHash(db, token);
   if (!found || found.revoked_at || found.expires_at.getTime() <= now.getTime()) return null;
   return withSession(
     db,
     { organizationId: found.organization_id, actorId: found.created_by_actor_id },
-    (tx) => standing(tx, found),
+    async (tx) => {
+      const resolved = await standing(tx, found);
+      if (resolved) await noteUse(tx, token, now);
+      return resolved;
+    },
+  );
+}
+
+/** Keeps when a token was last used, at most once a minute, for the App's page (parity P-B2). */
+const noteUse = (tx: Tx, token: string, now: Date) =>
+  tx.execute(
+    sql`UPDATE installation_tokens SET last_used_at = ${now}
+         WHERE token_hash = ${hashSecret(token)}
+           AND (last_used_at IS NULL OR last_used_at < ${new Date(now.getTime() - 60_000)})`,
+  );
+
+/**
+ * Revokes one App token (RFC 7009, static review B5), the others of its App working on. The
+ * Installation proves itself as at the token endpoint (RFC 7009, section 2.1: a confidential client
+ * authenticates); a proof that fails answers its refusal; a token that is not this App's, or no
+ * token at all, changes nothing and the caller is told nothing.
+ */
+export async function revokeInstallationToken(
+  db: Db,
+  input: {
+    token: string;
+    clientId: string;
+    clientSecret?: string | undefined;
+    assertion?: string | undefined;
+    audience: readonly string[];
+    now: Date;
+  },
+): Promise<{ ok: true } | Refusal> {
+  const proved = await authenticated(db, input);
+  if ("ok" in proved) return proved;
+  const { installation } = proved;
+  await revokeOwn(db, input.token, installation.id, input.now);
+  return { ok: true };
+}
+
+/** Revokes `token` when it is the Installation's own and still live. */
+async function revokeOwn(db: Db, token: string, installationId: string, now: Date) {
+  if (!token.startsWith("apptoken_")) return;
+  const found = await tokenByHash(db, token);
+  if (!found || found.revoked_at || found.installation_id !== installationId) return;
+  await withSession(
+    db,
+    { organizationId: found.organization_id, actorId: found.created_by_actor_id },
+    (tx) =>
+      tx.execute(
+        sql`UPDATE installation_tokens SET revoked_at = ${now} WHERE token_hash = ${hashSecret(token)} AND revoked_at IS NULL`,
+      ),
   );
 }
 

@@ -54,12 +54,15 @@ export const callbackBody = (
 interface WebhookRow {
   id: string;
   owner_actor_id: string;
+  installation_id: string | null;
   events: string[];
   api_version: string;
   cursor: number;
 }
 
 interface EventRow {
+  /** A logged try at a delivery, which says only that a webhook's log changed. */
+  delivery_try: boolean;
   id: string;
   sequence: number;
   type: string;
@@ -79,6 +82,18 @@ const webhookBody = (e: EventRow, apiVersion: string): ThinBody => ({
 });
 
 /**
+ * Whether a webhook hears an event its owner reads, but a logged try, which would make a try of its
+ * own for ever: a Member's, every one; an App's, only those of
+ * its Projects' rows and its own Installation's changes, never the Organization's membership, roles,
+ * or other Apps, which no Scope grants an App (static review B4).
+ */
+const hears = (hook: Pick<WebhookRow, "installation_id">, e: EventRow) =>
+  !e.delivery_try &&
+  (hook.installation_id === null ||
+    e.project_id !== null ||
+    (e.type === "installation.changed" && e.subject_id === hook.installation_id));
+
+/**
  * Reads one webhook's next events as its owner and makes their deliveries; answers how many it
  * read. The newest event is read first, as the System, and the owner reads up to it, so the cursor
  * can move past every event the owner may not read without passing one committed meanwhile.
@@ -86,7 +101,7 @@ const webhookBody = (e: EventRow, apiVersion: string): ThinBody => ({
 async function dispatchWebhook(ctx: OperationContext, webhookId: string): Promise<number> {
   const hook = await one<WebhookRow>(
     ctx.tx,
-    sql`SELECT id, owner_actor_id, events, api_version, cursor::int AS cursor FROM webhooks
+    sql`SELECT id, owner_actor_id, installation_id, events, api_version, cursor::int AS cursor FROM webhooks
          WHERE id = ${webhookId} AND status = 'active' AND deleted_at IS NULL FOR UPDATE`,
   );
   if (!hook) return 0;
@@ -99,7 +114,8 @@ async function dispatchWebhook(ctx: OperationContext, webhookId: string): Promis
   const read = await asActor(ctx.tx, hook.owner_actor_id, (inner) =>
     rows<EventRow>(
       inner,
-      sql`SELECT id, sequence::int AS sequence, type, subject_id, project_id, case_id, occurred_at FROM events
+      sql`SELECT id, sequence::int AS sequence, type, subject_id, project_id, case_id, occurred_at,
+                 (type = 'webhook.changed' AND payload ? 'delivery_id') AS delivery_try FROM events
            WHERE organization_id = ${organizationId} AND sequence > ${hook.cursor} AND sequence <= ${upTo}
            ORDER BY sequence LIMIT ${BATCH}`,
     ),
@@ -107,7 +123,11 @@ async function dispatchWebhook(ctx: OperationContext, webhookId: string): Promis
   const scope = scopeOf(ctx);
   // A person's own Drafts' events reach only their pages, never a Webhook (ADR 0013, section 4).
   for (const e of read)
-    if (!e.type.startsWith("draft.") && (hook.events.length === 0 || hook.events.includes(e.type)))
+    if (
+      !e.type.startsWith("draft.") &&
+      (hook.events.length === 0 || hook.events.includes(e.type)) &&
+      hears(hook, e)
+    )
       await createDelivery(
         ctx.tx,
         scope,

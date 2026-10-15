@@ -65,6 +65,7 @@ export const auditKinds = [
   "webhook.secret_rotated",
   "webhook.disabled",
   "webhook.redelivered",
+  "webhook.pinged",
   "case_callback.cancelled",
   "oauth.disconnected",
   "client.acted",

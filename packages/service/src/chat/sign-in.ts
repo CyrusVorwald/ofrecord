@@ -30,6 +30,7 @@ export async function slackAuthorizeUrl(
   deps: ChatDeps,
   caller: CallerContext,
   kind: OAuthState["kind"],
+  expect?: OAuthState["expect"],
 ): Promise<string> {
   const oauth = slackOAuth(deps);
   if (kind === "install") await deps.execute("list-chat-workspaces", caller, {});
@@ -38,6 +39,7 @@ export async function slackAuthorizeUrl(
     platform: "slack",
     organization_id: caller.session.organizationId,
     actor_id: caller.actor.id,
+    ...(expect ? { expect } : {}),
     now: deps.clock.now(),
   });
   return oauth.authorizeUrl(kind, { state, nonce, redirectUri: oauthReturn(deps.publicUrl, kind) });
@@ -47,11 +49,21 @@ export async function slackAuthorizeUrl(
 const refused =
   "This Slack sign-in has expired or is not yours. Choose Connect Slack again in settings.";
 
+/** Whether the account Slack signed in is the one a Connect link named. */
+const sameAccount = (
+  user: { tenantId: string; userId: string; teamId?: string },
+  expect: NonNullable<OAuthState["expect"]>,
+) =>
+  user.userId === expect.user_id &&
+  (user.tenantId === expect.tenant_id || user.teamId === expect.tenant_id);
+
 /**
  * A Sign in with Slack's return: the state checked against the caller, the code exchanged for the
- * account Slack signed in, and the account connected through `connect-chat-identity`, as a Connect
- * button's token connects it, so its rules hold the same: one account to one person, and only in
- * a workspace the Organization added.
+ * account Slack signed in, and the account connected through `connect-chat-identity`, sealed as
+ * proven to the caller, so its rules hold the same: one account to one person, and only in a
+ * workspace the Organization added. Where it confirms a Connect link, Slack must have signed in
+ * the very account the link named, so a link a stranger sent cannot connect their account to the
+ * person who opened it (static review C-2; Slack's account-linking guidance).
  */
 export async function slackSignedIn(
   deps: ChatDeps,
@@ -72,7 +84,17 @@ export async function slackSignedIn(
     redirectUri: oauthReturn(deps.publicUrl, "sign-in"),
     nonce: state.nonce,
   });
-  const token = await sealConnect(deps.ports.kms, { platform: "slack", user, now });
+  if (state.expect && !sameAccount(user, state.expect))
+    throw invalid(
+      `You signed in to Slack as ${user.name ?? "another account"}, but this connect link is for ${state.expect.name ?? "another account"}. Nothing was connected.`,
+    );
+  const token = await sealConnect(deps.ports.kms, {
+    platform: "slack",
+    user,
+    now,
+    provenFor: caller.actor.id,
+    ...(state.expect ? { nonce: state.expect.nonce } : {}),
+  });
   const connected = await deps.execute("connect-chat-identity", caller, { token });
   return connected.body as ChatIdentityRow;
 }

@@ -27,6 +27,9 @@ interface WebAppOptions {
   teamsFrames?: readonly string[];
 }
 
+/** Where `@microsoft/teams-js` reads its valid domains (`validDomains.json`), in every cloud. */
+const TEAMS_SDK_ORIGIN = "https://res.cdn.office.net";
+
 /**
  * The web app's policy: everything from its own origin, inline styles (React and the component
  * library set style attributes), WebAssembly compiled from its own files, and workers from its own
@@ -35,13 +38,16 @@ interface WebAppOptions {
  */
 export function webAppPolicy(nonce?: string, frameAncestors?: readonly string[]): string {
   const script = ["'self'", ...(nonce ? [`'nonce-${nonce}'`] : []), "'wasm-unsafe-eval'"];
+  // Framed by Teams, the tab's SDK fetches its list of Teams origins from its own CDN, the one
+  // address `@microsoft/teams-js` names for every cloud (exploratory X-S10); nowhere else may.
+  const connect = ["'self'", ...(frameAncestors?.length ? [TEAMS_SDK_ORIGIN] : [])];
   return [
     "default-src 'self'",
     `script-src ${script.join(" ")}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    `connect-src ${connect.join(" ")}`,
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",

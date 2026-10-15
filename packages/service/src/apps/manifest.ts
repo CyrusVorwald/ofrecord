@@ -140,6 +140,7 @@ const companions: Record<string, readonly string[]> = {
     "rotate-webhook-secret",
     "list-webhook-deliveries",
     "redeliver-webhook",
+    "ping-webhook",
   ],
   "start-case": ["cancel-case-callback"],
 };
@@ -173,12 +174,18 @@ export const sensitiveOperations = (scopes: readonly ResolvedScope[]): string[] 
   ].sort();
 
 /**
- * The permissions an App Actor holds in each of its Projects: reading every Case there, and what
- * each granted operation declares, with what the engine's commands rest on: completing an
+ * The permissions an App Actor holds in each of its Projects: reading the Project, every Case
+ * there when a Scope reads Cases, and what each granted operation declares, with what the engine's commands rest on: completing an
  * Assignment to decide, and writing to start a Case, add Evidence, or set a fact.
  */
 export function impliedPermissions(granted: readonly string[]): string[] {
-  const out = new Set(["project.read", "project.cases.read_all"]);
+  const out = new Set(["project.read"]);
+  // Every Case of its Projects only when a Scope reads Cases; else those it started or is asked on,
+  // so what its webhooks hear is what it was granted to read (static review B4).
+  if (
+    granted.some((name) => byName.get(name)?.group === "cases" && byName.get(name)?.kind === "read")
+  )
+    out.add("project.cases.read_all");
   for (const name of granted) {
     const op = byName.get(name);
     for (const p of op?.permissions ?? []) if (p.startsWith("project.")) out.add(p);

@@ -240,6 +240,16 @@ describe("the Slack adapter", () => {
     expect(read).toMatchObject({ user: { tenantId: "E07PZ1A2B3C", userId: "W07QK2B9M4D" } });
   });
 
+  it("names a press under a workspace's own install by the workspace, even inside an Enterprise organization", async () => {
+    // Bolt keys an installation `isEnterpriseInstall ? enterpriseId : teamId`; two workspaces of one
+    // Enterprise organization, each added on its own, must not share one tenant.
+    const body = pressBody("block-actions-enterprise.json", (p) => {
+      p.is_enterprise_install = false;
+    });
+    const read = await port().receive(await sign(body));
+    expect(read).toMatchObject({ user: { tenantId: "T07QJ3L5N8A", userId: "W07QK2B9M4D" } });
+  });
+
   it("keeps a response URL only when it is Slack's own, on the profile's host", async () => {
     const body = pressBody("block-actions.json", (p) => {
       p.response_url = "https://hooks.slack.com.evil.test/actions/T/1/x";

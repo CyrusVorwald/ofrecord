@@ -143,6 +143,18 @@ const WORKER_LOG_OLD = `${WORKER} AND created_at < now() - interval '30 days'`;
 const WORKER_DELIVERY_OLD = `${WORKER} AND updated_at < now() - interval '30 days' AND status <> 'pending'`;
 /** The worker, on a row past its expiry. */
 const WORKER_EXPIRED = `${WORKER} AND expires_at < now()`;
+/**
+ * The session's Actor holds `permission` across its Organization, or is its System Actor
+ * (`holds_organization_permission`, wave 5): the database's own check for what only an
+ * administrator may read or change, beside the service's.
+ */
+const holds = (permission: string) => `(SELECT holds_organization_permission('${permission}'))`;
+const ADMINISTERS = holds("org.manage");
+const OWN_WEBHOOK = `(owner_actor_id = ${ACTOR} OR ${ADMINISTERS}) AND (${HOME})`;
+const WEBHOOK_SECRET = `(webhook_id IN (SELECT id FROM webhooks) OR ${ADMINISTERS}) AND (${HOME})`;
+/** A delivery of a webhook the session reads, or of a callback on a Case it reads. */
+const VISIBLE_DELIVERY = `webhook_id IN (SELECT id FROM webhooks) OR case_callback_id IN (SELECT id FROM case_callbacks) OR ${ADMINISTERS}`;
+const VISIBLE_ATTEMPT = "delivery_id IN (SELECT id FROM webhook_deliveries)";
 
 /** A session setting, unset when empty (a pooled connection returns '' after a reset). */
 const setting = (key: keyof Session) => `NULLIF(current_setting('${settingNames[key]}', true), '')`;
@@ -236,7 +248,11 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    * Only an External Participant is updated, in its home Organization, to disable it or bring it
    * back (2), and an App Actor, disabled when its App is uninstalled (ADR 0014).
    */
-  actors: { update: both(`kind IN ('external_participant', 'app') AND (${HOME})`) },
+  actors: {
+    update: both(
+      `(kind = 'external_participant' OR (kind = 'app' AND ${ADMINISTERS})) AND (${HOME})`,
+    ),
+  },
   /** The System Actor reserves an External Participant's upload under its own session (2). */
   pending_uploads: {
     select: read(`(${CREATOR}) OR (${SYSTEM_ACTOR}) OR (${WORKER_EXPIRED})`),
@@ -265,10 +281,13 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     select: read(`${HOME} OR member_id IN (SELECT id FROM members WHERE actor_id = ${ACTOR})`),
   },
   /** An actor grant binds the Check Actor alone (A). */
-  /** The Check Actor's grants and an App Actor's, its Installation's Projects (ADR 0014). */
+  /**
+   * The Check Actor's grants and an App Actor's, its Installation's Projects (ADR 0014); an App's
+   * only by an administrator or the System (static review B7).
+   */
   actor_grants: {
     insert: write(
-      `actor_id IN (SELECT id FROM actors WHERE kind IN ('check', 'app')) AND (${HOME})`,
+      `(actor_id IN (SELECT id FROM actors WHERE kind = 'check') OR (actor_id IN (SELECT id FROM actors WHERE kind = 'app') AND ${ADMINISTERS})) AND (${HOME})`,
     ),
   },
   /**
@@ -277,22 +296,45 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
    */
   installations: {
     select: read(`${HOME} OR ${byHash("client_id", "installationClientId")}`),
+    // Installed and changed by an administrator, or by the App itself submitting its own version (B7).
+    insert: write(`(${ADMINISTERS}) AND (${HOME})`),
+    update: both(`(${ADMINISTERS} OR actor_id = ${ACTOR}) AND (${HOME})`),
+  },
+  /**
+   * A webhook is its owner's, a Member's or an App's, and every one an administrator's and the
+   * System's; its secrets, deliveries, and their tries are read with it (static review B7).
+   */
+  webhooks: {
+    select: read(OWN_WEBHOOK),
+    insert: write(OWN_WEBHOOK),
+    update: both(OWN_WEBHOOK),
+  },
+  signing_secrets: {
+    select: read(WEBHOOK_SECRET),
+    insert: write(WEBHOOK_SECRET),
+    update: both(WEBHOOK_SECRET),
   },
   /**
    * A webhook's delivery log is kept 30 days (owner 2026-10-14): the worker alone reads and deletes
    * a settled delivery last tried by then, and the tries made by then; nothing else deletes either.
    */
   webhook_deliveries: {
-    select: read(`${HOME} OR (${WORKER_DELIVERY_OLD})`),
+    select: read(`(${VISIBLE_DELIVERY}) AND (${HOME}) OR (${WORKER_DELIVERY_OLD})`),
+    insert: write(`(${VISIBLE_DELIVERY}) AND (${HOME})`),
+    update: both(`(${VISIBLE_DELIVERY}) AND (${HOME})`),
     delete: read(WORKER_DELIVERY_OLD),
   },
   webhook_delivery_attempts: {
-    select: read(`${HOME} OR (${WORKER_LOG_OLD})`),
+    select: read(`(${VISIBLE_ATTEMPT}) AND (${HOME}) OR (${WORKER_LOG_OLD})`),
+    insert: write(`(${VISIBLE_ATTEMPT}) AND (${HOME})`),
     delete: read(WORKER_LOG_OLD),
   },
   /** An access token is found by its hash before any Actor is bound. */
   installation_tokens: {
-    select: read(`${HOME} OR ${byHash("token_hash", "installationTokenHash")}`),
+    select: read(
+      `${HOME} OR ${byHash("token_hash", "installationTokenHash")} OR (${WORKER_EXPIRED})`,
+    ),
+    delete: read(WORKER_EXPIRED),
   },
   sessions: {
     select: read(`${HOME} OR ${byHash("token_hash", "sessionTokenHash")} OR (${WORKER_EXPIRED})`),
@@ -335,6 +377,16 @@ export const policyExtras: Partial<Record<TableName, TablePolicies>> = {
     insert: write(
       `((id, assignment_id, channel, sent_at) IN (SELECT n.id, n.assignment_id, 'email', n.sent_at FROM notifications n WHERE n.sent_at IS NOT NULL) OR (id, assignment_id, channel, sent_at) IN (SELECT k.id, k.assignment_id, k.platform, k.updated_at FROM chat_cards k WHERE k.message_id IS NOT NULL)) AND (${PROJECTS})`,
     ),
+  },
+  /**
+   * A chat account is its owner's: they read, connect, and disconnect it; an administrator reads
+   * and ends any, as removing a workspace or a Member does; the System reads every one to send a
+   * card and to let a verified Entra sign-in take an account back (static review, chat_identities).
+   */
+  chat_identities: {
+    select: read(`(actor_id = ${ACTOR} OR ${ADMINISTERS} OR ${WORKER}) AND (${HOME})`),
+    insert: write(`(actor_id = ${ACTOR} OR ${ADMINISTERS}) AND (${HOME})`),
+    update: both(`(actor_id = ${ACTOR} OR ${ADMINISTERS} OR ${WORKER}) AND (${HOME})`),
   },
   /** Before a session is bound, an event is written under its Organization's System Actor. */
   audit_events: {

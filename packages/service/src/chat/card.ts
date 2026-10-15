@@ -57,6 +57,10 @@ function offerOf(view: CardView): { outcomes: Outcome[]; line?: string } {
   return elsewhere.length ? { outcomes, line: approvalCard.elsewhere(elsewhere) } : { outcomes };
 }
 
+/** The Outcomes a card offers as buttons, by name: what a press may decide (static review C-5). */
+export const offeredOutcomes = (view: CardView): string[] =>
+  offerOf(view).outcomes.map((o) => o.name);
+
 /** The card's top, the same in every state: whose it is, the Case, and what it asks. */
 export interface CardFrame {
   organization: string;

@@ -35,6 +35,7 @@ import {
   type ChatDeps,
   cardById,
   cardColumns,
+  offeredNow,
   renderOpen,
 } from "./view.ts";
 import { accessFor, workspaceLost } from "./workspaces.ts";
@@ -102,6 +103,12 @@ export const chatDecide = defineJobKind({
     if (!found) return;
     const { card, identity, addressed } = found;
     const { target } = addressed;
+    if (!(await offeredNow(deps, addressed, identity.basis)).includes(outcome)) {
+      await worker.transaction((ctx) =>
+        settle(ctx, card, { state: "open", line: approvalCard.openToDecide }),
+      );
+      return;
+    }
     try {
       await deps.execute(
         "decide",
@@ -437,7 +444,16 @@ async function closedLine(ctx: OperationContext, card: Due) {
     { actorId: decided.actor_id, deciderId: decider, outcome: decided.outcome, at },
     card.actor_id,
   );
-  return { state: "decided" as const, line: said };
+  // A press on this copy that someone else's decision beat says so (exploratory X-N10).
+  const pressed = await one<{ outcome: string }>(
+    ctx.tx,
+    sql`SELECT outcome FROM chat_interactions WHERE chat_card_id = ${card.id} ORDER BY created_at DESC, id DESC LIMIT 1`,
+  );
+  const lost = pressed && decider !== card.actor_id && decided.actor_id !== card.actor_id;
+  return {
+    state: "decided" as const,
+    line: lost ? approvalCard.notRecorded(pressed.outcome, said) : said,
+  };
 }
 
 /**

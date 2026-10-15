@@ -68,6 +68,8 @@ const emitsNothing: Record<string, string> = {
   "job:chat-cards-sync": "It rewrites cards in Teams and Slack; it changes no row a client holds.",
   "job:webhooks-dispatch":
     "It makes deliveries, which no client holds as a row; their log is read through list-webhook-deliveries (ADR 0014).",
+  "operation:ping-webhook":
+    "It queues a test delivery, whose log is read through list-webhook-deliveries; no client holds it as a row.",
   "operation:redeliver-webhook":
     "It queues another try at a delivery, whose log is read through list-webhook-deliveries; no client holds it as a row.",
   "operation:cancel-case-callback":

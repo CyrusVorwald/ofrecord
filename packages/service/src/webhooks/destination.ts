@@ -1,5 +1,5 @@
 import { lookup as dnsLookup, type LookupAddress } from "node:dns";
-import { isIP } from "node:net";
+import { isIP, type LookupFunction } from "node:net";
 import { isReservedAddress, reservedRefusingLookup } from "@ofrecord/ports";
 import type { WebhookDestinations } from "../registry/definition.ts";
 
@@ -68,6 +68,6 @@ export async function destinationRefusal(
  * The `lookup` a delivery's socket uses: the system's, refused at the address actually used when the
  * profile refuses private addresses and any address it answers is one.
  */
-export function guardedLookup(rules: WebhookDestinations) {
+export function guardedLookup(rules: WebhookDestinations): LookupFunction {
   return rules.private_addresses ? dnsLookup : reservedRefusingLookup(privateRefusal);
 }

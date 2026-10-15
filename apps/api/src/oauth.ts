@@ -75,7 +75,7 @@ async function fieldsOf(c: Context): Promise<Record<string, string>> {
   );
 }
 
-const oauthError = (c: Context, status: 400 | 401, error: string, description: string) => {
+const oauthError = (c: Context, status: 400 | 401 | 429, error: string, description: string) => {
   c.header("Cache-Control", "no-store");
   return c.json({ error, error_description: description }, status);
 };
@@ -419,8 +419,27 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
       audience: [`${issuer}/oauth/token`, issuer],
     });
     if (issued.ok) return c.json(issued.tokens);
-    const status = issued.error === "invalid_client" ? 401 : 400;
+    // Too many failures for one client: slowed, as RFC 6585 says (static review B9).
+    const status =
+      issued.error === "invalid_client" ? 401 : issued.error === "slow_down" ? 429 : 400;
     return oauthError(c, status, issued.error, issued.description);
+  }
+
+  /** Revokes an App's token once its Installation proved itself; answers the refusal, if any. */
+  async function revokeAppToken(c: Context, f: Record<string, string>, token: string) {
+    const client = clientAuthentication(c, f);
+    if (!client) return oauthError(c, 401, "invalid_client", "Name the client and prove it.");
+    const revoked = await service.apps.revoke({
+      token,
+      clientId: client.clientId,
+      clientSecret: client.secret,
+      assertion: client.assertion,
+      audience: [`${issuer}/oauth/token`, issuer],
+    });
+    if (revoked.ok) return undefined;
+    const status =
+      revoked.error === "invalid_client" ? 401 : revoked.error === "slow_down" ? 429 : 400;
+    return oauthError(c, status, revoked.error, revoked.description);
   }
 
   // RFC 7009: the client names itself, a public client by its `client_id` (section 2.1; OAuth
@@ -429,6 +448,10 @@ export function bindOAuth(app: Hono<Env>, deps: OAuthDeps): void {
   app.post("/oauth/revoke", async (c) => {
     const f = await fieldsOf(c);
     c.header("Cache-Control", "no-store");
+    // An App's token is revoked alone, by its own Installation proving itself with its client
+    // credentials (RFC 7009, section 2.1; static review B5); any other is a connection's.
+    if (f.token?.startsWith("apptoken_"))
+      return (await revokeAppToken(c, f, f.token)) ?? c.body(null, 200);
     if (!f.client_id) return oauthError(c, 400, "invalid_request", "Name the client.");
     if (!service.oauth.identify(f.client_id))
       return oauthError(c, 401, "invalid_client", "That is not a client id OfRecord knows.");

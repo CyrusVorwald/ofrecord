@@ -72,6 +72,7 @@ describe("the assistant field", () => {
         "delete-webhook",
         "rotate-webhook-secret",
         "redeliver-webhook",
+        "ping-webhook",
       ].sort(),
     );
     expect(named("person")).toEqual(["decide", "override-veto", "reconfirm", "waive-requirement"]);

@@ -16,36 +16,36 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6259,
-      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
+      "lines": 6360,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     },
     "@ofrecord/db": {
-      "lines": 3869,
-      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
+      "lines": 3912,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     },
     "@ofrecord/engine": {
-      "lines": 8046,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 8061,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     },
     "@ofrecord/ports": {
       "lines": 1031,
       "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
     },
     "@ofrecord/schemas": {
-      "lines": 8992,
-      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
+      "lines": 9031,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     },
     "@ofrecord/service": {
-      "lines": 33216,
-      "reason": "merge of wave 5 fixes F1 and F3: drafts live on the change feed, the gateway's stable client identity and App grants as rules, beside the oauth token family, the pinned metadata read and own-pages-only operations"
+      "lines": 33977,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 31940,
-      "reason": "wave 5 fixes F1: drafts are live on the change feed and superseded when their act can no longer be taken, spans are the server's, client channels are stable, and an App files a case for a member"
+      "lines": 32353,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     },
     "tools": {
       "lines": 2234,
@@ -64,20 +64,20 @@
       "reason": "The a2 and a3 system text, 256 lines (+2)"
     },
     "@ofrecord/adapter-teams": {
-      "lines": 954,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 976,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     },
     "@ofrecord/adapter-ses": {
-      "lines": 491,
-      "reason": "wave 4 parity fixes: bounce and complaint mapping per AWS, SNS retry on OfRecord's own failure, role credentials that refresh"
+      "lines": 566,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     },
     "@ofrecord/adapter-tsa": {
       "lines": 58,
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/adapter-slack": {
-      "lines": 856,
-      "reason": "merge of wave 5 slice C: approving from Slack, its workspaces and connections, and the Teams tab, beside slices B and D"
+      "lines": 858,
+      "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
     }
   }
 }

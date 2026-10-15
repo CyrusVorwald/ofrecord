@@ -317,6 +317,8 @@ export function createWorker(options: WorkerOptions): Worker {
       const keys = await tx.execute(sql`DELETE FROM idempotency_keys WHERE expires_at < now()`);
       const sessions = await purgeExpired(tx, "sessions");
       const magicLinks = await purgeExpired(tx, "magic_links");
+      // An App's token a month after it expired, its last use long shown (static review B17).
+      const appTokens = await purgeExpired(tx, "installation_tokens", 30);
       const unsent = await purgeUnsent(tx);
       const deliveries = await purgeDeliveryLog(tx);
       const uploads = await purgeAbandonedUploads(tx, options.ports.storage);
@@ -326,6 +328,7 @@ export function createWorker(options: WorkerOptions): Worker {
         keys: keys.rowCount ?? 0,
         sessions,
         magicLinks,
+        appTokens,
         unsent,
         deliveries,
         uploads,

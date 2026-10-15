@@ -57,6 +57,7 @@ const app = (n: number, fields: Partial<Installation> = {}): Installation => ({
   approved_by_actor_id: people.ada.id,
   approved_at: at,
   uninstalled_at: null,
+  last_used_at: null,
   uninstalling: {
     open_cases: 2,
     filed_cases: 0,
@@ -101,6 +102,15 @@ const queries = (rows: Installation[]) => [
   directoryQuery,
 ];
 let sent: Record<string, unknown>[] = [];
+
+/** Install app, then the paste of a manifest in place of the form. */
+async function openPaste(
+  canvas: ReturnType<typeof within>,
+  userEvent: { click: (element: Element) => Promise<void> },
+) {
+  await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
+  await userEvent.click(canvas.getByRole("button", { name: "Paste a manifest instead" }));
+}
 const api =
   (writes: Route[] = [], after: Installation[] = apps) =>
   () => {
@@ -130,8 +140,8 @@ export const List: Story = {
   play: async ({ canvas }) => {
     const installed = within(canvas.getByRole("list", { name: "Installed apps" }));
     await expect(installed.getAllByRole("link").map((l) => l.textContent)).toEqual([
-      "Sentinel app 1app:sentinel-app-1 · 1 project",
-      "Sentinel app 2app:sentinel-app-2 · 1 project · Version 3 is waiting for approval",
+      "Sentinel app 1app:sentinel-app-1 · 1 project · Not used yet",
+      "Sentinel app 2app:sentinel-app-2 · 1 project · Not used yet · Version 3 is waiting for approval",
     ]);
     await expect(
       within(canvas.getByRole("list", { name: "Uninstalled apps" })).getByRole("link"),
@@ -177,7 +187,7 @@ export const Install: Story = {
     ],
   ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
+    await openPaste(canvas, userEvent);
     const paste = within(canvas.getByRole("form", { name: "Install an app" }));
     await userEvent.click(paste.getByLabelText("Manifest"));
     await userEvent.paste(JSON.stringify(manifest));
@@ -207,7 +217,7 @@ export const Install: Story = {
 /** What was pasted that is not JSON is said at the field, and nothing is sent. */
 export const NotJson: Story = {
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
+    await openPaste(canvas, userEvent);
     const paste = within(canvas.getByRole("form", { name: "Install an app" }));
     await userEvent.type(paste.getByLabelText("Manifest"), "not a manifest");
     await userEvent.click(paste.getByRole("button", { name: "Review" }));
@@ -232,7 +242,7 @@ export const Refused: Story = {
     ],
   ]),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
+    await openPaste(canvas, userEvent);
     await userEvent.click(canvas.getByLabelText("Manifest"));
     await userEvent.paste(JSON.stringify(manifest));
     await userEvent.click(canvas.getByRole("button", { name: "Review" }));
@@ -280,5 +290,48 @@ export const Uninstall: Story = {
     await expect(confirm.getByText("Sentinel uninstall confirmation.")).toBeVisible();
     await userEvent.click(confirm.getByRole("button", { name: "Uninstall" }));
     await waitFor(() => expect(sent).toEqual([{}]));
+  },
+};
+
+/** Rotating the client secret asks first, since the old one stops at once; the new one shows once. */
+export const RotateClientSecret: Story = {
+  render: () => <AppPage installationId={id(1)} />,
+  beforeEach: api([
+    [
+      /PATCH \/api\/v1\/installations\/[^/]+$/,
+      () => json(200, { ...app(1), client_secret: "appsecret_rotated" }),
+    ],
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText("Not used yet")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Rotate client secret" }));
+    const confirm = within(canvas.getByRole("group", { name: "Rotate" }));
+    await expect(
+      confirm.getByText("Issue a new client secret for Sentinel app 1. The old one stops at once."),
+    ).toBeVisible();
+    await userEvent.click(confirm.getByRole("button", { name: "Rotate" }));
+    await waitFor(() => expect(sent).toEqual([{ rotate_client_secret: true }]));
+    await expect(await canvas.findByText("appsecret_rotated")).toBeVisible();
+  },
+};
+
+/** An app described by the form, as Linear creates one: Review shows the same consent. */
+export const InstallByForm: Story = {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Install app", expanded: false }));
+    const form = within(canvas.getByRole("form", { name: "Describe an app" }));
+    await userEvent.type(form.getByLabelText("Name"), "Expense sync");
+    await expect(form.getByLabelText("Slug")).toHaveValue("expense-sync");
+    await userEvent.type(form.getByLabelText("Purpose 1"), "Find the requests it filed.");
+    await userEvent.click(form.getByRole("button", { name: "Add a host" }));
+    await userEvent.type(form.getByLabelText("Host"), "expenses.example");
+    await userEvent.type(
+      form.getByLabelText("Purpose 1", { selector: "[id*=hosts]" }),
+      "Its receiver.",
+    );
+    await userEvent.click(form.getByRole("button", { name: "Review" }));
+    const consent = within(await canvas.findByRole("form", { name: "Install Expense sync" }));
+    await expect(consent.getByText("Find the requests it filed.")).toBeVisible();
+    await expect(consent.getByText("expenses.example")).toBeVisible();
   },
 };

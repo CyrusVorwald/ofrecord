@@ -2,13 +2,15 @@ import { uuidv7 } from "@ofrecord/db/ids";
 import * as contracts from "@ofrecord/schemas/contracts/webhooks";
 import { sql } from "drizzle-orm";
 import { audit } from "../audit/log.ts";
-import { invalid, notFound } from "../errors.ts";
+import { invalid, notFound, notPermitted } from "../errors.ts";
 import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { one } from "../session/index.ts";
+import { sealCallbackUrl, shownUrl } from "./callback-url.ts";
 import { createDelivery } from "./deliveries.ts";
 import { addressRefusal } from "./destination.ts";
 import { callbackBody } from "./dispatch.ts";
+import { requireApprovedHost } from "./hosts.ts";
 
 /**
  * A system waiting on a Case (ADR 0014, section 3; the Attio lesson, whose waiting step's URL was an
@@ -21,17 +23,18 @@ import { callbackBody } from "./dispatch.ts";
  */
 const MAX_DAYS = 365;
 
-/** Where and until when, checked: an App only, an address it may send to, an expiry ahead and within a year. */
-export function checkCallback(
+/**
+ * Where and until when, checked: an App only (403 for anyone else, static review B16), an address
+ * the deployment and the App's approved hosts let it send to, an expiry ahead and within a year.
+ */
+export async function checkCallback(
   ctx: OperationContext,
   callback: { url: string; expires_at?: string | undefined },
-): Date {
-  if (!ctx.app)
-    throw invalid("Only an app can wait on a case.", [
-      { path: ["callback"], message: "Only an app can wait on a case." },
-    ]);
+): Promise<Date> {
+  if (!ctx.app) throw notPermitted("Only an app can wait on a case.");
   const refused = addressRefusal(callback.url, ctx.defaults.webhook_destinations);
   if (refused) throw invalid(refused, [{ path: ["callback", "url"], message: refused }]);
+  await requireApprovedHost(ctx.tx, ctx.app.installationId, callback.url, ["callback", "url"]);
   const latest = new Date(ctx.now.getTime() + MAX_DAYS * 86_400_000);
   if (callback.expires_at === undefined) return latest;
   const at = new Date(callback.expires_at);
@@ -49,12 +52,13 @@ export async function createCallback(
 ): Promise<{ id: string; expires_at: string }> {
   const id = uuidv7();
   const installationId = ctx.app?.installationId as string;
+  const sealed = await sealCallbackUrl(ctx.ports.kms, id, input.url);
   // Its cursor starts after the start's own events, which commit with this transaction.
   await ctx.tx.execute(
-    sql`INSERT INTO case_callbacks (id, organization_id, project_id, case_id, installation_id, url, expires_at, cursor,
+    sql`INSERT INTO case_callbacks (id, organization_id, project_id, case_id, installation_id, url, url_sealed, expires_at, cursor,
           created_at, updated_at, created_by_actor_id)
-        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.caseId}, ${installationId}, ${input.url},
-          ${input.expiresAt}, 0, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})`,
+        VALUES (${id}, ${ctx.session.organizationId}, ${input.projectId}, ${input.caseId}, ${installationId}, ${shownUrl(input.url)},
+          ${sealed}, ${input.expiresAt}, 0, ${ctx.now}, ${ctx.now}, ${ctx.actor.id})`,
   );
   return { id, expires_at: input.expiresAt.toISOString() };
 }

@@ -151,6 +151,8 @@ export const InstallationRow = z
     approved_by_actor_id: z.string(),
     approved_at: z.string(),
     uninstalled_at: z.string().nullable(),
+    /** When one of its tokens was last used, kept at most once a minute; null before any. */
+    last_used_at: z.string().nullable(),
     /**
      * What uninstalling would stop, for an administrator while it is active, else null: the open
      * Cases with an Assignment waiting on it, its webhooks, and the waiting outside systems told,
@@ -244,13 +246,24 @@ export const updateInstallation = contract({
     approve_pending: z.literal(true).optional(),
     project_ids: z.array(rowId).min(1, "Choose at least one project.").max(200).optional(),
     sensitive: z.array(z.string().min(1).max(100)).max(200).optional(),
+    /** Issues a new client secret, shown once; the old one stops at once. */
+    rotate_client_secret: z.literal(true).optional(),
+    /** Issues a new signing secret, shown once; the old one still signs beside it for 24 hours. */
+    rotate_signing_secret: z.literal(true).optional(),
   }),
-  output: InstallationRow,
+  output: InstallationRow.extend({
+    /** The new client secret, when one was issued; shown this once. */
+    client_secret: z.string().optional(),
+    /** The new signing secret, when one was issued; shown this once. */
+    signing_secret: z.string().optional(),
+    /** While the old signing secret still signs, when it stops. */
+    previous_signing_secret_expires_at: z.string().optional(),
+  }).meta({ id: "UpdatedInstallation" }),
   permissions: ["org.manage"],
   archived: "allowed",
   confirmation: "Change what this app may do.",
   description:
-    "Approves a version waiting for approval, or changes the projects an app sees or the sensitive scopes it holds. A project added is a grant that grows, so only an administrator makes it.",
+    "Approves a version waiting for approval, changes the projects an app sees or the sensitive scopes it holds, or rotates its client secret or its signing secret. A project added is a grant that grows, so only an administrator makes it. A new client secret ends the old one at once; a new signing secret signs beside the old one for 24 hours, as a webhook's rotation does.",
 });
 
 export const submitAppVersion = contract({

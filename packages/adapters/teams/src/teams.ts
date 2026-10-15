@@ -2,6 +2,7 @@ import {
   boundedFetch,
   type ChatCard,
   type ChatConversation,
+  type ChatInbound,
   type ChatMessageRef,
   type ChatPort,
   type ChatUser,
@@ -24,11 +25,29 @@ import { sameServiceUrl, verifier } from "./verify.ts";
  * A `serviceUrl` is only ever one a verified request named, one stored from such a request, or
  * the cloud's own address for opening a conversation.
  */
+/**
+ * Refuses a person of another tenant than the bot's. A Bot Framework token proves the activity came
+ * through the Bot Connector for this app, not which tenant sent it: any tenant that adds the app
+ * reaches the endpoint. The Teams SDK's validator holds a token's issuer to the allowed tenants
+ * (`jwt-validator.ts`, `validateIssuer`); this holds the person to the bot's own.
+ */
+function ofTenant(inbound: ChatInbound, tenantId: string): ChatInbound {
+  if (inbound.kind !== "ignored" && inbound.user.tenantId !== tenantId)
+    throw new PortError(
+      "invalid_token",
+      "The request to Teams was refused: it came from a tenant this deployment does not serve.",
+    );
+  return inbound;
+}
+
 export interface TeamsOptions {
   cloud: TeamsCloud;
   /** The bot's Entra application id, the audience of every inbound token. */
   appId: string;
-  /** The tenant the bot's Entra application is registered in (single-tenant bots). */
+  /**
+   * The tenant the bot's Entra application is registered in (single-tenant bots): the one tenant
+   * whose people it hears, so an activity from another tenant is refused (static review C-3).
+   */
   tenantId: string;
   appSecret: string;
   clock: Clock;
@@ -177,7 +196,7 @@ export function teamsChat(options: TeamsOptions): ChatPort {
       const activity = activityOf(body);
       fromTeams(activity);
       sameServiceUrl(named, serviceUrlOf(activity));
-      return inboundOf(activity);
+      return ofTenant(inboundOf(activity), options.tenantId);
     },
 
     answer(card: ChatCard) {

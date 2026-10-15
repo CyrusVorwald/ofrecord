@@ -2822,6 +2822,13 @@ describe("how the engine writes", () => {
       approvalCard.connected("teams", "Avery Admin"),
       approvalCard.connected("slack", "Avery Admin"),
       approvalCard.notConnected("slack"),
+      approvalCard.disconnected("teams"),
+      approvalCard.notRecorded("Approve", "Avery Admin chose Reject on 11 October 2026."),
+      approvalCard.connectCode("123456", "Avery Admin").summary,
+      ...approvalCard.connectCode("123456", "Avery Admin").lines,
+    );
+    expect(approvalCard.connectCode("042917", "Avery Admin").title).toBe(
+      "Your OfRecord code is 042 917",
     );
     expect(approvalCard.elsewhere(["Return", "Reject"])).toBe(
       "To choose Return or Reject, open it in OfRecord.",

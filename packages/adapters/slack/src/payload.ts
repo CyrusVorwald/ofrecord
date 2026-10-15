@@ -37,8 +37,8 @@ export function payloadOf(body: string): JsonObject {
  * Refuses a payload for another app. The signing secret is the app's own, so a payload signed with
  * it names this app; checked all the same, as Slack's own SDKs check a verification token's app.
  */
-export function forApp(payload: JsonObject, appId: string | undefined): void {
-  if (appId && payload.api_app_id !== appId)
+export function forApp(payload: JsonObject, appId: string): void {
+  if (payload.api_app_id !== appId)
     throw new PortError(
       "invalid_token",
       "The request to Slack's endpoint was refused: it names another app.",
@@ -46,15 +46,16 @@ export function forApp(payload: JsonObject, appId: string | undefined): void {
 }
 
 /**
- * The person who pressed: their directory, the Enterprise organization's id where the workspace is
- * in one (user ids are then global across it), else the workspace's; their Slack user id; and
- * the name Slack gave.
+ * The person who pressed: the install they pressed under, keyed as Bolt keys an installation
+ * (`isEnterpriseInstall ? enterpriseId : teamId`): an Enterprise organization's id for an org-wide
+ * install, else the workspace's, so two workspaces of one Enterprise organization each added on
+ * their own stay apart (static review C-4); their Slack user id; and the name Slack gave.
  */
 function userOf(payload: JsonObject) {
   const tenantId =
-    textOf(jsonAt(payload, "enterprise", "id")) ??
-    textOf(jsonAt(payload, "user", "team_id")) ??
-    textOf(jsonAt(payload, "team", "id"));
+    payload.is_enterprise_install === true
+      ? textOf(jsonAt(payload, "enterprise", "id"))
+      : (textOf(jsonAt(payload, "team", "id")) ?? textOf(jsonAt(payload, "user", "team_id")));
   const userId = textOf(jsonAt(payload, "user", "id"));
   if (!tenantId) throw malformed("a workspace");
   if (!userId) throw malformed("the person's id");

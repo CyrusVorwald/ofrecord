@@ -239,9 +239,33 @@ export const approvalCard = {
     `This ${chatPlatformNames[platform]} account is not connected to the person this card was sent to.`,
   connected: (platform: "teams" | "slack", name: string): string =>
     `This ${chatPlatformNames[platform]} account is connected to OfRecord as ${name}.`,
+  /**
+   * A press another person's decision beat, said before what was recorded: "Your Approve was not
+   * recorded. Avery Admin chose Reject on 11 October 2026."
+   */
+  notRecorded: (outcome: string, recorded: string): string =>
+    `Your ${outcome} was not recorded. ${recorded}`,
+  /** A copy whose account no longer acts for its person: disconnected, or removed with its workspace. */
+  disconnected: (platform: "teams" | "slack"): string =>
+    `This ${chatPlatformNames[platform]} account is no longer connected. Open it in OfRecord to decide.`,
   /** The title of the card that offers to connect an account. */
   connectTitle: (platform: "teams" | "slack"): string =>
     `Connect your ${chatPlatformNames[platform]} account`,
+  /**
+   * The message with the code that proves a Teams account is the person's own, which the page that
+   * asked for it takes back (static review C-2): "Your OfRecord code is 123 456.".
+   */
+  connectCode: (code: string, member: string) => {
+    const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
+    return {
+      summary: `Your OfRecord code is ${spaced}.`,
+      title: `Your OfRecord code is ${spaced}`,
+      lines: [
+        `Enter it on the page that asked for it to connect this account to OfRecord as ${member}. It works for 10 minutes.`,
+        "If you did not ask to connect, ignore this. Never give this code to anyone.",
+      ],
+    };
+  },
 };
 
 /** The kinds of notice the inbox lists, as `inboxReason` words them. */

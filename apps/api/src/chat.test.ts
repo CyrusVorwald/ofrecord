@@ -47,6 +47,11 @@ describe.skipIf(!hasDatabase())("approving from Teams through the API", () => {
     }
     // Even a body that is not JSON is refused for its token first.
     expect((await post("not json")).status).toBe(401);
+    // A card's activity may carry up to 256 KB, as Slack's, past the API's own 64 KB (static review C-8).
+    expect((await post(JSON.stringify({ type: "invoke", pad: "x".repeat(100_000) }))).status).toBe(
+      401,
+    );
+    expect((await post("x".repeat(300_000))).status).toBe(413);
   });
 
   const token = () =>
@@ -67,18 +72,63 @@ describe.skipIf(!hasDatabase())("approving from Teams through the API", () => {
     expect(page.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("confirms the account for a signed-in member, says what connecting lets it do, and connects it once", async () => {
+  it("confirms the account for a signed-in member, sends the account a code, and connects it once the code comes back", async () => {
+    // The code goes to the account's own conversation (static review C-2); the test keeps it.
+    const posted: { conversationId: string; title: string }[] = [];
+    const teams = t.profile.ports.chat?.teams;
+    if (!teams) throw new Error("the dev profile serves Teams");
+    teams.post = async (to, card) => {
+      const conversationId = to.conversation?.conversationId ?? "";
+      posted.push({ conversationId, title: card.title });
+      return { serviceUrl: conversation.serviceUrl, conversationId, messageId: "m-code" };
+    };
     const sealed = await token();
     const cookie = await t.cookieFor("approver");
     const page = await t.app.request(`/chat/connect/${sealed}`, { headers: { cookie } });
     const text = await page.text();
     expect(text).toContain("Connect the Teams account Ada in Teams to OfRecord as Ada Approver?");
     expect(text).toContain("Connect this account. It can then decide as you on approval cards.");
-    expect(text).toContain("Only connect an account that is yours.");
-    const connected = await t.postForm(`/chat/connect/${sealed}`, [], { cookie });
+    expect(text).toContain("Next, OfRecord sends a code to this Teams account.");
+    const asked = await t.postForm(`/chat/connect/${sealed}`, [], { cookie });
+    expect(asked.status).toBe(200);
+    const form = await asked.text();
+    expect(form).toContain("OfRecord sent a code to the Teams account Ada in Teams.");
+    expect(posted).toEqual([
+      {
+        conversationId: conversation.conversationId,
+        title: expect.stringMatching(/^Your OfRecord code is \d{3} \d{3}$/),
+      },
+    ]);
+    const code = (posted[0]?.title ?? "").slice(-7);
+    const pending = /name="pending" value="([^"]+)"/.exec(form)?.[1] ?? "";
+    const wrong = await t.postForm(
+      `/chat/connect/${sealed}/code`,
+      [
+        ["pending", pending],
+        ["code", code === "000 000" ? "111 111" : "000 000"],
+      ],
+      { cookie },
+    );
+    expect(wrong.status).toBe(400);
+    expect(await wrong.text()).toContain("That code is not the one OfRecord sent");
+    const connected = await t.postForm(
+      `/chat/connect/${sealed}/code`,
+      [
+        ["pending", pending],
+        ["code", code],
+      ],
+      { cookie },
+    );
     expect(connected.status).toBe(200);
     expect(await connected.text()).toContain("Teams account connected");
-    const again = await t.postForm(`/chat/connect/${sealed}`, [], { cookie });
+    const again = await t.postForm(
+      `/chat/connect/${sealed}/code`,
+      [
+        ["pending", pending],
+        ["code", code],
+      ],
+      { cookie },
+    );
     expect(again.status).toBe(400);
     expect(await again.text()).toContain(
       "This connect link was already used. Choose Connect in Teams again.",

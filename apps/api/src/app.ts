@@ -20,7 +20,7 @@ import { bindOAuth } from "./oauth.ts";
 import { openResponseEnums } from "./open-enums.ts";
 import { documentInfo, registerOperations } from "./openapi.ts";
 import { pageHeaders } from "./pages.ts";
-import { type Profile, SLACK_ACTIONS_PATH, serviceFor } from "./profile.ts";
+import { type Profile, SLACK_ACTIONS_PATH, serviceFor, TEAMS_MESSAGES_PATH } from "./profile.ts";
 import { API_BASE, bindRegistry } from "./router.ts";
 import { bindVerify, VERIFY_PATH } from "./verify.ts";
 
@@ -113,6 +113,7 @@ export function createApp({ profile, db, databaseUrl, streamTiming }: AppOptions
     "/email/*",
     DELIVERY_REPORTS_PATH,
     SLACK_ACTIONS_PATH,
+    TEAMS_MESSAGES_PATH,
     ...programs,
   ];
   const sameSite = csrf({ origin: new URL(profile.publicUrl).origin });

@@ -3,6 +3,7 @@ import type { HttpSurface } from "@ofrecord/ports";
 import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { type FakeUser, installation, universalAction } from "./activities.ts";
 import type { TeamsCloud } from "./cloud.ts";
+import { TAB_SCOPE } from "./tab.ts";
 
 /**
  * A local Microsoft Teams for development and the browser tests (ADR 0014; docs/deployment-
@@ -78,7 +79,13 @@ export function fakeTeams(options: {
   async function ssoToken(asked: Json) {
     const { privateKey, kid } = await keys;
     const tenantId = String(asked.tenantId);
-    return new SignJWT({ tid: tenantId, oid: asked.userId, name: asked.name, ver: "2.0" })
+    return new SignJWT({
+      tid: tenantId,
+      oid: asked.userId,
+      name: asked.name,
+      ver: "2.0",
+      scp: typeof asked.scope === "string" ? asked.scope : TAB_SCOPE,
+    })
       .setProtectedHeader({ alg: "RS256", kid, typ: "JWT" })
       .setIssuer(`${cloud.loginEndpoint}/${tenantId}/v2.0`)
       .setAudience(String(asked.audience))

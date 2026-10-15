@@ -3,6 +3,8 @@ import {
   type DeliveryReport,
   type EmailAddress,
   type EmailPort,
+  isJsonObject,
+  jsonAt,
   type OutboundEmail,
   PortError,
   type SendResult,
@@ -41,9 +43,17 @@ const TAG = "ofrecord";
 const toTag = (reference: string) => reference.replaceAll(":", "_");
 const fromTag = (value: string) => value.replaceAll("_", ":");
 
-/** `"Name" <address>`, the name quoted as RFC 5322 asks. */
-const mailbox = (a: EmailAddress) =>
-  a.name ? `"${a.name.replace(/["\\]/g, (c) => `\\${c}`)}" <${a.address}>` : a.address;
+/**
+ * `"Name" <address>`, the name quoted as RFC 5322 asks, or as an RFC 2047 encoded word when it is
+ * not ASCII, which SES requires of a display name (SES v2 `FromEmailAddress`; static review C-9),
+ * as nodemailer's `mimeFuncs` encodes one.
+ */
+const mailbox = (a: EmailAddress) => {
+  if (!a.name) return a.address;
+  if (/[^\x20-\x7e]/.test(a.name))
+    return `=?UTF-8?B?${Buffer.from(a.name, "utf8").toString("base64")}?= <${a.address}>`;
+  return `"${a.name.replace(/["\\]/g, (c) => `\\${c}`)}" <${a.address}>`;
+};
 
 /** The SES v2 SendEmail body for `message`. */
 const bodyOf = (message: OutboundEmail, from: EmailAddress, configurationSet?: string) => ({
@@ -95,6 +105,68 @@ interface SesEvent {
     complaintSubType?: string | null;
   };
   reject?: { reason?: string };
+}
+
+/** A string at `path`, or undefined. */
+const stringAt = (v: unknown, ...path: string[]) => {
+  const found = jsonAt(v, ...path);
+  return typeof found === "string" ? found : undefined;
+};
+
+/**
+ * An SES event read field by field, each only when it has the type SES documents, so a body of
+ * another shape answers nothing rather than throwing deep inside (static review S4).
+ */
+function sesEventOf(v: unknown): SesEvent {
+  if (!isJsonObject(v))
+    throw new PortError("invalid_input", "The report's event is not an object.");
+  const tags = jsonAt(v, "mail", "tags");
+  const tagged = isJsonObject(tags)
+    ? Object.fromEntries(
+        Object.entries(tags).filter(
+          (e): e is [string, string[]] =>
+            Array.isArray(e[1]) && e[1].every((x) => typeof x === "string"),
+        ),
+      )
+    : undefined;
+  const subType = jsonAt(v, "complaint", "complaintSubType");
+  const optional = <T>(key: string, value: T | undefined) =>
+    value === undefined ? {} : { [key]: value };
+  return {
+    ...optional("eventType", stringAt(v, "eventType")),
+    ...optional("notificationType", stringAt(v, "notificationType")),
+    ...(isJsonObject(v.mail)
+      ? {
+          mail: {
+            ...optional("messageId", stringAt(v, "mail", "messageId")),
+            ...optional("tags", tagged),
+          },
+        }
+      : {}),
+    ...(isJsonObject(v.bounce)
+      ? {
+          bounce: {
+            ...optional("bounceType", stringAt(v, "bounce", "bounceType")),
+            ...optional("bounceSubType", stringAt(v, "bounce", "bounceSubType")),
+            ...optional("timestamp", stringAt(v, "bounce", "timestamp")),
+          },
+        }
+      : {}),
+    ...(isJsonObject(v.complaint)
+      ? {
+          complaint: {
+            ...optional("timestamp", stringAt(v, "complaint", "timestamp")),
+            ...optional("complaintFeedbackType", stringAt(v, "complaint", "complaintFeedbackType")),
+            ...(typeof subType === "string" || subType === null
+              ? { complaintSubType: subType }
+              : {}),
+          },
+        }
+      : {}),
+    ...(isJsonObject(v.reject)
+      ? { reject: optional("reason", stringAt(v, "reject", "reason")) }
+      : {}),
+  };
 }
 
 /** Subtypes of a bounce SES never tried to deliver, since an address was on a suppression list or invalid. */
@@ -169,12 +241,13 @@ function failureOf(e: SesEvent): Found {
 
 /** A verified SNS notification's SES event, as the port's reports. */
 function reportsOf(message: SnsMessage): DeliveryReport[] {
-  let event: SesEvent;
+  let parsed: unknown;
   try {
-    event = JSON.parse(message.Message) as SesEvent;
+    parsed = JSON.parse(message.Message);
   } catch {
     throw new PortError("invalid_input", "The report's event is not JSON.");
   }
+  const event = sesEventOf(parsed);
   const found = failureOf(event);
   const messageId = event.mail?.messageId;
   if (!found || !messageId) return [];

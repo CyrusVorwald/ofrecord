@@ -56,6 +56,9 @@ export function NotificationsPage() {
   const problem = (on: keyof Change) => failed?.on === on && <ErrorMessage error={failed.error} />;
   return (
     <SettingsLayout section="Notifications">
+      {/* The chat channels first, as Linear's notification settings lead with them (parity P-C1). */}
+      <ChatAccountsSection platform="slack" />
+      <ChatAccountsSection platform="teams" />
       <Section title="Email">
         <p className="text-muted-foreground">
           Every notice appears in your inbox; these choose email. The daily summary puts them in one
@@ -99,8 +102,6 @@ export function NotificationsPage() {
         />
         {problem("time_zone")}
       </Section>
-      <ChatAccountsSection platform="slack" />
-      <ChatAccountsSection platform="teams" />
     </SettingsLayout>
   );
 }

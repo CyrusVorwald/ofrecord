@@ -129,8 +129,11 @@ const cloud = (): TeamsCloud => ({
   tokenIssuer: "https://api.botframework.test",
 });
 
+/** The tenant the fixtures' people are in, which the bot is registered in. */
+const HOME_TENANT = "72f988bf-86f1-41af-91ab-2d7cd011db47";
+
 const port = () =>
-  teamsChat({ cloud: cloud(), appId: APP_ID, tenantId: "home-tenant", appSecret: "secret", clock });
+  teamsChat({ cloud: cloud(), appId: APP_ID, tenantId: HOME_TENANT, appSecret: "secret", clock });
 
 /** The cards the fake's connector holds, every version of each, in order. */
 async function sent(): Promise<unknown[]> {
@@ -294,6 +297,16 @@ describe("the Teams adapter", () => {
     });
   });
 
+  it("refuses a person of another tenant than the bot's, as the Teams SDK holds the issuer to its tenants", async () => {
+    const body = JSON.parse(fixture("invoke-action.json"));
+    body.conversation.tenantId = "another-tenant";
+    body.channelData.tenant.id = "another-tenant";
+    await expect(port().receive(await sign(JSON.stringify(body)))).rejects.toMatchObject({
+      code: "invalid_token",
+      message: expect.stringContaining("a tenant this deployment does not serve"),
+    });
+  });
+
   it("refuses an unsigned body before reading it, even one that is not JSON", async () => {
     await expect(port().receive({ headers: {}, body: "not json" })).rejects.toMatchObject({
       code: "invalid_token",
@@ -320,7 +333,7 @@ describe("the Teams adapter", () => {
     const held = teamsChat({
       cloud: cloud(),
       appId: APP_ID,
-      tenantId: "home-tenant",
+      tenantId: HOME_TENANT,
       appSecret: "secret",
       clock: { now: () => new Date(at) },
       log: (m) => logged.push(m),
@@ -467,11 +480,11 @@ describe("the Teams adapter", () => {
     bot = teamsChat({
       cloud: fake.cloud,
       appId: APP_ID,
-      tenantId: "home-tenant",
+      tenantId: HOME_TENANT,
       appSecret: "secret",
       clock,
     });
-    const user = { tenantId: "tenant-9", userId: "object-9", name: "Avery Approver" };
+    const user = { tenantId: HOME_TENANT, userId: "object-9", name: "Avery Approver" };
     const deliver = async (asked: unknown) =>
       (await (
         await fetch(`${origin}${FAKE_TEAMS_PATH}/deliver`, {

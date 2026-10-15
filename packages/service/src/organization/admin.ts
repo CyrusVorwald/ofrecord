@@ -14,6 +14,7 @@ import { implement, type OperationContext } from "../registry/definition.ts";
 import { scopeOf } from "../scope.ts";
 import { exactlyOne, one, rows, type Tx } from "../session/index.ts";
 import { lockTx, uuidArray } from "../sql.ts";
+import { turnOffWebhooksOf } from "../webhooks/owners.ts";
 import {
   addGrants,
   insertMember,
@@ -276,7 +277,17 @@ const removeMember = implement(contracts.removeMember, {
            WHERE actor_id = (SELECT actor_id FROM members WHERE id = ${input.member_id}) AND revoked_at IS NULL`,
     );
     // Their chat accounts stop deciding as them too (ADR 0014).
-    const chat = await revokeIdentitiesOf(ctx.tx, removedActor.actor_id, ctx.now);
+    const chat = await revokeIdentitiesOf(ctx.tx, scopeOf(ctx), removedActor.actor_id);
+    // And their webhooks, which deliver what they read (static review B14).
+    const webhooks = await turnOffWebhooksOf(ctx.tx, removedActor.actor_id, ctx.now);
+    ctx.emit(
+      webhooks.map((id) => ({
+        type: "webhook.changed",
+        subjectId: id,
+        projectId: null,
+        payload: {},
+      })),
+    );
     if (before.status === "active") await requireAnAdministrator(ctx.tx);
     // A Member change reaches every Project: a `members` policy may name them anywhere.
     if (before.status === "active")
@@ -284,6 +295,7 @@ const removeMember = implement(contracts.removeMember, {
     await record(ctx, "member.removed", "member", input.member_id, {
       revoked_grant_ids: revoked.map((g) => g.id),
       ...(chat ? { revoked_chat_identities: chat } : {}),
+      ...(webhooks.length ? { webhooks_turned_off: webhooks.length } : {}),
     });
     return memberRow(ctx.tx, input.member_id);
   },
