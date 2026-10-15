@@ -370,7 +370,7 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       error: "invalid_grant",
       description: "That assertion was already used.",
     });
-    expect(await by(assertion(claims({ exp: now - 1 })))).toMatchObject({
+    expect(await by(assertion(claims({ exp: now - 61 })))).toMatchObject({
       description: "The assertion has expired.",
     });
     expect(await by(assertion(claims({ exp: now + 3600 })))).toMatchObject({
@@ -413,6 +413,16 @@ describe.skipIf(!hasDatabase())("apps and webhooks", () => {
       "The assertion is for another audience.",
       "The assertion's signature does not verify.",
     ]);
+    // A client's clock may be up to 60 seconds off either way (P-B4), as jose's clockTolerance
+    // allows, and a not-before still ahead past that is refused.
+    for (const patch of [{ exp: now - 30 }, { exp: now + 630 }, { nbf: now + 30 }])
+      expect((await by(assertion(claims(patch)))).ok, JSON.stringify(patch)).toBe(true);
+    expect(await by(assertion(claims({ nbf: now + 120 })))).toMatchObject({
+      description: "The assertion is not valid yet.",
+    });
+    expect(await by(assertion(claims({ nbf: "soon" })))).toMatchObject({
+      description: "The assertion is not valid yet.",
+    });
   });
 
   it("acts on its own channel within its Scopes, a sensitive one only ticked, and never as a person", async () => {

@@ -20,6 +20,12 @@ import { grantedOperations, resolveScopes } from "./manifest.ts";
  */
 const TOKEN_SECONDS = 60 * 60;
 const ASSERTION_SECONDS = 10 * 60;
+/**
+ * How far a client's clock may run from OfRecord's, either way, as jose's `clockTolerance` allows
+ * and GitHub's App JWT library backdates `iat` by 30 seconds for: an assertion just expired, one
+ * just past the 10-minute ceiling, or one not valid until a moment ahead is still taken.
+ */
+const LEEWAY_SECONDS = 60;
 
 interface InstallationCredential {
   id: string;
@@ -115,8 +121,15 @@ function claimsRefusal(
     return "The assertion names another client.";
   if (!aud.some((a) => typeof a === "string" && audience.includes(a)))
     return "The assertion is for another audience.";
-  if (typeof claims.exp !== "number" || claims.exp <= seconds) return "The assertion has expired.";
-  if (claims.exp > seconds + ASSERTION_SECONDS) return "An assertion lives at most 10 minutes.";
+  if (typeof claims.exp !== "number" || claims.exp <= seconds - LEEWAY_SECONDS)
+    return "The assertion has expired.";
+  if (claims.exp > seconds + ASSERTION_SECONDS + LEEWAY_SECONDS)
+    return "An assertion lives at most 10 minutes.";
+  if (
+    claims.nbf !== undefined &&
+    (typeof claims.nbf !== "number" || claims.nbf > seconds + LEEWAY_SECONDS)
+  )
+    return "The assertion is not valid yet.";
   if (typeof claims.jti !== "string" || claims.jti.length < 8 || claims.jti.length > 200)
     return "The assertion needs a jti, used once.";
   return { jti: claims.jti };
