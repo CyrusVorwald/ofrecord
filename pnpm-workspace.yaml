@@ -75,10 +75,12 @@ catalog:
   react-day-picker: 10.0.2
   date-fns: 4.4.0
   "@tanstack/react-form": 1.33.5
+  ws: 8.22.0
   # development
   yaml: 2.9.1
   "@modelcontextprotocol/client": 2.2.0
   "@types/markdown-it": 14.2.0
+  "@types/ws": 8.18.1
   typescript: 6.0.3
   turbo: 2.10.12
   vite: 8.3.0

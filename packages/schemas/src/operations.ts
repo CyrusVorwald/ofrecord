@@ -1300,6 +1300,60 @@ export const operations = {
     pathFields: ["project_id", "case_id"],
     permissions: ["project.read"],
   },
+  "create-meeting": {
+    method: "POST",
+    path: "/projects/{project_id}/meetings",
+    pathFields: ["project_id"],
+    permissions: ["project.write"],
+    confirmation: "Add the meeting {title} to this case.",
+  },
+  "get-meeting": {
+    method: "GET",
+    path: "/projects/{project_id}/meetings/{meeting_id}",
+    pathFields: ["project_id", "meeting_id"],
+    permissions: ["project.read"],
+  },
+  "list-transcript-segments": {
+    method: "GET",
+    path: "/projects/{project_id}/meetings/{meeting_id}/segments",
+    pathFields: ["project_id", "meeting_id"],
+    permissions: ["project.read"],
+  },
+  "start-capture": {
+    method: "POST",
+    path: "/projects/{project_id}/meetings/{meeting_id}/start-capture",
+    pathFields: ["project_id", "meeting_id"],
+    permissions: ["project.write"],
+    confirmation: "Start capturing this meeting.",
+  },
+  "resume-capture": {
+    method: "POST",
+    path: "/projects/{project_id}/meetings/{meeting_id}/resume-capture",
+    pathFields: ["project_id", "meeting_id"],
+    permissions: ["project.write"],
+    confirmation: "Resume capturing this meeting.",
+  },
+  "pause-capture": {
+    method: "POST",
+    path: "/projects/{project_id}/meetings/{meeting_id}/pause-capture",
+    pathFields: ["project_id", "meeting_id"],
+    permissions: ["project.write"],
+    confirmation: "Pause capturing this meeting.",
+  },
+  "stop-capture": {
+    method: "POST",
+    path: "/projects/{project_id}/meetings/{meeting_id}/stop-capture",
+    pathFields: ["project_id", "meeting_id"],
+    permissions: ["project.write"],
+    confirmation: "Stop capturing this meeting.",
+  },
+  "record-consent": {
+    method: "POST",
+    path: "/projects/{project_id}/meetings/{meeting_id}/consent",
+    pathFields: ["project_id", "meeting_id"],
+    permissions: ["project.write"],
+    confirmation: "Record this in the meeting's consent.",
+  },
 } as const;
 
 export type OperationName = keyof typeof operations;

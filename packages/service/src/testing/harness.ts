@@ -2,7 +2,13 @@ import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDb, type Db } from "@ofrecord/db";
 import { databaseNow, databaseUrl } from "@ofrecord/db/testing";
-import type { ChatPorts, ModelPort, OutboundEmail, PdfRendererPort } from "@ofrecord/ports";
+import type {
+  ChatPorts,
+  ModelPort,
+  OutboundEmail,
+  PdfRendererPort,
+  TranscriptionPort,
+} from "@ofrecord/ports";
 import { type FakeClock, fakeClock } from "@ofrecord/ports/testing";
 import type { CommandResult, Refusal, RefusalCode } from "@ofrecord/schemas";
 import { type SQL, sql } from "drizzle-orm";
@@ -27,6 +33,7 @@ import { exactlyOne, rows, type Tx, withSession } from "../session/index.ts";
 import { purchaseRequestTemplate } from "../templates/purchase-request.ts";
 import { EMITTED, recordCovered } from "./coverage.ts";
 import { fakePorts } from "./ports.ts";
+import { scriptedSpeech } from "./transcription.ts";
 
 export type Person = "admin" | "requester" | "reviewer" | "approver";
 
@@ -309,6 +316,8 @@ export interface HarnessOptions {
   pdfRenderer?: PdfRendererPort;
   /** Reads a client's metadata document in place of the network, when one is allowed. */
   fetchClientMetadata?: (url: string) => Promise<string>;
+  /** The transcription adapter capture relays to (wave 6); a scripted one by default, null for none. */
+  transcription?: TranscriptionPort | null;
 }
 
 const linkPattern = /\/email\/([A-Za-z0-9_-]{43})/;
@@ -326,7 +335,13 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
   const publicUrl = options.publicUrl ?? "http://localhost:3000";
   const deps: ServiceDeps = {
     db,
-    ports: { ...ports.ports, ...(options.chat ? { chat: options.chat } : {}) },
+    ports: {
+      ...ports.ports,
+      ...(options.chat ? { chat: options.chat } : {}),
+      ...(options.transcription !== null && {
+        transcription: options.transcription ?? scriptedSpeech().port,
+      }),
+    },
     clock,
     defaults: {
       require_sign_in_for_decisions: false,
@@ -339,6 +354,7 @@ export async function createHarness(options: HarnessOptions = {}): Promise<Harne
       mcp_enabled: true,
       oauth_metadata_documents: true,
       webhook_destinations: { hosts: null, private_addresses: true, http: true },
+      meeting_capture: "transcript",
       ...options.defaults,
     },
     publicUrl,

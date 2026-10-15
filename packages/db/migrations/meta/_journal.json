@@ -687,6 +687,20 @@
       "when": 1792080957463,
       "tag": "0097_reference_records_and_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1792080957464,
+      "tag": "0098_meetings_and_transcripts",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1792080957465,
+      "tag": "0099_capture_degraded_and_excluded",
+      "breakpoints": true
     }
   ]
 }

@@ -14,3 +14,4 @@ export * from "./pki.ts";
 export * from "./services.ts";
 export * from "./storage.ts";
 export * from "./timestamps.ts";
+export * from "./transcription.ts";

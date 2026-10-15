@@ -2,7 +2,8 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { chromiumPdfRenderer } from "@ofrecord/adapter-chromium";
 import { CLAUDE, claudeModel } from "@ofrecord/adapter-claude";
-import { endpointModel } from "@ofrecord/adapter-endpoint";
+import { endpointModel, endpointTranscription } from "@ofrecord/adapter-endpoint";
+import { CHIRP, googleTranscription } from "@ofrecord/adapter-google-stt";
 import { JEV, jevModel } from "@ofrecord/adapter-jev";
 import {
   fileAuditFilings,
@@ -16,6 +17,11 @@ import {
 import { oidcIdentity } from "@ofrecord/adapter-oidc";
 import { roleCredentials, sesEmail } from "@ofrecord/adapter-ses";
 import { fakeSlack, slackChat, slackHost } from "@ofrecord/adapter-slack";
+import {
+  deviceTranscription,
+  fixtureTranscription,
+  platformTranscription,
+} from "@ofrecord/adapter-speech";
 import { clouds, fakeTeams, teamsChat, teamsTab } from "@ofrecord/adapter-teams";
 import { rfc3161Timestamps } from "@ofrecord/adapter-tsa";
 import type { Db } from "@ofrecord/db";
@@ -28,6 +34,7 @@ import {
   type KmsPort,
   type ModelPort,
   type Ports,
+  type TranscriptionPort,
 } from "@ofrecord/ports";
 import { MAX_PDF_READ_BYTES } from "@ofrecord/schemas/limits";
 import { createService, type ServiceDefaults } from "@ofrecord/service";
@@ -36,6 +43,8 @@ import { type Env, parseEnv, repoRoot } from "./env.ts";
 import {
   allowedModelService,
   allowedRegistryService,
+  allowedSpeechService,
+  meetingCaptureDefault,
   type ProfileFile,
   parseProfileFile,
   participantLinks,
@@ -301,6 +310,44 @@ const buildModel = (l: Loading, kms: KmsPort) =>
   });
 
 /**
+ * Transcription for meeting capture (ADR 0009, section 4): none, the scripted fixture the demo
+ * meeting plays, a device's own text, Speech-to-Text at the host, model, and region the profile
+ * lists, or the agency's endpoint at the host it lists. One that cannot start is absent, and capture
+ * says it is unavailable.
+ */
+const buildTranscription = (l: Loading, kms: KmsPort) =>
+  build<TranscriptionPort | undefined>("transcription", l.spec.adapters.transcription, {
+    none: () => undefined,
+    fixture: () =>
+      fixtureTranscription({
+        script: JSON.parse(readFileSync(resolve(repoRoot, "dev/meeting-script.json"), "utf8")),
+      }),
+    device: () => deviceTranscription(),
+    "google-stt": async () => {
+      allowedSpeechService(l.spec, {
+        adapter: "google-stt",
+        host: CHIRP.host,
+        model: CHIRP.model,
+        region: CHIRP.location,
+      });
+      const project = l.settings.GOOGLE_STT_PROJECT;
+      if (!project) throw new Error("The google-stt adapter needs GOOGLE_STT_PROJECT.");
+      const token = l.dev ? await kms.getSecret("google-stt-token").catch(() => "") : "";
+      return (
+        (await googleTranscription({ project, ...(token && { accessToken: token.trim() }) })) ??
+        undefined
+      );
+    },
+    endpoint: async () => {
+      const url = l.settings.SPEECH_ENDPOINT_URL;
+      if (!url) throw new Error("The endpoint for transcription needs SPEECH_ENDPOINT_URL.");
+      allowedSpeechService(l.spec, { adapter: "endpoint", host: new URL(url).hostname });
+      const key = await kms.getSecret("speech-endpoint-key");
+      return (await endpointTranscription({ url, key: key.trim() })) ?? undefined;
+    },
+  });
+
+/**
  * Audit filings (docs/public-records-plan.md): none, a JSON file in the port's shape, or the FAC,
  * only at the host the profile lists. The `fac` builder is the plan's P4, taking `fac-key` through
  * the KMS port; until it lands this build checks the host and refuses it.
@@ -484,9 +531,15 @@ function checkSettings(l: Loading): void {
     );
   }
   // Plain HTTP is a development convenience and nothing else; an address never carries a password.
-  for (const name of ["OIDC_ISSUER", "MODEL_DECISIONS_URL", "SES_URL"] as const) {
+  for (const name of [
+    "OIDC_ISSUER",
+    "MODEL_DECISIONS_URL",
+    "SES_URL",
+    "SPEECH_ENDPOINT_URL",
+  ] as const) {
     const url = URL.parse(l.settings[name] ?? "");
-    if (url && ((!l.dev && url.protocol !== "https:") || url.username || url.password))
+    const secure = url?.protocol === "https:" || url?.protocol === "wss:";
+    if (url && ((!l.dev && !secure) || url.username || url.password))
       throw new Error(`${name} must be https outside dev, with no user name or password.`);
   }
 }
@@ -516,6 +569,7 @@ export async function loadProfile({
   const auditFilings = await buildAuditFilings(l);
   const timestamps = buildTimestamps(l);
   const chat = await buildChat(l, kms);
+  const transcription = await buildTranscription(l, kms);
   // identity_external, email_in, logs, and model_text select no adapter in Phase 1: magic links are
   // built in the service, and identity_external only turns External Participants' links on or off
   // (`external_participant_links`); inbound mail is Phase 2, logs go to stdout, and no AI feature
@@ -537,6 +591,8 @@ export async function loadProfile({
     ...(auditFilings && { auditFilings }),
     ...(timestamps && { timestamps }),
     ...(chat.ports && { chat: chat.ports }),
+    ...(transcription && { transcription }),
+    transcripts: (platform) => platformTranscription({ platform }),
   };
   const shape = shapes[spec.shape];
   return {
@@ -549,6 +605,7 @@ export async function loadProfile({
       mcp_enabled: spec.defaults.mcp_enabled ?? shape.mcp,
       oauth_metadata_documents: shape.mcp,
       webhook_destinations: webhookDestinations(spec),
+      meeting_capture: meetingCaptureDefault(spec),
     },
     publicUrl: l.settings.OFRECORD_PUBLIC_URL,
     release: l.settings.OFRECORD_RELEASE,

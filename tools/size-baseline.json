@@ -16,44 +16,44 @@
       "reason": "merge of wave 5 slices B and D: each slice's recorded growth together (apps, webhooks and callbacks; the audit package seal, trusted timestamps, sign-in factors and delivery state)"
     },
     "@ofrecord/api": {
-      "lines": 6905,
-      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
+      "lines": 7131,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/db": {
-      "lines": 4255,
-      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
+      "lines": 4526,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/engine": {
-      "lines": 8338,
-      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
+      "lines": 8431,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/ports": {
-      "lines": 1697,
-      "reason": "merge of wave 5 fix F5 after F1 to F4: the timestamp token verified with its authority chain and long-term validation data, archive timestamp renewals, bounce permanence, pool limits and readiness, the access log, and the database clock"
+      "lines": 1922,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/schemas": {
-      "lines": 10314,
-      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
+      "lines": 10780,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/service": {
-      "lines": 36654,
-      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
+      "lines": 38087,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/ui": {
       "lines": 3951,
       "reason": "Merge of main into wave 3: main's T4 sample package and demo seed, P2 single audit watch, and P3 next audit year with wave 3's inbox (ADR 0016), followed-case notices, and the shadcn alignment"
     },
     "@ofrecord/web": {
-      "lines": 36549,
-      "reason": "merge of wave 6 slice A after M: each slice's recorded growth together (pages, references and spans, cited by, unlinked mentions; draft outcomes)"
+      "lines": 36561,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "tools": {
-      "lines": 2286,
-      "reason": "merge of wave 5 fix F6 after F1 to F5: the notice outbox, job priority and merged keys, the api contract's stated limits and open enums, security headers, and the calendar fixtures"
+      "lines": 2287,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/adapter-endpoint": {
-      "lines": 98,
-      "reason": "Lowered by ADR 0009 M2: the bounded fetch moved to ports as boundedFetch, shared with jev and claude, 98 lines (-28)"
+      "lines": 324,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     },
     "@ofrecord/adapter-jev": {
       "lines": 149,
@@ -78,6 +78,14 @@
     "@ofrecord/adapter-slack": {
       "lines": 858,
       "reason": "merge of wave 5 fix F4 after F1 and F3: one Slack workspace per organization, connect links bound to who started them, manifest hosts enforced, ping and Standard Webhooks retries, App secret rotation and last use, and batched installation reads"
+    },
+    "@ofrecord/adapter-google-stt": {
+      "lines": 403,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
+    },
+    "@ofrecord/adapter-speech": {
+      "lines": 169,
+      "reason": "merge of wave 6 slice D after A: each slice's recorded growth together (meetings, capture, the transcription port and its adapters; pages and references)"
     }
   }
 }

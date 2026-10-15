@@ -56,6 +56,11 @@ export const eventTypes = [
   // A page was started, saved, restored, frozen, or its writer's place moved: read as its Case
   // (ADR 0016, section 4), so its open pages read it again.
   "page.changed",
+  // A Meeting's capture, attendees, or consent changed, read by those who read it; a batch of its
+  // final segments was written, read by its Member attendees alone (wave 6; ADR 0018). Neither
+  // reaches a webhook: a meeting's words are its attendees'.
+  "meeting.changed",
+  "transcript.changed",
 ] as const;
 export type EventType = (typeof eventTypes)[number];
 

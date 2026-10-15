@@ -16,6 +16,7 @@ import {
   noticeChannels,
   openChannels,
 } from "./lists.ts";
+import { attendeeKinds, consentEventKinds, meetingSources } from "./meetings.ts";
 import { outcomeEffects, ProcessDefinition } from "./process-definition.ts";
 import { ReturnedAsks, StoredReturnAsk } from "./return-asks.ts";
 import { VerificationReport } from "./verification.ts";
@@ -237,6 +238,39 @@ const AuditIntegrity = z.strictObject({
   missing_sequences: z.array(z.int()),
 });
 
+/**
+ * A Meeting about the Case (wave 6; docs/audit-package.md, Meetings and pages): its time, title,
+ * and source, who attended, and each layer of notice and consent in order with the rules that
+ * asked. Never its transcript, notes, or chat.
+ */
+const AuditMeeting = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  starts_at: z.string(),
+  ends_at: z.string().nullable(),
+  source: z.enum(meetingSources),
+  attendees: z.array(
+    z.strictObject({
+      id: z.string(),
+      actor_id: z.string().nullable(),
+      name: z.string(),
+      kind: z.enum(attendeeKinds),
+    }),
+  ),
+  consent_events: z.array(
+    z.strictObject({
+      id: z.string(),
+      kind: z.enum(consentEventKinds),
+      attendee_id: z.string().nullable(),
+      actor_id: z.string(),
+      rule_ids: z.array(z.strictObject({ id: z.string(), version: z.int() })),
+      segment_id: z.string().nullable(),
+      occurred_at: z.string(),
+    }),
+  ),
+});
+export type AuditMeeting = z.infer<typeof AuditMeeting>;
+
 export const AuditCase = z.strictObject({
   id: z.string(),
   number: z.int(),
@@ -273,6 +307,8 @@ export const AuditCase = z.strictObject({
   check_runs: z.array(AuditCheckRun).optional(),
   /** Where the asks of each Return still in force stand, by reopened Requirement (A); absent when none carries asks. */
   returned_asks: z.record(z.string(), ReturnedAsks).optional(),
+  /** Its Meetings by `as_of` (wave 6), by start; absent when it has none, so such a package keeps its bytes. */
+  meetings: z.array(AuditMeeting).optional(),
 });
 export type AuditCase = z.infer<typeof AuditCase>;
 

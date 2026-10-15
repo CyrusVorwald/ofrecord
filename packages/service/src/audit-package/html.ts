@@ -17,6 +17,7 @@ import {
   type AuditCase,
   type AuditDecision,
   type AuditEvidence,
+  type AuditMeeting,
   type AuditOpen,
   type channels,
   defaultEnforcement,
@@ -597,7 +598,75 @@ function evidenceSection(view: CaseView): string {
   return `<section>
 <h2>5. Evidence</h2>
 ${c.evidence.length ? c.evidence.map((x) => evidenceBlock(view, x)).join("\n") : `<p>${e(`No evidence by ${asOf}.`)}</p>`}
+${c.meetings ? meetingsBlock(view, c.meetings) : ""}
 </section>`;
+}
+
+/** How each layer of notice and consent reads (ADR 0018, section 6). */
+const consentWords: Record<AuditMeeting["consent_events"][number]["kind"], string> = {
+  notice_sent: "Notice sent with the invitation",
+  gate_answered: "Capture rules answered",
+  notice_spoken: "Notice spoken",
+  notice_repeated: "Notice repeated",
+  acknowledged: "Acknowledged",
+  notified_by_announcement: "Notified by the announcement",
+  paused: "Capture paused",
+  resumed: "Capture resumed",
+  stopped: "Capture stopped",
+  objected: "Objected",
+  speaker_excluded: "Left out of the transcript",
+  redacted: "Redacted",
+};
+
+/** The record names a transcript's source in words (DECISIONS.md, ADR 0018 group). */
+const sourceWords: Record<AuditMeeting["source"], string> = {
+  ofrecord: "Transcribed by OfRecord",
+  teams: "Transcript from Microsoft Teams",
+  upload: "Uploaded transcript",
+};
+
+/** How an attendee was notified: their own acknowledgement, or the announcement, at its time. */
+function notifiedOf(m: AuditMeeting, attendeeId: string): string {
+  const own = m.consent_events.findLast(
+    (x) =>
+      x.attendee_id === attendeeId &&
+      (x.kind === "acknowledged" || x.kind === "notified_by_announcement"),
+  );
+  return own ? `${consentWords[own.kind]} at ${when(own.occurred_at)}` : "Not recorded";
+}
+
+/**
+ * The Case's Meetings, after its Evidence (docs/audit-package.md, Meetings and pages): each one's
+ * time, title, source, attendees with how each was notified, and its consent events in order with
+ * the rules that asked. No transcript, note, or chat is printed.
+ */
+function meetingsBlock({ actorName }: CaseView, meetings: AuditMeeting[]): string {
+  return `<h3>Meetings</h3>\n${meetings
+    .map(
+      (m) =>
+        `<div class="block"><h3>${e(m.title)}</h3>${pairs([
+          ["When", e(m.ends_at ? `${when(m.starts_at)} to ${when(m.ends_at)}` : when(m.starts_at))],
+          ["Source", e(sourceWords[m.source])],
+        ])}${table(
+          ["Attendee", "Kind", "How notified"],
+          m.attendees.map((a) => row([e(a.name), e(words(a.kind)), e(notifiedOf(m, a.id))])),
+        )}${
+          m.consent_events.length
+            ? table(
+                ["When", "What", "By", "Rules that asked"],
+                m.consent_events.map((x) =>
+                  row([
+                    e(when(x.occurred_at)),
+                    e(consentWords[x.kind]),
+                    e(actorName(x.actor_id)),
+                    e(x.rule_ids.map((r) => `${r.id} version ${r.version}`).join(", ") || "None"),
+                  ]),
+                ),
+              )
+            : `<p>${e("No consent was recorded.")}</p>`
+        }</div>`,
+    )
+    .join("\n")}`;
 }
 
 function attributesSection({ c, actorName, asOf }: CaseView): string {

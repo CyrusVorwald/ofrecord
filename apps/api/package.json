@@ -23,11 +23,13 @@
     "@ofrecord/adapter-chromium": "workspace:*",
     "@ofrecord/adapter-claude": "workspace:*",
     "@ofrecord/adapter-endpoint": "workspace:*",
+    "@ofrecord/adapter-google-stt": "workspace:*",
     "@ofrecord/adapter-jev": "workspace:*",
     "@ofrecord/adapter-local": "workspace:*",
     "@ofrecord/adapter-oidc": "workspace:*",
     "@ofrecord/adapter-ses": "workspace:*",
     "@ofrecord/adapter-slack": "workspace:*",
+    "@ofrecord/adapter-speech": "workspace:*",
     "@ofrecord/adapter-teams": "workspace:*",
     "@ofrecord/adapter-tsa": "workspace:*",
     "@ofrecord/db": "workspace:*",
@@ -36,6 +38,7 @@
     "@ofrecord/schemas": "workspace:*",
     "@ofrecord/service": "workspace:*",
     "hono": "catalog:",
+    "ws": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -45,6 +48,7 @@
     "@tailwindcss/node": "catalog:",
     "@tailwindcss/oxide": "catalog:",
     "@types/node": "catalog:",
+    "@types/ws": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

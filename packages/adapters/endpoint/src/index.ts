@@ -122,3 +122,4 @@ export async function endpointModel(options: EndpointModelOptions): Promise<Mode
     },
   };
 }
+export { type EndpointTranscriptionOptions, endpointTranscription } from "./speech.ts";

@@ -1,0 +1,74 @@
+[
+  {
+    "channel": 0,
+    "startsMs": 1000,
+    "endsMs": 9250,
+    "text": "Before we start: this meeting is transcribed by OfRecord for the case record. The transcript is not used to train any model. Say so now if you object."
+  },
+  {
+    "channel": 1,
+    "startsMs": 9950,
+    "endsMs": 12450,
+    "text": "No objection here. Go ahead."
+  },
+  {
+    "channel": 0,
+    "startsMs": 13150,
+    "endsMs": 17880,
+    "text": "Thanks. We are here on the Ferncliff subaward, the risk review before the second draw."
+  },
+  {
+    "channel": 1,
+    "startsMs": 18580,
+    "endsMs": 24080,
+    "text": "Understood. Our finance lead changed last month, so the budget narrative was written by someone new."
+  },
+  {
+    "channel": 0,
+    "startsMs": 24780,
+    "endsMs": 30170,
+    "text": "That is the risk I wanted to ask about. When does the new finance lead start in the role formally?"
+  },
+  {
+    "channel": 1,
+    "startsMs": 30870,
+    "endsMs": 34225,
+    "text": "The first of November. She has run two federal awards before."
+  },
+  {
+    "channel": 0,
+    "startsMs": 34925,
+    "endsMs": 40810,
+    "text": "Good. On the budget, the equipment line has one quote. The policy asks for two above five thousand dollars."
+  },
+  {
+    "channel": 1,
+    "startsMs": 41510,
+    "endsMs": 45360,
+    "text": "We have a second quote from the other vendor. I can send it this week."
+  },
+  {
+    "channel": 0,
+    "startsMs": 46060,
+    "endsMs": 49745,
+    "text": "Please do. I will add it as a request on the case so it is tracked."
+  },
+  {
+    "channel": 1,
+    "startsMs": 50445,
+    "endsMs": 52945,
+    "text": "Anything else you need from us?"
+  },
+  {
+    "channel": 0,
+    "startsMs": 53645,
+    "endsMs": 57990,
+    "text": "Only the single audit for last year, if it is filed by the end of next quarter."
+  },
+  {
+    "channel": 1,
+    "startsMs": 58690,
+    "endsMs": 61190,
+    "text": "It will be. Thank you."
+  }
+]

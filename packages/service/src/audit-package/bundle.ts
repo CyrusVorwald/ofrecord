@@ -725,6 +725,61 @@ async function bundleChecks(
   };
 }
 
+/**
+ * The Case's Meetings by the instant (wave 6; docs/audit-package.md, Meetings and pages): each
+ * Meeting added by then, its attendees, and its consent events by then in order. No transcript
+ * segment, note, or chat is read.
+ */
+async function bundleMeetings(tx: Tx, caseId: string, asOf: Date) {
+  const meetings = await rows<{
+    id: string;
+    title: string;
+    starts_at: Date;
+    ends_at: Date | null;
+    source: "ofrecord" | "teams" | "upload";
+  }>(
+    tx,
+    sql`SELECT m.id, m.title, m.starts_at, m.ends_at, m.source FROM meetings m
+          JOIN meeting_cases mc ON mc.meeting_id = m.id
+         WHERE mc.case_id = ${caseId} AND m.created_at <= ${asOf}
+         ORDER BY m.starts_at, m.id`,
+  );
+  if (!meetings.length) return [];
+  const ids = meetings.map((m) => m.id);
+  const attendees = await rows<{
+    id: string;
+    meeting_id: string;
+    actor_id: string | null;
+    name: string;
+    kind: "member" | "external_participant" | "outside";
+  }>(
+    tx,
+    sql`SELECT id, meeting_id, actor_id, name, kind FROM meeting_attendees
+         WHERE meeting_id = ANY(${uuidArray(ids)}) AND created_at <= ${asOf} ORDER BY created_at, id`,
+  );
+  const events = await rows<{
+    id: string;
+    meeting_id: string;
+    kind: string;
+    attendee_id: string | null;
+    actor_id: string;
+    rule_ids: { id: string; version: number }[];
+    segment_id: string | null;
+    occurred_at: Date;
+  }>(
+    tx,
+    sql`SELECT id, meeting_id, kind, attendee_id, actor_id, rule_ids, segment_id, occurred_at
+          FROM meeting_consent_events
+         WHERE meeting_id = ANY(${uuidArray(ids)}) AND occurred_at <= ${asOf}
+         ORDER BY occurred_at, id`,
+  );
+  return meetings.map((m) => ({
+    ...m,
+    attendees: attendees.filter((a) => a.meeting_id === m.id).map(({ meeting_id: _, ...a }) => a),
+    consent_events: events.filter((e) => e.meeting_id === m.id).map(({ meeting_id: _, ...e }) => e),
+  }));
+}
+
 export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundle> {
   await lockForRead(tx, input);
 
@@ -807,7 +862,10 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     processVersions: processVersionRows,
     policyVersions,
   });
-  for (const id of [...checks.actorIds, ...opens.map((o) => o.actor_id)]) named.add(id);
+  const meetings = await bundleMeetings(tx, row.id, asOf);
+  const meetingActors = meetings.flatMap((m) => m.consent_events.map((e) => e.actor_id));
+  for (const id of [...checks.actorIds, ...opens.map((o) => o.actor_id), ...meetingActors])
+    named.add(id);
   const actors = await bundleActors(tx, named, {
     decisions,
     organization,
@@ -870,6 +928,7 @@ export async function buildBundle(tx: Tx, input: BuildInput): Promise<AuditBundl
     integrity: sequenceIntegrity(history.map((h) => h.sequence)),
     ...(reopenings.length ? { reopenings } : {}),
     ...checks.added,
+    ...(meetings.length ? { meetings } : {}),
   };
 
   const bundle = {

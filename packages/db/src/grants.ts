@@ -39,6 +39,11 @@ export const tableGrants = {
       "reminder_every_days",
       "reminder_warn_before_days",
       "reminder_max",
+      "meeting_capture",
+      "meeting_ai",
+      "meeting_capture_rules",
+      "meeting_notice_text",
+      "meeting_acknowledgement",
     ],
     delete: false,
   },
@@ -439,10 +444,48 @@ export const tableGrants = {
     delete: false,
     freeze: [],
   },
+  /**
+   * A Meeting (wave 6; ADR 0018): its time and title, its platform's state, and its capture's state
+   * change; read by those who read every Case it is about (policies.ts).
+   */
+  meetings: {
+    policy: "project",
+    update: [
+      "title",
+      "starts_at",
+      "ends_at",
+      "platform_meeting",
+      "platform_state",
+      "capture_state",
+      "capture_settings",
+      "capture_actor_id",
+      "capture_degraded_at",
+      "minutes_sent_at",
+      "archived_at",
+    ],
+    delete: false,
+    freeze: [],
+  },
   /** Every revision of a page; append-only, so the hash chain cannot be rewritten. */
   page_revisions: { policy: "case", update: [], delete: false },
   /** A reference is written with its text and never changed (ADR 0016, section 2). */
   text_references: { policy: "nullable_project", update: [], delete: false },
+  /** The Cases a Meeting is about; append-only. */
+  meeting_cases: { policy: "project", update: [], delete: false },
+  /** Only whether and when an attendee attended changes. */
+  meeting_attendees: {
+    policy: "project",
+    update: ["attended", "joined_at", "left_at"],
+    delete: false,
+    freeze: [],
+  },
+  /** Each layer of notice and consent as it happened; append-only. */
+  meeting_consent_events: { policy: "project", update: [], delete: false },
+  /**
+   * Final segments, insert-only for the application role; the redaction and disposal functions
+   * (wave 6, slice F) are the owner's.
+   */
+  transcript_segments: { policy: "project", update: [], delete: false, freeze: [] },
   idempotency_keys: {
     policy: "home",
     update: ["state", "status", "response", "sync_id"],

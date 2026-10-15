@@ -27,6 +27,7 @@ export const subjectTables: Readonly<Record<string, SQL>> = {
   case_callback_id: sql.raw("case_callbacks"),
   evidence_id: sql.raw("evidence"),
   delivery_failure_id: sql.raw("delivery_failures"),
+  meeting_id: sql.raw("meetings"),
 };
 
 /**
@@ -58,6 +59,9 @@ export const placelessFields: ReadonlySet<string> = new Set([
   "process_version_id",
   "intake_form_response_id",
   "parent_comment_id",
+  // A Meeting's attendee and segment, placed by the Meeting the same input names (wave 6).
+  "attendee_id",
+  "segment_id",
   // A Requirement's id within its Case's definition, placed by the `case_id` beside it.
   "requirement_id",
   // A page and its revisions, each placed by the `case_id` every page write names (ADR 0016).

@@ -38,6 +38,7 @@ type Outline = {                           // wave 6
 type MeetingSettings = {                   // wave 6; absent = the Organization's settings
   capture?: "off" | "notes" | "transcript";          // only lowers the Organization's
   ai?: "off" | "on";                                 // only lowers the Organization's
+  captureRules?: CaptureRule[];                      // added after the Organization's; block or confirm only
   retention?: { class: string; citation: string; keep: { afterCaseEnds?: { years: number };
                 untilMinutesSent?: true; permanent?: true } }[];   // one per meeting artifact class
 };
@@ -340,7 +341,7 @@ Verification looks up an Attribute wherever a definition names one: a Requiremen
 
 Each message has a fixture asserting its sentence, and `writing.test.ts` checks every message against the glossary's writing rules. The Check findings (A) are listed in [Assisted submission, Verification](assisted-submission.md#verification); they need the ceiling in force, the adapter's description, each Check's setting in the current version, and its scored figures; the service passes them in with the other references, so verification stays pure.
 
-**Outlines and meeting settings** (wave 6). Verification refuses an Outline with no section, two sections with one heading, a `requirement` the definition lacks, or a `facts` slug that is not an Attribute of the Process's Object, each at its path in the engine's sentence; a `meetings.capture` or `meetings.ai` above the Organization's setting is said as a warning, since the Organization's own setting binds when a Case runs. A retention entry names a records-schedule citation for each artifact class it sets ([ADR 0018](adr/0018-meetings.md), section 8); the classes and their defaults are [DECISIONS.md](../DECISIONS.md)'s.
+**Outlines and meeting settings** (wave 6). A `CaptureRule` is `{ id, version, name, when, action }`, `when` one of `{ outside_attendees: true }`, `{ domain }`, `{ process }` (a Process slug), or `{ title_contains }`, and `action` `block`, `confirm`, or `override` (a confirm that asks the person to state everyone consented); the Organization's rules take all three and a Process's only `block` and `confirm`, so a Process only tightens. Every rule is read and the strictest that matches decides; a rule no setting removes blocks capture of anyone outside the Organization until the attorney's review (open question 41). Verification refuses an Outline with no section, two sections with one heading, a `requirement` the definition lacks, or a `facts` slug that is not an Attribute of the Process's Object, each at its path in the engine's sentence; a `meetings.capture` or `meetings.ai` above the Organization's setting is said as a warning, since the Organization's own setting binds when a Case runs. A retention entry names a records-schedule citation for each artifact class it sets ([ADR 0018](adr/0018-meetings.md), section 8); the classes and their defaults are [DECISIONS.md](../DECISIONS.md)'s.
 
 ## Versioning
 

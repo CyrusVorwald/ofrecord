@@ -36,6 +36,28 @@ describe.skipIf(!hasDatabase())("organization settings", () => {
       calendar: null,
       reminders: null,
       reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
+      meetings: {
+        capture: null,
+        ai: null,
+        capture_rules: null,
+        notice_text: null,
+        acknowledgement: null,
+      },
+      meetings_default: {
+        capture: "transcript",
+        ai: "off",
+        capture_rules: [
+          {
+            id: "outside-attendees",
+            version: 1,
+            name: "People outside your organization",
+            when: { outside_attendees: true },
+            action: "confirm",
+          },
+        ],
+        notice_text: expect.stringContaining("speech to text by a test script"),
+        acknowledgement: "members_click",
+      },
     });
   });
 

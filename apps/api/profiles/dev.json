@@ -16,7 +16,8 @@
     "model_decisions": "fixture",
     "audit_filings": "file",
     "logs": "stdout",
-    "chat": ["teams", "slack"]
+    "chat": ["teams", "slack"],
+    "transcription": "fixture"
   },
   "chat": {
     "teams": { "cloud": "local" },

@@ -59,6 +59,11 @@ export interface ServiceDefaults {
    * in a boundary only the hosts the profile lists; in dev local receivers too, over http.
    */
   webhook_destinations: WebhookDestinations;
+  /**
+   * Meeting capture where the Organization sets none (wave 6; DECISIONS.md, ADR 0018 group):
+   * `transcript` in dev and SaaS, `off` in every boundary shape until an administrator turns it on.
+   */
+  meeting_capture: "off" | "notes" | "transcript";
 }
 
 /** What a webhook's or a callback's address must be, by the profile's shape. */
@@ -88,6 +93,22 @@ export interface ServiceDeps {
   /** Reads a client's metadata document in place of the network; tests pass one. */
   fetchClientMetadata?: (url: string) => Promise<string>;
   observeEvents?: (subject: { kind: "operation" | "job"; name: string }, written: number) => void;
+  /** The capture relay (wave 6): issues a capture's socket token and settles a paused or stopped one. */
+  capture?: CaptureControl;
+}
+
+/** What `start-capture` grants: one connection, as this person, to this Meeting's stream (wave 6). */
+export interface CaptureGrant {
+  meetingId: string;
+  projectId: string;
+  caller: CallerContext;
+}
+
+/** What the capture operations ask of the relay (meetings/relay.ts), after their transaction commits. */
+export interface CaptureControl {
+  issue(grant: CaptureGrant): { token: string; expiresAt: Date };
+  /** A paused capture's last finals written and its stream held; a stopped one's, and closed. */
+  settle(meetingId: string, state: "paused" | "capturing" | "ended"): Promise<void>;
 }
 
 /** What a caller (the API, a job, a test) supplies for one operation. */
@@ -171,6 +192,8 @@ export interface OperationContext extends CallerContext {
   afterCommit(fn: () => Promise<void>): void;
   /** Work that undoes an external effect if the transaction rolls back, such as removing bytes just stored. */
   onRollback(fn: () => Promise<void>): void;
+  /** The capture relay, as `ServiceDeps` gives it (wave 6). */
+  capture?: CaptureControl;
   /**
    * Queues events for the transaction's change feed. They are written as its last statement, under the
    * Organization's events lock, which is then held only until commit (DECISIONS.md, events last).

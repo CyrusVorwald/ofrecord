@@ -66,6 +66,8 @@ import { formOperations } from "./forms/index.ts";
 import { inboxOperations } from "./inbox/index.ts";
 import { jobKinds } from "./jobs/kinds/index.ts";
 import { createWorker, type WorkerOptions } from "./jobs/worker.ts";
+import { meetingOperations } from "./meetings/operations.ts";
+import { createCaptureRelay } from "./meetings/relay.ts";
 import { recordDeliveryReports } from "./notifications/delivery.ts";
 import { resendMagicLink } from "./notifications/index.ts";
 import { preferenceOperations } from "./notifications/preferences.ts";
@@ -126,6 +128,11 @@ export {
 } from "./errors.ts";
 export { EVENTS_CHANNEL, EventNotification, type UnsentNotice } from "./events.ts";
 export type { Worker } from "./jobs/worker.ts";
+export {
+  type CaptureConnection,
+  type CaptureSocket,
+  CLOSE as CAPTURE_CLOSE,
+} from "./meetings/relay.ts";
 export { redirectAllowed } from "./oauth/clients.ts";
 export { grantedScope, type ResolvedToken } from "./oauth/grants.ts";
 export type { CallerContext, ServiceDefaults, SignIn } from "./registry/definition.ts";
@@ -163,13 +170,17 @@ export const operations = [
   ...draftOperations,
   ...permissionOperations,
   ...pageOperations,
+  ...meetingOperations,
 ];
 
 const defaultRegistry = new Registry(operations);
 
 /** The clock is the ports' own, so the service and its adapters read one time. */
 export function createService(given: Omit<ServiceDeps, "clock">) {
-  const options: ServiceDeps = { ...given, clock: given.ports.clock };
+  const base: ServiceDeps = { ...given, clock: given.ports.clock };
+  // The capture relay writes as the person capturing, through the same context every operation runs in.
+  const capture = createCaptureRelay(base);
+  const options: ServiceDeps = { ...base, capture };
   const executor = { ...options, registry: defaultRegistry, boundary };
   const chatDeps = {
     ...options,
@@ -179,6 +190,8 @@ export function createService(given: Omit<ServiceDeps, "clock">) {
   const { db, clock } = options;
   return {
     registry: defaultRegistry,
+    /** The capture relay (wave 6; ADR 0018, section 3): the API's capture socket connects through it. */
+    capture,
     /** `get-meta` as anyone may read it, signed in or not (docs/security.md). */
     deploymentMeta: () => deploymentMeta({ ...options, release: options.release ?? "development" }),
     execute: (name: string, caller: CallerContext, input: unknown) =>

@@ -61,6 +61,19 @@ export const envSchema = z.object({
   SES_URL: z.url().optional(),
   /** The `endpoint` adapter's address for typed decisions (A); read only when it is selected. */
   MODEL_DECISIONS_URL: z.url().optional(),
+  /**
+   * The `endpoint` transcription adapter's WebSocket (wave 6), `wss:` outside dev; its key is
+   * `speech-endpoint-key`, through the KMS port. Read only when it is selected.
+   */
+  SPEECH_ENDPOINT_URL: z.url({ protocol: /^wss?$/ }).optional(),
+  /**
+   * The Google Cloud project `google-stt` runs Speech-to-Text in (wave 6); its token is the
+   * metadata server's, or in dev the secret `google-stt-token` when one is set.
+   */
+  GOOGLE_STT_PROJECT: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/)
+    .optional(),
   /** The `claude` adapter's workload identity federation; read only when its entry names it. */
   ANTHROPIC_FEDERATION_RULE_ID: z.string().min(1).optional(),
   ANTHROPIC_ORGANIZATION_ID: z.string().min(1).optional(),

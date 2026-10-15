@@ -17,7 +17,7 @@ import {
 } from "./testing/harness.ts";
 
 describe("event types", () => {
-  it("are each named in the Events section of docs/api-surface.md, Phase 1's, the slice's, wave 4's, or wave 5's", () => {
+  it("are each named in the Events section of docs/api-surface.md, Phase 1's, the slice's, or wave 4's, 5's, or 6's", () => {
     const doc = readFileSync(join(import.meta.dirname, "../../../docs/api-surface.md"), "utf8");
     const section = /### Events\n([\s\S]*?)\n## /.exec(doc)?.[1] ?? "";
     const phase1 = /^Phase 1:.*$/m.exec(section)?.[0] ?? "";
@@ -27,7 +27,8 @@ describe("event types", () => {
     const wave4 = /^Wave 4 adds .*$/m.exec(section)?.[0] ?? "";
     expect(wave4).not.toBe("");
     const wave5 = /^Wave 5 adds .*$/m.exec(section)?.[0] ?? "";
-    const named = `${phase1} ${slice} ${wave4} ${wave5}`;
+    const wave6 = /^Wave 6 adds .*$/m.exec(section)?.[0] ?? "";
+    const named = `${phase1} ${slice} ${wave4} ${wave5} ${wave6}`;
     expect(eventTypes.filter((type) => !named.includes(`\`${type}\``))).toEqual([]);
     expect(new Set(eventTypes).size).toBe(eventTypes.length);
   });

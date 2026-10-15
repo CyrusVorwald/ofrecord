@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { createDb, databaseTime } from "@ofrecord/db";
 import { createApp } from "./app.ts";
+import { captureServer } from "./capture.ts";
 import { watchClock } from "./clock.ts";
 import { loadProfile } from "./profile.ts";
 import { signOutTarget } from "./sign-out.ts";
@@ -50,6 +51,11 @@ const port = Number(process.env.PORT || process.env.API_PORT || 3001);
 const server = serve({ fetch: app.fetch, port }, () => {
   console.log(`ofrecord api listening on :${port} (profile ${profile.name})`);
 });
+// Meeting capture streams over a WebSocket on the same port (capture.ts); any other upgrade is refused.
+const capture = captureServer(service, new URL(profile.publicUrl).origin);
+server.on("upgrade", (request, socket, head) => {
+  if (!capture.upgrade(request, socket, head)) socket.destroy();
+});
 // Node closes an idle socket after 5 s, racing a client or load balancer that reuses it (a reset
 // request); outlast the common 60 s idle timeout instead.
 if ("keepAliveTimeout" in server) {
@@ -66,6 +72,9 @@ const shutdown = async () => {
   stopping = true;
   setTimeout(() => process.exit(1), 10_000).unref();
   try {
+    // Capture streams write what they hold and close first, so no final segment is lost.
+    capture.close();
+    await service.capture.close();
     await close();
     await new Promise<void>((done, failed) =>
       server.close((error) => (error ? failed(error) : done())),

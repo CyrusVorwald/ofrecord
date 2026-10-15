@@ -109,6 +109,11 @@ const stale: Record<EventType, (event: Event) => QueryKey[]> = {
   // and every Cited by, since its citations moved with its head.
   "page.changed": (event) =>
     event.case_id ? [keys.pages(event.case_id), keys.everyCitedBy()] : [keys.everyCitedBy()],
+  // A meeting's capture, attendees, or consent, and a batch of its transcript (wave 6; ADR 0018).
+  "meeting.changed": (event) => [keys.lists("meetings"), ["meetings", event.subject_id]],
+  "transcript.changed": (event) => [
+    keys.lists("transcript-segments", { meeting_id: event.subject_id }),
+  ],
 };
 
 function unsentOf(message: Extract<EventMessage, { type: "unsent_text.changed" }>): QueryKey {

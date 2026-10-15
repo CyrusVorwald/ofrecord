@@ -7,6 +7,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   smallint,
   text,
@@ -30,6 +31,11 @@ export const memberStatuses = ["invited", "active", "removed"] as const;
 /** A Check's setting as a ceiling caps it, lowest first (docs/assisted-submission.md). */
 export const checksCeilings = ["off", "advise", "require", "decide"] as const;
 /** The holidays an Organization's working calendar skips (docs/process-definition.md, Deadlines). */
+/** An Organization's meeting settings (wave 6), equal to `@ofrecord/schemas`' (meetings.ts). */
+export const meetingCaptureSettings = ["off", "notes", "transcript"] as const;
+export const meetingAiSettings = ["off", "on"] as const;
+export const meetingAcknowledgements = ["announcement", "members_click", "all_explicit"] as const;
+
 export const holidaySets = ["us_federal", "us_federal_dc", "none"] as const;
 
 export type Scoped = { organizationId: AnyPgColumn; id: AnyPgColumn };
@@ -185,6 +191,16 @@ export const organizationSettings = pgTable(
     reminderEveryDays: integer("reminder_every_days"),
     reminderWarnBeforeDays: integer("reminder_warn_before_days"),
     reminderMax: integer("reminder_max"),
+    /**
+     * The meeting settings (wave 6; ADR 0018, section 6), each null until set, then the deployment's
+     * default: capture, the assistant in meetings, the capture rules, the notice's text, and how
+     * Members acknowledge.
+     */
+    meetingCapture: text("meeting_capture", { enum: meetingCaptureSettings }),
+    meetingAi: text("meeting_ai", { enum: meetingAiSettings }),
+    meetingCaptureRules: jsonb("meeting_capture_rules"),
+    meetingNoticeText: text("meeting_notice_text"),
+    meetingAcknowledgement: text("meeting_acknowledgement", { enum: meetingAcknowledgements }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     createdByActorId: createdByActorId(),
@@ -197,6 +213,10 @@ export const organizationSettings = pgTable(
       c.oneOf(t.checksCeiling, checksCeilings),
       c.oneOf(t.profileCeilingSeen, checksCeilings),
       c.oneOf(t.calendarHolidays, holidaySets),
+      c.oneOf(t.meetingCapture, meetingCaptureSettings),
+      c.oneOf(t.meetingAi, meetingAiSettings),
+      c.oneOf(t.meetingAcknowledgement, meetingAcknowledgements),
+      c.check("meeting_notice_length", sql`length(${t.meetingNoticeText}) <= 2000`),
       check(
         "organization_settings_reminders_together",
         sql`num_nulls(${t.reminderFirstAfterDays}, ${t.reminderEveryDays}, ${t.reminderWarnBeforeDays}, ${t.reminderMax}) IN (0, 4)`,

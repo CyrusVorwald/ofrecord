@@ -23,6 +23,20 @@ const unset: Settings = {
   calendar: null,
   reminders: null,
   reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
+  meetings: {
+    capture: null,
+    ai: null,
+    capture_rules: null,
+    notice_text: null,
+    acknowledgement: null,
+  },
+  meetings_default: {
+    capture: "transcript",
+    ai: "off",
+    capture_rules: [],
+    notice_text: "This meeting is transcribed by OfRecord for the case record.",
+    acknowledgement: "members_click",
+  },
 };
 const queries = (settings: Settings, reader = administrator()) => [
   [keys.organizationSettings(), settings],
@@ -123,13 +137,11 @@ export const ReadOnly: Story = {
 };
 
 const above: Settings = {
+  ...unset,
   checks_ceiling: "require",
   checks_ceiling_default: "advise",
   checks_ceiling_profile: "advise",
   checks_ceiling_in_force: "advise",
-  calendar: null,
-  reminders: null,
-  reminders_default: { first_after_days: 1, every_days: 2, warn_before_days: 1, max: 5 },
 };
 const refusal = "Sentinel this deployment allows check settings up to advise.";
 

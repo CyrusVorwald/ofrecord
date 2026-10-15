@@ -81,6 +81,26 @@ export const auditKinds = [
   "permission_mode.changed",
   /** A page frozen into a Version (ADR 0016, section 5): the revision, its chain's hash, the Version. */
   "page.frozen",
+  /** A Meeting added to a Case (wave 6; ADR 0018). */
+  "meeting.created",
+  /** Audible audio arrived for 30 seconds with nothing transcribed, and when it came back (wave 6). */
+  "meeting.capture_degraded",
+  "meeting.capture_recovered",
+  /** Asking to capture refused by a capture rule, with the rules that blocked it. */
+  "meeting.capture_refused",
+  /** Each layer of notice and consent, beside its `meeting_consent_events` row (ADR 0018, section 6). */
+  "meeting.notice_sent",
+  "meeting.gate_answered",
+  "meeting.notice_spoken",
+  "meeting.notice_repeated",
+  "meeting.acknowledged",
+  "meeting.notified_by_announcement",
+  "meeting.paused",
+  "meeting.resumed",
+  "meeting.stopped",
+  "meeting.objected",
+  "meeting.speaker_excluded",
+  "meeting.redacted",
 ] as const;
 
 export type AuditKind = (typeof auditKinds)[number];

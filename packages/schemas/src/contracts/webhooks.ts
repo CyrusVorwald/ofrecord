@@ -23,7 +23,9 @@ const webhookUrl = z
   );
 
 /** Every event but a Draft's, which is its owner's alone and never leaves OfRecord. */
-const webhookEvent = z.enum(eventTypes).exclude(["draft.changed"]);
+const webhookEvent = z
+  .enum(eventTypes)
+  .exclude(["draft.changed", "meeting.changed", "transcript.changed"]);
 const events = z
   .array(webhookEvent, { error: "Choose the events to send." })
   .max(webhookEvent.options.length);
